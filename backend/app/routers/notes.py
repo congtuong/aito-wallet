@@ -1,0 +1,67 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.schemas.cash_out_note import NoteCreate, NoteResponse
+from app.services.cash_outs.notes_service import NotesService
+
+router = APIRouter(prefix="/notes", tags=["notes"])
+
+
+@router.post("", response_model=NoteResponse, status_code=status.HTTP_201_CREATED)
+async def add_note(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    data: NoteCreate,
+    author_member_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Add a note to a cash out."""
+    service = NotesService(session)
+    try:
+        note = await service.add_note(
+            cash_out_id=cash_out_id,
+            author_member_id=author_member_id,
+            content=data.content,
+            attachment_url=data.attachment_url,
+        )
+        return NoteResponse.model_validate(note)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("", response_model=list[NoteResponse])
+async def list_notes(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """List all notes for a cash out."""
+    service = NotesService(session)
+    notes = await service.list_notes(cash_out_id=cash_out_id)
+    return [NoteResponse.model_validate(note) for note in notes]
+
+
+@router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_note(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    note_id: uuid.UUID,
+    requester_member_id: uuid.UUID,
+    is_admin: bool = False,
+    session: AsyncSession = Depends(get_db),
+):
+    """Delete a note. Only the author or an admin can delete."""
+    service = NotesService(session)
+    try:
+        await service.delete_note(
+            note_id=note_id,
+            requester_member_id=requester_member_id,
+            is_admin=is_admin,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))

@@ -1,0 +1,28 @@
+import uuid
+
+from pydantic import BaseModel
+
+
+class MemberCreate(BaseModel):
+    name: str
+    phone: str | None = None
+    role: str = "member"
+
+
+class MemberUpdate(BaseModel):
+    name: str | None = None
+    phone: str | None = None
+    role: str | None = None
+
+
+class MemberResponse(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID | None = None
+    name: str
+    phone: str | None = None
+    balance: int
+    role: str
+    joined_at: str
+
+    model_config = {"from_attributes": True}

@@ -1,0 +1,298 @@
+// TypeScript types matching the backend API schemas.
+// These are the canonical frontend types — all components import from here.
+
+// --- Auth ---
+
+export interface RegisterRequest {
+  email: string
+  password: string
+  name: string
+  phone?: string
+}
+
+export interface LoginRequest {
+  email: string
+  password: string
+}
+
+export interface AuthResponse {
+  token: string
+  user_id: string
+  name: string
+  email: string
+}
+
+export interface UserResponse {
+  id: string
+  email: string
+  name: string
+  phone?: string | null
+  created_at: string
+}
+
+// --- Tenants ---
+
+export interface TenantCreate {
+  name: string
+}
+
+export interface TenantJoin {
+  invite_code: string
+}
+
+export interface TenantUpdate {
+  name?: string
+}
+
+export interface TenantResponse {
+  id: string
+  name: string
+  invite_code: string
+  created_at: string
+}
+
+// --- Members ---
+
+export interface MemberCreate {
+  name: string
+  phone?: string
+  role?: string
+}
+
+export interface MemberUpdate {
+  name?: string
+  phone?: string
+  role?: string
+}
+
+export interface MemberResponse {
+  id: string
+  tenant_id: string
+  user_id?: string | null
+  name: string
+  phone?: string | null
+  balance: number
+  role: string
+  joined_at: string
+}
+
+// --- Payments ---
+
+export interface PaymentCreate {
+  member_id: string
+  amount: number
+  source?: string
+  description?: string
+}
+
+export interface PaymentVerify {
+  status: 'verified' | 'rejected'
+}
+
+export interface PaymentResponse {
+  id: string
+  tenant_id: string
+  member_id: string
+  amount: number
+  source: string
+  status: string
+  description?: string | null
+  transaction_id?: string | null
+  provider?: string | null
+  created_at: string
+}
+
+// --- Cash Outs ---
+
+export interface CashOutCreate {
+  paid_by: string
+  title: string
+  category: CashOutCategory
+  total_amount: number
+  split_type: SplitType
+  participant_ids: string[]
+  custom_splits?: Record<string, number> | null
+  notes?: string | null
+}
+
+export interface CashOutUpdate {
+  title?: string
+  participant_ids?: string[]
+  custom_splits?: Record<string, number> | null
+  notes?: string | null
+}
+
+export interface CashOutResponse {
+  id: string
+  tenant_id: string
+  created_by: string
+  paid_by: string
+  title: string
+  category: string
+  total_amount: number
+  split_type: string
+  status: CashOutStatus
+  notes?: string | null
+  created_at: string
+  closed_at?: string | null
+}
+
+export interface ParticipantResponse {
+  id: string
+  cash_out_id: string
+  member_id: string
+  share_amount: number
+}
+
+// --- Cash Out Notes ---
+
+export interface NoteCreate {
+  content: string
+  attachment_url?: string | null
+}
+
+export interface NoteResponse {
+  id: string
+  cash_out_id: string
+  author_member_id: string
+  content: string
+  attachment_url?: string | null
+  created_at: string
+}
+
+// --- Transfers ---
+
+export interface TransferCreate {
+  from_member_id: string
+  to_member_id: string
+  amount: number
+  description?: string | null
+}
+
+export interface TransferResponse {
+  id: string
+  tenant_id: string
+  from_member_id: string
+  to_member_id: string
+  amount: number
+  description?: string | null
+  created_by: string
+  created_at: string
+}
+
+// --- Recurring ---
+
+export interface RecurringCashOutCreate {
+  paid_by: string
+  title: string
+  category: CashOutCategory
+  total_amount: number
+  split_type: SplitType
+  participant_ids: string[]
+  custom_splits?: Record<string, number> | null
+  cron_pattern: string
+}
+
+export interface RecurringCashOutUpdate {
+  title?: string
+  total_amount?: number
+  split_type?: SplitType
+  participant_ids?: string[]
+  custom_splits?: Record<string, number> | null
+  cron_pattern?: string
+}
+
+export interface RecurringCashOutResponse {
+  id: string
+  tenant_id: string
+  created_by: string
+  paid_by: string
+  title: string
+  category: string
+  total_amount: number
+  split_type: string
+  participant_ids: string[]
+  custom_splits?: Record<string, number> | null
+  cron_pattern: string
+  next_run?: string | null
+  is_active: boolean
+  created_at: string
+}
+
+// --- Notifications ---
+
+export interface NotificationResponse {
+  id: string
+  tenant_id: string
+  member_id: string
+  type: string
+  title: string
+  message?: string | null
+  is_read: boolean
+  created_at: string
+}
+
+// --- Reports ---
+
+export interface CategorySummary {
+  category: string
+  total_amount: number
+  count: number
+}
+
+export interface ReportSummary {
+  total_payments: number
+  total_cash_outs: number
+  total_transfers: number
+  by_category: CategorySummary[]
+}
+
+export interface DebtEntry {
+  from_member_id: string
+  from_name: string
+  to_member_id: string
+  to_name: string
+  amount: number
+}
+
+export interface MonthlyBreakdown {
+  month: string
+  total_payments: number
+  total_cash_outs: number
+  total_transfers: number
+}
+
+export interface ExportResponse {
+  data: string
+  format: string
+  content_type: string
+}
+
+// --- Enums ---
+
+export type CashOutCategory =
+  | 'booking'
+  | 'ministop'
+  | 'coaching'
+  | 'equipment'
+  | 'other'
+
+export type SplitType = 'equal' | 'custom' | 'percentage'
+
+export type CashOutStatus = 'open' | 'closed' | 'cancelled'
+
+export type MemberRole = 'owner' | 'admin' | 'member' | 'guest'
+
+// --- Activity Log ---
+
+export interface ActivityLogResponse {
+  id: string
+  tenant_id: string
+  member_id: string
+  member_name: string
+  action_type: string
+  entity_type: string
+  entity_id: string
+  changes?: Record<string, unknown> | null
+  created_at: string
+}

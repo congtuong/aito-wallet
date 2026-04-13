@@ -1,0 +1,344 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.auth.jwt import create_token, verify_token
+from app.auth.password import hash_password, verify_password
+from app.models.user import User
+from app.schemas.auth import RegisterRequest
+
+
+class TestPasswordHelpers:
+    def test_hash_password_returns_different_hash(self):
+        password = "plainpassword"
+        hash1 = hash_password(password)
+        hash2 = hash_password(password)
+        assert hash1 != hash2
+        assert hash1 != password
+
+    def test_verify_password_correct(self):
+        password = "correctpassword"
+        hashed = hash_password(password)
+        assert verify_password(password, hashed) is True
+
+    def test_verify_password_wrong(self):
+        password = "correctpassword"
+        wrong = "wrongpassword"
+        hashed = hash_password(password)
+        assert verify_password(wrong, hashed) is False
+
+
+class TestTokenHelpers:
+    def test_create_token_contains_user_id(self):
+        user_id = str(uuid.uuid4())
+        token = create_token(user_id)
+        assert isinstance(token, str)
+        assert len(token) > 0
+
+    def test_verify_valid_token(self):
+        user_id = str(uuid.uuid4())
+        token = create_token(user_id)
+        payload = verify_token(token)
+        assert payload["sub"] == user_id
+        assert "exp" in payload
+        assert "iat" in payload
+
+    def test_verify_expired_token_raises(self):
+        from unittest.mock import patch
+
+        user_id = str(uuid.uuid4())
+        with patch("app.auth.jwt.datetime") as mock_datetime:
+            # Create token in the past
+            past = datetime.now(timezone.utc) - timedelta(days=2)
+            mock_datetime.now.return_value = past
+
+            from app.config import settings
+            expiration = timedelta(minutes=settings.jwt_expiration_minutes)
+
+            payload = {
+                "sub": user_id,
+                "exp": past + expiration,
+                "iat": past,
+            }
+            import jwt
+            token = jwt.encode(payload, "change-me", algorithm="HS256")
+
+        # Now verify should fail
+        with pytest.raises(Exception):  # jwt.InvalidTokenError
+            verify_token(token)
+
+    def test_verify_invalid_token_raises(self):
+        with pytest.raises(Exception):  # jwt.InvalidTokenError
+            verify_token("invalid.token.string")
+
+
+class TestAuthService:
+    @pytest.mark.asyncio
+    async def test_register_new_user(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        user = await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+            phone="1234567890"
+        )
+
+        assert user.id is not None
+        assert user.email == "test@example.com"
+        assert user.name == "Test User"
+        assert user.phone == "1234567890"
+        assert user.password_hash != "password123"
+
+    @pytest.mark.asyncio
+    async def test_register_duplicate_email_raises(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+
+        with pytest.raises(ValueError, match="already registered"):
+            await service.register(
+                email="test@example.com",
+                password="different456",
+                name="Another User",
+            )
+
+    @pytest.mark.asyncio
+    async def test_login_correct_password(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        user = await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+
+        token = await service.login("test@example.com", "password123")
+        assert isinstance(token, str)
+        assert len(token) > 0
+
+    @pytest.mark.asyncio
+    async def test_login_wrong_password_raises(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+
+        with pytest.raises(ValueError, match="Invalid credentials"):
+            await service.login("test@example.com", "wrongpassword")
+
+    @pytest.mark.asyncio
+    async def test_login_nonexistent_user_raises(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        with pytest.raises(ValueError, match="Invalid credentials"):
+            await service.login("nonexistent@example.com", "password123")
+
+    @pytest.mark.asyncio
+    async def test_get_current_user_valid_token(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        user = await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+
+        token = await service.login("test@example.com", "password123")
+        current_user = await service.get_current_user(token)
+
+        assert current_user.id == user.id
+        assert current_user.email == "test@example.com"
+
+    @pytest.mark.asyncio
+    async def test_get_current_user_invalid_token_raises(self, db_session):
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+
+        with pytest.raises(ValueError, match="Invalid token"):
+            await service.get_current_user("invalid.token")
+
+
+class TestAuthRouter:
+    @pytest.mark.asyncio
+    async def test_register_endpoint(self, db_session):
+        from app.database import get_db
+        from app.main import app
+
+        async def override_get_db():
+            yield db_session
+
+        app.dependency_overrides[get_db] = override_get_db
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/auth/register",
+                json={
+                    "email": "test@example.com",
+                    "password": "password123",
+                    "name": "Test User",
+                    "phone": "1234567890"
+                }
+            )
+            assert response.status_code == 200
+            data = response.json()
+            assert "token" in data
+            assert data["email"] == "test@example.com"
+            assert data["name"] == "Test User"
+
+        app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    async def test_login_endpoint(self, db_session):
+        from app.database import get_db
+        from app.main import app
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        async def override_get_db():
+            yield db_session
+
+        app.dependency_overrides[get_db] = override_get_db
+
+        # First register a user
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+        await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/auth/login",
+                json={
+                    "email": "test@example.com",
+                    "password": "password123"
+                }
+            )
+            assert response.status_code == 200
+            data = response.json()
+            assert "token" in data
+            assert data["email"] == "test@example.com"
+
+        app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    async def test_login_wrong_password(self, db_session):
+        from app.database import get_db
+        from app.main import app
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        async def override_get_db():
+            yield db_session
+
+        app.dependency_overrides[get_db] = override_get_db
+
+        # First register a user
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+        await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/auth/login",
+                json={
+                    "email": "test@example.com",
+                    "password": "wrongpassword"
+                }
+            )
+            assert response.status_code == 401
+
+        app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    async def test_me_endpoint(self, db_session):
+        from app.database import get_db
+        from app.main import app
+        from app.services.auth.service import AuthService
+        from app.shared.repository import SQLAlchemyRepository
+
+        async def override_get_db():
+            yield db_session
+
+        app.dependency_overrides[get_db] = override_get_db
+
+        # First register a user
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo)
+        await service.register(
+            email="test@example.com",
+            password="password123",
+            name="Test User",
+        )
+        token = await service.login("test@example.com", "password123")
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/auth/me",
+                headers={"Authorization": f"Bearer {token}"}
+            )
+            assert response.status_code == 200
+            data = response.json()
+            assert data["email"] == "test@example.com"
+            assert data["name"] == "Test User"
+
+        app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    async def test_me_no_auth(self, db_session):
+        from app.database import get_db
+        from app.main import app
+
+        async def override_get_db():
+            yield db_session
+
+        app.dependency_overrides[get_db] = override_get_db
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/auth/me")
+            assert response.status_code == 401
+
+        app.dependency_overrides.clear()

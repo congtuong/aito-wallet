@@ -1,0 +1,102 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.auth.jwt import verify_token
+from app.database import get_db
+from app.models.user import User
+from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, UserResponse
+from app.services.auth.service import AuthService
+from app.shared.repository import SQLAlchemyRepository
+from sqlalchemy.ext.asyncio import AsyncSession
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+security = HTTPBearer()
+
+
+async def get_auth_repository(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> SQLAlchemyRepository:
+    return SQLAlchemyRepository(User, session)
+
+
+async def get_auth_service(
+    repository: Annotated[SQLAlchemyRepository, Depends(get_auth_repository)],
+) -> AuthService:
+    return AuthService(repository)
+
+
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+) -> User:
+    try:
+        return await service.get_current_user(credentials.credentials)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+        )
+
+
+@router.post("/register", response_model=AuthResponse)
+async def register(
+    data: RegisterRequest,
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    user = await service.register(
+        email=data.email,
+        password=data.password,
+        name=data.name,
+        phone=data.phone,
+    )
+    token = await service.login(data.email, data.password)
+    return AuthResponse(
+        token=token,
+        user_id=user.id,
+        name=user.name,
+        email=user.email,
+    )
+
+
+@router.post("/login", response_model=AuthResponse)
+async def login(
+    data: LoginRequest,
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    try:
+        token = await service.login(data.email, data.password)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    # Get user to return in response
+    payload = verify_token(token)
+    user_id = uuid.UUID(payload["sub"])
+
+    repository = service._repository
+    user = await repository.get_by_id(user_id)
+
+    return AuthResponse(
+        token=token,
+        user_id=user.id,
+        name=user.name,
+        email=user.email,
+    )
+
+
+@router.get("/me", response_model=UserResponse)
+async def get_me(
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    return UserResponse(
+        id=current_user.id,
+        email=current_user.email,
+        name=current_user.name,
+        phone=current_user.phone,
+        created_at=current_user.created_at.isoformat(),
+    )

@@ -1,0 +1,89 @@
+import secrets
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
+
+
+class TenantService:
+    def __init__(
+        self,
+        db: AsyncSession,
+        tenant_repo: SQLAlchemyRepository | None = None,
+        member_repo: SQLAlchemyRepository | None = None,
+    ):
+        self.db = db
+        self.tenant_repo = tenant_repo or SQLAlchemyRepository(Tenant, db)
+        self.member_repo = member_repo or SQLAlchemyRepository(TenantMember, db)
+
+    async def create(self, user_id: uuid.UUID, name: str) -> Tenant:
+        """Create a new tenant and make the creator an owner member."""
+        invite_code = secrets.token_urlsafe(8)
+
+        tenant = await self.tenant_repo.create(
+            name=name,
+            invite_code=invite_code,
+            webhook_secret=None,
+        )
+
+        await self.member_repo.create(
+            tenant_id=tenant.id,
+            user_id=user_id,
+            name="",  # Will be filled from user's full_name if needed
+            phone=None,
+            balance=0,
+            role="owner",
+        )
+
+        return tenant
+
+    async def join(self, user_id: uuid.UUID, invite_code: str) -> TenantMember:
+        """Join a tenant using an invite code."""
+        stmt = select(Tenant).where(Tenant.invite_code == invite_code)
+        result = await self.db.execute(stmt)
+        tenant = result.scalars().first()
+
+        if not tenant:
+            raise ValueError("Invalid invite code")
+
+        existing = await self.member_repo.get_all(
+            tenant_id=tenant.id,
+            user_id=user_id,
+        )
+        if existing:
+            raise ValueError("Already a member")
+
+        return await self.member_repo.create(
+            tenant_id=tenant.id,
+            user_id=user_id,
+            name="",
+            phone=None,
+            balance=0,
+            role="member",
+        )
+
+    async def list_for_user(self, user_id: uuid.UUID) -> list[Tenant]:
+        """List all tenants the user is a member of."""
+        stmt = select(Tenant).join(TenantMember).where(TenantMember.user_id == user_id)
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
+    async def leave(self, member_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
+        """Leave a tenant."""
+        await self.member_repo.delete(member_id)
+
+    async def delete(
+        self,
+        tenant_id: uuid.UUID,
+        owner_member_id: uuid.UUID,
+    ) -> None:
+        """Delete a tenant. Only the owner can delete."""
+        member = await self.member_repo.get_by_id(owner_member_id)
+        if not member or member.tenant_id != tenant_id or member.role != "owner":
+            raise ValueError("Only owner can delete")
+
+        await self.tenant_repo.delete(tenant_id)

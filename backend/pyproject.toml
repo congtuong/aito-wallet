@@ -1,0 +1,30 @@
+[project]
+name = "badminton-management"
+version = "0.1.0"
+description = "SaaS-scale group expense management for badminton groups"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy[asyncio]",
+    "asyncpg",
+    "alembic",
+    "pydantic-settings",
+    "python-dotenv",
+    "PyJWT",
+    "passlib[bcrypt]",
+    "python-multipart",
+    "email-validator>=2.3.0",
+    "httpx>=0.28.1",
+    "bcrypt>=5.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+    "pytest-cov",
+    "aiosqlite",
+]

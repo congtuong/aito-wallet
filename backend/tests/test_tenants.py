@@ -1,0 +1,218 @@
+import uuid
+from datetime import datetime
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.models.user import User
+from app.services.tenants.service import TenantService
+from app.shared.repository import SQLAlchemyRepository
+
+
+@pytest.mark.asyncio
+async def test_create_tenant_with_owner(db_session: AsyncSession):
+    """Creating a tenant should create the tenant and an owner member record."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com",
+        password_hash="hash",
+        name="Owner",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(user.id, "My Badminton Club")
+
+    assert tenant.id is not None
+    assert tenant.name == "My Badminton Club"
+    assert tenant.invite_code is not None
+    assert len(tenant.invite_code) > 0
+
+    # Verify owner member was created
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    members = await member_repo.get_all(tenant_id=tenant.id, user_id=user.id)
+    assert len(members) == 1
+    assert members[0].role == "owner"
+    assert members[0].user_id == user.id
+
+
+@pytest.mark.asyncio
+async def test_create_tenant_generates_invite_code(db_session: AsyncSession):
+    """Creating a tenant should generate a unique invite code."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="user@example.com",
+        password_hash="hash",
+        name="User",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant1 = await tenant_service.create(user.id, "Tenant 1")
+    tenant2 = await tenant_service.create(user.id, "Tenant 2")
+
+    assert tenant1.invite_code != tenant2.invite_code
+    # token_urlsafe(8) generates 11-character base64 strings
+    assert len(tenant1.invite_code) == 11
+
+
+@pytest.mark.asyncio
+async def test_join_tenant_with_valid_code(db_session: AsyncSession):
+    """Users can join a tenant with a valid invite code."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com",
+        password_hash="hash",
+        name="Owner",
+    )
+    new_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="new@example.com",
+        password_hash="hash",
+        name="New User",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "My Club")
+
+    member = await tenant_service.join(new_user.id, tenant.invite_code)
+
+    assert member.id is not None
+    assert member.tenant_id == tenant.id
+    assert member.user_id == new_user.id
+    assert member.role == "member"
+
+
+@pytest.mark.asyncio
+async def test_join_tenant_with_invalid_code_raises(db_session: AsyncSession):
+    """Joining with an invalid invite code should raise ValueError."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="user@example.com",
+        password_hash="hash",
+        name="User",
+    )
+
+    tenant_service = TenantService(db_session)
+
+    with pytest.raises(ValueError, match="Invalid invite code"):
+        await tenant_service.join(user.id, "invalid_code")
+
+
+@pytest.mark.asyncio
+async def test_join_tenant_already_member_raises(db_session: AsyncSession):
+    """Joining a tenant you're already a member of should raise ValueError."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="user@example.com",
+        password_hash="hash",
+        name="User",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(user.id, "My Club")
+
+    with pytest.raises(ValueError, match="Already a member"):
+        await tenant_service.join(user.id, tenant.invite_code)
+
+
+@pytest.mark.asyncio
+async def test_list_my_tenants(db_session: AsyncSession):
+    """Users can list all tenants they are members of."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="user@example.com",
+        password_hash="hash",
+        name="User",
+    )
+    other_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="other@example.com",
+        password_hash="hash",
+        name="Other User",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant1 = await tenant_service.create(user.id, "Club 1")
+    tenant2 = await tenant_service.create(other_user.id, "Club 2")
+    await tenant_service.join(user.id, tenant2.invite_code)
+
+    tenants = await tenant_service.list_for_user(user.id)
+
+    assert len(tenants) == 2
+    tenant_ids = {t.id for t in tenants}
+    assert tenant1.id in tenant_ids
+    assert tenant2.id in tenant_ids
+
+
+@pytest.mark.asyncio
+async def test_leave_tenant(db_session: AsyncSession):
+    """Members can leave a tenant."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com",
+        password_hash="hash",
+        name="Owner",
+    )
+    member = await user_repo.create(
+        id=uuid.uuid4(),
+        email="member@example.com",
+        password_hash="hash",
+        name="Member",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "My Club")
+    member_record = await tenant_service.join(member.id, tenant.invite_code)
+
+    await tenant_service.leave(member_record.id, tenant.id)
+
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    retrieved = await member_repo.get_by_id(member_record.id)
+    assert retrieved is None
+
+
+@pytest.mark.asyncio
+async def test_delete_tenant_owner_only(db_session: AsyncSession):
+    """Only owners can delete tenants."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com",
+        password_hash="hash",
+        name="Owner",
+    )
+    member = await user_repo.create(
+        id=uuid.uuid4(),
+        email="member@example.com",
+        password_hash="hash",
+        name="Member",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "My Club")
+
+    # Get the owner's member record
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    owner_members = await member_repo.get_all(tenant_id=tenant.id, user_id=owner.id)
+    owner_member_record = owner_members[0]
+
+    member_record = await tenant_service.join(member.id, tenant.invite_code)
+
+    # Non-owner trying to delete should raise
+    with pytest.raises(ValueError, match="Only owner can delete"):
+        await tenant_service.delete(tenant.id, member_record.id)
+
+    # Owner can delete
+    await tenant_service.delete(tenant.id, owner_member_record.id)
+
+    tenant_repo = SQLAlchemyRepository(Tenant, db_session)
+    retrieved = await tenant_repo.get_by_id(tenant.id)
+    assert retrieved is None

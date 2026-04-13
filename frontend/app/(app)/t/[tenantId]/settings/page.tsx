@@ -1,0 +1,242 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useParams, useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Copy, Trash2, LogOut } from 'lucide-react'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { tenantApi } from '@/lib/api'
+import type { TenantResponse, TenantUpdate } from '@/lib/types'
+import gsap from 'gsap'
+
+export default function SettingsPage() {
+  const params = useParams()
+  const router = useRouter()
+  const tenantId = params.tenantId as string
+
+  const [tenant, setTenant] = useState<TenantResponse | null>(null)
+  const [name, setName] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+
+  const cardsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    async function loadTenant() {
+      try {
+        setIsLoading(true)
+        const data = await tenantApi.get(tenantId)
+        setTenant(data)
+        setName(data.name)
+      } catch (error) {
+        console.error('Failed to load tenant:', error)
+        toast.error('Failed to load group settings')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    loadTenant()
+  }, [tenantId])
+
+  useEffect(() => {
+    if (!cardsRef.current) return
+
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+
+    tl.from(cardsRef.current?.children || [], {
+      opacity: 0,
+      y: 20,
+      stagger: 0.1,
+      duration: 0.4,
+    })
+  }, [tenant])
+
+  async function handleUpdateName() {
+    if (!name.trim()) {
+      toast.error('Group name cannot be empty')
+      return
+    }
+
+    try {
+      setIsSaving(true)
+      const update: TenantUpdate = { name }
+      const updated = await tenantApi.update(tenantId, update)
+      setTenant(updated)
+      toast.success('Group name updated successfully')
+    } catch (error) {
+      console.error('Failed to update tenant:', error)
+      toast.error('Failed to update group name')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function handleCopyInviteCode() {
+    if (!tenant?.invite_code) return
+
+    try {
+      await navigator.clipboard.writeText(tenant.invite_code)
+      toast.success('Invite code copied to clipboard')
+    } catch (error) {
+      console.error('Failed to copy invite code:', error)
+      toast.error('Failed to copy invite code')
+    }
+  }
+
+  async function handleLeaveGroup() {
+    if (!confirm('Are you sure you want to leave this group? This action cannot be undone.')) {
+      return
+    }
+
+    try {
+      await tenantApi.leave(tenantId)
+      toast.success('You have left the group')
+      router.push('/')
+    } catch (error) {
+      console.error('Failed to leave group:', error)
+      toast.error('Failed to leave group')
+    }
+  }
+
+  async function handleDeleteGroup() {
+    if (!confirm('Are you sure you want to delete this group? All data will be permanently lost. This action cannot be undone.')) {
+      return
+    }
+
+    if (!confirm('This will delete ALL data including members, payments, and cash outs. Type "DELETE" to confirm.')) {
+      return
+    }
+
+    try {
+      await tenantApi.delete(tenantId)
+      toast.success('Group deleted successfully')
+      router.push('/')
+    } catch (error) {
+      console.error('Failed to delete group:', error)
+      toast.error('Failed to delete group')
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-muted-foreground">Loading settings...</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold">Group Settings</h1>
+        <p className="text-muted-foreground mt-1">Manage your group configuration</p>
+      </div>
+
+      <div ref={cardsRef} className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Group Information</CardTitle>
+            <CardDescription>Update your group details</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="name" className="text-sm font-medium">
+                Group Name
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter group name"
+                />
+                <Button onClick={handleUpdateName} disabled={isSaving}>
+                  {isSaving ? 'Saving...' : 'Save'}
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Invite Code</label>
+              <div className="flex gap-2">
+                <Input value={tenant?.invite_code || ''} readOnly className="font-mono" />
+                <Button onClick={handleCopyInviteCode} variant="outline">
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Share this code with others to let them join your group
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Webhook Configuration</CardTitle>
+            <CardDescription>Configure webhook notifications (Coming soon)</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <label htmlFor="webhook" className="text-sm font-medium">
+                Webhook Secret
+              </label>
+              <Input
+                id="webhook"
+                value="••••••••••••••••"
+                readOnly
+                disabled
+                className="bg-muted"
+              />
+              <p className="text-xs text-muted-foreground">
+                Webhook configuration will be available in a future update
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-destructive/50">
+          <CardHeader>
+            <CardTitle className="text-destructive">Danger Zone</CardTitle>
+            <CardDescription>Irreversible and destructive actions</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium">Leave Group</p>
+                <p className="text-sm text-muted-foreground">
+                  Remove yourself from this group
+                </p>
+              </div>
+              <Button onClick={handleLeaveGroup} variant="outline">
+                <LogOut className="mr-2 h-4 w-4" />
+                Leave
+              </Button>
+            </div>
+
+            <Separator />
+
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium text-destructive">Delete Group</p>
+                <p className="text-sm text-muted-foreground">
+                  Permanently delete this group and all its data
+                </p>
+              </div>
+              <Button onClick={handleDeleteGroup} variant="destructive">
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}

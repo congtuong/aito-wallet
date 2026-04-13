@@ -5,6 +5,17 @@ build/
 dist/
 wheels/
 *.egg-info
+.claude/
+state/
+
+# FE files
+.next/
+node_modules/
+.eslintcache
+
+
 
 # Virtual environments
 .venv
+
+.env

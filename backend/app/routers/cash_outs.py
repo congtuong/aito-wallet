@@ -1,0 +1,132 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.schemas.cash_out import CashOutCreate, CashOutResponse, CashOutUpdate, ParticipantResponse
+from app.services.cash_outs.service import CashOutService
+
+router = APIRouter(prefix="/cash-outs", tags=["cash-outs"])
+
+
+@router.post("", response_model=CashOutResponse, status_code=status.HTTP_201_CREATED)
+async def create_cash_out(
+    tenant_id: uuid.UUID,
+    data: CashOutCreate,
+    created_by: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Create a new cash out."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.create(
+            tenant_id=tenant_id,
+            created_by=created_by,
+            paid_by=data.paid_by,
+            title=data.title,
+            category=data.category,
+            total=data.total_amount,
+            split_type=data.split_type,
+            participant_ids=data.participant_ids,
+            custom_splits=data.custom_splits,
+            notes=data.notes,
+        )
+        return CashOutResponse.model_validate(cash_out)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("", response_model=list[CashOutResponse])
+async def list_cash_outs(
+    tenant_id: uuid.UUID,
+    status: str | None = None,
+    category: str | None = None,
+    session: AsyncSession = Depends(get_db),
+):
+    """List cash outs with optional filters."""
+    service = CashOutService(session)
+    cash_outs = await service.list(tenant_id=tenant_id, status=status, category=category)
+    return [CashOutResponse.model_validate(co) for co in cash_outs]
+
+
+@router.get("/{cash_out_id}", response_model=CashOutResponse)
+async def get_cash_out(
+    cash_out_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Get a cash out by ID."""
+    service = CashOutService(session)
+    cash_out = await service.get_with_participants(cash_out_id)
+    if not cash_out:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found")
+    return CashOutResponse.model_validate(cash_out)
+
+
+@router.patch("/{cash_out_id}", response_model=CashOutResponse)
+async def update_cash_out(
+    cash_out_id: uuid.UUID,
+    data: CashOutUpdate,
+    session: AsyncSession = Depends(get_db),
+):
+    """Update a cash out (only if open)."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.update(cash_out_id, **data.model_dump(exclude_unset=True))
+        return CashOutResponse.model_validate(cash_out)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/{cash_out_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_cash_out(
+    cash_out_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Delete a cash out (only if open)."""
+    service = CashOutService(session)
+    try:
+        await service.delete(cash_out_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/{cash_out_id}/close", response_model=CashOutResponse)
+async def close_cash_out(
+    cash_out_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Close a cash out and update member balances."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.close(cash_out_id)
+        return CashOutResponse.model_validate(cash_out)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/{cash_out_id}/cancel", response_model=CashOutResponse)
+async def cancel_cash_out(
+    cash_out_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Cancel a closed cash out and reverse balance changes."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.cancel(cash_out_id)
+        return CashOutResponse.model_validate(cash_out)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/{cash_out_id}/participants", response_model=list[ParticipantResponse])
+async def get_cash_out_participants(
+    cash_out_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db),
+):
+    """Get participants for a cash out."""
+    service = CashOutService(session)
+    cash_out = await service.get_with_participants(cash_out_id)
+    if not cash_out:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found")
+    return [ParticipantResponse.model_validate(p) for p in cash_out.participants]

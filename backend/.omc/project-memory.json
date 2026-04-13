@@ -1,0 +1,329 @@
+{
+  "version": "1.0.0",
+  "lastScanned": 1775984287733,
+  "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
+  "techStack": {
+    "languages": [
+      {
+        "name": "Python",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "pyproject.toml"
+        ]
+      }
+    ],
+    "frameworks": [
+      {
+        "name": "fastapi",
+        "version": null,
+        "category": "backend"
+      },
+      {
+        "name": "pytest",
+        "version": null,
+        "category": "testing"
+      }
+    ],
+    "packageManager": null,
+    "runtime": null
+  },
+  "build": {
+    "buildCommand": null,
+    "testCommand": "pytest",
+    "lintCommand": "ruff check",
+    "devCommand": null,
+    "scripts": {}
+  },
+  "conventions": {
+    "namingStyle": "snake_case",
+    "importStyle": null,
+    "testPattern": null,
+    "fileOrganization": null
+  },
+  "structure": {
+    "isMonorepo": false,
+    "workspaces": [],
+    "mainDirectories": [
+      "app",
+      "tests"
+    ],
+    "gitBranches": null
+  },
+  "customNotes": [],
+  "directoryMap": {
+    "alembic": {
+      "path": "alembic",
+      "purpose": null,
+      "fileCount": 2,
+      "lastAccessed": 1775984287723,
+      "keyFiles": [
+        "env.py",
+        "script.py.mako"
+      ]
+    },
+    "app": {
+      "path": "app",
+      "purpose": "Application code",
+      "fileCount": 4,
+      "lastAccessed": 1775984287726,
+      "keyFiles": [
+        "__init__.py",
+        "config.py",
+        "database.py",
+        "main.py"
+      ]
+    },
+    "tests": {
+      "path": "tests",
+      "purpose": "Test files",
+      "fileCount": 21,
+      "lastAccessed": 1775984287727,
+      "keyFiles": [
+        "__init__.py",
+        "conftest.py",
+        "test_auth.py",
+        "test_balance.py",
+        "test_balance_consistency.py"
+      ]
+    },
+    "app/models": {
+      "path": "app/models",
+      "purpose": "Data models",
+      "fileCount": 12,
+      "lastAccessed": 1775984287729,
+      "keyFiles": [
+        "__init__.py",
+        "activity_log.py",
+        "base.py"
+      ]
+    },
+    "app/schemas": {
+      "path": "app/schemas",
+      "purpose": "Schema definitions",
+      "fileCount": 11,
+      "lastAccessed": 1775984287731,
+      "keyFiles": [
+        "__init__.py",
+        "auth.py",
+        "cash_out.py"
+      ]
+    },
+    "app/services": {
+      "path": "app/services",
+      "purpose": "Business logic services",
+      "fileCount": 1,
+      "lastAccessed": 1775984287731,
+      "keyFiles": [
+        "__init__.py"
+      ]
+    }
+  },
+  "hotPaths": [
+    {
+      "path": "tests/test_integration.py",
+      "accessCount": 7,
+      "lastAccessed": 1775750599371,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_balance_consistency.py",
+      "accessCount": 5,
+      "lastAccessed": 1775744220415,
+      "type": "file"
+    },
+    {
+      "path": "app/main.py",
+      "accessCount": 5,
+      "lastAccessed": 1775808410226,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/recurring.py",
+      "accessCount": 4,
+      "lastAccessed": 1775744124597,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_webhook_simulation.py",
+      "accessCount": 4,
+      "lastAccessed": 1775747347603,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/payment.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744051457,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/notification.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744118921,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/transfer.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744120075,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/tenant.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744121294,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/cash_out.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744122224,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/cash_out_note.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744123194,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/auth.py",
+      "accessCount": 3,
+      "lastAccessed": 1775744125468,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/webhooks.py",
+      "accessCount": 3,
+      "lastAccessed": 1775750598908,
+      "type": "file"
+    },
+    {
+      "path": "app/models/__init__.py",
+      "accessCount": 3,
+      "lastAccessed": 1775808468961,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_balance.py",
+      "accessCount": 2,
+      "lastAccessed": 1775741943501,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_transfers.py",
+      "accessCount": 2,
+      "lastAccessed": 1775741944042,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_notifications.py",
+      "accessCount": 2,
+      "lastAccessed": 1775741944490,
+      "type": "file"
+    },
+    {
+      "path": "",
+      "accessCount": 2,
+      "lastAccessed": 1775741956667,
+      "type": "directory"
+    },
+    {
+      "path": "tests/test_tenant_isolation.py",
+      "accessCount": 2,
+      "lastAccessed": 1775746164463,
+      "type": "file"
+    },
+    {
+      "path": "app/services/payments/service.py",
+      "accessCount": 2,
+      "lastAccessed": 1775746315674,
+      "type": "file"
+    },
+    {
+      "path": "app/services/members/balance.py",
+      "accessCount": 2,
+      "lastAccessed": 1775750337467,
+      "type": "file"
+    },
+    {
+      "path": "app/services/payments/sepay.py",
+      "accessCount": 2,
+      "lastAccessed": 1775750463926,
+      "type": "file"
+    },
+    {
+      "path": "app/routers",
+      "accessCount": 2,
+      "lastAccessed": 1775984133597,
+      "type": "directory"
+    },
+    {
+      "path": "app/models/tenant_member.py",
+      "accessCount": 1,
+      "lastAccessed": 1775741921565,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas",
+      "accessCount": 1,
+      "lastAccessed": 1775744024010,
+      "type": "directory"
+    },
+    {
+      "path": "tests",
+      "accessCount": 1,
+      "lastAccessed": 1775746251883,
+      "type": "directory"
+    },
+    {
+      "path": "tests/conftest.py",
+      "accessCount": 1,
+      "lastAccessed": 1775746267073,
+      "type": "file"
+    },
+    {
+      "path": "app/services",
+      "accessCount": 1,
+      "lastAccessed": 1775750296759,
+      "type": "directory"
+    },
+    {
+      "path": "app/routers/transfers.py",
+      "accessCount": 1,
+      "lastAccessed": 1775750567734,
+      "type": "file"
+    },
+    {
+      "path": "app",
+      "accessCount": 1,
+      "lastAccessed": 1775750567822,
+      "type": "directory"
+    },
+    {
+      "path": "Dockerfile",
+      "accessCount": 1,
+      "lastAccessed": 1775808304487,
+      "type": "file"
+    },
+    {
+      "path": "app/config.py",
+      "accessCount": 1,
+      "lastAccessed": 1775808341705,
+      "type": "file"
+    },
+    {
+      "path": "app/database.py",
+      "accessCount": 1,
+      "lastAccessed": 1775808341741,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/recurring.py",
+      "accessCount": 1,
+      "lastAccessed": 1775998058048,
+      "type": "file"
+    }
+  ],
+  "userDirectives": []
+}

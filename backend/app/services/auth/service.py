@@ -1,0 +1,60 @@
+import uuid
+
+from sqlalchemy import select
+
+from app.auth.jwt import create_token, verify_token
+from app.auth.password import hash_password, verify_password
+from app.models.user import User
+from app.shared.repository import RepositoryProtocol
+
+
+class AuthService:
+    def __init__(self, repository: RepositoryProtocol[User]):
+        self._repository = repository
+
+    async def register(
+        self,
+        email: str,
+        password: str,
+        name: str,
+        phone: str | None = None,
+    ) -> User:
+        # Check if email already exists
+        existing = await self._repository.get_all(email=email)
+        if existing:
+            raise ValueError(f"Email {email} is already registered")
+
+        # Hash password and create user
+        password_hash = hash_password(password)
+        user = await self._repository.create(
+            email=email,
+            password_hash=password_hash,
+            name=name,
+            phone=phone,
+        )
+        return user
+
+    async def login(self, email: str, password: str) -> str:
+        # Find user by email
+        users = await self._repository.get_all(email=email)
+        if not users:
+            raise ValueError("Invalid credentials")
+
+        user = users[0]
+        if not verify_password(password, user.password_hash):
+            raise ValueError("Invalid credentials")
+
+        return create_token(str(user.id))
+
+    async def get_current_user(self, token: str) -> User:
+        try:
+            payload = verify_token(token)
+            user_id = uuid.UUID(payload["sub"])
+        except Exception:
+            raise ValueError("Invalid token")
+
+        user = await self._repository.get_by_id(user_id)
+        if user is None:
+            raise ValueError("User not found")
+
+        return user

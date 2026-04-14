@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.schemas.cash_out import CashOutCreate, CashOutResponse, CashOutUpdate, ParticipantResponse
+from app.schemas.cash_out import (
+    CashOutCreate,
+    CashOutLineItemResponse,
+    CashOutResponse,
+    CashOutUpdate,
+    ParticipantResponse,
+)
 from app.services.cash_outs.service import CashOutService
 
 router = APIRouter(prefix="/cash-outs", tags=["cash-outs"])
@@ -26,7 +32,7 @@ async def create_cash_out(
             paid_by=data.paid_by,
             title=data.title,
             category=data.category,
-            total=data.total_amount,
+            line_items_data=[item.model_dump() for item in data.line_items],
             split_type=data.split_type,
             participant_ids=data.participant_ids,
             custom_splits=data.custom_splits,

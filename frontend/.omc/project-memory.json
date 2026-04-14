@@ -1,0 +1,168 @@
+{
+  "version": "1.0.0",
+  "lastScanned": 1776093210232,
+  "projectRoot": "/media/congtuong/D/personal/badminton_management/frontend",
+  "techStack": {
+    "languages": [
+      {
+        "name": "JavaScript/TypeScript",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "package.json"
+        ]
+      },
+      {
+        "name": "TypeScript",
+        "version": null,
+        "confidence": "high",
+        "markers": [
+          "tsconfig.json"
+        ]
+      }
+    ],
+    "frameworks": [
+      {
+        "name": "next",
+        "version": "16.2.3",
+        "category": "fullstack"
+      },
+      {
+        "name": "react",
+        "version": "19.2.4",
+        "category": "frontend"
+      },
+      {
+        "name": "react-dom",
+        "version": "19.2.4",
+        "category": "frontend"
+      }
+    ],
+    "packageManager": "npm",
+    "runtime": null
+  },
+  "build": {
+    "buildCommand": "npm run build",
+    "testCommand": null,
+    "lintCommand": "npm run lint",
+    "devCommand": "npm run dev",
+    "scripts": {
+      "dev": "next dev",
+      "build": "next build",
+      "start": "next start",
+      "lint": "eslint"
+    }
+  },
+  "conventions": {
+    "namingStyle": "camelCase/PascalCase",
+    "importStyle": null,
+    "testPattern": null,
+    "fileOrganization": null
+  },
+  "structure": {
+    "isMonorepo": false,
+    "workspaces": [],
+    "mainDirectories": [
+      "app",
+      "components",
+      "lib",
+      "public"
+    ],
+    "gitBranches": null
+  },
+  "customNotes": [],
+  "directoryMap": {
+    "app": {
+      "path": "app",
+      "purpose": "Application code",
+      "fileCount": 5,
+      "lastAccessed": 1776093210216,
+      "keyFiles": [
+        "AGENTS.md",
+        "favicon.ico",
+        "globals.css",
+        "layout.tsx",
+        "page.tsx"
+      ]
+    },
+    "components": {
+      "path": "components",
+      "purpose": "UI components",
+      "fileCount": 7,
+      "lastAccessed": 1776093210221,
+      "keyFiles": [
+        "AGENTS.md",
+        "BalanceBadge.tsx",
+        "CopilotChat.tsx",
+        "DebtGraph.tsx",
+        "MemberSelector.tsx"
+      ]
+    },
+    "lib": {
+      "path": "lib",
+      "purpose": "Library code",
+      "fileCount": 6,
+      "lastAccessed": 1776093210223,
+      "keyFiles": [
+        "AGENTS.md",
+        "api.ts",
+        "auth.tsx",
+        "copilot.ts",
+        "types.ts"
+      ]
+    },
+    "public": {
+      "path": "public",
+      "purpose": "Public files",
+      "fileCount": 5,
+      "lastAccessed": 1776093210224,
+      "keyFiles": [
+        "file.svg",
+        "globe.svg",
+        "next.svg",
+        "vercel.svg",
+        "window.svg"
+      ]
+    },
+    "app/api": {
+      "path": "app/api",
+      "purpose": "API routes",
+      "fileCount": 0,
+      "lastAccessed": 1776093210225,
+      "keyFiles": []
+    }
+  },
+  "hotPaths": [
+    {
+      "path": "lib/api.ts",
+      "accessCount": 1,
+      "lastAccessed": 1776093822675,
+      "type": "file"
+    },
+    {
+      "path": "lib/types.ts",
+      "accessCount": 1,
+      "lastAccessed": 1776093822919,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/cash-outs/new/page.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776093822961,
+      "type": "file"
+    },
+    {
+      "path": "components/CopilotChat.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776093823045,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/cash-outs/[id]/page.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776093823302,
+      "type": "file"
+    }
+  ],
+  "userDirectives": []
+}

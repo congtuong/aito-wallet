@@ -1,7 +1,10 @@
 import type {
   ActivityLogResponse,
+  AISettings,
+  AISettingsUpdate,
   AuthResponse,
   CashOutCreate,
+  CashOutLineItemCreate,
   CashOutResponse,
   CashOutUpdate,
   DebtEntry,
@@ -389,6 +392,56 @@ export const activityApi = {
   },
 }
 
+// --- AI Settings ---
+
+const AGENTS_BASE = process.env.NEXT_PUBLIC_AGENTS_URL ?? 'http://localhost:8001'
+
+async function agentsRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const token = getToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string>),
+  }
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+
+  const response = await fetch(`${AGENTS_BASE}${path}`, {
+    ...options,
+    headers,
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    throw new ApiError(response.status, body || response.statusText)
+  }
+
+  if (response.status === 204) return undefined as T
+
+  return response.json() as Promise<T>
+}
+
+export const aiSettingsApi = {
+  get(): Promise<AISettings> {
+    return agentsRequest('/api/settings')
+  },
+
+  update(data: AISettingsUpdate): Promise<AISettings> {
+    return agentsRequest('/api/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  delete(): Promise<void> {
+    return agentsRequest('/api/settings', { method: 'DELETE' })
+  },
+}
+
 // --- Helpers ---
 
 export function formatVnd(amount: number): string {
@@ -396,6 +449,10 @@ export function formatVnd(amount: number): string {
     style: 'currency',
     currency: 'VND',
   }).format(amount)
+}
+
+export function calculateLineItemsTotal(items: CashOutLineItemCreate[]): number {
+  return items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0)
 }
 
 export { ApiError }

@@ -104,11 +104,28 @@ export interface PaymentResponse {
 
 // --- Cash Outs ---
 
+export interface CashOutLineItemCreate {
+  description: string
+  quantity: number
+  unit_price: number
+}
+
+export interface CashOutLineItemResponse {
+  id: string
+  cash_out_id: string
+  description: string
+  quantity: number
+  unit_price: number
+  amount: number
+  sort_order: number
+  created_at: string
+}
+
 export interface CashOutCreate {
   paid_by: string
-  title: string
+  title?: string | null
   category: CashOutCategory
-  total_amount: number
+  line_items: CashOutLineItemCreate[]
   split_type: SplitType
   participant_ids: string[]
   custom_splits?: Record<string, number> | null
@@ -133,6 +150,7 @@ export interface CashOutResponse {
   split_type: string
   status: CashOutStatus
   notes?: string | null
+  line_items: CashOutLineItemResponse[]
   created_at: string
   closed_at?: string | null
 }
@@ -295,4 +313,19 @@ export interface ActivityLogResponse {
   entity_id: string
   changes?: Record<string, unknown> | null
   created_at: string
+}
+
+// --- AI Settings ---
+
+export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'openrouter'
+
+export interface AISettings {
+  provider: AIProvider
+  api_key?: string | null
+  has_custom_key: boolean
+}
+
+export interface AISettingsUpdate {
+  provider: AIProvider
+  api_key?: string
 }

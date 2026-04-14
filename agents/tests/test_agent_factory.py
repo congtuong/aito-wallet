@@ -1,0 +1,132 @@
+"""Tests for agent factory (TDD - RED phase)."""
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch, Mock
+
+import pytest
+
+from app.agent.factory import create_agent
+from app.agent.prompts import SYSTEM_PROMPT
+
+
+@pytest.mark.asyncio
+async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant_id, member_id, user_id):
+    """Test creating an agent with user-provided API key."""
+    session_id = str(uuid.uuid4())
+
+    # Mock the provider registry and model creation
+    mock_model = Mock()
+    mock_model.id = "gemini-2.0-flash"
+
+    # Mock Agent class
+    mock_agent = Mock()
+    mock_agent.session_id = session_id
+    mock_agent.session_state = {"tenant_id": str(tenant_id), "member_id": str(member_id)}
+    mock_agent.instructions = [SYSTEM_PROMPT]
+
+    with patch("app.agent.factory.create_model", return_value=mock_model), \
+         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("app.agent.factory.Agent", return_value=mock_agent) as mock_agent_cls:
+
+        agent = await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session,
+            user_id=str(user_id)
+        )
+
+        # Verify agent was created with correct parameters
+        assert agent is not None
+        mock_agent_cls.assert_called_once()
+        call_kwargs = mock_agent_cls.call_args[1]
+        assert call_kwargs["model"] == mock_model
+        assert call_kwargs["tools"] == [mock_mcp_tools]
+        assert call_kwargs["instructions"] == [SYSTEM_PROMPT]
+        assert call_kwargs["session_id"] == session_id
+        assert call_kwargs["session_state"] == {
+            "tenant_id": str(tenant_id),
+            "member_id": str(member_id)
+        }
+
+
+@pytest.mark.asyncio
+async def test_create_agent_without_user_api_key(db_session, mock_mcp_tools, tenant_id, member_id):
+    """Test creating an agent with system API key (no user key)."""
+    session_id = str(uuid.uuid4())
+
+    mock_model = Mock()
+    mock_model.id = "gemini-2.0-flash"
+
+    mock_agent = Mock()
+    mock_agent.session_id = session_id
+
+    with patch("app.agent.factory.create_model", return_value=mock_model), \
+         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("app.agent.factory.Agent", return_value=mock_agent):
+
+        agent = await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session,
+            user_id=None
+        )
+
+        assert agent is not None
+
+
+@pytest.mark.asyncio
+async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id):
+    """Test that MCP tools are included in agent creation."""
+    session_id = str(uuid.uuid4())
+
+    mock_model = Mock()
+    mock_mcp_tools = Mock()
+    mock_agent = Mock()
+
+    with patch("app.agent.factory.create_model", return_value=mock_model), \
+         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
+         patch("app.agent.factory.Agent", return_value=mock_agent):
+
+        from app.config import settings
+
+        await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session
+        )
+
+        # Verify MCPTools was created with correct URL
+        mock_mcp_cls.assert_called_once_with(url=settings.MCP_URL)
+
+
+@pytest.mark.asyncio
+async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant_id, member_id):
+    """Test that agent has Vietnamese system prompt."""
+    session_id = str(uuid.uuid4())
+
+    mock_model = Mock()
+    mock_agent = Mock()
+    mock_agent.instructions = [SYSTEM_PROMPT]
+
+    with patch("app.agent.factory.create_model", return_value=mock_model), \
+         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("app.agent.factory.Agent", return_value=mock_agent):
+
+        agent = await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session
+        )
+
+        # Verify system prompt is included
+        assert agent.instructions == [SYSTEM_PROMPT]
+
+
+def test_system_prompt_is_vietnamese():
+    """Test that system prompt is in Vietnamese."""
+    assert "trợ lý quản lý chi phí cầu lông" in SYSTEM_PROMPT
+    assert "VND" in SYSTEM_PROMPT
+    assert "tiếng Việt" in SYSTEM_PROMPT

@@ -1,0 +1,36 @@
+"""Agent session model."""
+
+import json
+import uuid
+
+from sqlalchemy import Text, DateTime, func
+from sqlalchemy.orm import Mapped, mapped_column, validates
+
+from app.models.base import Base, BaseMixin
+
+
+class AgentSession(Base, BaseMixin):
+    """Agent session for storing conversation history."""
+
+    __tablename__ = "agent_sessions"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    channel: Mapped[str] = mapped_column(default="web")  # "web" or "telegram"
+    _messages: Mapped[str] = mapped_column(Text, name="messages", default="")
+    updated_at: Mapped[str] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    @property
+    def messages(self) -> list:
+        """Get messages as list."""
+        if not self._messages:
+            return []
+        try:
+            return json.loads(self._messages)
+        except (json.JSONDecodeError, TypeError):
+            return []
+
+    @messages.setter
+    def messages(self, value: list) -> None:
+        """Set messages from list."""
+        self._messages = json.dumps(value) if value else ""

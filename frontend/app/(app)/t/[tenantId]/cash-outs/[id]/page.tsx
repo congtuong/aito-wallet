@@ -220,6 +220,19 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 <p className="text-sm text-muted-foreground">{cashOut.notes}</p>
               </div>
             )}
+            {cashOut.line_items && cashOut.line_items.length > 0 && (
+              <div className="pt-4 border-t">
+                <h4 className="font-medium mb-3">Chi tiết hóa đơn</h4>
+                <div className="space-y-2">
+                  {cashOut.line_items.map((item) => (
+                    <div key={item.id} className="flex justify-between text-sm">
+                      <span>{item.description} ({item.quantity} x {formatVnd(item.unit_price)})</span>
+                      <span className="font-medium">{formatVnd(item.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 

@@ -3,13 +3,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Copy, Trash2, LogOut } from 'lucide-react'
+import { Copy, Trash2, LogOut, Key } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
-import { tenantApi } from '@/lib/api'
-import type { TenantResponse, TenantUpdate } from '@/lib/types'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { tenantApi, aiSettingsApi } from '@/lib/api'
+import type { TenantResponse, TenantUpdate, AISettings, AIProvider, AISettingsUpdate } from '@/lib/types'
 import gsap from 'gsap'
 
 export default function SettingsPage() {
@@ -21,6 +29,12 @@ export default function SettingsPage() {
   const [name, setName] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+
+  // AI Settings state
+  const [aiSettings, setAiSettings] = useState<AISettings | null>(null)
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('gemini')
+  const [apiKey, setApiKey] = useState('')
+  const [isSavingAi, setIsSavingAi] = useState(false)
 
   const cardsRef = useRef<HTMLDivElement>(null)
 
@@ -41,6 +55,21 @@ export default function SettingsPage() {
 
     loadTenant()
   }, [tenantId])
+
+  useEffect(() => {
+    async function loadAISettings() {
+      try {
+        const data = await aiSettingsApi.get()
+        setAiSettings(data)
+        setSelectedProvider(data.provider)
+        setApiKey('')
+      } catch (error) {
+        console.error('Failed to load AI settings:', error)
+      }
+    }
+
+    loadAISettings()
+  }, [])
 
   useEffect(() => {
     if (!cardsRef.current) return
@@ -121,6 +150,45 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleSaveAISettings() {
+    if (!apiKey.trim()) {
+      toast.error('Vui lòng nhập API key')
+      return
+    }
+
+    try {
+      setIsSavingAi(true)
+      const update: AISettingsUpdate = {
+        provider: selectedProvider,
+        api_key: apiKey,
+      }
+      const updated = await aiSettingsApi.update(update)
+      setAiSettings(updated)
+      setApiKey('')
+      toast.success('Đã lưu cài đặt AI thành công')
+    } catch (error) {
+      console.error('Failed to save AI settings:', error)
+      toast.error('Không thể lưu cài đặt AI')
+    } finally {
+      setIsSavingAi(false)
+    }
+  }
+
+  async function handleDeleteApiKey() {
+    try {
+      setIsSavingAi(true)
+      await aiSettingsApi.delete()
+      setAiSettings(null)
+      setApiKey('')
+      toast.success('Đã xóa API key')
+    } catch (error) {
+      console.error('Failed to delete API key:', error)
+      toast.error('Không thể xóa API key')
+    } finally {
+      setIsSavingAi(false)
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -196,6 +264,79 @@ export default function SettingsPage() {
               />
               <p className="text-xs text-muted-foreground">
                 Webhook configuration will be available in a future update
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Key className="h-5 w-5" />
+              Cài đặt AI
+            </CardTitle>
+            <CardDescription>
+              Thiết lập nhà cung cấp AI và API key cho trợ lý ảo
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="provider">Nhà cung cấp AI</Label>
+              <Select
+                value={selectedProvider}
+                onValueChange={(value: AIProvider) => setSelectedProvider(value)}
+              >
+                <SelectTrigger id="provider">
+                  <SelectValue placeholder="Chọn nhà cung cấp" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="gemini">Google Gemini</SelectItem>
+                  <SelectItem value="openai">OpenAI (GPT-4)</SelectItem>
+                  <SelectItem value="anthropic">Anthropic (Claude)</SelectItem>
+                  <SelectItem value="openrouter">OpenRouter</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="apiKey">API Key</Label>
+              <Input
+                id="apiKey"
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={aiSettings?.has_custom_key ? '••••••••••••••••' : 'Nhập API key của bạn'}
+              />
+              <p className="text-xs text-muted-foreground">
+                {aiSettings?.has_custom_key
+                  ? 'Đang sử dụng API key tùy chỉnh. Nhập key mới để thay đổi.'
+                  : 'Đang sử dụng API key của hệ thống. Nhập key để sử dụng key riêng của bạn.'}
+              </p>
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                onClick={handleSaveAISettings}
+                disabled={isSavingAi || !apiKey.trim()}
+              >
+                {isSavingAi ? 'Đang lưu...' : 'Lưu'}
+              </Button>
+              {aiSettings?.has_custom_key && (
+                <Button
+                  onClick={handleDeleteApiKey}
+                  variant="outline"
+                  disabled={isSavingAi}
+                >
+                  Xóa API Key
+                </Button>
+              )}
+            </div>
+
+            <Separator />
+
+            <div className="rounded-lg bg-muted p-3">
+              <p className="text-xs text-muted-foreground">
+                <strong className="text-foreground">Lưu ý:</strong> API key của bạn được lưu trữ an toàn và chỉ được sử dụng cho các yêu cầu AI của bạn. Xóa API key sẽ quay về sử dụng key của hệ thống.
               </p>
             </div>
           </CardContent>

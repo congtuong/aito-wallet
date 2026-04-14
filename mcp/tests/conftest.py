@@ -1,0 +1,91 @@
+import asyncio
+import os
+import sys
+import uuid
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import Text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.types import UserDefinedType
+
+# Set required environment variables for testing
+os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+os.environ.setdefault("MCP_PORT", "8002")
+
+from app.models.base import Base
+import sqlalchemy as sa
+
+
+# Custom UUID type for SQLite compatibility
+class UUID(UserDefinedType):
+    cache_ok = True
+
+    def get_col_spec(self):
+        return "CHAR(32)"
+
+    def bind_processor(self, dialect):
+        def process(value):
+            if value is None:
+                return None
+            return value.hex if hasattr(value, "hex") else str(value)
+        return process
+
+    def result_processor(self, dialect, coltype):
+        def process(value):
+            if value is None:
+                return None
+            return uuid.UUID(hex=value)
+        return process
+
+
+# Use in-memory SQLite for faster tests
+TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+
+engine = create_async_engine(
+    TEST_DATABASE_URL,
+    echo=False,
+    connect_args={"check_same_thread": False},
+)
+TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+@pytest.fixture(scope="session")
+def event_loop():
+    loop = asyncio.new_event_loop()
+    yield loop
+    loop.close()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def setup_db():
+    # Import all models to ensure they're registered with Base
+    from app.models import tenant, tenant_member, cash_out, transfer, payment
+
+    # Replace Uuid with our custom UUID type for SQLite
+    for model in Base.__subclasses__():
+        for col in model.__table__.columns:
+            if isinstance(col.type, sa.Uuid):
+                col.type = UUID()
+
+    # Replace JSONB with Text for SQLite compatibility
+    for model in Base.__subclasses__():
+        for col in model.__table__.columns:
+            if hasattr(col.type, "__class__") and "JSONB" in str(col.type.__class__):
+                col.type = Text()
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+
+
+@pytest_asyncio.fixture
+async def db_session():
+    async with TestSession() as session:
+        yield session
+
+
+def make_uuid() -> str:
+    return str(uuid.uuid4())

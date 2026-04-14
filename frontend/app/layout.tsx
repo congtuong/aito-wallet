@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { PT_Serif } from 'next/font/google'
 import { Toaster } from 'sonner'
 import { AuthProvider } from '@/lib/auth'
+import { CopilotKit } from '@copilotkit/react-core'
+import { getCopilotRuntimeUrl, getAgentName } from '@/lib/copilot'
 import './globals.css'
 
 const ptSerif = PT_Serif({
@@ -26,10 +28,12 @@ export default function RootLayout({
       className={`${ptSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <AuthProvider>
-          {children}
-          <Toaster position="top-right" richColors />
-        </AuthProvider>
+        <CopilotKit runtimeUrl={getCopilotRuntimeUrl()} agent={getAgentName()}>
+          <AuthProvider>
+            {children}
+            <Toaster position="top-right" richColors />
+          </AuthProvider>
+        </CopilotKit>
       </body>
     </html>
   )

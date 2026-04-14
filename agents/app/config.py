@@ -1,0 +1,49 @@
+"""Configuration settings for agents service."""
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # Database
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/badminton"
+
+    # LLM Provider
+    LLM_PROVIDER: str = "gemini"  # gemini | openai | anthropic | openrouter
+    LLM_MODEL: str = "gemini-2.0-flash"
+
+    # System API Keys (fallback when user has no own key)
+    GEMINI_API_KEY: str | None = None
+    OPENAI_API_KEY: str | None = None
+    ANTHROPIC_API_KEY: str | None = None
+    OPENROUTER_API_KEY: str | None = None
+
+    # Encryption for user API keys
+    SYSTEM_ENCRYPTION_KEY: str | None = None
+
+    # MCP Server
+    MCP_URL: str = "http://mcp:8002/sse"
+
+    # Telegram
+    TELEGRAM_BOT_TOKEN: str | None = None
+
+    # Application
+    APP_TITLE: str = "Badminton Agent Service"
+    APP_VERSION: str = "0.1.0"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Get cached settings instance."""
+    return Settings()
+
+
+settings = get_settings()

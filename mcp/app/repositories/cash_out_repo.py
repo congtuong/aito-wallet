@@ -1,0 +1,193 @@
+"""CashOut repository with tenant-specific operations."""
+import uuid
+from datetime import datetime, timezone
+from typing import Protocol
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.cash_out import CashOut, CashOutParticipant, CashOutLineItem
+from app.models.tenant_member import TenantMember
+from app.repositories.base import SQLAlchemyRepository
+
+
+class CashOutRepo(SQLAlchemyRepository):
+    """Repository for CashOut model."""
+
+    def __init__(self, session: AsyncSession):
+        super().__init__(CashOut, session)
+
+    async def list_by_tenant(
+        self,
+        tenant_id: uuid.UUID,
+        status: str | None = None,
+        category: str | None = None,
+    ) -> list[CashOut]:
+        """List cash outs for a tenant with optional filters."""
+        stmt = select(CashOut).where(CashOut.tenant_id == tenant_id)
+
+        if status:
+            stmt = stmt.where(CashOut.status == status)
+        if category:
+            stmt = stmt.where(CashOut.category == category)
+
+        stmt = stmt.order_by(CashOut.created_at.desc())
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def create_with_participants(
+        self,
+        tenant_id: uuid.UUID,
+        created_by: uuid.UUID,
+        paid_by: uuid.UUID,
+        title: str,
+        category: str,
+        total_amount: int,
+        split_type: str,
+        participant_shares: dict[uuid.UUID, int],
+        notes: str | None = None,
+    ) -> CashOut:
+        """Create a cash out with participants."""
+        cash_out = CashOut(
+            tenant_id=tenant_id,
+            created_by=created_by,
+            paid_by=paid_by,
+            title=title,
+            category=category,
+            total_amount=total_amount,
+            split_type=split_type,
+            status="open",
+            notes=notes,
+        )
+        self.session.add(cash_out)
+        await self.session.flush()
+
+        # Create participants
+        for member_id, share_amount in participant_shares.items():
+            participant = CashOutParticipant(
+                cash_out_id=cash_out.id,
+                member_id=member_id,
+                share_amount=share_amount,
+            )
+            self.session.add(participant)
+
+        await self.session.flush()
+        return cash_out
+
+    async def create_with_line_items(
+        self,
+        tenant_id: uuid.UUID,
+        created_by: uuid.UUID,
+        paid_by: uuid.UUID,
+        title: str | None,
+        category: str,
+        line_items_data: list[dict],
+        split_type: str,
+        participant_shares: dict[uuid.UUID, int],
+        notes: str | None = None,
+    ) -> CashOut:
+        """Create a cash out with line items and participants."""
+        # Calculate amounts and total
+        total_amount = 0
+        processed_items = []
+        for i, item in enumerate(line_items_data):
+            amount = item['quantity'] * item['unit_price']
+            total_amount += amount
+            processed_items.append({
+                'description': item['description'],
+                'quantity': item['quantity'],
+                'unit_price': item['unit_price'],
+                'amount': amount,
+                'sort_order': i,
+            })
+
+        # Auto-generate title
+        effective_title = title or (line_items_data[0]['description'] if line_items_data else 'Untitled')
+
+        # Create cash out
+        cash_out = CashOut(
+            tenant_id=tenant_id,
+            created_by=created_by,
+            paid_by=paid_by,
+            title=effective_title,
+            category=category,
+            total_amount=total_amount,
+            split_type=split_type,
+            status="open",
+            notes=notes,
+        )
+        self.session.add(cash_out)
+        await self.session.flush()
+
+        # Create line items
+        for item_data in processed_items:
+            line_item = CashOutLineItem(
+                cash_out_id=cash_out.id,
+                description=item_data['description'],
+                quantity=item_data['quantity'],
+                unit_price=item_data['unit_price'],
+                amount=item_data['amount'],
+                sort_order=item_data['sort_order'],
+            )
+            self.session.add(line_item)
+
+        # Create participants
+        for member_id, share_amount in participant_shares.items():
+            participant = CashOutParticipant(
+                cash_out_id=cash_out.id,
+                member_id=member_id,
+                share_amount=share_amount,
+            )
+            self.session.add(participant)
+
+        await self.session.flush()
+        return cash_out
+
+    async def close_and_update_balances(self, cash_out_id: uuid.UUID) -> CashOut:
+        """Close a cash out and update member balances."""
+        # Get cash out with participants
+        stmt = select(CashOut).where(CashOut.id == cash_out_id)
+        result = await self.session.execute(stmt)
+        cash_out = result.scalar_one_or_none()
+
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+
+        if cash_out.status != "open":
+            raise ValueError(f"Cannot close cash out with status: {cash_out.status}")
+
+        # Get participants
+        part_stmt = select(CashOutParticipant).where(
+            CashOutParticipant.cash_out_id == cash_out_id
+        )
+        part_result = await self.session.execute(part_stmt)
+        participants = list(part_result.scalars().all())
+
+        # Get payer
+        payer_stmt = select(TenantMember).where(TenantMember.id == cash_out.paid_by)
+        payer_result = await self.session.execute(payer_stmt)
+        payer = payer_result.scalar_one_or_none()
+
+        if not payer:
+            raise ValueError(f"Payer not found: {cash_out.paid_by}")
+
+        # Update balances
+        payer_share = next(
+            (p.share_amount for p in participants if p.member_id == cash_out.paid_by),
+            0,
+        )
+        payer.balance += cash_out.total_amount - payer_share
+
+        for participant in participants:
+            if participant.member_id != cash_out.paid_by:
+                member_stmt = select(TenantMember).where(
+                    TenantMember.id == participant.member_id
+                )
+                member_result = await self.session.execute(member_stmt)
+                member = member_result.scalar_one_or_none()
+                if member:
+                    member.balance -= participant.share_amount
+
+        cash_out.status = "closed"
+        cash_out.closed_at = datetime.now(timezone.utc)
+
+        await self.session.flush()
+        return cash_out

@@ -1,0 +1,203 @@
+"""TDD tests for expense/cash_out tools.
+
+These tests are written FIRST (TDD RED phase) to define the expected behavior.
+"""
+import uuid
+import pytest
+from datetime import datetime, timezone
+from app.tools.expense_tools import create_expense, list_expenses, close_expense
+
+
+@pytest.mark.asyncio
+async def test_create_expense_equal_split(db_session):
+    """Test creating an expense with equal split among participants."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    # Create tenant and members
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=200000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    member3 = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([payer, member2, member3])
+    await db_session.flush()
+
+    # Create expense with equal split: 150,000 / 3 = 50,000 each
+    result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Court booking",
+        "booking",
+        150000,
+        "equal",
+        ["Alice", "Bob", "Charlie"],
+    )
+
+    assert "created" in result.lower()
+    assert "150,000" in result
+
+
+@pytest.mark.asyncio
+async def test_create_expense_custom_split(db_session):
+    """Test creating an expense with custom split amounts."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    # Create tenant and members
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=200000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    # Create expense with custom split: Alice 100k, Bob 50k
+    result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Equipment",
+        "equipment",
+        150000,
+        "custom",
+        ["Alice", "Bob"],
+        custom_splits={"Alice": 100000, "Bob": 50000},
+    )
+
+    assert "created" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_create_expense_percentage_split(db_session):
+    """Test creating an expense with percentage split."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    # Create tenant and members
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=200000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    member3 = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([payer, member2, member3])
+    await db_session.flush()
+
+    # Create expense with percentage split: Alice 50%, Bob 30%, Charlie 20%
+    result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Coaching",
+        "coaching",
+        100000,
+        "percentage",
+        ["Alice", "Bob", "Charlie"],
+        custom_splits={"Alice": 50, "Bob": 30, "Charlie": 20},
+    )
+
+    assert "created" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_close_expense_updates_balances(db_session):
+    """Test that closing an expense updates member balances."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.repositories.cash_out_repo import CashOutRepo
+
+    # Create tenant and members
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    # Create expense: 60k total, Alice pays, equal split (30k each)
+    cash_out = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    # Get the cash_out_id from result
+    repo = CashOutRepo(db_session)
+    cash_outs = await repo.list_by_tenant(tenant.id)
+    cash_out = cash_outs[0]
+
+    # Close the expense
+    result = await close_expense(db_session, str(cash_out.id))
+
+    # Verify balances: Alice should have +30k (paid 60k, owes 30k)
+    # Bob should have -30k (owes 30k)
+    await db_session.refresh(payer)
+    await db_session.refresh(member2)
+
+    assert payer.balance == 130000  # 100k + 60k - 30k
+    assert member2.balance == -30000  # 0 - 30k
+    assert "closed" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_list_expenses_shows_all(db_session):
+    """Test that list_expenses shows all expenses for a tenant."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    # Create tenant and members
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    db_session.add(payer)
+    await db_session.flush()
+
+    # Create two expenses
+    await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Booking 1",
+        "booking",
+        50000,
+        "equal",
+        ["Alice"],
+    )
+
+    await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        30000,
+        "equal",
+        ["Alice"],
+    )
+
+    # List expenses
+    result = await list_expenses(db_session, str(tenant.id))
+    assert "Booking 1" in result
+    assert "Ministop" in result

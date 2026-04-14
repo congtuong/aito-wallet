@@ -26,6 +26,7 @@ import {
   LogOut,
   User,
   Trophy,
+  MessageCircle,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -65,6 +66,7 @@ export default function AppLayout({
     { href: `/t/${tenantId}/recurring`, label: 'Recurring', icon: Repeat },
     { href: `/t/${tenantId}/history`, label: 'History', icon: History },
     { href: `/t/${tenantId}/reports`, label: 'Reports', icon: BarChart3 },
+    { href: `/t/${tenantId}/chat`, label: 'Chat', icon: MessageCircle },
     { href: `/t/${tenantId}/settings`, label: 'Settings', icon: Settings },
   ]
 

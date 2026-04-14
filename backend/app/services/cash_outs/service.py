@@ -2,9 +2,10 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut, CashOutParticipant
+from app.models.cash_out import CashOut, CashOutLineItem, CashOutParticipant
 from app.models.tenant_member import TenantMember
 from app.services.cash_outs.custom_split import CustomSplit
 from app.services.cash_outs.equal_split import EqualSplit
@@ -30,18 +31,38 @@ class CashOutService:
         tenant_id: uuid.UUID,
         created_by: uuid.UUID,
         paid_by: uuid.UUID,
-        title: str,
+        title: str | None,
         category: str,
-        total: int,
+        line_items_data: list[dict],
         split_type: str,
         participant_ids: list[uuid.UUID],
         custom_splits: dict[str, int] | None = None,
         notes: str | None = None,
     ) -> CashOut:
-        """Create a new cash out with participants and calculated shares."""
+        """Create a new cash out with line items, participants and calculated shares."""
         # Validate paid_by is in participants
         if paid_by not in participant_ids:
             raise ValueError("paid_by must be a participant")
+
+        if not line_items_data:
+            raise ValueError("At least one line item is required")
+
+        # Calculate line item amounts and total
+        total = 0
+        processed_items = []
+        for i, item in enumerate(line_items_data):
+            amount = item["quantity"] * item["unit_price"]
+            total += amount
+            processed_items.append({
+                "description": item["description"],
+                "quantity": item["quantity"],
+                "unit_price": item["unit_price"],
+                "amount": amount,
+                "sort_order": i,
+            })
+
+        # Auto-generate title from first line item
+        effective_title = title or line_items_data[0]["description"]
 
         # Get the strategy
         strategy = self._strategies.get(split_type)
@@ -63,7 +84,7 @@ class CashOutService:
             tenant_id=tenant_id,
             created_by=created_by,
             paid_by=paid_by,
-            title=title,
+            title=effective_title,
             category=category,
             total_amount=total,
             split_type=split_type,
@@ -73,7 +94,22 @@ class CashOutService:
         self.session.add(cash_out)
         await self.session.flush()
 
+        # Create line items and collect them
+        created_line_items: list[CashOutLineItem] = []
+        for item_data in processed_items:
+            line_item = CashOutLineItem(
+                cash_out_id=cash_out.id,
+                description=item_data["description"],
+                quantity=item_data["quantity"],
+                unit_price=item_data["unit_price"],
+                amount=item_data["amount"],
+                sort_order=item_data["sort_order"],
+            )
+            self.session.add(line_item)
+            created_line_items.append(line_item)
+
         # Create participants
+        created_participants: list[CashOutParticipant] = []
         for pid in participant_ids:
             participant = CashOutParticipant(
                 cash_out_id=cash_out.id,
@@ -81,8 +117,12 @@ class CashOutService:
                 share_amount=shares[str(pid)],
             )
             self.session.add(participant)
+            created_participants.append(participant)
 
         await self.session.flush()
+
+        # Refresh to load line_items relationship for async serialization
+        await self.session.refresh(cash_out, ["line_items"])
         return cash_out
 
     async def close(self, cash_out_id: uuid.UUID) -> CashOut:
@@ -210,18 +250,21 @@ class CashOutService:
         return await self._get_with_participants(cash_out_id)
 
     async def _get_with_participants(self, cash_out_id: uuid.UUID) -> CashOut | None:
-        """Get a cash out with participants (internal method)."""
+        """Get a cash out with participants and line items (internal method)."""
         stmt = select(CashOut).where(CashOut.id == cash_out_id)
         result = await self.session.execute(stmt)
         cash_out = result.scalar_one_or_none()
 
         if cash_out:
-            # Load participants
+            # Load participants (no relationship defined, set dynamically)
             part_stmt = select(CashOutParticipant).where(
                 CashOutParticipant.cash_out_id == cash_out_id
             )
             part_result = await self.session.execute(part_stmt)
             cash_out.participants = list(part_result.scalars().all())
+
+            # Load line items via relationship refresh
+            await self.session.refresh(cash_out, ["line_items"])
 
         return cash_out
 
@@ -233,7 +276,9 @@ class CashOutService:
         paid_by: uuid.UUID | None = None,
     ) -> list[CashOut]:
         """List cash outs with optional filters."""
-        stmt = select(CashOut).where(CashOut.tenant_id == tenant_id)
+        stmt = select(CashOut).where(CashOut.tenant_id == tenant_id).options(
+            selectinload(CashOut.line_items)
+        )
 
         if status:
             stmt = stmt.where(CashOut.status == status)

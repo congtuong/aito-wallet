@@ -3,8 +3,8 @@
 import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { cashOutApi, memberApi } from '@/lib/api'
-import type { MemberResponse, CashOutCategory, SplitType } from '@/lib/types'
+import { cashOutApi, memberApi, calculateLineItemsTotal } from '@/lib/api'
+import type { MemberResponse, CashOutCategory, SplitType, CashOutLineItemCreate } from '@/lib/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select'
 import { SplitForm } from '@/components/SplitForm'
 import { MemberSelector } from '@/components/MemberSelector'
+import { LineItemsForm } from '@/components/LineItemsForm'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 
 interface NewCashOutPageProps {
@@ -38,7 +39,7 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
   // Form state
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<CashOutCategory>('booking')
-  const [totalAmount, setTotalAmount] = useState('')
+  const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>([{ description: '', quantity: 1, unit_price: 0 }])
   const [paidById, setPaidById] = useState('')
   const [splitType, setSplitType] = useState<SplitType>('equal')
   const [participantIds, setParticipantIds] = useState<string[]>([])
@@ -59,24 +60,33 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!title || !totalAmount || !paidById || participantIds.length === 0) {
+    const total = calculateLineItemsTotal(lineItems)
+
+    if (!paidById || participantIds.length === 0) {
       toast.error('Please fill in all required fields')
       return
     }
 
-    const amount = parseFloat(totalAmount)
-    if (isNaN(amount) || amount <= 0) {
-      toast.error('Please enter a valid amount')
+    const validLineItems = lineItems.filter(item => item.description && item.unit_price > 0)
+    if (validLineItems.length === 0) {
+      toast.error('Please add at least one line item with description and unit price')
       return
     }
+
+    if (total <= 0) {
+      toast.error('Total amount must be greater than zero')
+      return
+    }
+
+    const effectiveTitle = title || lineItems[0]?.description || 'Untitled'
 
     setIsSubmitting(true)
     try {
       await cashOutApi.create(tenantId, paidById, {
         paid_by: paidById,
-        title,
+        title: effectiveTitle || null,
         category,
-        total_amount: amount,
+        line_items: validLineItems,
         split_type: splitType,
         participant_ids: participantIds,
         custom_splits: splitType !== 'equal' ? customSplits : null,
@@ -125,13 +135,12 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="title">Title *</Label>
+              <Label htmlFor="title">Title</Label>
               <Input
                 id="title"
                 placeholder="e.g., Saturday court booking"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                required
               />
             </div>
 
@@ -151,20 +160,6 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="amount">Total Amount (VND) *</Label>
-              <Input
-                id="amount"
-                type="number"
-                min="0"
-                step="1000"
-                placeholder="0"
-                value={totalAmount}
-                onChange={(e) => setTotalAmount(e.target.value)}
-                required
-              />
-            </div>
-
             <MemberSelector
               tenantId={tenantId}
               value={paidById}
@@ -174,6 +169,8 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
           </CardContent>
         </Card>
 
+        <LineItemsForm items={lineItems} onChange={setLineItems} />
+
         <Card>
           <CardHeader>
             <CardTitle>Split Configuration</CardTitle>
@@ -181,7 +178,7 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
           <CardContent>
             <SplitForm
               splitType={splitType}
-              totalAmount={parseFloat(totalAmount) || 0}
+              totalAmount={calculateLineItemsTotal(lineItems)}
               members={members}
               customSplits={customSplits}
               onChange={(data) => {

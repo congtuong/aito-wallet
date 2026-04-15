@@ -4,7 +4,7 @@ import os
 
 from agno.models.openai.chat import OpenAIChat
 
-from app.agent.providers import register_provider
+from app.agent.providers.registry import register_provider
 from app.config import settings
 
 

@@ -4,23 +4,32 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
+class RecurringCashOutLineItemCreate(BaseModel):
+    description: str
+    quantity: int = 1
+    unit_price: int
+    participant_ids: list[uuid.UUID]
+
+
+class RecurringCashOutLineItemResponse(BaseModel):
+    description: str
+    quantity: int
+    unit_price: int
+    amount: int
+    participant_ids: list[uuid.UUID]
+
+
 class RecurringCashOutCreate(BaseModel):
     paid_by: uuid.UUID
     title: str
     category: str  # booking, ministop, coaching, equipment, other
-    total_amount: int
-    split_type: str = "equal"
-    participant_ids: list[uuid.UUID]
-    custom_splits: dict[str, int] | None = None
+    line_items: list[RecurringCashOutLineItemCreate]
     cron_pattern: str  # e.g. "weekly:tue", "monthly:1"
 
 
 class RecurringCashOutUpdate(BaseModel):
     title: str | None = None
-    total_amount: int | None = None
-    split_type: str | None = None
-    participant_ids: list[uuid.UUID] | None = None
-    custom_splits: dict[str, int] | None = None
+    line_items: list[RecurringCashOutLineItemCreate] | None = None
     cron_pattern: str | None = None
 
 
@@ -32,9 +41,7 @@ class RecurringCashOutResponse(BaseModel):
     title: str
     category: str
     total_amount: int
-    split_type: str
-    participant_ids: list[uuid.UUID]
-    custom_splits: dict[str, int] | None = None
+    line_items: list[RecurringCashOutLineItemResponse]
     cron_pattern: str
     next_run: datetime | None = None
     is_active: bool

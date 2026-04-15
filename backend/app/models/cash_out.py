@@ -21,9 +21,6 @@ class CashOut(Base, BaseMixin):
         String
     )  # booking, ministop, coaching, equipment, other
     total_amount: Mapped[int] = mapped_column(Integer)
-    split_type: Mapped[str] = mapped_column(
-        String, default="equal"
-    )  # equal, custom, percentage
     status: Mapped[str] = mapped_column(
         String, default="open"
     )  # open, closed, cancelled
@@ -33,7 +30,9 @@ class CashOut(Base, BaseMixin):
     )
 
     line_items: Mapped[list[CashOutLineItem]] = relationship(
-        cascade="all, delete-orphan", order_by="CashOutLineItem.sort_order"
+        back_populates="cash_out",
+        cascade="all, delete-orphan",
+        order_by="CashOutLineItem.sort_order",
     )
 
 
@@ -50,16 +49,21 @@ class CashOutLineItem(Base, BaseMixin):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     cash_out: Mapped[CashOut] = relationship(back_populates="line_items")
+    splits: Mapped[list[CashOutLineSplit]] = relationship(
+        back_populates="line_item",
+        cascade="all, delete-orphan",
+        order_by="CashOutLineSplit.member_id",
+    )
 
 
-class CashOutParticipant(Base):
-    __tablename__ = "cash_out_participants"
+class CashOutLineSplit(Base, BaseMixin):
+    __tablename__ = "cash_out_line_splits"
 
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    cash_out_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("cash_outs.id"), index=True
+    cash_out_line_item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cash_out_line_items.id", ondelete="CASCADE"), index=True
     )
     member_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tenant_members.id"), index=True
     )
     share_amount: Mapped[int] = mapped_column(Integer)
+    line_item: Mapped[CashOutLineItem] = relationship(back_populates="splits")

@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.cash_out import (
     CashOutCreate,
+    CashOutMemberShareResponse,
     CashOutResponse,
     CashOutUpdate,
-    ParticipantResponse,
 )
 from app.services.cash_outs.service import CashOutService
 
@@ -32,9 +32,6 @@ async def create_cash_out(
             title=data.title,
             category=data.category,
             line_items_data=[item.model_dump() for item in data.line_items],
-            split_type=data.split_type,
-            participant_ids=data.participant_ids,
-            custom_splits=data.custom_splits,
             notes=data.notes,
         )
         return CashOutResponse.model_validate(cash_out)
@@ -130,16 +127,21 @@ async def cancel_cash_out(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.get("/{cash_out_id}/participants", response_model=list[ParticipantResponse])
+@router.get(
+    "/{cash_out_id}/participants", response_model=list[CashOutMemberShareResponse]
+)
 async def get_cash_out_participants(
     cash_out_id: uuid.UUID,
     session: AsyncSession = Depends(get_db),
 ):
-    """Get participants for a cash out."""
+    """Get derived member shares for a cash out."""
     service = CashOutService(session)
     cash_out = await service.get_with_participants(cash_out_id)
     if not cash_out:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
         )
-    return [ParticipantResponse.model_validate(p) for p in cash_out.participants]
+    return [
+        CashOutMemberShareResponse(**share)
+        for share in service.get_member_shares(cash_out)
+    ]

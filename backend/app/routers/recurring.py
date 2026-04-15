@@ -33,11 +33,8 @@ async def create_recurring(
             paid_by=data.paid_by,
             title=data.title,
             category=data.category,
-            total_amount=data.total_amount,
-            split_type=data.split_type,
-            participant_ids=data.participant_ids,
+            line_items=[item.model_dump() for item in data.line_items],
             cron_pattern=data.cron_pattern,
-            custom_splits=data.custom_splits,
         )
         return _to_response(recurring)
     except ValueError as e:
@@ -132,7 +129,7 @@ async def execute_recurring(
         return CashOutFromRecurringResponse(
             cash_out_id=cash_out.id,
             recurring_id=recurring_id,
-            next_run=recurring.next_run.isoformat() if recurring.next_run else None,
+            next_run=recurring.next_run,
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -142,6 +139,7 @@ def _to_response(recurring) -> RecurringCashOutResponse:
     """Convert RecurringCashOut model to response schema."""
     import json
 
+    line_items = json.loads(recurring.line_items)
     return RecurringCashOutResponse(
         id=recurring.id,
         tenant_id=recurring.tenant_id,
@@ -150,15 +148,18 @@ def _to_response(recurring) -> RecurringCashOutResponse:
         title=recurring.title,
         category=recurring.category,
         total_amount=recurring.total_amount,
-        split_type=recurring.split_type,
-        participant_ids=[
-            uuid.UUID(pid) for pid in json.loads(recurring.participant_ids)
+        line_items=[
+            {
+                "description": item["description"],
+                "quantity": item["quantity"],
+                "unit_price": item["unit_price"],
+                "amount": item["quantity"] * item["unit_price"],
+                "participant_ids": [uuid.UUID(pid) for pid in item["participant_ids"]],
+            }
+            for item in line_items
         ],
-        custom_splits=json.loads(recurring.custom_splits)
-        if recurring.custom_splits
-        else None,
         cron_pattern=recurring.cron_pattern,
-        next_run=recurring.next_run.isoformat() if recurring.next_run else None,
+        next_run=recurring.next_run,
         is_active=recurring.is_active,
-        created_at=recurring.created_at.isoformat() if recurring.created_at else None,
+        created_at=recurring.created_at,
     )

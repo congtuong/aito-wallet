@@ -1,11 +1,11 @@
-'use client'
+"use client";
 
-import { use, useEffect, useState } from 'react'
-import { toast } from 'sonner'
-import { activityApi } from '@/lib/api'
-import type { ActivityLogResponse } from '@/lib/types'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { use, useEffect, useEffectEvent, useState } from "react";
+import { toast } from "sonner";
+import { activityApi } from "@/lib/api";
+import type { ActivityLogResponse } from "@/lib/types";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -13,77 +13,79 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
-import { Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function HistoryPage({
   params,
 }: {
-  params: Promise<{ tenantId: string }>
+  params: Promise<{ tenantId: string }>;
 }) {
-  const { tenantId } = use(params)
+  const { tenantId } = use(params);
 
-  const [isLoading, setIsLoading] = useState(true)
-  const [activities, setActivities] = useState<ActivityLogResponse[]>([])
-  const [page, setPage] = useState(1)
-  const [limit] = useState(20)
-  const [hasMore, setHasMore] = useState(false)
+  const [isLoading, setIsLoading] = useState(true);
+  const [activities, setActivities] = useState<ActivityLogResponse[]>([]);
+  const [page, setPage] = useState(1);
+  const [limit] = useState(20);
+  const [hasMore, setHasMore] = useState(false);
 
-  const loadActivities = () => {
+  const loadActivities = useEffectEvent(() => {
     activityApi
       .list(tenantId, page, limit)
       .then((data) => {
-        setActivities(data)
-        setHasMore(data.length === limit)
+        setActivities(data);
+        setHasMore(data.length === limit);
       })
       .catch(() => {
-        toast.error('Failed to load activity history')
+        toast.error("Failed to load activity history");
       })
-      .finally(() => setIsLoading(false))
-  }
+      .finally(() => setIsLoading(false));
+  });
 
   useEffect(() => {
-    loadActivities()
-  }, [tenantId, page])
+    loadActivities();
+  }, [tenantId, page]);
 
   const handlePrevPage = () => {
     if (page > 1) {
-      setIsLoading(true)
-      setPage(page - 1)
+      setIsLoading(true);
+      setPage(page - 1);
     }
-  }
+  };
 
   const handleNextPage = () => {
     if (hasMore) {
-      setIsLoading(true)
-      setPage(page + 1)
+      setIsLoading(true);
+      setPage(page + 1);
     }
-  }
+  };
 
   const getActionBadgeVariant = (actionType: string) => {
     switch (actionType.toLowerCase()) {
-      case 'create':
-        return 'default'
-      case 'update':
-      case 'modify':
-        return 'secondary'
-      case 'delete':
-      case 'remove':
-        return 'destructive'
+      case "create":
+        return "default";
+      case "update":
+      case "modify":
+        return "secondary";
+      case "delete":
+      case "remove":
+        return "destructive";
       default:
-        return 'outline'
+        return "outline";
     }
-  }
+  };
 
-  const formatChanges = (changes: Record<string, unknown> | null | undefined): string => {
-    if (!changes) return '-'
+  const formatChanges = (
+    changes: Record<string, unknown> | null | undefined,
+  ): string => {
+    if (!changes) return "-";
     try {
-      return JSON.stringify(changes, null, 2)
+      return JSON.stringify(changes, null, 2);
     } catch {
-      return String(changes)
+      return String(changes);
     }
-  }
+  };
 
   return (
     <div className="space-y-6">
@@ -120,7 +122,10 @@ export default function HistoryPage({
                 <TableBody>
                   {activities.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                      <TableCell
+                        colSpan={5}
+                        className="h-24 text-center text-muted-foreground"
+                      >
                         No activity found
                       </TableCell>
                     </TableRow>
@@ -128,12 +133,16 @@ export default function HistoryPage({
                     activities.map((activity) => (
                       <TableRow key={activity.id}>
                         <TableCell>
-                          <Badge variant={getActionBadgeVariant(activity.action_type)}>
+                          <Badge
+                            variant={getActionBadgeVariant(
+                              activity.action_type,
+                            )}
+                          >
                             {activity.action_type.toUpperCase()}
                           </Badge>
                         </TableCell>
                         <TableCell className="capitalize">
-                          {activity.entity_type.replace(/_/g, ' ')}
+                          {activity.entity_type.replace(/_/g, " ")}
                         </TableCell>
                         <TableCell>{activity.member_name}</TableCell>
                         <TableCell>
@@ -157,9 +166,7 @@ export default function HistoryPage({
 
               {/* Pagination */}
               <div className="flex items-center justify-between mt-4">
-                <div className="text-sm text-muted-foreground">
-                  Page {page}
-                </div>
+                <div className="text-sm text-muted-foreground">Page {page}</div>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
@@ -186,5 +193,5 @@ export default function HistoryPage({
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

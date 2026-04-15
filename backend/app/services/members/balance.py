@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut, CashOutParticipant
+from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from app.models.payment import Payment
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
@@ -16,7 +16,7 @@ async def recalculate(session: AsyncSession, member_id: uuid.UUID) -> int:
     Balance formula:
     + SUM(verified payments)
     + SUM(closed cash_outs.total_amount where paid_by=member)
-    - SUM(closed cash_out_participants.share_amount where member_id)
+    - SUM(closed cash_out_line_splits.share_amount where member_id)
     + SUM(transfers to member) - SUM(transfers from member)
 
     Args:
@@ -42,9 +42,13 @@ async def recalculate(session: AsyncSession, member_id: uuid.UUID) -> int:
 
     # Sum of member's shares in closed cash outs (they owe this)
     shares_stmt = (
-        select(func.coalesce(func.sum(CashOutParticipant.share_amount), 0))
-        .join(CashOut, CashOutParticipant.cash_out_id == CashOut.id)
-        .where(CashOutParticipant.member_id == member_id, CashOut.status == "closed")
+        select(func.coalesce(func.sum(CashOutLineSplit.share_amount), 0))
+        .join(
+            CashOutLineItem,
+            CashOutLineSplit.cash_out_line_item_id == CashOutLineItem.id,
+        )
+        .join(CashOut, CashOutLineItem.cash_out_id == CashOut.id)
+        .where(CashOutLineSplit.member_id == member_id, CashOut.status == "closed")
     )
     shares_result = await session.execute(shares_stmt)
     shares_total = shares_result.scalar() or 0

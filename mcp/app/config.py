@@ -10,7 +10,11 @@ class Settings(BaseSettings):
     MCP_API_KEY: str = "dev-mcp-key-change-in-production"
     JWT_SECRET: str = "dev-secret-change-in-production"
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore"
+    }
 
 
 settings = Settings()

@@ -21,7 +21,7 @@ Next.js 16 (React 19) single-page application for the Badminton Fee Management s
 | `components.json` | shadcn/ui config: `base-nova` style, RSC enabled, `@/components/ui` alias, lucide icons |
 | `eslint.config.mjs` | ESLint flat config with `eslint-config-next` |
 | `postcss.config.mjs` | PostCSS with `@tailwindcss/postcss` plugin (TailwindCSS 4) |
-| `Dockerfile` | Node 22 Alpine image, `npm ci` + `npm run build`, exposes port 3000 |
+| `Dockerfile` | Bun Alpine image, `bun install --frozen-lockfile` + `bun run build`, exposes port 3000 |
 | `.env.local.example` | Template for `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000`) |
 | `CLAUDE.md` | References `@AGENTS.md` for AI agent instructions |
 
@@ -37,7 +37,7 @@ Next.js 16 (React 19) single-page application for the Badminton Fee Management s
 
 ### Working In This Directory
 - **Next.js 16 breaking changes**: Read `node_modules/next/dist/docs/` before writing Next.js-specific code — APIs may differ from training data
-- Run `npm run dev` for development server (port 3000), `npm run build` for production build, `npm run lint` for ESLint
+- Run `bun run dev` for development server (port 3000), `bun run build` for production build, `bun run lint` for ESLint
 - All monetary values are VND integers — use `formatVnd()` from `lib/api.ts` for display
 - Path alias `@/*` maps to the `frontend/` directory root (configured in `tsconfig.json` and `components.json`)
 - Backend API base URL is set via `NEXT_PUBLIC_API_URL` env var (defaults to `http://localhost:8000`)
@@ -48,7 +48,7 @@ Next.js 16 (React 19) single-page application for the Badminton Fee Management s
 - UI language is Vietnamese; keep user-facing strings in Vietnamese unless they are technical labels
 
 ### Testing Requirements
-- Run tests: `npm test`
+- Run tests: `bun test` or `bun run test`
 - Target: 80%+ coverage
 - Use Playwright for E2E tests of critical user flows
 - Use React Testing Library for component tests

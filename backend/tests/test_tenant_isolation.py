@@ -78,9 +78,14 @@ async def test_member_cannot_see_other_tenant_data(
             "paid_by": str(member_a_id),
             "title": "Tenant A Expense",
             "category": "other",
-            "line_items": [{"description": "Tenant A Expense", "quantity": 1, "unit_price": 100000}],
-            "split_type": "equal",
-            "participant_ids": [str(member_a_id)],
+            "line_items": [
+                {
+                    "description": "Tenant A Expense",
+                    "quantity": 1,
+                    "unit_price": 100000,
+                    "participant_ids": [str(member_a_id)],
+                }
+            ],
         },
     )
     assert cash_out_a_response.status_code == 201
@@ -278,9 +283,14 @@ async def test_cash_outs_isolated_by_tenant(
             "paid_by": str(member_a_id),
             "title": "Tenant A Cash Out",
             "category": "booking",
-            "line_items": [{"description": "Tenant A Cash Out", "quantity": 1, "unit_price": 200000}],
-            "split_type": "equal",
-            "participant_ids": [str(member_a_id)],
+            "line_items": [
+                {
+                    "description": "Tenant A Cash Out",
+                    "quantity": 1,
+                    "unit_price": 200000,
+                    "participant_ids": [str(member_a_id)],
+                }
+            ],
         },
     )
     assert cash_out_a_response.status_code == 201
@@ -293,9 +303,14 @@ async def test_cash_outs_isolated_by_tenant(
             "paid_by": str(member_b_id),
             "title": "Tenant B Cash Out",
             "category": "booking",
-            "line_items": [{"description": "Tenant B Cash Out", "quantity": 1, "unit_price": 300000}],
-            "split_type": "equal",
-            "participant_ids": [str(member_b_id)],
+            "line_items": [
+                {
+                    "description": "Tenant B Cash Out",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [str(member_b_id)],
+                }
+            ],
         },
     )
     assert cash_out_b_response.status_code == 201

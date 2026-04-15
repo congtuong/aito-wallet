@@ -8,6 +8,28 @@ class CashOutLineItemCreate(BaseModel):
     description: str
     quantity: int = 1
     unit_price: int
+    participant_ids: list[uuid.UUID]
+
+    @field_validator("participant_ids")
+    @classmethod
+    def validate_participants(cls, v: list[uuid.UUID]) -> list[uuid.UUID]:
+        if not v:
+            raise ValueError("Each line item must have at least one participant")
+        if len(set(v)) != len(v):
+            raise ValueError(
+                "Duplicate participants are not allowed within a line item"
+            )
+        return v
+
+
+class CashOutLineSplitResponse(BaseModel):
+    id: uuid.UUID
+    cash_out_line_item_id: uuid.UUID
+    member_id: uuid.UUID
+    share_amount: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class CashOutLineItemResponse(BaseModel):
@@ -18,6 +40,7 @@ class CashOutLineItemResponse(BaseModel):
     unit_price: int
     amount: int
     sort_order: int
+    splits: list[CashOutLineSplitResponse] = []
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -28,9 +51,6 @@ class CashOutCreate(BaseModel):
     title: str | None = None
     category: str  # booking, ministop, coaching, equipment, other
     line_items: list[CashOutLineItemCreate]
-    split_type: str = "equal"
-    participant_ids: list[uuid.UUID]
-    custom_splits: dict[str, int] | None = None
     notes: str | None = None
 
     @field_validator("line_items")
@@ -45,8 +65,6 @@ class CashOutCreate(BaseModel):
 
 class CashOutUpdate(BaseModel):
     title: str | None = None
-    participant_ids: list[uuid.UUID] | None = None
-    custom_splits: dict[str, int] | None = None
     notes: str | None = None
 
 
@@ -58,7 +76,6 @@ class CashOutResponse(BaseModel):
     title: str
     category: str
     total_amount: int
-    split_type: str
     status: str
     notes: str | None = None
     line_items: list[CashOutLineItemResponse] = []
@@ -68,10 +85,7 @@ class CashOutResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class ParticipantResponse(BaseModel):
-    id: uuid.UUID
+class CashOutMemberShareResponse(BaseModel):
     cash_out_id: uuid.UUID
     member_id: uuid.UUID
     share_amount: int
-
-    model_config = {"from_attributes": True}

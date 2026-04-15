@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -5,23 +7,14 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut, CashOutParticipant
+from app.models.cash_out import CashOut
 from app.models.recurring_cash_out import RecurringCashOut
-from app.services.cash_outs.custom_split import CustomSplit
-from app.services.cash_outs.equal_split import EqualSplit
-from app.services.cash_outs.percentage_split import PercentageSplit
-from app.services.cash_outs.protocols import SplitStrategy
+from app.models.tenant_member import TenantMember
+from app.services.cash_outs.service import CashOutService
 
 
 class RecurringService:
     """Service for managing recurring cash outs."""
-
-    # Map split types to strategy instances
-    _strategies: dict[str, SplitStrategy] = {
-        "equal": EqualSplit(),
-        "custom": CustomSplit(),
-        "percentage": PercentageSplit(),
-    }
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -33,36 +26,19 @@ class RecurringService:
         paid_by: uuid.UUID,
         title: str,
         category: str,
-        total_amount: int,
-        split_type: str,
-        participant_ids: list[uuid.UUID],
+        line_items: list[dict],
         cron_pattern: str,
-        custom_splits: dict[str, int] | None = None,
     ) -> RecurringCashOut:
         """Create a new recurring cash out."""
-        # Validate paid_by is in participants
-        if paid_by not in participant_ids:
-            raise ValueError("paid_by must be a participant")
+        if not line_items:
+            raise ValueError("At least one recurring line item is required")
 
-        # Validate split_type
-        strategy = self._strategies.get(split_type)
-        if not strategy:
-            raise ValueError(f"Unknown split_type: {split_type}")
-
-        # Validate custom_splits provided for custom/percentage
-        if split_type in ["custom", "percentage"] and not custom_splits:
-            raise ValueError(f"custom_splits required for split_type '{split_type}'")
-
-        # Calculate next_run
         next_run = self._calculate_next_run(cron_pattern)
+        serialized_line_items, total_amount = self._serialize_line_items(line_items)
+        await self._validate_tenant_members(
+            tenant_id, {paid_by, *self._collect_member_ids(line_items)}
+        )
 
-        # Convert participant_ids to JSON
-        participant_ids_json = json.dumps([str(pid) for pid in participant_ids])
-
-        # Convert custom_splits to JSON if provided
-        custom_splits_json = json.dumps(custom_splits) if custom_splits else None
-
-        # Create recurring cash out
         recurring = RecurringCashOut(
             tenant_id=tenant_id,
             created_by=created_by,
@@ -70,9 +46,7 @@ class RecurringService:
             title=title,
             category=category,
             total_amount=total_amount,
-            split_type=split_type,
-            participant_ids=participant_ids_json,
-            custom_splits=custom_splits_json,
+            line_items=serialized_line_items,
             cron_pattern=cron_pattern,
             next_run=next_run,
             is_active=True,
@@ -125,26 +99,19 @@ class RecurringService:
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
 
-        # Update allowed fields
-        for key in ["title", "total_amount", "split_type", "cron_pattern"]:
+        for key in ["title", "cron_pattern"]:
             if key in kwargs and kwargs[key] is not None:
                 setattr(recurring, key, kwargs[key])
 
-        # Handle participant_ids update
-        if "participant_ids" in kwargs and kwargs["participant_ids"] is not None:
-            participant_ids_json = json.dumps(
-                [str(pid) for pid in kwargs["participant_ids"]]
+        if "line_items" in kwargs and kwargs["line_items"] is not None:
+            await self._validate_tenant_members(
+                recurring.tenant_id,
+                {recurring.paid_by, *self._collect_member_ids(kwargs["line_items"])},
             )
-            recurring.participant_ids = participant_ids_json
-
-        # Handle custom_splits update
-        if "custom_splits" in kwargs:
-            custom_splits_json = (
-                json.dumps(kwargs["custom_splits"]) if kwargs["custom_splits"] else None
+            recurring.line_items, recurring.total_amount = self._serialize_line_items(
+                kwargs["line_items"]
             )
-            recurring.custom_splits = custom_splits_json
 
-        # Recalculate next_run if cron_pattern changed
         if "cron_pattern" in kwargs and kwargs["cron_pattern"] is not None:
             recurring.next_run = self._calculate_next_run(kwargs["cron_pattern"])
 
@@ -170,58 +137,94 @@ class RecurringService:
         if not recurring.is_active:
             raise ValueError("Cannot execute inactive recurring cash out")
 
-        # Parse participant_ids and custom_splits
-        participant_ids = [
-            uuid.UUID(pid) for pid in json.loads(recurring.participant_ids)
-        ]
-        custom_splits = (
-            json.loads(recurring.custom_splits) if recurring.custom_splits else None
-        )
-
-        # Create cash out using the split strategies
-        strategy = self._strategies.get(recurring.split_type)
-        if not strategy:
-            raise ValueError(f"Unknown split_type: {recurring.split_type}")
-
-        # Calculate shares
-        config = None
-        if recurring.split_type == "custom" and custom_splits:
-            config = {"amounts": custom_splits}
-        elif recurring.split_type == "percentage" and custom_splits:
-            config = {"percentages": custom_splits}
-
-        participant_id_strs = [str(pid) for pid in participant_ids]
-        shares = strategy.calculate(recurring.total_amount, participant_id_strs, config)
-
-        # Create cash out
-        cash_out = CashOut(
+        cash_out = await CashOutService(self.session).create(
             tenant_id=recurring.tenant_id,
             created_by=recurring.created_by,
             paid_by=recurring.paid_by,
             title=recurring.title,
             category=recurring.category,
-            total_amount=recurring.total_amount,
-            split_type=recurring.split_type,
-            status="open",
-            notes=None,
+            line_items_data=self._deserialize_line_items(recurring.line_items),
         )
-        self.session.add(cash_out)
-        await self.session.flush()
 
-        # Create participants
-        for pid in participant_ids:
-            participant = CashOutParticipant(
-                cash_out_id=cash_out.id,
-                member_id=pid,
-                share_amount=shares[str(pid)],
-            )
-            self.session.add(participant)
-
-        # Update recurring's next_run
         recurring.next_run = self._calculate_next_run(recurring.cron_pattern)
-
         await self.session.flush()
         return cash_out
+
+    def _serialize_line_items(self, line_items: list[dict]) -> tuple[str, int]:
+        """Serialize recurring line item templates and compute total amount."""
+        serialized_items: list[dict] = []
+        total_amount = 0
+
+        for item in line_items:
+            participant_ids = [
+                str(uuid.UUID(str(member_id))) for member_id in item["participant_ids"]
+            ]
+            if not participant_ids:
+                raise ValueError(
+                    "Each recurring line item must have at least one participant"
+                )
+            if len(set(participant_ids)) != len(participant_ids):
+                raise ValueError(
+                    "Duplicate participants are not allowed within a line item"
+                )
+
+            quantity = int(item["quantity"])
+            unit_price = int(item["unit_price"])
+            if quantity <= 0:
+                raise ValueError("Recurring line item quantity must be greater than 0")
+            if unit_price <= 0:
+                raise ValueError(
+                    "Recurring line item unit_price must be greater than 0"
+                )
+
+            amount = quantity * unit_price
+            total_amount += amount
+            serialized_items.append(
+                {
+                    "description": item["description"],
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                    "participant_ids": participant_ids,
+                }
+            )
+
+        return json.dumps(serialized_items), total_amount
+
+    def _deserialize_line_items(self, payload: str) -> list[dict]:
+        """Deserialize recurring line items for cash-out execution."""
+        return [
+            {
+                "description": item["description"],
+                "quantity": item["quantity"],
+                "unit_price": item["unit_price"],
+                "participant_ids": [
+                    uuid.UUID(member_id) for member_id in item["participant_ids"]
+                ],
+            }
+            for item in json.loads(payload)
+        ]
+
+    def _collect_member_ids(self, line_items: list[dict]) -> set[uuid.UUID]:
+        """Collect all line-level participants from recurring templates."""
+        return {
+            uuid.UUID(str(member_id))
+            for item in line_items
+            for member_id in item["participant_ids"]
+        }
+
+    async def _validate_tenant_members(
+        self, tenant_id: uuid.UUID, member_ids: set[uuid.UUID]
+    ) -> None:
+        """Ensure all recurring members exist within the tenant."""
+        stmt = select(TenantMember.id).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.id.in_(member_ids),
+        )
+        result = await self.session.execute(stmt)
+        if set(result.scalars().all()) != member_ids:
+            raise ValueError(
+                "One or more recurring members do not belong to the tenant"
+            )
 
     def _calculate_next_run(self, cron_pattern: str) -> datetime:
         """Calculate the next run date based on cron pattern."""

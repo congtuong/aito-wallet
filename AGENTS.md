@@ -34,7 +34,7 @@ SaaS-scale group expense management for badminton groups (and beyond). Multi-ten
 
 ### Testing Requirements
 - Backend tests: `cd backend && uv run pytest` (pytest + pytest-asyncio + aiosqlite for test DB)
-- Frontend tests: `cd frontend && npm test`
+- Frontend tests: `cd frontend && bun test`
 - Target: 80%+ coverage
 
 ### Common Patterns

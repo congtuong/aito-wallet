@@ -104,10 +104,21 @@ export interface PaymentResponse {
 
 // --- Cash Outs ---
 
-export interface CashOutLineItemCreate {
+export interface ParticipantScopedLineItemCreate {
   description: string
   quantity: number
   unit_price: number
+  participant_ids: string[]
+}
+
+export type CashOutLineItemCreate = ParticipantScopedLineItemCreate
+
+export interface CashOutLineSplitResponse {
+  id: string
+  cash_out_line_item_id: string
+  member_id: string
+  share_amount: number
+  created_at: string
 }
 
 export interface CashOutLineItemResponse {
@@ -118,6 +129,7 @@ export interface CashOutLineItemResponse {
   unit_price: number
   amount: number
   sort_order: number
+  splits: CashOutLineSplitResponse[]
   created_at: string
 }
 
@@ -126,16 +138,11 @@ export interface CashOutCreate {
   title?: string | null
   category: CashOutCategory
   line_items: CashOutLineItemCreate[]
-  split_type: SplitType
-  participant_ids: string[]
-  custom_splits?: Record<string, number> | null
   notes?: string | null
 }
 
 export interface CashOutUpdate {
   title?: string
-  participant_ids?: string[]
-  custom_splits?: Record<string, number> | null
   notes?: string | null
 }
 
@@ -147,7 +154,6 @@ export interface CashOutResponse {
   title: string
   category: string
   total_amount: number
-  split_type: string
   status: CashOutStatus
   notes?: string | null
   line_items: CashOutLineItemResponse[]
@@ -155,8 +161,7 @@ export interface CashOutResponse {
   closed_at?: string | null
 }
 
-export interface ParticipantResponse {
-  id: string
+export interface CashOutMemberShareResponse {
   cash_out_id: string
   member_id: string
   share_amount: number
@@ -200,23 +205,23 @@ export interface TransferResponse {
 
 // --- Recurring ---
 
+export type RecurringCashOutLineItemCreate = ParticipantScopedLineItemCreate
+
+export interface RecurringCashOutLineItemResponse extends ParticipantScopedLineItemCreate {
+  amount: number
+}
+
 export interface RecurringCashOutCreate {
   paid_by: string
   title: string
   category: CashOutCategory
-  total_amount: number
-  split_type: SplitType
-  participant_ids: string[]
-  custom_splits?: Record<string, number> | null
+  line_items: RecurringCashOutLineItemCreate[]
   cron_pattern: string
 }
 
 export interface RecurringCashOutUpdate {
   title?: string
-  total_amount?: number
-  split_type?: SplitType
-  participant_ids?: string[]
-  custom_splits?: Record<string, number> | null
+  line_items?: RecurringCashOutLineItemCreate[]
   cron_pattern?: string
 }
 
@@ -228,9 +233,7 @@ export interface RecurringCashOutResponse {
   title: string
   category: string
   total_amount: number
-  split_type: string
-  participant_ids: string[]
-  custom_splits?: Record<string, number> | null
+  line_items: RecurringCashOutLineItemResponse[]
   cron_pattern: string
   next_run?: string | null
   is_active: boolean
@@ -294,8 +297,6 @@ export type CashOutCategory =
   | 'coaching'
   | 'equipment'
   | 'other'
-
-export type SplitType = 'equal' | 'custom' | 'percentage'
 
 export type CashOutStatus = 'open' | 'closed' | 'cancelled'
 

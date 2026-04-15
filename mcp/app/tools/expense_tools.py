@@ -76,13 +76,13 @@ def calculate_shares(
 async def create_expense(
     db: AsyncSession,
     tenant_id: str,
-    created_by_name: str,
-    paid_by_name: str,
+    created_by_id: str,
+    paid_by_id: str,
     title: str,
     category: str,
     total_amount: int,
     split_type: str,
-    participant_names: list[str],
+    participant_ids: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
 ) -> str:
@@ -91,15 +91,15 @@ async def create_expense(
     Args:
         db: Database session
         tenant_id: Tenant UUID as string
-        created_by_name: Name of member creating the expense
-        paid_by_name: Name of member who paid
+        created_by_id: ID of member creating the expense
+        paid_by_id: ID of member who paid
         title: Expense description
-        category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'
+        category: Expense category
         total_amount: Total expense amount in VND
         split_type: One of 'equal', 'custom', 'percentage'
-        participant_names: List of participant names
-        custom_splits: For 'custom': dict of name -> amount
-                       For 'percentage': dict of name -> percentage
+        participant_ids: List of participant member IDs
+        custom_splits: For 'custom': dict of member_id -> amount
+                       For 'percentage': dict of member_id -> percentage
         notes: Optional notes
 
     Returns:
@@ -109,43 +109,33 @@ async def create_expense(
     cash_out_repo = CashOutRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 
-    # Get members by name
-    created_by = await repo.get_by_name(tenant_uuid, created_by_name)
-    paid_by = await repo.get_by_name(tenant_uuid, paid_by_name)
+    # Get members by ID
+    created_by = await repo.get_by_id(uuid.UUID(created_by_id))
+    paid_by = await repo.get_by_id(uuid.UUID(paid_by_id))
 
     if not created_by:
-        return f"Error: Member '{created_by_name}' not found."
+        raise ValueError(f"Creator with ID '{created_by_id}' not found.")
     if not paid_by:
-        return f"Error: Member '{paid_by_name}' not found."
+        raise ValueError(f"Payer with ID '{paid_by_id}' not found.")
 
     # Get all participants
     participants = []
-    participant_ids = []
-    for name in participant_names:
-        member = await repo.get_by_name(tenant_uuid, name)
+    for pid in participant_ids:
+        member = await repo.get_by_id(uuid.UUID(pid))
         if not member:
-            return f"Error: Participant '{name}' not found."
+            raise ValueError(f"Participant with ID '{pid}' not found.")
         participants.append(member)
-        participant_ids.append(str(member.id))
 
     # Validate paid_by is in participants
-    if str(paid_by.id) not in participant_ids:
-        return f"Error: Payer '{paid_by_name}' must be a participant."
-
-    # Calculate shares
-    # For custom and percentage splits, convert name-based custom_splits to ID-based
-    splits_by_id = None
-    if custom_splits:
-        # Create name->id mapping
-        name_to_id = {member.name: str(member.id) for member in participants}
-        splits_by_id = {name_to_id.get(name, name): value for name, value in custom_splits.items()}
+    if paid_by_id not in participant_ids:
+        raise ValueError(f"Payer '{paid_by.name}' (ID: {paid_by_id}) must be a participant.")
 
     try:
         shares_by_id = calculate_shares(
-            total_amount, participant_ids, split_type, splits_by_id
+            total_amount, participant_ids, split_type, custom_splits
         )
     except ValueError as e:
-        return f"Error: {e}"
+        raise ValueError(f"Split calculation error: {e}")
 
     # Convert to UUID dict
     participant_shares = {
@@ -170,7 +160,7 @@ async def create_expense(
     return f"""Expense created: {title}
 Category: {category}
 Total: {total_amount:,} VND
-Paid by: {paid_by_name}
+Paid by: {paid_by.name}
 Split type: {split_type}
 Shares:
 {chr(10).join(share_lines)}
@@ -180,33 +170,30 @@ Status: OPEN (close to update balances)"""
 async def create_multi_line_expense(
     db: AsyncSession,
     tenant_id: str,
-    created_by_name: str,
-    paid_by_name: str,
+    created_by_id: str,
+    paid_by_id: str,
     category: str,
     line_items: list[dict],
     split_type: str,
-    participant_names: list[str],
+    participant_ids: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
     title: str | None = None,
 ) -> str:
     """Create a multi-line shared expense with automatic split calculation.
 
-    Use this when an expense has multiple items (e.g., court booking + shuttlecocks + drinks).
-    Each line item has description, quantity, and unit_price.
-
     Args:
         db: Database session
         tenant_id: Tenant UUID as string
-        created_by_name: Name of member creating the expense
-        paid_by_name: Name of member who paid
-        category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'
+        created_by_id: ID of member creating the expense
+        paid_by_id: ID of member who paid
+        category: Expense category
         line_items: List of dicts with keys: description, quantity, unit_price
         split_type: One of 'equal', 'custom', 'percentage'
-        participant_names: List of participant names
-        custom_splits: For 'custom': dict of name -> amount, For 'percentage': dict of name -> percentage
+        participant_ids: List of participant member IDs
+        custom_splits: For 'custom': dict of member_id -> amount
         notes: Optional notes
-        title: Optional title (auto-generated from first line item if not provided)
+        title: Optional title
 
     Returns:
         Confirmation message with line item details
@@ -217,49 +204,41 @@ async def create_multi_line_expense(
 
     # Validate line items
     if not line_items:
-        return "Error: At least one line item is required."
+        raise ValueError("At least one line item is required.")
 
     for item in line_items:
         if 'description' not in item or 'unit_price' not in item:
-            return "Error: Each line item must have 'description' and 'unit_price'."
+            raise ValueError("Each line item must have 'description' and 'unit_price'.")
         item.setdefault('quantity', 1)
 
     # Calculate total from line items
     total_amount = sum(item['quantity'] * item['unit_price'] for item in line_items)
 
-    # Get members by name
-    created_by = await repo.get_by_name(tenant_uuid, created_by_name)
-    paid_by = await repo.get_by_name(tenant_uuid, paid_by_name)
+    # Get members by ID
+    created_by = await repo.get_by_id(uuid.UUID(created_by_id))
+    paid_by = await repo.get_by_id(uuid.UUID(paid_by_id))
 
     if not created_by:
-        return f"Error: Member '{created_by_name}' not found."
+        raise ValueError(f"Creator with ID '{created_by_id}' not found.")
     if not paid_by:
-        return f"Error: Member '{paid_by_name}' not found."
+        raise ValueError(f"Payer with ID '{paid_by_id}' not found.")
 
     # Get all participants
     participants = []
-    participant_ids = []
-    for name in participant_names:
-        member = await repo.get_by_name(tenant_uuid, name)
+    for pid in participant_ids:
+        member = await repo.get_by_id(uuid.UUID(pid))
         if not member:
-            return f"Error: Participant '{name}' not found."
+            raise ValueError(f"Participant with ID '{pid}' not found.")
         participants.append(member)
-        participant_ids.append(str(member.id))
 
     # Validate paid_by is in participants
-    if str(paid_by.id) not in participant_ids:
-        return f"Error: Payer '{paid_by_name}' must be a participant."
-
-    # Calculate shares
-    splits_by_id = None
-    if custom_splits:
-        name_to_id = {member.name: str(member.id) for member in participants}
-        splits_by_id = {name_to_id.get(name, name): value for name, value in custom_splits.items()}
+    if paid_by_id not in participant_ids:
+        raise ValueError(f"Payer '{paid_by.name}' (ID: {paid_by_id}) must be a participant.")
 
     try:
-        shares_by_id = calculate_shares(total_amount, participant_ids, split_type, splits_by_id)
+        shares_by_id = calculate_shares(total_amount, participant_ids, split_type, custom_splits)
     except ValueError as e:
-        return f"Error: {e}"
+        raise ValueError(f"Split calculation error: {e}")
 
     participant_shares = {uuid.UUID(pid): amount for pid, amount in shares_by_id.items()}
 
@@ -289,7 +268,7 @@ Category: {category}
 Line items:
 {chr(10).join(line_details)}
 Total: {total_amount:,} VND
-Paid by: {paid_by_name}
+Paid by: {paid_by.name}
 Split type: {split_type}
 Shares:
 {chr(10).join(share_lines)}
@@ -342,4 +321,4 @@ async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> s
         cash_out = await repo.close_and_update_balances(cash_out_uuid, tenant_uuid)
         return f"Expense '{cash_out.title}' closed and balances updated."
     except ValueError as e:
-        return f"Error: {e}"
+        raise ValueError(f"Closing error: {e}")

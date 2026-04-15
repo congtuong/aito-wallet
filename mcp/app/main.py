@@ -269,7 +269,6 @@ async def get_monthly_report() -> str:
         return await report_tools.get_monthly_report(db, tenant_id)
 
 
-# Health check endpoint
 async def health_check(request):
     """Health check endpoint that bypasses auth."""
     return JSONResponse({"status": "healthy", "service": "badminton-mcp"})
@@ -282,6 +281,25 @@ async def health_check(request):
 _mcp_app = mcp.streamable_http_app()
 _mcp_app.router.routes.insert(0, Route("/health", health_check))
 _mcp_app.add_middleware(ApiKeyMiddleware)
+
+
+async def value_error_handler(request, exc):
+    """Handle ValueErrors (validation/logic failures) with 400 Bad Request."""
+    return JSONResponse(
+        status_code=400,
+        content={"error": str(exc), "type": "bad_request"}
+    )
+
+
+async def general_exception_handler(request, exc):
+    """Handle all other unexpected exceptions with 500 Internal Server Error."""
+    return JSONResponse(
+        status_code=500,
+        content={"error": "An unexpected error occurred", "detail": str(exc)}
+    )
+
+_mcp_app.add_exception_handler(ValueError, value_error_handler)
+_mcp_app.add_exception_handler(Exception, general_exception_handler)
 
 app = _mcp_app
 

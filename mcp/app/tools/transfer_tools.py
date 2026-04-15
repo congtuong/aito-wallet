@@ -8,22 +8,22 @@ from app.repositories.transfer_repo import TransferRepo
 async def create_transfer(
     db: AsyncSession,
     tenant_id: str,
-    from_name: str,
-    to_name: str,
+    from_id: str,
+    to_id: str,
     amount: int,
     description: str | None = None,
-    created_by_name: str | None = None,
+    created_by_id: str | None = None,
 ) -> str:
     """Create a money transfer between members.
 
     Args:
         db: Database session
         tenant_id: Tenant UUID as string
-        from_name: Sender name
-        to_name: Receiver name
+        from_id: Sender member ID
+        to_id: Receiver member ID
         amount: Amount in VND
         description: Optional description
-        created_by_name: Name of member creating the transfer (defaults to sender)
+        created_by_id: ID of member creating the transfer (defaults to sender)
 
     Returns:
         Confirmation message
@@ -33,20 +33,21 @@ async def create_transfer(
     tenant_uuid = uuid.UUID(tenant_id)
 
     # Get members
-    from_member = await member_repo.get_by_name(tenant_uuid, from_name)
-    to_member = await member_repo.get_by_name(tenant_uuid, to_name)
+    from_member = await member_repo.get_by_id(uuid.UUID(from_id))
+    to_member = await member_repo.get_by_id(uuid.UUID(to_id))
 
     if not from_member:
-        return f"Error: Sender '{from_name}' not found."
+        raise ValueError(f"Sender with ID '{from_id}' not found.")
     if not to_member:
-        return f"Error: Receiver '{to_name}' not found."
+        raise ValueError(f"Receiver with ID '{to_id}' not found.")
 
     # Get creator
-    created_by = from_member
-    if created_by_name:
-        created_by = await member_repo.get_by_name(tenant_uuid, created_by_name)
-        if not created_by:
-            return f"Error: Creator '{created_by_name}' not found."
+    created_by_uuid = from_member.id
+    if created_by_id:
+        created_by_member = await member_repo.get_by_id(uuid.UUID(created_by_id))
+        if not created_by_member:
+            raise ValueError(f"Creator with ID '{created_by_id}' not found.")
+        created_by_uuid = created_by_member.id
 
     # Create transfer
     try:
@@ -56,13 +57,13 @@ async def create_transfer(
             to_member_id=to_member.id,
             amount=amount,
             description=description,
-            created_by=created_by.id,
+            created_by=created_by_uuid,
         )
 
         desc_part = f" - {description}" if description else ""
-        return f"Transfer created: {from_name} -> {to_name}: {amount:,} VND{desc_part}"
+        return f"Transfer created: {from_member.name} -> {to_member.name}: {amount:,} VND{desc_part}"
     except ValueError as e:
-        return f"Error: {e}"
+        raise ValueError(f"Transfer error: {e}")
 
 
 async def list_transfers(db: AsyncSession, tenant_id: str) -> str:

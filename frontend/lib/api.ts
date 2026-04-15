@@ -4,7 +4,6 @@ import type {
   AISettingsUpdate,
   AuthResponse,
   CashOutCreate,
-  CashOutLineItemCreate,
   CashOutResponse,
   CashOutUpdate,
   DebtEntry,
@@ -29,6 +28,7 @@ import type {
   TransferResponse,
   UserResponse,
 } from './types'
+export { calculateLineItemsTotal } from './cash-out-helpers'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
@@ -382,10 +382,6 @@ export function formatVnd(amount: number): string {
     style: 'currency',
     currency: 'VND',
   }).format(amount)
-}
-
-export function calculateLineItemsTotal(items: CashOutLineItemCreate[]): number {
-  return items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0)
 }
 
 export { ApiError }

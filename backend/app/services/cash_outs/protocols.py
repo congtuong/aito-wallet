@@ -8,5 +8,5 @@ class SplitStrategy(Protocol):
     def calculate(
         self, total_amount: int, participant_ids: list[str], config: dict | None = None
     ) -> dict[str, int]:
-        """Calculate share per participant. Returns {participant_id: share_amount}."""
+        """Calculate share per participant for a single line item."""
         ...

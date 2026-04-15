@@ -1,9 +1,10 @@
-'use client'
+"use client";
 
-import { useRouter } from 'next/navigation'
-import { useAuth } from '@/lib/auth'
-import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +12,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from "@/components/ui/dropdown-menu";
 import {
   LayoutDashboard,
   Users,
@@ -22,55 +23,54 @@ import {
   BarChart3,
   Settings,
   Menu,
-  X,
   LogOut,
   User,
   Trophy,
   MessageCircle,
-} from 'lucide-react'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
-export default function AppLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  const router = useRouter()
-  const pathname = usePathname()
-  const { user, logout, isLoading } = useAuth()
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, logout, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (!isLoading && !user) {
+      router.push("/login");
+    }
+  }, [isLoading, router, user]);
 
   // Extract tenantId from pathname if it exists
-  const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/)
-  const tenantId = tenantIdMatch ? tenantIdMatch[1] : ''
+  const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
+  const tenantId = tenantIdMatch ? tenantIdMatch[1] : "";
 
-  // Redirect to login if not authenticated
-  if (!isLoading && !user) {
-    router.push('/login')
-    return null
-  }
-
-  if (isLoading) {
+  if (isLoading || !user) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div className="text-lg">Loading...</div>
       </div>
-    )
+    );
   }
 
   const navItems = [
-    { href: `/t/${tenantId}`, label: 'Dashboard', icon: LayoutDashboard },
-    { href: `/t/${tenantId}/members`, label: 'Members', icon: Users },
-    { href: `/t/${tenantId}/cash-outs`, label: 'Cash Outs', icon: DollarSign },
-    { href: `/t/${tenantId}/transfers`, label: 'Transfers', icon: ArrowLeftRight },
-    { href: `/t/${tenantId}/recurring`, label: 'Recurring', icon: Repeat },
-    { href: `/t/${tenantId}/history`, label: 'History', icon: History },
-    { href: `/t/${tenantId}/reports`, label: 'Reports', icon: BarChart3 },
-    { href: `/t/${tenantId}/chat`, label: 'Chat', icon: MessageCircle },
-    { href: `/t/${tenantId}/settings`, label: 'Settings', icon: Settings },
-  ]
+    { href: `/t/${tenantId}`, label: "Dashboard", icon: LayoutDashboard },
+    { href: `/t/${tenantId}/members`, label: "Members", icon: Users },
+    { href: `/t/${tenantId}/cash-outs`, label: "Cash Outs", icon: DollarSign },
+    {
+      href: `/t/${tenantId}/transfers`,
+      label: "Transfers",
+      icon: ArrowLeftRight,
+    },
+    { href: `/t/${tenantId}/recurring`, label: "Recurring", icon: Repeat },
+    { href: `/t/${tenantId}/history`, label: "History", icon: History },
+    { href: `/t/${tenantId}/reports`, label: "Reports", icon: BarChart3 },
+    { href: `/t/${tenantId}/chat`, label: "Chat", icon: MessageCircle },
+    { href: `/t/${tenantId}/settings`, label: "Settings", icon: Settings },
+  ];
 
-  const isActive = (href: string) => pathname === href
+  const isActive = (href: string) => pathname === href;
 
   return (
     <div className="flex h-screen bg-background">
@@ -85,18 +85,18 @@ export default function AppLayout({
         {/* Navigation */}
         <nav className="flex-1 space-y-1 overflow-y-auto p-4">
           {navItems.map((item) => {
-            const Icon = item.icon
+            const Icon = item.icon;
             return (
               <Link key={item.href} href={item.href}>
                 <Button
-                  variant={isActive(item.href) ? 'secondary' : 'ghost'}
+                  variant={isActive(item.href) ? "secondary" : "ghost"}
                   className="w-full justify-start gap-2"
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
                 </Button>
               </Link>
-            )
+            );
           })}
         </nav>
 
@@ -150,18 +150,15 @@ export default function AppLayout({
               <DropdownMenuLabel>Navigation</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {navItems.map((item) => {
-                const Icon = item.icon
+                const Icon = item.icon;
                 return (
                   <DropdownMenuItem key={item.href} asChild>
-                    <Link
-                      href={item.href}
-                      className="flex items-center gap-2"
-                    >
+                    <Link href={item.href} className="flex items-center gap-2">
                       <Icon className="h-4 w-4" />
                       {item.label}
                     </Link>
                   </DropdownMenuItem>
-                )
+                );
               })}
               <DropdownMenuSeparator />
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
@@ -183,5 +180,5 @@ export default function AppLayout({
         {children}
       </main>
     </div>
-  )
+  );
 }

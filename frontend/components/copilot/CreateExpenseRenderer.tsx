@@ -10,6 +10,10 @@ interface CreateExpenseArgs {
   total_amount: number
   paid_by_name: string
   category: string
+  line_items?: Array<{
+    description?: string
+    amount?: number
+  }>
 }
 
 interface CreateExpenseRendererProps {
@@ -39,6 +43,22 @@ export function CreateExpenseRenderer({ status, args, result }: CreateExpenseRen
           <span className="text-muted-foreground">Phân loại:</span>
           <span className="capitalize">{args.category}</span>
         </div>
+
+        {args.line_items && args.line_items.length > 0 && (
+          <div className="rounded border bg-muted/20 p-3 text-xs">
+            <div className="mb-2 font-medium text-foreground">
+              {args.line_items.length} dong chi phi
+            </div>
+            <div className="space-y-1">
+              {args.line_items.map((item, index) => (
+                <div key={`${item.description ?? 'line'}-${index}`} className="flex justify-between gap-4">
+                  <span>{item.description || `Dong ${index + 1}`}</span>
+                  <span>{typeof item.amount === 'number' ? formatVnd(item.amount) : '-'}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {result && (
           <div className="mt-3 pt-3 border-t text-[11px] text-muted-foreground whitespace-pre-wrap italic bg-muted/20 p-2 rounded">

@@ -3,7 +3,7 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut, CashOutParticipant
+from app.models.cash_out import CashOut
 from app.models.cash_out_note import CashOutNote
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
@@ -33,7 +33,6 @@ async def test_add_note(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)
@@ -79,7 +78,6 @@ async def test_add_note_with_attachment(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)
@@ -122,7 +120,6 @@ async def test_list_notes_by_cash_out(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)
@@ -182,7 +179,6 @@ async def test_list_notes_empty(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)
@@ -219,7 +215,6 @@ async def test_delete_note_as_author(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)
@@ -279,7 +274,6 @@ async def test_delete_note_as_admin(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)
@@ -339,7 +333,6 @@ async def test_delete_note_not_author_raises(db_session: AsyncSession):
         title="Test Cash Out",
         category="equipment",
         total_amount=10000,
-        split_type="equal",
         status="open",
     )
     db_session.add(cash_out)

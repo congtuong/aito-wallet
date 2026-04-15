@@ -7,9 +7,11 @@ chat router (JWT + DB membership check) before reaching this factory.
 import datetime
 import uuid
 
+import os
 from agno.agent import Agent
 from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
+from agno.skills import Skills, LocalSkills
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.providers import create_model, resolve_api_key
@@ -68,11 +70,16 @@ async def create_agent(
         server_params=mcp_server_params,
     )
 
+    # Load Agno Skills from local directory
+    skills_path = os.path.join(os.path.dirname(__file__), "skills")
+    skills = Skills(loaders=[LocalSkills(skills_path)])
+
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
     return Agent(
         model=model,
         tools=[mcp_tools],
+        skills=[skills],
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},

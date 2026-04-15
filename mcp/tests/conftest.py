@@ -1,6 +1,11 @@
-import asyncio
+# Set required environment variables for testing BEFORE any imports
 import os
-import sys
+
+# IMPORTANT: Set these before any imports to prevent database connection errors
+os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
+os.environ.setdefault("MCP_PORT", "8002")
+
+import asyncio
 import uuid
 
 import pytest
@@ -8,10 +13,6 @@ import pytest_asyncio
 from sqlalchemy import Text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.types import UserDefinedType
-
-# Set required environment variables for testing
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
-os.environ.setdefault("MCP_PORT", "8002")
 
 from app.models.base import Base
 import sqlalchemy as sa

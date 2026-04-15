@@ -77,7 +77,7 @@ async def test_full_user_journey(async_client: AsyncClient, db_session: AsyncSes
             "paid_by": str(owner_member.id),
             "title": "Court Booking Saturday",
             "category": "booking",
-            "total_amount": 300000,  # 300k VND
+            "line_items": [{"description": "Court Booking Saturday", "quantity": 1, "unit_price": 300000}],
             "split_type": "equal",
             "participant_ids": [str(owner_member.id), str(member2_id), str(member3_id)],
         },

@@ -1,6 +1,6 @@
 """Payment model."""
 import uuid
-from sqlalchemy import ForeignKey, Integer, String, Text, Text as JSONB
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, BaseMixin
 

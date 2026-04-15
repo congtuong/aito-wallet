@@ -1,0 +1,87 @@
+"""Tests for AGUI per-request agent creation."""
+
+import uuid
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from ag_ui.core import RunAgentInput
+from starlette.requests import Request
+
+from app.agent.agui.auth import AuthUser
+from app.agent.agui_factory import _extract_tenant_id, create_agui_agent
+
+
+def _make_request(path: str = "/agui") -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": path,
+            "headers": [],
+            "query_string": b"",
+        }
+    )
+
+
+def _make_run_input(state: dict[str, str]) -> RunAgentInput:
+    return RunAgentInput.model_validate(
+        {
+            "threadId": "thread-123",
+            "runId": "run-123",
+            "state": state,
+            "messages": [],
+            "tools": [],
+            "context": [],
+            "forwardedProps": {},
+        }
+    )
+
+
+def test_extract_tenant_id_from_agui_state() -> None:
+    run_input = _make_run_input({"tenant_id": "tenant-123"})
+
+    assert _extract_tenant_id(run_input, _make_request()) == "tenant-123"
+
+
+@pytest.mark.asyncio
+async def test_create_agui_agent_uses_verified_membership() -> None:
+    current_user = AuthUser(
+        user_id=str(uuid.uuid4()),
+        phone="",
+        access_token="token",
+    )
+    run_input = _make_run_input({"tenant_id": "tenant-123"})
+    request = _make_request()
+
+    membership = {"member_id": uuid.uuid4()}
+    created_agent = Mock()
+    fake_db = object()
+
+    class FakeSessionMaker:
+        async def __aenter__(self):
+            return fake_db
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    with patch(
+        "app.agent.agui_factory.async_session_maker",
+        return_value=FakeSessionMaker(),
+    ), patch(
+        "app.agent.agui_factory.verify_tenant_member",
+        AsyncMock(return_value=membership),
+    ) as mock_verify, patch(
+        "app.agent.agui_factory.create_agent",
+        AsyncMock(return_value=created_agent),
+    ) as mock_create:
+        result = await create_agui_agent(current_user, request, run_input)
+
+    assert result is created_agent
+    mock_verify.assert_awaited_once()
+    mock_create.assert_awaited_once_with(
+        session_id="thread-123",
+        tenant_id="tenant-123",
+        member_id=str(membership["member_id"]),
+        db=fake_db,
+        user_id=current_user.user_id,
+    )

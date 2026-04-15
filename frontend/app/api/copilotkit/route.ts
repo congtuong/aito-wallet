@@ -1,14 +1,8 @@
-import {
-  CopilotRuntime,
-  ExperimentalEmptyAdapter,
-  copilotRuntimeNextJSAppRouterEndpoint,
-} from "@copilotkit/runtime";
+import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
 import { AgnoAgent } from "@ag-ui/agno";
 import { NextRequest } from "next/server";
 
 const AGENTS_URL = process.env.AGENTS_URL || "http://localhost:8001";
-
-const serviceAdapter = new ExperimentalEmptyAdapter();
 
 const runtime = new CopilotRuntime({
   agents: {
@@ -18,12 +12,26 @@ const runtime = new CopilotRuntime({
   },
 });
 
-const { handleRequest } = copilotRuntimeNextJSAppRouterEndpoint({
+const handlerSingle = createCopilotRuntimeHandler({
   runtime,
-  serviceAdapter,
-  endpoint: "/api/copilotkit",
+  basePath: "/api/copilotkit",
+  mode: "single-route",
 });
 
-export async function POST(req: NextRequest) {
-  return handleRequest(req);
-}
+const handlerMulti = createCopilotRuntimeHandler({
+  runtime,
+  basePath: "/api/copilotkit",
+  mode: "multi-route",
+});
+
+export const POST = async (req: NextRequest) => {
+  return handlerSingle(req);
+};
+
+export const GET = async (req: NextRequest) => {
+  const url = new URL(req.url);
+  if (url.pathname.endsWith("/info")) {
+    return handlerMulti(req);
+  }
+  return new Response("Not Found", { status: 404 });
+};

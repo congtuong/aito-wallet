@@ -1,7 +1,6 @@
 'use client'
 
 import { use, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import gsap from 'gsap'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { tenantApi, memberApi, cashOutApi, formatVnd } from '@/lib/api'
@@ -19,7 +18,6 @@ export default function DashboardPage({
 }: {
   params: Promise<{ tenantId: string }>
 }) {
-  const router = useRouter()
   const { tenantId } = use(params)
   const containerRef = useRef<HTMLDivElement>(null)
   const cardRefs = useRef<HTMLDivElement[]>([])

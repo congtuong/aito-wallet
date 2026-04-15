@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.main import app
 from app.agent.factory import create_agent
 from app.database import get_db
+from app.auth import get_current_user, verify_tenant_member
 
 
 @pytest.fixture
@@ -19,10 +20,9 @@ def client(db_session):
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
-    try:
-        yield TestClient(app)
-    finally:
-        app.dependency_overrides.clear()
+    client = TestClient(app)
+    yield client
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -33,9 +33,36 @@ def mock_agent():
     return agent
 
 
+@pytest.fixture
+def mock_auth_user(user_id):
+    """Mock authenticated user."""
+    return {"user_id": user_id}
+
+
+@pytest.fixture
+def mock_membership(user_id, tenant_id, member_id):
+    """Mock tenant membership."""
+    return {
+        "user_id": user_id,
+        "tenant_id": tenant_id,
+        "member_id": member_id,
+        "member_name": "Test Member"
+    }
+
+
 @pytest.mark.asyncio
-async def test_post_chat_message_success(client, mock_agent, tenant_id, member_id):
+async def test_post_chat_message_success(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test POST /api/chat/message returns agent response."""
+    # Override dependencies
+    async def override_get_current_user():
+        return mock_auth_user
+
+    async def override_verify_tenant_member(t_id, user, db):
+        return mock_membership
+
+    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[verify_tenant_member] = override_verify_tenant_member
+
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
          patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
          patch("app.routers.chat.save_message"):
@@ -47,7 +74,6 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
             "/api/chat/message",
             json={
                 "tenant_id": str(tenant_id),
-                "member_id": str(member_id),
                 "message": "Tôi có bao nhiêu tiền?"
             }
         )
@@ -59,10 +85,24 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
         assert data["response"] == "Bạn có 500,000 VND"
         mock_agent.run.assert_called_once()
 
+    # Clean up
+    del app.dependency_overrides[get_current_user]
+    del app.dependency_overrides[verify_tenant_member]
+
 
 @pytest.mark.asyncio
-async def test_post_chat_message_creates_agent_with_correct_params(client, mock_agent, tenant_id, member_id):
+async def test_post_chat_message_creates_agent_with_correct_params(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test that agent is created with correct tenant and member context."""
+    # Override dependencies
+    async def override_get_current_user():
+        return mock_auth_user
+
+    async def override_verify_tenant_member(t_id, user, db):
+        return mock_membership
+
+    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[verify_tenant_member] = override_verify_tenant_member
+
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
          patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
          patch("app.routers.chat.save_message"):
@@ -74,7 +114,6 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
             "/api/chat/message",
             json={
                 "tenant_id": str(tenant_id),
-                "member_id": str(member_id),
                 "message": "Hello"
             }
         )
@@ -85,10 +124,24 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
         assert call_args[1]["tenant_id"] == str(tenant_id)
         assert call_args[1]["member_id"] == str(member_id)
 
+    # Clean up
+    del app.dependency_overrides[get_current_user]
+    del app.dependency_overrides[verify_tenant_member]
+
 
 @pytest.mark.asyncio
-async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_id, member_id):
+async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test that user message is saved to session."""
+    # Override dependencies
+    async def override_get_current_user():
+        return mock_auth_user
+
+    async def override_verify_tenant_member(t_id, user, db):
+        return mock_membership
+
+    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[verify_tenant_member] = override_verify_tenant_member
+
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
          patch("app.routers.chat.create_agent", return_value=mock_agent), \
          patch("app.routers.chat.save_message") as mock_save:
@@ -101,7 +154,6 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
             "/api/chat/message",
             json={
                 "tenant_id": str(tenant_id),
-                "member_id": str(member_id),
                 "message": user_message
             }
         )
@@ -109,10 +161,50 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
         # Verify save_message was called for user message
         assert mock_save.call_count >= 1  # At least user message
 
+    # Clean up
+    del app.dependency_overrides[get_current_user]
+    del app.dependency_overrides[verify_tenant_member]
+
 
 @pytest.mark.asyncio
-async def test_get_sessions_list(client, db_session, tenant_id, member_id):
+async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test GET /api/chat/sessions returns session list."""
+    # Create tenant_members table and insert test data
+    from sqlalchemy import text
+
+    await db_session.execute(
+        text("""
+            CREATE TABLE IF NOT EXISTS tenant_members (
+                id CHAR(32) PRIMARY KEY,
+                tenant_id CHAR(32) NOT NULL,
+                user_id CHAR(32),
+                name VARCHAR NOT NULL,
+                phone VARCHAR,
+                balance INTEGER DEFAULT 0,
+                role VARCHAR DEFAULT 'member',
+                joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+    )
+    await db_session.execute(
+        text("DELETE FROM tenant_members")
+    )
+    await db_session.execute(
+        text("""
+            INSERT INTO tenant_members (id, tenant_id, user_id, name, role, balance)
+            VALUES (:id, :tenant_id, :user_id, :name, :role, :balance)
+        """),
+        {
+            "id": member_id.hex,
+            "tenant_id": tenant_id.hex,
+            "user_id": mock_auth_user["user_id"].hex,
+            "name": "Test Member",
+            "role": "member",
+            "balance": 0,
+        }
+    )
+    await db_session.commit()
+
     # Create a test session
     from app.agent.session import get_or_create_session
 
@@ -123,8 +215,11 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id):
         channel="web"
     )
 
+    # Mock authentication
+    app.dependency_overrides[get_current_user] = lambda: mock_auth_user
+
     response = client.get(
-        f"/api/chat/sessions?tenant_id={tenant_id}&member_id={member_id}"
+        f"/api/chat/sessions?tenant_id={tenant_id}"
     )
 
     assert response.status_code == status.HTTP_200_OK
@@ -132,17 +227,28 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id):
     assert len(data) >= 1
     assert data[0]["channel"] == "web"
 
+    app.dependency_overrides.clear()
+
 
 @pytest.mark.asyncio
-async def test_post_chat_message_missing_field_returns_400(client, tenant_id):
-    """Test POST /api/chat/message with missing required field."""
+async def test_post_chat_message_without_auth_returns_401(client, tenant_id):
+    """Test POST /api/chat/message without authentication returns 401."""
     response = client.post(
         "/api/chat/message",
         json={
             "tenant_id": str(tenant_id),
             "message": "Hello"
-            # Missing member_id
         }
     )
 
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_get_sessions_without_auth_returns_401(client, tenant_id):
+    """Test GET /api/chat/sessions without authentication returns 401."""
+    response = client.get(
+        f"/api/chat/sessions?tenant_id={tenant_id}"
+    )
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED

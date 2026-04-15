@@ -144,8 +144,8 @@ async def test_close_expense_updates_balances(db_session):
     cash_outs = await repo.list_by_tenant(tenant.id)
     cash_out = cash_outs[0]
 
-    # Close the expense
-    result = await close_expense(db_session, str(cash_out.id))
+    # Close the expense with tenant_id
+    result = await close_expense(db_session, str(cash_out.id), str(tenant.id))
 
     # Verify balances: Alice should have +30k (paid 60k, owes 30k)
     # Bob should have -30k (owes 30k)
@@ -201,3 +201,102 @@ async def test_list_expenses_shows_all(db_session):
     result = await list_expenses(db_session, str(tenant.id))
     assert "Booking 1" in result
     assert "Ministop" in result
+
+
+@pytest.mark.asyncio
+async def test_close_expense_with_wrong_tenant_id_returns_error(db_session):
+    """Test that closing an expense with wrong tenant_id returns error."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.repositories.cash_out_repo import CashOutRepo
+
+    # Create two tenants
+    tenant1 = Tenant(name="Tenant 1", invite_code="TENANT1")
+    tenant2 = Tenant(name="Tenant 2", invite_code="TENANT2")
+    db_session.add_all([tenant1, tenant2])
+    await db_session.flush()
+
+    # Create members for tenant1
+    payer = TenantMember(tenant_id=tenant1.id, name="Alice", balance=100000)
+    member2 = TenantMember(tenant_id=tenant1.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    # Create expense for tenant1
+    await create_expense(
+        db_session,
+        str(tenant1.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    # Get the cash_out_id
+    repo = CashOutRepo(db_session)
+    cash_outs = await repo.list_by_tenant(tenant1.id)
+    cash_out = cash_outs[0]
+
+    # Try to close with tenant2's ID (wrong tenant)
+    result = await close_expense(db_session, str(cash_out.id), str(tenant2.id))
+
+    # Should return error
+    assert "Error" in result
+    assert "not found or access denied" in result.lower()
+
+    # Verify expense is still open
+    await db_session.refresh(cash_out)
+    assert cash_out.status == "open"
+
+
+@pytest.mark.asyncio
+async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
+    """Test that closing an expense with correct tenant_id succeeds."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.repositories.cash_out_repo import CashOutRepo
+
+    # Create tenant and members
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    # Create expense
+    await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    # Get the cash_out_id
+    repo = CashOutRepo(db_session)
+    cash_outs = await repo.list_by_tenant(tenant.id)
+    cash_out = cash_outs[0]
+
+    # Close with correct tenant_id
+    result = await close_expense(db_session, str(cash_out.id), str(tenant.id))
+
+    # Should succeed
+    assert "closed" in result.lower()
+    assert "balances updated" in result.lower()
+
+    # Verify balances updated
+    await db_session.refresh(payer)
+    await db_session.refresh(member2)
+    assert payer.balance == 130000  # 100k + 60k - 30k
+    assert member2.balance == -30000  # 0 - 30k
+

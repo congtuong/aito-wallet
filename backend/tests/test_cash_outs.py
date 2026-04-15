@@ -33,7 +33,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id, bob.id],
         )
@@ -74,7 +74,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Equipment",
             category="equipment",
-            total=300000,
+            line_items_data=[{"description": "Equipment", "quantity": 1, "unit_price": 300000}],
             split_type="custom",
             participant_ids=[john.id, jane.id, bob.id],
             custom_splits={str(john.id): 200000, str(jane.id): 50000, str(bob.id): 50000},
@@ -113,7 +113,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id, bob.id],
         )
@@ -157,7 +157,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Ministop",
             category="ministop",
-            total=500000,
+            line_items_data=[{"description": "Ministop", "quantity": 1, "unit_price": 500000}],
             split_type="equal",
             participant_ids=[john.id, jane.id, bob.id, alice.id, tom.id],
         )
@@ -196,7 +196,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=150000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 150000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )
@@ -235,7 +235,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )
@@ -262,7 +262,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )
@@ -290,7 +290,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )
@@ -323,7 +323,7 @@ class TestCashOutService:
                 paid_by=john.id,  # John paid but is not in participants
                 title="Court booking",
                 category="booking",
-                total=300000,
+                line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
                 split_type="equal",
                 participant_ids=[jane.id, bob.id],
             )
@@ -346,7 +346,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )
@@ -374,7 +374,7 @@ class TestCashOutService:
             paid_by=john.id,
             title="Court booking",
             category="booking",
-            total=300000,
+            line_items_data=[{"description": "Court booking", "quantity": 1, "unit_price": 300000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )
@@ -384,7 +384,7 @@ class TestCashOutService:
             paid_by=jane.id,
             title="Ministop",
             category="ministop",
-            total=150000,
+            line_items_data=[{"description": "Ministop", "quantity": 1, "unit_price": 150000}],
             split_type="equal",
             participant_ids=[john.id, jane.id],
         )

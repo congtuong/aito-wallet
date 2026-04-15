@@ -1,5 +1,4 @@
 """API keys router for BYOK (Bring Your Own Key) management."""
-import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import get_current_user
 from app.config import settings
 from app.crypto import encrypt_key
 from app.database import get_db
@@ -32,15 +32,15 @@ class KeyResponse(BaseModel):
 @router.post("", response_model=KeyResponse, status_code=status.HTTP_201_CREATED)
 async def store_api_key(
     request: StoreKeyRequest,
-    user_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    user: dict = Depends(get_current_user),
 ):
     """Store encrypted API key for a user.
 
     Args:
         request: Store key request
-        user_id: User ID
         db: Database session
+        user: Authenticated user from JWT
 
     Returns:
         Masked key confirmation
@@ -52,6 +52,9 @@ async def store_api_key(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid provider. Must be one of: {valid_providers}",
         )
+
+    # Get user_id from JWT
+    user_id = user["user_id"]
 
     # Check if key already exists for this user/provider
     stmt = select(UserApiKey).where(
@@ -86,18 +89,21 @@ async def store_api_key(
 
 @router.get("", response_model=list[KeyResponse])
 async def list_api_keys(
-    user_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    user: dict = Depends(get_current_user),
 ):
     """List all API keys for a user (masked).
 
     Args:
-        user_id: User ID
         db: Database session
+        user: Authenticated user from JWT
 
     Returns:
         List of masked keys
     """
+    # Get user_id from JWT
+    user_id = user["user_id"]
+
     stmt = select(UserApiKey).where(UserApiKey.user_id == user_id)
     result = await db.execute(stmt)
     keys = result.scalars().all()
@@ -115,16 +121,19 @@ async def list_api_keys(
 @router.delete("/{provider}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_api_key(
     provider: str,
-    user_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    user: dict = Depends(get_current_user),
 ):
     """Delete API key for a user and provider.
 
     Args:
         provider: Provider name
-        user_id: User ID
         db: Database session
+        user: Authenticated user from JWT
     """
+    # Get user_id from JWT
+    user_id = user["user_id"]
+
     stmt = select(UserApiKey).where(
         UserApiKey.user_id == user_id,
         UserApiKey.provider == provider,

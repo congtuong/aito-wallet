@@ -323,21 +323,23 @@ async def list_expenses(db: AsyncSession, tenant_id: str) -> str:
     return "\n".join(lines)
 
 
-async def close_expense(db: AsyncSession, cash_out_id: str) -> str:
+async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> str:
     """Close an expense and update member balances.
 
     Args:
         db: Database session
         cash_out_id: CashOut UUID as string
+        tenant_id: Tenant UUID as string for authorization
 
     Returns:
         Confirmation message
     """
     repo = CashOutRepo(db)
     cash_out_uuid = uuid.UUID(cash_out_id)
+    tenant_uuid = uuid.UUID(tenant_id)
 
     try:
-        cash_out = await repo.close_and_update_balances(cash_out_uuid)
+        cash_out = await repo.close_and_update_balances(cash_out_uuid, tenant_uuid)
         return f"Expense '{cash_out.title}' closed and balances updated."
     except ValueError as e:
         return f"Error: {e}"

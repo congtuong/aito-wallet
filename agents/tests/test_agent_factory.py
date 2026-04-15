@@ -97,8 +97,11 @@ async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id)
             db=db_session
         )
 
-        # Verify MCPTools was created with correct URL
-        mock_mcp_cls.assert_called_once_with(url=settings.MCP_URL)
+        # Verify MCPTools was created with streamable-http transport and server_params
+        mock_mcp_cls.assert_called_once()
+        call_kwargs = mock_mcp_cls.call_args[1]
+        assert call_kwargs["transport"] == "streamable-http"
+        assert call_kwargs["server_params"].url == settings.MCP_URL
 
 
 @pytest.mark.asyncio
@@ -130,3 +133,47 @@ def test_system_prompt_is_vietnamese():
     assert "trợ lý quản lý chi phí cầu lông" in SYSTEM_PROMPT
     assert "VND" in SYSTEM_PROMPT
     assert "tiếng Việt" in SYSTEM_PROMPT
+
+
+def test_config_has_mcp_api_key():
+    """Test that config has MCP_API_KEY setting."""
+    from app.config import settings
+    assert hasattr(settings, "MCP_API_KEY")
+    assert settings.MCP_API_KEY == "dev-mcp-key-change-in-production"
+
+
+@pytest.mark.asyncio
+async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, member_id):
+    """Test that MCP connection includes X-MCP-API-Key header."""
+    from app.config import settings
+    from unittest.mock import patch
+    import datetime
+
+    session_id = str(uuid.uuid4())
+
+    mock_model = Mock()
+    mock_mcp_tools = Mock()
+    mock_agent = Mock()
+
+    with patch("app.agent.factory.create_model", return_value=mock_model), \
+         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
+         patch("app.agent.factory.Agent", return_value=mock_agent):
+
+        await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session
+        )
+
+        # Verify MCPTools was called with correct params
+        mock_mcp_cls.assert_called_once()
+        call_kwargs = mock_mcp_cls.call_args[1]
+        server_params = call_kwargs["server_params"]
+
+        # Verify headers include Host, API key, and tenant isolation headers
+        assert server_params.headers["Host"] == "localhost:8002"
+        assert server_params.headers["X-MCP-API-Key"] == settings.MCP_API_KEY
+        assert server_params.headers["X-Tenant-Id"] == str(tenant_id)
+        assert server_params.headers["X-Member-Id"] == str(member_id)
+        assert server_params.timeout == datetime.timedelta(seconds=30)

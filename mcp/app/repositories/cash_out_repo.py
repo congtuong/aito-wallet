@@ -1,7 +1,6 @@
 """CashOut repository with tenant-specific operations."""
 import uuid
 from datetime import datetime, timezone
-from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cash_out import CashOut, CashOutParticipant, CashOutLineItem
@@ -141,8 +140,21 @@ class CashOutRepo(SQLAlchemyRepository):
         await self.session.flush()
         return cash_out
 
-    async def close_and_update_balances(self, cash_out_id: uuid.UUID) -> CashOut:
-        """Close a cash out and update member balances."""
+    async def close_and_update_balances(
+        self, cash_out_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+    ) -> CashOut:
+        """Close a cash out and update member balances.
+
+        Args:
+            cash_out_id: CashOut UUID
+            tenant_id: Optional tenant UUID for authorization
+
+        Returns:
+            The closed CashOut
+
+        Raises:
+            ValueError: If cash out not found, wrong status, or tenant mismatch
+        """
         # Get cash out with participants
         stmt = select(CashOut).where(CashOut.id == cash_out_id)
         result = await self.session.execute(stmt)
@@ -150,6 +162,10 @@ class CashOutRepo(SQLAlchemyRepository):
 
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
+
+        # Verify tenant_id matches if provided
+        if tenant_id is not None and cash_out.tenant_id != tenant_id:
+            raise ValueError("Expense not found or access denied.")
 
         if cash_out.status != "open":
             raise ValueError(f"Cannot close cash out with status: {cash_out.status}")

@@ -7,6 +7,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "postgresql+asyncpg://app:password@localhost:5432/badminton"
     MCP_PORT: int = 8002
+    MCP_API_KEY: str = "dev-mcp-key-change-in-production"
+    JWT_SECRET: str = "dev-secret-change-in-production"
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

@@ -134,6 +134,42 @@
   },
   "hotPaths": [
     {
+      "path": "components/CopilotChat.tsx",
+      "accessCount": 5,
+      "lastAccessed": 1776178258891,
+      "type": "file"
+    },
+    {
+      "path": "app/layout.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1776169053255,
+      "type": "file"
+    },
+    {
+      "path": "components/CopilotKitWithAuth.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1776176787779,
+      "type": "file"
+    },
+    {
+      "path": "lib/auth.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1776176877538,
+      "type": "file"
+    },
+    {
+      "path": "app/api/copilotkit/route.ts",
+      "accessCount": 2,
+      "lastAccessed": 1776178258980,
+      "type": "file"
+    },
+    {
+      "path": "lib/copilot.ts",
+      "accessCount": 2,
+      "lastAccessed": 1776178263551,
+      "type": "file"
+    },
+    {
       "path": "lib/api.ts",
       "accessCount": 1,
       "lastAccessed": 1776093822675,
@@ -152,16 +188,40 @@
       "type": "file"
     },
     {
-      "path": "components/CopilotChat.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1776093823045,
-      "type": "file"
-    },
-    {
       "path": "app/(app)/t/[tenantId]/cash-outs/[id]/page.tsx",
       "accessCount": 1,
       "lastAccessed": 1776093823302,
       "type": "file"
+    },
+    {
+      "path": "app/(app)/layout.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776168669524,
+      "type": "file"
+    },
+    {
+      "path": "",
+      "accessCount": 1,
+      "lastAccessed": 1776176804340,
+      "type": "directory"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/chat/page.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776176872811,
+      "type": "file"
+    },
+    {
+      "path": "app",
+      "accessCount": 1,
+      "lastAccessed": 1776176872906,
+      "type": "directory"
+    },
+    {
+      "path": "lib",
+      "accessCount": 1,
+      "lastAccessed": 1776177346624,
+      "type": "directory"
     }
   ],
   "userDirectives": []

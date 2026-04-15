@@ -1,8 +1,15 @@
-"""Agent factory for creating Agno agents with MCP tools."""
+"""Agent factory for creating Agno agents with MCP tools.
+
+Creates per-request MCP connections with tenant-isolated headers.
+The tenant_id and member_id are verified by the agents service's
+chat router (JWT + DB membership check) before reaching this factory.
+"""
+import datetime
 import uuid
 
 from agno.agent import Agent
 from agno.tools.mcp import MCPTools
+from agno.tools.mcp.params import StreamableHTTPClientParams
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.providers import create_model, resolve_api_key
@@ -17,19 +24,25 @@ async def create_agent(
     db: AsyncSession,
     user_id: str | None = None,
 ) -> Agent:
-    """Create an Agno agent with MCP tools.
+    """Create an Agno agent with code-enforced tenant isolation.
 
     Args:
         session_id: Unique session identifier
-        tenant_id: Tenant ID for context
-        member_id: Member ID for context
+        tenant_id: VERIFIED tenant ID (from DB, not from client)
+        member_id: VERIFIED member ID (from DB, not from client)
         db: Database session
         user_id: Optional user ID for BYOK (Bring Your Own Key)
 
     Returns:
-        Configured Agno Agent instance
+        Configured Agno Agent instance with tenant-isolated MCP tools
+
+    Security:
+        - tenant_id and member_id are passed via MCP headers
+        - MCP server validates these against the database
+        - Tools receive tenant_id from context, not as parameters
+        - Agent/LLM CANNOT influence which tenant's data is accessed
     """
-    # Resolve API key: user key → system key → None
+    # Resolve API key: user key -> system key -> None
     api_key = None
     if user_id:
         api_key = await resolve_api_key(db, uuid.UUID(user_id), settings.LLM_PROVIDER)
@@ -37,14 +50,31 @@ async def create_agent(
     # Create model using provider registry
     model = create_model(settings.LLM_PROVIDER, settings.LLM_MODEL, api_key)
 
-    # Create MCP tools connection (agent will auto-connect on run)
-    mcp_tools = MCPTools(url=settings.MCP_URL, transport="sse")
+    # CRITICAL: Pass verified tenant/member in MCP headers.
+    # These are sourced from DB-verified membership (verify_tenant_member).
+    # MCP middleware validates tenant exists in database before tools execute.
+    mcp_server_params = StreamableHTTPClientParams(
+        url=settings.MCP_URL,
+        headers={
+            "X-MCP-API-Key": settings.MCP_API_KEY,
+            "X-Tenant-Id": tenant_id,
+            "X-Member-Id": member_id,
+            "Host": "localhost:8002",
+        },
+        timeout=datetime.timedelta(seconds=30),
+    )
+    mcp_tools = MCPTools(
+        transport="streamable-http",
+        server_params=mcp_server_params,
+    )
 
-    # Create and return agent
+    # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
+    # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
     return Agent(
         model=model,
         tools=[mcp_tools],
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},
+        debug_mode=True,
     )

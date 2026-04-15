@@ -29,11 +29,15 @@ class Settings(BaseSettings):
     # Encryption for user API keys
     SYSTEM_ENCRYPTION_KEY: str | None = None
 
-    # MCP Server
-    MCP_URL: str = "http://mcp:8002/sse"
+    # MCP Server (streamable-http transport uses /mcp endpoint)
+    MCP_URL: str = "http://mcp:8002/mcp"
+    MCP_API_KEY: str = "dev-mcp-key-change-in-production"
 
     # Telegram
     TELEGRAM_BOT_TOKEN: str | None = None
+
+    # JWT Authentication
+    JWT_SECRET: str = "dev-secret-change-in-production"
 
     # Application
     APP_TITLE: str = "Badminton Agent Service"

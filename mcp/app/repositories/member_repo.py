@@ -1,6 +1,5 @@
 """Member repository with tenant-specific queries."""
 import uuid
-from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.tenant_member import TenantMember

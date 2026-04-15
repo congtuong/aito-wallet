@@ -16,10 +16,6 @@ import type {
   MonthlyBreakdown,
   NoteCreate,
   NoteResponse,
-  NotificationResponse,
-  PaymentCreate,
-  PaymentResponse,
-  PaymentVerify,
   RecurringCashOutCreate,
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
@@ -175,46 +171,6 @@ export const memberApi = {
   },
 }
 
-// --- Payments ---
-
-export const paymentApi = {
-  list(tenantId: string, params?: Record<string, string>): Promise<PaymentResponse[]> {
-    const query = params ? '?' + new URLSearchParams(params).toString() : ''
-    return request(`/api/tenants/${tenantId}/payments${query}`)
-  },
-
-  create(tenantId: string, data: PaymentCreate): Promise<PaymentResponse> {
-    return request(`/api/tenants/${tenantId}/payments`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  verify(
-    tenantId: string,
-    paymentId: string,
-    verifierId: string,
-    data: PaymentVerify,
-  ): Promise<PaymentResponse> {
-    return request(
-      `/api/tenants/${tenantId}/payments/${paymentId}?verifier_id=${verifierId}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(data),
-      },
-    )
-  },
-
-  listByMember(
-    tenantId: string,
-    memberId: string,
-  ): Promise<PaymentResponse[]> {
-    return request(
-      `/api/tenants/${tenantId}/members/${memberId}/payments`,
-    )
-  },
-}
-
 // --- Cash Outs ---
 
 export const cashOutApi = {
@@ -358,29 +314,6 @@ export const reportApi = {
 
   exportCsv(tenantId: string): Promise<ExportResponse> {
     return request(`/api/tenants/${tenantId}/reports/export?format=csv`)
-  },
-}
-
-// --- Notifications ---
-
-export const notificationApi = {
-  list(tenantId: string, memberId: string): Promise<NotificationResponse[]> {
-    return request(`/notifications/${tenantId}?member_id=${memberId}`)
-  },
-
-  markRead(
-    tenantId: string,
-    notificationId: string,
-  ): Promise<NotificationResponse> {
-    return request(`/notifications/${tenantId}/${notificationId}/read`, {
-      method: 'PATCH',
-    })
-  },
-
-  markAllRead(tenantId: string, memberId: string): Promise<void> {
-    return request(`/notifications/${tenantId}/read-all?member_id=${memberId}`, {
-      method: 'POST',
-    })
   },
 }
 

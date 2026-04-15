@@ -1,0 +1,64 @@
+"""Test MCP transport configuration - TDD approach."""
+import os
+import pytest
+from unittest.mock import MagicMock
+
+from app.config import Settings
+
+
+class TestMCPTransportConfig:
+    """Verify MCP configuration uses streamable-http, not SSE transport."""
+
+    def test_mcp_url_points_to_mcp_endpoint_not_sse(self):
+        """MCP_URL should point to /mcp endpoint, not /sse.
+
+        Agno v2.5.16 uses streamable-http transport which expects
+        the /mcp endpoint, not /sse.
+        """
+        settings = Settings()
+        # URL should end with /mcp, not /sse
+        assert settings.MCP_URL.endswith("/mcp"), (
+            f"MCP_URL should end with /mcp for streamable-http transport, "
+            f"got: {settings.MCP_URL}"
+        )
+        # URL should NOT contain /sse
+        assert "/sse" not in settings.MCP_URL, (
+            f"MCP_URL should not contain /sse (old SSE transport), "
+            f"got: {settings.MCP_URL}"
+        )
+
+    def test_mcp_url_default_value(self):
+        """MCP_URL default should be http://mcp:8002/mcp."""
+        # Clear env var to test actual default value
+        mcp_url_backup = os.environ.pop("MCP_URL", None)
+        try:
+            settings = Settings()
+            assert settings.MCP_URL == "http://mcp:8002/mcp", (
+                f"MCP_URL default should be http://mcp:8002/mcp, "
+                f"got: {settings.MCP_URL}"
+            )
+        finally:
+            if mcp_url_backup:
+                os.environ["MCP_URL"] = mcp_url_backup
+
+    def test_mcp_tools_uses_streamable_http_transport(self):
+        """Verify MCPTools is created with streamable-http transport."""
+        from unittest.mock import patch
+
+        # Mock the MCPTools class to capture initialization arguments
+        with patch("app.main.MCPTools") as mock_mcp_tools:
+            mock_mcp_tools.return_value = MagicMock()
+
+            from app.main import _create_agui_agent
+
+            agent = _create_agui_agent()
+
+            mock_mcp_tools.assert_called_once()
+            call_kwargs = mock_mcp_tools.call_args.kwargs
+
+            assert call_kwargs.get("transport") == "streamable-http", (
+                "MCPTools should use streamable-http transport"
+            )
+            assert "server_params" in call_kwargs, (
+                "MCPTools should be called with server_params"
+            )

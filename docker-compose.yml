@@ -1,3 +1,7 @@
+networks:
+  internal:
+    internal: true
+
 services:
   db:
     image: postgres:17
@@ -14,6 +18,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - internal
+      - default
 
   backend:
     build: ./backend
@@ -28,6 +35,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - default
 
   frontend:
     build: ./frontend
@@ -40,20 +49,25 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - default
 
   mcp:
     build: ./mcp
-    ports:
-      - "8002:8002"
     env_file: .env
+    environment:
+      - MCP_API_KEY=${MCP_API_KEY}
+      - JWT_SECRET=${JWT_SECRET}
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/sse')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - internal
 
   agents:
     build: ./agents
@@ -61,19 +75,25 @@ services:
       - "8001:8001"
     env_file: .env
     environment:
-      - MCP_URL=http://mcp:8002/sse
+      - DATABASE_URL=postgresql+asyncpg://app:password@db:5432/badminton
+      - JWT_SECRET=${JWT_SECRET}
+      - MCP_URL=http://mcp:8002/mcp
       - LLM_PROVIDER=gemini
       - LLM_MODEL=gemini-2.5-flash
+      - MCP_API_KEY=${MCP_API_KEY}
     depends_on:
       db:
         condition: service_healthy
       mcp:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - internal
+      - default
 
 volumes:
   pgdata:

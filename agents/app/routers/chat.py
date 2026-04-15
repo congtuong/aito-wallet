@@ -1,16 +1,15 @@
 """Chat router for agent message handling."""
-import uuid
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.factory import create_agent
 from app.agent.session import get_or_create_session, save_message
+from app.auth import get_current_user, verify_tenant_member
 from app.database import get_db
-from app.models.agent_session import AgentSession
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -19,8 +18,8 @@ class ChatMessageRequest(BaseModel):
     """Request model for chat message."""
 
     tenant_id: str
-    member_id: str
     message: str
+    # member_id is derived from JWT, not provided by client
 
 
 class ChatMessageResponse(BaseModel):
@@ -34,21 +33,26 @@ class ChatMessageResponse(BaseModel):
 async def chat_message(
     request: ChatMessageRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
+    user: dict = Depends(get_current_user),
 ):
     """Send message to agent and get response.
 
     Args:
         request: Chat message request
         db: Database session
+        user: Authenticated user from JWT
 
     Returns:
         Agent response with session ID
     """
-    # Get or create session
+    # Verify user is a member of the tenant and get member info
+    membership = await verify_tenant_member(request.tenant_id, user, db)
+
+    # Get or create session using member_id from JWT
     session = await get_or_create_session(
         db=db,
         tenant_id=request.tenant_id,
-        member_id=request.member_id,
+        member_id=str(membership["member_id"]),
         channel="web",
     )
 
@@ -67,7 +71,7 @@ async def chat_message(
     agent = await create_agent(
         session_id=str(session.id),
         tenant_id=request.tenant_id,
-        member_id=request.member_id,
+        member_id=str(membership["member_id"]),
         db=db,
     )
 
@@ -93,26 +97,29 @@ async def chat_message(
 
 @router.get("/sessions")
 async def list_sessions(
-    tenant_id: uuid.UUID,
-    member_id: uuid.UUID,
+    tenant_id: str,
     db: Annotated[AsyncSession, Depends(get_db)],
+    user: dict = Depends(get_current_user),
 ):
     """List chat sessions for a member.
 
     Args:
         tenant_id: Tenant ID
-        member_id: Member ID
         db: Database session
+        user: Authenticated user from JWT
 
     Returns:
         List of sessions
     """
     from app.agent.session import get_sessions_for_member
 
+    # Verify user is a member of the tenant and get member info
+    membership = await verify_tenant_member(tenant_id, user, db)
+
     sessions = await get_sessions_for_member(
         db=db,
-        tenant_id=str(tenant_id),
-        member_id=str(member_id),
+        tenant_id=tenant_id,
+        member_id=str(membership["member_id"]),
     )
 
     return [

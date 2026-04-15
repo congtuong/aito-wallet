@@ -88,6 +88,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
+  // Sync token to cookie so server-side routes (e.g. /api/copilotkit) can read it
+  useEffect(() => {
+    if (token) {
+      document.cookie = `token=${token}; path=/; SameSite=Lax`
+    } else {
+      document.cookie = 'token=; path=/; Max-Age=0'
+    }
+  }, [token])
+
   return (
     <AuthContext.Provider
       value={{ user, token, isLoading, login, register, logout }}

@@ -112,7 +112,7 @@ export default function ReportsPage() {
         <div>
           <h1 className="text-3xl font-bold">Reports</h1>
           <p className="text-muted-foreground mt-1">
-            View your group's financial summary and insights
+            View your group&apos;s financial summary and insights
           </p>
         </div>
         <Button onClick={handleExportCsv} variant="outline">

@@ -12,10 +12,10 @@ const Dialog = ({ open, onOpenChange, children }: DialogProps) => {
     <>
       {React.Children.map(children, child => {
         if (React.isValidElement(child)) {
-          return React.cloneElement(child as React.ReactElement<any>, {
+          return React.cloneElement(child as React.ReactElement<{ open?: boolean; onOpenChange?: (open: boolean) => void }>, {
             open,
             onOpenChange,
-          } as any)
+          })
         }
         return child
       })}

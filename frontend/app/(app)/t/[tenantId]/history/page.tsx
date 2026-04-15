@@ -30,12 +30,7 @@ export default function HistoryPage({
   const [limit] = useState(20)
   const [hasMore, setHasMore] = useState(false)
 
-  useEffect(() => {
-    loadActivities()
-  }, [tenantId, page])
-
   const loadActivities = () => {
-    setIsLoading(true)
     activityApi
       .list(tenantId, page, limit)
       .then((data) => {
@@ -48,14 +43,20 @@ export default function HistoryPage({
       .finally(() => setIsLoading(false))
   }
 
+  useEffect(() => {
+    loadActivities()
+  }, [tenantId, page])
+
   const handlePrevPage = () => {
     if (page > 1) {
+      setIsLoading(true)
       setPage(page - 1)
     }
   }
 
   const handleNextPage = () => {
     if (hasMore) {
+      setIsLoading(true)
       setPage(page + 1)
     }
   }

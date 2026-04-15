@@ -12,8 +12,8 @@ export interface BaseToolRendererProps {
   icon?: LucideIcon
   children?: ReactNode
   className?: string
-  args?: any
-  result?: any
+  args?: unknown
+  result?: unknown
 }
 
 export function BaseToolRenderer({
@@ -53,7 +53,7 @@ export function BaseToolRenderer({
         <div className={cn((status === 'executing' || status === 'inProgress') && 'opacity-70 transition-opacity')}>
           {children || (
             <div className="space-y-3">
-              {args && (
+              {!!args && (
                 <div>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase mb-1">Parameters</p>
                   <pre className="text-[10px] bg-muted/50 p-2 rounded border font-mono overflow-auto max-h-40">
@@ -61,7 +61,7 @@ export function BaseToolRenderer({
                   </pre>
                 </div>
               )}
-              {result && (
+              {!!result && (
                 <div>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase mb-1">Result</p>
                   <div className="text-[11px] bg-background p-2 rounded border whitespace-pre-wrap">

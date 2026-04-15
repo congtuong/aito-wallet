@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { CopilotPopup } from '@copilotkit/react-ui'
 import { useCoAgent, useCopilotAction, useDefaultTool } from '@copilotkit/react-core'
-import { COPILOT_ACTIONS } from '@/lib/copilot-actions'
+import { CentralizedCopilotAction, COPILOT_ACTIONS } from '@/lib/copilot-actions'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
 import '@copilotkit/react-ui/styles.css'
 
@@ -12,8 +12,9 @@ interface CopilotChatProps {
   memberId?: string
 }
 
-function ActionRegister({ action }: { action: any }) {
-  useCopilotAction(action)
+function ActionRegister({ action }: { action: CentralizedCopilotAction }) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useCopilotAction(action as any)
   return null
 }
 

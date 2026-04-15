@@ -12,8 +12,9 @@ import { ReportRenderer } from '@/components/copilot/ReportRenderer'
 export interface CentralizedCopilotAction {
   name: string
   description: string
-  parameters?: any[]
+  parameters?: unknown[]
   available?: 'remote' | 'disabled'
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   render: (props: any) => React.JSX.Element
 }
 

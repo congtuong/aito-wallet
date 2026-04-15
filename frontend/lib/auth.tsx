@@ -28,14 +28,22 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('token')
+    }
+    return null
+  })
   const [user, setUser] = useState<UserResponse | null>(null)
-  const [token, setToken] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return !!localStorage.getItem('token')
+    }
+    return false
+  })
 
   useEffect(() => {
-    const stored = localStorage.getItem('token')
-    if (stored) {
-      setToken(stored)
+    if (token) {
       authApi
         .me()
         .then(setUser)
@@ -44,10 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setToken(null)
         })
         .finally(() => setIsLoading(false))
-    } else {
-      setIsLoading(false)
     }
-  }, [])
+  }, [token])
 
   const handleAuth = useCallback(async (response: AuthResponse) => {
     localStorage.setItem('token', response.token)

@@ -5,9 +5,16 @@ import { BaseToolRenderer } from './BaseToolRenderer'
 import { formatVnd } from '@/lib/api'
 import { Receipt } from 'lucide-react'
 
+interface CreateExpenseArgs {
+  title?: string
+  total_amount: number
+  paid_by_name: string
+  category: string
+}
+
 interface CreateExpenseRendererProps {
   status: 'executing' | 'inProgress' | 'complete' | 'error'
-  args: any
+  args: CreateExpenseArgs
   result?: string
 }
 

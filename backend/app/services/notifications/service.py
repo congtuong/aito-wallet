@@ -99,7 +99,7 @@ class NotificationService:
         stmt = select(Notification).where(
             Notification.tenant_id == tenant_id,
             Notification.member_id == member_id,
-            Notification.is_read == False,
+            Notification.is_read.is_(False),
         )
         result = await session.execute(stmt)
         notifications = list(result.scalars().all())
@@ -132,7 +132,7 @@ class NotificationService:
         stmt = select(Notification).where(
             Notification.tenant_id == tenant_id,
             Notification.member_id == member_id,
-            Notification.is_read == False,
+            Notification.is_read.is_(False),
         )
         result = await session.execute(stmt)
         return list(result.scalars().all())

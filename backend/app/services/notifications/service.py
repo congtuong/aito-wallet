@@ -112,7 +112,9 @@ class NotificationService:
         await session.flush()
         return count
 
-    async def list_unread(self, tenant_id: uuid.UUID, member_id: uuid.UUID) -> list[Notification]:
+    async def list_unread(
+        self, tenant_id: uuid.UUID, member_id: uuid.UUID
+    ) -> list[Notification]:
         """
         List unread notifications for a member.
 

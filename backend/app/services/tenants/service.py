@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
-from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
+from app.shared.repository import SQLAlchemyRepository
 
 
 class TenantService:

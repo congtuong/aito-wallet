@@ -30,7 +30,7 @@ def append_context_to_messages(
     messages: List[AGUIMessage], context: List[Context]
 ) -> List[AGUIMessage]:
     """Append context to the final user message if context exists and messages are present.
-    
+
     Note: Filters out context items that contain conversation_history to avoid
     duplicating messages that are already in the messages array.
     """
@@ -38,7 +38,7 @@ def append_context_to_messages(
         return messages
 
     # Filter out context items that contain conversation_history to avoid duplication
-    # These contexts (like page_data with currentTicket.conversation_history) already 
+    # These contexts (like page_data with currentTicket.conversation_history) already
     # have messages represented in the messages array
     filtered_context = []
     for ctx in context:
@@ -47,7 +47,7 @@ def append_context_to_messages(
             logger.debug(f"Skipping context '{ctx.description}' containing conversation_history")
             continue
         filtered_context.append(ctx)
-    
+
     if not filtered_context:
         return messages
 

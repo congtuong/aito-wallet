@@ -35,7 +35,9 @@ class CashOutCreate(BaseModel):
 
     @field_validator("line_items")
     @classmethod
-    def validate_line_items(cls, v: list[CashOutLineItemCreate]) -> list[CashOutLineItemCreate]:
+    def validate_line_items(
+        cls, v: list[CashOutLineItemCreate]
+    ) -> list[CashOutLineItemCreate]:
         if not v:
             raise ValueError("At least one line item is required")
         return v

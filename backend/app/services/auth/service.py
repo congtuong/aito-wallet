@@ -1,6 +1,5 @@
 import uuid
 
-from sqlalchemy import select
 
 from app.auth.jwt import create_token, verify_token
 from app.auth.password import hash_password, verify_password

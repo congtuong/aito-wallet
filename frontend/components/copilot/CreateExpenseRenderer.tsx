@@ -22,17 +22,17 @@ export function CreateExpenseRenderer({ status, args, result }: CreateExpenseRen
         <div className="grid grid-cols-2 gap-x-4 gap-y-1">
           <span className="text-muted-foreground">Tiêu đề:</span>
           <span className="font-medium">{args.title || 'Không có tiêu đề'}</span>
-          
+
           <span className="text-muted-foreground">Số tiền:</span>
           <span className="font-medium text-primary">{formatVnd(args.total_amount)}</span>
-          
+
           <span className="text-muted-foreground">Người trả:</span>
           <span>{args.paid_by_name}</span>
-          
+
           <span className="text-muted-foreground">Phân loại:</span>
           <span className="capitalize">{args.category}</span>
         </div>
-        
+
         {result && (
           <div className="mt-3 pt-3 border-t text-[11px] text-muted-foreground whitespace-pre-wrap italic bg-muted/20 p-2 rounded">
             {typeof result === 'string' ? result : JSON.stringify(result, null, 2)}

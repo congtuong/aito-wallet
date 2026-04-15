@@ -3,7 +3,6 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification
-from app.services.notifications.protocols import NotificationChannel
 
 
 class InAppChannel:

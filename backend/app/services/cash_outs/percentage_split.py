@@ -1,6 +1,3 @@
-from app.services.cash_outs.protocols import SplitStrategy
-
-
 class PercentageSplit:
     """Percentage split strategy where each participant gets a percentage of total.
     Config must contain 'percentages' dict mapping participant_id -> percentage.
@@ -14,9 +11,7 @@ class PercentageSplit:
         # Validate percentages sum to 100
         total_pct = sum(percentages.get(pid, 0) for pid in participant_ids)
         if total_pct != 100:
-            raise ValueError(
-                f"Percentages must sum to 100: got {total_pct}"
-            )
+            raise ValueError(f"Percentages must sum to 100: got {total_pct}")
 
         # Calculate shares with rounding
         result: dict[str, int] = {}

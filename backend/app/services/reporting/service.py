@@ -5,7 +5,6 @@ using the repository protocol for data access.
 """
 
 import uuid
-from datetime import datetime
 from collections import defaultdict
 
 from sqlalchemy import select, func
@@ -127,7 +126,9 @@ class ReportingService:
         cash_outs_by_month: dict[date, int] = defaultdict(int)
         for cash_out in cash_outs:
             if cash_out.created_at:
-                month_date = date(cash_out.created_at.year, cash_out.created_at.month, 1)
+                month_date = date(
+                    cash_out.created_at.year, cash_out.created_at.month, 1
+                )
                 cash_outs_by_month[month_date] += cash_out.total_amount
 
         # Get all transfers and group by month
@@ -138,11 +139,17 @@ class ReportingService:
         transfers_by_month: dict[date, int] = defaultdict(int)
         for transfer in transfers:
             if transfer.created_at:
-                month_date = date(transfer.created_at.year, transfer.created_at.month, 1)
+                month_date = date(
+                    transfer.created_at.year, transfer.created_at.month, 1
+                )
                 transfers_by_month[month_date] += transfer.amount
 
         # Combine all months
-        all_months = set(payments_by_month.keys()) | set(cash_outs_by_month.keys()) | set(transfers_by_month.keys())
+        all_months = (
+            set(payments_by_month.keys())
+            | set(cash_outs_by_month.keys())
+            | set(transfers_by_month.keys())
+        )
 
         breakdowns: list[MonthlyBreakdown] = []
         for month in sorted(all_months):
@@ -183,11 +190,13 @@ class ReportingService:
             if member.balance < 0:
                 # Member owes money - create debt entries
                 # We'll simplify this later
-                debts.append({
-                    "from_member_id": member.id,
-                    "to_member_id": None,  # Will be determined by simplification
-                    "amount": -member.balance,
-                })
+                debts.append(
+                    {
+                        "from_member_id": member.id,
+                        "to_member_id": None,  # Will be determined by simplification
+                        "amount": -member.balance,
+                    }
+                )
 
         # For now, create a simplified version where
         # we match negative balances to positive balances
@@ -209,11 +218,13 @@ class ReportingService:
             amount = min(debtor_owes, creditor_is_owed)
 
             if amount > 0:
-                raw_debts.append({
-                    "from_member_id": debtor_id,
-                    "to_member_id": creditor_id,
-                    "amount": amount,
-                })
+                raw_debts.append(
+                    {
+                        "from_member_id": debtor_id,
+                        "to_member_id": creditor_id,
+                        "amount": amount,
+                    }
+                )
 
             debtor_owes -= amount
             creditor_is_owed -= amount

@@ -1,6 +1,3 @@
-from app.services.cash_outs.protocols import SplitStrategy
-
-
 class CustomSplit:
     """Custom split strategy where each participant gets a specified amount.
     Config must contain 'amounts' dict mapping participant_id -> amount.

@@ -15,7 +15,9 @@ from app.services.recurring.service import RecurringService
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
 
-@router.post("", response_model=RecurringCashOutResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=RecurringCashOutResponse, status_code=status.HTTP_201_CREATED
+)
 async def create_recurring(
     tenant_id: uuid.UUID,
     data: RecurringCashOutCreate,
@@ -51,7 +53,9 @@ async def list_recurring(
 ):
     """List recurring cash outs for a tenant with optional filters."""
     service = RecurringService(session)
-    recurring_list = await service.list(tenant_id=tenant_id, category=category, is_active=is_active)
+    recurring_list = await service.list(
+        tenant_id=tenant_id, category=category, is_active=is_active
+    )
     return [_to_response(r) for r in recurring_list]
 
 
@@ -64,7 +68,9 @@ async def get_recurring(
     service = RecurringService(session)
     recurring = await service.get(recurring_id)
     if not recurring:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
+        )
     return _to_response(recurring)
 
 
@@ -77,7 +83,9 @@ async def update_recurring(
     """Update a recurring cash out."""
     service = RecurringService(session)
     try:
-        recurring = await service.update(recurring_id, **data.model_dump(exclude_unset=True))
+        recurring = await service.update(
+            recurring_id, **data.model_dump(exclude_unset=True)
+        )
         return _to_response(recurring)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -92,7 +100,9 @@ async def delete_recurring(
     service = RecurringService(session)
     result = await service.delete(recurring_id)
     if not result:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
+        )
 
 
 @router.post("/{recurring_id}/toggle", response_model=RecurringCashOutResponse)
@@ -141,8 +151,12 @@ def _to_response(recurring) -> RecurringCashOutResponse:
         category=recurring.category,
         total_amount=recurring.total_amount,
         split_type=recurring.split_type,
-        participant_ids=[uuid.UUID(pid) for pid in json.loads(recurring.participant_ids)],
-        custom_splits=json.loads(recurring.custom_splits) if recurring.custom_splits else None,
+        participant_ids=[
+            uuid.UUID(pid) for pid in json.loads(recurring.participant_ids)
+        ],
+        custom_splits=json.loads(recurring.custom_splits)
+        if recurring.custom_splits
+        else None,
         cron_pattern=recurring.cron_pattern,
         next_run=recurring.next_run.isoformat() if recurring.next_run else None,
         is_active=recurring.is_active,

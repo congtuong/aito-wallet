@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.cash_out import CashOut, CashOutParticipant
 from app.models.recurring_cash_out import RecurringCashOut
-from app.models.tenant_member import TenantMember
 from app.services.cash_outs.custom_split import CustomSplit
 from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
@@ -133,12 +132,16 @@ class RecurringService:
 
         # Handle participant_ids update
         if "participant_ids" in kwargs and kwargs["participant_ids"] is not None:
-            participant_ids_json = json.dumps([str(pid) for pid in kwargs["participant_ids"]])
+            participant_ids_json = json.dumps(
+                [str(pid) for pid in kwargs["participant_ids"]]
+            )
             recurring.participant_ids = participant_ids_json
 
         # Handle custom_splits update
         if "custom_splits" in kwargs:
-            custom_splits_json = json.dumps(kwargs["custom_splits"]) if kwargs["custom_splits"] else None
+            custom_splits_json = (
+                json.dumps(kwargs["custom_splits"]) if kwargs["custom_splits"] else None
+            )
             recurring.custom_splits = custom_splits_json
 
         # Recalculate next_run if cron_pattern changed
@@ -168,8 +171,12 @@ class RecurringService:
             raise ValueError("Cannot execute inactive recurring cash out")
 
         # Parse participant_ids and custom_splits
-        participant_ids = [uuid.UUID(pid) for pid in json.loads(recurring.participant_ids)]
-        custom_splits = json.loads(recurring.custom_splits) if recurring.custom_splits else None
+        participant_ids = [
+            uuid.UUID(pid) for pid in json.loads(recurring.participant_ids)
+        ]
+        custom_splits = (
+            json.loads(recurring.custom_splits) if recurring.custom_splits else None
+        )
 
         # Create cash out using the split strategies
         strategy = self._strategies.get(recurring.split_type)
@@ -261,10 +268,14 @@ class RecurringService:
                 raise ValueError(f"Invalid day for monthly pattern: {value}")
 
             if day_of_month < 1 or day_of_month > 31:
-                raise ValueError(f"Day of month must be between 1 and 31, got: {day_of_month}")
+                raise ValueError(
+                    f"Day of month must be between 1 and 31, got: {day_of_month}"
+                )
 
             # Start with current month
-            next_run = now.replace(day=day_of_month, hour=9, minute=0, second=0, microsecond=0)
+            next_run = now.replace(
+                day=day_of_month, hour=9, minute=0, second=0, microsecond=0
+            )
 
             # If this day has already passed this month, move to next month
             if next_run <= now:

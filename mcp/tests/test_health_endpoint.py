@@ -30,4 +30,3 @@ async def test_streamable_http_transport():
 
     # The app should have routes
     assert len(app.routes) > 0
-

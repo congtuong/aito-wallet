@@ -1,7 +1,6 @@
 """SePay webhook parser implementation."""
 
 from app.schemas.payment import ParsedPayment
-from app.services.payments.protocols import PaymentParser
 
 
 class SePayParser:

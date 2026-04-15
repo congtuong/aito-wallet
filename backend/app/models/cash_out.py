@@ -17,12 +17,20 @@ class CashOut(Base, BaseMixin):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
     paid_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
     title: Mapped[str] = mapped_column(String)
-    category: Mapped[str] = mapped_column(String)  # booking, ministop, coaching, equipment, other
+    category: Mapped[str] = mapped_column(
+        String
+    )  # booking, ministop, coaching, equipment, other
     total_amount: Mapped[int] = mapped_column(Integer)
-    split_type: Mapped[str] = mapped_column(String, default="equal")  # equal, custom, percentage
-    status: Mapped[str] = mapped_column(String, default="open")  # open, closed, cancelled
+    split_type: Mapped[str] = mapped_column(
+        String, default="equal"
+    )  # equal, custom, percentage
+    status: Mapped[str] = mapped_column(
+        String, default="open"
+    )  # open, closed, cancelled
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     line_items: Mapped[list[CashOutLineItem]] = relationship(
         cascade="all, delete-orphan", order_by="CashOutLineItem.sort_order"
@@ -32,7 +40,9 @@ class CashOut(Base, BaseMixin):
 class CashOutLineItem(Base, BaseMixin):
     __tablename__ = "cash_out_line_items"
 
-    cash_out_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cash_outs.id", ondelete="CASCADE"))
+    cash_out_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cash_outs.id", ondelete="CASCADE")
+    )
     description: Mapped[str] = mapped_column(String(500))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     unit_price: Mapped[int] = mapped_column(Integer)
@@ -46,6 +56,10 @@ class CashOutParticipant(Base):
     __tablename__ = "cash_out_participants"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    cash_out_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cash_outs.id"), index=True)
-    member_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"), index=True)
+    cash_out_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cash_outs.id"), index=True
+    )
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenant_members.id"), index=True
+    )
     share_amount: Mapped[int] = mapped_column(Integer)

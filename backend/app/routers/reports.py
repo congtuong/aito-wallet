@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.report import (
     ReportSummary,
-    CategorySummary,
     DebtEntry,
     MonthlyBreakdown,
     ExportResponse,
@@ -85,7 +84,9 @@ async def export_data(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    format: str = Query("csv", description="Export format (currently only csv supported)"),
+    format: str = Query(
+        "csv", description="Export format (currently only csv supported)"
+    ),
 ):
     """Export tenant data in specified format.
 

@@ -66,8 +66,8 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
     available: 'remote',
     render: (props) => (
       <div className="text-xs p-2 bg-muted rounded my-1 italic">
-        {props.status === 'executing' 
-          ? 'Đang thực hiện đóng chi phí...' 
+        {props.status === 'executing'
+          ? 'Đang thực hiện đóng chi phí...'
           : (typeof props.result === 'string' ? props.result : JSON.stringify(props.result))}
       </div>
     ),

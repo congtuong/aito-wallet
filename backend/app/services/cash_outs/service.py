@@ -53,13 +53,15 @@ class CashOutService:
         for i, item in enumerate(line_items_data):
             amount = item["quantity"] * item["unit_price"]
             total += amount
-            processed_items.append({
-                "description": item["description"],
-                "quantity": item["quantity"],
-                "unit_price": item["unit_price"],
-                "amount": amount,
-                "sort_order": i,
-            })
+            processed_items.append(
+                {
+                    "description": item["description"],
+                    "quantity": item["quantity"],
+                    "unit_price": item["unit_price"],
+                    "amount": amount,
+                    "sort_order": i,
+                }
+            )
 
         # Auto-generate title from first line item
         effective_title = title or line_items_data[0]["description"]
@@ -145,7 +147,11 @@ class CashOutService:
         # Update balances
         # Payer gets: total - their_share (they paid total, owe their share)
         payer_share = next(
-            (p.share_amount for p in cash_out.participants if p.member_id == cash_out.paid_by),
+            (
+                p.share_amount
+                for p in cash_out.participants
+                if p.member_id == cash_out.paid_by
+            ),
             0,
         )
         payer.balance += cash_out.total_amount - payer_share
@@ -153,7 +159,9 @@ class CashOutService:
         # Other participants just owe their share
         for participant in cash_out.participants:
             if participant.member_id != cash_out.paid_by:
-                member_stmt = select(TenantMember).where(TenantMember.id == participant.member_id)
+                member_stmt = select(TenantMember).where(
+                    TenantMember.id == participant.member_id
+                )
                 member_result = await self.session.execute(member_stmt)
                 member = member_result.scalar_one_or_none()
                 if member:
@@ -173,11 +181,17 @@ class CashOutService:
             raise ValueError(f"Cash out {cash_out_id} not found")
 
         if cash_out.status != "closed":
-            raise ValueError(f"Can only cancel closed cash outs, got: {cash_out.status}")
+            raise ValueError(
+                f"Can only cancel closed cash outs, got: {cash_out.status}"
+            )
 
         # Reverse balance changes
         payer_share = next(
-            (p.share_amount for p in cash_out.participants if p.member_id == cash_out.paid_by),
+            (
+                p.share_amount
+                for p in cash_out.participants
+                if p.member_id == cash_out.paid_by
+            ),
             0,
         )
 
@@ -191,7 +205,9 @@ class CashOutService:
         # Reverse other participants
         for participant in cash_out.participants:
             if participant.member_id != cash_out.paid_by:
-                member_stmt = select(TenantMember).where(TenantMember.id == participant.member_id)
+                member_stmt = select(TenantMember).where(
+                    TenantMember.id == participant.member_id
+                )
                 member_result = await self.session.execute(member_stmt)
                 member = member_result.scalar_one_or_none()
                 if member:
@@ -229,7 +245,9 @@ class CashOutService:
             raise ValueError("Cannot delete cash out that is not open")
 
         # Delete participants first
-        stmt = select(CashOutParticipant).where(CashOutParticipant.cash_out_id == cash_out_id)
+        stmt = select(CashOutParticipant).where(
+            CashOutParticipant.cash_out_id == cash_out_id
+        )
         result = await self.session.execute(stmt)
         for participant in result.scalars().all():
             await self.session.delete(participant)
@@ -276,8 +294,10 @@ class CashOutService:
         paid_by: uuid.UUID | None = None,
     ) -> list[CashOut]:
         """List cash outs with optional filters."""
-        stmt = select(CashOut).where(CashOut.tenant_id == tenant_id).options(
-            selectinload(CashOut.line_items)
+        stmt = (
+            select(CashOut)
+            .where(CashOut.tenant_id == tenant_id)
+            .options(selectinload(CashOut.line_items))
         )
 
         if status:

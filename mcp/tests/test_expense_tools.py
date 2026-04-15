@@ -299,4 +299,3 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
     await db_session.refresh(member2)
     assert payer.balance == 130000  # 100k + 60k - 30k
     assert member2.balance == -30000  # 0 - 30k
-

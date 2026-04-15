@@ -1,6 +1,3 @@
-from app.services.cash_outs.protocols import SplitStrategy
-
-
 class EqualSplit:
     """Equal split strategy where amount is divided equally among participants.
     Remainder is distributed 1 to each of the first participants.

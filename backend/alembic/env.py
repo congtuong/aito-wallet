@@ -7,17 +7,6 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 # Import all models for autogenerate
-from app.models import (
-    ActivityLog,
-    CashOut,
-    CashOutParticipant,
-    Notification,
-    Payment,
-    Tenant,
-    TenantMember,
-    Transfer,
-    User,
-)
 from app.models.base import Base
 
 # this is the Alembic Config object, which provides

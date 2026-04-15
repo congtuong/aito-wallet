@@ -1,14 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.schemas.member import MemberCreate, MemberResponse, MemberUpdate
 from app.services.members.service import MemberService
-from app.shared.dependencies import get_current_user, get_tenant_member
-from app.models.user import User
+from app.shared.dependencies import get_tenant_member
 from app.models.tenant_member import TenantMember
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/members", tags=["members"])
@@ -32,7 +31,9 @@ async def list_members(
             phone=m.phone,
             balance=m.balance,
             role=m.role,
-            joined_at=m.joined_at.isoformat() if hasattr(m.joined_at, "isoformat") else str(m.joined_at),
+            joined_at=m.joined_at.isoformat()
+            if hasattr(m.joined_at, "isoformat")
+            else str(m.joined_at),
         )
         for m in members
     ]
@@ -61,7 +62,9 @@ async def add_member(
         phone=member.phone,
         balance=member.balance,
         role=member.role,
-        joined_at=member.joined_at.isoformat() if hasattr(member.joined_at, "isoformat") else str(member.joined_at),
+        joined_at=member.joined_at.isoformat()
+        if hasattr(member.joined_at, "isoformat")
+        else str(member.joined_at),
     )
 
 
@@ -94,7 +97,9 @@ async def update_member(
         phone=member.phone,
         balance=member.balance,
         role=member.role,
-        joined_at=member.joined_at.isoformat() if hasattr(member.joined_at, "isoformat") else str(member.joined_at),
+        joined_at=member.joined_at.isoformat()
+        if hasattr(member.joined_at, "isoformat")
+        else str(member.joined_at),
     )
 
 

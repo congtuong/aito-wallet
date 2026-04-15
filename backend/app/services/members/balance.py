@@ -41,25 +41,25 @@ async def recalculate(session: AsyncSession, member_id: uuid.UUID) -> int:
     cash_outs_paid_total = cash_outs_paid_result.scalar() or 0
 
     # Sum of member's shares in closed cash outs (they owe this)
-    shares_stmt = select(
-        func.coalesce(func.sum(CashOutParticipant.share_amount), 0)
-    ).join(CashOut, CashOutParticipant.cash_out_id == CashOut.id).where(
-        CashOutParticipant.member_id == member_id, CashOut.status == "closed"
+    shares_stmt = (
+        select(func.coalesce(func.sum(CashOutParticipant.share_amount), 0))
+        .join(CashOut, CashOutParticipant.cash_out_id == CashOut.id)
+        .where(CashOutParticipant.member_id == member_id, CashOut.status == "closed")
     )
     shares_result = await session.execute(shares_stmt)
     shares_total = shares_result.scalar() or 0
 
     # Sum of transfers TO member (they received money, so they owe it back)
-    transfers_received_stmt = select(
-        func.coalesce(func.sum(Transfer.amount), 0)
-    ).where(Transfer.to_member_id == member_id)
+    transfers_received_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
+        Transfer.to_member_id == member_id
+    )
     transfers_received_result = await session.execute(transfers_received_stmt)
     transfers_received_total = transfers_received_result.scalar() or 0
 
     # Sum of transfers FROM member (they sent money, so they get credit)
-    transfers_sent_stmt = select(
-        func.coalesce(func.sum(Transfer.amount), 0)
-    ).where(Transfer.from_member_id == member_id)
+    transfers_sent_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
+        Transfer.from_member_id == member_id
+    )
     transfers_sent_result = await session.execute(transfers_sent_stmt)
     transfers_sent_total = transfers_sent_result.scalar() or 0
 

@@ -71,7 +71,9 @@ async def get_tenant(
     )
 
 
-@router.post("/join", response_model=TenantResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/join", response_model=TenantResponse, status_code=status.HTTP_201_CREATED
+)
 async def join_tenant(
     data: TenantJoin,
     current_user: Annotated[User, Depends(get_current_user)],

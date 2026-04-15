@@ -4,6 +4,7 @@ Revision ID: 001_add_cash_out_line_items
 Revises:
 Create Date: 2026-04-13
 """
+
 from alembic import op
 import sqlalchemy as sa
 
@@ -30,9 +31,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["cash_out_id"], ["cash_outs.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["cash_out_id"], ["cash_outs.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(

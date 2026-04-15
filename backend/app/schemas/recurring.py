@@ -45,6 +45,7 @@ class RecurringCashOutResponse(BaseModel):
 
 class CashOutFromRecurringResponse(BaseModel):
     """Response when a cash out is created from recurring execution."""
+
     cash_out_id: uuid.UUID
     recurring_id: uuid.UUID
     next_run: datetime

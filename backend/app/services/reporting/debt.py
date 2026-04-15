@@ -11,6 +11,7 @@ from typing import Protocol
 
 class Debt(Protocol):
     """Protocol for debt entry."""
+
     from_member_id: uuid.UUID
     to_member_id: uuid.UUID
     amount: int
@@ -69,11 +70,13 @@ def simplify_debts(debts: list[Debt]) -> list[dict[str, uuid.UUID | int]]:
         amount = min(debtor_owes, creditor_is_owed)
 
         if amount > 0:
-            simplified.append({
-                "from_member_id": debtor_id,
-                "to_member_id": creditor_id,
-                "amount": amount,
-            })
+            simplified.append(
+                {
+                    "from_member_id": debtor_id,
+                    "to_member_id": creditor_id,
+                    "amount": amount,
+                }
+            )
 
         # Update remaining amounts
         debtor_owes -= amount

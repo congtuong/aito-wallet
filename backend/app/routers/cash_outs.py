@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.cash_out import (
     CashOutCreate,
-    CashOutLineItemResponse,
     CashOutResponse,
     CashOutUpdate,
     ParticipantResponse,
@@ -52,7 +51,9 @@ async def list_cash_outs(
 ):
     """List cash outs with optional filters."""
     service = CashOutService(session)
-    cash_outs = await service.list(tenant_id=tenant_id, status=status, category=category)
+    cash_outs = await service.list(
+        tenant_id=tenant_id, status=status, category=category
+    )
     return [CashOutResponse.model_validate(co) for co in cash_outs]
 
 
@@ -65,7 +66,9 @@ async def get_cash_out(
     service = CashOutService(session)
     cash_out = await service.get_with_participants(cash_out_id)
     if not cash_out:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+        )
     return CashOutResponse.model_validate(cash_out)
 
 
@@ -78,7 +81,9 @@ async def update_cash_out(
     """Update a cash out (only if open)."""
     service = CashOutService(session)
     try:
-        cash_out = await service.update(cash_out_id, **data.model_dump(exclude_unset=True))
+        cash_out = await service.update(
+            cash_out_id, **data.model_dump(exclude_unset=True)
+        )
         return CashOutResponse.model_validate(cash_out)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -134,5 +139,7 @@ async def get_cash_out_participants(
     service = CashOutService(session)
     cash_out = await service.get_with_participants(cash_out_id)
     if not cash_out:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+        )
     return [ParticipantResponse.model_validate(p) for p in cash_out.participants]

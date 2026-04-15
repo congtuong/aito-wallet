@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.payment import Payment
 from app.models.tenant_member import TenantMember
-from app.schemas.payment import ParsedPayment
 from app.services.payments.protocols import PaymentParser
 from app.shared.repository import SQLAlchemyRepository
 

@@ -188,6 +188,7 @@ class PaymentService:
         tenant_id: uuid.UUID,
         *,
         source: str | None = None,
+        status: str | None = None,
         member_id: uuid.UUID | None = None,
     ) -> list[Payment]:
         """List payments with optional filtering.
@@ -203,6 +204,8 @@ class PaymentService:
         filters = {"tenant_id": tenant_id}
         if source:
             filters["source"] = source
+        if status:
+            filters["status"] = status
         if member_id:
             filters["member_id"] = member_id
 

@@ -154,7 +154,10 @@ def _to_response(recurring) -> RecurringCashOutResponse:
                 "quantity": item["quantity"],
                 "unit_price": item["unit_price"],
                 "amount": item["quantity"] * item["unit_price"],
+                "split_type": item.get("split_type", "equal"),
                 "participant_ids": [uuid.UUID(pid) for pid in item["participant_ids"]],
+                "custom_amounts": item.get("custom_amounts"),
+                "percentages": item.get("percentages"),
             }
             for item in line_items
         ],

@@ -134,7 +134,7 @@ async def test_edit_member_name(db_session: AsyncSession):
         role="member",
     )
 
-    updated = await member_service.update(member.id, name="Updated Name")
+    updated = await member_service.update(tenant.id, member.id, name="Updated Name")
 
     assert updated.name == "Updated Name"
     assert updated.phone == "123456789"  # Phone unchanged
@@ -162,11 +162,69 @@ async def test_remove_member(db_session: AsyncSession):
         role="member",
     )
 
-    await member_service.remove(member.id)
+    await member_service.remove(tenant.id, member.id)
 
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     retrieved = await member_repo.get_by_id(member.id)
     assert retrieved is None
+
+
+@pytest.mark.asyncio
+async def test_edit_member_requires_matching_tenant(db_session: AsyncSession):
+    """Editing a member should fail when the tenant does not own that member."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com",
+        password_hash="hash",
+        name="Owner",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "My Club")
+    other_tenant = Tenant(id=uuid.uuid4(), name="Other Club", invite_code="other123")
+    db_session.add(other_tenant)
+    await db_session.flush()
+
+    member_service = MemberService(db_session)
+    member = await member_service.add(
+        tenant_id=tenant.id,
+        name="Original Name",
+        phone="123456789",
+        role="member",
+    )
+
+    with pytest.raises(ValueError, match="Member not found"):
+        await member_service.update(other_tenant.id, member.id, name="Updated Name")
+
+
+@pytest.mark.asyncio
+async def test_remove_member_requires_matching_tenant(db_session: AsyncSession):
+    """Removing a member should fail when the tenant does not own that member."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com",
+        password_hash="hash",
+        name="Owner",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "My Club")
+    other_tenant = Tenant(id=uuid.uuid4(), name="Other Club", invite_code="other123")
+    db_session.add(other_tenant)
+    await db_session.flush()
+
+    member_service = MemberService(db_session)
+    member = await member_service.add(
+        tenant_id=tenant.id,
+        name="To Remove",
+        phone="123456789",
+        role="member",
+    )
+
+    with pytest.raises(ValueError, match="Member not found"):
+        await member_service.remove(other_tenant.id, member.id)
 
 
 @pytest.mark.asyncio

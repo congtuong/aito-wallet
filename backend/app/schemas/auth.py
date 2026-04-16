@@ -19,6 +19,7 @@ class LoginRequest(BaseModel):
 class AuthResponse(BaseModel):
     access_token: str
     refresh_token: str
+    token: str
     user_id: uuid.UUID
     name: str
     email: str

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.schemas.tenant import TenantCreate, TenantResponse, TenantJoin
+from app.schemas.tenant import TenantCreate, TenantResponse, TenantJoin, TenantUpdate
 from app.services.tenants.service import TenantService
 from app.shared.dependencies import get_current_user
 from app.models.user import User
@@ -63,6 +63,44 @@ async def get_tenant(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Tenant not found",
         )
+    return TenantResponse(
+        id=tenant.id,
+        name=tenant.name,
+        invite_code=tenant.invite_code,
+        created_at=tenant.created_at.isoformat(),
+    )
+
+
+@router.patch("/{tenant_id}", response_model=TenantResponse)
+async def update_tenant(
+    tenant_id: uuid.UUID,
+    data: TenantUpdate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Update a tenant that the current user belongs to."""
+    from app.shared.repository import SQLAlchemyRepository
+    from app.models.tenant_member import TenantMember
+
+    member_repo = SQLAlchemyRepository(TenantMember, db)
+    members = await member_repo.get_all(tenant_id=tenant_id, user_id=current_user.id)
+    if not members:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not a member of this tenant",
+        )
+    if data.name is None or not data.name.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tenant name is required",
+        )
+
+    service = TenantService(db)
+    try:
+        tenant = await service.update(tenant_id, data.name.strip())
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
     return TenantResponse(
         id=tenant.id,
         name=tenant.name,

@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -8,7 +9,10 @@ class RecurringCashOutLineItemCreate(BaseModel):
     description: str
     quantity: int = 1
     unit_price: int
+    split_type: Literal["equal", "custom", "percentage"] = "equal"
     participant_ids: list[uuid.UUID]
+    custom_amounts: dict[str, int] | None = None
+    percentages: dict[str, int] | None = None
 
 
 class RecurringCashOutLineItemResponse(BaseModel):
@@ -16,7 +20,10 @@ class RecurringCashOutLineItemResponse(BaseModel):
     quantity: int
     unit_price: int
     amount: int
+    split_type: str
     participant_ids: list[uuid.UUID]
+    custom_amounts: dict[str, int] | None = None
+    percentages: dict[str, int] | None = None
 
 
 class RecurringCashOutCreate(BaseModel):
@@ -28,7 +35,9 @@ class RecurringCashOutCreate(BaseModel):
 
 
 class RecurringCashOutUpdate(BaseModel):
+    paid_by: uuid.UUID | None = None
     title: str | None = None
+    category: str | None = None
     line_items: list[RecurringCashOutLineItemCreate] | None = None
     cron_pattern: str | None = None
 

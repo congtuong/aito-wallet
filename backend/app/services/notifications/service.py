@@ -136,3 +136,26 @@ class NotificationService:
         )
         result = await session.execute(stmt)
         return list(result.scalars().all())
+
+    async def list_notifications(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        *,
+        unread_only: bool = False,
+    ) -> list[Notification]:
+        """List notifications for a member, optionally filtering to unread only."""
+        if not hasattr(self.channel, "session"):
+            return []
+
+        session: AsyncSession = self.channel.session  # type: ignore
+        stmt = select(Notification).where(
+            Notification.tenant_id == tenant_id,
+            Notification.member_id == member_id,
+        )
+        if unread_only:
+            stmt = stmt.where(Notification.is_read.is_(False))
+
+        stmt = stmt.order_by(Notification.created_at.desc())
+        result = await session.execute(stmt)
+        return list(result.scalars().all())

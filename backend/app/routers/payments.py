@@ -58,6 +58,7 @@ async def list_payments(
     tenant_id: uuid.UUID,
     service: Annotated[PaymentService, Depends(get_payment_service)],
     source: str | None = None,
+    status: str | None = None,
     member_id: uuid.UUID | None = None,
 ):
     """List payments with optional filtering.
@@ -74,6 +75,7 @@ async def list_payments(
     payments = await service.list_payments(
         tenant_id,
         source=source,
+        status=status,
         member_id=member_id,
     )
     return [PaymentResponse.model_validate(p) for p in payments]

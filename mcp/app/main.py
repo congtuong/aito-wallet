@@ -61,6 +61,14 @@ async def get_balance(name: str) -> str:
         return await member_tools.get_balance(db, tenant_id, name)
 
 
+@mcp.tool()
+async def add_member(name: str) -> str:
+    """Add a new ghost member to the current tenant."""
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await member_tools.add_member(db, tenant_id, name)
+
+
 # ===== EXPENSE TOOLS (NO tenant_id parameter) =====
 
 
@@ -127,12 +135,13 @@ async def create_multi_line_expense(
     Args:
         created_by_name: Name of member creating the expense
         paid_by_name: Name of member who paid
-        line_items: List of dicts with keys: description, quantity, unit_price
+        line_items: List of dicts with keys: description, quantity, unit_price,
+            and optional line-level overrides: participant_names, split_type, custom_splits
         split_type: One of 'equal', 'custom', 'percentage'
-        participant_names: List of participant names
+        participant_names: Default list of participant names when a line does not define its own
         category: Expense category (default 'other')
         title: Optional title (auto-generated from first line item if omitted)
-        custom_splits: For custom/percentage splits: dict of name -> amount/percent
+        custom_splits: Default split config for lines using custom/percentage without overrides
         notes: Optional notes
 
     Returns:
@@ -149,10 +158,62 @@ async def create_multi_line_expense(
             split_type,
             participant_names,
             category,
-            title,
             custom_splits,
             notes,
+            title,
         )
+
+
+@mcp.tool()
+async def create_cash_out(
+    created_by_name: str,
+    paid_by_name: str,
+    title: str,
+    category: str,
+    total_amount: int,
+    split_type: str,
+    participant_names: list[str],
+    custom_splits: dict[str, int] | None = None,
+    notes: str | None = None,
+) -> str:
+    """Alias for create_expense using cash-out terminology."""
+    return await create_expense(
+        created_by_name,
+        paid_by_name,
+        title,
+        category,
+        total_amount,
+        split_type,
+        participant_names,
+        custom_splits,
+        notes,
+    )
+
+
+@mcp.tool()
+async def create_multi_line_cash_out(
+    created_by_name: str,
+    paid_by_name: str,
+    line_items: list[dict],
+    split_type: str,
+    participant_names: list[str],
+    category: str = "other",
+    title: str | None = None,
+    custom_splits: dict[str, int] | None = None,
+    notes: str | None = None,
+) -> str:
+    """Alias for create_multi_line_expense using cash-out terminology."""
+    return await create_multi_line_expense(
+        created_by_name,
+        paid_by_name,
+        line_items,
+        split_type,
+        participant_names,
+        category,
+        title,
+        custom_splits,
+        notes,
+    )
 
 
 @mcp.tool()

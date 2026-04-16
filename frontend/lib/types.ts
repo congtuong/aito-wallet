@@ -109,11 +109,16 @@ export interface PaymentResponse {
 
 // --- Cash Outs ---
 
+export type SplitType = 'equal' | 'custom' | 'percentage'
+
 export interface ParticipantScopedLineItemCreate {
   description: string
   quantity: number
   unit_price: number
+  split_type: SplitType
   participant_ids: string[]
+  custom_amounts?: Record<string, number>
+  percentages?: Record<string, number>
 }
 
 export type CashOutLineItemCreate = ParticipantScopedLineItemCreate

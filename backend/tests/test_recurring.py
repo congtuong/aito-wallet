@@ -8,13 +8,30 @@ from app.models.tenant_member import TenantMember
 from app.services.recurring.service import RecurringService
 
 
-def _line_item(*, description: str, quantity: int, unit_price: int, participant_ids):
-    return {
+def _line_item(
+    *,
+    description: str,
+    quantity: int,
+    unit_price: int,
+    participant_ids,
+    split_type: str = "equal",
+    custom_amounts: dict[str, int] | None = None,
+    percentages: dict[str, int] | None = None,
+):
+    payload = {
         "description": description,
         "quantity": quantity,
         "unit_price": unit_price,
+        "split_type": split_type,
         "participant_ids": participant_ids,
     }
+
+    if custom_amounts is not None:
+        payload["custom_amounts"] = custom_amounts
+    if percentages is not None:
+        payload["percentages"] = percentages
+
+    return payload
 
 
 @pytest.mark.asyncio
@@ -421,3 +438,81 @@ async def test_update_recurring(db_session):
 
     assert updated.title == "Updated Title"
     assert updated.total_amount == 150000
+
+
+@pytest.mark.asyncio
+async def test_update_recurring_can_change_category_and_paid_by(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 1", balance=1000)
+    member2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 2", balance=1000)
+    db_session.add_all([member1, member2])
+    await db_session.flush()
+
+    service = RecurringService(db_session)
+    recurring = await service.create(
+        tenant_id=tenant.id,
+        title="Original Title",
+        category="booking",
+        line_items=[_line_item(description="Court", quantity=1, unit_price=100000, participant_ids=[member1.id])],
+        cron_pattern="weekly:tue",
+        paid_by=member1.id,
+        created_by=member1.id,
+    )
+
+    updated = await service.update(
+        recurring.id,
+        category="equipment",
+        paid_by=member2.id,
+    )
+
+    assert updated.category == "equipment"
+    assert updated.paid_by == member2.id
+
+
+@pytest.mark.asyncio
+async def test_execute_recurring_preserves_custom_split_configuration(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 1", balance=1000)
+    member2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 2", balance=1000)
+    member3 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 3", balance=1000)
+    db_session.add_all([member1, member2, member3])
+    await db_session.flush()
+
+    service = RecurringService(db_session)
+    recurring = await service.create(
+        tenant_id=tenant.id,
+        title="Custom split snack run",
+        category="ministop",
+        line_items=[
+            _line_item(
+                description="Snacks",
+                quantity=1,
+                unit_price=120000,
+                participant_ids=[member1.id, member2.id, member3.id],
+                split_type="custom",
+                custom_amounts={
+                    str(member1.id): 20000,
+                    str(member2.id): 40000,
+                    str(member3.id): 60000,
+                },
+            )
+        ],
+        cron_pattern="weekly:tue",
+        paid_by=member1.id,
+        created_by=member1.id,
+    )
+
+    cash_out = await service.execute(recurring.id)
+    splits = {split.member_id: split.share_amount for split in cash_out.line_items[0].splits}
+
+    assert splits == {
+        member1.id: 20000,
+        member2.id: 40000,
+        member3.id: 60000,
+    }

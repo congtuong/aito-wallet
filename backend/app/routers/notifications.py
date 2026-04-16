@@ -46,12 +46,17 @@ async def create_notification(
 async def list_unread_notifications(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
+    unread_only: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """List unread notifications for a member."""
+    """List notifications for a member."""
     channel = InAppChannel(db)
     service = NotificationService(channel)
-    return await service.list_unread(tenant_id, member_id)
+    return await service.list_notifications(
+        tenant_id,
+        member_id,
+        unread_only=unread_only,
+    )
 
 
 @router.patch("/{tenant_id}/{notification_id}/read", response_model=MarkReadResponse)

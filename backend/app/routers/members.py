@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -88,7 +88,11 @@ async def update_member(
     if data.role is not None:
         update_data["role"] = data.role
 
-    member = await service.update(member_id, **update_data)
+    try:
+        member = await service.update(tenant_id, member_id, **update_data)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
     return MemberResponse(
         id=member.id,
         tenant_id=member.tenant_id,
@@ -112,4 +116,7 @@ async def remove_member(
 ):
     """Remove a member from a tenant."""
     service = MemberService(db)
-    await service.remove(member_id)
+    try:
+        await service.remove(tenant_id, member_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))

@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
@@ -8,7 +9,10 @@ class CashOutLineItemCreate(BaseModel):
     description: str
     quantity: int = 1
     unit_price: int
+    split_type: Literal["equal", "custom", "percentage"] = "equal"
     participant_ids: list[uuid.UUID]
+    custom_amounts: dict[str, int] | None = None
+    percentages: dict[str, int] | None = None
 
     @field_validator("participant_ids")
     @classmethod

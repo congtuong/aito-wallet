@@ -257,6 +257,29 @@ class TestPaymentService:
         assert len(other_payments) == 1
         assert other_payments[0].member_id == other_member.id
 
+    async def test_list_payments_filtered_by_status(
+        self,
+        db_session,
+        tenant,
+        member,
+        admin_member,
+    ):
+        """Should list payments filtered by payment status."""
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        pending = await service.record_manual(tenant.id, member.id, 100000, "Pending payment")
+        verified = await service.record_manual(tenant.id, member.id, 150000, "Verified payment")
+        await service.verify(verified.id, admin_member.id)
+
+        pending_payments = await service.list_payments(tenant.id, status="pending")
+        assert len(pending_payments) == 1
+        assert pending_payments[0].id == pending.id
+
+        verified_payments = await service.list_payments(tenant.id, status="verified")
+        assert len(verified_payments) == 1
+        assert verified_payments[0].id == verified.id
+
 
 # Fixtures
 @pytest_asyncio.fixture

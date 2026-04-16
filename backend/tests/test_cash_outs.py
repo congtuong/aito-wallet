@@ -352,6 +352,102 @@ class TestCashOutService:
         assert len(found.line_items) == 1
         assert len(found.line_items[0].splits) == 2
 
+    async def test_create_cash_out_with_custom_line_split(self, db_session: AsyncSession):
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Custom split snack run",
+            category="ministop",
+            line_items_data=[
+                {
+                    "description": "Snacks",
+                    "quantity": 1,
+                    "unit_price": 120000,
+                    "split_type": "custom",
+                    "participant_ids": [john.id, jane.id, bob.id],
+                    "custom_amounts": {
+                        str(john.id): 20000,
+                        str(jane.id): 40000,
+                        str(bob.id): 60000,
+                    },
+                }
+            ],
+        )
+
+        shares = _aggregate_shares(cash_out)
+        assert shares == {
+            john.id: 20000,
+            jane.id: 40000,
+            bob.id: 60000,
+        }
+
+    async def test_update_cash_out_with_percentage_line_split(
+        self, db_session: AsyncSession
+    ):
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                }
+            ],
+        )
+
+        updated = await service.update(
+            cash_out.id,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "split_type": "percentage",
+                    "participant_ids": [john.id, jane.id, bob.id],
+                    "percentages": {
+                        str(john.id): 50,
+                        str(jane.id): 30,
+                        str(bob.id): 20,
+                    },
+                }
+            ],
+        )
+
+        shares = _aggregate_shares(updated)
+        assert shares == {
+            john.id: 150000,
+            jane.id: 90000,
+            bob.id: 60000,
+        }
+
     async def test_list_cash_outs(self, db_session: AsyncSession):
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)

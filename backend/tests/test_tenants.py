@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 import pytest
+from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant import Tenant
@@ -17,8 +18,8 @@ async def test_create_tenant_with_owner(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
-        email="owner@example.com",
-        password_hash="hash",
+        email="owner@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Owner",
     )
 
@@ -44,8 +45,8 @@ async def test_create_tenant_generates_invite_code(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
-        email="user@example.com",
-        password_hash="hash",
+        email="user@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="User",
     )
 
@@ -64,13 +65,13 @@ async def test_join_tenant_with_valid_code(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
-        email="owner@example.com",
-        password_hash="hash",
+        email="owner@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Owner",
     )
     new_user = await user_repo.create(
         id=uuid.uuid4(),
-        email="new@example.com",
+        email="new@example.com", # pragma: allowlist secret
         password_hash="hash",
         name="New User",
     )
@@ -92,8 +93,8 @@ async def test_join_tenant_with_invalid_code_raises(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
-        email="user@example.com",
-        password_hash="hash",
+        email="user@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="User",
     )
 
@@ -109,8 +110,8 @@ async def test_join_tenant_already_member_raises(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
-        email="user@example.com",
-        password_hash="hash",
+        email="user@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="User",
     )
 
@@ -127,14 +128,14 @@ async def test_list_my_tenants(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
-        email="user@example.com",
-        password_hash="hash",
+        email="user@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="User",
     )
     other_user = await user_repo.create(
         id=uuid.uuid4(),
-        email="other@example.com",
-        password_hash="hash",
+        email="other@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Other User",
     )
 
@@ -157,14 +158,14 @@ async def test_leave_tenant(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
-        email="owner@example.com",
-        password_hash="hash",
+        email="owner@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Owner",
     )
     member = await user_repo.create(
         id=uuid.uuid4(),
-        email="member@example.com",
-        password_hash="hash",
+        email="member@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Member",
     )
 
@@ -185,14 +186,14 @@ async def test_delete_tenant_owner_only(db_session: AsyncSession):
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
-        email="owner@example.com",
-        password_hash="hash",
+        email="owner@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Owner",
     )
     member = await user_repo.create(
         id=uuid.uuid4(),
-        email="member@example.com",
-        password_hash="hash",
+        email="member@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
         name="Member",
     )
 
@@ -216,3 +217,55 @@ async def test_delete_tenant_owner_only(db_session: AsyncSession):
     tenant_repo = SQLAlchemyRepository(Tenant, db_session)
     retrieved = await tenant_repo.get_by_id(tenant.id)
     assert retrieved is None
+
+
+@pytest.mark.asyncio
+async def test_update_tenant_name(db_session: AsyncSession):
+    """Members can update the tenant name."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner@example.com", # pragma: allowlist secret
+        password_hash="hash", # pragma: allowlist secret
+        name="Owner",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "Old Club Name")
+
+    updated = await tenant_service.update(tenant.id, "New Club Name")
+
+    assert updated.name == "New Club Name"
+
+
+@pytest.mark.asyncio
+async def test_update_tenant_endpoint(async_client: AsyncClient):
+    """PATCH /api/tenants/{id} updates the tenant name."""
+    register_response = await async_client.post(
+        "/api/auth/register",
+        json={
+            "email": "owner@example.com", # pragma: allowlist secret
+            "password": "SecurePass123!", # pragma: allowlist secret
+            "name": "Owner",
+        },
+    )
+    assert register_response.status_code == 200
+    token = register_response.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    tenant_response = await async_client.post(
+        "/api/tenants",
+        headers=headers,
+        json={"name": "Old Club Name"},
+    )
+    assert tenant_response.status_code == 201
+    tenant_id = tenant_response.json()["id"]
+
+    update_response = await async_client.patch(
+        f"/api/tenants/{tenant_id}",
+        headers=headers,
+        json={"name": "New Club Name"},
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.json()["name"] == "New Club Name"

@@ -62,6 +62,7 @@ async def register(
     return AuthResponse(
         access_token=res["access_token"],
         refresh_token=res["refresh_token"],
+        token=res["access_token"],
         user_id=user.id,
         name=user.name,
         email=user.email,
@@ -91,6 +92,7 @@ async def login(
     return AuthResponse(
         access_token=res["access_token"],
         refresh_token=res["refresh_token"],
+        token=res["access_token"],
         user_id=user.id,
         name=user.name,
         email=user.email,
@@ -120,6 +122,7 @@ async def refresh(
     return AuthResponse(
         access_token=res["access_token"],
         refresh_token=res["refresh_token"],
+        token=res["access_token"],
         user_id=user.id,
         name=user.name,
         email=user.email,

@@ -1,4 +1,4 @@
-"""CashOut and CashOutParticipant models."""
+"""CashOut models for simple and line-item expenses."""
 import uuid
 from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
@@ -41,4 +41,17 @@ class CashOutLineItem(Base, BaseMixin):
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     unit_price: Mapped[int] = mapped_column(Integer)
     amount: Mapped[int] = mapped_column(Integer)  # quantity * unit_price
+    split_type: Mapped[str] = mapped_column(String, default="equal")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class CashOutLineSplit(Base, BaseMixin):
+    """Member share allocation for a specific line item."""
+    __tablename__ = "cash_out_line_splits"
+
+    cash_out_line_item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cash_out_line_items.id", ondelete="CASCADE"),
+        index=True,
+    )
+    member_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"), index=True)
+    share_amount: Mapped[int] = mapped_column(Integer)

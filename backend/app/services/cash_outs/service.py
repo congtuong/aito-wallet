@@ -9,7 +9,9 @@ from sqlalchemy.orm import selectinload
 
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from app.models.tenant_member import TenantMember
+from app.services.cash_outs.custom_split import CustomSplit
 from app.services.cash_outs.equal_split import EqualSplit
+from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
 
@@ -17,7 +19,11 @@ from app.services.members.balance import recalculate
 class CashOutService:
     """Service for managing cash outs."""
 
-    _split_strategy: SplitStrategy = EqualSplit()
+    _split_strategies: dict[str, SplitStrategy] = {
+        "equal": EqualSplit(),
+        "custom": CustomSplit(),
+        "percentage": PercentageSplit(),
+    }
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -70,10 +76,7 @@ class CashOutService:
             self.session.add(line_item)
             await self.session.flush()
 
-            line_shares = self._split_strategy.calculate(
-                item["amount"],
-                [str(participant_id) for participant_id in item["participant_ids"]],
-            )
+            line_shares = self._calculate_line_shares(item)
             for participant_id in item["participant_ids"]:
                 self.session.add(
                     CashOutLineSplit(
@@ -159,10 +162,7 @@ class CashOutService:
                 )
                 cash_out.line_items.append(line_item)
 
-                line_shares = self._split_strategy.calculate(
-                    item["amount"],
-                    [str(participant_id) for participant_id in item["participant_ids"]],
-                )
+                line_shares = self._calculate_line_shares(item)
                 for participant_id in item["participant_ids"]:
                     split = CashOutLineSplit(
                         member_id=participant_id,
@@ -288,12 +288,75 @@ class CashOutService:
                     "quantity": quantity,
                     "unit_price": unit_price,
                     "amount": quantity * unit_price,
+                    "split_type": self._normalize_split_type(item.get("split_type")),
                     "participant_ids": participant_ids,
+                    "custom_amounts": self._normalize_split_values(
+                        item.get("custom_amounts")
+                    ),
+                    "percentages": self._normalize_split_values(
+                        item.get("percentages")
+                    ),
                     "sort_order": index,
                 }
             )
 
+            self._validate_split_configuration(processed_items[-1])
+
         return processed_items
+
+    def _normalize_split_type(self, split_type: str | None) -> str:
+        normalized = split_type or "equal"
+        if normalized not in self._split_strategies:
+            raise ValueError(f"Unsupported split type: {normalized}")
+        return normalized
+
+    def _normalize_split_values(self, raw_values: dict | None) -> dict[str, int] | None:
+        if not raw_values:
+            return None
+
+        normalized: dict[str, int] = {}
+        for member_id, value in raw_values.items():
+            normalized[str(uuid.UUID(str(member_id)))] = int(value)
+        return normalized
+
+    def _validate_split_configuration(self, item: dict) -> None:
+        participant_keys = {
+            str(participant_id) for participant_id in item["participant_ids"]
+        }
+        split_type = item["split_type"]
+
+        if split_type == "custom":
+            custom_amounts = item["custom_amounts"] or {}
+            if set(custom_amounts) != participant_keys:
+                raise ValueError(
+                    "Custom split amounts must be provided for each selected participant"
+                )
+            if any(amount < 0 for amount in custom_amounts.values()):
+                raise ValueError("Custom split amounts cannot be negative")
+
+        if split_type == "percentage":
+            percentages = item["percentages"] or {}
+            if set(percentages) != participant_keys:
+                raise ValueError(
+                    "Percentages must be provided for each selected participant"
+                )
+            if any(percentage < 0 for percentage in percentages.values()):
+                raise ValueError("Percentages cannot be negative")
+
+    def _calculate_line_shares(self, item: dict) -> dict[str, int]:
+        participant_ids = [
+            str(participant_id) for participant_id in item["participant_ids"]
+        ]
+        split_type = item["split_type"]
+        strategy = self._split_strategies[split_type]
+        config = None
+
+        if split_type == "custom":
+            config = {"amounts": item["custom_amounts"]}
+        elif split_type == "percentage":
+            config = {"percentages": item["percentages"]}
+
+        return strategy.calculate(item["amount"], participant_ids, config)
 
     async def _validate_tenant_members(
         self, tenant_id: uuid.UUID, member_ids: set[uuid.UUID]

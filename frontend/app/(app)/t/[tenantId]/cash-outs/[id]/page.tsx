@@ -4,6 +4,8 @@ import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cashOutApi, noteApi, memberApi, formatVnd } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { findCurrentTenantMember } from "@/lib/tenant-member";
 import {
   getCashOutMemberShares,
   getLineItemParticipantIds,
@@ -21,10 +23,12 @@ import {
   ArrowLeft,
   Loader2,
   Send,
+  Link as LinkIcon,
   X,
   CheckCircle,
   XCircle,
   Pencil,
+  Trash2,
 } from "lucide-react";
 
 interface CashOutDetailPageProps {
@@ -34,13 +38,17 @@ interface CashOutDetailPageProps {
 export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const { tenantId, id } = use(params);
   const router = useRouter();
+  const { user } = useAuth();
   const [cashOut, setCashOut] = useState<CashOutResponse | null>(null);
   const [members, setMembers] = useState<MemberResponse[]>([]);
   const [notes, setNotes] = useState<NoteResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [newNoteContent, setNewNoteContent] = useState("");
+  const [newNoteAttachmentUrl, setNewNoteAttachmentUrl] = useState("");
   const [isSubmittingNote, setIsSubmittingNote] = useState(false);
+
+  const currentTenantMember = findCurrentTenantMember(members, user?.id);
 
   useEffect(() => {
     Promise.all([
@@ -120,19 +128,41 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     }
   };
 
+  const handleDelete = async () => {
+    if (!cashOut || cashOut.status !== "open") return;
+    if (!confirm("Delete this cash out?")) return;
+
+    setIsActionLoading(true);
+    try {
+      await cashOutApi.delete(id);
+      toast.success("Cash out deleted successfully");
+      router.push(`/t/${tenantId}/cash-outs`);
+    } catch (error) {
+      toast.error("Failed to delete cash out");
+      console.error(error);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newNoteContent.trim()) return;
+    if (!newNoteContent.trim() || !currentTenantMember) return;
 
     setIsSubmittingNote(true);
     try {
-      // TODO: Need to get current member ID from auth context
-      const authorMemberId = cashOut?.created_by || "";
-      const newNote = await noteApi.create(tenantId, id, authorMemberId, {
-        content: newNoteContent,
-      });
+      const newNote = await noteApi.create(
+        tenantId,
+        id,
+        currentTenantMember.id,
+        {
+          content: newNoteContent,
+          attachment_url: newNoteAttachmentUrl.trim() || undefined,
+        },
+      );
       setNotes([newNote, ...notes]);
       setNewNoteContent("");
+      setNewNoteAttachmentUrl("");
       toast.success("Note added");
     } catch (error) {
       toast.error("Failed to add note");
@@ -143,9 +173,10 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   };
 
   const handleDeleteNote = async (noteId: string) => {
+    if (!currentTenantMember) return;
+
     try {
-      const requesterMemberId = cashOut?.created_by || "";
-      await noteApi.delete(tenantId, id, noteId, requesterMemberId);
+      await noteApi.delete(tenantId, id, noteId, currentTenantMember.id);
       setNotes(notes.filter((n) => n.id !== noteId));
       toast.success("Note deleted");
     } catch (error) {
@@ -180,6 +211,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const isOpen = cashOut.status === "open";
   const isClosed = cashOut.status === "closed";
   const memberShares = getCashOutMemberShares(cashOut);
+  const canManageNote = (note: NoteResponse) =>
+    !!currentTenantMember &&
+    (note.author_member_id === currentTenantMember.id ||
+      currentTenantMember.role === "owner" ||
+      currentTenantMember.role === "admin");
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -310,6 +346,19 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                   )}
                   Close Cash Out
                 </Button>
+                <Button
+                  onClick={handleDelete}
+                  disabled={isActionLoading}
+                  variant="destructive"
+                  className="w-full"
+                >
+                  {isActionLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="mr-2 h-4 w-4" />
+                  )}
+                  Delete Cash Out
+                </Button>
               </>
             ) : isClosed ? (
               <>
@@ -377,23 +426,40 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
           <CardTitle>Notes</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form onSubmit={handleAddNote} className="flex gap-2">
+          <form onSubmit={handleAddNote} className="space-y-2">
+            <div className="flex gap-2">
+              <Input
+                placeholder="Add a note..."
+                value={newNoteContent}
+                onChange={(e) => setNewNoteContent(e.target.value)}
+                disabled={isSubmittingNote || !currentTenantMember}
+              />
+              <Button
+                type="submit"
+                disabled={
+                  isSubmittingNote ||
+                  !newNoteContent.trim() ||
+                  !currentTenantMember
+                }
+              >
+                {isSubmittingNote ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
             <Input
-              placeholder="Add a note..."
-              value={newNoteContent}
-              onChange={(e) => setNewNoteContent(e.target.value)}
-              disabled={isSubmittingNote}
+              placeholder="Attachment URL (optional)"
+              value={newNoteAttachmentUrl}
+              onChange={(e) => setNewNoteAttachmentUrl(e.target.value)}
+              disabled={isSubmittingNote || !currentTenantMember}
             />
-            <Button
-              type="submit"
-              disabled={isSubmittingNote || !newNoteContent.trim()}
-            >
-              {isSubmittingNote ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-            </Button>
+            {!currentTenantMember && (
+              <p className="text-xs text-muted-foreground">
+                Link your account to a tenant member before adding notes.
+              </p>
+            )}
           </form>
 
           <div className="space-y-3">
@@ -415,14 +481,27 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                       </span>
                     </div>
                     <p className="text-sm">{note.content}</p>
+                    {note.attachment_url && (
+                      <a
+                        href={note.attachment_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                      >
+                        <LinkIcon className="h-3 w-3" />
+                        Open attachment
+                      </a>
+                    )}
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDeleteNote(note.id)}
-                  >
-                    <X className="h-3 w-3" />
-                  </Button>
+                  {canManageNote(note) && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDeleteNote(note.id)}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  )}
                 </div>
               ))
             )}

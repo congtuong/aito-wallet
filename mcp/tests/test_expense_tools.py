@@ -5,6 +5,7 @@ These tests are written FIRST (TDD RED phase) to define the expected behavior.
 import uuid
 import pytest
 from datetime import datetime, timezone
+from sqlalchemy import select
 from app.tools.expense_tools import create_expense, list_expenses, close_expense
 
 
@@ -299,3 +300,208 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
     await db_session.refresh(member2)
     assert payer.balance == 130000  # 100k + 60k - 30k
     assert member2.balance == -30000  # 0 - 30k
+
+
+@pytest.mark.asyncio
+async def test_create_multi_line_expense_assigns_members_per_line(db_session):
+    """Line items can target different participant groups within one cash out."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from app.tools.expense_tools import create_multi_line_expense
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    result = await create_multi_line_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        [
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 90000,
+                "participant_names": ["Alice", "Bob", "Charlie"],
+            },
+            {
+                "description": "Drinks",
+                "quantity": 2,
+                "unit_price": 15000,
+                "participant_names": ["Alice", "Bob"],
+            },
+        ],
+        "equal",
+        ["Alice", "Bob", "Charlie"],
+        category="booking",
+    )
+
+    assert "Court" in result
+    assert "Drinks" in result
+    assert "120,000" in result
+
+    cash_out = (
+        await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
+    ).scalar_one()
+    line_items = list(
+        (
+            await db_session.execute(
+                select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+            )
+        ).scalars()
+    )
+    assert len(line_items) == 2
+
+    court_line = next(item for item in line_items if item.description == "Court")
+    drinks_line = next(item for item in line_items if item.description == "Drinks")
+
+    court_splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(CashOutLineSplit.cash_out_line_item_id == court_line.id)
+            )
+        ).scalars()
+    )
+    drinks_splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(CashOutLineSplit.cash_out_line_item_id == drinks_line.id)
+            )
+        ).scalars()
+    )
+
+    assert {split.member_id for split in court_splits} == {alice.id, bob.id, charlie.id}
+    assert {split.member_id for split in drinks_splits} == {alice.id, bob.id}
+
+
+@pytest.mark.asyncio
+async def test_create_multi_line_expense_supports_custom_split_per_line(db_session):
+    """A line item can define explicit member amounts."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from app.tools.expense_tools import create_multi_line_expense
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    result = await create_multi_line_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        [
+            {
+                "description": "Snacks",
+                "quantity": 1,
+                "unit_price": 120000,
+                "participant_names": ["Alice", "Bob", "Charlie"],
+                "split_type": "custom",
+                "custom_splits": {"Alice": 20000, "Bob": 40000, "Charlie": 60000},
+            }
+        ],
+        "equal",
+        ["Alice", "Bob", "Charlie"],
+        category="ministop",
+    )
+
+    assert "Snacks" in result
+    assert "Alice: 20,000 VND" in result
+    assert "Bob: 40,000 VND" in result
+    assert "Charlie: 60,000 VND" in result
+
+    cash_out = (
+        await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
+    ).scalar_one()
+    line_item = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalar_one()
+    splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(CashOutLineSplit.cash_out_line_item_id == line_item.id)
+            )
+        ).scalars()
+    )
+    shares = {split.member_id: split.share_amount for split in splits}
+
+    assert shares == {alice.id: 20000, bob.id: 40000, charlie.id: 60000}
+
+
+@pytest.mark.asyncio
+async def test_create_multi_line_expense_supports_percentage_split_per_line(db_session):
+    """A line item can define percentage-based member shares."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from app.tools.expense_tools import create_multi_line_expense
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    result = await create_multi_line_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        [
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 300000,
+                "participant_names": ["Alice", "Bob", "Charlie"],
+                "split_type": "percentage",
+                "custom_splits": {"Alice": 50, "Bob": 30, "Charlie": 20},
+            }
+        ],
+        "equal",
+        ["Alice", "Bob", "Charlie"],
+        category="booking",
+    )
+
+    assert "Alice: 150,000 VND" in result
+    assert "Bob: 90,000 VND" in result
+    assert "Charlie: 60,000 VND" in result
+
+    cash_out = (
+        await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
+    ).scalar_one()
+    line_item = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalar_one()
+    splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(CashOutLineSplit.cash_out_line_item_id == line_item.id)
+            )
+        ).scalars()
+    )
+    shares = {split.member_id: split.share_amount for split in splits}
+
+    assert shares == {alice.id: 150000, bob.id: 90000, charlie.id: 60000}

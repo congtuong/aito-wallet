@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   Users,
   DollarSign,
+  CreditCard,
   ArrowLeftRight,
   Repeat,
   History,
@@ -27,6 +28,7 @@ import {
   User,
   Trophy,
   MessageCircle,
+  Bell,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -58,12 +60,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: `/t/${tenantId}`, label: "Dashboard", icon: LayoutDashboard },
     { href: `/t/${tenantId}/members`, label: "Members", icon: Users },
     { href: `/t/${tenantId}/cash-outs`, label: "Cash Outs", icon: DollarSign },
+    { href: `/t/${tenantId}/payments`, label: "Payments", icon: CreditCard },
     {
       href: `/t/${tenantId}/transfers`,
       label: "Transfers",
       icon: ArrowLeftRight,
     },
     { href: `/t/${tenantId}/recurring`, label: "Recurring", icon: Repeat },
+    {
+      href: `/t/${tenantId}/notifications`,
+      label: "Notifications",
+      icon: Bell,
+    },
     { href: `/t/${tenantId}/history`, label: "History", icon: History },
     { href: `/t/${tenantId}/reports`, label: "Reports", icon: BarChart3 },
     { href: `/t/${tenantId}/chat`, label: "Chat", icon: MessageCircle },

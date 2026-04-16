@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.cash_out import CashOut, CashOutParticipant, CashOutLineItem
+from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit, CashOutParticipant
 from app.models.tenant_member import TenantMember
 from app.repositories.base import SQLAlchemyRepository
 
@@ -79,7 +79,6 @@ class CashOutRepo(SQLAlchemyRepository):
         title: str | None,
         category: str,
         line_items_data: list[dict],
-        split_type: str,
         participant_shares: dict[uuid.UUID, int],
         notes: str | None = None,
     ) -> CashOut:
@@ -95,6 +94,8 @@ class CashOutRepo(SQLAlchemyRepository):
                 'quantity': item['quantity'],
                 'unit_price': item['unit_price'],
                 'amount': amount,
+                'split_type': item['split_type'],
+                'participant_shares': item['participant_shares'],
                 'sort_order': i,
             })
 
@@ -109,7 +110,7 @@ class CashOutRepo(SQLAlchemyRepository):
             title=effective_title,
             category=category,
             total_amount=total_amount,
-            split_type=split_type,
+            split_type="line_item",
             status="open",
             notes=notes,
         )
@@ -124,11 +125,22 @@ class CashOutRepo(SQLAlchemyRepository):
                 quantity=item_data['quantity'],
                 unit_price=item_data['unit_price'],
                 amount=item_data['amount'],
+                split_type=item_data['split_type'],
                 sort_order=item_data['sort_order'],
             )
             self.session.add(line_item)
+            await self.session.flush()
 
-        # Create participants
+            for member_id, share_amount in item_data['participant_shares'].items():
+                self.session.add(
+                    CashOutLineSplit(
+                        cash_out_line_item_id=line_item.id,
+                        member_id=member_id,
+                        share_amount=share_amount,
+                    )
+                )
+
+        # Create aggregate participants for balance closing logic
         for member_id, share_amount in participant_shares.items():
             participant = CashOutParticipant(
                 cash_out_id=cash_out.id,

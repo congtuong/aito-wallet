@@ -50,18 +50,29 @@ class MemberService:
 
     async def update(
         self,
+        tenant_id: uuid.UUID,
         member_id: uuid.UUID,
         **kwargs,
     ) -> TenantMember:
         """Update a member's details."""
-        member = await self.member_repo.update(member_id, **kwargs)
+        member = await self._get_member_for_tenant(tenant_id, member_id)
         if member is None:
             raise ValueError("Member not found")
+
+        for key, value in kwargs.items():
+            setattr(member, key, value)
+
+        await self.db.flush()
         return member
 
-    async def remove(self, member_id: uuid.UUID) -> None:
+    async def remove(self, tenant_id: uuid.UUID, member_id: uuid.UUID) -> None:
         """Remove a member from a tenant."""
-        await self.member_repo.delete(member_id)
+        member = await self._get_member_for_tenant(tenant_id, member_id)
+        if member is None:
+            raise ValueError("Member not found")
+
+        await self.db.delete(member)
+        await self.db.flush()
 
     async def auto_link_ghost(self, user_id: uuid.UUID, phone: str) -> None:
         """Link ghost members with matching phone to a newly registered user."""
@@ -74,3 +85,13 @@ class MemberService:
 
         for ghost in ghost_members:
             await self.member_repo.update(ghost.id, user_id=user_id)
+
+    async def _get_member_for_tenant(
+        self, tenant_id: uuid.UUID, member_id: uuid.UUID
+    ) -> TenantMember | None:
+        stmt = select(TenantMember).where(
+            TenantMember.id == member_id,
+            TenantMember.tenant_id == tenant_id,
+        )
+        result = await self.db.execute(stmt)
+        return result.scalar_one_or_none()

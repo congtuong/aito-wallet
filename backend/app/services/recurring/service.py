@@ -10,11 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cash_out import CashOut
 from app.models.recurring_cash_out import RecurringCashOut
 from app.models.tenant_member import TenantMember
+from app.services.cash_outs.custom_split import CustomSplit
+from app.services.cash_outs.equal_split import EqualSplit
+from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.service import CashOutService
 
 
 class RecurringService:
     """Service for managing recurring cash outs."""
+
+    _split_strategies = {
+        "equal": EqualSplit(),
+        "custom": CustomSplit(),
+        "percentage": PercentageSplit(),
+    }
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -103,6 +112,10 @@ class RecurringService:
             if key in kwargs and kwargs[key] is not None:
                 setattr(recurring, key, kwargs[key])
 
+        for key in ["paid_by", "category"]:
+            if key in kwargs and kwargs[key] is not None:
+                setattr(recurring, key, kwargs[key])
+
         if "line_items" in kwargs and kwargs["line_items"] is not None:
             await self._validate_tenant_members(
                 recurring.tenant_id,
@@ -179,12 +192,24 @@ class RecurringService:
 
             amount = quantity * unit_price
             total_amount += amount
+            split_type = self._normalize_split_type(item.get("split_type"))
+            custom_amounts = self._normalize_split_values(item.get("custom_amounts"))
+            percentages = self._normalize_split_values(item.get("percentages"))
+            self._validate_split_configuration(
+                split_type,
+                participant_ids,
+                custom_amounts,
+                percentages,
+            )
             serialized_items.append(
                 {
                     "description": item["description"],
                     "quantity": quantity,
                     "unit_price": unit_price,
+                    "split_type": split_type,
                     "participant_ids": participant_ids,
+                    "custom_amounts": custom_amounts,
+                    "percentages": percentages,
                 }
             )
 
@@ -197,9 +222,12 @@ class RecurringService:
                 "description": item["description"],
                 "quantity": item["quantity"],
                 "unit_price": item["unit_price"],
+                "split_type": item.get("split_type", "equal"),
                 "participant_ids": [
                     uuid.UUID(member_id) for member_id in item["participant_ids"]
                 ],
+                "custom_amounts": item.get("custom_amounts"),
+                "percentages": item.get("percentages"),
             }
             for item in json.loads(payload)
         ]
@@ -211,6 +239,42 @@ class RecurringService:
             for item in line_items
             for member_id in item["participant_ids"]
         }
+
+    def _normalize_split_type(self, split_type: str | None) -> str:
+        normalized = split_type or "equal"
+        if normalized not in self._split_strategies:
+            raise ValueError(f"Unsupported split type: {normalized}")
+        return normalized
+
+    def _normalize_split_values(self, raw_values: dict | None) -> dict[str, int] | None:
+        if not raw_values:
+            return None
+
+        normalized: dict[str, int] = {}
+        for member_id, value in raw_values.items():
+            normalized[str(uuid.UUID(str(member_id)))] = int(value)
+        return normalized
+
+    def _validate_split_configuration(
+        self,
+        split_type: str,
+        participant_ids: list[str],
+        custom_amounts: dict[str, int] | None,
+        percentages: dict[str, int] | None,
+    ) -> None:
+        participant_keys = set(participant_ids)
+
+        if split_type == "custom":
+            if set((custom_amounts or {}).keys()) != participant_keys:
+                raise ValueError(
+                    "Custom split amounts must be provided for each selected participant"
+                )
+
+        if split_type == "percentage":
+            if set((percentages or {}).keys()) != participant_keys:
+                raise ValueError(
+                    "Percentages must be provided for each selected participant"
+                )
 
     async def _validate_tenant_members(
         self, tenant_id: uuid.UUID, member_ids: set[uuid.UUID]

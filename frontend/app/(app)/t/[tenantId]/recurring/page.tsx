@@ -1,35 +1,20 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { recurringApi, memberApi, formatVnd } from "@/lib/api";
-import {
-  calculateLineItemsTotal,
-  createEmptyLineItem,
-} from "@/lib/cash-out-helpers";
+import { recurringApi, formatVnd } from "@/lib/api";
 import type {
+  RecurringCashOutCreate,
   RecurringCashOutResponse,
-  MemberResponse,
-  CashOutCategory,
-  CashOutLineItemCreate,
 } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -42,16 +27,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { LineItemsForm } from "@/components/LineItemsForm";
-import { Loader2, Plus, Trash2, Power } from "lucide-react";
-
-const CATEGORIES: CashOutCategory[] = [
-  "booking",
-  "ministop",
-  "coaching",
-  "equipment",
-  "other",
-];
+import { Loader2, Plus, Trash2, Power, Pencil } from "lucide-react";
+import { RecurringCashOutForm } from "@/components/RecurringCashOutForm";
 
 const CRON_OPTIONS = [
   { value: "weekly:mon", label: "Weekly on Monday" },
@@ -76,37 +53,19 @@ export default function RecurringPage({
   params: Promise<{ tenantId: string }>;
 }) {
   const { tenantId } = use(params);
+  const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [recurringItems, setRecurringItems] = useState<
     RecurringCashOutResponse[]
   >([]);
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-
-  // Form state
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<CashOutCategory>("booking");
-  const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>([
-    createEmptyLineItem(),
-  ]);
-  const [paidById, setPaidById] = useState("");
-  const [cronPattern, setCronPattern] = useState("weekly:sat");
 
   useEffect(() => {
-    Promise.all([recurringApi.list(tenantId), memberApi.list(tenantId)])
-      .then(([recurringData, membersData]) => {
+    recurringApi
+      .list(tenantId)
+      .then((recurringData) => {
         setRecurringItems(recurringData);
-        setMembers(membersData);
-        const defaultParticipantIds = membersData.map((member) => member.id);
-        setLineItems((currentItems) =>
-          currentItems.map((item) =>
-            item.participant_ids.length > 0
-              ? item
-              : { ...item, participant_ids: defaultParticipantIds },
-          ),
-        );
       })
       .catch(() => {
         toast.error("Failed to load data");
@@ -114,57 +73,15 @@ export default function RecurringPage({
       .finally(() => setIsLoading(false));
   }, [tenantId]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!title || !paidById) {
-      toast.error("Please fill in all required fields");
-      return;
-    }
-
-    const validLineItems = lineItems.filter(
-      (item) =>
-        item.description &&
-        item.unit_price > 0 &&
-        item.participant_ids.length > 0,
-    );
-    if (validLineItems.length === 0) {
-      toast.error(
-        "Please add at least one line item with participants and a valid amount",
-      );
-      return;
-    }
-
-    const totalAmount = calculateLineItemsTotal(validLineItems);
-    if (totalAmount <= 0) {
-      toast.error("Please enter a valid amount");
-      return;
-    }
-
-    setIsSubmitting(true);
+  const handleSubmit = async (data: RecurringCashOutCreate) => {
     try {
-      const newItem = await recurringApi.create(tenantId, paidById, {
-        paid_by: paidById,
-        title,
-        category,
-        line_items: validLineItems,
-        cron_pattern: cronPattern,
-      });
+      const newItem = await recurringApi.create(tenantId, data.paid_by, data);
       setRecurringItems([newItem, ...recurringItems]);
       toast.success("Recurring cash out created successfully");
       setIsDialogOpen(false);
-
-      // Reset form
-      setTitle("");
-      setCategory("booking");
-      setLineItems([createEmptyLineItem(members.map((member) => member.id))]);
-      setPaidById("");
-      setCronPattern("weekly:sat");
     } catch (error) {
       toast.error("Failed to create recurring cash out");
       console.error(error);
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -235,105 +152,11 @@ export default function RecurringPage({
                 Set up a recurring cash out that will be created automatically
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="title">Title *</Label>
-                <Input
-                  id="title"
-                  placeholder="e.g., Weekly court booking"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="category">Category *</Label>
-                  <Select
-                    value={category}
-                    onValueChange={(v) => setCategory(v as CashOutCategory)}
-                  >
-                    <SelectTrigger id="category">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CATEGORIES.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {cat.charAt(0).toUpperCase() + cat.slice(1)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="paidBy">Paid By *</Label>
-                <Select value={paidById} onValueChange={setPaidById}>
-                  <SelectTrigger id="paidBy">
-                    <SelectValue placeholder="Select member" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {members.map((member) => (
-                      <SelectItem key={member.id} value={member.id}>
-                        {member.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <LineItemsForm
-                items={lineItems}
-                members={members}
-                onChange={setLineItems}
-              />
-
-              <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    Total recurring amount
-                  </span>
-                  <span className="font-semibold">
-                    {formatVnd(calculateLineItemsTotal(lineItems))}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="cronPattern">Schedule *</Label>
-                <Select value={cronPattern} onValueChange={setCronPattern}>
-                  <SelectTrigger id="cronPattern">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CRON_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsDialogOpen(false)}
-                  disabled={isSubmitting}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
-                  Create
-                </Button>
-              </DialogFooter>
-            </form>
+            <RecurringCashOutForm
+              tenantId={tenantId}
+              onSubmit={(data) => handleSubmit(data as RecurringCashOutCreate)}
+              onCancel={() => setIsDialogOpen(false)}
+            />
           </DialogContent>
         </Dialog>
       </div>
@@ -393,6 +216,17 @@ export default function RecurringPage({
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() =>
+                            router.push(
+                              `/t/${tenantId}/recurring/${item.id}/edit`,
+                            )
+                          }
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"

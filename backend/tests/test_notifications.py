@@ -186,6 +186,49 @@ async def test_list_unread_notifications(db_session):
 
 
 @pytest.mark.asyncio
+async def test_list_notifications_includes_read_entries_when_requested(db_session):
+    """Listing all notifications should include both read and unread entries."""
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+
+    member = TenantMember(
+        id=member_id,
+        tenant_id=tenant_id,
+        name="John",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(member)
+    await db_session.commit()
+
+    channel = InAppChannel(db_session)
+    service = NotificationService(channel)
+
+    read_notification = await service.create(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="test1",
+        title="Read",
+        message="Already read",
+    )
+    unread_notification = await service.create(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="test2",
+        title="Unread",
+        message="Still unread",
+    )
+    await service.mark_read(read_notification.id)
+
+    notifications = await service.list_notifications(tenant_id, member_id)
+
+    assert len(notifications) == 2
+    notification_ids = {notification.id for notification in notifications}
+    assert read_notification.id in notification_ids
+    assert unread_notification.id in notification_ids
+
+
+@pytest.mark.asyncio
 async def test_in_app_channel_send(db_session):
     """InAppChannel.send stores notification in database."""
     tenant_id = uuid.uuid4()

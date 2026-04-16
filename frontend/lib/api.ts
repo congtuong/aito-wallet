@@ -15,6 +15,9 @@ import type {
   MonthlyBreakdown,
   NoteCreate,
   NoteResponse,
+  NotificationResponse,
+  PaymentCreate,
+  PaymentResponse,
   RecurringCashOutCreate,
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
@@ -235,6 +238,36 @@ export const memberApi = {
   },
 }
 
+// --- Payments ---
+
+export const paymentApi = {
+  list(tenantId: string, params?: Record<string, string>): Promise<PaymentResponse[]> {
+    const allParams = new URLSearchParams({ ...params })
+    return request(`/api/tenants/${tenantId}/payments?${allParams.toString()}`)
+  },
+
+  create(tenantId: string, data: PaymentCreate): Promise<PaymentResponse> {
+    return request(`/api/tenants/${tenantId}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  verify(tenantId: string, paymentId: string, verifierId: string): Promise<PaymentResponse> {
+    return request(`/api/tenants/${tenantId}/payments/${paymentId}?verifier_id=${verifierId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'verified' }),
+    })
+  },
+
+  reject(tenantId: string, paymentId: string, verifierId: string): Promise<PaymentResponse> {
+    return request(`/api/tenants/${tenantId}/payments/${paymentId}?verifier_id=${verifierId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'rejected' }),
+    })
+  },
+}
+
 // --- Cash Outs ---
 
 export const cashOutApi = {
@@ -351,11 +384,39 @@ export const recurringApi = {
     })
   },
 
+  get(tenantId: string, id: string): Promise<RecurringCashOutResponse> {
+    return request(`/recurring/${id}?tenant_id=${tenantId}`)
+  },
+
   toggle(
     tenantId: string,
     id: string,
   ): Promise<RecurringCashOutResponse> {
     return request(`/recurring/${id}/toggle?tenant_id=${tenantId}`, {
+      method: 'POST',
+    })
+  },
+}
+
+// --- Notifications ---
+
+export const notificationApi = {
+  list(
+    tenantId: string,
+    memberId: string,
+    unreadOnly: boolean = false,
+  ): Promise<NotificationResponse[]> {
+    return request(`/notifications/${tenantId}?member_id=${memberId}&unread_only=${String(unreadOnly)}`)
+  },
+
+  markRead(tenantId: string, notificationId: string): Promise<{ success: boolean; count: number }> {
+    return request(`/notifications/${tenantId}/${notificationId}/read`, {
+      method: 'PATCH',
+    })
+  },
+
+  markAllRead(tenantId: string, memberId: string): Promise<{ success: boolean; count: number }> {
+    return request(`/notifications/${tenantId}/read-all?member_id=${memberId}`, {
       method: 'POST',
     })
   },

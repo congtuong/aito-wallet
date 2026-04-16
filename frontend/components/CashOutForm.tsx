@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  buildLineItemSubmission,
   calculateLineItemsTotal,
-  createEmptyLineItem
+  createEmptyLineItem,
+  createLineItemFromResponse,
+  getLineItemValidationError,
 } from "@/lib/cash-out-helpers";
 import type {
   MemberResponse,
@@ -63,12 +66,7 @@ export function CashOutForm({
     (initialData?.category as CashOutCategory) || "booking"
   );
   const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>(
-    initialData?.line_items.map((item) => ({
-      description: item.description,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      participant_ids: item.splits.map((s) => s.member_id),
-    })) || [createEmptyLineItem()]
+    initialData?.line_items.map(createLineItemFromResponse) || [createEmptyLineItem()]
   );
   const [paidById, setPaidById] = useState(initialData?.paid_by || "");
   const [notes, setNotes] = useState(initialData?.notes || "");
@@ -104,11 +102,9 @@ export function CashOutForm({
       return;
     }
 
-    const validLineItems = lineItems.filter(
-      (item) =>
-        item.description &&
-        item.unit_price > 0 &&
-        item.participant_ids.length > 0
+    const normalizedLineItems = lineItems.map(buildLineItemSubmission)
+    const validLineItems = normalizedLineItems.filter(
+      (item) => item.description && item.unit_price > 0 && item.participant_ids.length > 0
     );
 
     if (validLineItems.length === 0) {
@@ -118,8 +114,12 @@ export function CashOutForm({
       return;
     }
 
-    if (validLineItems.some((item) => item.participant_ids.length === 0)) {
-      toast.error("Each line item must have at least one participant");
+    const validationError = validLineItems
+      .map(getLineItemValidationError)
+      .find((error) => error !== null)
+
+    if (validationError) {
+      toast.error(validationError);
       return;
     }
 

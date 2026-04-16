@@ -43,11 +43,17 @@ async def get_balance(db: AsyncSession, tenant_id: str, member_id: str) -> str:
         Formatted string with balance
     """
     repo = MemberRepo(db)
-    member_uuid = uuid.UUID(member_id)
-    member = await repo.get_by_id(member_uuid)
+    tenant_uuid = uuid.UUID(tenant_id)
+    member = await repo.get_by_name(tenant_uuid, member_id)
+
+    if member is None:
+        try:
+            member = await repo.get_by_id(uuid.UUID(member_id))
+        except ValueError:
+            member = None
 
     if not member:
-        raise ValueError(f"Member with ID '{member_id}' not found.")
+        raise ValueError(f"Member '{member_id}' not found.")
 
     balance = member.balance
     name = member.name

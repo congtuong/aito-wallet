@@ -10,9 +10,9 @@ interface CopilotKitWithAuthProps {
 }
 
 export function CopilotKitWithAuth({ children }: CopilotKitWithAuthProps) {
-  const { token } = useAuth()
+  const { accessToken } = useAuth()
 
-  const headers = useMemo(() => getAuthHeaders(token), [token])
+  const headers = useMemo(() => getAuthHeaders(accessToken), [accessToken])
 
   return (
     <CopilotKit

@@ -5,6 +5,21 @@ from app.repositories.member_repo import MemberRepo
 from app.repositories.transfer_repo import TransferRepo
 
 
+async def _resolve_member(
+    member_repo: MemberRepo,
+    tenant_uuid: uuid.UUID,
+    member_identifier: str,
+):
+    member = await member_repo.get_by_name(tenant_uuid, member_identifier)
+    if member is not None:
+        return member
+
+    try:
+        return await member_repo.get_by_id(uuid.UUID(member_identifier))
+    except ValueError:
+        return None
+
+
 async def create_transfer(
     db: AsyncSession,
     tenant_id: str,
@@ -33,20 +48,20 @@ async def create_transfer(
     tenant_uuid = uuid.UUID(tenant_id)
 
     # Get members
-    from_member = await member_repo.get_by_id(uuid.UUID(from_id))
-    to_member = await member_repo.get_by_id(uuid.UUID(to_id))
+    from_member = await _resolve_member(member_repo, tenant_uuid, from_id)
+    to_member = await _resolve_member(member_repo, tenant_uuid, to_id)
 
     if not from_member:
-        raise ValueError(f"Sender with ID '{from_id}' not found.")
+        raise ValueError(f"Sender '{from_id}' not found.")
     if not to_member:
-        raise ValueError(f"Receiver with ID '{to_id}' not found.")
+        raise ValueError(f"Receiver '{to_id}' not found.")
 
     # Get creator
     created_by_uuid = from_member.id
     if created_by_id:
-        created_by_member = await member_repo.get_by_id(uuid.UUID(created_by_id))
+        created_by_member = await _resolve_member(member_repo, tenant_uuid, created_by_id)
         if not created_by_member:
-            raise ValueError(f"Creator with ID '{created_by_id}' not found.")
+            raise ValueError(f"Creator '{created_by_id}' not found.")
         created_by_uuid = created_by_member.id
 
     # Create transfer

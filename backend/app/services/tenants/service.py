@@ -76,6 +76,13 @@ class TenantService:
         """Leave a tenant."""
         await self.member_repo.delete(member_id)
 
+    async def update(self, tenant_id: uuid.UUID, name: str) -> Tenant:
+        """Update a tenant's editable fields."""
+        tenant = await self.tenant_repo.update(tenant_id, name=name)
+        if tenant is None:
+            raise ValueError("Tenant not found")
+        return tenant
+
     async def delete(
         self,
         tenant_id: uuid.UUID,

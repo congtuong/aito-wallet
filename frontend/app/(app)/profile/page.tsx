@@ -16,7 +16,7 @@ import { useAuth } from "@/lib/auth";
 import gsap from "gsap";
 
 export default function ProfilePage() {
-  const { user, token } = useAuth();
+  const { user, accessToken } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -155,7 +155,9 @@ export default function ProfilePage() {
                 Authentication Token
               </span>
               <span className="text-sm font-mono text-xs">
-                {token ? `${token.slice(0, 10)}...` : "Not available"}
+                {accessToken
+                  ? `${accessToken.slice(0, 10)}...`
+                  : "Not available"}
               </span>
             </div>
           </CardContent>

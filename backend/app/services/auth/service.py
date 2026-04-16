@@ -3,6 +3,7 @@ import uuid
 
 from app.auth.jwt import create_token, verify_token
 from app.auth.password import hash_password, verify_password
+from app.config import settings
 from app.models.user import User
 from app.shared.repository import RepositoryProtocol
 
@@ -33,7 +34,7 @@ class AuthService:
         )
         return user
 
-    async def login(self, email: str, password: str) -> str:
+    async def login(self, email: str, password: str) -> dict[str, str]:
         # Find user by email
         users = await self._repository.get_all(email=email)
         if not users:
@@ -43,7 +44,30 @@ class AuthService:
         if not verify_password(password, user.password_hash):
             raise ValueError("Invalid credentials")
 
-        return create_token(str(user.id))
+        return {
+            "access_token": create_token(str(user.id), token_type="access"),
+            "refresh_token": create_token(
+                str(user.id),
+                minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
+                token_type="refresh",
+            ),
+        }
+
+    async def refresh(self, refresh_token: str) -> dict[str, str]:
+        try:
+            payload = verify_token(refresh_token, expected_type="refresh")
+            user_id = payload["sub"]
+        except Exception:
+            raise ValueError("Invalid refresh token")
+
+        return {
+            "access_token": create_token(user_id, token_type="access"),
+            "refresh_token": create_token(
+                user_id,
+                minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
+                token_type="refresh",
+            ),
+        }
 
     async def get_current_user(self, token: str) -> User:
         try:

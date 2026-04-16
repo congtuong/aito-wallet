@@ -42,16 +42,41 @@ class ApiError extends Error {
   }
 }
 
-function getToken(): string | null {
+function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
-  return localStorage.getItem('token')
+  return localStorage.getItem('accessToken')
 }
+
+function getRefreshToken(): string | null {
+  if (typeof window === 'undefined') return null
+  return localStorage.getItem('refreshToken')
+}
+
+function setTokens(access: string, refresh: string) {
+  localStorage.setItem('accessToken', access)
+  localStorage.setItem('refreshToken', refresh)
+  if (typeof document !== 'undefined') {
+    document.cookie = `token=${access}; path=/; SameSite=Lax`
+    window.dispatchEvent(new Event('auth-token-updated'))
+  }
+}
+
+function clearTokens() {
+  localStorage.removeItem('accessToken')
+  localStorage.removeItem('refreshToken')
+  if (typeof document !== 'undefined') {
+    document.cookie = 'token=; path=/; Max-Age=0'
+    window.dispatchEvent(new Event('auth-token-updated'))
+  }
+}
+
+let refreshPromise: Promise<AuthResponse> | null = null
 
 async function request<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getToken()
+  const token = getAccessToken()
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -61,10 +86,42 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  let response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
   })
+
+  // Handle 401 and try to refresh
+  const isAuthPath = path.includes('/api/auth/login') || path.includes('/api/auth/register') || path.includes('/api/auth/refresh')
+  if (response.status === 401 && !isAuthPath) {
+    const refreshToken = getRefreshToken()
+    if (refreshToken) {
+      try {
+        if (!refreshPromise) {
+          console.log('[Auth] Token expired, refreshing...')
+          refreshPromise = authApi.refresh(refreshToken)
+        }
+        const newTokens = await refreshPromise
+        refreshPromise = null
+
+        setTokens(newTokens.access_token, newTokens.refresh_token)
+        console.log('[Auth] Refresh successful, retrying request:', path)
+
+        // Retry with new token
+        headers['Authorization'] = `Bearer ${newTokens.access_token}`
+        response = await fetch(`${API_BASE}${path}`, {
+          ...options,
+          headers,
+        })
+      } catch (err) {
+        refreshPromise = null
+        clearTokens()
+        console.error('[Auth] Refresh failed, logging out')
+        window.location.href = '/login'
+        throw err
+      }
+    }
+  }
 
   if (!response.ok) {
     const body = await response.text()
@@ -90,6 +147,13 @@ export const authApi = {
     return request('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(data),
+    })
+  },
+
+  refresh(refreshToken: string): Promise<AuthResponse> {
+    return request('/api/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: refreshToken }),
     })
   },
 
@@ -333,7 +397,7 @@ async function agentsRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getToken()
+  const token = getAccessToken()
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -343,10 +407,41 @@ async function agentsRequest<T>(
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  const response = await fetch(`${AGENTS_BASE}${path}`, {
+  let response = await fetch(`${AGENTS_BASE}${path}`, {
     ...options,
     headers,
   })
+
+  // Handle 401 and try to refresh
+  if (response.status === 401) {
+    const refreshToken = getRefreshToken()
+    if (refreshToken) {
+      try {
+        if (!refreshPromise) {
+          console.log('[Auth/Agents] Token expired, refreshing...')
+          refreshPromise = authApi.refresh(refreshToken)
+        }
+        const newTokens = await refreshPromise
+        refreshPromise = null
+
+        setTokens(newTokens.access_token, newTokens.refresh_token)
+        console.log('[Auth/Agents] Refresh successful, retrying request:', path)
+
+        // Retry with new token
+        headers['Authorization'] = `Bearer ${newTokens.access_token}`
+        response = await fetch(`${AGENTS_BASE}${path}`, {
+          ...options,
+          headers,
+        })
+      } catch (err) {
+        refreshPromise = null
+        clearTokens()
+        console.error('[Auth/Agents] Refresh failed, logging out')
+        window.location.href = '/login'
+        throw err
+      }
+    }
+  }
 
   if (!response.ok) {
     const body = await response.text()

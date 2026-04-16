@@ -13,7 +13,8 @@ import type { AuthResponse, UserResponse } from './types'
 
 interface AuthContextValue {
   user: UserResponse | null
-  token: string | null
+  accessToken: string | null
+  refreshToken: string | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
   register: (
@@ -28,44 +29,70 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => {
+  const [accessToken, setAccessToken] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('token')
+      return localStorage.getItem('accessToken')
+    }
+    return null
+  })
+  const [refreshToken, setRefreshToken] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('refreshToken')
     }
     return null
   })
   const [user, setUser] = useState<UserResponse | null>(null)
   const [isLoading, setIsLoading] = useState(() => {
     if (typeof window !== 'undefined') {
-      return !!localStorage.getItem('token')
+      return !!localStorage.getItem('accessToken')
     }
     return false
   })
 
   useEffect(() => {
     // Only fetch if we have a token but no user yet
-    if (token && !user) {
+    if (accessToken && !user) {
       setIsLoading(true)
       authApi
         .me()
         .then(setUser)
         .catch(() => {
-          localStorage.removeItem('token')
-          setToken(null)
+          localStorage.removeItem('accessToken')
+          localStorage.removeItem('refreshToken')
+          setAccessToken(null)
+          setRefreshToken(null)
           setUser(null)
         })
         .finally(() => setIsLoading(false))
-    } else if (!token) {
+    } else if (!accessToken) {
       setIsLoading(false)
       setUser(null)
     }
-  }, [token, user])
+  }, [accessToken, user])
+
+  // Sync state if token is updated elsewhere (e.g. in lib/api.ts during refresh)
+  useEffect(() => {
+    const syncToken = () => {
+      setAccessToken(localStorage.getItem('accessToken'))
+      setRefreshToken(localStorage.getItem('refreshToken'))
+    }
+
+    window.addEventListener('storage', syncToken)
+    window.addEventListener('auth-token-updated', syncToken)
+
+    return () => {
+      window.removeEventListener('storage', syncToken)
+      window.removeEventListener('auth-token-updated', syncToken)
+    }
+  }, [])
 
   const handleAuth = useCallback(async (response: AuthResponse) => {
     setIsLoading(true)
     try {
-      localStorage.setItem('token', response.token)
-      setToken(response.token)
+      localStorage.setItem('accessToken', response.access_token)
+      localStorage.setItem('refreshToken', response.refresh_token)
+      setAccessToken(response.access_token)
+      setRefreshToken(response.refresh_token)
       const me = await authApi.me()
       setUser(me)
     } finally {
@@ -100,24 +127,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(() => {
-    localStorage.removeItem('token')
-    setToken(null)
+    localStorage.removeItem('accessToken')
+    localStorage.removeItem('refreshToken')
+    setAccessToken(null)
+    setRefreshToken(null)
     setUser(null)
     setIsLoading(false)
   }, [])
 
   // Sync token to cookie so server-side routes (e.g. /api/copilotkit) can read it
   useEffect(() => {
-    if (token) {
-      document.cookie = `token=${token}; path=/; SameSite=Lax`
+    if (accessToken) {
+      document.cookie = `token=${accessToken}; path=/; SameSite=Lax`
     } else {
       document.cookie = 'token=; path=/; Max-Age=0'
     }
-  }, [token])
+  }, [accessToken])
 
   return (
     <AuthContext.Provider
-      value={{ user, token, isLoading, login, register, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, login, register, logout }}
     >
       {children}
     </AuthContext.Provider>

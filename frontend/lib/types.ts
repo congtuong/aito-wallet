@@ -16,10 +16,15 @@ export interface LoginRequest {
 }
 
 export interface AuthResponse {
-  token: string
+  access_token: string
+  refresh_token: string
   user_id: string
   name: string
   email: string
+}
+
+export interface TokenRefreshRequest {
+  refresh_token: string
 }
 
 export interface UserResponse {

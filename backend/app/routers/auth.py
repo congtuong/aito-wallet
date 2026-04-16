@@ -7,7 +7,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.auth.jwt import verify_token
 from app.database import get_db
 from app.models.user import User
-from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, UserResponse
+from app.schemas.auth import (
+    AuthResponse,
+    LoginRequest,
+    RegisterRequest,
+    TokenRefreshRequest,
+    UserResponse,
+)
 from app.services.auth.service import AuthService
 from app.shared.repository import SQLAlchemyRepository
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,9 +58,10 @@ async def register(
         name=data.name,
         phone=data.phone,
     )
-    token = await service.login(data.email, data.password)
+    res = await service.login(data.email, data.password)
     return AuthResponse(
-        token=token,
+        access_token=res["access_token"],
+        refresh_token=res["refresh_token"],
         user_id=user.id,
         name=user.name,
         email=user.email,
@@ -67,7 +74,7 @@ async def login(
     service: Annotated[AuthService, Depends(get_auth_service)],
 ):
     try:
-        token = await service.login(data.email, data.password)
+        res = await service.login(data.email, data.password)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -75,14 +82,44 @@ async def login(
         )
 
     # Get user to return in response
-    payload = verify_token(token)
+    payload = verify_token(res["access_token"])
     user_id = uuid.UUID(payload["sub"])
 
     repository = service._repository
     user = await repository.get_by_id(user_id)
 
     return AuthResponse(
-        token=token,
+        access_token=res["access_token"],
+        refresh_token=res["refresh_token"],
+        user_id=user.id,
+        name=user.name,
+        email=user.email,
+    )
+
+
+@router.post("/refresh", response_model=AuthResponse)
+async def refresh(
+    data: TokenRefreshRequest,
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    try:
+        res = await service.refresh(data.refresh_token)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        )
+
+    # Get user to return in response
+    payload = verify_token(res["access_token"])
+    user_id = uuid.UUID(payload["sub"])
+
+    repository = service._repository
+    user = await repository.get_by_id(user_id)
+
+    return AuthResponse(
+        access_token=res["access_token"],
+        refresh_token=res["refresh_token"],
         user_id=user.id,
         name=user.name,
         email=user.email,

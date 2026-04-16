@@ -11,8 +11,10 @@ from sqlalchemy.types import UserDefinedType
 
 # Set required environment variables for testing BEFORE importing app modules
 os.environ.setdefault("JWT_SECRET", "test-secret-for-testing")
+os.environ.setdefault("REFRESH_JWT_SECRET", "refresh-test-secret-for-testing")
 os.environ.setdefault("JWT_ALGORITHM", "HS256")
 os.environ.setdefault("JWT_EXPIRE_MINUTES", "1440")
+os.environ.setdefault("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
 
 # Monkey-patch the settings before app modules are imported
 import app.config
@@ -22,7 +24,9 @@ class _TestSettings:
     def __init__(self):
         self.DATABASE_URL = "sqlite+aiosqlite:///:memory:"
         self.JWT_SECRET = os.environ.get("JWT_SECRET", "test-secret-for-testing")
+        self.REFRESH_JWT_SECRET = os.environ.get("REFRESH_JWT_SECRET", "refresh-test-secret-for-testing")
         self.JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "1440"))
+        self.REFRESH_TOKEN_EXPIRE_MINUTES = int(os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080"))
         self.JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
         self.CORS_ORIGINS = "http://localhost:3000"
 

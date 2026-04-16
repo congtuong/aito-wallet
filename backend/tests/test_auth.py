@@ -131,9 +131,9 @@ class TestAuthService:
             name="Test User",
         )
 
-        token = await service.login("test@example.com", "password123")
-        assert isinstance(token, str)
-        assert len(token) > 0
+        res = await service.login("test@example.com", "password123")
+        assert "access_token" in res
+        assert "refresh_token" in res
 
     @pytest.mark.asyncio
     async def test_login_wrong_password_raises(self, db_session):
@@ -177,8 +177,8 @@ class TestAuthService:
             name="Test User",
         )
 
-        token = await service.login("test@example.com", "password123")
-        current_user = await service.get_current_user(token)
+        res = await service.login("test@example.com", "password123")
+        current_user = await service.get_current_user(res["access_token"])
 
         assert current_user.id == user.id
         assert current_user.email == "test@example.com"
@@ -218,7 +218,8 @@ class TestAuthRouter:
             )
             assert response.status_code == 200
             data = response.json()
-            assert "token" in data
+            assert "access_token" in data
+            assert "refresh_token" in data
             assert data["email"] == "test@example.com"
             assert data["name"] == "Test User"
 
@@ -255,7 +256,8 @@ class TestAuthRouter:
             )
             assert response.status_code == 200
             data = response.json()
-            assert "token" in data
+            assert "access_token" in data
+            assert "refresh_token" in data
             assert data["email"] == "test@example.com"
 
         app.dependency_overrides.clear()
@@ -313,7 +315,8 @@ class TestAuthRouter:
             password="password123",
             name="Test User",
         )
-        token = await service.login("test@example.com", "password123")
+        res = await service.login("test@example.com", "password123")
+        token = res["access_token"]
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get(

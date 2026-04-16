@@ -45,20 +45,48 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!heroRef.current) return;
+
+    // Ensure initial state is ready for animation
+    gsap.set(
+      [
+        heroRef.current,
+        ...(cardsRef.current?.children
+          ? Array.from(cardsRef.current.children)
+          : []),
+      ],
+      {
+        opacity: 0,
+        y: 20,
+      },
+    );
+
+    const timeline = gsap.timeline();
+
+    timeline.to(heroRef.current, {
+      opacity: 1,
+      y: 0,
+      duration: 0.5,
+      ease: "power2.out",
+    });
+
     const targets = cardsRef.current?.children
       ? Array.from(cardsRef.current.children)
       : [];
-    gsap.from(heroRef.current, { opacity: 0, y: 20, duration: 0.5 });
+
     if (targets.length > 0) {
-      gsap.from(targets, {
-        opacity: 0,
-        y: 20,
-        stagger: 0.1,
-        duration: 0.4,
-        delay: 0.2,
-      });
+      timeline.to(
+        targets,
+        {
+          opacity: 1,
+          y: 0,
+          stagger: 0.1,
+          duration: 0.4,
+          ease: "power2.out",
+        },
+        "-=0.3",
+      );
     }
-  }, [tenants]);
+  }, [tenants, authLoading]);
 
   const handleCreateTenant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +118,7 @@ export default function HomePage() {
     return (
       <div className="min-h-screen flex flex-col">
         <div className="flex-1 flex flex-col items-center justify-center px-4 py-16 bg-gradient-to-b from-background to-muted/20">
-          <div className="max-w-4xl mx-auto text-center space-y-6">
+          <div className="max-w-7xl mx-auto text-center space-y-6">
             <h1 className="text-5xl md:text-7xl font-bold tracking-tight">
               Quản lý chi phí cầu lông
               <span className="block text-primary mt-2">
@@ -116,7 +144,7 @@ export default function HomePage() {
           </div>
         </div>
         <div className="py-16 px-4 bg-muted/30">
-          <div className="max-w-6xl mx-auto">
+          <div className="max-w-7xl mx-auto">
             <h2 className="text-3xl font-bold text-center mb-12">
               Tính năng nổi bật
             </h2>
@@ -170,7 +198,7 @@ export default function HomePage() {
   // Logged in - show tenant picker
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-7xl mx-auto px-4 py-8">
         <div ref={heroRef} className="mb-8">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">

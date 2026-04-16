@@ -1,145 +1,36 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { use } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { cashOutApi, memberApi } from "@/lib/api";
-import {
-  calculateLineItemsTotal,
-  createEmptyLineItem,
-} from "@/lib/cash-out-helpers";
-import type {
-  MemberResponse,
-  CashOutCategory,
-  CashOutLineItemCreate,
-} from "@/lib/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { cashOutApi } from "@/lib/api";
+import { CashOutForm } from "@/components/CashOutForm";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { MemberSelector } from "@/components/MemberSelector";
-import { LineItemsForm } from "@/components/LineItemsForm";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import type { CashOutCreate, CashOutUpdate } from "@/lib/types";
 
 interface NewCashOutPageProps {
   params: Promise<{ tenantId: string }>;
 }
 
-const CATEGORIES: CashOutCategory[] = [
-  "booking",
-  "ministop",
-  "coaching",
-  "equipment",
-  "other",
-];
-
 export default function NewCashOutPage({ params }: NewCashOutPageProps) {
   const { tenantId } = use(params);
   const router = useRouter();
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Form state
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<CashOutCategory>("booking");
-  const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>([
-    createEmptyLineItem(),
-  ]);
-  const [paidById, setPaidById] = useState("");
-  const [notes, setNotes] = useState("");
-
-  useEffect(() => {
-    memberApi
-      .list(tenantId)
-      .then((data) => {
-        setMembers(data);
-        const defaultParticipantIds = data.map((member) => member.id);
-        setLineItems((currentItems) =>
-          currentItems.map((item) =>
-            item.participant_ids.length > 0
-              ? item
-              : { ...item, participant_ids: defaultParticipantIds },
-          ),
-        );
-      })
-      .catch(console.error)
-      .finally(() => setIsLoading(false));
-  }, [tenantId]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!paidById) {
-      toast.error("Please fill in all required fields");
-      return;
-    }
-
-    const validLineItems = lineItems.filter(
-      (item) =>
-        item.description &&
-        item.unit_price > 0 &&
-        item.participant_ids.length > 0,
-    );
-    if (validLineItems.length === 0) {
-      toast.error(
-        "Please add at least one line item with participants and a valid amount",
-      );
-      return;
-    }
-
-    if (validLineItems.some((item) => item.participant_ids.length === 0)) {
-      toast.error("Each line item must have at least one participant");
-      return;
-    }
-
-    const total = calculateLineItemsTotal(validLineItems);
-
-    if (total <= 0) {
-      toast.error("Total amount must be greater than zero");
-      return;
-    }
-
-    const effectiveTitle =
-      title || validLineItems[0]?.description || "Untitled";
-
-    setIsSubmitting(true);
+  const handleSubmit = async (data: CashOutCreate | CashOutUpdate) => {
     try {
-      await cashOutApi.create(tenantId, paidById, {
-        paid_by: paidById,
-        title: effectiveTitle || null,
-        category,
-        line_items: validLineItems,
-        notes: notes || null,
-      });
+      const createData = data as CashOutCreate;
+      await cashOutApi.create(tenantId, createData.paid_by, createData);
       toast.success("Cash out created successfully");
       router.push(`/t/${tenantId}/cash-outs`);
     } catch (error) {
       toast.error("Failed to create cash out");
-      console.error(error);
-    } finally {
-      setIsSubmitting(false);
+      throw error;
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-5xl">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => router.back()}>
           <ArrowLeft className="h-4 w-4" />
@@ -150,89 +41,11 @@ export default function NewCashOutPage({ params }: NewCashOutPageProps) {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="title">Title</Label>
-              <Input
-                id="title"
-                placeholder="e.g., Saturday court booking"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="category">Category *</Label>
-              <Select
-                value={category}
-                onValueChange={(v) => setCategory(v as CashOutCategory)}
-              >
-                <SelectTrigger id="category">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CATEGORIES.map((cat) => (
-                    <SelectItem key={cat} value={cat}>
-                      {cat.charAt(0).toUpperCase() + cat.slice(1)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <MemberSelector
-              tenantId={tenantId}
-              value={paidById}
-              onChange={setPaidById}
-              label="Paid By *"
-            />
-          </CardContent>
-        </Card>
-
-        <LineItemsForm
-          items={lineItems}
-          members={members}
-          onChange={setLineItems}
-        />
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Additional Notes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <Label htmlFor="notes">Notes (Optional)</Label>
-              <Textarea
-                id="notes"
-                placeholder="Add any additional details..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={3}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex gap-4">
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Create Cash Out
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-            disabled={isSubmitting}
-          >
-            Cancel
-          </Button>
-        </div>
-      </form>
+      <CashOutForm
+        tenantId={tenantId}
+        onSubmit={handleSubmit}
+        onCancel={() => router.back()}
+      />
     </div>
   );
 }

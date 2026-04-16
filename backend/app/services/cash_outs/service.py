@@ -123,18 +123,61 @@ class CashOutService:
 
     async def update(self, cash_out_id: uuid.UUID, **kwargs) -> CashOut:
         """Update a cash out (only if open)."""
-        cash_out = await self.get(cash_out_id)
+        cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
         if cash_out.status != "open":
             raise ValueError("Cannot edit cash out that is not open")
 
-        for key in ["title", "notes"]:
+        # Update basic fields
+        for key in ["title", "notes", "category", "paid_by"]:
             if key in kwargs and kwargs[key] is not None:
                 setattr(cash_out, key, kwargs[key])
 
+        # If line items or paid_by changed, we need to validate and potentially rebuild
+        if "line_items_data" in kwargs:
+            processed_items = self._prepare_line_items(kwargs["line_items_data"])
+
+            # Validate all participants (including paid_by)
+            all_participant_ids = {cash_out.paid_by}
+            for item in processed_items:
+                all_participant_ids.update(item["participant_ids"])
+            await self._validate_tenant_members(cash_out.tenant_id, all_participant_ids)
+
+            # Rebuild line items and splits
+            # SQLAlchemy delete-orphan will handle deleting existing line_items and their splits
+            cash_out.line_items = []
+            await self.session.flush()
+
+            for item in processed_items:
+                line_item = CashOutLineItem(
+                    description=item["description"],
+                    quantity=item["quantity"],
+                    unit_price=item["unit_price"],
+                    amount=item["amount"],
+                    sort_order=item["sort_order"],
+                )
+                cash_out.line_items.append(line_item)
+
+                line_shares = self._split_strategy.calculate(
+                    item["amount"],
+                    [str(participant_id) for participant_id in item["participant_ids"]],
+                )
+                for participant_id in item["participant_ids"]:
+                    split = CashOutLineSplit(
+                        member_id=participant_id,
+                        share_amount=line_shares[str(participant_id)],
+                    )
+                    line_item.splits.append(split)
+
+            cash_out.total_amount = sum(item["amount"] for item in processed_items)
+
+        elif "paid_by" in kwargs:
+            # If only paid_by changed, still need to validate it
+            await self._validate_tenant_members(cash_out.tenant_id, {cash_out.paid_by})
+
         await self.session.flush()
-        return cash_out
+        return await self._get_with_details(cash_out.id)
 
     async def delete(self, cash_out_id: uuid.UUID) -> bool:
         """Delete a cash out (only if open)."""

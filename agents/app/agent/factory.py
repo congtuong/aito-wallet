@@ -6,6 +6,7 @@ chat router (JWT + DB membership check) before reaching this factory.
 """
 import datetime
 import uuid
+import logging
 
 import os
 from agno.agent import Agent
@@ -18,6 +19,7 @@ from app.agent.providers import create_model, resolve_api_key
 from app.agent.prompts import SYSTEM_PROMPT
 from app.config import settings
 
+logger = logging.getLogger(__name__)
 
 async def create_agent(
     session_id: str,
@@ -72,14 +74,16 @@ async def create_agent(
 
     # Load Agno Skills from local directory
     skills_path = os.path.join(os.path.dirname(__file__), "skills")
+    logger.info(f"Loading skills from {skills_path}")
     skills = Skills(loaders=[LocalSkills(skills_path)])
+    logger.info(f"Skills loaded: {skills}")
 
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
     return Agent(
         model=model,
         tools=[mcp_tools],
-        skills=[skills],
+        skills=skills,
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},

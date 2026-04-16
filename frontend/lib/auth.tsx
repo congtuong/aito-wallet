@@ -43,23 +43,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
 
   useEffect(() => {
-    if (token) {
+    // Only fetch if we have a token but no user yet
+    if (token && !user) {
+      setIsLoading(true)
       authApi
         .me()
         .then(setUser)
         .catch(() => {
           localStorage.removeItem('token')
           setToken(null)
+          setUser(null)
         })
         .finally(() => setIsLoading(false))
+    } else if (!token) {
+      setIsLoading(false)
+      setUser(null)
     }
-  }, [token])
+  }, [token, user])
 
   const handleAuth = useCallback(async (response: AuthResponse) => {
-    localStorage.setItem('token', response.token)
-    setToken(response.token)
-    const me = await authApi.me()
-    setUser(me)
+    setIsLoading(true)
+    try {
+      localStorage.setItem('token', response.token)
+      setToken(response.token)
+      const me = await authApi.me()
+      setUser(me)
+    } finally {
+      setIsLoading(false)
+    }
   }, [])
 
   const login = useCallback(
@@ -92,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('token')
     setToken(null)
     setUser(null)
+    setIsLoading(false)
   }, [])
 
   // Sync token to cookie so server-side routes (e.g. /api/copilotkit) can read it

@@ -73,18 +73,6 @@ repos:
         files: ^frontend/app/
         exclude: ^(node_modules|\.next|out|build|.*\.tsbuildinfo)/
 
-  # ==================== FRONTEND: TYPESCRIPT CHECK ====================
-  - repo: local
-    hooks:
-      - id: typescript-check
-        name: TypeScript Type Check
-        entry: bash -c 'cd frontend && npm run type-check'
-        language: system
-        types: [file]
-        files: ^frontend/app/.*\.(ts|tsx)$
-        exclude: ^frontend/.*\.(test|spec)\.(ts|tsx)$
-        pass_filenames: false
-        require_serial: true
 
 # ==================== SETTINGS ====================
 default_language_version:

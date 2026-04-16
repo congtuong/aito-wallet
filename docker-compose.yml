@@ -78,8 +78,6 @@ services:
       - DATABASE_URL=postgresql+asyncpg://app:password@db:5432/badminton
       - JWT_SECRET=${JWT_SECRET}
       - MCP_URL=http://mcp:8002/mcp
-      - LLM_PROVIDER=gemini
-      - LLM_MODEL=gemini-2.5-flash
       - MCP_API_KEY=${MCP_API_KEY}
     depends_on:
       db:

@@ -85,7 +85,7 @@ export default function ProfilePage() {
         </p>
       </div>
 
-      <div ref={cardRef} className="max-w-2xl">
+      <div ref={cardRef} className="max-w-5xl">
         <Card>
           <CardHeader>
             <CardTitle>Account Information</CardTitle>

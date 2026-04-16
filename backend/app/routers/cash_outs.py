@@ -78,9 +78,13 @@ async def update_cash_out(
     """Update a cash out (only if open)."""
     service = CashOutService(session)
     try:
-        cash_out = await service.update(
-            cash_out_id, **data.model_dump(exclude_unset=True)
-        )
+        kwargs = data.model_dump(exclude_unset=True)
+        if "line_items" in kwargs and kwargs["line_items"] is not None:
+            kwargs["line_items_data"] = [
+                item.model_dump() for item in kwargs.pop("line_items")
+            ]
+
+        cash_out = await service.update(cash_out_id, **kwargs)
         return CashOutResponse.model_validate(cash_out)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

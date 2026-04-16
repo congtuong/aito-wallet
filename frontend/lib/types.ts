@@ -142,9 +142,13 @@ export interface CashOutCreate {
 }
 
 export interface CashOutUpdate {
-  title?: string
+  paid_by?: string
+  title?: string | null
+  category?: CashOutCategory
+  line_items?: CashOutLineItemCreate[]
   notes?: string | null
 }
+
 
 export interface CashOutResponse {
   id: string

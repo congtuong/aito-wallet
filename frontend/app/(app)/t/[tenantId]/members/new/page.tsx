@@ -1,57 +1,57 @@
-'use client'
+"use client";
 
-import { use, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { memberApi } from '@/lib/api'
-import type { MemberCreate } from '@/lib/types'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { use, useState } from "react";
+import { useRouter } from "next/navigation";
+import { memberApi } from "@/lib/api";
+import type { MemberCreate } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Loader2, ArrowLeft } from 'lucide-react'
-import Link from 'next/link'
+} from "@/components/ui/select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2, ArrowLeft } from "lucide-react";
+import Link from "next/link";
 
 export default function NewMemberPage({
   params,
 }: {
-  params: Promise<{ tenantId: string }>
+  params: Promise<{ tenantId: string }>;
 }) {
-  const router = useRouter()
-  const { tenantId } = use(params)
+  const router = useRouter();
+  const { tenantId } = use(params);
 
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState<MemberCreate>({
-    name: '',
-    phone: '',
-    role: 'member',
-  })
+    name: "",
+    phone: "",
+    role: "member",
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+    e.preventDefault();
 
     if (!formData.name.trim()) {
       // Show error - name is required
-      return
+      return;
     }
 
-    setIsLoading(true)
+    setIsLoading(true);
     try {
-      await memberApi.create(tenantId, formData)
-      router.push(`/t/${tenantId}/members`)
+      await memberApi.create(tenantId, formData);
+      router.push(`/t/${tenantId}/members`);
     } catch (error) {
       // Handle error - show toast notification
-      console.error('Failed to create member:', error)
+      console.error("Failed to create member:", error);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   return (
     <div className="space-y-6">
@@ -71,7 +71,7 @@ export default function NewMemberPage({
       </div>
 
       {/* Form */}
-      <Card className="max-w-2xl">
+      <Card className="max-w-5xl">
         <CardHeader>
           <CardTitle>Member Information</CardTitle>
         </CardHeader>
@@ -138,7 +138,7 @@ export default function NewMemberPage({
                     Creating...
                   </>
                 ) : (
-                  'Create Member'
+                  "Create Member"
                 )}
               </Button>
               <Button
@@ -154,5 +154,5 @@ export default function NewMemberPage({
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

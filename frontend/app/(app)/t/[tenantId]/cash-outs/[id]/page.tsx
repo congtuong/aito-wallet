@@ -24,6 +24,7 @@ import {
   X,
   CheckCircle,
   XCircle,
+  Pencil,
 } from "lucide-react";
 
 interface CashOutDetailPageProps {
@@ -126,8 +127,6 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     setIsSubmittingNote(true);
     try {
       // TODO: Need to get current member ID from auth context
-      // For now, using a placeholder
-      // TODO: Need to get current member ID from auth context
       const authorMemberId = cashOut?.created_by || "";
       const newNote = await noteApi.create(tenantId, id, authorMemberId, {
         content: newNoteContent,
@@ -183,7 +182,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const memberShares = getCashOutMemberShares(cashOut);
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-7xl">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
@@ -289,6 +288,16 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
           <CardContent className="space-y-3">
             {isOpen ? (
               <>
+                <Button
+                  onClick={() =>
+                    router.push(`/t/${tenantId}/cash-outs/${id}/edit`)
+                  }
+                  variant="outline"
+                  className="w-full"
+                >
+                  <Pencil className="mr-2 h-4 w-4" />
+                  Edit Details
+                </Button>
                 <Button
                   onClick={handleClose}
                   disabled={isActionLoading}

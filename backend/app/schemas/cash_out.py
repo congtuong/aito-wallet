@@ -64,7 +64,10 @@ class CashOutCreate(BaseModel):
 
 
 class CashOutUpdate(BaseModel):
+    paid_by: uuid.UUID | None = None
     title: str | None = None
+    category: str | None = None  # booking, ministop, coaching, equipment, other
+    line_items: list[CashOutLineItemCreate] | None = None
     notes: str | None = None
 
 

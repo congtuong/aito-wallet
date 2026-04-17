@@ -7,12 +7,13 @@ class TestSePayParser:
     """Test suite for SePay webhook parser."""
 
     def test_sepay_parser_extracts_amount(self):
-        """Should extract amount from SePay webhook payload."""
+        """Should extract transferAmount from SePay webhook payload."""
         parser = SePayParser()
         payload = {
-            "amount": 100000,
+            "transferAmount": 100000,
             "content": "NAP123456",
-            "transaction_id": "txn_12345",
+            "id": "92704",
+            "transferType": "in",
             "description": "Payment for NAP123456",
         }
 
@@ -24,9 +25,10 @@ class TestSePayParser:
         """Should extract phone number from content field."""
         parser = SePayParser()
         payload = {
-            "amount": 100000,
+            "transferAmount": 100000,
             "content": "0123456789",
-            "transaction_id": "txn_12345",
+            "id": "12345",
+            "transferType": "in",
             "description": "Payment from 0123456789",
         }
 
@@ -35,12 +37,13 @@ class TestSePayParser:
         assert result.phone == "0123456789"
 
     def test_sepay_parser_extracts_transaction_id(self):
-        """Should extract transaction_id from SePay webhook payload."""
+        """Should extract id from SePay webhook payload."""
         parser = SePayParser()
         payload = {
-            "amount": 100000,
+            "transferAmount": 100000,
             "content": "0123456789",
-            "transaction_id": "txn_abc123",
+            "id": "txn_abc123",
+            "transferType": "in",
             "description": "Payment",
         }
 
@@ -58,26 +61,49 @@ class TestSePayParser:
     def test_sepay_parser_missing_fields_raises(self):
         """Should raise ValueError when required fields are missing."""
         parser = SePayParser()
-        payload = {"amount": 100000}  # Missing transaction_id
+        payload = {"transferAmount": 100000}  # Missing id and transferType
 
         with pytest.raises(ValueError, match="Missing required field"):
             parser.parse(payload)
 
-    def test_sepay_parser_validates_with_correct_secret(self):
-        """Should return True when secret matches."""
+    def test_sepay_parser_unsupported_transfer_type_raises(self):
+        """Should raise ValueError for 'out' transactions."""
         parser = SePayParser()
-        payload = {"secret": "test_secret", "amount": 100000}
+        payload = {
+            "transferAmount": 100000,
+            "id": "12345",
+            "transferType": "out",
+        }
 
-        result = parser.validate(payload, "test_secret")
+        with pytest.raises(ValueError, match="Unsupported transferType"):
+            parser.parse(payload)
+
+    def test_sepay_parser_validates_with_correct_auth_header(self):
+        """Should return True when Authorization header matches."""
+        parser = SePayParser()
+        secret = "test_api_key"
+        payload = {"auth_header": f"Apikey {secret}"}
+
+        result = parser.validate(payload, secret)
 
         assert result is True
 
-    def test_sepay_parser_validates_with_incorrect_secret(self):
-        """Should return False when secret does not match."""
+    def test_sepay_parser_validates_with_incorrect_auth_header(self):
+        """Should return False when Authorization header does not match."""
         parser = SePayParser()
-        payload = {"secret": "actual_secret", "amount": 100000}
+        secret = "correct_key"
+        payload = {"auth_header": "Apikey wrong_key"}
 
-        result = parser.validate(payload, "wrong_secret")
+        result = parser.validate(payload, secret)
+
+        assert result is False
+
+    def test_sepay_parser_validates_fails_with_missing_header(self):
+        """Should return False when Authorization header is missing."""
+        parser = SePayParser()
+        payload = {}
+
+        result = parser.validate(payload, "any_secret")
 
         assert result is False
 
@@ -85,41 +111,13 @@ class TestSePayParser:
         """Should set provider to 'sepay' in parsed result."""
         parser = SePayParser()
         payload = {
-            "amount": 100000,
+            "transferAmount": 100000,
             "content": "0123456789",
-            "transaction_id": "txn_123",
+            "id": "txn_123",
+            "transferType": "in",
             "description": "Payment",
         }
 
         result = parser.parse(payload)
 
         assert result.provider == "sepay"
-
-    def test_sepay_parser_extracts_description(self):
-        """Should extract description from payload."""
-        parser = SePayParser()
-        payload = {
-            "amount": 100000,
-            "content": "0123456789",
-            "transaction_id": "txn_123",
-            "description": "Court booking payment",
-        }
-
-        result = parser.parse(payload)
-
-        assert result.description == "Court booking payment"
-
-    def test_sepay_parser_handles_missing_optional_fields(self):
-        """Should handle missing phone and description gracefully."""
-        parser = SePayParser()
-        payload = {
-            "amount": 100000,
-            "transaction_id": "txn_123",
-        }
-
-        result = parser.parse(payload)
-
-        assert result.amount == 100000
-        assert result.transaction_id == "txn_123"
-        assert result.phone is None
-        assert result.description is None

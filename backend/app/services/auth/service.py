@@ -81,3 +81,34 @@ class AuthService:
             raise ValueError("User not found")
 
         return user
+
+    async def update_bank_account(
+        self,
+        user_id: uuid.UUID,
+        *,
+        bank_bin: str | None,
+        bank_account_number: str | None,
+        bank_account_name: str | None,
+    ) -> User:
+        normalized = {
+            "bank_bin": self._normalize_optional_string(bank_bin),
+            "bank_account_number": self._normalize_optional_string(bank_account_number),
+            "bank_account_name": self._normalize_optional_string(bank_account_name),
+        }
+
+        provided = [value is not None for value in normalized.values()]
+        if any(provided) and not all(provided):
+            raise ValueError("Bank account config must be complete")
+
+        user = await self._repository.update(user_id, **normalized)
+        if user is None:
+            raise ValueError("User not found")
+        return user
+
+    @staticmethod
+    def _normalize_optional_string(value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        normalized = value.strip()
+        return normalized or None

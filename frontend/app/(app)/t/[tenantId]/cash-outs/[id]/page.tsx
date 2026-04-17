@@ -187,7 +187,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-8">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-center py-8">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -195,7 +195,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   if (!cashOut) {
     return (
-      <div className="text-center py-8">
+      <div className="mx-auto w-full max-w-6xl py-8 text-center">
         <p className="text-muted-foreground">Cash out not found</p>
         <Button
           variant="outline"
@@ -218,14 +218,14 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       currentTenantMember.role === "admin");
 
   return (
-    <div className="space-y-6 max-w-7xl">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">
+          <div className="min-w-0">
+            <h1 className="truncate text-3xl font-bold tracking-tight">
               {cashOut.title}
             </h1>
             <p className="text-muted-foreground">
@@ -243,7 +243,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         </Badge>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_340px] xl:items-start">
         <Card>
           <CardHeader>
             <CardTitle>Cash Out Details</CardTitle>
@@ -385,129 +385,131 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Participant Breakdown</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {memberShares.map((share) => {
-              const member = members.find(
-                (currentMember) => currentMember.id === share.member_id,
-              );
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+        <Card>
+          <CardHeader>
+            <CardTitle>Participant Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {memberShares.map((share) => {
+                const member = members.find(
+                  (currentMember) => currentMember.id === share.member_id,
+                );
 
-              return (
-                <div
-                  key={share.member_id}
-                  className="flex items-center justify-between border-b py-2 last:border-0"
-                >
-                  <div>
-                    <span className="font-medium">
-                      {member?.name || "Unknown"}
-                    </span>
-                    {member?.phone && (
-                      <span className="ml-2 text-sm text-muted-foreground">
-                        {member.phone}
+                return (
+                  <div
+                    key={share.member_id}
+                    className="flex items-center justify-between border-b py-2 last:border-0"
+                  >
+                    <div>
+                      <span className="font-medium">
+                        {member?.name || "Unknown"}
                       </span>
-                    )}
+                      {member?.phone && (
+                        <span className="ml-2 text-sm text-muted-foreground">
+                          {member.phone}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-semibold">
+                      {formatVnd(share.share_amount)}
+                    </span>
                   </div>
-                  <span className="font-semibold">
-                    {formatVnd(share.share_amount)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Notes</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form onSubmit={handleAddNote} className="space-y-2">
-            <div className="flex gap-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Notes</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form onSubmit={handleAddNote} className="space-y-2">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Add a note..."
+                  value={newNoteContent}
+                  onChange={(e) => setNewNoteContent(e.target.value)}
+                  disabled={isSubmittingNote || !currentTenantMember}
+                />
+                <Button
+                  type="submit"
+                  disabled={
+                    isSubmittingNote ||
+                    !newNoteContent.trim() ||
+                    !currentTenantMember
+                  }
+                >
+                  {isSubmittingNote ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
               <Input
-                placeholder="Add a note..."
-                value={newNoteContent}
-                onChange={(e) => setNewNoteContent(e.target.value)}
+                placeholder="Attachment URL (optional)"
+                value={newNoteAttachmentUrl}
+                onChange={(e) => setNewNoteAttachmentUrl(e.target.value)}
                 disabled={isSubmittingNote || !currentTenantMember}
               />
-              <Button
-                type="submit"
-                disabled={
-                  isSubmittingNote ||
-                  !newNoteContent.trim() ||
-                  !currentTenantMember
-                }
-              >
-                {isSubmittingNote ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-            <Input
-              placeholder="Attachment URL (optional)"
-              value={newNoteAttachmentUrl}
-              onChange={(e) => setNewNoteAttachmentUrl(e.target.value)}
-              disabled={isSubmittingNote || !currentTenantMember}
-            />
-            {!currentTenantMember && (
-              <p className="text-xs text-muted-foreground">
-                Link your account to a tenant member before adding notes.
-              </p>
-            )}
-          </form>
+              {!currentTenantMember && (
+                <p className="text-xs text-muted-foreground">
+                  Link your account to a tenant member before adding notes.
+                </p>
+              )}
+            </form>
 
-          <div className="space-y-3">
-            {notes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No notes yet</p>
-            ) : (
-              notes.map((note) => (
-                <div
-                  key={note.id}
-                  className="flex gap-3 p-3 rounded-lg bg-muted/50"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-medium">
-                        {getMemberName(note.author_member_id)}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(note.created_at).toLocaleString()}
-                      </span>
+            <div className="space-y-3">
+              {notes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No notes yet</p>
+              ) : (
+                notes.map((note) => (
+                  <div
+                    key={note.id}
+                    className="flex gap-3 rounded-lg bg-muted/50 p-3"
+                  >
+                    <div className="flex-1">
+                      <div className="mb-1 flex items-center gap-2">
+                        <span className="font-medium">
+                          {getMemberName(note.author_member_id)}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(note.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-sm">{note.content}</p>
+                      {note.attachment_url && (
+                        <a
+                          href={note.attachment_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                        >
+                          <LinkIcon className="h-3 w-3" />
+                          Open attachment
+                        </a>
+                      )}
                     </div>
-                    <p className="text-sm">{note.content}</p>
-                    {note.attachment_url && (
-                      <a
-                        href={note.attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                    {canManageNote(note) && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDeleteNote(note.id)}
                       >
-                        <LinkIcon className="h-3 w-3" />
-                        Open attachment
-                      </a>
+                        <X className="h-3 w-3" />
+                      </Button>
                     )}
                   </div>
-                  {canManageNote(note) && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDeleteNote(note.id)}
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

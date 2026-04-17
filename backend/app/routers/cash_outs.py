@@ -80,9 +80,7 @@ async def update_cash_out(
     try:
         kwargs = data.model_dump(exclude_unset=True)
         if "line_items" in kwargs and kwargs["line_items"] is not None:
-            kwargs["line_items_data"] = [
-                item.model_dump() for item in kwargs.pop("line_items")
-            ]
+            kwargs["line_items_data"] = kwargs.pop("line_items")
 
         cash_out = await service.update(cash_out_id, **kwargs)
         return CashOutResponse.model_validate(cash_out)

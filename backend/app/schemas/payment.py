@@ -38,3 +38,25 @@ class PaymentResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class BankTransferRequestCreate(BaseModel):
+    receiver_member_id: uuid.UUID
+    amount: int
+    description: str | None = None
+
+
+class BankTransferRequestResponse(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    payer_member_id: uuid.UUID
+    receiver_member_id: uuid.UUID
+    amount: int
+    description: str | None = None
+    transfer_content: str
+    status: str
+    bank_bin: str
+    bank_account_number: str
+    bank_account_name: str
+    qr_payload: str
+    created_at: datetime

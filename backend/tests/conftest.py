@@ -87,6 +87,7 @@ async def setup_db():
     # Import all models to ensure they're registered with Base
     from app.models import (
         activity_log,
+        bank_transfer_request,
         cash_out,
         cash_out_note,
         notification,

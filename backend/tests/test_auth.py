@@ -345,3 +345,64 @@ class TestAuthRouter:
             assert response.status_code == 401
 
         app.dependency_overrides.clear()
+
+    @pytest.mark.asyncio
+    async def test_me_bank_account_endpoint_returns_current_config(self, async_client):
+        register_response = await async_client.post(
+            "/api/auth/register",
+            json={
+                "email": "bank-user@example.com",
+                "password": "SecurePass123!",
+                "name": "Bank User",
+            },
+        )
+        assert register_response.status_code == 200
+        token = register_response.json()["token"]
+
+        update_response = await async_client.patch(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "bank_bin": "970422",
+                "bank_account_number": "123456789",
+                "bank_account_name": "BANK USER",
+            },
+        )
+        assert update_response.status_code == 200
+
+        response = await async_client.get(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["bank_bin"] == "970422"
+        assert data["bank_account_number"] == "123456789"
+        assert data["bank_account_name"] == "BANK USER"
+        assert data["is_configured"] is True
+
+    @pytest.mark.asyncio
+    async def test_update_my_bank_account_requires_complete_config(self, async_client):
+        register_response = await async_client.post(
+            "/api/auth/register",
+            json={
+                "email": "partial-bank-user@example.com",
+                "password": "SecurePass123!",
+                "name": "Partial Bank User",
+            },
+        )
+        assert register_response.status_code == 200
+        token = register_response.json()["token"]
+
+        response = await async_client.patch(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "bank_bin": "970422",
+                "bank_account_number": "123456789",
+            },
+        )
+
+        assert response.status_code == 400
+        assert "complete" in response.json()["detail"].lower()

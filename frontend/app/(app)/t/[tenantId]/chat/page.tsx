@@ -2,7 +2,7 @@
 
 import { use, useEffect, useRef } from 'react'
 import { CopilotChat } from '@/components/CopilotChat'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import gsap from 'gsap'
 
 export default function ChatPage({
@@ -29,24 +29,36 @@ export default function ChatPage({
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Trợ lý AI</h1>
         <p className="text-muted-foreground">
-          Chat với trợ lý AI để được hỗ trợ quản lý chi phí cầu lông
+          Không gian làm việc mở rộng để cùng Copilot xử lý các tình huống chi phí cầu lông phức tạp.
         </p>
       </div>
 
-      <Card className="min-h-[600px]">
-        <CardContent className="p-6">
-          <div className="flex items-center justify-center min-h-[550px]">
-            <div className="text-center">
-              <p className="text-lg font-medium mb-2">Nhấn vào biểu tượng chat</p>
-              <p className="text-sm text-muted-foreground">
-                Biểu tượng trợ lý AI ở góc dưới bên phải màn hình
-              </p>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <Card className="min-h-[720px] border-border/70 bg-card/80 shadow-[0_30px_120px_-80px_rgba(15,23,42,0.8)]">
+          <CardContent className="h-full p-6">
+            <div className="h-[660px]">
+              <CopilotChat tenantId={tenantId} variant="page" />
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      <CopilotChat tenantId={tenantId} />
+        <Card className="border-border/70 bg-[linear-gradient(180deg,rgba(250,250,250,0.9),rgba(248,250,252,0.75))] shadow-sm dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.82),rgba(15,23,42,0.68))]">
+          <CardHeader>
+            <CardTitle className="text-base">Cách dùng nhanh</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-muted-foreground">
+            <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
+              Mô tả một buổi chơi thật như bạn đang nhắn trong nhóm. Copilot sẽ giúp tách khoản chi, người tham gia, và bước tiếp theo.
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
+              Nếu có người mới, hãy cứ nêu tên. Trợ lý có thể dừng lại để xin xác nhận trước khi tạo thành viên mới và tiếp tục.
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
+              Dùng trang này khi bạn muốn nhiều không gian hơn panel bên phải để xử lý các ca phức tạp hoặc xem lại lịch sử chat dài.
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
 }

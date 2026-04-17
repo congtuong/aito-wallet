@@ -11,3 +11,6 @@ class User(Base, BaseMixin):
     password_hash: Mapped[str] = mapped_column(String)
     name: Mapped[str] = mapped_column(String)
     phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    bank_bin: Mapped[str | None] = mapped_column(String, nullable=True)
+    bank_account_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    bank_account_name: Mapped[str | None] = mapped_column(String, nullable=True)

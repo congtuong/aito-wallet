@@ -16,6 +16,8 @@ import type {
   NoteCreate,
   NoteResponse,
   NotificationResponse,
+  BankTransferRequestCreate,
+  BankTransferRequestResponse,
   PaymentCreate,
   PaymentResponse,
   RecurringCashOutCreate,
@@ -30,6 +32,8 @@ import type {
   TransferCreate,
   TransferResponse,
   UserResponse,
+  UserBankAccountResponse,
+  UserBankAccountUpdate,
 } from './types'
 export { calculateLineItemsTotal } from './cash-out-helpers'
 
@@ -165,6 +169,19 @@ export const authApi = {
   },
 }
 
+export const userBankAccountApi = {
+  get(): Promise<UserBankAccountResponse> {
+    return request('/api/auth/me/bank-account')
+  },
+
+  update(data: UserBankAccountUpdate): Promise<UserBankAccountResponse> {
+    return request('/api/auth/me/bank-account', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+}
+
 // --- Tenants ---
 
 export const tenantApi = {
@@ -264,6 +281,16 @@ export const paymentApi = {
     return request(`/api/tenants/${tenantId}/payments/${paymentId}?verifier_id=${verifierId}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'rejected' }),
+    })
+  },
+
+  createBankTransferRequest(
+    tenantId: string,
+    data: BankTransferRequestCreate,
+  ): Promise<BankTransferRequestResponse> {
+    return request(`/api/tenants/${tenantId}/payments/bank-transfer-requests`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   },
 }

@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.database import get_db
 from app.schemas.payment import PaymentResponse
@@ -45,12 +45,13 @@ async def get_payment_service(
     return PaymentService(db, parser)
 
 
-@router.post("/{provider}/{tenant_id}", response_model=PaymentResponse)
+@router.post("/{provider}/{tenant_id}")
 async def receive_webhook(
     provider: str,
     tenant_id: uuid.UUID,
     payload: dict,
     service: Annotated[PaymentService, Depends(get_payment_service)],
+    authorization: Annotated[str | None, Header()] = None,
 ):
     """Receive webhook from payment provider.
 
@@ -59,12 +60,15 @@ async def receive_webhook(
         tenant_id: Tenant ID
         payload: Webhook payload from provider
         service: PaymentService with appropriate parser
+        authorization: Authorization header content
 
     Returns:
-        Created or duplicate Payment
+        JSON with success status
     """
     try:
-        payment = await service.process_webhook(tenant_id, provider, payload)
+        await service.process_webhook(tenant_id, provider, payload, auth_header=authorization)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    return PaymentResponse.model_validate(payment)
+    
+    # SePay requires {"success": true} response
+    return {"success": True}

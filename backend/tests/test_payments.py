@@ -24,13 +24,16 @@ class TestPaymentService:
         service = PaymentService(db_session, parser)
 
         payload = {
-            "amount": 100000,
+            "transferAmount": 100000,
             "content": "0123456789",
-            "transaction_id": "txn_123",
+            "id": "txn_123",
+            "transferType": "in",
             "description": "Top up",
         }
 
-        payment = await service.process_webhook(tenant.id, "sepay", payload)
+        # Use auth header
+        auth_header = f"Apikey {tenant.webhook_secret}"
+        payment = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
 
         assert payment.amount == 100000
         assert payment.status == "verified"  # Auto-verified from webhook
@@ -52,13 +55,15 @@ class TestPaymentService:
         service = PaymentService(db_session, parser)
 
         payload = {
-            "amount": 50000,
+            "transferAmount": 50000,
             "content": "0998765432",  # Unknown phone
-            "transaction_id": "txn_456",
+            "id": "txn_456",
+            "transferType": "in",
             "description": "New member payment",
         }
 
-        payment = await service.process_webhook(tenant.id, "sepay", payload)
+        auth_header = f"Apikey {tenant.webhook_secret}"
+        payment = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
 
         assert payment.amount == 50000
         assert payment.status == "verified"
@@ -90,20 +95,22 @@ class TestPaymentService:
         service = PaymentService(db_session, parser)
 
         payload = {
-            "amount": 100000,
+            "transferAmount": 100000,
             "content": "0123456789",
-            "transaction_id": "txn_dup",
+            "id": "txn_dup",
+            "transferType": "in",
             "description": "First",
         }
 
         # First webhook
-        payment1 = await service.process_webhook(tenant.id, "sepay", payload)
+        auth_header = f"Apikey {tenant.webhook_secret}"
+        payment1 = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
         assert payment1.status == "verified"
         await db_session.refresh(member)
         first_balance = member.balance
 
         # Duplicate webhook (same transaction_id)
-        payment2 = await service.process_webhook(tenant.id, "sepay", payload)
+        payment2 = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
 
         assert payment2.status == "duplicate"
         assert payment2.id == payment1.id
@@ -216,11 +223,13 @@ class TestPaymentService:
             tenant.id,
             "sepay",
             {
-                "amount": 50000,
+                "transferAmount": 50000,
                 "content": member.phone or "0123456789",
-                "transaction_id": "txn_list",
+                "id": "txn_list",
+                "transferType": "in",
                 "description": "SePay",
             },
+            auth_header=f"Apikey {tenant.webhook_secret}",
         )
 
         # Filter by manual
@@ -287,7 +296,7 @@ async def tenant(db_session):
     """Create a test tenant."""
     from app.models.tenant import Tenant
 
-    tenant = Tenant(name="Test Club", invite_code="TEST001")
+    tenant = Tenant(name="Test Club", invite_code="TEST001", webhook_secret="test_secret")
     db_session.add(tenant)
     await db_session.flush()
     return tenant

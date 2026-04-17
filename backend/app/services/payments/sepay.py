@@ -7,15 +7,15 @@ class SePayParser:
     """Parser for SePay payment gateway webhooks.
 
     SePay sends webhooks with transaction details including:
-    - amount: Transaction amount in VND
+    - id: Unique transaction identifier
+    - transferAmount: Transaction amount in VND
     - content: Transaction content (may contain phone number)
-    - transaction_id: Unique transaction identifier
     - description: Transaction description
-    - secret: Webhook secret for validation
+    - transferType: 'in' for money in, 'out' for money out
     """
 
-    REQUIRED_FIELDS = {"amount", "transaction_id"}
-    OPTIONAL_FIELDS = {"content", "description", "secret"}
+    REQUIRED_FIELDS = {"id", "transferAmount", "transferType"}
+    OPTIONAL_FIELDS = {"content", "description"}
 
     def parse(self, payload: dict) -> ParsedPayment:
         """Parse raw SePay webhook payload into structured payment data.
@@ -36,32 +36,40 @@ class SePayParser:
         if missing:
             raise ValueError(f"Missing required field(s): {', '.join(missing)}")
 
+        # Only process 'in' (money in) transactions
+        if payload["transferType"] != "in":
+            raise ValueError(f"Unsupported transferType: {payload['transferType']}")
+
         # Extract phone from content if present
         phone = self._extract_phone(payload.get("content"))
 
         return ParsedPayment(
-            amount=int(payload["amount"]),
+            amount=int(payload["transferAmount"]),
             phone=phone,
             description=payload.get("description"),
-            transaction_id=str(payload["transaction_id"]),
+            transaction_id=str(payload["id"]),
             provider="sepay",
         )
 
     def validate(self, payload: dict, secret: str) -> bool:
         """Validate SePay webhook authenticity.
 
+        SePay typically sends 'Apikey API_KEY' in the Authorization header.
+
         Args:
-            payload: Raw webhook payload
-            secret: Expected webhook secret
+            payload: Raw webhook payload (may contain 'auth_header' if passed by service)
+            secret: Expected API Key stored in our system
 
         Returns:
             True if valid, False otherwise
         """
-        if not isinstance(payload, dict):
+        auth_header = payload.get("auth_header")
+        if not auth_header or not secret:
             return False
 
-        payload_secret = payload.get("secret")
-        return payload_secret == secret
+        # SePay documentation says: "Authorization":"Apikey API_KEY_CUA_BAN"
+        expected = f"Apikey {secret}"
+        return auth_header == expected
 
     def _extract_phone(self, content: str | None) -> str | None:
         """Extract phone number from content string.

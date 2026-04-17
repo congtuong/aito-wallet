@@ -12,6 +12,8 @@ from app.schemas.auth import (
     LoginRequest,
     RegisterRequest,
     TokenRefreshRequest,
+    UserBankAccountResponse,
+    UserBankAccountUpdate,
     UserResponse,
 )
 from app.services.auth.service import AuthService
@@ -139,4 +141,52 @@ async def get_me(
         name=current_user.name,
         phone=current_user.phone,
         created_at=current_user.created_at.isoformat(),
+    )
+
+
+@router.get("/me/bank-account", response_model=UserBankAccountResponse)
+async def get_my_bank_account(
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    return UserBankAccountResponse(
+        bank_bin=current_user.bank_bin,
+        bank_account_number=current_user.bank_account_number,
+        bank_account_name=current_user.bank_account_name,
+        is_configured=all(
+            [
+                current_user.bank_bin,
+                current_user.bank_account_number,
+                current_user.bank_account_name,
+            ]
+        ),
+    )
+
+
+@router.patch("/me/bank-account", response_model=UserBankAccountResponse)
+async def update_my_bank_account(
+    data: UserBankAccountUpdate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    try:
+        user = await service.update_bank_account(
+            current_user.id,
+            bank_bin=data.bank_bin,
+            bank_account_number=data.bank_account_number,
+            bank_account_name=data.bank_account_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return UserBankAccountResponse(
+        bank_bin=user.bank_bin,
+        bank_account_number=user.bank_account_number,
+        bank_account_name=user.bank_account_name,
+        is_configured=all(
+            [
+                user.bank_bin,
+                user.bank_account_number,
+                user.bank_account_name,
+            ]
+        ),
     )

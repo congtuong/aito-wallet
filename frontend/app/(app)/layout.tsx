@@ -3,8 +3,10 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { CopilotSidePanel } from "@/components/CopilotSidePanel";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { shouldShowCopilotPanel } from "@/lib/copilot-panel";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +49,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Extract tenantId from pathname if it exists
   const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
   const tenantId = tenantIdMatch ? tenantIdMatch[1] : "";
+  const showCopilotPanel = shouldShowCopilotPanel(pathname) && !!tenantId;
 
   if (isLoading || !user) {
     return (
@@ -132,6 +135,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/profile">
+                  <User className="mr-2 h-4 w-4" />
+                  Profile
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={logout}>
                 <LogOut className="mr-2 h-4 w-4" />
                 Logout
@@ -171,6 +180,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <DropdownMenuSeparator />
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/profile" className="flex items-center gap-2">
+                  <User className="h-4 w-4" />
+                  Profile
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={logout}>
                 <LogOut className="mr-2 h-4 w-4" />
                 Logout
@@ -184,9 +199,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Main Content - Desktop */}
-      <main className="hidden flex-1 overflow-y-auto p-6 md:block">
+      <main className="hidden min-w-0 flex-1 overflow-y-auto p-6 md:block">
         {children}
       </main>
+
+      {showCopilotPanel && <CopilotSidePanel tenantId={tenantId} />}
     </div>
   );
 }

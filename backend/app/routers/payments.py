@@ -6,9 +6,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database import get_db
-from app.schemas.payment import PaymentCreate, PaymentResponse, PaymentVerify
+from app.schemas.payment import (
+    BankTransferRequestCreate,
+    BankTransferRequestResponse,
+    PaymentCreate,
+    PaymentResponse,
+    PaymentVerify,
+)
+from app.models.tenant_member import TenantMember
 from app.services.payments.sepay import SePayParser
 from app.services.payments.service import PaymentService
+from app.shared.dependencies import get_tenant_member
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"])
@@ -120,3 +128,46 @@ async def update_payment_status(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+
+
+@router.post(
+    "/bank-transfer-requests",
+    response_model=BankTransferRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_bank_transfer_request(
+    tenant_id: uuid.UUID,
+    request_data: BankTransferRequestCreate,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    try:
+        transfer_request, receiver_user, qr_payload = (
+            await service.create_bank_transfer_request(
+                tenant_id,
+                current_member.id,
+                request_data.receiver_member_id,
+                request_data.amount,
+                request_data.description,
+            )
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return BankTransferRequestResponse(
+        id=transfer_request.id,
+        tenant_id=transfer_request.tenant_id,
+        payer_member_id=transfer_request.payer_member_id,
+        receiver_member_id=transfer_request.receiver_member_id,
+        amount=transfer_request.amount,
+        description=transfer_request.description,
+        transfer_content=transfer_request.transfer_content,
+        status=transfer_request.status,
+        bank_bin=receiver_user.bank_bin,
+        bank_account_number=receiver_user.bank_account_number,
+        bank_account_name=receiver_user.bank_account_name,
+        qr_payload=qr_payload,
+        created_at=transfer_request.created_at,
+    )

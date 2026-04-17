@@ -35,6 +35,19 @@ export interface UserResponse {
   created_at: string
 }
 
+export interface UserBankAccountUpdate {
+  bank_bin?: string | null
+  bank_account_number?: string | null
+  bank_account_name?: string | null
+}
+
+export interface UserBankAccountResponse {
+  bank_bin?: string | null
+  bank_account_number?: string | null
+  bank_account_name?: string | null
+  is_configured: boolean
+}
+
 // --- Tenants ---
 
 export interface TenantCreate {
@@ -104,6 +117,28 @@ export interface PaymentResponse {
   description?: string | null
   transaction_id?: string | null
   provider?: string | null
+  created_at: string
+}
+
+export interface BankTransferRequestCreate {
+  receiver_member_id: string
+  amount: number
+  description?: string
+}
+
+export interface BankTransferRequestResponse {
+  id: string
+  tenant_id: string
+  payer_member_id: string
+  receiver_member_id: string
+  amount: number
+  description?: string | null
+  transfer_content: string
+  status: string
+  bank_bin: string
+  bank_account_number: string
+  bank_account_name: string
+  qr_payload: string
   created_at: string
 }
 

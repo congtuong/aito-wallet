@@ -6,8 +6,11 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.bank_transfer_request import BankTransferRequest
 from app.models.payment import Payment
 from app.models.tenant_member import TenantMember
+from app.models.user import User
+from app.services.payments.bankqr import build_transfer_content, build_vietqr_payload
 from app.services.payments.protocols import PaymentParser
 from app.shared.repository import SQLAlchemyRepository
 
@@ -30,12 +33,15 @@ class PaymentService:
         self.parser = parser
         self.payment_repo = SQLAlchemyRepository(Payment, db)
         self.member_repo = SQLAlchemyRepository(TenantMember, db)
+        self.user_repo = SQLAlchemyRepository(User, db)
+        self.bank_transfer_request_repo = SQLAlchemyRepository(BankTransferRequest, db)
 
     async def process_webhook(
         self,
         tenant_id: uuid.UUID,
         provider: str,
         payload: dict,
+        auth_header: str | None = None,
     ) -> Payment:
         """Process payment webhook from payment provider.
 
@@ -46,10 +52,32 @@ class PaymentService:
             tenant_id: Tenant ID
             provider: Payment provider name (e.g., "sepay")
             payload: Raw webhook payload
+            auth_header: Authentication header from provider
 
         Returns:
             Created or duplicate Payment record
+
+        Raises:
+            ValueError: If validation fails or payload is invalid
         """
+        # Get tenant secret for validation
+        from app.models.tenant import Tenant
+        stmt = select(Tenant).where(Tenant.id == tenant_id)
+        result = await self.db.execute(stmt)
+        tenant = result.scalar_one_or_none()
+        
+        if not tenant:
+            raise ValueError("Tenant not found")
+
+        # Validate authenticity
+        # Inject auth_header into payload copy for the parser's validate method
+        validate_payload = payload.copy()
+        if auth_header:
+            validate_payload["auth_header"] = auth_header
+
+        if not self.parser.validate(validate_payload, tenant.webhook_secret):
+            raise ValueError("Invalid authentication")
+
         # Parse payload
         parsed = self.parser.parse(payload)
 
@@ -210,6 +238,58 @@ class PaymentService:
             filters["member_id"] = member_id
 
         return await self.payment_repo.get_all(**filters)
+
+    async def create_bank_transfer_request(
+        self,
+        tenant_id: uuid.UUID,
+        payer_member_id: uuid.UUID,
+        receiver_member_id: uuid.UUID,
+        amount: int,
+        description: str | None = None,
+    ) -> tuple[BankTransferRequest, User, str]:
+        if amount <= 0:
+            raise ValueError("Amount must be greater than 0")
+
+        receiver_member = await self.member_repo.get_by_id(receiver_member_id)
+        if not receiver_member or receiver_member.tenant_id != tenant_id:
+            raise LookupError("Receiver member not found")
+
+        if receiver_member.user_id is None:
+            raise ValueError("Receiver member does not have a linked user account")
+
+        receiver_user = await self.user_repo.get_by_id(receiver_member.user_id)
+        if receiver_user is None:
+            raise LookupError("Receiver user not found")
+
+        if not all(
+            [
+                receiver_user.bank_bin,
+                receiver_user.bank_account_number,
+                receiver_user.bank_account_name,
+            ]
+        ):
+            raise ValueError("Receiver member has not configured bank transfer")
+
+        request_id = uuid.uuid4()
+        normalized_description = description.strip() if description and description.strip() else None
+        transfer_content = build_transfer_content(request_id)
+        transfer_request = await self.bank_transfer_request_repo.create(
+            id=request_id,
+            tenant_id=tenant_id,
+            payer_member_id=payer_member_id,
+            receiver_member_id=receiver_member_id,
+            amount=amount,
+            description=normalized_description,
+            transfer_content=transfer_content,
+            status="pending",
+        )
+        qr_payload = build_vietqr_payload(
+            receiver_user.bank_bin,
+            receiver_user.bank_account_number,
+            amount,
+            transfer_content,
+        )
+        return transfer_request, receiver_user, qr_payload
 
     async def _find_by_transaction_id(
         self,

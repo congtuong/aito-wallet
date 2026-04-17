@@ -2,6 +2,7 @@ from app.models.user import User
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.models.payment import Payment
+from app.models.bank_transfer_request import BankTransferRequest
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from app.models.transfer import Transfer
 from app.models.activity_log import ActivityLog
@@ -14,6 +15,7 @@ __all__ = [
     "Tenant",
     "TenantMember",
     "Payment",
+    "BankTransferRequest",
     "CashOut",
     "CashOutLineItem",
     "CashOutLineSplit",

@@ -54,7 +54,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-8">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-center py-8">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -62,7 +62,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
 
   if (!cashOut) {
     return (
-      <div className="text-center py-8">
+      <div className="mx-auto w-full max-w-6xl py-8 text-center">
         <p className="text-muted-foreground">Cash out not found</p>
         <Button
           variant="outline"
@@ -76,7 +76,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => router.back()}>
           <ArrowLeft className="h-4 w-4" />

@@ -43,15 +43,28 @@ class TestMCPTransportConfig:
 
     def test_mcp_tools_uses_streamable_http_transport(self):
         """Verify MCPTools is created with streamable-http transport."""
-        from unittest.mock import patch
+        import asyncio
+        import uuid
+        from unittest.mock import AsyncMock, patch
 
         # Mock the MCPTools class to capture initialization arguments
-        with patch("app.main.MCPTools") as mock_mcp_tools:
+        with patch("app.agent.factory.MCPTools") as mock_mcp_tools, \
+             patch("app.agent.factory.create_model", return_value=MagicMock()), \
+             patch("app.agent.factory.get_agno_db", return_value=MagicMock()), \
+             patch("app.agent.factory.Agent", return_value=MagicMock()), \
+             patch("app.agent.factory.resolve_api_key", new=AsyncMock(return_value=None)):
             mock_mcp_tools.return_value = MagicMock()
 
-            from app.main import _create_agui_agent
+            from app.agent.factory import create_agent
 
-            agent = _create_agui_agent()
+            asyncio.run(
+                create_agent(
+                    session_id=str(uuid.uuid4()),
+                    tenant_id=str(uuid.uuid4()),
+                    member_id=str(uuid.uuid4()),
+                    db=MagicMock(),
+                )
+            )
 
             mock_mcp_tools.assert_called_once()
             call_kwargs = mock_mcp_tools.call_args.kwargs

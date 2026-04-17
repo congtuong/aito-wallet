@@ -6,7 +6,7 @@ import uuid
 import pytest
 from datetime import datetime, timezone
 from sqlalchemy import select
-from app.tools.expense_tools import create_expense, list_expenses, close_expense
+from app.tools.expense_tools import create_expense, list_expenses, close_expense, validate_cash_out
 
 
 @pytest.mark.asyncio
@@ -505,3 +505,118 @@ async def test_create_multi_line_expense_supports_percentage_split_per_line(db_s
     shares = {split.member_id: split.share_amount for split in splits}
 
     assert shares == {alice.id: 150000, bob.id: 90000, charlie.id: 60000}
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_reports_missing_members_and_computed_total(db_session):
+    """Validation should surface missing members and compute totals from line items."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob", "Gina", "Kevin"],
+        line_items=[
+            {
+                "description": "Court",
+                "quantity": 2,
+                "unit_price": 180000,
+                "participant_names": ["Alice", "Bob", "Gina", "Kevin"],
+            },
+            {
+                "description": "Shuttles",
+                "quantity": 3,
+                "unit_price": 95000,
+                "participant_names": ["Alice", "Bob"],
+            },
+        ],
+    )
+
+    assert result["ok"] is False
+    assert result["missing_members"] == ["Gina", "Kevin"]
+    assert result["computed_total"] == 645000
+    assert result["normalized_draft"]["total_amount"] == 645000
+    assert result["normalized_draft"]["line_items"][0]["participant_names"] == [
+        "Alice",
+        "Bob",
+        "Gina",
+        "Kevin",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_rejects_invalid_custom_split(db_session):
+    """Validation should catch custom split totals that do not match line total."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="equipment",
+        split_type="custom",
+        participant_names=["Alice", "Bob"],
+        total_amount=150000,
+        custom_splits={"Alice": 100000, "Bob": 40000},
+    )
+
+    assert result["ok"] is False
+    assert result["missing_members"] == []
+    assert any("custom split" in error.lower() for error in result["errors"])
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_rejects_invalid_percentage_split(db_session):
+    """Validation should catch percentage splits that do not sum to 100."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="coaching",
+        split_type="percentage",
+        participant_names=["Alice", "Bob"],
+        total_amount=100000,
+        custom_splits={"Alice": 70, "Bob": 20},
+    )
+
+    assert result["ok"] is False
+    assert result["missing_members"] == []
+    assert any("100" in error for error in result["errors"])

@@ -1,0 +1,117 @@
+"""Tests for generic AGUI execution-loop preparation."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from ag_ui.core import RunAgentInput
+
+from app.agent.execution.loop import prepare_agent_run
+
+
+def _make_run_input(*, state: dict, content: str = "đồng ý") -> RunAgentInput:
+    return RunAgentInput.model_validate(
+        {
+            "threadId": "thread-123",
+            "runId": "run-123",
+            "state": state,
+            "messages": [
+                {"id": "m1", "role": "user", "content": content},
+            ],
+            "tools": [],
+            "context": [],
+            "forwardedProps": {},
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_prepare_agent_run_appends_pending_action_context() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "confirmation",
+                            "reason": "missing_members",
+                            "payload": {"members": ["Gina"]},
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}),
+    )
+
+    assert prepared.execution_state.pending_action is not None
+    assert prepared.session_state["tenant_id"] == "tenant-123"
+    assert prepared.session_state["execution_state"]["pending_action"]["reason"] == "missing_members"
+    assert "Pending execution state" in prepared.messages[-1].content
+    assert '"members":["Gina"]' in prepared.messages[-1].content
+    assert "Latest user reply signal: confirmed" in prepared.messages[-1].content
+    assert "continue the saved plan" in prepared.messages[-1].content.lower()
+    assert "clear execution_state" in prepared.messages[-1].content.lower()
+
+
+@pytest.mark.asyncio
+async def test_prepare_agent_run_appends_cancel_guidance_for_rejection() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "confirmation",
+                            "reason": "missing_members",
+                            "payload": {"members": ["Gina"]},
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}, content="không"),
+    )
+
+    assert "Latest user reply signal: rejected" in prepared.messages[-1].content
+    assert "cancel the pending plan" in prepared.messages[-1].content.lower()
+    assert "clear execution_state" in prepared.messages[-1].content.lower()
+
+
+@pytest.mark.asyncio
+async def test_prepare_agent_run_keeps_pending_state_for_ambiguous_reply() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "confirmation",
+                            "reason": "missing_members",
+                            "payload": {"members": ["Gina"]},
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}, content="chờ chút"),
+    )
+
+    assert "Latest user reply signal: unclear" in prepared.messages[-1].content
+    assert "keep the pending execution_state unchanged" in prepared.messages[-1].content.lower()
+    assert prepared.session_state["execution_state"]["pending_action"]["reason"] == "missing_members"

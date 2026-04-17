@@ -47,6 +47,12 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
             "tenant_id": str(tenant_id),
             "member_id": str(member_id)
         }
+        assert call_kwargs["add_history_to_context"] is True
+        assert call_kwargs["num_history_runs"] == 3
+        assert call_kwargs["add_session_state_to_context"] is True
+        assert call_kwargs["enable_agentic_state"] is True
+        assert call_kwargs["read_chat_history"] is True
+        assert call_kwargs["store_events"] is True
 
 
 @pytest.mark.asyncio
@@ -133,6 +139,10 @@ def test_system_prompt_is_vietnamese():
     assert "trợ lý quản lý chi phí cầu lông" in SYSTEM_PROMPT
     assert "VND" in SYSTEM_PROMPT
     assert "tiếng Việt" in SYSTEM_PROMPT
+    assert "update_session_state" in SYSTEM_PROMPT
+    assert "missing_members" in SYSTEM_PROMPT
+    assert '"pending_action": null' in SYSTEM_PROMPT
+    assert "Tôi không tìm thấy" in SYSTEM_PROMPT
 
 
 def test_config_has_mcp_api_key():
@@ -177,3 +187,28 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
         assert server_params.headers["X-Tenant-Id"] == str(tenant_id)
         assert server_params.headers["X-Member-Id"] == str(member_id)
         assert server_params.timeout == datetime.timedelta(seconds=30)
+
+
+@pytest.mark.asyncio
+async def test_create_agent_uses_agno_database_storage(db_session, mock_mcp_tools, tenant_id, member_id):
+    """Agent factory should wire an Agno DB for native session/history/state."""
+    session_id = str(uuid.uuid4())
+
+    mock_model = Mock()
+    mock_agent = Mock()
+    mock_agno_db = Mock()
+
+    with patch("app.agent.factory.create_model", return_value=mock_model), \
+         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("app.agent.factory.get_agno_db", return_value=mock_agno_db), \
+         patch("app.agent.factory.Agent", return_value=mock_agent) as mock_agent_cls:
+
+        await create_agent(
+            session_id=session_id,
+            tenant_id=str(tenant_id),
+            member_id=str(member_id),
+            db=db_session,
+        )
+
+        call_kwargs = mock_agent_cls.call_args[1]
+        assert call_kwargs["db"] is mock_agno_db

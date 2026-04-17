@@ -1,0 +1,111 @@
+"""Helpers for loading and serializing execution state."""
+
+from typing import Any
+
+from agno.agent import Agent
+
+from app.agent.execution.types import ExecutionState, PendingAction, PendingActionType
+
+EXECUTION_STATE_KEY = "execution_state"
+SESSION_STATE_KEY = "session_state"
+
+
+def _parse_execution_state(raw_state: dict[str, Any] | None) -> ExecutionState:
+    if not raw_state:
+        return ExecutionState()
+
+    execution_state = raw_state.get(EXECUTION_STATE_KEY, raw_state)
+    if not execution_state:
+        return ExecutionState()
+
+    return ExecutionState.model_validate(execution_state)
+
+
+def _extract_session_state_container(raw_state: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not raw_state:
+        return None
+
+    nested_session_state = raw_state.get(SESSION_STATE_KEY)
+    if isinstance(nested_session_state, dict):
+        return nested_session_state
+
+    return raw_state
+
+
+async def load_execution_state(
+    agent: Agent,
+    session_id: str | None,
+    fallback_state: dict[str, Any] | None = None,
+) -> ExecutionState:
+    """Load persisted execution state and merge request-provided state on top."""
+    persisted_state = ExecutionState()
+
+    if session_id:
+        session = await agent.aget_session(session_id=session_id)
+        session_data = getattr(session, "session_data", None) if session is not None else None
+        persisted_state = _parse_execution_state(_extract_session_state_container(session_data))
+
+    fallback_execution_state = _parse_execution_state(_extract_session_state_container(fallback_state))
+    if not fallback_execution_state.is_empty:
+        return fallback_execution_state
+
+    return persisted_state
+
+
+def build_session_state(
+    *,
+    base_state: dict[str, Any] | None,
+    execution_state_payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Serialize execution state back into session_state for the run."""
+    session_state = dict(base_state or {})
+
+    execution_state = execution_state_payload.get("pending_action")
+    if execution_state is None:
+        session_state.pop(EXECUTION_STATE_KEY, None)
+        return session_state
+
+    session_state[EXECUTION_STATE_KEY] = {
+        "pending_action": execution_state.model_dump(mode="json")
+    }
+    return session_state
+
+
+def build_pending_action_update(
+    *,
+    action_type: PendingActionType,
+    reason: str | None,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a session-state update payload for storing a pending action."""
+    pending_action = PendingAction(
+        type=action_type,
+        reason=reason,
+        payload=payload or {},
+    )
+    return {
+        EXECUTION_STATE_KEY: {
+            "pending_action": pending_action.model_dump(mode="json")
+        }
+    }
+
+
+def build_clear_pending_action_update() -> dict[str, Any]:
+    """Build a session-state update payload that clears pending actions."""
+    return {EXECUTION_STATE_KEY: {"pending_action": None}}
+
+
+def merge_session_state_update(
+    session_state: dict[str, Any] | None,
+    updates: dict[str, Any],
+) -> dict[str, Any]:
+    """Apply nested session-state updates the same way Agno state tools would."""
+    merged = dict(session_state or {})
+
+    for key, value in updates.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = merge_session_state_update(merged[key], value)
+        else:
+            merged[key] = value
+
+    return merged

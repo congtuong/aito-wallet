@@ -77,6 +77,192 @@ def _format_share_lines(participants, shares_by_id: dict[str, int], prefix: str 
     return [f"{prefix}{participant.name}: {shares_by_id[str(participant.id)]:,} VND" for participant in participants]
 
 
+def _dedupe_preserve_order(items: list[str]) -> list[str]:
+    return list(dict.fromkeys(items))
+
+
+async def _load_member_name_map(
+    repo: MemberRepo,
+    tenant_uuid: uuid.UUID,
+) -> dict[str, uuid.UUID]:
+    members = await repo.get_by_tenant(tenant_uuid)
+    return {member.name: member.id for member in members}
+
+
+def _validate_split_config(
+    *,
+    split_type: str,
+    participant_names: list[str],
+    split_values: dict[str, int] | None,
+    total_amount: int,
+) -> list[str]:
+    errors: list[str] = []
+
+    if split_type == "equal":
+        return errors
+
+    if not split_values:
+        errors.append(f"{split_type.capitalize()} split requires custom_splits values.")
+        return errors
+
+    participant_set = set(participant_names)
+    value_keys = set(split_values.keys())
+    if participant_set != value_keys:
+        errors.append(
+            f"{split_type.capitalize()} split keys must exactly match participant names."
+        )
+
+    if split_type == "custom":
+        total_split = sum(split_values.get(name, 0) for name in participant_names)
+        if total_split != total_amount:
+            errors.append(
+                f"Custom split must sum to {total_amount:,} VND; got {total_split:,} VND."
+            )
+        return errors
+
+    if split_type == "percentage":
+        total_pct = sum(split_values.get(name, 0) for name in participant_names)
+        if total_pct != 100:
+            errors.append(f"Percentage split must sum to 100; got {total_pct}.")
+        return errors
+
+    errors.append(f"Unknown split_type: {split_type}")
+    return errors
+
+
+async def validate_cash_out(
+    db: AsyncSession,
+    tenant_id: str,
+    *,
+    created_by_name: str,
+    paid_by_name: str,
+    category: str,
+    split_type: str,
+    participant_names: list[str] | None = None,
+    title: str | None = None,
+    total_amount: int | None = None,
+    line_items: list[dict] | None = None,
+    custom_splits: dict[str, int] | None = None,
+    notes: str | None = None,
+) -> dict:
+    """Validate a cash-out draft without mutating data."""
+    repo = MemberRepo(db)
+    tenant_uuid = uuid.UUID(tenant_id)
+    member_name_map = await _load_member_name_map(repo, tenant_uuid)
+
+    errors: list[str] = []
+    missing_members: list[str] = []
+    warnings: list[str] = []
+
+    def track_missing(names: list[str]) -> None:
+        for name in names:
+            if name not in member_name_map and name not in missing_members:
+                missing_members.append(name)
+
+    track_missing([created_by_name, paid_by_name])
+
+    normalized_participants = _dedupe_preserve_order(participant_names or [])
+    normalized_line_items: list[dict] = []
+
+    if line_items:
+        if len(line_items) == 0:
+            errors.append("At least one line item is required.")
+
+        computed_total = 0
+        for item in line_items:
+            description = item.get("description")
+            quantity = int(item.get("quantity", 1) or 0)
+            unit_price = int(item.get("unit_price", 0) or 0)
+            if not description or unit_price <= 0:
+                errors.append("Each line item must include description and positive unit_price.")
+                continue
+            if quantity <= 0:
+                errors.append(f"Line item '{description}' must have quantity greater than zero.")
+                continue
+
+            item_participants = _dedupe_preserve_order(
+                list(item.get("participant_names") or item.get("participant_ids") or normalized_participants)
+            )
+            if not item_participants:
+                errors.append(f"Line item '{description}' must have at least one participant.")
+
+            line_split_type = item.get("split_type", split_type)
+            line_split_values = item.get("custom_splits", custom_splits)
+            line_amount = quantity * unit_price
+            computed_total += line_amount
+
+            track_missing(item_participants)
+            if line_split_values:
+                track_missing(list(line_split_values.keys()))
+
+            errors.extend(
+                _validate_split_config(
+                    split_type=line_split_type,
+                    participant_names=item_participants,
+                    split_values=line_split_values,
+                    total_amount=line_amount,
+                )
+            )
+
+            normalized_line_items.append(
+                {
+                    "description": description,
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                    "amount": line_amount,
+                    "participant_names": item_participants,
+                    "split_type": line_split_type,
+                    "custom_splits": line_split_values,
+                }
+            )
+    else:
+        computed_total = int(total_amount or 0)
+        if not title:
+            errors.append("Simple cash out requires a title.")
+        if computed_total <= 0:
+            errors.append("Simple cash out requires a positive total_amount.")
+        if not normalized_participants:
+            errors.append("Simple cash out requires participant_names.")
+
+        track_missing(normalized_participants)
+        if custom_splits:
+            track_missing(list(custom_splits.keys()))
+
+        errors.extend(
+            _validate_split_config(
+                split_type=split_type,
+                participant_names=normalized_participants,
+                split_values=custom_splits,
+                total_amount=computed_total,
+            )
+        )
+
+        if normalized_participants and paid_by_name not in normalized_participants:
+            errors.append(f"Payer '{paid_by_name}' must be a participant.")
+
+    normalized_draft = {
+        "created_by_name": created_by_name,
+        "paid_by_name": paid_by_name,
+        "title": title,
+        "category": category,
+        "split_type": split_type,
+        "participant_names": normalized_participants,
+        "custom_splits": custom_splits,
+        "line_items": normalized_line_items,
+        "total_amount": computed_total,
+        "notes": notes,
+    }
+
+    return {
+        "ok": len(errors) == 0 and len(missing_members) == 0,
+        "missing_members": missing_members,
+        "computed_total": computed_total,
+        "errors": errors,
+        "warnings": warnings,
+        "normalized_draft": normalized_draft,
+    }
+
+
 def calculate_shares(
     total_amount: int,
     participant_ids: list[str],

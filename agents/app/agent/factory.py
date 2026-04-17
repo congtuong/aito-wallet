@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.providers import create_model, resolve_api_key
 from app.agent.prompts import SYSTEM_PROMPT
+from app.agent.db import get_agno_db
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -82,10 +83,19 @@ async def create_agent(
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
     return Agent(
         model=model,
+        db=get_agno_db(),
         tools=[mcp_tools],
         skills=skills,
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
+        user_id=user_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},
+        add_history_to_context=True,
+        num_history_runs=3,
+        add_session_state_to_context=True,
+        enable_agentic_state=True,
+        read_chat_history=True,
+        store_events=True,
+        add_datetime_to_context=True,
         debug_mode=True,
     )

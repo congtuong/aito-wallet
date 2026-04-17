@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from agno.agent.agent import Agent
+from app.agent.execution.loop import prepare_agent_run
 from .utils import (
     async_stream_agno_response_as_agui_events,
     convert_agui_messages_to_agno_messages,
@@ -83,8 +84,10 @@ async def run_agent(agent: Agent, run_input: RunAgentInput) -> AsyncIterator[Bas
         if run_input.thread_id:
             agent.session_id = run_input.thread_id
 
+        prepared_run = await prepare_agent_run(agent, run_input)
+
         # Preparing the input for the Agent and emitting the run started event
-        messages = run_input.messages or []
+        messages = prepared_run.messages
         messages = append_context_to_messages(messages, run_input.context)
         messages = convert_agui_messages_to_agno_messages(messages)
         yield RunStartedEvent(
@@ -95,6 +98,7 @@ async def run_agent(agent: Agent, run_input: RunAgentInput) -> AsyncIterator[Bas
         response_stream = agent.arun(
             input=messages,
             session_id=run_input.thread_id,
+            session_state=prepared_run.session_state,
             stream=True,
             stream_events=True,
         )

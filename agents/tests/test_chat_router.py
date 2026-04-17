@@ -29,7 +29,12 @@ def client(db_session):
 def mock_agent():
     """Mock agent for testing."""
     agent = MagicMock()
-    agent.run = AsyncMock(return_value="Bạn có 500,000 VND")
+    agent.arun = AsyncMock(
+        return_value=MagicMock(
+            content="Bạn có 500,000 VND",
+            get_content_as_string=lambda: "Bạn có 500,000 VND",
+        )
+    )
     return agent
 
 
@@ -57,13 +62,10 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
     async def override_get_current_user():
         return mock_auth_user
 
-    async def override_verify_tenant_member(t_id, user, db):
-        return mock_membership
-
     app.dependency_overrides[get_current_user] = override_get_current_user
-    app.dependency_overrides[verify_tenant_member] = override_verify_tenant_member
 
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
+         patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
          patch("app.routers.chat.save_message"):
         mock_session = MagicMock()
@@ -83,11 +85,10 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
         assert "response" in data
         assert "session_id" in data
         assert data["response"] == "Bạn có 500,000 VND"
-        mock_agent.run.assert_called_once()
+        mock_agent.arun.assert_called_once()
 
     # Clean up
     del app.dependency_overrides[get_current_user]
-    del app.dependency_overrides[verify_tenant_member]
 
 
 @pytest.mark.asyncio
@@ -97,13 +98,10 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
     async def override_get_current_user():
         return mock_auth_user
 
-    async def override_verify_tenant_member(t_id, user, db):
-        return mock_membership
-
     app.dependency_overrides[get_current_user] = override_get_current_user
-    app.dependency_overrides[verify_tenant_member] = override_verify_tenant_member
 
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
+         patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
          patch("app.routers.chat.save_message"):
         mock_session = MagicMock()
@@ -126,7 +124,6 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
 
     # Clean up
     del app.dependency_overrides[get_current_user]
-    del app.dependency_overrides[verify_tenant_member]
 
 
 @pytest.mark.asyncio
@@ -136,13 +133,10 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
     async def override_get_current_user():
         return mock_auth_user
 
-    async def override_verify_tenant_member(t_id, user, db):
-        return mock_membership
-
     app.dependency_overrides[get_current_user] = override_get_current_user
-    app.dependency_overrides[verify_tenant_member] = override_verify_tenant_member
 
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
+         patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("app.routers.chat.create_agent", return_value=mock_agent), \
          patch("app.routers.chat.save_message") as mock_save:
         mock_session = MagicMock()
@@ -163,7 +157,6 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
 
     # Clean up
     del app.dependency_overrides[get_current_user]
-    del app.dependency_overrides[verify_tenant_member]
 
 
 @pytest.mark.asyncio
@@ -215,17 +208,20 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
         channel="web"
     )
 
-    # Mock authentication
-    app.dependency_overrides[get_current_user] = lambda: mock_auth_user
+    async def override_get_current_user():
+        return mock_auth_user
 
-    response = client.get(
-        f"/api/chat/sessions?tenant_id={tenant_id}"
-    )
+    app.dependency_overrides[get_current_user] = override_get_current_user
 
-    assert response.status_code == status.HTTP_200_OK
-    data = response.json()
-    assert len(data) >= 1
-    assert data[0]["channel"] == "web"
+    with patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)):
+        response = client.get(
+            f"/api/chat/sessions?tenant_id={tenant_id}"
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert len(data) >= 1
+        assert data[0]["channel"] == "web"
 
     app.dependency_overrides.clear()
 

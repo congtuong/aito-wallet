@@ -5,6 +5,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
 
+from app.auth import get_current_user
 from app.main import app
 from app.database import get_db
 
@@ -47,8 +48,6 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
         pass
 
     with patch(
-        "app.routers.chat.get_current_user", side_effect=mock_get_current_user
-    ), patch(
         "app.routers.chat.verify_tenant_member", side_effect=mock_verify_tenant_member
     ), patch(
         "app.routers.chat.create_agent", side_effect=mock_create_agent
@@ -56,9 +55,8 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
         "app.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
     ), patch(
         "app.routers.chat.save_message", side_effect=mock_save_message
-    ), patch(
-        "app.database.get_db", return_value=db_session
     ):
+        app.dependency_overrides[get_current_user] = mock_get_current_user
         # Create async client
         transport = ASGITransport(app=app)
         async with AsyncClient(
@@ -66,7 +64,7 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
         ) as client:
             # Send request - note: member_id is NOT in request body (only tenant_id)
             response = await client.post(
-                "/chat/message",
+                "/api/chat/message",
                 json={
                     "tenant_id": "tenant-abc",
                     "message": "Hello",
@@ -82,6 +80,7 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
             assert "member_id" in captured_agent_params
             assert captured_agent_params["member_id"] == "verified-member-123"
             assert captured_agent_params["tenant_id"] == "tenant-abc"
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
@@ -99,12 +98,10 @@ async def test_chat_session_state_has_verified_context(db_session):
     async def mock_verify_tenant_member(tenant_id, user, db):
         return mock_membership
 
-    # Capture the session_state passed to Agent
-    captured_session_state = {}
+    captured_agent_params = {}
 
     async def mock_create_agent(*args, **kwargs):
-        if "session_state" in kwargs:
-            captured_session_state.update(kwargs["session_state"])
+        captured_agent_params.update(kwargs)
         mock_agent = Mock()
         mock_agent.arun = AsyncMock(return_value=Mock(get_content_as_string=lambda: "Response"))
         return mock_agent
@@ -119,8 +116,6 @@ async def test_chat_session_state_has_verified_context(db_session):
         pass
 
     with patch(
-        "app.routers.chat.get_current_user", side_effect=mock_get_current_user
-    ), patch(
         "app.routers.chat.verify_tenant_member", side_effect=mock_verify_tenant_member
     ), patch(
         "app.routers.chat.create_agent", side_effect=mock_create_agent
@@ -128,15 +123,14 @@ async def test_chat_session_state_has_verified_context(db_session):
         "app.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
     ), patch(
         "app.routers.chat.save_message", side_effect=mock_save_message
-    ), patch(
-        "app.database.get_db", return_value=db_session
     ):
+        app.dependency_overrides[get_current_user] = mock_get_current_user
         transport = ASGITransport(app=app)
         async with AsyncClient(
             transport=transport, base_url="http://test"
         ) as client:
             response = await client.post(
-                "/chat/message",
+                "/api/chat/message",
                 json={
                     "tenant_id": "tenant-from-request",
                     "message": "Hello",
@@ -146,11 +140,10 @@ async def test_chat_session_state_has_verified_context(db_session):
 
             assert response.status_code == 200
 
-            # Verify session_state contains verified values
-            assert "tenant_id" in captured_session_state
-            assert "member_id" in captured_session_state
-            assert captured_session_state["tenant_id"] == "tenant-from-request"
-            assert captured_session_state["member_id"] == "member-from-jwt"
+            # Verify create_agent receives verified values
+            assert captured_agent_params["tenant_id"] == "tenant-from-request"
+            assert captured_agent_params["member_id"] == "member-from-jwt"
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
@@ -163,7 +156,7 @@ async def test_chat_rejects_request_without_auth(db_session):
         ) as client:
             # Request without Authorization header should fail
             response = await client.post(
-                "/chat/message",
+                "/api/chat/message",
                 json={
                     "tenant_id": "tenant-abc",
                     "message": "Hello",

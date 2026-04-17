@@ -1,0 +1,149 @@
+"""Generic preparation helpers for AGUI agent execution."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from ag_ui.core import RunAgentInput
+from ag_ui.core.types import Message as AGUIMessage
+from agno.agent import Agent
+
+from app.agent.execution.state import build_session_state, load_execution_state
+from app.agent.execution.types import ExecutionState
+
+
+@dataclass(slots=True)
+class PreparedAgentRun:
+    """Prepared input for a resumable Agno agent run."""
+
+    messages: list[AGUIMessage]
+    session_state: dict[str, Any]
+    execution_state: ExecutionState
+
+
+async def prepare_agent_run(agent: Agent, run_input: RunAgentInput) -> PreparedAgentRun:
+    """Prepare messages and session state for a generic AGUI agent run."""
+    base_state = _coerce_state_dict(run_input.state)
+    execution_state = await load_execution_state(
+        agent,
+        session_id=run_input.thread_id,
+        fallback_state=base_state,
+    )
+    messages = _append_execution_state_to_messages(run_input.messages or [], execution_state)
+    session_state = build_session_state(
+        base_state=base_state,
+        execution_state_payload={"pending_action": execution_state.pending_action},
+    )
+
+    return PreparedAgentRun(
+        messages=messages,
+        session_state=session_state,
+        execution_state=execution_state,
+    )
+
+
+def _coerce_state_dict(state: Any) -> dict[str, Any]:
+    if isinstance(state, dict):
+        return state
+    if state is None:
+        return {}
+    if hasattr(state, "model_dump"):
+        return state.model_dump()
+    return {
+        key: value
+        for key, value in vars(state).items()
+        if not key.startswith("_")
+    }
+
+
+def _append_execution_state_to_messages(
+    messages: list[AGUIMessage],
+    execution_state: ExecutionState,
+) -> list[AGUIMessage]:
+    if execution_state.is_empty or not messages:
+        return messages
+
+    reply_signal = _detect_reply_signal(messages)
+    if reply_signal is None:
+        return messages
+
+    result_messages = []
+    state_summary = execution_state.model_dump_json()
+    appended = False
+    action_hint = _build_action_hint(reply_signal)
+
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if message.role == "user" and not appended:
+            result_messages.append(
+                message.model_copy(
+                    update={
+                        "content": (
+                            f"{message.content}\n\n"
+                            "Pending execution state:\n"
+                            f"{state_summary}\n\n"
+                            f"Latest user reply signal: {reply_signal}\n"
+                            f"Runtime guidance: {action_hint}"
+                        )
+                    }
+                )
+            )
+            appended = True
+        else:
+            result_messages.append(message)
+
+    return list(reversed(result_messages))
+
+
+def _detect_reply_signal(messages: list[AGUIMessage]) -> str | None:
+    for message in reversed(messages):
+        if message.role != "user":
+            continue
+
+        normalized = str(message.content).strip().lower()
+        if _contains_any(
+            normalized,
+            ["yes", "okay", "đồng ý", "dong y", "vâng", "co", "có", "tiếp tục", "tạo giúp"],
+        ):
+            return "confirmed"
+        if _contains_any(
+            normalized,
+            ["no", "không", "khong", "hủy", "huy", "stop", "cancel", "khỏi"],
+        ):
+            return "rejected"
+        return "unclear"
+
+    return None
+
+
+def _contains_any(content: str, phrases: list[str]) -> bool:
+    normalized_words = set(content.replace(",", " ").replace(".", " ").split())
+
+    for phrase in phrases:
+        if " " in phrase:
+            if phrase in content:
+                return True
+            continue
+
+        if phrase in normalized_words:
+            return True
+
+    return False
+
+
+def _build_action_hint(reply_signal: str) -> str:
+    if reply_signal == "confirmed":
+        return (
+            "The user confirmed the pending action. Continue the saved plan using the "
+            "persisted execution_state, then clear execution_state when the plan is complete."
+        )
+
+    if reply_signal == "rejected":
+        return (
+            "The user rejected the pending action. Cancel the pending plan, explain the "
+            "cancellation briefly, and clear execution_state."
+        )
+
+    return (
+        "The latest reply is ambiguous. Ask a short clarification question, keep the pending "
+        "execution_state unchanged, and do not execute mutations yet."
+    )

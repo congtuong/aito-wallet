@@ -191,6 +191,42 @@ async def create_cash_out(
 
 
 @mcp.tool()
+async def validate_cash_out(
+    created_by_name: str,
+    paid_by_name: str,
+    category: str,
+    split_type: str = "equal",
+    participant_names: list[str] | None = None,
+    title: str | None = None,
+    total_amount: int | None = None,
+    line_items: list[dict] | None = None,
+    custom_splits: dict[str, int] | None = None,
+    notes: str | None = None,
+) -> dict:
+    """Validate a cash-out draft without mutating data.
+
+    Returns a structured result with missing members, computed totals,
+    validation errors, and a normalized draft payload.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await expense_tools.validate_cash_out(
+            db,
+            tenant_id,
+            created_by_name=created_by_name,
+            paid_by_name=paid_by_name,
+            category=category,
+            split_type=split_type,
+            participant_names=participant_names,
+            title=title,
+            total_amount=total_amount,
+            line_items=line_items,
+            custom_splits=custom_splits,
+            notes=notes,
+        )
+
+
+@mcp.tool()
 async def create_multi_line_cash_out(
     created_by_name: str,
     paid_by_name: str,

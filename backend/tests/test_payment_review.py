@@ -48,17 +48,40 @@ class TestPaymentReview:
         assert transfer.verified_by == receive_member.id
 
         # Verify balances
-        await db_session.refresh(member)
-        await db_session.refresh(receive_member)
-        # Note: Recalculate logic for member-to-member:
-        # Sender (member) gets credit (+amount) if they paid debt?
-        # Wait, TransferService credit/debit logic:
-        # Sender gets credit (+amount) for sending money (to balance out debt)
-        # Receiver gets debit (-amount) for receiving money
-        # These balances are relative to the "Club/Tenant".
-        # If I send 50k to someone, my balance in club increases by 50k?
-        # Usually it's the other way around.
-        # Let's check Recalculate logic.
+    async def test_notification_on_request_review(
+        self,
+        db_session,
+        tenant,
+        member,
+        receive_member,
+    ):
+        """Should create a notification for the receiver when review is requested."""
+        from app.models.notification import Notification
+
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=member.id,
+            to_id=receive_member.id,
+            amount=100000,
+            status="pending"
+        )
+
+        await service.request_review(transfer.id, member.id)
+
+        # Verify notification
+        stmt = select(Notification).where(Notification.member_id == receive_member.id)
+        result = await db_session.execute(stmt)
+        notifications = list(result.scalars().all())
+
+        assert len(notifications) == 1
+        assert notifications[0].type == "transfer_approval"
+        assert str(member.name) in notifications[0].message
+        assert "100,000" in notifications[0].message
+
 
     async def test_webhook_matches_progressing_transfer(
         self,

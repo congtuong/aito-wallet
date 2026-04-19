@@ -1,0 +1,40 @@
+"""Agent models consolidated for database migrations."""
+
+import uuid
+from sqlalchemy import Text, DateTime, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, BaseMixin
+
+
+class UserApiKey(Base, BaseMixin):
+    """User-provided API key for a specific LLM provider."""
+
+    __tablename__ = "user_api_keys"
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    provider: Mapped[str] = mapped_column(
+        index=True
+    )  # "gemini", "openai", "anthropic", "openrouter"
+    encrypted_key: Mapped[str]
+
+
+class AgentSession(Base, BaseMixin):
+    """Agent session for storing conversation history."""
+
+    __tablename__ = "agent_sessions"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    channel: Mapped[str] = mapped_column(default="web")  # "web" or "telegram"
+    _messages: Mapped[str] = mapped_column(Text, name="messages", default="")
+    updated_at: Mapped[str] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TelegramLink(Base, BaseMixin):
+    """Link between a user and their Telegram account."""
+
+    __tablename__ = "telegram_links"
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    telegram_chat_id: Mapped[str] = mapped_column(index=True)
+    telegram_user_id: Mapped[str] = mapped_column(index=True)

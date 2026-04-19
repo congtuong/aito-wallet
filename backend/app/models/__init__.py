@@ -9,6 +9,7 @@ from app.models.notification import Notification
 from app.models.recurring_cash_out import RecurringCashOut
 from app.models.cash_out_note import CashOutNote
 from app.models.bank_config import BankConfig
+from app.models.agents import UserApiKey, AgentSession, TelegramLink
 
 __all__ = [
     "User",
@@ -24,4 +25,7 @@ __all__ = [
     "RecurringCashOut",
     "CashOutNote",
     "BankConfig",
+    "UserApiKey",
+    "AgentSession",
+    "TelegramLink",
 ]

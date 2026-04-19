@@ -8,6 +8,7 @@ import {
   noteApi,
   memberApi,
   transferApi,
+  paymentApi,
   formatVnd,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -17,6 +18,7 @@ import {
   getLineItemParticipantIds,
 } from "@/lib/cash-out-helpers";
 import type {
+  CashOutLineItemResponse,
   CashOutResponse,
   MemberResponse,
   NoteResponse,
@@ -237,6 +239,40 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     }
   };
 
+  const handleApproveTransfer = async (transferId: string) => {
+    if (!currentTenantMember) return;
+    setIsActionLoading(true);
+    try {
+      await paymentApi.approvePayment(tenantId, transferId);
+      // Refresh transfers
+      const updatedTransfers = await transferApi.list(tenantId);
+      setTransfers(updatedTransfers);
+      toast.success("Payment approved");
+    } catch (error) {
+      toast.error("Failed to approve payment");
+      console.error(error);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleRejectTransfer = async (transferId: string) => {
+    if (!currentTenantMember) return;
+    setIsActionLoading(true);
+    try {
+      await paymentApi.rejectPayment(tenantId, transferId);
+      // Refresh transfers
+      const updatedTransfers = await transferApi.list(tenantId);
+      setTransfers(updatedTransfers);
+      toast.success("Payment rejected");
+    } catch (error) {
+      toast.error("Failed to reject payment");
+      console.error(error);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex w-full items-center justify-center py-8">
@@ -293,6 +329,10 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       currentTenantMember.role === "owner" ||
       currentTenantMember.role === "admin");
 
+  const canPayThisTransfer = (transfer: TransferResponse) =>
+    currentTenantMember?.id === transfer.from_member_id &&
+    transfer.status === "pending";
+
   return (
     <div className="w-full space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -319,365 +359,435 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         </Badge>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_340px] xl:items-start">
-        <Card>
-          <CardHeader>
-            <CardTitle>Cash Out Details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Total Amount</span>
-              <span className="font-semibold text-lg">
-                {formatVnd(cashOut.total_amount)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Paid By</span>
-              <span className="font-medium">
-                {getMemberName(cashOut.paid_by)}
-              </span>
-            </div>
-            {cashOut.closed_at && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Closed At</span>
-                <span className="font-medium">
-                  {new Date(cashOut.closed_at).toLocaleDateString()}
-                </span>
-              </div>
-            )}
-            {cashOut.notes && (
-              <div className="pt-4 border-t">
-                <p className="text-sm text-muted-foreground">{cashOut.notes}</p>
-              </div>
-            )}
-            {cashOut.line_items && cashOut.line_items.length > 0 && (
-              <div className="pt-4 border-t">
-                <h4 className="font-medium mb-3">Chi tiết hóa đơn</h4>
-                <div className="space-y-2">
-                  {cashOut.line_items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-lg border p-3 text-sm"
-                    >
-                      <div className="flex justify-between gap-4">
-                        <span>
-                          {item.description} ({item.quantity} x{" "}
-                          {formatVnd(item.unit_price)})
-                        </span>
-                        <span className="font-medium">
-                          {formatVnd(item.amount)}
-                        </span>
-                      </div>
-                      <div className="mt-2 text-xs text-muted-foreground">
-                        Chia cho:{" "}
-                        {getLineItemParticipantIds(item)
-                          .map(getMemberName)
-                          .join(", ")}
-                      </div>
-                      <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                        {item.splits.map((split) => (
-                          <div
-                            key={split.id}
-                            className="flex justify-between gap-4"
-                          >
-                            <span>{getMemberName(split.member_id)}</span>
-                            <span>{formatVnd(split.share_amount)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Main Column - Spans 2 */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Summary Stats Card */}
+          <Card className="bg-background/60 backdrop-blur-md border-primary/10 shadow-lg overflow-hidden">
+            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none" />
+            <CardContent className="p-6 relative">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Total Amount
+                  </p>
+                  <p className="text-2xl font-bold text-primary">
+                    {formatVnd(cashOut.total_amount)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Paid By
+                  </p>
+                  <p className="text-lg font-semibold">
+                    {getMemberName(cashOut.paid_by)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Category
+                  </p>
+                  <Badge
+                    variant="outline"
+                    className="font-medium capitalize px-2 py-0 h-6"
+                  >
+                    {cashOut.category}
+                  </Badge>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Created
+                  </p>
+                  <p className="text-sm font-medium">
+                    {new Date(cashOut.created_at).toLocaleDateString()}
+                  </p>
                 </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Actions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {canTransferOwnership && (
-              <Button
-                onClick={() => setIsTransferDialogOpen(true)}
-                variant="outline"
-                className="w-full"
-              >
-                <Users className="mr-2 h-4 w-4" />
-                Transfer Ownership
-              </Button>
-            )}
-            {isOpen ? (
-              <>
-                {canEdit && (
-                  <Button
-                    onClick={() =>
-                      router.push(`/t/${tenantId}/cash-outs/${id}/edit`)
-                    }
-                    variant="outline"
-                    className="w-full"
-                  >
-                    <Pencil className="mr-2 h-4 w-4" />
-                    Edit Details
-                  </Button>
-                )}
-                {canEdit && (
-                  <Button
-                    onClick={handleClose}
-                    disabled={isActionLoading}
-                    className="w-full"
-                  >
-                    {isActionLoading ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <CheckCircle className="mr-2 h-4 w-4" />
-                    )}
-                    Close Cash Out
-                  </Button>
-                )}
-                {canEdit && (
-                  <Button
-                    onClick={handleDelete}
-                    disabled={isActionLoading}
-                    variant="destructive"
-                    className="w-full"
-                  >
-                    {isActionLoading ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="mr-2 h-4 w-4" />
-                    )}
-                    Delete Cash Out
-                  </Button>
-                )}
-              </>
-            ) : isClosed ? (
-              <>
-                {canEdit && (
-                  <Button
-                    onClick={handleCancel}
-                    disabled={isActionLoading}
-                    variant="destructive"
-                    className="w-full"
-                  >
-                    {isActionLoading ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <XCircle className="mr-2 h-4 w-4" />
-                    )}
-                    Cancel Cash Out
-                  </Button>
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                This cash out has been {cashOut.status}.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
-        <Card>
-          <CardHeader>
-            <CardTitle>Participant Breakdown</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {memberShares.map((share) => {
-                const member = members.find(
-                  (currentMember) => currentMember.id === share.member_id,
-                );
-
-                return (
-                  <div
-                    key={share.member_id}
-                    className="flex items-center justify-between border-b py-2 last:border-0"
-                  >
-                    <div>
-                      <span className="font-medium">
-                        {member?.name || "Unknown"}
-                      </span>
-                      {member?.phone && (
-                        <span className="ml-2 text-sm text-muted-foreground">
-                          {member.phone}
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-semibold">
-                      {formatVnd(share.share_amount)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Settlement Transfers</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {settlementTransfers.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Settlement transfers will appear here after the cash out is
-                  closed.
-                </p>
-              ) : (
-                settlementTransfers.map((transfer) => {
-                  const canPayThisTransfer =
-                    currentTenantMember?.id === transfer.from_member_id &&
-                    transfer.status === "pending";
-
-                  return (
-                    <div
-                      key={transfer.id}
-                      className="rounded-lg border p-4 text-sm"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-medium">
-                            {getMemberName(transfer.from_member_id)} pays{" "}
-                            {getMemberName(transfer.to_member_id)}
-                          </p>
-                          <p className="mt-1 text-muted-foreground">
-                            {transfer.description || "Settlement transfer"}
-                          </p>
-                        </div>
-                        <Badge
-                          variant={
-                            transfer.status === "completed"
-                              ? "secondary"
-                              : "outline"
-                          }
-                        >
-                          {transfer.status}
-                        </Badge>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-4">
-                        <div>
-                          <span className="font-semibold">
-                            {formatVnd(transfer.amount)}
-                          </span>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {transfer.completed_at
-                              ? `Completed ${new Date(transfer.completed_at).toLocaleString()}`
-                              : "Awaiting settlement"}
-                          </p>
-                        </div>
-                        {canPayThisTransfer ? (
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              router.push(
-                                `/t/${tenantId}/payments?transferId=${transfer.id}`,
-                              )
-                            }
-                          >
-                            Generate QR
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })
+              {cashOut.notes && (
+                <div className="mt-4 pt-4 border-t border-primary/5">
+                  <p className="text-sm italic text-muted-foreground">
+                    {cashOut.notes}
+                  </p>
+                </div>
               )}
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Notes</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <form onSubmit={handleAddNote} className="space-y-2">
-              <div className="flex gap-2">
+          {/* Line Items Card */}
+          {cashOut.line_items && cashOut.line_items.length > 0 && (
+            <Card className="bg-background/40 backdrop-blur-sm border-primary/5">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <LinkIcon className="h-4 w-4 text-primary" />
+                  Chi tiết hóa đơn
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {cashOut.line_items.map((item: CashOutLineItemResponse) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl bg-muted/30 p-4 border border-border/50 group transition-all hover:bg-muted/50"
+                  >
+                    <div className="flex justify-between items-start gap-4">
+                      <div>
+                        <p className="font-medium text-sm group-hover:text-primary transition-colors">
+                          {item.description}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {item.quantity} × {formatVnd(item.unit_price)}
+                        </p>
+                      </div>
+                      <p className="font-bold text-sm">
+                        {formatVnd(item.amount)}
+                      </p>
+                    </div>
+                    <div className="mt-3 pt-3 border-t border-border/30 flex flex-wrap gap-2">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground mr-1">
+                        Chia cho:
+                      </span>
+                      {getLineItemParticipantIds(item).map((pid) => (
+                        <Badge
+                          key={pid}
+                          variant="secondary"
+                          className="text-[10px] h-5 px-1.5 font-normal"
+                        >
+                          {getMemberName(pid)}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Participants & Settlements Grid */}
+          <div className="grid md:grid-cols-2 gap-6">
+            <Card className="bg-background/40 backdrop-blur-sm border-primary/5 h-full">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Users className="h-4 w-4 text-primary" />
+                  Participants
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-1">
+                  {memberShares.map((share) => {
+                    const member = members.find(
+                      (m) => m.id === share.member_id,
+                    );
+                    return (
+                      <div
+                        key={share.member_id}
+                        className="flex items-center justify-between p-2 rounded-lg hover:bg-muted/50 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm truncate">
+                            {member?.name || "Unknown"}
+                          </p>
+                          {member?.phone && (
+                            <p className="text-[10px] text-muted-foreground">
+                              {member.phone}
+                            </p>
+                          )}
+                        </div>
+                        <p className="font-semibold text-sm">
+                          {formatVnd(share.share_amount)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-background/40 backdrop-blur-sm border-primary/5 h-full">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Send className="h-4 w-4 text-primary" />
+                  Settlements
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {settlementTransfers.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-8 text-center space-y-2">
+                      <Loader2 className="h-8 w-8 text-muted-foreground/20" />
+                      <p className="text-xs text-muted-foreground italic">
+                        Pending closure
+                      </p>
+                    </div>
+                  ) : (
+                    settlementTransfers.map((transfer) => (
+                      <div
+                        key={transfer.id}
+                        className="relative rounded-xl border border-primary/5 bg-primary/5 p-3 hover:bg-primary/10 transition-colors"
+                      >
+                        <div className="flex items-start justify-between mb-2">
+                          <div className="text-xs">
+                            <span className="font-bold text-primary">
+                              {getMemberName(transfer.from_member_id)}
+                            </span>
+                            <span className="mx-1 text-muted-foreground">
+                              →
+                            </span>
+                            <span className="font-bold">
+                              {getMemberName(transfer.to_member_id)}
+                            </span>
+                          </div>
+                          <Badge
+                            variant={
+                              transfer.status === "completed"
+                                ? "secondary"
+                                : "outline"
+                            }
+                            className="text-[10px] h-4 py-0"
+                          >
+                            {transfer.status}
+                          </Badge>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-4">
+                          <div>
+                            <span className="font-semibold">
+                              {formatVnd(transfer.amount)}
+                            </span>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {transfer.completed_at
+                                ? `Completed ${new Date(transfer.completed_at).toLocaleString()}`
+                                : "Awaiting settlement"}
+                            </p>
+                          </div>
+                          {canPayThisTransfer(transfer) ? (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                router.push(
+                                  `/t/${tenantId}/payments?transferId=${transfer.id}`,
+                                )
+                              }
+                            >
+                              Generate QR
+                            </Button>
+                          ) : transfer.status === "progressing" &&
+                            currentTenantMember?.id ===
+                              transfer.to_member_id ? (
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() =>
+                                  handleApproveTransfer(transfer.id)
+                                }
+                                disabled={isActionLoading}
+                              >
+                                {isActionLoading ? (
+                                  <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                                ) : null}
+                                Xác nhận
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() =>
+                                  handleRejectTransfer(transfer.id)
+                                }
+                                disabled={isActionLoading}
+                              >
+                                Từ chối
+                              </Button>
+                            </div>
+                          ) : transfer.status === "progressing" ? (
+                            <Badge variant="outline" className="text-primary">
+                              Đang chờ xác nhận...
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {/* Sidebar Column - Spans 1 */}
+        <div className="space-y-6">
+          {/* Quick Actions Card */}
+          <Card className="bg-primary/5 border-primary/10 shadow-sm overflow-hidden">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Management</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {canTransferOwnership && (
+                <Button
+                  onClick={() => setIsTransferDialogOpen(true)}
+                  variant="outline"
+                  className="w-full justify-start hover:bg-primary/10 hover:text-primary transition-all"
+                >
+                  <Users className="mr-2 h-4 w-4" />
+                  Transfer Ownership
+                </Button>
+              )}
+              {isOpen ? (
+                <>
+                  {canEdit && (
+                    <Button
+                      onClick={() =>
+                        router.push(`/t/${tenantId}/cash-outs/${id}/edit`)
+                      }
+                      variant="outline"
+                      className="w-full justify-start hover:bg-primary/10 hover:text-primary transition-all"
+                    >
+                      <Pencil className="mr-2 h-4 w-4" />
+                      Edit Details
+                    </Button>
+                  )}
+                  {canEdit && (
+                    <Button
+                      onClick={handleClose}
+                      disabled={isActionLoading}
+                      className="w-full shadow-md shadow-primary/20"
+                    >
+                      {isActionLoading ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <CheckCircle className="mr-2 h-4 w-4" />
+                      )}
+                      Close Cash Out
+                    </Button>
+                  )}
+                  {canEdit && (
+                    <Button
+                      onClick={handleDelete}
+                      disabled={isActionLoading}
+                      variant="destructive"
+                      className="w-full opacity-80 hover:opacity-100 transition-opacity"
+                    >
+                      {isActionLoading ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="mr-2 h-4 w-4" />
+                      )}
+                      Delete Cash Out
+                    </Button>
+                  )}
+                </>
+              ) : isClosed ? (
+                <>
+                  {canEdit && (
+                    <Button
+                      onClick={handleCancel}
+                      disabled={isActionLoading}
+                      variant="destructive"
+                      className="w-full"
+                    >
+                      {isActionLoading ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <XCircle className="mr-2 h-4 w-4" />
+                      )}
+                      Cancel Cash Out
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <div className="p-3 rounded-lg bg-muted text-center italic text-xs text-muted-foreground">
+                  This cash out has been {cashOut.status}.
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Notes Card */}
+          <Card className="bg-background/40 backdrop-blur-sm border-primary/5 flex flex-col max-h-[600px]">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg flex items-center justify-between">
+                Notes
+                <Badge variant="secondary" className="text-[10px] font-bold">
+                  {notes.length}
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 flex-1 overflow-hidden flex flex-col">
+              <form onSubmit={handleAddNote} className="space-y-2">
                 <Input
-                  placeholder="Add a note..."
+                  placeholder="Note content..."
                   value={newNoteContent}
                   onChange={(e) => setNewNoteContent(e.target.value)}
                   disabled={isSubmittingNote || !currentTenantMember}
+                  className="bg-muted/50 border-transparent focus:bg-background transition-all"
                 />
-                <Button
-                  type="submit"
-                  disabled={
-                    isSubmittingNote ||
-                    !newNoteContent.trim() ||
-                    !currentTenantMember
-                  }
-                >
-                  {isSubmittingNote ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-              <Input
-                placeholder="Attachment URL (optional)"
-                value={newNoteAttachmentUrl}
-                onChange={(e) => setNewNoteAttachmentUrl(e.target.value)}
-                disabled={isSubmittingNote || !currentTenantMember}
-              />
-              {!currentTenantMember && (
-                <p className="text-xs text-muted-foreground">
-                  Link your account to a tenant member before adding notes.
-                </p>
-              )}
-            </form>
-
-            <div className="space-y-3">
-              {notes.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No notes yet</p>
-              ) : (
-                notes.map((note) => (
-                  <div
-                    key={note.id}
-                    className="flex gap-3 rounded-lg bg-muted/50 p-3"
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Attachment URL"
+                    value={newNoteAttachmentUrl}
+                    onChange={(e) => setNewNoteAttachmentUrl(e.target.value)}
+                    disabled={isSubmittingNote || !currentTenantMember}
+                    className="bg-muted/50 border-transparent focus:bg-background transition-all text-xs"
+                  />
+                  <Button
+                    type="submit"
+                    size="icon"
+                    disabled={
+                      isSubmittingNote ||
+                      !newNoteContent.trim() ||
+                      !currentTenantMember
+                    }
+                    className="shrink-0"
                   >
-                    <div className="flex-1">
-                      <div className="mb-1 flex items-center gap-2">
-                        <span className="font-medium">
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </div>
+              </form>
+
+              <div className="space-y-4 overflow-y-auto pr-2 custom-scrollbar flex-1">
+                {notes.length === 0 ? (
+                  <p className="text-center py-8 text-muted-foreground/50 text-xs italic">
+                    No discussion yet
+                  </p>
+                ) : (
+                  notes.map((note) => (
+                    <div
+                      key={note.id}
+                      className="group relative flex flex-col gap-1 rounded-xl bg-muted/30 p-3 hover:bg-muted/50 transition-all border border-transparent hover:border-primary/10"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-primary">
                           {getMemberName(note.author_member_id)}
                         </span>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(note.created_at).toLocaleString()}
+                        <span className="text-[10px] text-muted-foreground">
+                          {new Date(note.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-sm">{note.content}</p>
+                      <p className="text-sm leading-relaxed">{note.content}</p>
                       {note.attachment_url && (
                         <a
                           href={note.attachment_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                          className="mt-1 flex items-center gap-1.5 text-[10px] font-bold text-primary/80 hover:text-primary transition-colors"
                         >
                           <LinkIcon className="h-3 w-3" />
-                          Open attachment
+                          ATTACHMENT
                         </a>
                       )}
+                      {canManageNote(note) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="absolute -top-1 -right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity bg-background shadow-sm rounded-full"
+                          onClick={() => handleDeleteNote(note.id)}
+                        >
+                          <X className="h-3 w-3 text-destructive" />
+                        </Button>
+                      )}
                     </div>
-                    {canManageNote(note) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDeleteNote(note.id)}
-                      >
-                        <X className="h-3 w-3" />
-                      </Button>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </CardContent>
-        </Card>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       <Dialog

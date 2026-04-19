@@ -1,0 +1,93 @@
+import os
+import sys
+import time
+import subprocess
+from sqlalchemy import create_engine, text
+
+# Add the parent directory to sys.path so we can import app.config
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def wait_for_db(url: str, timeout: int = 60):
+    """Wait for database to be ready."""
+    print(f"Waiting for database at {url.split('@')[-1]}...")
+
+    # Use sync engine for readiness check
+    sync_url = url.replace("postgresql+asyncpg://", "postgresql://")
+    # If the sync driver is not installed (like psycopg), we can try a simple socket check or
+    # just assume the async driver might not work with sync create_engine without 'psycopg' or 'psycopg2'.
+    # Actually, SQLAlchemy 2.0 + asyncpg URL requires +asyncpg.
+    # We'll use a more generic approach if needed, but let's try the sync replacement first.
+
+    # Alternatively, use check_output with pg_isready if available in container
+
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        try:
+            # We use subprocess pg_isready if possible as it's very reliable
+            # But let's stick to Python for portability if pg_isready is missing
+            try:
+                # Try to connect with sync engine (requires psycopg installed)
+                engine = create_engine(sync_url)
+                with engine.connect() as conn:
+                    conn.execute(text("SELECT 1"))
+                print("Database is ready!")
+                return True
+            except Exception:
+                # Fallback to a simple socket check if sqlalchemy fails due to missing driver
+                import socket
+                from urllib.parse import urlparse
+
+                parsed = urlparse(url.replace("postgresql+asyncpg://", "http://"))
+                host = parsed.hostname
+                port = parsed.port or 5432
+
+                with socket.create_connection((host, port), timeout=2):
+                    print(f"Database port {port} is open!")
+                    # Give it a second to actually be ready for queries
+                    time.sleep(1)
+                    return True
+        except Exception:
+            pass
+
+        print("Waiting for database connection...")
+        time.sleep(2)
+    return False
+
+
+def run_migrations():
+    """Run alembic migrations."""
+    print("Checking and running migrations...")
+    # Set PYTHONPATH to current directory so alembic can find 'app'
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.getcwd()
+
+    result = subprocess.run(
+        ["alembic", "upgrade", "head"], capture_output=True, text=True, env=env
+    )
+    print(result.stdout)
+    if result.returncode != 0:
+        print(f"Error running migrations:\n{result.stderr}")
+        # If it's the 'Target database is not up to date' error, it might be due to
+        # the same stamping issue I encountered. But in a fresh setup it should be fine.
+        sys.exit(1)
+    print("Migrations complete.")
+
+
+if __name__ == "__main__":
+    try:
+        from app.config import settings
+
+        db_url = settings.DATABASE_URL
+    except ImportError:
+        db_url = os.getenv("DATABASE_URL")
+
+    if not db_url:
+        print("Error: DATABASE_URL not found in settings or environment.")
+        sys.exit(1)
+
+    if wait_for_db(db_url):
+        run_migrations()
+    else:
+        print("Database connection timed out.")
+        sys.exit(1)

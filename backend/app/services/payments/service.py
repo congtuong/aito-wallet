@@ -19,6 +19,8 @@ from app.services.payments.bankqr import (
     parse_transfer_content,
 )
 from app.services.payments.protocols import PaymentParser
+from app.services.notifications.in_app import InAppChannel
+from app.services.notifications.service import NotificationService
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 
@@ -190,6 +192,24 @@ class PaymentService:
 
         transfer.status = "progressing"
         await self.db.flush()
+
+        # Create notification for the receiver
+
+        channel = InAppChannel(self.db)
+        notif_service = NotificationService(channel)
+
+        # Get sender name
+        sender = await self.member_repo.get_by_id(requester_id)
+        sender_name = sender.name if sender else "Ai đó"
+
+        await notif_service.create(
+            tenant_id=transfer.tenant_id,
+            member_id=transfer.to_member_id,
+            type="transfer_approval",
+            title="Yêu cầu xác nhận thanh toán",
+            message=f"{sender_name} đã gửi yêu cầu xác nhận thanh toán {transfer.amount:,} VND",
+        )
+
         return transfer
 
     async def approve_payment(

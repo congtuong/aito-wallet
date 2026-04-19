@@ -224,6 +224,44 @@ export default function TransactionHistoryTable({
     }
   };
 
+  const handleApproveTransfer = async (transferId: string) => {
+    if (!currentTenantMember) {
+      toast.error("Your account is not linked to a tenant member");
+      return;
+    }
+
+    setIsUpdating(transferId);
+    try {
+      await paymentApi.approvePayment(tenantId, transferId);
+      toast.success("Payment approved");
+      onRefresh();
+    } catch (error) {
+      toast.error("Failed to approve payment");
+      console.error(error);
+    } finally {
+      setIsUpdating(null);
+    }
+  };
+
+  const handleRejectTransfer = async (transferId: string) => {
+    if (!currentTenantMember) {
+      toast.error("Your account is not linked to a tenant member");
+      return;
+    }
+
+    setIsUpdating(transferId);
+    try {
+      await paymentApi.rejectPayment(tenantId, transferId);
+      toast.success("Payment rejected");
+      onRefresh();
+    } catch (error) {
+      toast.error("Failed to reject payment");
+      console.error(error);
+    } finally {
+      setIsUpdating(null);
+    }
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -372,13 +410,48 @@ export default function TransactionHistoryTable({
                           </span>
                         )
                       ) : (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteTransfer(transaction.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          {transaction.status === "progressing" &&
+                            currentTenantMember?.id === transaction.to && (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleApproveTransfer(transaction.id)
+                                  }
+                                  disabled={isUpdating === transaction.id}
+                                >
+                                  {isUpdating === transaction.id ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Check className="h-4 w-4" />
+                                  )}
+                                </Button>
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleRejectTransfer(transaction.id)
+                                  }
+                                  disabled={isUpdating === transaction.id}
+                                >
+                                  {isUpdating === transaction.id ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <X className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </>
+                            )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteTransfer(transaction.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
                       )}
                     </TableCell>
                   </TableRow>

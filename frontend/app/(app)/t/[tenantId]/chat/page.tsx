@@ -1,17 +1,17 @@
-'use client'
+"use client";
 
-import { use, useEffect, useRef } from 'react'
-import { CopilotChat } from '@/components/CopilotChat'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import gsap from 'gsap'
+import { use, useEffect, useRef } from "react";
+import { CopilotChat } from "@/components/CopilotChat";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import gsap from "gsap";
 
 export default function ChatPage({
   params,
 }: {
-  params: Promise<{ tenantId: string }>
+  params: Promise<{ tenantId: string }>;
 }) {
-  const { tenantId } = use(params)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const { tenantId } = use(params);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -19,17 +19,18 @@ export default function ChatPage({
         opacity: 0,
         y: 20,
         duration: 0.5,
-        ease: 'power2.out',
-      })
+        ease: "power2.out",
+      });
     }
-  }, [])
+  }, []);
 
   return (
     <div ref={containerRef} className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Trợ lý AI</h1>
         <p className="text-muted-foreground">
-          Không gian làm việc mở rộng để cùng Copilot xử lý các tình huống chi phí cầu lông phức tạp.
+          Không gian làm việc mở rộng để cùng Copilot xử lý các tình huống chi
+          phí cầu lông phức tạp.
         </p>
       </div>
 
@@ -48,17 +49,20 @@ export default function ChatPage({
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-muted-foreground">
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Mô tả một buổi chơi thật như bạn đang nhắn trong nhóm. Copilot sẽ giúp tách khoản chi, người tham gia, và bước tiếp theo.
+              Mô tả một buổi chơi thật như bạn đang nhắn trong nhóm. Copilot sẽ
+              giúp tách khoản chi, người tham gia, và bước tiếp theo.
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Nếu có người mới, hãy cứ nêu tên. Trợ lý có thể dừng lại để xin xác nhận trước khi tạo thành viên mới và tiếp tục.
+              Nếu có người mới, hãy cứ nêu tên. Trợ lý có thể dừng lại để xin
+              xác nhận trước khi tạo thành viên mới và tiếp tục.
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Dùng trang này khi bạn muốn nhiều không gian hơn panel bên phải để xử lý các ca phức tạp hoặc xem lại lịch sử chat dài.
+              Dùng trang này khi bạn muốn nhiều không gian hơn panel bên phải để
+              xử lý các ca phức tạp hoặc xem lại lịch sử chat dài.
             </div>
           </CardContent>
         </Card>
       </div>
     </div>
-  )
+  );
 }

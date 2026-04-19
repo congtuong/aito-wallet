@@ -96,3 +96,7 @@ class CashOutMemberShareResponse(BaseModel):
     cash_out_id: uuid.UUID
     member_id: uuid.UUID
     share_amount: int
+
+
+class CashOutTransferOwnership(BaseModel):
+    new_paid_by: uuid.UUID

@@ -8,6 +8,7 @@ from app.schemas.cash_out import (
     CashOutCreate,
     CashOutMemberShareResponse,
     CashOutResponse,
+    CashOutTransferOwnership,
     CashOutUpdate,
 )
 from app.services.cash_outs.service import CashOutService
@@ -72,61 +73,146 @@ async def get_cash_out(
 @router.patch("/{cash_out_id}", response_model=CashOutResponse)
 async def update_cash_out(
     cash_out_id: uuid.UUID,
+    member_id: uuid.UUID,
     data: CashOutUpdate,
     session: AsyncSession = Depends(get_db),
 ):
-    """Update a cash out (only if open)."""
+    """Update a cash out (only if open and member is authorized)."""
     service = CashOutService(session)
     try:
+        cash_out = await service.get_with_participants(cash_out_id)
+        if not cash_out:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+            )
+
+        await service.check_can_edit(cash_out, member_id)
+
         kwargs = data.model_dump(exclude_unset=True)
         if "line_items" in kwargs and kwargs["line_items"] is not None:
             kwargs["line_items_data"] = kwargs.pop("line_items")
 
-        cash_out = await service.update(cash_out_id, **kwargs)
-        return CashOutResponse.model_validate(cash_out)
+        updated = await service.update(cash_out_id, **kwargs)
+        return CashOutResponse.model_validate(updated)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST
+            if "not found" not in str(e).lower()
+            else status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
 
 
 @router.delete("/{cash_out_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_cash_out(
     cash_out_id: uuid.UUID,
+    member_id: uuid.UUID,
     session: AsyncSession = Depends(get_db),
 ):
-    """Delete a cash out (only if open)."""
+    """Delete a cash out (only if open and member is authorized)."""
     service = CashOutService(session)
     try:
+        cash_out = await service.get(cash_out_id)
+        if not cash_out:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+            )
+
+        await service.check_can_edit(cash_out, member_id)
+
         await service.delete(cash_out_id)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST
+            if "not found" not in str(e).lower()
+            else status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
 
 
 @router.post("/{cash_out_id}/close", response_model=CashOutResponse)
 async def close_cash_out(
     cash_out_id: uuid.UUID,
+    member_id: uuid.UUID,
     session: AsyncSession = Depends(get_db),
 ):
     """Close a cash out and update member balances."""
     service = CashOutService(session)
     try:
-        cash_out = await service.close(cash_out_id)
-        return CashOutResponse.model_validate(cash_out)
+        cash_out = await service.get(cash_out_id)
+        if not cash_out:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+            )
+
+        await service.check_can_edit(cash_out, member_id)
+
+        closed = await service.close(cash_out_id)
+        return CashOutResponse.model_validate(closed)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST
+            if "not found" not in str(e).lower()
+            else status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
 
 
 @router.post("/{cash_out_id}/cancel", response_model=CashOutResponse)
 async def cancel_cash_out(
     cash_out_id: uuid.UUID,
+    member_id: uuid.UUID,
     session: AsyncSession = Depends(get_db),
 ):
     """Cancel a closed cash out and reverse balance changes."""
     service = CashOutService(session)
     try:
-        cash_out = await service.cancel(cash_out_id)
-        return CashOutResponse.model_validate(cash_out)
+        cash_out = await service.get(cash_out_id)
+        if not cash_out:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+            )
+
+        await service.check_can_edit(cash_out, member_id)
+
+        cancelled = await service.cancel(cash_out_id)
+        return CashOutResponse.model_validate(cancelled)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST
+            if "not found" not in str(e).lower()
+            else status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
+
+
+@router.patch("/{cash_out_id}/transfer-ownership", response_model=CashOutResponse)
+async def transfer_ownership(
+    cash_out_id: uuid.UUID,
+    member_id: uuid.UUID,
+    data: CashOutTransferOwnership,
+    session: AsyncSession = Depends(get_db),
+):
+    """Transfer cash out ownership to another member."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.get(cash_out_id)
+        if not cash_out:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+            )
+
+        transferred = await service.transfer_ownership(
+            cash_out_id, member_id, data.new_paid_by
+        )
+        return CashOutResponse.model_validate(transferred)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST
+            if "not found" not in str(e).lower()
+            else status.HTTP_404_NOT_FOUND,
+            detail=str(e),
+        )
 
 
 @router.get(

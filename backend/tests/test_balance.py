@@ -4,7 +4,6 @@ from datetime import datetime
 import pytest
 
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-from app.models.payment import Payment
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
@@ -55,6 +54,20 @@ async def _add_closed_cash_out(
                     share_amount=share_amount,
                 )
             )
+            if member_id != paid_by:
+                db_session.add(
+                    Transfer(
+                        id=uuid.uuid4(),
+                        tenant_id=tenant_id,
+                        cash_out_id=cash_out.id,
+                        from_member_id=member_id,
+                        to_member_id=paid_by,
+                        amount=share_amount,
+                        created_by=created_by,
+                        status="pending",
+                        settlement_method="bank_transfer",
+                    )
+                )
 
     await db_session.flush()
     return cash_out
@@ -62,26 +75,41 @@ async def _add_closed_cash_out(
 
 @pytest.mark.asyncio
 async def test_recalculate_balance_from_payments(db_session):
+    """Test that completed topup transfers (from_member_id=None) increase balance."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
 
-    member = TenantMember(
-        id=member_id,
-        tenant_id=tenant_id,
-        name="John",
-        balance=0,
-        joined_at=datetime.now(),
+    db_session.add_all(
+        [
+            TenantMember(
+                id=member_id,
+                tenant_id=tenant_id,
+                name="John",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
     )
-    db_session.add(member)
 
     db_session.add(
-        Payment(
+        Transfer(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
-            member_id=member_id,
+            from_member_id=None,  # Topup
+            to_member_id=member_id,
             amount=500_000,
-            source="cash",
-            status="verified",
+            created_by=admin_id,
+            status="completed",
+            settlement_method="manual",
+            source="manual",
         )
     )
     await db_session.commit()
@@ -122,7 +150,7 @@ async def test_recalculate_balance_includes_cash_outs_as_payer(db_session):
     await db_session.commit()
 
     new_balance = await recalculate(db_session, member_id)
-    assert new_balance == 200_000
+    assert new_balance == 0
 
 
 @pytest.mark.asyncio
@@ -204,6 +232,8 @@ async def test_recalculate_balance_includes_transfers(db_session):
             to_member_id=member2_id,
             amount=100_000,
             created_by=member1_id,
+            status="pending",
+            settlement_method="bank_transfer",
         )
     )
     await db_session.commit()
@@ -211,8 +241,8 @@ async def test_recalculate_balance_includes_transfers(db_session):
     balance1 = await recalculate(db_session, member1_id)
     balance2 = await recalculate(db_session, member2_id)
 
-    assert balance1 == 100_000
-    assert balance2 == -100_000
+    assert balance1 == -100_000
+    assert balance2 == 100_000
 
 
 @pytest.mark.asyncio
@@ -267,6 +297,7 @@ async def test_recalculate_balance_full_example(db_session):
     user_id = uuid.uuid4()
     other1_id = uuid.uuid4()
     other2_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
 
     db_session.add_all(
         [
@@ -291,24 +322,35 @@ async def test_recalculate_balance_full_example(db_session):
                 balance=0,
                 joined_at=datetime.now(),
             ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
         ]
     )
 
+    # Topup transfer instead of ManualPayment
     db_session.add(
-        Payment(
+        Transfer(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
-            member_id=user_id,
+            from_member_id=None,  # Topup
+            to_member_id=user_id,
             amount=500_000,
-            source="cash",
-            status="verified",
+            created_by=admin_id,
+            status="completed",
+            settlement_method="manual",
+            source="manual",
         )
     )
     await _add_closed_cash_out(
         db_session,
         tenant_id=tenant_id,
         paid_by=user_id,
-        created_by=user_id,
+        created_by=admin_id,
         title="Court booking",
         category="booking",
         line_items=[
@@ -327,3 +369,391 @@ async def test_recalculate_balance_full_example(db_session):
 
     new_balance = await recalculate(db_session, user_id)
     assert new_balance == 700_000
+
+
+# ==================== NEW TDD TESTS ====================
+
+@pytest.mark.asyncio
+async def test_topup_transfer_increases_balance(db_session):
+    """Transfer with from_member_id=None, status=completed increases member balance."""
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=member_id,
+                tenant_id=tenant_id,
+                name="John",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+
+    # Topup transfer (from_member_id=None)
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=None,  # Topup
+            to_member_id=member_id,
+            amount=500_000,
+            created_by=admin_id,
+            status="completed",
+            settlement_method="manual",
+            source="manual",
+        )
+    )
+    await db_session.commit()
+
+    new_balance = await recalculate(db_session, member_id)
+    assert new_balance == 500_000
+
+
+@pytest.mark.asyncio
+async def test_pending_settlement_affects_balance(db_session):
+    """Pending Transfer with both members: debtor balance negative, creditor positive."""
+    tenant_id = uuid.uuid4()
+    debtor_id = uuid.uuid4()
+    creditor_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=debtor_id,
+                tenant_id=tenant_id,
+                name="Debtor",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=creditor_id,
+                tenant_id=tenant_id,
+                name="Creditor",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+
+    # Pending settlement
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=debtor_id,
+            to_member_id=creditor_id,
+            amount=100_000,
+            created_by=admin_id,
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+    )
+    await db_session.commit()
+
+    debtor_balance = await recalculate(db_session, debtor_id)
+    creditor_balance = await recalculate(db_session, creditor_id)
+
+    assert debtor_balance == -100_000
+    assert creditor_balance == 100_000
+
+
+@pytest.mark.asyncio
+async def test_completed_settlement_no_balance_effect(db_session):
+    """Completed Transfer with from_member_id != None has no balance effect."""
+    tenant_id = uuid.uuid4()
+    debtor_id = uuid.uuid4()
+    creditor_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=debtor_id,
+                tenant_id=tenant_id,
+                name="Debtor",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=creditor_id,
+                tenant_id=tenant_id,
+                name="Creditor",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+
+    # Completed settlement - should not affect balance
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=debtor_id,
+            to_member_id=creditor_id,
+            amount=100_000,
+            created_by=admin_id,
+            status="completed",
+            settlement_method="bank_transfer",
+        )
+    )
+    await db_session.commit()
+
+    debtor_balance = await recalculate(db_session, debtor_id)
+    creditor_balance = await recalculate(db_session, creditor_id)
+
+    assert debtor_balance == 0
+    assert creditor_balance == 0
+
+
+@pytest.mark.asyncio
+async def test_mixed_topup_and_settlement(db_session):
+    """Topup + pending settlement should give correct net balance."""
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    other_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=member_id,
+                tenant_id=tenant_id,
+                name="John",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=other_id,
+                tenant_id=tenant_id,
+                name="Other",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+
+    # Topup transfer
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=None,
+            to_member_id=member_id,
+            amount=500_000,
+            created_by=admin_id,
+            status="completed",
+            settlement_method="manual",
+            source="manual",
+        )
+    )
+    # Pending settlement from member
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=member_id,
+            to_member_id=other_id,
+            amount=150_000,
+            created_by=admin_id,
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+    )
+    # Pending settlement to member
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=other_id,
+            to_member_id=member_id,
+            amount=50_000,
+            created_by=admin_id,
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+    )
+    await db_session.commit()
+
+    # Balance = topup(500k) + received(50k) - sent(150k) = 400k
+    member_balance = await recalculate(db_session, member_id)
+    assert member_balance == 400_000
+
+
+@pytest.mark.asyncio
+async def test_rejected_topup_no_balance_effect(db_session):
+    """Transfer with status=cancelled should have no balance effect."""
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=member_id,
+                tenant_id=tenant_id,
+                name="John",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+
+    # Cancelled topup - should not affect balance
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=None,
+            to_member_id=member_id,
+            amount=500_000,
+            created_by=admin_id,
+            status="cancelled",
+            settlement_method="manual",
+            source="manual",
+        )
+    )
+    await db_session.commit()
+
+    new_balance = await recalculate(db_session, member_id)
+    assert new_balance == 0
+
+
+@pytest.mark.asyncio
+async def test_zero_sum_invariant(db_session):
+    """All member balances sum to zero (excluding topups)."""
+    tenant_id = uuid.uuid4()
+    member1_id = uuid.uuid4()
+    member2_id = uuid.uuid4()
+    member3_id = uuid.uuid4()
+    admin_id = uuid.uuid4()
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=member1_id,
+                tenant_id=tenant_id,
+                name="Member1",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=member2_id,
+                tenant_id=tenant_id,
+                name="Member2",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=member3_id,
+                tenant_id=tenant_id,
+                name="Member3",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=admin_id,
+                tenant_id=tenant_id,
+                name="Admin",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+
+    # Pending settlement: member1 owes member2
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=member1_id,
+            to_member_id=member2_id,
+            amount=100_000,
+            created_by=admin_id,
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+    )
+    # Pending settlement: member2 owes member3
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=member2_id,
+            to_member_id=member3_id,
+            amount=50_000,
+            created_by=admin_id,
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+    )
+    # Topup for member1 (excluded from zero sum)
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=None,
+            to_member_id=member1_id,
+            amount=500_000,
+            created_by=admin_id,
+            status="completed",
+            settlement_method="manual",
+            source="manual",
+        )
+    )
+    await db_session.commit()
+
+    # Recalculate all balances
+    balance1 = await recalculate(db_session, member1_id)
+    balance2 = await recalculate(db_session, member2_id)
+    balance3 = await recalculate(db_session, member3_id)
+
+    # Member1: topup 500k + received 0 - sent 100k = 400k
+    assert balance1 == 400_000
+    # Member2: received 100k - sent 50k = 50k
+    assert balance2 == 50_000
+    # Member3: received 50k = 50k
+    assert balance3 == 50_000
+    # Zero sum invariant: excluding topups, all member balances should sum to zero
+    # Sum of balances - topups = (-100k + 50k + 50k) = 0
+    # Here: (400k - 500k) + 50k + 50k = 0
+    assert (balance1 - 500_000) + balance2 + balance3 == 0

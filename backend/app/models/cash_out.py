@@ -3,11 +3,15 @@ from __future__ import annotations
 import uuid
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, BaseMixin
+
+if TYPE_CHECKING:
+    from app.models.transfer import Transfer
 
 
 class CashOut(Base, BaseMixin):
@@ -67,3 +71,6 @@ class CashOutLineSplit(Base, BaseMixin):
     )
     share_amount: Mapped[int] = mapped_column(Integer)
     line_item: Mapped[CashOutLineItem] = relationship(back_populates="splits")
+    transfer: Mapped[Transfer | None] = relationship(
+        back_populates="split", lazy="selectin"
+    )

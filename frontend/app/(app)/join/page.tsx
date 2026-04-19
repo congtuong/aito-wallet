@@ -1,25 +1,31 @@
-'use client'
+"use client";
 
-import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { toast } from 'sonner'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { tenantApi } from '@/lib/api'
-import gsap from 'gsap'
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { tenantApi } from "@/lib/api";
+import gsap from "gsap";
 
 export default function JoinPage() {
-  const router = useRouter()
-  const [inviteCode, setInviteCode] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
+  const router = useRouter();
+  const [inviteCode, setInviteCode] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  const cardRef = useRef<HTMLDivElement>(null)
-  const titleRef = useRef<HTMLDivElement>(null)
-  const formRef = useRef<HTMLFormElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
     tl.from(cardRef.current, {
       opacity: 0,
@@ -33,7 +39,7 @@ export default function JoinPage() {
           y: 20,
           duration: 0.5,
         },
-        '-=0.3'
+        "-=0.3",
       )
       .from(
         formRef.current,
@@ -42,28 +48,28 @@ export default function JoinPage() {
           y: 20,
           duration: 0.5,
         },
-        '-=0.3'
-      )
-  }, [])
+        "-=0.3",
+      );
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+    e.preventDefault();
 
     if (!inviteCode.trim()) {
-      toast.error('Please enter an invite code')
-      return
+      toast.error("Please enter an invite code");
+      return;
     }
 
     try {
-      setIsLoading(true)
-      const tenant = await tenantApi.join({ invite_code: inviteCode.trim() })
-      toast.success('Successfully joined the group!')
-      router.push(`/t/${tenant.id}`)
+      setIsLoading(true);
+      const tenant = await tenantApi.join({ invite_code: inviteCode.trim() });
+      toast.success("Successfully joined the group!");
+      router.push(`/t/${tenant.id}`);
     } catch (error) {
-      console.error('Failed to join group:', error)
-      toast.error('Invalid or expired invite code')
+      console.error("Failed to join group:", error);
+      toast.error("Invalid or expired invite code");
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
   }
 
@@ -90,9 +96,9 @@ export default function JoinPage() {
                 <Input
                   id="inviteCode"
                   value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                  onChange={(e) => setInviteCode(e.target.value)}
                   placeholder="Enter invite code"
-                  className="font-mono uppercase"
+                  className="font-mono"
                   autoFocus
                 />
                 <p className="text-xs text-muted-foreground">
@@ -101,7 +107,7 @@ export default function JoinPage() {
               </div>
 
               <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? 'Joining...' : 'Join Group'}
+                {isLoading ? "Joining..." : "Join Group"}
               </Button>
 
               <div className="text-center">
@@ -109,7 +115,7 @@ export default function JoinPage() {
                   type="button"
                   variant="link"
                   className="text-sm"
-                  onClick={() => router.push('/')}
+                  onClick={() => router.push("/")}
                 >
                   Back to Home
                 </Button>
@@ -119,5 +125,5 @@ export default function JoinPage() {
         </Card>
       </div>
     </div>
-  )
+  );
 }

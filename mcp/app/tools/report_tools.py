@@ -4,7 +4,6 @@ from collections import defaultdict
 from datetime import date, datetime
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.payment import Payment
 from app.models.cash_out import CashOut
 from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
@@ -74,13 +73,14 @@ async def get_summary(db: AsyncSession, tenant_id: str) -> str:
     """
     tenant_uuid = uuid.UUID(tenant_id)
 
-    # Total verified payments
-    stmt_payments = select(func.sum(Payment.amount)).where(
-        Payment.tenant_id == tenant_uuid,
-        Payment.status == "verified",
+    # Total topups (from_member_id IS NULL, status = completed)
+    stmt_topups = select(func.sum(Transfer.amount)).where(
+        Transfer.tenant_id == tenant_uuid,
+        Transfer.from_member_id.is_(None),
+        Transfer.status == "completed",
     )
-    result_payments = await db.execute(stmt_payments)
-    total_payments = result_payments.scalar() or 0
+    result_topups = await db.execute(stmt_topups)
+    total_topups = result_topups.scalar() or 0
 
     # Total closed cash outs
     stmt_cash_outs = select(func.sum(CashOut.total_amount)).where(
@@ -112,7 +112,7 @@ async def get_summary(db: AsyncSession, tenant_id: str) -> str:
     lines = [
         "Summary Report",
         "=" * 40,
-        f"Total Payments: {total_payments:,} VND",
+        f"Total Topups: {total_topups:,} VND",
         f"Total Cash Outs: {total_cash_outs:,} VND",
         f"Total Transfers: {total_transfers:,} VND",
         "",
@@ -176,19 +176,20 @@ async def get_monthly_report(db: AsyncSession, tenant_id: str) -> str:
     """
     tenant_uuid = uuid.UUID(tenant_id)
 
-    # Get all payments
-    stmt_payments = select(Payment).where(
-        Payment.tenant_id == tenant_uuid,
-        Payment.status == "verified",
+    # Get all topups (from_member_id IS NULL, status = completed)
+    stmt_topups = select(Transfer).where(
+        Transfer.tenant_id == tenant_uuid,
+        Transfer.from_member_id.is_(None),
+        Transfer.status == "completed",
     )
-    result_payments = await db.execute(stmt_payments)
-    payments = result_payments.scalars().all()
+    result_topups = await db.execute(stmt_topups)
+    topups = result_topups.scalars().all()
 
-    payments_by_month: dict[date, int] = defaultdict(int)
-    for payment in payments:
-        if payment.created_at:
-            month_date = date(payment.created_at.year, payment.created_at.month, 1)
-            payments_by_month[month_date] += payment.amount
+    topups_by_month: dict[date, int] = defaultdict(int)
+    for topup in topups:
+        if topup.created_at:
+            month_date = date(topup.created_at.year, topup.created_at.month, 1)
+            topups_by_month[month_date] += topup.amount
 
     # Get all cash outs
     stmt_cash_outs = select(CashOut).where(
@@ -217,7 +218,7 @@ async def get_monthly_report(db: AsyncSession, tenant_id: str) -> str:
 
     # Combine all months
     all_months = (
-        set(payments_by_month.keys())
+        set(topups_by_month.keys())
         | set(cash_outs_by_month.keys())
         | set(transfers_by_month.keys())
     )
@@ -229,7 +230,7 @@ async def get_monthly_report(db: AsyncSession, tenant_id: str) -> str:
     for month in sorted(all_months):
         month_str = month.strftime("%B %Y")
         lines.append(f"{month_str}:")
-        lines.append(f"  Payments: {payments_by_month.get(month, 0):,} VND")
+        lines.append(f"  Topups: {topups_by_month.get(month, 0):,} VND")
         lines.append(f"  Cash Outs: {cash_outs_by_month.get(month, 0):,} VND")
         lines.append(f"  Transfers: {transfers_by_month.get(month, 0):,} VND")
         lines.append("")

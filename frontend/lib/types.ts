@@ -110,26 +110,25 @@ export interface PaymentVerify {
 export interface PaymentResponse {
   id: string
   tenant_id: string
-  member_id: string
+  from_member_id: string | null
+  to_member_id: string
   amount: number
   source: string
   status: string
   description?: string | null
-  transaction_id?: string | null
-  provider?: string | null
+  verified_by?: string | null
   created_at: string
 }
 
-export interface BankTransferRequestCreate {
-  receiver_member_id: string
-  amount: number
-  description?: string
+export interface BankTransferQRRequest {
+  transfer_id: string
+  bank_config_id?: string
 }
 
-export interface BankTransferRequestResponse {
-  id: string
+export interface BankTransferQRResponse {
+  transfer_id: string
   tenant_id: string
-  payer_member_id: string
+  payer_member_id: string | null
   receiver_member_id: string
   amount: number
   description?: string | null
@@ -194,6 +193,9 @@ export interface CashOutUpdate {
   notes?: string | null
 }
 
+export interface TransferOwnershipRequest {
+  new_paid_by: string
+}
 
 export interface CashOutResponse {
   id: string
@@ -244,11 +246,17 @@ export interface TransferCreate {
 export interface TransferResponse {
   id: string
   tenant_id: string
+  cash_out_id?: string | null
   from_member_id: string
   to_member_id: string
   amount: number
   description?: string | null
   created_by: string
+  status: string
+  settlement_method: string
+  completed_at?: string | null
+  settled_by_webhook_id?: string | null
+  split_id?: string | null
   created_at: string
 }
 
@@ -378,4 +386,43 @@ export interface AISettings {
 export interface AISettingsUpdate {
   provider: AIProvider
   api_key?: string
+}
+
+// --- Bank Config ---
+
+export interface BankConfigCreate {
+  bank_bin: string
+  bank_account_number: string
+  bank_account_name: string
+  label?: string
+  is_default: boolean
+}
+
+export interface BankConfigUpdate {
+  bank_bin?: string
+  bank_account_number?: string
+  bank_account_name?: string
+  label?: string
+  is_default?: boolean
+}
+
+export interface BankConfigResponse {
+  id: string
+  tenant_id: string
+  bank_bin: string
+  bank_name: string
+  bank_short_name: string
+  bank_account_number: string
+  bank_account_name: string
+  label: string | null
+  is_default: boolean
+  created_at: string
+}
+
+export interface BankOption {
+  id: number
+  name: string
+  code: string
+  bin: string
+  shortName: string
 }

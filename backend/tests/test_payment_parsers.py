@@ -81,7 +81,7 @@ class TestSePayParser:
     def test_sepay_parser_validates_with_correct_auth_header(self):
         """Should return True when Authorization header matches."""
         parser = SePayParser()
-        secret = "test_api_key"
+        secret = "test_api_key"  # pragma: allowlist secret
         payload = {"auth_header": f"Apikey {secret}"}
 
         result = parser.validate(payload, secret)
@@ -91,7 +91,7 @@ class TestSePayParser:
     def test_sepay_parser_validates_with_incorrect_auth_header(self):
         """Should return False when Authorization header does not match."""
         parser = SePayParser()
-        secret = "correct_key"
+        secret = "correct_key"  # pragma: allowlist secret
         payload = {"auth_header": "Apikey wrong_key"}
 
         result = parser.validate(payload, secret)

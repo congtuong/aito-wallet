@@ -1,12 +1,12 @@
-'use client'
+"use client";
 
-import { use, useEffect, useState } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { memberApi } from '@/lib/api'
-import type { MemberResponse } from '@/lib/types'
-import { BalanceBadge } from '@/components/BalanceBadge'
-import { Button } from '@/components/ui/button'
+import { use, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { memberApi } from "@/lib/api";
+import type { MemberResponse } from "@/lib/types";
+import { BalanceBadge } from "@/components/BalanceBadge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -14,20 +14,20 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
-import { Plus, Pencil, Trash2, Loader2 } from 'lucide-react'
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 
 export default function MembersPage({
   params,
 }: {
-  params: Promise<{ tenantId: string }>
+  params: Promise<{ tenantId: string }>;
 }) {
-  const router = useRouter()
-  const { tenantId } = use(params)
+  const router = useRouter();
+  const { tenantId } = use(params);
 
-  const [isLoading, setIsLoading] = useState(true)
-  const [members, setMembers] = useState<MemberResponse[]>([])
+  const [isLoading, setIsLoading] = useState(true);
+  const [members, setMembers] = useState<MemberResponse[]>([]);
 
   useEffect(() => {
     memberApi
@@ -36,27 +36,27 @@ export default function MembersPage({
       .catch(() => {
         // Handle error
       })
-      .finally(() => setIsLoading(false))
-  }, [tenantId])
+      .finally(() => setIsLoading(false));
+  }, [tenantId]);
 
   const handleDelete = async (memberId: string) => {
-    if (!confirm('Are you sure you want to delete this member?')) return
+    if (!confirm("Are you sure you want to delete this member?")) return;
 
     try {
-      await memberApi.delete(tenantId, memberId)
-      setMembers(members.filter((m) => m.id !== memberId))
+      await memberApi.delete(tenantId, memberId);
+      setMembers(members.filter((m) => m.id !== memberId));
     } catch (error) {
       // Handle error - show toast notification
-      console.error('Failed to delete member:', error)
+      console.error("Failed to delete member:", error);
     }
-  }
+  };
 
   if (isLoading) {
     return (
       <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
-    )
+    );
   }
 
   return (
@@ -108,7 +108,7 @@ export default function MembersPage({
               members.map((member) => (
                 <TableRow key={member.id}>
                   <TableCell className="font-medium">{member.name}</TableCell>
-                  <TableCell>{member.phone || '-'}</TableCell>
+                  <TableCell>{member.phone || "-"}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className="capitalize">
                       {member.role}
@@ -123,7 +123,9 @@ export default function MembersPage({
                         variant="ghost"
                         size="icon"
                         onClick={() =>
-                          router.push(`/t/${tenantId}/members/${member.id}/edit`)
+                          router.push(
+                            `/t/${tenantId}/members/${member.id}/edit`,
+                          )
                         }
                       >
                         <Pencil className="h-4 w-4" />
@@ -144,5 +146,5 @@ export default function MembersPage({
         </Table>
       </div>
     </div>
-  )
+  );
 }

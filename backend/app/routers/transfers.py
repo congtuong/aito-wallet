@@ -21,6 +21,7 @@ async def create_transfer(
     try:
         transfer = await service.create(
             tenant_id=tenant_id,
+            cash_out_id=None,
             from_id=data.from_member_id,
             to_id=data.to_member_id,
             amount=data.amount,

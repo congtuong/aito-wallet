@@ -13,7 +13,7 @@ async def test_get_summary_totals(db_session):
     """Test that get_summary returns correct totals."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
-    from app.models.payment import Payment
+    from app.models.transfer import Transfer
     from app.models.cash_out import CashOut, CashOutParticipant
 
     # Create tenant and member
@@ -25,15 +25,17 @@ async def test_get_summary_totals(db_session):
     db_session.add(member)
     await db_session.flush()
 
-    # Add verified payment
-    payment = Payment(
+    # Add completed topup transfer (from_member_id IS NULL)
+    topup = Transfer(
         tenant_id=tenant.id,
-        member_id=member.id,
+        from_member_id=None,
+        to_member_id=member.id,
         amount=100000,
-        source="cash",
-        status="verified",
+        status="completed",
+        source="manual",
+        created_by=member.id,
     )
-    db_session.add(payment)
+    db_session.add(topup)
 
     # Add closed cash out
     cash_out = CashOut(
@@ -60,7 +62,7 @@ async def test_get_summary_totals(db_session):
     # Get summary
     result = await get_summary(db_session, str(tenant.id))
 
-    assert "100,000" in result  # Total payments
+    assert "100,000" in result  # Total topups
     assert "60,000" in result  # Total cash outs
 
 
@@ -70,7 +72,7 @@ async def test_get_debts_simplification(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and members with debts
+    # Create tenant and members with balances
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -97,7 +99,7 @@ async def test_get_monthly_report_breakdown(db_session):
     """Test that get_monthly_report returns monthly breakdown."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
-    from app.models.payment import Payment
+    from app.models.transfer import Transfer
 
     # Create tenant and member
     tenant = Tenant(name="Test Court", invite_code="TEST123")
@@ -108,19 +110,21 @@ async def test_get_monthly_report_breakdown(db_session):
     db_session.add(member)
     await db_session.flush()
 
-    # Add payment
-    payment = Payment(
+    # Add topup transfer
+    topup = Transfer(
         tenant_id=tenant.id,
-        member_id=member.id,
+        from_member_id=None,
+        to_member_id=member.id,
         amount=100000,
-        source="cash",
-        status="verified",
+        status="completed",
+        source="manual",
+        created_by=member.id,
     )
-    db_session.add(payment)
+    db_session.add(topup)
     await db_session.flush()
 
     # Get monthly report
     result = await get_monthly_report(db_session, str(tenant.id))
 
-    # Should show current month with payment
+    # Should show current month with topup
     assert "100,000" in result

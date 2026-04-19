@@ -1,9 +1,12 @@
 import uuid
 
 import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.bank_transfer_request import BankTransferRequest
+from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
+from app.models.user import User
 from app.shared.repository import SQLAlchemyRepository
 
 
@@ -12,7 +15,7 @@ async def _register_user(async_client, email: str, name: str) -> tuple[str, str]
         "/api/auth/register",
         json={
             "email": email,
-            "password": "SecurePass123!",
+            "password": "SecurePass123!",  # pragma: allowlist secret
             "name": name,
         },
     )
@@ -21,8 +24,29 @@ async def _register_user(async_client, email: str, name: str) -> tuple[str, str]
     return data["token"], data["user_id"]
 
 
+async def _create_pending_bank_transfer(
+    db_session,
+    *,
+    tenant_id: uuid.UUID,
+    from_member_id: uuid.UUID,
+    to_member_id: uuid.UUID,
+    amount: int,
+) -> Transfer:
+    from app.services.transfers.service import TransferService
+    return await TransferService(db_session).create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=from_member_id,
+        to_id=to_member_id,
+        amount=amount,
+        created_by=from_member_id,
+        status="pending",
+        settlement_method="bank_transfer",
+    )
+
+
 @pytest.mark.asyncio
-async def test_create_bank_transfer_request_returns_qr_payload(async_client, db_session):
+async def test_create_bank_qr_returns_qr_payload(async_client, db_session):
     sender_token, _ = await _register_user(async_client, "sender@example.com", "Sender")
     receiver_token, _ = await _register_user(
         async_client,
@@ -58,45 +82,122 @@ async def test_create_bank_transfer_request_returns_qr_payload(async_client, db_
 
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     tenant_id = uuid.UUID(tenant["id"])
-    receiver_members = await member_repo.get_all(tenant_id=tenant_id)
-    receiver_member = next(member for member in receiver_members if member.role == "member")
+    members = await member_repo.get_all(tenant_id=tenant_id)
+    receiver_member = next(member for member in members if member.role == "member")
+    sender_member = next(member for member in members if member.role == "owner")
+
+    transfer = await _create_pending_bank_transfer(
+        db_session,
+        tenant_id=tenant_id,
+        from_member_id=sender_member.id,
+        to_member_id=receiver_member.id,
+        amount=120000,
+    )
 
     response = await async_client.post(
         f"/api/tenants/{tenant['id']}/payments/bank-transfer-requests",
         headers={"Authorization": f"Bearer {sender_token}"},
-        json={
-            "receiver_member_id": str(receiver_member.id),
-            "amount": 120000,
-        },
+        json={"transfer_id": str(transfer.id)},
     )
 
     assert response.status_code == 201
     data = response.json()
+    assert data["transfer_id"]
     assert data["amount"] == 120000
     assert data["status"] == "pending"
     assert data["bank_bin"] == "970422"
     assert data["bank_account_number"] == "0123456789"
     assert data["bank_account_name"] == "RECEIVER"
+    assert data["transfer_content"]
     assert data["transfer_content"].startswith("BM")
-    assert data["transfer_content"].endswith(data["id"].replace("-", "").upper())
+    assert data["transfer_content"].endswith(data["transfer_id"].replace("-", "").upper())
     assert data["qr_payload"]
 
-    request_repo = SQLAlchemyRepository(BankTransferRequest, db_session)
-    stored_request = await request_repo.get_by_id(uuid.UUID(data["id"]))
-    assert stored_request is not None
-    assert stored_request.transfer_content == data["transfer_content"]
+    transfer_repo = SQLAlchemyRepository(Transfer, db_session)
+    stored_transfer = await transfer_repo.get_by_id(transfer.id)
+    assert stored_transfer is not None
+    assert stored_transfer.status == "pending"
+    assert stored_transfer.settlement_method == "bank_transfer"
 
 
 @pytest.mark.asyncio
-async def test_create_bank_transfer_request_requires_receiver_bank_config(
-    async_client,
-    db_session,
-):
+async def test_get_transfer_status(async_client, db_session):
+    sender_token, _ = await _register_user(async_client, "qr-status-sender@example.com", "QR Sender")
+    receiver_token, _ = await _register_user(
+        async_client,
+        "qr-status-receiver@example.com",
+        "QR Receiver",
+    )
+
+    tenant_response = await async_client.post(
+        "/api/tenants",
+        headers={"Authorization": f"Bearer {sender_token}"},
+        json={"name": "QR Status Club"},
+    )
+    assert tenant_response.status_code == 201
+    tenant = tenant_response.json()
+
+    join_response = await async_client.post(
+        "/api/tenants/join",
+        headers={"Authorization": f"Bearer {receiver_token}"},
+        json={"invite_code": tenant["invite_code"]},
+    )
+    assert join_response.status_code == 201
+
+    bank_response = await async_client.patch(
+        "/api/auth/me/bank-account",
+        headers={"Authorization": f"Bearer {receiver_token}"},
+        json={
+            "bank_bin": "970422",
+            "bank_account_number": "0123456789",
+            "bank_account_name": "QR STATUS RECEIVER",
+        },
+    )
+    assert bank_response.status_code == 200
+
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    tenant_id = uuid.UUID(tenant["id"])
+    members = await member_repo.get_all(tenant_id=tenant_id)
+    receiver_member = next(member for member in members if member.role == "member")
+    sender_member = next(member for member in members if member.role == "owner")
+
+    transfer = await _create_pending_bank_transfer(
+        db_session,
+        tenant_id=tenant_id,
+        from_member_id=sender_member.id,
+        to_member_id=receiver_member.id,
+        amount=100000,
+    )
+
+    response = await async_client.post(
+        f"/api/tenants/{tenant['id']}/payments/bank-transfer-requests",
+        headers={"Authorization": f"Bearer {sender_token}"},
+        json={"transfer_id": str(transfer.id)},
+    )
+
+    assert response.status_code == 201
+
+    # Get transfer status from transfers endpoint
+    transfers_response = await async_client.get(
+        f"/transfers/{tenant['id']}",
+        headers={"Authorization": f"Bearer {sender_token}"},
+    )
+
+    assert transfers_response.status_code == 200
+    transfers = transfers_response.json()
+    assert len(transfers) == 1
+    transfer_data = transfers[0]
+    assert transfer_data["id"] == str(transfer.id)
+    assert transfer_data["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_create_bank_qr_requires_receiver_bank_config(async_client, db_session):
     sender_token, _ = await _register_user(async_client, "payer@example.com", "Payer")
     receiver_token, _ = await _register_user(
         async_client,
-        "plain-receiver@example.com",
-        "Plain Receiver",
+        "no-bank@example.com",
+        "No Bank",
     )
 
     tenant_response = await async_client.post(
@@ -114,18 +215,26 @@ async def test_create_bank_transfer_request_requires_receiver_bank_config(
     )
     assert join_response.status_code == 201
 
+    # Skip bank account setup for receiver
+
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     tenant_id = uuid.UUID(tenant["id"])
-    receiver_members = await member_repo.get_all(tenant_id=tenant_id)
-    receiver_member = next(member for member in receiver_members if member.role == "member")
+    members = await member_repo.get_all(tenant_id=tenant_id)
+    receiver_member = next(member for member in members if member.role == "member")
+    sender_member = next(member for member in members if member.role == "owner")
+
+    transfer = await _create_pending_bank_transfer(
+        db_session,
+        tenant_id=tenant_id,
+        from_member_id=sender_member.id,
+        to_member_id=receiver_member.id,
+        amount=90000,
+    )
 
     response = await async_client.post(
         f"/api/tenants/{tenant['id']}/payments/bank-transfer-requests",
         headers={"Authorization": f"Bearer {sender_token}"},
-        json={
-            "receiver_member_id": str(receiver_member.id),
-            "amount": 90000,
-        },
+        json={"transfer_id": str(transfer.id)},
     )
 
     assert response.status_code == 400
@@ -133,10 +242,7 @@ async def test_create_bank_transfer_request_requires_receiver_bank_config(
 
 
 @pytest.mark.asyncio
-async def test_create_bank_transfer_request_rejects_member_from_another_tenant(
-    async_client,
-    db_session,
-):
+async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, db_session):
     sender_token, _ = await _register_user(async_client, "tenant-a@example.com", "Tenant A")
     receiver_token, _ = await _register_user(
         async_client,
@@ -149,7 +255,6 @@ async def test_create_bank_transfer_request_rejects_member_from_another_tenant(
         headers={"Authorization": f"Bearer {sender_token}"},
         json={"name": "Tenant A"},
     )
-    assert tenant_a_response.status_code == 201
     tenant_a = tenant_a_response.json()
 
     tenant_b_response = await async_client.post(
@@ -157,9 +262,18 @@ async def test_create_bank_transfer_request_rejects_member_from_another_tenant(
         headers={"Authorization": f"Bearer {receiver_token}"},
         json={"name": "Tenant B"},
     )
-    assert tenant_b_response.status_code == 201
     tenant_b = tenant_b_response.json()
 
+    # Create extra member in tenant B
+    extra_member_response = await async_client.post(
+        f"/api/tenants/{tenant_b['id']}/members",
+        headers={"Authorization": f"Bearer {receiver_token}"},
+        json={"name": "Ghost Debtor", "phone": "0911222333"},
+    )
+    extra_member = extra_member_response.json()
+    extra_member_id = extra_member["id"]
+
+    # Set up bank account for tenant B's owner
     bank_response = await async_client.patch(
         "/api/auth/me/bank-account",
         headers={"Authorization": f"Bearer {receiver_token}"},
@@ -171,18 +285,26 @@ async def test_create_bank_transfer_request_rejects_member_from_another_tenant(
     )
     assert bank_response.status_code == 200
 
-    member_repo = SQLAlchemyRepository(TenantMember, db_session)
-    other_tenant_members = await member_repo.get_all(tenant_id=uuid.UUID(tenant_b["id"]))
-    receiver_member = other_tenant_members[0]
+    # Get tenant B owner's member ID
+    members_response = await async_client.get(
+        f"/api/tenants/{tenant_b['id']}/members",
+        headers={"Authorization": f"Bearer {receiver_token}"},
+    )
+    owner_member_id = members_response.json()[0]["id"]
+
+    transfer = await _create_pending_bank_transfer(
+        db_session,
+        tenant_id=uuid.UUID(tenant_b["id"]),
+        from_member_id=uuid.UUID(extra_member_id),
+        to_member_id=uuid.UUID(owner_member_id),
+        amount=50000,
+    )
 
     response = await async_client.post(
         f"/api/tenants/{tenant_a['id']}/payments/bank-transfer-requests",
         headers={"Authorization": f"Bearer {sender_token}"},
-        json={
-            "receiver_member_id": str(receiver_member.id),
-            "amount": 50000,
-        },
+        json={"transfer_id": str(transfer.id)},
     )
 
     assert response.status_code == 404
-    assert "receiver member" in response.json()["detail"].lower()
+    assert "transfer not found" in response.json()["detail"].lower()

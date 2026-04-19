@@ -46,6 +46,7 @@ class SePayParser:
         return ParsedPayment(
             amount=int(payload["transferAmount"]),
             phone=phone,
+            content=payload.get("content"),
             description=payload.get("description"),
             transaction_id=str(payload["id"]),
             provider="sepay",

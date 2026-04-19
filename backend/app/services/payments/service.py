@@ -1,40 +1,38 @@
-"""Payment service for processing payments and managing member balances."""
+"""Payment service for manual payments and webhook ingestion."""
 
-import json
 import uuid
 
+from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.bank_transfer_request import BankTransferRequest
-from app.models.payment import Payment
+from app.models.bank_config import BankConfig
+from app.models.payment import PaymentWebhook
+from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
+from app.models.transfer import Transfer
 from app.models.user import User
-from app.services.payments.bankqr import build_transfer_content, build_vietqr_payload
+from app.services.members.balance import recalculate
+from app.services.payments.bankqr import (
+    build_vietqr_payload,
+    extract_transfer_content,
+    parse_transfer_content,
+)
 from app.services.payments.protocols import PaymentParser
+from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 
 
 class PaymentService:
-    """Service for processing payments and managing balances.
-
-    Depends on PaymentParser protocol for webhook parsing,
-    allowing different payment providers to be injected.
-    """
+    """Service for manual payment workflows and payment webhooks."""
 
     def __init__(self, db: AsyncSession, parser: PaymentParser) -> None:
-        """Initialize payment service.
-
-        Args:
-            db: Database session
-            parser: Payment parser implementing PaymentParser protocol
-        """
         self.db = db
         self.parser = parser
-        self.payment_repo = SQLAlchemyRepository(Payment, db)
+        self.webhook_repo = SQLAlchemyRepository(PaymentWebhook, db)
         self.member_repo = SQLAlchemyRepository(TenantMember, db)
         self.user_repo = SQLAlchemyRepository(User, db)
-        self.bank_transfer_request_repo = SQLAlchemyRepository(BankTransferRequest, db)
+        self.transfer_repo = SQLAlchemyRepository(Transfer, db)
 
     async def process_webhook(
         self,
@@ -42,35 +40,9 @@ class PaymentService:
         provider: str,
         payload: dict,
         auth_header: str | None = None,
-    ) -> Payment:
-        """Process payment webhook from payment provider.
+    ) -> PaymentWebhook:
+        tenant = await self._get_tenant(tenant_id)
 
-        Creates a payment record and updates member balance.
-        If phone is not recognized, creates a ghost member (role=guest).
-
-        Args:
-            tenant_id: Tenant ID
-            provider: Payment provider name (e.g., "sepay")
-            payload: Raw webhook payload
-            auth_header: Authentication header from provider
-
-        Returns:
-            Created or duplicate Payment record
-
-        Raises:
-            ValueError: If validation fails or payload is invalid
-        """
-        # Get tenant secret for validation
-        from app.models.tenant import Tenant
-        stmt = select(Tenant).where(Tenant.id == tenant_id)
-        result = await self.db.execute(stmt)
-        tenant = result.scalar_one_or_none()
-        
-        if not tenant:
-            raise ValueError("Tenant not found")
-
-        # Validate authenticity
-        # Inject auth_header into payload copy for the parser's validate method
         validate_payload = payload.copy()
         if auth_header:
             validate_payload["auth_header"] = auth_header
@@ -78,43 +50,65 @@ class PaymentService:
         if not self.parser.validate(validate_payload, tenant.webhook_secret):
             raise ValueError("Invalid authentication")
 
-        # Parse payload
         parsed = self.parser.parse(payload)
-
-        # Check for duplicate transaction
-        existing = await self._find_by_transaction_id(
+        existing = await self._find_webhook_by_transaction_id(
             tenant_id,
+            provider,
             parsed.transaction_id,
         )
         if existing:
-            existing.status = "duplicate"
-            await self.db.flush()
             return existing
 
-        # Find or create member
-        member = await self._find_or_create_member(
-            tenant_id,
-            parsed.phone,
-        )
-
-        # Create payment (serialize payload as JSON string for SQLite compatibility)
-        payment = await self.payment_repo.create(
+        webhook = await self.webhook_repo.create(
             tenant_id=tenant_id,
-            member_id=member.id,
-            amount=parsed.amount,
-            source=provider,
-            status="verified",  # Webhook payments are auto-verified
-            transaction_id=parsed.transaction_id,
             provider=provider,
-            raw_payload=json.dumps(payload) if payload else None,
-            description=parsed.description,
+            parser_type=type(self.parser).__name__,
+            provider_transaction_id=parsed.transaction_id,
+            status="received",
+            parsed_payload=parsed.model_dump(mode="json"),
+            raw_payload=payload,
         )
 
-        # Update member balance
-        member.balance += parsed.amount
-        await self.db.flush()
+        transfer = await self._find_matching_transfer(tenant_id, parsed)
+        if transfer is not None:
+            if transfer.amount != parsed.amount:
+                webhook.status = "unmatched"
+                await self.db.flush()
+                return webhook
 
-        return payment
+            if transfer.status == "pending":
+                completed_transfer = await TransferService(self.db).complete(
+                    transfer.id,
+                    settled_by_webhook_id=webhook.id,
+                )
+                webhook.status = "matched"
+                webhook.matched_transfer_id = completed_transfer.id
+                await self.db.flush()
+                return webhook
+
+            webhook.status = "duplicate"
+            webhook.matched_transfer_id = transfer.id
+            await self.db.flush()
+            return webhook
+
+        # APPLIED path (no match): create Transfer instead of ManualPayment
+        member = await self._find_or_create_member(tenant_id, parsed.phone)
+        await TransferService(self.db).create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member.id,
+            amount=parsed.amount,
+            description=parsed.description,
+            created_by=member.id,
+            status="completed",
+            settlement_method="manual",
+            source=provider,
+        )
+        await recalculate(self.db, member.id)
+        webhook.status = "applied"
+        await self.db.flush()
+        return webhook
 
     async def record_manual(
         self,
@@ -122,94 +116,56 @@ class PaymentService:
         member_id: uuid.UUID,
         amount: int,
         description: str | None = None,
-    ) -> Payment:
-        """Record a manual payment (pending verification).
-
-        Args:
-            tenant_id: Tenant ID
-            member_id: Member ID
-            amount: Payment amount
-            description: Optional description
-
-        Returns:
-            Created Payment in pending status
-        """
-        return await self.payment_repo.create(
+    ) -> Transfer:
+        return await TransferService(self.db).create(
             tenant_id=tenant_id,
-            member_id=member_id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member_id,
             amount=amount,
-            source="manual",
-            status="pending",
             description=description,
+            created_by=member_id,
+            status="pending",
+            settlement_method="manual",
+            source="manual",
         )
 
     async def verify(
         self,
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
-    ) -> Payment:
-        """Verify a pending payment and update member balance.
-
-        Args:
-            payment_id: Payment ID to verify
-            verifier_member_id: ID of member verifying the payment
-
-        Returns:
-            Updated Payment with status=verified
-
-        Raises:
-            ValueError: If payment not found or already processed
-        """
-        payment = await self.payment_repo.get_by_id(payment_id)
-        if not payment:
+    ) -> Transfer:
+        transfer = await self.transfer_repo.get_by_id(payment_id)
+        if not transfer:
             raise ValueError("Payment not found")
-        if payment.status != "pending":
-            raise ValueError(f"Cannot verify payment with status: {payment.status}")
+        if transfer.status != "pending":
+            raise ValueError(f"Cannot verify payment with status: {transfer.status}")
+        if transfer.from_member_id is not None:
+            raise ValueError("Not a topup transfer")
 
-        # Update payment
-        payment = await self.payment_repo.update(
-            payment_id,
-            status="verified",
-            verified_by=verifier_member_id,
-        )
+        transfer.status = "completed"
+        transfer.verified_by = verifier_member_id
+        transfer.completed_at = datetime.now(UTC)
+        await self.db.flush()
 
-        # Update member balance
-        member = await self.member_repo.get_by_id(payment.member_id)
-        if member:
-            member.balance += payment.amount
-            await self.db.flush()
-
-        return payment
+        await recalculate(self.db, transfer.to_member_id)
+        return transfer
 
     async def reject(
         self,
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
-    ) -> Payment:
-        """Reject a pending payment without updating balance.
-
-        Args:
-            payment_id: Payment ID to reject
-            verifier_member_id: ID of member rejecting the payment
-
-        Returns:
-            Updated Payment with status=rejected
-
-        Raises:
-            ValueError: If payment not found or already processed
-        """
-        payment = await self.payment_repo.get_by_id(payment_id)
-        if not payment:
+    ) -> Transfer:
+        transfer = await self.transfer_repo.get_by_id(payment_id)
+        if not transfer:
             raise ValueError("Payment not found")
-        if payment.status != "pending":
-            raise ValueError(f"Cannot reject payment with status: {payment.status}")
+        if transfer.status != "pending":
+            raise ValueError(f"Cannot reject payment with status: {transfer.status}")
 
-        # Update payment (no balance change)
-        return await self.payment_repo.update(
-            payment_id,
-            status="rejected",
-            verified_by=verifier_member_id,
-        )
+        transfer.status = "cancelled"
+        transfer.verified_by = verifier_member_id
+        await self.db.flush()
+        return transfer
 
     async def list_payments(
         self,
@@ -218,132 +174,193 @@ class PaymentService:
         source: str | None = None,
         status: str | None = None,
         member_id: uuid.UUID | None = None,
-    ) -> list[Payment]:
-        """List payments with optional filtering.
-
-        Args:
-            tenant_id: Tenant ID
-            source: Optional filter by payment source
-            member_id: Optional filter by member
-
-        Returns:
-            List of Payment records
-        """
-        filters = {"tenant_id": tenant_id}
+    ) -> list[Transfer]:
+        stmt = select(Transfer).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_(None),
+        )
         if source:
-            filters["source"] = source
+            stmt = stmt.where(Transfer.source == source)
         if status:
-            filters["status"] = status
+            stmt = stmt.where(Transfer.status == status)
         if member_id:
-            filters["member_id"] = member_id
+            stmt = stmt.where(Transfer.to_member_id == member_id)
 
-        return await self.payment_repo.get_all(**filters)
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
 
-    async def create_bank_transfer_request(
+    async def generate_bank_qr(
         self,
         tenant_id: uuid.UUID,
-        payer_member_id: uuid.UUID,
-        receiver_member_id: uuid.UUID,
-        amount: int,
-        description: str | None = None,
-    ) -> tuple[BankTransferRequest, User, str]:
-        if amount <= 0:
-            raise ValueError("Amount must be greater than 0")
+        requester_member_id: uuid.UUID,
+        transfer_id: uuid.UUID,
+        bank_config_id: uuid.UUID | None = None,
+    ) -> tuple[Transfer, dict, str]:
+        """Generate VietQR for a pending bank transfer. Stateless - no DB record created."""
+        transfer = await self.transfer_repo.get_by_id(transfer_id)
+        if not transfer or transfer.tenant_id != tenant_id:
+            raise LookupError("Transfer not found")
+        if transfer.status != "pending":
+            raise ValueError("Only pending transfers can generate a bank QR")
+        if transfer.settlement_method != "bank_transfer":
+            raise ValueError("Transfer does not support bank transfer settlement")
 
-        receiver_member = await self.member_repo.get_by_id(receiver_member_id)
-        if not receiver_member or receiver_member.tenant_id != tenant_id:
-            raise LookupError("Receiver member not found")
+        # Determine who should be the payer and receiver from a bank perspective
+        # If it's a topup (from_member_id is None):
+        #   Real-world Payer: The member (to_member_id)
+        #   Real-world Receiver: The Tenant
+        # If it's a transfer between members:
+        #   Real-world Payer: from_member_id
+        #   Real-world Receiver: to_member_id
 
-        if receiver_member.user_id is None:
-            raise ValueError("Receiver member does not have a linked user account")
+        is_topup = transfer.from_member_id is None
 
-        receiver_user = await self.user_repo.get_by_id(receiver_member.user_id)
-        if receiver_user is None:
-            raise LookupError("Receiver user not found")
+        if is_topup:
+            if transfer.to_member_id != requester_member_id:
+                raise ValueError(
+                    "Only the member being topped up can generate a bank QR"
+                )
+        else:
+            if transfer.from_member_id != requester_member_id:
+                raise ValueError("Only the debtor can generate a bank QR")
 
-        if not all(
-            [
-                receiver_user.bank_bin,
-                receiver_user.bank_account_number,
-                receiver_user.bank_account_name,
-            ]
-        ):
-            raise ValueError("Receiver member has not configured bank transfer")
+        receiver_user = None
+        if not is_topup:
+            receiver_member = await self.member_repo.get_by_id(transfer.to_member_id)
+            if not receiver_member or receiver_member.tenant_id != tenant_id:
+                raise LookupError("Receiver member not found")
+            if receiver_member.user_id:
+                receiver_user = await self.user_repo.get_by_id(receiver_member.user_id)
 
-        request_id = uuid.uuid4()
-        normalized_description = description.strip() if description and description.strip() else None
-        transfer_content = build_transfer_content(request_id)
-        transfer_request = await self.bank_transfer_request_repo.create(
-            id=request_id,
-            tenant_id=tenant_id,
-            payer_member_id=payer_member_id,
-            receiver_member_id=receiver_member_id,
-            amount=amount,
-            description=normalized_description,
-            transfer_content=transfer_content,
-            status="pending",
-        )
+        # Determine bank account info from bank_config_id, tenant default, or user personal bank
+        bank_bin = None
+        bank_account_number = None
+        bank_account_name = None
+
+        if bank_config_id:
+            # Use specific bank config
+            stmt = select(BankConfig).where(
+                BankConfig.id == bank_config_id,
+                BankConfig.tenant_id == tenant_id,
+            )
+            result = await self.db.execute(stmt)
+            config = result.scalar_one_or_none()
+            if not config:
+                raise ValueError("Bank config not found")
+            bank_bin = config.bank_bin
+            bank_account_number = config.bank_account_number
+            bank_account_name = config.bank_account_name
+        else:
+            # Try tenant default config
+            stmt = select(BankConfig).where(
+                BankConfig.tenant_id == tenant_id,
+                BankConfig.is_default.is_(True),
+            )
+            result = await self.db.execute(stmt)
+            default_config = result.scalar_one_or_none()
+            if default_config:
+                bank_bin = default_config.bank_bin
+                bank_account_number = default_config.bank_account_number
+                bank_account_name = default_config.bank_account_name
+
+        # Fall back to user's personal bank fields if it's NOT a topup
+        if not bank_bin and not is_topup and receiver_user:
+            if all(
+                [
+                    receiver_user.bank_bin,
+                    receiver_user.bank_account_number,
+                    receiver_user.bank_account_name,
+                ]
+            ):
+                bank_bin = receiver_user.bank_bin
+                bank_account_number = receiver_user.bank_account_number
+                bank_account_name = receiver_user.bank_account_name
+
+        if not bank_bin:
+            raise ValueError(
+                "No bank transfer configuration found for this transfer. "
+                "The tenant must set a default bank account or the receiver must have bank info."
+            )
+
+        transfer_content = f"BM{transfer.id.hex.upper()}"
         qr_payload = build_vietqr_payload(
-            receiver_user.bank_bin,
-            receiver_user.bank_account_number,
-            amount,
+            bank_bin,
+            bank_account_number,
+            transfer.amount,
             transfer_content,
         )
-        return transfer_request, receiver_user, qr_payload
 
-    async def _find_by_transaction_id(
+        bank_details = {
+            "bank_bin": bank_bin,
+            "bank_account_number": bank_account_number,
+            "bank_account_name": bank_account_name,
+        }
+
+        return transfer, bank_details, qr_payload
+
+    async def _get_tenant(self, tenant_id: uuid.UUID) -> Tenant:
+        stmt = select(Tenant).where(Tenant.id == tenant_id)
+        result = await self.db.execute(stmt)
+        tenant = result.scalar_one_or_none()
+        if not tenant:
+            raise ValueError("Tenant not found")
+        return tenant
+
+    async def _find_webhook_by_transaction_id(
         self,
         tenant_id: uuid.UUID,
+        provider: str,
         transaction_id: str | None,
-    ) -> Payment | None:
-        """Find payment by transaction ID.
-
-        Args:
-            tenant_id: Tenant ID
-            transaction_id: Transaction ID to search
-
-        Returns:
-            Payment if found, None otherwise
-        """
+    ) -> PaymentWebhook | None:
         if not transaction_id:
             return None
 
-        stmt = select(Payment).where(
-            Payment.tenant_id == tenant_id,
-            Payment.transaction_id == transaction_id,
+        stmt = select(PaymentWebhook).where(
+            PaymentWebhook.tenant_id == tenant_id,
+            PaymentWebhook.provider == provider,
+            PaymentWebhook.provider_transaction_id == transaction_id,
         )
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def _find_matching_transfer(
+        self,
+        tenant_id: uuid.UUID,
+        parsed_payment,
+    ) -> Transfer | None:
+        transfer_content = extract_transfer_content(parsed_payment.content)
+        if not transfer_content:
+            transfer_content = extract_transfer_content(parsed_payment.description)
+        if not transfer_content:
+            return None
+
+        transfer_id = parse_transfer_content(transfer_content)
+        if transfer_id is None:
+            return None
+
+        transfer = await self.transfer_repo.get_by_id(transfer_id)
+        if not transfer or transfer.tenant_id != tenant_id:
+            return None
+
+        return transfer
 
     async def _find_or_create_member(
         self,
         tenant_id: uuid.UUID,
         phone: str | None,
     ) -> TenantMember:
-        """Find existing member by phone or create ghost member.
-
-        Args:
-            tenant_id: Tenant ID
-            phone: Phone number to search
-
-        Returns:
-            Existing or newly created TenantMember
-        """
         if not phone:
             raise ValueError("Phone number required to identify member")
 
-        # Try to find existing member
         stmt = select(TenantMember).where(
             TenantMember.tenant_id == tenant_id,
             TenantMember.phone == phone,
         )
         result = await self.db.execute(stmt)
         member = result.scalar_one_or_none()
-
         if member:
             return member
 
-        # Create ghost member (role=guest)
         return await self.member_repo.create(
             tenant_id=tenant_id,
             name=f"Guest ({phone})",

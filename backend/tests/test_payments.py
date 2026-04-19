@@ -2,24 +2,27 @@ import uuid
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 
-from app.models.payment import Payment
-from app.schemas.payment import ParsedPayment
+from app.models.payment import PaymentWebhook
+from app.models.tenant_member import TenantMember
+from app.models.transfer import Transfer
+from app.models.user import User
 from app.services.payments.service import PaymentService
 from app.services.payments.sepay import SePayParser
 
 
 @pytest.mark.asyncio
 class TestPaymentService:
-    """Test suite for Payment service."""
+    """Test suite for Payment service with Transfer-based topups."""
 
-    async def test_process_webhook_payment_creates_payment_and_updates_balance(
+    async def test_process_webhook_creates_topup_transfer(
         self,
         db_session,
         tenant,
         member,
     ):
-        """Should create payment and update member balance on webhook."""
+        """Should create a completed topup transfer on webhook."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -31,17 +34,27 @@ class TestPaymentService:
             "description": "Top up",
         }
 
-        # Use auth header
         auth_header = f"Apikey {tenant.webhook_secret}"
-        payment = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
+        webhook = await service.process_webhook(
+            tenant.id, "sepay", payload, auth_header=auth_header
+        )
 
-        assert payment.amount == 100000
-        assert payment.status == "verified"  # Auto-verified from webhook
-        assert payment.source == "sepay"
-        assert payment.member_id == member.id
-        assert payment.transaction_id == "txn_123"
+        assert webhook.status == "applied"
 
-        # Check balance was updated
+        # Verify topup transfer was created
+        stmt = select(Transfer).where(
+            Transfer.tenant_id == tenant.id,
+            Transfer.to_member_id == member.id,
+            Transfer.from_member_id.is_(None),
+        )
+        result = await db_session.execute(stmt)
+        transfer = result.scalar_one()
+
+        assert transfer.amount == 100000
+        assert transfer.status == "completed"
+        assert transfer.source == "sepay"
+
+        # Check balance was updated via recalculate
         await db_session.refresh(member)
         assert member.balance == 100000
 
@@ -56,32 +69,28 @@ class TestPaymentService:
 
         payload = {
             "transferAmount": 50000,
-            "content": "0998765432",  # Unknown phone
+            "content": "0998765432",
             "id": "txn_456",
             "transferType": "in",
             "description": "New member payment",
         }
 
         auth_header = f"Apikey {tenant.webhook_secret}"
-        payment = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
+        webhook = await service.process_webhook(
+            tenant.id, "sepay", payload, auth_header=auth_header
+        )
 
-        assert payment.amount == 50000
-        assert payment.status == "verified"
-        assert payment.source == "sepay"
+        assert webhook.status == "applied"
 
         # Verify ghost member was created
-        from app.models.tenant_member import TenantMember
-        from sqlalchemy import select
-
         stmt = select(TenantMember).where(
             TenantMember.tenant_id == tenant.id,
             TenantMember.phone == "0998765432",
         )
         result = await db_session.execute(stmt)
-        ghost_member = result.scalar_one_or_none()
+        ghost_member = result.scalar_one()
 
-        assert ghost_member is not None
-        assert ghost_member.role == "guest"  # Ghost members are guests
+        assert ghost_member.role == "guest"
         assert ghost_member.balance == 50000
 
     async def test_process_webhook_duplicate_transaction_ignored(
@@ -102,18 +111,22 @@ class TestPaymentService:
             "description": "First",
         }
 
-        # First webhook
         auth_header = f"Apikey {tenant.webhook_secret}"
-        payment1 = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
-        assert payment1.status == "verified"
+        webhook1 = await service.process_webhook(
+            tenant.id, "sepay", payload, auth_header=auth_header
+        )
+        assert webhook1.status == "applied"
+
         await db_session.refresh(member)
         first_balance = member.balance
 
-        # Duplicate webhook (same transaction_id)
-        payment2 = await service.process_webhook(tenant.id, "sepay", payload, auth_header=auth_header)
+        # Duplicate webhook (same transaction_id) returns the same webhook
+        webhook2 = await service.process_webhook(
+            tenant.id, "sepay", payload, auth_header=auth_header
+        )
 
-        assert payment2.status == "duplicate"
-        assert payment2.id == payment1.id
+        assert webhook2.id == webhook1.id
+        assert webhook2.status == "applied"
 
         # Balance should not change
         await db_session.refresh(member)
@@ -125,24 +138,25 @@ class TestPaymentService:
         tenant,
         member,
     ):
-        """Should record manual payment in pending state."""
+        """Should record manual payment as a pending topup transfer."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        payment = await service.record_manual(
+        transfer = await service.record_manual(
             tenant.id,
             member.id,
             150000,
             "Cash payment",
         )
 
-        assert payment.amount == 150000
-        assert payment.status == "pending"  # Manual payments start as pending
-        assert payment.source == "manual"
-        assert payment.member_id == member.id
-        assert payment.description == "Cash payment"
+        assert transfer.amount == 150000
+        assert transfer.status == "pending"
+        assert transfer.source == "manual"
+        assert transfer.to_member_id == member.id
+        assert transfer.from_member_id is None
+        assert transfer.description == "Cash payment"
 
-        # Balance should NOT be updated yet
+        # Balance should NOT be updated yet (pending topup)
         await db_session.refresh(member)
         assert member.balance == 0
 
@@ -153,12 +167,12 @@ class TestPaymentService:
         member,
         admin_member,
     ):
-        """Should verify payment and update member balance."""
+        """Should verify payment, complete transfer, and update member balance."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
         # Create pending payment
-        payment = await service.record_manual(
+        transfer = await service.record_manual(
             tenant.id,
             member.id,
             200000,
@@ -166,9 +180,9 @@ class TestPaymentService:
         )
 
         # Verify payment
-        verified = await service.verify(payment.id, admin_member.id)
+        verified = await service.verify(transfer.id, admin_member.id)
 
-        assert verified.status == "verified"
+        assert verified.status == "completed"
         assert verified.verified_by == admin_member.id
 
         # Balance should be updated
@@ -187,7 +201,7 @@ class TestPaymentService:
         service = PaymentService(db_session, parser)
 
         # Create pending payment
-        payment = await service.record_manual(
+        transfer = await service.record_manual(
             tenant.id,
             member.id,
             200000,
@@ -195,9 +209,9 @@ class TestPaymentService:
         )
 
         # Reject payment
-        rejected = await service.reject(payment.id, admin_member.id)
+        rejected = await service.reject(transfer.id, admin_member.id)
 
-        assert rejected.status == "rejected"
+        assert rejected.status == "cancelled"
         assert rejected.verified_by == admin_member.id
 
         # Balance should NOT be updated
@@ -210,15 +224,15 @@ class TestPaymentService:
         tenant,
         member,
     ):
-        """Should list payments filtered by source."""
+        """Should list topup transfers filtered by source."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        # Create different payment sources
+        # Create manual topups
         await service.record_manual(tenant.id, member.id, 100000, "Cash")
         await service.record_manual(tenant.id, member.id, 150000, "Bank")
 
-        # Webhook payment
+        # Webhook topup
         await service.process_webhook(
             tenant.id,
             "sepay",
@@ -249,7 +263,7 @@ class TestPaymentService:
         member,
         other_member,
     ):
-        """Should list payments filtered by member."""
+        """Should list topup transfers filtered by member."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -260,11 +274,11 @@ class TestPaymentService:
         # Filter by member
         member_payments = await service.list_payments(tenant.id, member_id=member.id)
         assert len(member_payments) == 1
-        assert member_payments[0].member_id == member.id
+        assert member_payments[0].to_member_id == member.id
 
         other_payments = await service.list_payments(tenant.id, member_id=other_member.id)
         assert len(other_payments) == 1
-        assert other_payments[0].member_id == other_member.id
+        assert other_payments[0].to_member_id == other_member.id
 
     async def test_list_payments_filtered_by_status(
         self,
@@ -273,7 +287,7 @@ class TestPaymentService:
         member,
         admin_member,
     ):
-        """Should list payments filtered by payment status."""
+        """Should list topup transfers filtered by status."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -285,9 +299,9 @@ class TestPaymentService:
         assert len(pending_payments) == 1
         assert pending_payments[0].id == pending.id
 
-        verified_payments = await service.list_payments(tenant.id, status="verified")
-        assert len(verified_payments) == 1
-        assert verified_payments[0].id == verified.id
+        completed_payments = await service.list_payments(tenant.id, status="completed")
+        assert len(completed_payments) == 1
+        assert completed_payments[0].id == verified.id
 
 
 # Fixtures
@@ -296,7 +310,9 @@ async def tenant(db_session):
     """Create a test tenant."""
     from app.models.tenant import Tenant
 
-    tenant = Tenant(name="Test Club", invite_code="TEST001", webhook_secret="test_secret")
+    tenant = Tenant(
+        name="Test Club", invite_code="TEST001", webhook_secret="test_secret"  # pragma: allowlist secret
+    )
     db_session.add(tenant)
     await db_session.flush()
     return tenant

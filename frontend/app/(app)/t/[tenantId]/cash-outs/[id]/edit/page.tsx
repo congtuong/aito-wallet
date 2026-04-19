@@ -3,7 +3,9 @@
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { cashOutApi } from "@/lib/api";
+import { cashOutApi, memberApi } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { CashOutForm } from "@/components/CashOutForm";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +13,7 @@ import type {
   CashOutResponse,
   CashOutUpdate,
   CashOutCreate,
+  MemberResponse,
 } from "@/lib/types";
 
 interface EditCashOutPageProps {
@@ -20,8 +23,25 @@ interface EditCashOutPageProps {
 export default function EditCashOutPage({ params }: EditCashOutPageProps) {
   const { tenantId, id } = use(params);
   const router = useRouter();
+  const { user } = useAuth();
   const [cashOut, setCashOut] = useState<CashOutResponse | null>(null);
+  const [members, setMembers] = useState<MemberResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const currentTenantMember = findCurrentTenantMember(members, user?.id);
+
+  const isAuthorized =
+    !cashOut || !currentTenantMember
+      ? true
+      : cashOut.paid_by === currentTenantMember.id ||
+        currentTenantMember.role === "owner" ||
+        currentTenantMember.role === "admin";
+
+  useEffect(() => {
+    if (cashOut && currentTenantMember && !isAuthorized) {
+      toast.error("You don't have permission to edit this cash out");
+      router.push(`/t/${tenantId}/cash-outs/${id}`);
+    }
+  }, [cashOut, currentTenantMember, isAuthorized, tenantId, id, router]);
 
   useEffect(() => {
     cashOutApi
@@ -41,9 +61,26 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
       .finally(() => setIsLoading(false));
   }, [id, tenantId, router]);
 
+  useEffect(() => {
+    memberApi
+      .list(tenantId)
+      .then((membersData) => {
+        setMembers(membersData);
+      })
+      .catch((error) => {
+        console.error(error);
+      });
+  }, [tenantId]);
+
   const handleSubmit = async (data: CashOutCreate | CashOutUpdate) => {
+    if (!currentTenantMember) return;
+
     try {
-      await cashOutApi.update(id, data as CashOutUpdate);
+      await cashOutApi.update(
+        id,
+        currentTenantMember.id,
+        data as CashOutUpdate,
+      );
       toast.success("Cash out updated successfully");
       router.push(`/t/${tenantId}/cash-outs/${id}`);
     } catch (error) {
@@ -54,7 +91,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
 
   if (isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-center py-8">
+      <div className="flex w-full items-center justify-center py-8">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -62,7 +99,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
 
   if (!cashOut) {
     return (
-      <div className="mx-auto w-full max-w-6xl py-8 text-center">
+      <div className="w-full py-8 text-center">
         <p className="text-muted-foreground">Cash out not found</p>
         <Button
           variant="outline"
@@ -76,7 +113,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => router.back()}>
           <ArrowLeft className="h-4 w-4" />

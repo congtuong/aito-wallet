@@ -1,7 +1,7 @@
 """Reporting service for generating tenant reports.
 
 This service provides summary, monthly breakdown, and debt reports
-using the repository protocol for data access.
+using repository protocol for data access.
 """
 
 import uuid
@@ -10,7 +10,6 @@ from collections import defaultdict
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.payment import Payment
 from app.models.cash_out import CashOut
 from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
@@ -38,10 +37,11 @@ class ReportingService:
         Returns:
             Summary report with total amounts and category breakdown
         """
-        # Get total payments
-        stmt_payments = select(func.sum(Payment.amount)).where(
-            Payment.tenant_id == tenant_id,
-            Payment.status == "verified",
+        # Get total payments (topups via Transfer with from_member_id IS NULL)
+        stmt_payments = select(func.sum(Transfer.amount)).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_(None),
+            Transfer.status == "completed",
         )
         result_payments = await self.db.execute(stmt_payments)
         total_payments = result_payments.scalar() or 0
@@ -54,9 +54,11 @@ class ReportingService:
         result_cash_outs = await self.db.execute(stmt_cash_outs)
         total_cash_outs = result_cash_outs.scalar() or 0
 
-        # Get total transfers
+        # Get total transfers (member-to-member only, from_member_id IS NOT NULL)
         stmt_transfers = select(func.sum(Transfer.amount)).where(
             Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_not(None),
+            Transfer.status == "completed",
         )
         result_transfers = await self.db.execute(stmt_transfers)
         total_transfers = result_transfers.scalar() or 0
@@ -101,10 +103,11 @@ class ReportingService:
         """
         from datetime import date
 
-        # Get all payments and group by month in Python (most compatible)
-        stmt_payments = select(Payment).where(
-            Payment.tenant_id == tenant_id,
-            Payment.status == "verified",
+        # Get all payments (topups) and group by month in Python
+        stmt_payments = select(Transfer).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_(None),
+            Transfer.status == "completed",
         )
         result_payments = await self.db.execute(stmt_payments)
         payments = result_payments.scalars().all()
@@ -131,8 +134,12 @@ class ReportingService:
                 )
                 cash_outs_by_month[month_date] += cash_out.total_amount
 
-        # Get all transfers and group by month
-        stmt_transfers = select(Transfer).where(Transfer.tenant_id == tenant_id)
+        # Get all transfers (member-to-member only) and group by month
+        stmt_transfers = select(Transfer).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_not(None),
+            Transfer.status == "completed",
+        )
         result_transfers = await self.db.execute(stmt_transfers)
         transfers = result_transfers.scalars().all()
 

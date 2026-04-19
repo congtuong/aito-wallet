@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,11 +17,17 @@ class TransferService:
     async def create(
         self,
         tenant_id: uuid.UUID,
-        from_id: uuid.UUID,
+        cash_out_id: uuid.UUID | None,
+        from_id: uuid.UUID | None,
         to_id: uuid.UUID,
         amount: int,
         description: str | None = None,
         created_by: uuid.UUID | None = None,
+        status: str = "completed",
+        settlement_method: str = "manual",
+        source: str = "manual",
+        settled_by_webhook_id: uuid.UUID | None = None,
+        split_id: uuid.UUID | None = None,
     ) -> Transfer:
         """
         Create a new transfer between members.
@@ -29,37 +36,90 @@ class TransferService:
         - Sender gets credit (+amount) for sending money
         - Receiver gets debit (-amount) for receiving money
 
+        When from_id is None, this is a topup transfer (no sender).
+
         Args:
             tenant_id: Tenant UUID
-            from_id: Sender member UUID
+            from_id: Sender member UUID (None for topups)
             to_id: Receiver member UUID
             amount: Amount to transfer
             description: Optional description
-            created_by: Member UUID who created the transfer
+            created_by: Member UUID who created the transfer (required when from_id is None)
 
         Returns:
             Created Transfer instance
 
         Raises:
             ValueError: If from_id == to_id (cannot transfer to oneself)
+            ValueError: If from_id is None and created_by is None
         """
-        if from_id == to_id:
+        if from_id is not None and from_id == to_id:
             raise ValueError("Cannot transfer to oneself")
 
+        if from_id is None and created_by is None:
+            raise ValueError("created_by is required when from_id is None")
+
+        if status not in {"pending", "completed", "cancelled", "expired"}:
+            raise ValueError(f"Invalid transfer status: {status}")
+
+        completed_at = datetime.now(UTC) if status == "completed" else None
         transfer = Transfer(
             tenant_id=tenant_id,
+            cash_out_id=cash_out_id,
             from_member_id=from_id,
             to_member_id=to_id,
             amount=amount,
             description=description,
             created_by=created_by or from_id,
+            status=status,
+            settlement_method=settlement_method,
+            source=source,
+            completed_at=completed_at,
+            settled_by_webhook_id=settled_by_webhook_id,
+            split_id=split_id,
         )
         self.session.add(transfer)
         await self.session.flush()
 
-        # Update both members' balances
-        await recalculate(self.session, from_id)
-        await recalculate(self.session, to_id)
+        if status == "pending":
+            if from_id is not None:
+                await recalculate(self.session, from_id)
+            await recalculate(self.session, to_id)
+
+        if status == "completed":
+            if from_id is not None:
+                await recalculate(self.session, from_id)
+            await recalculate(self.session, to_id)
+
+        return transfer
+
+    async def list_for_cash_out(self, cash_out_id: uuid.UUID) -> list[Transfer]:
+        stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def complete(
+        self,
+        transfer_id: uuid.UUID,
+        *,
+        settled_by_webhook_id: uuid.UUID | None = None,
+    ) -> Transfer:
+        transfer = await self.session.get(Transfer, transfer_id)
+        if not transfer:
+            raise ValueError("Transfer not found")
+        if transfer.status == "completed":
+            return transfer
+        if transfer.status != "pending":
+            raise ValueError(f"Cannot complete transfer with status: {transfer.status}")
+
+        transfer.status = "completed"
+        transfer.completed_at = datetime.now(UTC)
+        transfer.settled_by_webhook_id = settled_by_webhook_id
+        await self.session.flush()
+
+        if transfer.from_member_id is not None:
+            await recalculate(self.session, transfer.from_member_id)
+        await recalculate(self.session, transfer.to_member_id)
 
         return transfer
 
@@ -84,7 +144,8 @@ class TransferService:
         await self.session.flush()
 
         # Recalculate balances to reverse the transfer effect
-        await recalculate(self.session, from_id)
+        if from_id is not None:
+            await recalculate(self.session, from_id)
         await recalculate(self.session, to_id)
 
         return True

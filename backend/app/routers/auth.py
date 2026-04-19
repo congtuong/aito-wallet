@@ -53,6 +53,7 @@ async def get_current_user(
 async def register(
     data: RegisterRequest,
     service: Annotated[AuthService, Depends(get_auth_service)],
+    session: Annotated[AsyncSession, Depends(get_db)],
 ):
     user = await service.register(
         email=data.email,
@@ -60,6 +61,7 @@ async def register(
         name=data.name,
         phone=data.phone,
     )
+
     res = await service.login(data.email, data.password)
     return AuthResponse(
         access_token=res["access_token"],

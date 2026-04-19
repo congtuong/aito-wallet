@@ -74,8 +74,11 @@ class MemberService:
         await self.db.delete(member)
         await self.db.flush()
 
-    async def auto_link_ghost(self, user_id: uuid.UUID, phone: str) -> None:
+    async def auto_link_ghost(
+        self, user_id: uuid.UUID, phone: str, user_name: str
+    ) -> None:
         """Link ghost members with matching phone to a newly registered user."""
+
         stmt = select(TenantMember).where(
             TenantMember.phone == phone,
             TenantMember.user_id.is_(None),
@@ -84,7 +87,9 @@ class MemberService:
         ghost_members = result.scalars().all()
 
         for ghost in ghost_members:
-            await self.member_repo.update(ghost.id, user_id=user_id)
+            ghost.user_id = user_id
+            ghost.name = user_name
+            await self.db.flush()
 
     async def _get_member_for_tenant(
         self, tenant_id: uuid.UUID, member_id: uuid.UUID

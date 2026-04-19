@@ -1,4 +1,7 @@
-import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
+import {
+  CopilotRuntime,
+  createCopilotRuntimeHandler,
+} from "@copilotkit/runtime/v2";
 import { AgnoAgent } from "@ag-ui/agno";
 import { NextRequest } from "next/server";
 

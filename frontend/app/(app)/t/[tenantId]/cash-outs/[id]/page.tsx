@@ -3,7 +3,13 @@
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { cashOutApi, noteApi, memberApi, formatVnd } from "@/lib/api";
+import {
+  cashOutApi,
+  noteApi,
+  memberApi,
+  transferApi,
+  formatVnd,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import {
@@ -14,11 +20,27 @@ import type {
   CashOutResponse,
   MemberResponse,
   NoteResponse,
+  TransferResponse,
 } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   ArrowLeft,
   Loader2,
@@ -29,6 +51,7 @@ import {
   XCircle,
   Pencil,
   Trash2,
+  Users,
 } from "lucide-react";
 
 interface CashOutDetailPageProps {
@@ -41,12 +64,16 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const { user } = useAuth();
   const [cashOut, setCashOut] = useState<CashOutResponse | null>(null);
   const [members, setMembers] = useState<MemberResponse[]>([]);
+  const [transfers, setTransfers] = useState<TransferResponse[]>([]);
   const [notes, setNotes] = useState<NoteResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [newNoteContent, setNewNoteContent] = useState("");
   const [newNoteAttachmentUrl, setNewNoteAttachmentUrl] = useState("");
   const [isSubmittingNote, setIsSubmittingNote] = useState(false);
+  const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
+  const [newOwnerId, setNewOwnerId] = useState("");
+  const [isTransferring, setIsTransferring] = useState(false);
 
   const currentTenantMember = findCurrentTenantMember(members, user?.id);
 
@@ -54,11 +81,13 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     Promise.all([
       cashOutApi.get(id),
       memberApi.list(tenantId),
+      transferApi.list(tenantId),
       noteApi.list(tenantId, id),
     ])
-      .then(([cashOutData, membersData, notesData]) => {
+      .then(([cashOutData, membersData, transfersData, notesData]) => {
         setCashOut(cashOutData);
         setMembers(membersData);
+        setTransfers(transfersData);
         setNotes(notesData);
       })
       .catch(console.error)
@@ -97,11 +126,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   };
 
   const handleClose = async () => {
-    if (!cashOut || cashOut.status !== "open") return;
+    if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
 
     setIsActionLoading(true);
     try {
-      const updated = await cashOutApi.close(id);
+      const updated = await cashOutApi.close(id, currentTenantMember.id);
       setCashOut(updated);
       toast.success("Cash out closed successfully");
     } catch (error) {
@@ -113,11 +142,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   };
 
   const handleCancel = async () => {
-    if (!cashOut || cashOut.status !== "closed") return;
+    if (!cashOut || cashOut.status !== "closed" || !currentTenantMember) return;
 
     setIsActionLoading(true);
     try {
-      const updated = await cashOutApi.cancel(id);
+      const updated = await cashOutApi.cancel(id, currentTenantMember.id);
       setCashOut(updated);
       toast.success("Cash out cancelled successfully");
     } catch (error) {
@@ -129,12 +158,12 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   };
 
   const handleDelete = async () => {
-    if (!cashOut || cashOut.status !== "open") return;
+    if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
     if (!confirm("Delete this cash out?")) return;
 
     setIsActionLoading(true);
     try {
-      await cashOutApi.delete(id);
+      await cashOutApi.delete(id, currentTenantMember.id);
       toast.success("Cash out deleted successfully");
       router.push(`/t/${tenantId}/cash-outs`);
     } catch (error) {
@@ -185,9 +214,32 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     }
   };
 
+  const handleTransferOwnership = async () => {
+    if (!currentTenantMember || !cashOut || !newOwnerId) return;
+
+    setIsTransferring(true);
+    try {
+      const updated = await cashOutApi.transferOwnership(
+        tenantId,
+        id,
+        currentTenantMember.id,
+        { new_paid_by: newOwnerId },
+      );
+      setCashOut(updated);
+      setIsTransferDialogOpen(false);
+      setNewOwnerId("");
+      toast.success("Ownership transferred successfully");
+    } catch (error) {
+      toast.error("Failed to transfer ownership");
+      console.error(error);
+    } finally {
+      setIsTransferring(false);
+    }
+  };
+
   if (isLoading) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-center py-8">
+      <div className="flex w-full items-center justify-center py-8">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -195,7 +247,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   if (!cashOut) {
     return (
-      <div className="mx-auto w-full max-w-6xl py-8 text-center">
+      <div className="w-full py-8 text-center">
         <p className="text-muted-foreground">Cash out not found</p>
         <Button
           variant="outline"
@@ -211,14 +263,38 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const isOpen = cashOut.status === "open";
   const isClosed = cashOut.status === "closed";
   const memberShares = getCashOutMemberShares(cashOut);
+  const settlementTransfers = transfers
+    .filter((transfer) => transfer.cash_out_id === cashOut.id)
+    .sort((left, right) => {
+      if (left.status === right.status) {
+        return (
+          new Date(left.created_at).getTime() -
+          new Date(right.created_at).getTime()
+        );
+      }
+
+      return left.status === "pending" ? -1 : 1;
+    });
   const canManageNote = (note: NoteResponse) =>
     !!currentTenantMember &&
     (note.author_member_id === currentTenantMember.id ||
       currentTenantMember.role === "owner" ||
       currentTenantMember.role === "admin");
 
+  const canEdit =
+    currentTenantMember &&
+    (cashOut.paid_by === currentTenantMember.id ||
+      currentTenantMember.role === "owner" ||
+      currentTenantMember.role === "admin");
+
+  const canTransferOwnership =
+    currentTenantMember &&
+    (cashOut.paid_by === currentTenantMember.id ||
+      currentTenantMember.role === "owner" ||
+      currentTenantMember.role === "admin");
+
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
@@ -322,59 +398,77 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
             <CardTitle>Actions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
+            {canTransferOwnership && (
+              <Button
+                onClick={() => setIsTransferDialogOpen(true)}
+                variant="outline"
+                className="w-full"
+              >
+                <Users className="mr-2 h-4 w-4" />
+                Transfer Ownership
+              </Button>
+            )}
             {isOpen ? (
               <>
-                <Button
-                  onClick={() =>
-                    router.push(`/t/${tenantId}/cash-outs/${id}/edit`)
-                  }
-                  variant="outline"
-                  className="w-full"
-                >
-                  <Pencil className="mr-2 h-4 w-4" />
-                  Edit Details
-                </Button>
-                <Button
-                  onClick={handleClose}
-                  disabled={isActionLoading}
-                  className="w-full"
-                >
-                  {isActionLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <CheckCircle className="mr-2 h-4 w-4" />
-                  )}
-                  Close Cash Out
-                </Button>
-                <Button
-                  onClick={handleDelete}
-                  disabled={isActionLoading}
-                  variant="destructive"
-                  className="w-full"
-                >
-                  {isActionLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="mr-2 h-4 w-4" />
-                  )}
-                  Delete Cash Out
-                </Button>
+                {canEdit && (
+                  <Button
+                    onClick={() =>
+                      router.push(`/t/${tenantId}/cash-outs/${id}/edit`)
+                    }
+                    variant="outline"
+                    className="w-full"
+                  >
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Edit Details
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button
+                    onClick={handleClose}
+                    disabled={isActionLoading}
+                    className="w-full"
+                  >
+                    {isActionLoading ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle className="mr-2 h-4 w-4" />
+                    )}
+                    Close Cash Out
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button
+                    onClick={handleDelete}
+                    disabled={isActionLoading}
+                    variant="destructive"
+                    className="w-full"
+                  >
+                    {isActionLoading ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="mr-2 h-4 w-4" />
+                    )}
+                    Delete Cash Out
+                  </Button>
+                )}
               </>
             ) : isClosed ? (
               <>
-                <Button
-                  onClick={handleCancel}
-                  disabled={isActionLoading}
-                  variant="destructive"
-                  className="w-full"
-                >
-                  {isActionLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <XCircle className="mr-2 h-4 w-4" />
-                  )}
-                  Cancel Cash Out
-                </Button>
+                {canEdit && (
+                  <Button
+                    onClick={handleCancel}
+                    disabled={isActionLoading}
+                    variant="destructive"
+                    className="w-full"
+                  >
+                    {isActionLoading ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <XCircle className="mr-2 h-4 w-4" />
+                    )}
+                    Cancel Cash Out
+                  </Button>
+                )}
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -418,6 +512,81 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                   </div>
                 );
               })}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Settlement Transfers</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {settlementTransfers.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Settlement transfers will appear here after the cash out is
+                  closed.
+                </p>
+              ) : (
+                settlementTransfers.map((transfer) => {
+                  const canPayThisTransfer =
+                    currentTenantMember?.id === transfer.from_member_id &&
+                    transfer.status === "pending";
+
+                  return (
+                    <div
+                      key={transfer.id}
+                      className="rounded-lg border p-4 text-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-medium">
+                            {getMemberName(transfer.from_member_id)} pays{" "}
+                            {getMemberName(transfer.to_member_id)}
+                          </p>
+                          <p className="mt-1 text-muted-foreground">
+                            {transfer.description || "Settlement transfer"}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            transfer.status === "completed"
+                              ? "secondary"
+                              : "outline"
+                          }
+                        >
+                          {transfer.status}
+                        </Badge>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between gap-4">
+                        <div>
+                          <span className="font-semibold">
+                            {formatVnd(transfer.amount)}
+                          </span>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {transfer.completed_at
+                              ? `Completed ${new Date(transfer.completed_at).toLocaleString()}`
+                              : "Awaiting settlement"}
+                          </p>
+                        </div>
+                        {canPayThisTransfer ? (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              router.push(
+                                `/t/${tenantId}/payments?transferId=${transfer.id}`,
+                              )
+                            }
+                          >
+                            Generate QR
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </CardContent>
         </Card>
@@ -510,6 +679,62 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog
+        open={isTransferDialogOpen}
+        onOpenChange={setIsTransferDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Transfer Ownership</DialogTitle>
+            <DialogDescription>
+              Select a new owner for this cash out. The current owner is{" "}
+              {getMemberName(cashOut.paid_by)}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label htmlFor="new-owner" className="text-sm font-medium">
+                New Owner
+              </label>
+              <Select value={newOwnerId} onValueChange={setNewOwnerId}>
+                <SelectTrigger id="new-owner">
+                  <SelectValue placeholder="Select a member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {members
+                    .filter((m) => m.id !== cashOut.paid_by)
+                    .map((member) => (
+                      <SelectItem key={member.id} value={member.id}>
+                        {member.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setIsTransferDialogOpen(false);
+                setNewOwnerId("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleTransferOwnership}
+              disabled={!newOwnerId || isTransferring}
+            >
+              {isTransferring && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              Transfer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

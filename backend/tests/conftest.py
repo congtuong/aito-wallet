@@ -40,6 +40,7 @@ app.config.settings = _TestSettings()
 
 from app.models.base import Base
 import sqlalchemy as sa
+from sqlalchemy import JSON
 
 
 # Custom UUID type for SQLite compatibility
@@ -60,7 +61,12 @@ class UUID(UserDefinedType):
         def process(value):
             if value is None:
                 return None
-            return uuid.UUID(hex=value)
+            try:
+                if len(value) == 32:
+                    return uuid.UUID(hex=value)
+                return uuid.UUID(value)
+            except ValueError:
+                return uuid.UUID(value)
         return process
 
 
@@ -75,6 +81,13 @@ engine = create_async_engine(
 TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
+# Import model classes for fixtures
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.models.user import User
+from httpx import AsyncClient
+
+
 @pytest.fixture(scope="session")
 def event_loop():
     loop = asyncio.new_event_loop()
@@ -87,7 +100,6 @@ async def setup_db():
     # Import all models to ensure they're registered with Base
     from app.models import (
         activity_log,
-        bank_transfer_request,
         cash_out,
         cash_out_note,
         notification,
@@ -107,11 +119,11 @@ async def setup_db():
             if isinstance(col.type, sa.Uuid):
                 col.type = UUID()
 
-    # Replace JSONB with Text for SQLite compatibility
+    # Replace JSONB with SQLite-friendly JSON for test compatibility.
     for model in Base.__subclasses__():
         for col in model.__table__.columns:
             if isinstance(col.type, JSONB):
-                col.type = Text()
+                col.type = JSON()
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -191,3 +203,89 @@ async def async_client(db_session: AsyncSession):
 
 def make_uuid() -> str:
     return str(uuid.uuid4())
+
+
+# Fixtures for BankConfig tests
+@pytest_asyncio.fixture
+async def test_user(db_session: AsyncSession) -> User:
+    """Create a test user"""
+    user = User(
+        id=uuid.uuid4(),
+        name="Test User",
+        email="test@example.com",
+        password_hash="hashed_password",  # pragma: allowlist secret
+        phone="0901234567",
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest_asyncio.fixture
+async def test_tenant(db_session: AsyncSession) -> Tenant:
+    """Create a test tenant"""
+    tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.commit()
+    await db_session.refresh(tenant)
+    return tenant
+
+
+@pytest_asyncio.fixture
+async def admin_member(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> TenantMember:
+    """Create an admin member"""
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=test_tenant.id,
+        user_id=test_user.id,
+        name="Admin",
+        role="admin",
+        phone="0901234567",
+    )
+    db_session.add(member)
+    await db_session.commit()
+    await db_session.refresh(member)
+    return member
+
+
+@pytest_asyncio.fixture
+async def regular_member(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> TenantMember:
+    """Create a regular member"""
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=test_tenant.id,
+        user_id=test_user.id,
+        name="Member",
+        role="member",
+        phone="0901234568",
+    )
+    db_session.add(member)
+    await db_session.commit()
+    await db_session.refresh(member)
+    return member
+
+
+@pytest_asyncio.fixture
+def auth_headers(test_user: User) -> dict:
+    """Get authentication headers with admin role"""
+    from app.auth.jwt import create_token
+
+    token = create_token({"sub": str(test_user.id)})
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+def member_auth_headers(test_user: User) -> dict:
+    """Get authentication headers for regular member"""
+    from app.auth.jwt import create_token
+
+    token = create_token({"sub": str(test_user.id)})
+    return {"Authorization": f"Bearer {token}"}
+
+
+# Fixture alias for convenience
+@pytest_asyncio.fixture
+def client(async_client: AsyncClient) -> AsyncClient:
+    """Alias for async_client fixture for test convenience"""
+    return async_client

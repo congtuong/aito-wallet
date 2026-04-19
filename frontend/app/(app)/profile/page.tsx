@@ -13,10 +13,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { userBankAccountApi } from "@/lib/api";
+import { userBankAccountApi, bankListApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { maskBankAccountNumber } from "@/lib/bank-transfer";
-import type { UserBankAccountResponse } from "@/lib/types";
+import type { UserBankAccountResponse, BankOption } from "@/lib/types";
+import { BankSelector } from "@/components/bank-configs/BankSelector";
 import gsap from "gsap";
 
 export default function ProfilePage() {
@@ -25,14 +26,14 @@ export default function ProfilePage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [bankAccount, setBankAccount] = useState<UserBankAccountResponse | null>(
-    null,
-  );
+  const [bankAccount, setBankAccount] =
+    useState<UserBankAccountResponse | null>(null);
   const [bankBin, setBankBin] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [bankAccountName, setBankAccountName] = useState("");
   const [isLoadingBankAccount, setIsLoadingBankAccount] = useState(true);
   const [isSavingBankAccount, setIsSavingBankAccount] = useState(false);
+  const [bankOptions, setBankOptions] = useState<BankOption[]>([]);
 
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -63,6 +64,7 @@ export default function ProfilePage() {
 
     if (user) {
       loadBankAccount();
+      bankListApi.list().then(setBankOptions).catch(console.error);
     }
   }, [user]);
 
@@ -244,8 +246,8 @@ export default function ProfilePage() {
               Bank Transfer QR
             </CardTitle>
             <CardDescription>
-              Save your receiving bank details so other members can generate your
-              VietQR in tenant payment flows.
+              Save your receiving bank details so other members can generate
+              your VietQR in tenant payment flows.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -256,45 +258,55 @@ export default function ProfilePage() {
               </div>
             ) : (
               <>
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="bankBin">Bank BIN</Label>
-                    <Input
-                      id="bankBin"
-                      value={bankBin}
-                      onChange={(e) => setBankBin(e.target.value)}
-                      placeholder="970422"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="bankAccountNumber">Account Number</Label>
-                    <Input
-                      id="bankAccountNumber"
-                      value={bankAccountNumber}
-                      onChange={(e) => setBankAccountNumber(e.target.value)}
-                      placeholder="0123456789"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="bankAccountName">Account Name</Label>
-                    <Input
-                      id="bankAccountName"
-                      value={bankAccountName}
-                      onChange={(e) => setBankAccountName(e.target.value)}
-                      placeholder="NGUYEN VAN A"
-                    />
+                <div className="grid gap-4 md:grid-cols-1">
+                  <BankSelector
+                    value={bankBin}
+                    bankList={bankOptions}
+                    onChange={(bank) => {
+                      setBankBin(bank.bin);
+                      // Optionally auto-set account name if we can fetch it,
+                      // but for now just the BIN
+                    }}
+                    label="Ngân hàng"
+                    placeholder="Chọn ngân hàng của bạn..."
+                  />
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="bankAccountNumber">Số tài khoản</Label>
+                      <Input
+                        id="bankAccountNumber"
+                        value={bankAccountNumber}
+                        onChange={(e) => setBankAccountNumber(e.target.value)}
+                        placeholder="0123456789"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="bankAccountName">Tên chủ tài khoản</Label>
+                      <Input
+                        id="bankAccountName"
+                        value={bankAccountName}
+                        onChange={(e) => setBankAccountName(e.target.value)}
+                        placeholder="NGUYEN VAN A"
+                      />
+                    </div>
                   </div>
                 </div>
 
                 <div className="rounded-lg border bg-muted/30 p-4 text-sm">
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">Current status</span>
+                    <span className="text-muted-foreground">
+                      Current status
+                    </span>
                     <span className="font-medium">
-                      {bankAccount?.is_configured ? "Configured" : "Not configured"}
+                      {bankAccount?.is_configured
+                        ? "Configured"
+                        : "Not configured"}
                     </span>
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">Stored account</span>
+                    <span className="text-muted-foreground">
+                      Stored account
+                    </span>
                     <span className="font-mono">
                       {maskBankAccountNumber(bankAccount?.bank_account_number)}
                     </span>

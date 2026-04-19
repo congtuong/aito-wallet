@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
 from app.repositories.base import SQLAlchemyRepository
+from app.services.balance import recalculate
 
 
 class TransferRepo(SQLAlchemyRepository):
@@ -29,7 +30,7 @@ class TransferRepo(SQLAlchemyRepository):
         description: str | None = None,
         created_by: uuid.UUID | None = None,
     ) -> Transfer:
-        """Create a transfer and update both member balances."""
+        """Create a transfer and update both member balances using recalculate."""
         # Get members
         from_stmt = select(TenantMember).where(TenantMember.id == from_member_id)
         from_result = await self.session.execute(from_stmt)
@@ -42,11 +43,7 @@ class TransferRepo(SQLAlchemyRepository):
         if not from_member or not to_member:
             raise ValueError("One or both members not found")
 
-        # Update balances
-        from_member.balance -= amount
-        to_member.balance += amount
-
-        # Create transfer
+        # Create transfer with status="completed"
         transfer = Transfer(
             tenant_id=tenant_id,
             from_member_id=from_member_id,
@@ -54,8 +51,13 @@ class TransferRepo(SQLAlchemyRepository):
             amount=amount,
             description=description,
             created_by=created_by or from_member_id,
+            status="completed",
         )
         self.session.add(transfer)
         await self.session.flush()
+
+        # Recalculate balances for both members
+        await recalculate(self.session, from_member_id)
+        await recalculate(self.session, to_member_id)
 
         return transfer

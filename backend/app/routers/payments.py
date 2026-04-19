@@ -4,11 +4,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.schemas.payment import (
-    BankTransferRequestCreate,
-    BankTransferRequestResponse,
+    BankTransferQRRequest,
+    BankTransferQRResponse,
     PaymentCreate,
     PaymentResponse,
     PaymentVerify,
@@ -17,7 +18,6 @@ from app.models.tenant_member import TenantMember
 from app.services.payments.sepay import SePayParser
 from app.services.payments.service import PaymentService
 from app.shared.dependencies import get_tenant_member
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"])
 
@@ -25,14 +25,6 @@ router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"]
 async def get_payment_service(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PaymentService:
-    """Get PaymentService instance.
-
-    Args:
-        db: Database session
-
-    Returns:
-        PaymentService instance with default parser
-    """
     return PaymentService(db, SePayParser())
 
 
@@ -42,23 +34,13 @@ async def create_payment(
     payment_data: PaymentCreate,
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
-    """Record a manual payment (requires verification).
-
-    Args:
-        tenant_id: Tenant ID
-        payment_data: Payment creation data
-        service: PaymentService instance
-
-    Returns:
-        Created Payment in pending status
-    """
-    payment = await service.record_manual(
+    transfer = await service.record_manual(
         tenant_id,
         payment_data.member_id,
         payment_data.amount,
         payment_data.description,
     )
-    return PaymentResponse.model_validate(payment)
+    return PaymentResponse.model_validate(transfer)
 
 
 @router.get("", response_model=list[PaymentResponse])
@@ -69,17 +51,6 @@ async def list_payments(
     status: str | None = None,
     member_id: uuid.UUID | None = None,
 ):
-    """List payments with optional filtering.
-
-    Args:
-        tenant_id: Tenant ID
-        service: PaymentService instance
-        source: Optional filter by payment source
-        member_id: Optional filter by member
-
-    Returns:
-        List of Payments
-    """
     payments = await service.list_payments(
         tenant_id,
         source=source,
@@ -97,32 +68,17 @@ async def update_payment_status(
     verifier_id: uuid.UUID,
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
-    """Verify or reject a pending payment.
-
-    Args:
-        tenant_id: Tenant ID (for consistency, not used directly)
-        payment_id: Payment ID to update
-        status_data: Status update data
-        verifier_id: ID of member verifying/rejecting the payment
-        service: PaymentService instance
-
-    Returns:
-        Updated Payment
-
-    Raises:
-        HTTPException: If payment not found or invalid status transition
-    """
     try:
         if status_data.status == "verified":
-            payment = await service.verify(payment_id, verifier_id)
+            transfer = await service.verify(payment_id, verifier_id)
         elif status_data.status == "rejected":
-            payment = await service.reject(payment_id, verifier_id)
+            transfer = await service.reject(payment_id, verifier_id)
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Invalid status: {status_data.status}",
             )
-        return PaymentResponse.model_validate(payment)
+        return PaymentResponse.model_validate(transfer)
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -132,42 +88,44 @@ async def update_payment_status(
 
 @router.post(
     "/bank-transfer-requests",
-    response_model=BankTransferRequestResponse,
+    response_model=BankTransferQRResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_bank_transfer_request(
+async def create_bank_transfer_qr(
     tenant_id: uuid.UUID,
-    request_data: BankTransferRequestCreate,
+    request_data: BankTransferQRRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
+    """Generate VietQR for a pending bank transfer. Stateless - no DB record."""
     try:
-        transfer_request, receiver_user, qr_payload = (
-            await service.create_bank_transfer_request(
-                tenant_id,
-                current_member.id,
-                request_data.receiver_member_id,
-                request_data.amount,
-                request_data.description,
-            )
+        transfer, bank_details, qr_payload = await service.generate_bank_qr(
+            tenant_id,
+            current_member.id,
+            request_data.transfer_id,
+            request_data.bank_config_id,
         )
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
-    return BankTransferRequestResponse(
-        id=transfer_request.id,
-        tenant_id=transfer_request.tenant_id,
-        payer_member_id=transfer_request.payer_member_id,
-        receiver_member_id=transfer_request.receiver_member_id,
-        amount=transfer_request.amount,
-        description=transfer_request.description,
-        transfer_content=transfer_request.transfer_content,
-        status=transfer_request.status,
-        bank_bin=receiver_user.bank_bin,
-        bank_account_number=receiver_user.bank_account_number,
-        bank_account_name=receiver_user.bank_account_name,
+    return BankTransferQRResponse(
+        transfer_id=transfer.id,
+        tenant_id=transfer.tenant_id,
+        payer_member_id=transfer.from_member_id,
+        receiver_member_id=transfer.to_member_id,
+        amount=transfer.amount,
+        description=transfer.description,
+        transfer_content=f"BM{transfer.id.hex.upper()}",
+        status=transfer.status,
+        bank_bin=bank_details["bank_bin"],
+        bank_account_number=bank_details["bank_account_number"],
+        bank_account_name=bank_details["bank_account_name"],
         qr_payload=qr_payload,
-        created_at=transfer_request.created_at,
+        created_at=transfer.created_at,
     )
+
+
+# NOTE: The GET /bank-transfer-requests/{request_id} endpoint is REMOVED.
+# Frontend polls Transfer status directly instead.

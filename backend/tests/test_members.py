@@ -262,7 +262,7 @@ async def test_auto_link_ghost_on_register(db_session: AsyncSession):
     await user_repo.update(new_user.id, phone="123456789")
 
     # Auto-link ghost members
-    await member_service.auto_link_ghost(new_user.id, "123456789")
+    await member_service.auto_link_ghost(new_user.id, "123456789", new_user.name)
 
     # Verify ghost member is now linked
     member_repo = SQLAlchemyRepository(TenantMember, db_session)

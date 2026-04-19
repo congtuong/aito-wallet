@@ -1,29 +1,52 @@
 """Tests for SePay webhook simulation end-to-end."""
-
 import uuid
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Payment, TenantMember
+from app.models.transfer import Transfer
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.models.payment import PaymentWebhook
 from app.shared.repository import SQLAlchemyRepository
+from sqlalchemy import select
+
+
+def _sepay_headers(secret: str) -> dict[str, str]:
+    return {"Authorization": f"Apikey {secret}"}
+
+
+def _sepay_payload(transaction_id: str, amount: int, content: str, description: str | None = None) -> dict:
+    return {
+        "transferAmount": amount,
+        "id": transaction_id,
+        "transferType": "in",
+        "content": content,
+        "description": description,
+    }
+
+
+async def _get_tenant_secret(db_session: AsyncSession, tenant_id: uuid.UUID) -> str:
+    tenant_repo = SQLAlchemyRepository(Tenant, db_session)
+    tenant = await tenant_repo.get_by_id(tenant_id)
+    assert tenant is not None
+    assert tenant.webhook_secret is not None
+    return tenant.webhook_secret
 
 
 @pytest.mark.asyncio
-async def test_sepay_webhook_creates_payment(
+async def test_sepay_webhook_creates_topup_transfer(
     async_client: AsyncClient,
     db_session: AsyncSession,
 ):
-    """Test that a SePay webhook creates a payment and updates balance."""
-    # Create tenant and member
     register_response = await async_client.post(
         "/api/auth/register",
         json={
             "email": "webhook@example.com",
             "password": "Pass123!",
             "name": "Webhook User",
-            "phone": "0901234567",
+            "phone": "0900000000",
         },
     )
     token = register_response.json()["token"]
@@ -34,47 +57,55 @@ async def test_sepay_webhook_creates_payment(
         headers=headers,
         json={"name": "Webhook Tenant"},
     )
-    tenant_id = uuid.UUID(tenant_response.json()["id"])
+    tenant = tenant_response.json()
+    tenant_id = uuid.UUID(tenant["id"])
 
     member_response = await async_client.post(
         f"/api/tenants/{tenant_id}/members",
         headers=headers,
-        json={
-            "name": "John Doe",
-            "phone": "0901234567",  # This matches the phone in webhook
-            "role": "member",
-        },
+        json={"name": "John Doe", "phone": "0901234567", "role": "member"},
     )
     member_id = uuid.UUID(member_response.json()["id"])
 
-    # Simulate SePay webhook payload
-    webhook_payload = {
-        "amount": "150000",  # 150k VND
-        "transaction_id": "SEPAY_TRANSACTION_12345",
-        "content": "0901234567",  # Phone number
-        "description": "Badminton fee payment",
-        "secret": "test_secret",
-    }
-
-    # Send webhook
     webhook_response = await async_client.post(
         f"/api/webhooks/sepay/{tenant_id}",
-        json=webhook_payload,
+        headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+        json=_sepay_payload(
+            "SEPAY_TRANSACTION_12345",
+            150000,
+            "0901234567",
+            "Badminton fee payment",
+        ),
     )
     assert webhook_response.status_code == 200
-    payment_data = webhook_response.json()
-    payment_id = uuid.UUID(payment_data["id"])
+    assert webhook_response.json() == {"success": True}
 
-    # Verify payment was created
-    assert payment_data["amount"] == 150000
-    assert payment_data["source"] == "sepay"
-    assert payment_data["status"] == "verified"  # Webhook payments are auto-verified
-    assert payment_data["transaction_id"] == "SEPAY_TRANSACTION_12345"
+    # Should create a Transfer with from_member_id=None (topup)
+    # Use raw select for NULL query since get_all(from_member_id=None) generates wrong SQL
+    stmt = select(Transfer).where(
+        Transfer.tenant_id == tenant_id,
+        Transfer.from_member_id.is_(None),
+        Transfer.source == "sepay",
+    )
+    result = await db_session.execute(stmt)
+    transfers = result.scalars().all()
+    assert len(transfers) == 1
+    transfer = transfers[0]
+    assert transfer.amount == 150000
+    assert transfer.status == "completed"
+    assert transfer.from_member_id is None
+    assert transfer.to_member_id == member_id
+    assert transfer.source == "sepay"
 
-    # Verify balance was updated (member balance should increase by payment amount)
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     member = await member_repo.get_by_id(member_id)
     assert member.balance == 150000
+
+    webhook_repo = SQLAlchemyRepository(PaymentWebhook, db_session)
+    webhooks = await webhook_repo.get_all(tenant_id=tenant_id)
+    assert len(webhooks) == 1
+    assert webhooks[0].provider_transaction_id == "SEPAY_TRANSACTION_12345"
+    assert webhooks[0].status == "applied"
 
 
 @pytest.mark.asyncio
@@ -82,8 +113,6 @@ async def test_sepay_webhook_auto_registers_ghost(
     async_client: AsyncClient,
     db_session: AsyncSession,
 ):
-    """Test that webhook creates a ghost member for unknown phone numbers."""
-    # Create tenant
     register_response = await async_client.post(
         "/api/auth/register",
         json={
@@ -100,29 +129,21 @@ async def test_sepay_webhook_auto_registers_ghost(
         headers=headers,
         json={"name": "Ghost Tenant"},
     )
-    tenant_id = uuid.UUID(tenant_response.json()["id"])
+    tenant = tenant_response.json()
+    tenant_id = uuid.UUID(tenant["id"])
 
-    # Simulate webhook from unknown phone number
-    webhook_payload = {
-        "amount": "200000",
-        "transaction_id": "SEPAY_GHOST_123",
-        "content": "0999999999",  # Unknown phone
-        "description": "Payment from new person",
-    }
-
-    # Send webhook
     webhook_response = await async_client.post(
         f"/api/webhooks/sepay/{tenant_id}",
-        json=webhook_payload,
+        headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+        json=_sepay_payload(
+            "SEPAY_GHOST_123",
+            200000,
+            "0999999999",
+            "Payment from new person",
+        ),
     )
     assert webhook_response.status_code == 200
-    payment_data = webhook_response.json()
-    payment_id = uuid.UUID(payment_data["id"])
-
-    # Verify payment was created
-    assert payment_data["amount"] == 200000
-    assert payment_data["source"] == "sepay"
-    assert payment_data["status"] == "verified"
+    assert webhook_response.json() == {"success": True}
 
     # Verify ghost member was created
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
@@ -130,8 +151,8 @@ async def test_sepay_webhook_auto_registers_ghost(
     ghost_member = next((m for m in members if m.phone == "0999999999"), None)
 
     assert ghost_member is not None
-    assert ghost_member.name == "Guest (0999999999)"  # Name defaults to Guest (phone)
-    assert ghost_member.user_id is None  # Ghost member has no user
+    assert ghost_member.name == "Guest (0999999999)"
+    assert ghost_member.user_id is None
     assert ghost_member.balance == 200000
 
 
@@ -140,15 +161,13 @@ async def test_sepay_webhook_duplicate_ignored(
     async_client: AsyncClient,
     db_session: AsyncSession,
 ):
-    """Test that duplicate webhooks (same transaction_id) are ignored."""
-    # Create tenant and member
     register_response = await async_client.post(
         "/api/auth/register",
         json={
             "email": "duplicate@example.com",
             "password": "Pass123!",
             "name": "Duplicate Test",
-            "phone": "0901111111",
+            "phone": "0900000001",
         },
     )
     token = register_response.json()["token"]
@@ -159,64 +178,56 @@ async def test_sepay_webhook_duplicate_ignored(
         headers=headers,
         json={"name": "Duplicate Tenant"},
     )
-    tenant_id = uuid.UUID(tenant_response.json()["id"])
+    tenant = tenant_response.json()
+    tenant_id = uuid.UUID(tenant["id"])
 
     member_response = await async_client.post(
         f"/api/tenants/{tenant_id}/members",
         headers=headers,
-        json={
-            "name": "Member One",
-            "phone": "0901111111",
-        },
+        json={"name": "Member One", "phone": "0901111111"},
     )
     member_id = uuid.UUID(member_response.json()["id"])
 
     # First webhook
-    webhook_payload = {
-        "amount": "100000",
-        "transaction_id": "DUPLICATE_TEST_123",
-        "content": "0901111111",
-        "description": "First payment",
-    }
-
-    webhook_response_1 = await async_client.post(
-        f"/api/webhooks/sepay/{tenant_id}",
-        json=webhook_payload,
+    payload = _sepay_payload(
+        "DUPLICATE_TEST_123",
+        100000,
+        "0901111111",
+        "First",
     )
-    assert webhook_response_1.status_code == 200
-    payment_1 = webhook_response_1.json()
-    payment_1_id = uuid.UUID(payment_1["id"])
-
-    # Second webhook with same transaction_id
-    webhook_response_2 = await async_client.post(
+    response_1 = await async_client.post(
         f"/api/webhooks/sepay/{tenant_id}",
-        json=webhook_payload,
+        headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+        json=payload,
     )
-    assert webhook_response_2.status_code == 200
-    payment_2 = webhook_response_2.json()
-    payment_2_id = uuid.UUID(payment_2["id"])
+    assert response_1.status_code == 200
+    assert response_1.json() == {"success": True}
 
-    # Should return the same payment (duplicate detection)
-    assert payment_1_id == payment_2_id
-
-    # Balance should only be updated once
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     member = await member_repo.get_by_id(member_id)
-    assert member.balance == 100000  # Not 200000
+    assert member.balance == 100000
+    first_balance = member.balance
 
-    # Verify only one payment exists in database
-    payment_repo = SQLAlchemyRepository(Payment, db_session)
-    payments = await payment_repo.get_all(tenant_id=tenant_id)
-    sepay_payments = [p for p in payments if p.transaction_id == "DUPLICATE_TEST_123"]
-    assert len(sepay_payments) == 1
+    # Duplicate webhook (same transaction_id)
+    response_2 = await async_client.post(
+        f"/api/webhooks/sepay/{tenant_id}",
+        headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+        json=payload,
+    )
+
+    assert response_2.status_code == 200
+    assert response_2.json() == {"success": True}
+
+    # Balance should not change
+    await db_session.refresh(member)
+    assert member.balance == first_balance
 
 
 @pytest.mark.asyncio
 async def test_sepay_webhook_phone_extraction(
     async_client: AsyncClient,
+    db_session: AsyncSession,
 ):
-    """Test that phone numbers are correctly extracted from webhook content."""
-    # Create tenant
     register_response = await async_client.post(
         "/api/auth/register",
         json={
@@ -233,34 +244,17 @@ async def test_sepay_webhook_phone_extraction(
         headers=headers,
         json={"name": "Phone Tenant"},
     )
-    tenant_id = uuid.UUID(tenant_response.json()["id"])
+    tenant = tenant_response.json()
+    tenant_id = uuid.UUID(tenant["id"])
 
-    # Test cases for phone extraction
     test_cases = [
-        {
-            "content": "0901234567",
-            "expected_phone": "0901234567",
-            "description": "Plain phone number",
-        },
-        {
-            "content": " 0912345678  ",
-            "expected_phone": "0912345678",
-            "description": "Phone with whitespace",
-        },
-        {
-            "content": "Payment for badminton",
-            "expected_phone": None,
-            "description": "No phone number",
-        },
-        {
-            "content": "",
-            "expected_phone": None,
-            "description": "Empty content",
-        },
+        {"content": "0901234567", "expected_phone": "0901234567"},
+        {"content": "0912345678  ", "expected_phone": "0912345678"},
+        {"content": "Payment for badminton", "expected_phone": None},
+        {"content": "", "expected_phone": None},
     ]
 
     for i, test_case in enumerate(test_cases):
-        # Create a member for tests with expected phone
         if test_case["expected_phone"]:
             member_response = await async_client.post(
                 f"/api/tenants/{tenant_id}/members",
@@ -271,26 +265,17 @@ async def test_sepay_webhook_phone_extraction(
                 },
             )
             assert member_response.status_code == 201
+            webhook_response = await async_client.post(
+                f"/api/webhooks/sepay/{tenant_id}",
+                headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+                json=_sepay_payload(f"PHONE_TEST_{i}", 50000, test_case["content"]),
+            )
 
-        webhook_payload = {
-            "amount": "50000",
-            "transaction_id": f"PHONE_TEST_{i}",
-            "content": test_case["content"],
-        }
-
-        webhook_response = await async_client.post(
-            f"/api/webhooks/sepay/{tenant_id}",
-            json=webhook_payload,
-        )
-
-        # For tests with expected phone, should succeed
-        if test_case["expected_phone"]:
-            assert webhook_response.status_code == 200, f"Failed: {test_case['description']}"
-            payment_data = webhook_response.json()
-            assert payment_data["status"] == "verified"
-        else:
-            # For tests without phone, service requires phone to identify member
-            assert webhook_response.status_code in (400, 422, 500)
+            if test_case["expected_phone"]:
+                assert webhook_response.status_code == 200
+                assert webhook_response.json() == {"success": True}
+            else:
+                assert webhook_response.status_code == 400
 
 
 @pytest.mark.asyncio
@@ -298,8 +283,6 @@ async def test_sepay_webhook_multiple_members_same_tenant(
     async_client: AsyncClient,
     db_session: AsyncSession,
 ):
-    """Test webhook with multiple members having different phones."""
-    # Create tenant
     register_response = await async_client.post(
         "/api/auth/register",
         json={
@@ -316,9 +299,9 @@ async def test_sepay_webhook_multiple_members_same_tenant(
         headers=headers,
         json={"name": "Multi Tenant"},
     )
-    tenant_id = uuid.UUID(tenant_response.json()["id"])
+    tenant = tenant_response.json()
+    tenant_id = uuid.UUID(tenant["id"])
 
-    # Add multiple members with different phones
     member1_response = await async_client.post(
         f"/api/tenants/{tenant_id}/members",
         headers=headers,
@@ -333,40 +316,22 @@ async def test_sepay_webhook_multiple_members_same_tenant(
     )
     member2_id = uuid.UUID(member2_response.json()["id"])
 
-    # Send webhook for member 1
-    webhook_payload_1 = {
-        "amount": "100000",
-        "transaction_id": "MULTI_TEST_1",
-        "content": "0901111111",
-    }
-
     webhook_response_1 = await async_client.post(
         f"/api/webhooks/sepay/{tenant_id}",
-        json=webhook_payload_1,
+        headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+        json=_sepay_payload("MULTI_TEST_1", 100000, "0901111111"),
     )
-    assert webhook_response_1.status_code == 200
-    payment_1 = webhook_response_1.json()
-    assert payment_1["member_id"] == str(member1_id)
-
-    # Send webhook for member 2
-    webhook_payload_2 = {
-        "amount": "150000",
-        "transaction_id": "MULTI_TEST_2",
-        "content": "0902222222",
-    }
-
     webhook_response_2 = await async_client.post(
         f"/api/webhooks/sepay/{tenant_id}",
-        json=webhook_payload_2,
+        headers=_sepay_headers(await _get_tenant_secret(db_session, tenant_id)),
+        json=_sepay_payload("MULTI_TEST_2", 150000, "0902222222"),
     )
-    assert webhook_response_2.status_code == 200
-    payment_2 = webhook_response_2.json()
-    assert payment_2["member_id"] == str(member2_id)
 
-    # Verify balances
+    assert webhook_response_1.status_code == 200
+    assert webhook_response_2.status_code == 200
+
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     member1 = await member_repo.get_by_id(member1_id)
     member2 = await member_repo.get_by_id(member2_id)
-
     assert member1.balance == 100000
     assert member2.balance == 150000

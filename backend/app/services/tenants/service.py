@@ -24,17 +24,26 @@ class TenantService:
         """Create a new tenant and make the creator an owner member."""
         invite_code = secrets.token_urlsafe(8)
 
+        # Fetch user to get name and phone
+        from app.models.user import User
+
+        stmt = select(User).where(User.id == user_id)
+        result = await self.db.execute(stmt)
+        user = result.scalar_one_or_none()
+        if user is None:
+            raise ValueError("User not found")
+
         tenant = await self.tenant_repo.create(
             name=name,
             invite_code=invite_code,
-            webhook_secret=None,
+            webhook_secret=secrets.token_urlsafe(24),
         )
 
         await self.member_repo.create(
             tenant_id=tenant.id,
             user_id=user_id,
-            name="",  # Will be filled from user's full_name if needed
-            phone=None,
+            name=user.name,
+            phone=user.phone,
             balance=0,
             role="owner",
         )
@@ -43,6 +52,8 @@ class TenantService:
 
     async def join(self, user_id: uuid.UUID, invite_code: str) -> TenantMember:
         """Join a tenant using an invite code."""
+        from app.models.user import User
+
         stmt = select(Tenant).where(Tenant.invite_code == invite_code)
         result = await self.db.execute(stmt)
         tenant = result.scalars().first()
@@ -57,11 +68,36 @@ class TenantService:
         if existing:
             raise ValueError("Already a member")
 
+        # Fetch user to get name and phone
+        stmt = select(User).where(User.id == user_id)
+        result = await self.db.execute(stmt)
+        user = result.scalar_one_or_none()
+        if user is None:
+            raise ValueError("User not found")
+
+        # Check if a ghost member with matching phone exists
+        if user.phone:
+            stmt = select(TenantMember).where(
+                TenantMember.tenant_id == tenant.id,
+                TenantMember.phone == user.phone,
+                TenantMember.user_id.is_(None),
+            )
+            result = await self.db.execute(stmt)
+            ghost = result.scalar_one_or_none()
+
+            if ghost:
+                # Link the ghost to the user
+                ghost.user_id = user_id
+                ghost.name = user.name
+                await self.db.flush()
+                return ghost
+
+        # No ghost found, create new member
         return await self.member_repo.create(
             tenant_id=tenant.id,
             user_id=user_id,
-            name="",
-            phone=None,
+            name=user.name,
+            phone=user.phone,
             balance=0,
             role="member",
         )

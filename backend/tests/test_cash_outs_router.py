@@ -55,10 +55,10 @@ async def test_update_cash_out_with_line_items_router(db_session):
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.patch(
-            f"/cash-outs/{cash_out_id}",
+            f"/cash-outs/{cash_out_id}?member_id={member_id}",
             json=update_data
         )
-        
+
         # This is where it should fail with AttributeError if the fix is not applied
         assert response.status_code == 200
         data = response.json()

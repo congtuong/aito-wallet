@@ -85,7 +85,7 @@ class TestAuthService:
 
         user = await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
             phone="1234567890"
         )
@@ -106,7 +106,7 @@ class TestAuthService:
 
         await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
@@ -127,7 +127,7 @@ class TestAuthService:
 
         user = await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
@@ -145,7 +145,7 @@ class TestAuthService:
 
         await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
@@ -173,7 +173,7 @@ class TestAuthService:
 
         user = await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
@@ -211,7 +211,7 @@ class TestAuthRouter:
                 "/api/auth/register",
                 json={
                     "email": "test@example.com",
-                    "password": "password123",
+                    "password": "password123",  # pragma: allowlist secret
                     "name": "Test User",
                     "phone": "1234567890"
                 }
@@ -242,7 +242,7 @@ class TestAuthRouter:
         service = AuthService(repo)
         await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
@@ -279,7 +279,7 @@ class TestAuthRouter:
         service = AuthService(repo)
         await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
@@ -312,7 +312,7 @@ class TestAuthRouter:
         service = AuthService(repo)
         await service.register(
             email="test@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Test User",
         )
         res = await service.login("test@example.com", "password123")
@@ -352,7 +352,7 @@ class TestAuthRouter:
             "/api/auth/register",
             json={
                 "email": "bank-user@example.com",
-                "password": "SecurePass123!",
+                "password": "SecurePass123!",  # pragma: allowlist secret
                 "name": "Bank User",
             },
         )
@@ -388,7 +388,7 @@ class TestAuthRouter:
             "/api/auth/register",
             json={
                 "email": "partial-bank-user@example.com",
-                "password": "SecurePass123!",
+                "password": "SecurePass123!",  # pragma: allowlist secret
                 "name": "Partial Bank User",
             },
         )

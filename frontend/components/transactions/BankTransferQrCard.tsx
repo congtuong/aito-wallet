@@ -1,0 +1,356 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { toast } from "sonner";
+import QRCode from "qrcode";
+import { getPendingBankSettlementTransfers } from "@/lib/settlement-transfers";
+import { formatVnd, paymentApi, bankConfigApi } from "@/lib/api";
+import type { BankTransferQRResponse, MemberResponse, TransferResponse, BankConfigResponse } from "@/lib/types";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, Copy, Landmark } from "lucide-react";
+
+interface BankTransferQrCardProps {
+  tenantId: string;
+  members: MemberResponse[];
+  transfers: TransferResponse[];
+  currentTenantMember: MemberResponse | null;
+  initialTransferId?: string;
+}
+
+export function BankTransferQrCard({
+  tenantId,
+  members,
+  transfers,
+  currentTenantMember,
+  initialTransferId,
+}: BankTransferQrCardProps) {
+  const [selectedTransferId, setSelectedTransferId] = useState("");
+  const [isGeneratingTransferQr, setIsGeneratingTransferQr] = useState(false);
+  const [transferQrResponse, setTransferQrResponse] =
+    useState<BankTransferQRResponse | null>(null);
+  const [transferQrDataUrl, setTransferQrDataUrl] = useState<string | null>(null);
+  const [bankConfigs, setBankConfigs] = useState<BankConfigResponse[]>([]);
+  const [selectedBankConfigId, setSelectedBankConfigId] = useState<string | null>(null);
+
+  const pendingSettlementTransfers = useMemo(
+    () => getPendingBankSettlementTransfers(transfers, currentTenantMember?.id),
+    [currentTenantMember?.id, transfers],
+  );
+  const selectedSettlementTransfer = useMemo(
+    () =>
+      pendingSettlementTransfers.find((transfer) => transfer.id === selectedTransferId) ??
+      null,
+    [pendingSettlementTransfers, selectedTransferId],
+  );
+
+  useEffect(() => {
+    if (initialTransferId) {
+      const exists = pendingSettlementTransfers.some(
+        (transfer) => transfer.id === initialTransferId,
+      );
+      if (exists) {
+        setSelectedTransferId(initialTransferId);
+      }
+    }
+  }, [pendingSettlementTransfers, initialTransferId]);
+
+  useEffect(() => {
+    bankConfigApi.list(tenantId).then(configs => {
+      setBankConfigs(configs);
+      const defaultConfig = configs.find(c => c.is_default);
+      if (defaultConfig) setSelectedBankConfigId(defaultConfig.id);
+    }).catch(() => {});
+  }, [tenantId]);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function renderQr() {
+      if (!transferQrResponse?.qr_payload) {
+        setTransferQrDataUrl(null);
+        return;
+      }
+
+      try {
+        const dataUrl = await QRCode.toDataURL(transferQrResponse.qr_payload, {
+          width: 360,
+          margin: 1,
+        });
+        if (!isCancelled) {
+          setTransferQrDataUrl(dataUrl);
+        }
+      } catch (error) {
+        console.error(error);
+        if (!isCancelled) {
+          toast.error("Failed to render VietQR");
+        }
+      }
+    }
+
+    renderQr();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [transferQrResponse?.qr_payload]);
+
+  const getMemberName = (currentMemberId: string | null) => {
+    if (!currentMemberId) return "Unknown";
+    return (
+      members.find((member) => member.id === currentMemberId)?.name ??
+      currentMemberId
+    );
+  };
+
+  const copyText = useCallback(async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch (error) {
+      console.error(error);
+      toast.error(`Failed to copy ${label.toLowerCase()}`);
+    }
+  }, []);
+
+  const handleGenerateTransferQr = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (!selectedTransferId) {
+      toast.error("Please choose a pending settlement transfer");
+      return;
+    }
+
+    setIsGeneratingTransferQr(true);
+    try {
+      const response = await paymentApi.createBankTransferRequest(tenantId, {
+        transfer_id: selectedTransferId,
+        bank_config_id: selectedBankConfigId ?? undefined,
+      });
+      setTransferQrResponse(response);
+      toast.success("VietQR generated successfully");
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to generate VietQR for this settlement");
+    } finally {
+      setIsGeneratingTransferQr(false);
+    }
+  };
+
+  const getStatusVariant = (status: string) => {
+    switch (status) {
+      case "verified":
+        return "secondary";
+      case "rejected":
+        return "destructive";
+      default:
+        return "outline";
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Landmark className="h-5 w-5" />
+          Bank Transfer QR
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <form onSubmit={handleGenerateTransferQr} className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="settlementTransfer">Pending settlement *</Label>
+                <Select
+                  value={selectedTransferId}
+                  onValueChange={setSelectedTransferId}
+                >
+                  <SelectTrigger id="settlementTransfer">
+                    <SelectValue placeholder="Select pending transfer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {pendingSettlementTransfers.map((transfer) => (
+                      <SelectItem key={transfer.id} value={transfer.id}>
+                        {getMemberName(transfer.to_member_id)} · {formatVnd(transfer.amount)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {pendingSettlementTransfers.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No pending bank-transfer settlements are assigned to you.
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-2 rounded-xl border bg-muted/20 p-3 text-sm">
+                <p className="text-muted-foreground">Receiver</p>
+                <p className="font-medium">
+                  {selectedSettlementTransfer
+                    ? getMemberName(selectedSettlementTransfer.to_member_id)
+                    : "Select a transfer"}
+                </p>
+                <p className="text-muted-foreground">Amount</p>
+                <p className="font-medium">
+                  {selectedSettlementTransfer
+                    ? formatVnd(selectedSettlementTransfer.amount)
+                    : "-"}
+                </p>
+              </div>
+            </div>
+
+            {bankConfigs.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="bankConfig">Tài khoản nhận</Label>
+                <Select
+                  value={selectedBankConfigId ?? ""}
+                  onValueChange={(value) => setSelectedBankConfigId(value || null)}
+                >
+                  <SelectTrigger id="bankConfig">
+                    <SelectValue placeholder="Tài khoản cá nhân" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">Tài khoản cá nhân</SelectItem>
+                    {bankConfigs.map((config) => (
+                      <SelectItem key={config.id} value={config.id}>
+                        {config.bank_short_name} - {config.bank_account_number}
+                        {config.is_default && " (Mặc định)"}
+                        {config.label && ` - ${config.label}`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              The backend generates `BM&lt;transfer_id&gt;` content from the selected
+              settlement transfer, so the webhook can complete that exact debt.
+            </p>
+
+            <Button
+              type="submit"
+              disabled={
+                isGeneratingTransferQr ||
+                pendingSettlementTransfers.length === 0 ||
+                !currentTenantMember
+              }
+            >
+              {isGeneratingTransferQr ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              Generate VietQR
+            </Button>
+          </form>
+
+          <div className="rounded-2xl border bg-muted/20 p-4">
+            {transferQrResponse && transferQrDataUrl ? (
+              <div className="space-y-4">
+                <div className="overflow-hidden rounded-xl border bg-white p-4">
+                  <Image
+                    src={transferQrDataUrl}
+                    alt="Generated VietQR"
+                    width={280}
+                    height={280}
+                    unoptimized
+                    className="mx-auto h-auto w-full max-w-[280px]"
+                  />
+                </div>
+
+                <div className="space-y-3 text-sm">
+                  <div>
+                    <p className="text-muted-foreground">Receiver member</p>
+                    <p className="font-medium">
+                      {getMemberName(transferQrResponse.receiver_member_id)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Account name</p>
+                    <p className="font-medium">{transferQrResponse.bank_account_name}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Account number</p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-mono">{transferQrResponse.bank_account_number}</p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() =>
+                          copyText(
+                            transferQrResponse.bank_account_number,
+                            "Account number",
+                          )
+                        }
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Bank BIN</p>
+                    <p className="font-mono">{transferQrResponse.bank_bin}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Transfer content</p>
+                    <div className="flex items-start gap-2">
+                      <Textarea
+                        readOnly
+                        value={transferQrResponse.transfer_content}
+                        className="min-h-[72px] font-mono"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={() =>
+                          copyText(
+                            transferQrResponse.transfer_content,
+                            "Transfer content",
+                          )
+                        }
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Transfer status</p>
+                    <Badge variant={getStatusVariant(transferQrResponse.status)}>
+                      {transferQrResponse.status}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Transfer reference</p>
+                    <p className="font-mono text-xs">{transferQrResponse.transfer_id}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Amount</p>
+                    <p className="font-medium">{formatVnd(transferQrResponse.amount)}</p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex h-full min-h-[260px] items-center justify-center text-center text-sm text-muted-foreground">
+                Select one of your pending settlement transfers to generate a
+                VietQR.
+              </div>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

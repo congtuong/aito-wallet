@@ -6,7 +6,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.database import get_db
-from app.schemas.payment import PaymentResponse
 from app.services.payments.protocols import PaymentParser
 from app.services.payments.sepay import SePayParser
 from app.services.payments.service import PaymentService
@@ -66,9 +65,11 @@ async def receive_webhook(
         JSON with success status
     """
     try:
-        await service.process_webhook(tenant_id, provider, payload, auth_header=authorization)
+        await service.process_webhook(
+            tenant_id, provider, payload, auth_header=authorization
+        )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    
+
     # SePay requires {"success": true} response
     return {"success": True}

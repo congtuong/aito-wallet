@@ -1,14 +1,13 @@
 """Tests for balance consistency and invariants."""
-
 import uuid
 from datetime import datetime
 
 import pytest
 
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-from app.models.payment import Payment
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
+from app.services.cash_outs.service import CashOutService
 from app.services.members.balance import recalculate
 
 
@@ -67,6 +66,20 @@ async def _add_closed_cash_out(
                     share_amount=share_amount,
                 )
             )
+            if member_id != paid_by:
+                db_session.add(
+                    Transfer(
+                        id=uuid.uuid4(),
+                        tenant_id=tenant_id,
+                        cash_out_id=cash_out.id,
+                        from_member_id=member_id,
+                        to_member_id=paid_by,
+                        amount=share_amount,
+                        created_by=created_by,
+                        status="pending",
+                        settlement_method="bank_transfer",
+                    )
+                )
 
     await db_session.flush()
     return cash_out
@@ -147,14 +160,18 @@ async def test_balance_after_multiple_operations(db_session):
             }
         ],
     )
+    # Create topup transfer for m3 (instead of ManualPayment)
     db_session.add(
-        Payment(
+        Transfer(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
-            member_id=m3.id,
+            from_member_id=None,  # Topup
+            to_member_id=m3.id,
             amount=100_000,
             source="cash",
-            status="verified",
+            created_by=m3.id,
+            status="completed",
+            settlement_method="manual",
         )
     )
     db_session.add(
@@ -165,6 +182,8 @@ async def test_balance_after_multiple_operations(db_session):
             to_member_id=m2.id,
             amount=50_000,
             created_by=m1.id,
+            status="pending",
+            settlement_method="bank_transfer",
         )
     )
     await db_session.commit()
@@ -173,8 +192,8 @@ async def test_balance_after_multiple_operations(db_session):
         await recalculate(db_session, member.id)
         await db_session.refresh(member)
 
-    assert m1.balance == 250_000
-    assert m2.balance == -75_000
+    assert m1.balance == 150_000
+    assert m2.balance == 25_000
     assert m3.balance == -75_000
     assert m1.balance + m2.balance + m3.balance == 100_000
 
@@ -249,8 +268,7 @@ async def test_balance_cash_out_cancel_reverses(db_session):
     assert m1.balance == 90_000
     assert m2.balance == -90_000
 
-    cash_out.status = "cancelled"
-    await db_session.commit()
+    await CashOutService(db_session).cancel(cash_out.id)
 
     await recalculate(db_session, m1.id)
     await recalculate(db_session, m2.id)
@@ -268,7 +286,7 @@ async def test_balance_transfer_reverses_on_delete(db_session):
     db_session.add_all([m1, m2])
     await db_session.commit()
 
-    await _add_closed_cash_out(
+    cash_out = await _add_closed_cash_out(
         db_session,
         tenant_id=tenant_id,
         paid_by=m1.id,
@@ -295,6 +313,8 @@ async def test_balance_transfer_reverses_on_delete(db_session):
         to_member_id=m2.id,
         amount=30_000,
         created_by=m1.id,
+        status="pending",
+        settlement_method="bank_transfer",
     )
     db_session.add(transfer)
     await db_session.commit()
@@ -303,8 +323,8 @@ async def test_balance_transfer_reverses_on_delete(db_session):
     await recalculate(db_session, m2.id)
     await db_session.refresh(m1)
     await db_session.refresh(m2)
-    assert m1.balance == 80_000
-    assert m2.balance == -80_000
+    assert m1.balance == 20_000
+    assert m2.balance == -20_000
 
     await db_session.delete(transfer)
     await db_session.commit()

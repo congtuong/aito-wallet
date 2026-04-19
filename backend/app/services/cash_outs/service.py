@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,10 @@ from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
+from app.services.transfers.service import TransferService
+
+if TYPE_CHECKING:
+    from app.models.transfer import Transfer
 
 
 class CashOutService:
@@ -87,10 +92,17 @@ class CashOutService:
                 )
 
         await self.session.flush()
-        return await self._get_with_details(cash_out.id)
+
+        cash_out = await self._get_with_details(cash_out.id)
+        await self._sync_settlement_transfers(cash_out)
+
+        for member_id in self._get_affected_member_ids(cash_out):
+            await recalculate(self.session, member_id)
+
+        return cash_out
 
     async def close(self, cash_out_id: uuid.UUID) -> CashOut:
-        """Close a cash out and recalculate affected member balances."""
+        """Close a cash out and create pending settlement transfers."""
         cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
@@ -100,6 +112,8 @@ class CashOutService:
         cash_out.status = "closed"
         cash_out.closed_at = datetime.now(timezone.utc)
         await self.session.flush()
+
+        await self._sync_settlement_transfers(cash_out)
 
         for member_id in self._get_affected_member_ids(cash_out):
             await recalculate(self.session, member_id)
@@ -116,7 +130,14 @@ class CashOutService:
                 f"Can only cancel closed cash outs, got: {cash_out.status}"
             )
 
+        transfers = await TransferService(self.session).list_for_cash_out(cash_out.id)
+        if any(transfer.status == "completed" for transfer in transfers):
+            raise ValueError("Cannot cancel cash out with completed settlements")
+
         cash_out.status = "cancelled"
+        for transfer in transfers:
+            if transfer.status == "pending":
+                transfer.status = "cancelled"
         await self.session.flush()
 
         for member_id in self._get_affected_member_ids(cash_out):
@@ -129,8 +150,24 @@ class CashOutService:
         cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
-        if cash_out.status != "open":
-            raise ValueError("Cannot edit cash out that is not open")
+        if cash_out.status not in {"open", "closed"}:
+            raise ValueError("Cannot edit cash out that is not open or closed")
+
+        existing_transfers = await TransferService(self.session).list_for_cash_out(
+            cash_out.id
+        )
+        completed_transfers = [
+            transfer
+            for transfer in existing_transfers
+            if transfer.status == "completed"
+        ]
+        if (
+            completed_transfers
+            and "paid_by" in kwargs
+            and kwargs["paid_by"] is not None
+            and kwargs["paid_by"] != cash_out.paid_by
+        ):
+            raise ValueError("Cannot change payer after any settlement has completed")
 
         # Update basic fields
         for key in ["title", "notes", "category", "paid_by"]:
@@ -177,6 +214,13 @@ class CashOutService:
             await self._validate_tenant_members(cash_out.tenant_id, {cash_out.paid_by})
 
         await self.session.flush()
+
+        # Re-sync transfers whenever line items or paid_by changes
+        cash_out = await self._get_with_details(cash_out.id)
+        await self._sync_settlement_transfers(cash_out)
+        for member_id in self._get_affected_member_ids(cash_out):
+            await recalculate(self.session, member_id)
+
         return await self._get_with_details(cash_out.id)
 
     async def delete(self, cash_out_id: uuid.UUID) -> bool:
@@ -231,7 +275,12 @@ class CashOutService:
             )
         )
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
+        cash_out = result.scalar_one_or_none()
+        # Force eager loading of splits to avoid SQLAlchemy lazy loading issues in async context
+        if cash_out:
+            for line_item in cash_out.line_items:
+                _ = list(line_item.splits)
+        return cash_out
 
     async def list(
         self,
@@ -381,3 +430,116 @@ class CashOutService:
             for split in line_item.splits:
                 member_ids.add(split.member_id)
         return list(member_ids)
+
+    async def check_can_edit(self, cash_out: CashOut, member_id: uuid.UUID) -> None:
+        """Check if a member is authorized to edit a cash out."""
+        if cash_out.paid_by == member_id:
+            return
+
+        stmt = select(TenantMember).where(
+            TenantMember.id == member_id,
+            TenantMember.tenant_id == cash_out.tenant_id,
+        )
+        result = await self.session.execute(stmt)
+        member = result.scalar_one_or_none()
+
+        if not member:
+            raise ValueError("Member not found")
+
+        if member.role not in {"owner", "admin"}:
+            raise ValueError(
+                f"Member {member_id} is not authorized to edit this cash out"
+            )
+
+    async def transfer_ownership(
+        self,
+        cash_out_id: uuid.UUID,
+        requester_member_id: uuid.UUID,
+        new_paid_by: uuid.UUID,
+    ) -> CashOut:
+        """Transfer cash out ownership to another member."""
+        cash_out = await self._get_with_details(cash_out_id)
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+
+        await self.check_can_edit(cash_out, requester_member_id)
+
+        await self._validate_tenant_members(cash_out.tenant_id, {new_paid_by})
+
+        cash_out.paid_by = new_paid_by
+        await self.session.flush()
+
+        if cash_out.status == "closed":
+            await self._sync_settlement_transfers(cash_out)
+            for member_id in self._get_affected_member_ids(cash_out):
+                await recalculate(self.session, member_id)
+
+        return await self._get_with_details(cash_out.id)
+
+    async def _sync_settlement_transfers(self, cash_out: CashOut) -> None:
+        transfer_service = TransferService(self.session)
+        existing_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+
+        # Get current split IDs
+        current_split_ids: set[uuid.UUID] = set()
+        for line_item in cash_out.line_items:
+            for split in line_item.splits:
+                current_split_ids.add(split.id)
+
+        # Cancel pending transfers whose splits no longer exist
+        for transfer in existing_transfers:
+            if (
+                transfer.status == "pending"
+                and transfer.split_id not in current_split_ids
+            ):
+                transfer.status = "cancelled"
+
+        # Build mapping of existing transfers by split_id (BEFORE creating new ones)
+        transfers_by_split: dict[uuid.UUID, Transfer] = {}
+        for transfer in existing_transfers:
+            if transfer.split_id:
+                transfers_by_split[transfer.split_id] = transfer
+
+        # Build set of split IDs that should have transfers (member != paid_by)
+        active_split_ids: set[uuid.UUID] = set()
+
+        # Create/update transfers for each split where member != paid_by
+        for line_item in cash_out.line_items:
+            for split in line_item.splits:
+                if split.member_id == cash_out.paid_by:
+                    # Cancel any existing pending transfer for this split
+                    # (member is now the payer, so they shouldn't owe money)
+                    existing_transfer = transfers_by_split.get(split.id)
+                    if existing_transfer and existing_transfer.status == "pending":
+                        existing_transfer.status = "cancelled"
+                    continue
+
+                active_split_ids.add(split.id)
+
+                # Check if a pending transfer already exists for this split
+                existing_transfer = transfers_by_split.get(split.id)
+                if existing_transfer:
+                    # Completed transfers are immutable - skip
+                    if existing_transfer.status == "completed":
+                        continue
+
+                    # Update pending transfer amount and to_member_id
+                    existing_transfer.amount = split.share_amount
+                    existing_transfer.to_member_id = cash_out.paid_by
+                else:
+                    # Create new transfer for this split
+                    await transfer_service.create(
+                        tenant_id=cash_out.tenant_id,
+                        cash_out_id=cash_out.id,
+                        from_id=split.member_id,
+                        to_id=cash_out.paid_by,
+                        amount=split.share_amount,
+                        description=f"Settlement for {cash_out.title}",
+                        created_by=cash_out.created_by,
+                        status="pending",
+                        settlement_method="bank_transfer",
+                        source="manual",
+                        split_id=split.id,
+                    )
+
+        await self.session.flush()

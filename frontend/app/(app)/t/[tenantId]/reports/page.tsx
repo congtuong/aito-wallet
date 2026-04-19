@@ -1,15 +1,21 @@
-'use client'
+"use client";
 
-import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'next/navigation'
-import { toast } from 'sonner'
-import { Download } from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Button } from '@/components/ui/button'
-import { reportApi, formatVnd } from '@/lib/api'
-import { DebtGraph } from '@/components/DebtGraph'
-import type { ReportSummary, MonthlyBreakdown, DebtEntry } from '@/lib/types'
+import { useEffect, useRef, useState } from "react";
+import { useParams } from "next/navigation";
+import { toast } from "sonner";
+import { Download } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { reportApi, formatVnd } from "@/lib/api";
+import { DebtGraph } from "@/components/DebtGraph";
+import type { ReportSummary, MonthlyBreakdown, DebtEntry } from "@/lib/types";
 import {
   BarChart,
   Bar,
@@ -21,74 +27,74 @@ import {
   PieChart,
   Pie,
   Cell,
-} from 'recharts'
-import gsap from 'gsap'
+} from "recharts";
+import gsap from "gsap";
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8']
+const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"];
 
 export default function ReportsPage() {
-  const params = useParams()
-  const tenantId = params.tenantId as string
+  const params = useParams();
+  const tenantId = params.tenantId as string;
 
-  const [summary, setSummary] = useState<ReportSummary | null>(null)
-  const [monthly, setMonthly] = useState<MonthlyBreakdown[]>([])
-  const [debts, setDebts] = useState<DebtEntry[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [summary, setSummary] = useState<ReportSummary | null>(null);
+  const [monthly, setMonthly] = useState<MonthlyBreakdown[]>([]);
+  const [debts, setDebts] = useState<DebtEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const chartCardsRef = useRef<HTMLDivElement>(null)
+  const chartCardsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     async function loadData() {
       try {
-        setIsLoading(true)
+        setIsLoading(true);
         const [summaryData, monthlyData, debtsData] = await Promise.all([
           reportApi.summary(tenantId),
           reportApi.monthly(tenantId),
           reportApi.debts(tenantId),
-        ])
-        setSummary(summaryData)
-        setMonthly(monthlyData)
-        setDebts(debtsData)
+        ]);
+        setSummary(summaryData);
+        setMonthly(monthlyData);
+        setDebts(debtsData);
       } catch (error) {
-        console.error('Failed to load reports:', error)
-        toast.error('Failed to load reports')
+        console.error("Failed to load reports:", error);
+        toast.error("Failed to load reports");
       } finally {
-        setIsLoading(false)
+        setIsLoading(false);
       }
     }
 
-    loadData()
-  }, [tenantId])
+    loadData();
+  }, [tenantId]);
 
   useEffect(() => {
-    if (!chartCardsRef.current || !summary) return
+    if (!chartCardsRef.current || !summary) return;
 
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
     tl.from(chartCardsRef.current?.children || [], {
       opacity: 0,
       y: 30,
       stagger: 0.15,
       duration: 0.5,
-    })
-  }, [summary])
+    });
+  }, [summary]);
 
   async function handleExportCsv() {
     try {
-      const response = await reportApi.exportCsv(tenantId)
-      const blob = new Blob([response.data], { type: response.content_type })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `report-${new Date().toISOString()}.csv`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
-      toast.success('Report exported successfully')
+      const response = await reportApi.exportCsv(tenantId);
+      const blob = new Blob([response.data], { type: response.content_type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `report-${new Date().toISOString()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success("Report exported successfully");
     } catch (error) {
-      console.error('Failed to export report:', error)
-      toast.error('Failed to export report')
+      console.error("Failed to export report:", error);
+      toast.error("Failed to export report");
     }
   }
 
@@ -97,14 +103,15 @@ export default function ReportsPage() {
       <div className="flex items-center justify-center h-64">
         <p className="text-muted-foreground">Loading reports...</p>
       </div>
-    )
+    );
   }
 
-  const categoryData = summary?.by_category.map((cat) => ({
-    name: cat.category,
-    value: cat.total_amount,
-    count: cat.count,
-  })) || []
+  const categoryData =
+    summary?.by_category.map((cat) => ({
+      name: cat.category,
+      value: cat.total_amount,
+      count: cat.count,
+    })) || [];
 
   return (
     <div className="space-y-6">
@@ -133,21 +140,27 @@ export default function ReportsPage() {
             <Card>
               <CardHeader className="pb-3">
                 <CardDescription>Total Payments</CardDescription>
-                <CardTitle className="text-2xl">{formatVnd(summary?.total_payments || 0)}</CardTitle>
+                <CardTitle className="text-2xl">
+                  {formatVnd(summary?.total_payments || 0)}
+                </CardTitle>
               </CardHeader>
             </Card>
 
             <Card>
               <CardHeader className="pb-3">
                 <CardDescription>Total Cash Outs</CardDescription>
-                <CardTitle className="text-2xl">{formatVnd(summary?.total_cash_outs || 0)}</CardTitle>
+                <CardTitle className="text-2xl">
+                  {formatVnd(summary?.total_cash_outs || 0)}
+                </CardTitle>
               </CardHeader>
             </Card>
 
             <Card>
               <CardHeader className="pb-3">
                 <CardDescription>Total Transfers</CardDescription>
-                <CardTitle className="text-2xl">{formatVnd(summary?.total_transfers || 0)}</CardTitle>
+                <CardTitle className="text-2xl">
+                  {formatVnd(summary?.total_transfers || 0)}
+                </CardTitle>
               </CardHeader>
             </Card>
           </div>
@@ -167,16 +180,25 @@ export default function ReportsPage() {
                         cx="50%"
                         cy="50%"
                         labelLine={false}
-                        label={({ name, value }) => `${name}: ${formatVnd(value)}`}
+                        label={({ name, value }) =>
+                          `${name}: ${formatVnd(value)}`
+                        }
                         outerRadius={80}
                         fill="#8884d8"
                         dataKey="value"
                       >
                         {categoryData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={COLORS[index % COLORS.length]}
+                          />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value) => value != null ? formatVnd(value as number) : ''} />
+                      <Tooltip
+                        formatter={(value) =>
+                          value != null ? formatVnd(value as number) : ""
+                        }
+                      />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -193,7 +215,9 @@ export default function ReportsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Monthly Breakdown</CardTitle>
-              <CardDescription>Payment and cash out trends over time</CardDescription>
+              <CardDescription>
+                Payment and cash out trends over time
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {monthly.length > 0 ? (
@@ -203,10 +227,26 @@ export default function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="month" />
                       <YAxis />
-                      <Tooltip formatter={(value) => value != null ? formatVnd(value as number) : ''} />
-                      <Bar dataKey="total_payments" fill="#0088FE" name="Payments" />
-                      <Bar dataKey="total_cash_outs" fill="#00C49F" name="Cash Outs" />
-                      <Bar dataKey="total_transfers" fill="#FFBB28" name="Transfers" />
+                      <Tooltip
+                        formatter={(value) =>
+                          value != null ? formatVnd(value as number) : ""
+                        }
+                      />
+                      <Bar
+                        dataKey="total_payments"
+                        fill="#0088FE"
+                        name="Payments"
+                      />
+                      <Bar
+                        dataKey="total_cash_outs"
+                        fill="#00C49F"
+                        name="Cash Outs"
+                      />
+                      <Bar
+                        dataKey="total_transfers"
+                        fill="#FFBB28"
+                        name="Transfers"
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -232,5 +272,5 @@ export default function ReportsPage() {
         </TabsContent>
       </Tabs>
     </div>
-  )
+  );
 }

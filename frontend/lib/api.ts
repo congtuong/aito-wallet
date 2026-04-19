@@ -3,6 +3,12 @@ import type {
   AISettings,
   AISettingsUpdate,
   AuthResponse,
+  BankConfigCreate,
+  BankConfigResponse,
+  BankConfigUpdate,
+  BankOption,
+  BankTransferQRRequest,
+  BankTransferQRResponse,
   CashOutCreate,
   CashOutResponse,
   CashOutUpdate,
@@ -16,8 +22,6 @@ import type {
   NoteCreate,
   NoteResponse,
   NotificationResponse,
-  BankTransferRequestCreate,
-  BankTransferRequestResponse,
   PaymentCreate,
   PaymentResponse,
   RecurringCashOutCreate,
@@ -30,6 +34,7 @@ import type {
   TenantResponse,
   TenantUpdate,
   TransferCreate,
+  TransferOwnershipRequest,
   TransferResponse,
   UserResponse,
   UserBankAccountResponse,
@@ -286,8 +291,8 @@ export const paymentApi = {
 
   createBankTransferRequest(
     tenantId: string,
-    data: BankTransferRequestCreate,
-  ): Promise<BankTransferRequestResponse> {
+    data: BankTransferQRRequest,
+  ): Promise<BankTransferQRResponse> {
     return request(`/api/tenants/${tenantId}/payments/bank-transfer-requests`, {
       method: 'POST',
       body: JSON.stringify(data),
@@ -314,23 +319,30 @@ export const cashOutApi = {
     return request(`/cash-outs/${id}`)
   },
 
-  update(id: string, data: CashOutUpdate): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}`, {
+  update(id: string, member_id: string, data: CashOutUpdate): Promise<CashOutResponse> {
+    return request(`/cash-outs/${id}?member_id=${member_id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   },
 
-  delete(id: string): Promise<void> {
-    return request(`/cash-outs/${id}`, { method: 'DELETE' })
+  delete(id: string, member_id: string): Promise<void> {
+    return request(`/cash-outs/${id}?member_id=${member_id}`, { method: 'DELETE' })
   },
 
-  close(id: string): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}/close`, { method: 'POST' })
+  close(id: string, member_id: string): Promise<CashOutResponse> {
+    return request(`/cash-outs/${id}/close?member_id=${member_id}`, { method: 'POST' })
   },
 
-  cancel(id: string): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}/cancel`, { method: 'POST' })
+  cancel(id: string, member_id: string): Promise<CashOutResponse> {
+    return request(`/cash-outs/${id}/cancel?member_id=${member_id}`, { method: 'POST' })
+  },
+
+  transferOwnership(tenantId: string, cashOutId: string, member_id: string, data: TransferOwnershipRequest): Promise<CashOutResponse> {
+    return request(`/cash-outs/${cashOutId}/transfer-ownership?member_id=${member_id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
   },
 }
 
@@ -568,3 +580,37 @@ export function formatVnd(amount: number): string {
 }
 
 export { ApiError }
+
+// --- Bank Configs ---
+
+export const bankConfigApi = {
+  list(tenantId: string): Promise<BankConfigResponse[]> {
+    return request(`/api/tenants/${tenantId}/bank-configs`)
+  },
+  get(tenantId: string, id: string): Promise<BankConfigResponse> {
+    return request(`/api/tenants/${tenantId}/bank-configs/${id}`)
+  },
+  create(tenantId: string, data: BankConfigCreate): Promise<BankConfigResponse> {
+    return request(`/api/tenants/${tenantId}/bank-configs`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  update(tenantId: string, id: string, data: BankConfigUpdate): Promise<BankConfigResponse> {
+    return request(`/api/tenants/${tenantId}/bank-configs/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+  delete(tenantId: string, id: string): Promise<void> {
+    return request(`/api/tenants/${tenantId}/bank-configs/${id}`, {
+      method: 'DELETE',
+    })
+  },
+}
+
+export const bankListApi = {
+  list(): Promise<BankOption[]> {
+    return request('/api/bank-list')
+  },
+}

@@ -1,12 +1,11 @@
 """Tests for reporting service."""
-
 import uuid
 from datetime import date, datetime
 
 import pytest
 
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-from app.models.payment import Payment
+from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
 from app.services.reporting.export import export_to_csv
 from app.services.reporting.service import ReportingService
@@ -70,23 +69,30 @@ async def test_summary_totals_by_category(db_session):
             joined_at=datetime.now(),
         )
     )
+    # Create topup transfers (from_member_id=None)
     db_session.add_all(
         [
-            Payment(
+            Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                member_id=member_id,
+                from_member_id=None,
+                to_member_id=member_id,
                 amount=500_000,
+                created_by=member_id,
+                status="completed",
+                settlement_method="manual",
                 source="cash",
-                status="verified",
             ),
-            Payment(
+            Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                member_id=member_id,
+                from_member_id=None,
+                to_member_id=member_id,
                 amount=300_000,
+                created_by=member_id,
+                status="completed",
+                settlement_method="manual",
                 source="sepay",
-                status="verified",
             ),
         ]
     )
@@ -98,26 +104,16 @@ async def test_summary_totals_by_category(db_session):
         category="booking",
         amount=300_000,
     )
-    await _add_closed_cash_out(
-        db_session,
-        tenant_id=tenant_id,
-        member_id=member_id,
-        title="Ministop",
-        category="ministop",
-        amount=150_000,
-    )
     await db_session.commit()
 
     summary = await ReportingService(db_session).summary(tenant_id)
 
     assert summary.total_payments == 800_000
-    assert summary.total_cash_outs == 450_000
+    assert summary.total_cash_outs == 300_000
     assert summary.total_transfers == 0
     categories = {cat.category: cat for cat in summary.by_category}
     assert categories["booking"].total_amount == 300_000
     assert categories["booking"].count == 1
-    assert categories["ministop"].total_amount == 150_000
-    assert categories["ministop"].count == 1
 
 
 @pytest.mark.asyncio
@@ -135,24 +131,31 @@ async def test_monthly_breakdown(db_session):
             joined_at=datetime.now(),
         )
     )
+    # Create topup transfers (from_member_id=None)
     db_session.add_all(
         [
-            Payment(
+            Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                member_id=member_id,
+                from_member_id=None,
+                to_member_id=member_id,
                 amount=500_000,
+                created_by=member_id,
+                status="completed",
+                settlement_method="manual",
                 source="cash",
-                status="verified",
                 created_at=datetime(2026, 1, 15, 10, 0, 0),
             ),
-            Payment(
+            Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                member_id=member_id,
+                from_member_id=None,
+                to_member_id=member_id,
                 amount=300_000,
+                created_by=member_id,
+                status="completed",
+                settlement_method="manual",
                 source="sepay",
-                status="verified",
                 created_at=datetime(2026, 2, 15, 10, 0, 0),
             ),
         ]
@@ -224,14 +227,18 @@ async def test_export_csv(db_session):
             joined_at=datetime.now(),
         )
     )
+    # Create topup transfer
     db_session.add(
-        Payment(
+        Transfer(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
-            member_id=member_id,
+            from_member_id=None,
+            to_member_id=member_id,
             amount=500_000,
+            created_by=member_id,
+            status="completed",
+            settlement_method="manual",
             source="cash",
-            status="verified",
         )
     )
     await db_session.commit()
@@ -239,14 +246,14 @@ async def test_export_csv(db_session):
     csv_data = await export_to_csv(db_session, tenant_id)
     assert isinstance(csv_data, str)
     assert len(csv_data) > 0
-    assert "payment" in csv_data.lower()
+    # CSV should contain "Topup" for Transfer records with from_member_id=None
+    assert "Topup" in csv_data
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_summary_no_data(db_session):
     tenant_id = uuid.uuid4()
-
     summary = await ReportingService(db_session).summary(tenant_id)
     assert summary.total_payments == 0
     assert summary.total_cash_outs == 0

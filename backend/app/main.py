@@ -10,6 +10,7 @@ from app.models.base import Base
 from app.routers import (
     activity,
     auth,
+    bank_configs,
     cash_outs,
     members,
     notes,
@@ -48,6 +49,8 @@ app.include_router(payments.router)
 app.include_router(tenants.router)
 app.include_router(members.router)
 app.include_router(cash_outs.router)
+app.include_router(bank_configs.router)
+app.include_router(bank_configs.bank_list_router)
 app.include_router(transfers.router)
 app.include_router(notifications.router)
 app.include_router(activity.router)

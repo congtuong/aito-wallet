@@ -1,6 +1,6 @@
 """TDD tests for expense/cash_out tools.
 
-These tests are written FIRST (TDD RED phase) to define the expected behavior.
+These tests are written FIRST (TDD RED phase) to define expected behavior.
 """
 import uuid
 import pytest
@@ -20,7 +20,7 @@ async def test_create_expense_equal_split(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=200000)
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
     member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
     member3 = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
     db_session.add_all([payer, member2, member3])
@@ -54,7 +54,7 @@ async def test_create_expense_custom_split(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=200000)
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
     member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
     db_session.add_all([payer, member2])
     await db_session.flush()
@@ -87,7 +87,7 @@ async def test_create_expense_percentage_split(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=200000)
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
     member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
     member3 = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
     db_session.add_all([payer, member2, member3])
@@ -111,10 +111,11 @@ async def test_create_expense_percentage_split(db_session):
 
 
 @pytest.mark.asyncio
-async def test_close_expense_updates_balances(db_session):
-    """Test that closing an expense updates member balances."""
+async def test_close_expense_creates_pending_settlement_transfers(db_session):
+    """Test that closing an expense creates pending settlement transfers."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
     from app.repositories.cash_out_repo import CashOutRepo
 
     # Create tenant and members
@@ -140,22 +141,24 @@ async def test_close_expense_updates_balances(db_session):
         ["Alice", "Bob"],
     )
 
-    # Get the cash_out_id from result
+    # Get cash_out_id from result
     repo = CashOutRepo(db_session)
     cash_outs = await repo.list_by_tenant(tenant.id)
     cash_out = cash_outs[0]
 
-    # Close the expense with tenant_id
-    result = await close_expense(db_session, str(cash_out.id), str(tenant.id))
+    # Close expense with tenant_id
+    await close_expense(db_session, str(cash_out.id), str(tenant.id))
 
-    # Verify balances: Alice should have +30k (paid 60k, owes 30k)
-    # Bob should have -30k (owes 30k)
-    await db_session.refresh(payer)
-    await db_session.refresh(member2)
+    # Verify pending settlement transfer was created
+    stmt = select(Transfer).where(Transfer.cash_out_id == cash_out.id)
+    transfers = list((await db_session.execute(stmt)).scalars().all())
 
-    assert payer.balance == 130000  # 100k + 60k - 30k
-    assert member2.balance == -30000  # 0 - 30k
-    assert "closed" in result.lower()
+    assert len(transfers) == 1
+    transfer = transfers[0]
+    assert transfer.from_member_id == member2.id  # Bob owes Alice
+    assert transfer.to_member_id == payer.id  # To Alice
+    assert transfer.amount == 30000  # Bob's share
+    assert transfer.status == "pending"  # Settlement is pending
 
 
 @pytest.mark.asyncio
@@ -236,7 +239,7 @@ async def test_close_expense_with_wrong_tenant_id_returns_error(db_session):
         ["Alice", "Bob"],
     )
 
-    # Get the cash_out_id
+    # Get cash_out_id
     repo = CashOutRepo(db_session)
     cash_outs = await repo.list_by_tenant(tenant1.id)
     cash_out = cash_outs[0]
@@ -283,7 +286,7 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
         ["Alice", "Bob"],
     )
 
-    # Get the cash_out_id
+    # Get cash_out_id
     repo = CashOutRepo(db_session)
     cash_outs = await repo.list_by_tenant(tenant.id)
     cash_out = cash_outs[0]
@@ -294,12 +297,6 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
     # Should succeed
     assert "closed" in result.lower()
     assert "balances updated" in result.lower()
-
-    # Verify balances updated
-    await db_session.refresh(payer)
-    await db_session.refresh(member2)
-    assert payer.balance == 130000  # 100k + 60k - 30k
-    assert member2.balance == -30000  # 0 - 30k
 
 
 @pytest.mark.asyncio

@@ -170,6 +170,18 @@
       "type": "file"
     },
     {
+      "path": "app/(app)/layout.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1776541661142,
+      "type": "file"
+    },
+    {
+      "path": "components/transactions/BankTransferQrCard.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1776585098314,
+      "type": "file"
+    },
+    {
       "path": "lib/api.ts",
       "accessCount": 1,
       "lastAccessed": 1776093822675,
@@ -191,12 +203,6 @@
       "path": "app/(app)/t/[tenantId]/cash-outs/[id]/page.tsx",
       "accessCount": 1,
       "lastAccessed": 1776093823302,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/layout.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1776168669524,
       "type": "file"
     },
     {
@@ -222,6 +228,24 @@
       "accessCount": 1,
       "lastAccessed": 1776177346624,
       "type": "directory"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/payments/page.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776541650796,
+      "type": "file"
+    },
+    {
+      "path": "components/transactions/TransactionForm.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776541650878,
+      "type": "file"
+    },
+    {
+      "path": "components/transactions/TransactionHistoryTable.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1776541651007,
+      "type": "file"
     }
   ],
   "userDirectives": []

@@ -5,7 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit, CashOutParticipant
 from app.models.tenant_member import TenantMember
+from app.models.transfer import Transfer
 from app.repositories.base import SQLAlchemyRepository
+from app.services.balance import recalculate
 
 
 class CashOutRepo(SQLAlchemyRepository):
@@ -157,6 +159,8 @@ class CashOutRepo(SQLAlchemyRepository):
     ) -> CashOut:
         """Close a cash out and update member balances.
 
+        Creates settlement transfers and recalculates balances.
+
         Args:
             cash_out_id: CashOut UUID
             tenant_id: Optional tenant UUID for authorization
@@ -197,25 +201,35 @@ class CashOutRepo(SQLAlchemyRepository):
         if not payer:
             raise ValueError(f"Payer not found: {cash_out.paid_by}")
 
-        # Update balances
-        payer_share = next(
-            (p.share_amount for p in participants if p.member_id == cash_out.paid_by),
-            0,
-        )
-        payer.balance += cash_out.total_amount - payer_share
-
+        # Create settlement transfers for each participant (excluding payer)
         for participant in participants:
-            if participant.member_id != cash_out.paid_by:
-                member_stmt = select(TenantMember).where(
-                    TenantMember.id == participant.member_id
-                )
-                member_result = await self.session.execute(member_stmt)
-                member = member_result.scalar_one_or_none()
-                if member:
-                    member.balance -= participant.share_amount
+            if participant.member_id == cash_out.paid_by:
+                continue
+
+            # Create pending settlement transfer from participant to payer
+            transfer = Transfer(
+                tenant_id=cash_out.tenant_id,
+                cash_out_id=cash_out.id,
+                from_member_id=participant.member_id,
+                to_member_id=cash_out.paid_by,
+                amount=participant.share_amount,
+                description=f"Settlement for {cash_out.title}",
+                created_by=cash_out.created_by,
+                status="pending",
+                settlement_method="manual",
+            )
+            self.session.add(transfer)
 
         cash_out.status = "closed"
         cash_out.closed_at = datetime.now(timezone.utc)
 
         await self.session.flush()
+
+        # Recalculate balances for all affected members (payer + all participants)
+        affected_member_ids = {cash_out.paid_by}
+        affected_member_ids.update(p.member_id for p in participants)
+
+        for member_id in affected_member_ids:
+            await recalculate(self.session, member_id)
+
         return cash_out

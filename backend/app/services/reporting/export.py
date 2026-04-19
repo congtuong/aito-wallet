@@ -9,8 +9,8 @@ from io import StringIO
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.models.payment import Payment
 from app.models.cash_out import CashOut
 from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
@@ -45,28 +45,30 @@ async def export_to_csv(
         ["Type", "Date", "From/Member", "To/Created By", "Amount", "Description"]
     )
 
-    # Export payments
-    stmt_payments = (
-        select(Payment, TenantMember)
-        .join(TenantMember, Payment.member_id == TenantMember.id)
-        .where(Payment.tenant_id == tenant_id)
-    )
-    result_payments = await db.execute(stmt_payments)
+    # Export topups (Transfers with from_member_id IS NULL)
+    ToMember = aliased(TenantMember)
 
-    for payment, member in result_payments.all():
+    stmt_topups = (
+        select(Transfer, ToMember)
+        .join(ToMember, Transfer.to_member_id == ToMember.id)
+        .where(Transfer.tenant_id == tenant_id, Transfer.from_member_id.is_(None))
+    )
+    result_topups = await db.execute(stmt_topups)
+
+    for transfer, to_member in result_topups.all():
         created_date = (
-            payment.created_at.strftime("%Y-%m-%d %H:%M:%S")
-            if payment.created_at
+            transfer.created_at.strftime("%Y-%m-%d %H:%M:%S")
+            if transfer.created_at
             else ""
         )
         writer.writerow(
             [
-                "Payment",
+                "Topup",
                 created_date,
-                member.name,
-                payment.source,
-                payment.amount,
-                payment.description or "",
+                to_member.name,
+                transfer.settlement_method or "",
+                transfer.amount,
+                transfer.description or "",
             ]
         )
 
@@ -95,17 +97,14 @@ async def export_to_csv(
             ]
         )
 
-    # Export transfers
-    from sqlalchemy.orm import aliased
-
+    # Export transfers (member-to-member only, from_member_id IS NOT NULL)
     FromMember = aliased(TenantMember)
-    ToMember = aliased(TenantMember)
 
     stmt_transfers = (
         select(Transfer, FromMember, ToMember)
         .join(FromMember, Transfer.from_member_id == FromMember.id)
         .join(ToMember, Transfer.to_member_id == ToMember.id)
-        .where(Transfer.tenant_id == tenant_id)
+        .where(Transfer.tenant_id == tenant_id, Transfer.from_member_id.is_not(None))
     )
     result_transfers = await db.execute(stmt_transfers)
 

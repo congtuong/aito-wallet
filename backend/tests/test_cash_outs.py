@@ -4,10 +4,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut
+from app.models.cash_out import CashOut, CashOutLineSplit
+from app.models.transfer import Transfer
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.services.cash_outs.service import CashOutService
+from app.services.transfers.service import TransferService
 
 
 def _aggregate_shares(cash_out) -> dict[uuid.UUID, int]:
@@ -219,7 +221,7 @@ class TestCashOutService:
         assert updated.title == "Updated title"
         assert updated.total_amount == 300000
 
-    async def test_edit_cash_out_after_close_raises(self, db_session: AsyncSession):
+    async def test_edit_cash_out_after_close_resyncs_pending_transfers(self, db_session: AsyncSession):
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
@@ -247,8 +249,8 @@ class TestCashOutService:
         )
         await service.close(cash_out.id)
 
-        with pytest.raises(ValueError, match="Cannot edit"):
-            await service.update(cash_out.id, title="New title")
+        updated = await service.update(cash_out.id, title="New title")
+        assert updated.title == "New title"
 
     async def test_delete_cash_out_before_close(self, db_session: AsyncSession):
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
@@ -499,3 +501,526 @@ class TestCashOutService:
 
         open_cash_outs = await service.list(tenant_id=tenant.id, status="open")
         assert len(open_cash_outs) == 2
+
+    async def test_close_cash_out_creates_one_transfer_per_split_with_split_id(
+        self, db_session: AsyncSession
+    ):
+        """Test that closing a cash out creates one transfer per split, not aggregated."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Saturday expenses",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        await service.close(cash_out.id)
+
+        # Get all transfers for this cash out
+        transfer_service = TransferService(db_session)
+        transfers = await transfer_service.list_for_cash_out(cash_out.id)
+
+        # Should have 2 transfers (one for jane, one for bob)
+        # john == paid_by so no transfer for john
+        assert len(transfers) == 2
+
+        # Each transfer should have a split_id
+        for transfer in transfers:
+            assert transfer.split_id is not None
+
+        # Get all splits to verify 1:1 mapping
+        splits = []
+        for line_item in cash_out.line_items:
+            splits.extend(line_item.splits)
+
+        # Filter splits where member_id != paid_by
+        non_payer_splits = [s for s in splits if s.member_id != john.id]
+        assert len(non_payer_splits) == 2
+
+        # Each split should have exactly one transfer with matching split_id
+        split_ids = {s.id for s in non_payer_splits}
+        transfer_split_ids = {t.split_id for t in transfers}
+        assert split_ids == transfer_split_ids
+
+        # Verify transfer amounts match split amounts
+        for transfer in transfers:
+            matching_split = next(s for s in non_payer_splits if s.id == transfer.split_id)
+            assert transfer.amount == matching_split.share_amount
+            assert transfer.from_member_id == matching_split.member_id
+            assert transfer.to_member_id == john.id
+
+    async def test_edit_closed_cash_out_syncs_pending_transfers_with_split_id(
+        self, db_session: AsyncSession
+    ):
+        """Test that editing a closed cash out syncs pending transfers with split_id."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Saturday expenses",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        await service.close(cash_out.id)
+
+        # Get initial transfers
+        transfer_service = TransferService(db_session)
+        initial_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        assert len(initial_transfers) == 2
+
+        # Edit the cash out - change amount
+        await service.update(
+            cash_out.id,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 450000,  # Increased from 300000
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        # Get updated transfers
+        updated_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        # Only count pending transfers (cancelled ones should not be considered)
+        pending_transfers = [t for t in updated_transfers if t.status == "pending"]
+        assert len(pending_transfers) == 2
+
+        # Transfers should be updated with new amounts
+        for transfer in pending_transfers:
+            assert transfer.amount == 150000  # 450000 / 3
+            assert transfer.status == "pending"
+            assert transfer.split_id is not None
+
+    async def test_completed_transfers_not_modified_when_splits_change(
+        self, db_session: AsyncSession
+    ):
+        """Test that completed transfers are not modified when splits change."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Saturday expenses",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        await service.close(cash_out.id)
+
+        # Get transfers and complete one of them
+        transfer_service = TransferService(db_session)
+        transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        assert len(transfers) == 2
+
+        # Complete jane's transfer
+        jane_transfer = next(t for t in transfers if t.from_member_id == jane.id)
+        completed_transfer = await transfer_service.complete(jane_transfer.id)
+
+        # Edit the cash out - change amount
+        await service.update(
+            cash_out.id,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 450000,  # Increased from 300000
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        # Refresh the completed transfer - should NOT be modified
+        await db_session.refresh(completed_transfer)
+        assert completed_transfer.status == "completed"
+        assert completed_transfer.amount == 100000  # Original amount, not updated
+        assert completed_transfer.completed_at is not None
+
+        # Bob's pending transfer should be updated - fetch fresh list
+        transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        bob_transfer = next(
+            t for t in transfers if t.from_member_id == bob.id and t.status == "pending"
+        )
+        await db_session.refresh(bob_transfer)
+        assert bob_transfer.amount == 150000  # Updated amount
+
+    async def test_paid_by_change_updates_pending_transfers_to_member_id(
+        self, db_session: AsyncSession
+    ):
+        """Test that changing paid_by updates pending transfers' to_member_id."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Saturday expenses",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        await service.close(cash_out.id)
+
+        # Get initial transfers - they should go to john
+        transfer_service = TransferService(db_session)
+        initial_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        assert len(initial_transfers) == 2
+        for transfer in initial_transfers:
+            assert transfer.to_member_id == john.id
+
+        # Change paid_by to jane
+        await service.update(cash_out.id, paid_by=jane.id)
+
+        # Get updated transfers - they should now go to jane
+        transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        pending_transfers = [t for t in transfers if t.status == "pending"]
+        assert len(pending_transfers) == 2
+        for transfer in pending_transfers:
+            assert transfer.to_member_id == jane.id
+
+    async def test_split_deletion_cancels_linked_transfer(
+        self, db_session: AsyncSession
+    ):
+        """Test that deleting a split cancels the linked transfer."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Saturday expenses",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+
+        await service.close(cash_out.id)
+
+        # Get initial transfers
+        transfer_service = TransferService(db_session)
+        initial_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        assert len(initial_transfers) == 2
+
+        # Get bob's transfer
+        bob_transfer = next(t for t in initial_transfers if t.from_member_id == bob.id)
+        bob_split_id = bob_transfer.split_id
+
+        # Edit cash out to remove bob from participants
+        await service.update(
+            cash_out.id,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id],  # bob removed
+                },
+            ],
+        )
+
+        # Only jane's transfer should remain
+        updated_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        pending_transfers = [t for t in updated_transfers if t.status == "pending"]
+        assert len(pending_transfers) == 1
+        assert pending_transfers[0].from_member_id == jane.id
+
+        # Bob's transfer should be cancelled
+        await db_session.refresh(bob_transfer)
+        assert bob_transfer.status == "cancelled"
+        assert bob_transfer.split_id == bob_split_id  # split_id remains
+
+    async def test_paid_by_member_can_edit_cash_out(self, db_session: AsyncSession):
+        """Test that the member who paid for the cash out can edit it."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id],
+                }
+            ],
+        )
+
+        # John (who paid) should be able to edit
+        await service.check_can_edit(cash_out, john.id)
+
+    async def test_non_owner_non_admin_cannot_edit_cash_out(self, db_session: AsyncSession):
+        """Test that a non-owner, non-admin member cannot edit someone else's cash out."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id],
+                }
+            ],
+        )
+
+        # Jane (who didn't pay and is not admin) should not be able to edit
+        with pytest.raises(ValueError, match="not authorized to edit"):
+            await service.check_can_edit(cash_out, jane.id)
+
+    async def test_admin_can_edit_any_cash_out(self, db_session: AsyncSession):
+        """Test that an admin can edit any cash out in the tenant."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0, role="admin")
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=jane.id,
+            paid_by=jane.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id],
+                }
+            ],
+        )
+
+        # John (admin) should be able to edit Jane's cash out
+        await service.check_can_edit(cash_out, john.id)
+
+    async def test_owner_can_edit_any_cash_out(self, db_session: AsyncSession):
+        """Test that an owner can edit any cash out in the tenant."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0, role="owner")
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=jane.id,
+            paid_by=jane.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id],
+                }
+            ],
+        )
+
+        # John (owner) should be able to edit Jane's cash out
+        await service.check_can_edit(cash_out, john.id)
+
+    async def test_transfer_ownership(self, db_session: AsyncSession):
+        """Test transferring cash out ownership to another member."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                }
+            ],
+        )
+
+        # Transfer ownership from John to Jane
+        updated = await service.transfer_ownership(cash_out.id, john.id, jane.id)
+
+        assert updated.paid_by == jane.id
+        await db_session.refresh(cash_out)
+        assert cash_out.paid_by == jane.id
+
+    async def test_transfer_ownership_syncs_settlement_transfers(self, db_session: AsyncSession):
+        """Test that transferring ownership syncs settlement transfers."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                }
+            ],
+        )
+
+        await service.close(cash_out.id)
+
+        # Get initial transfers - they should go to john
+        transfer_service = TransferService(db_session)
+        initial_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        assert len(initial_transfers) == 2
+        for transfer in initial_transfers:
+            assert transfer.to_member_id == john.id
+
+        # Transfer ownership to jane
+        await service.transfer_ownership(cash_out.id, john.id, jane.id)
+
+        # Transfers should now go to jane
+        transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        pending_transfers = [t for t in transfers if t.status == "pending"]
+        assert len(pending_transfers) == 2
+        for transfer in pending_transfers:
+            assert transfer.to_member_id == jane.id

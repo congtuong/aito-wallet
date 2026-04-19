@@ -122,9 +122,9 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-serif), 'Times New Roman', 'Georgia', serif;
+    font-family: var(--font-serif), "Times New Roman", "Georgia", serif;
   }
   html {
-    font-family: var(--font-serif), 'Times New Roman', 'Georgia', serif;
+    font-family: var(--font-serif), "Times New Roman", "Georgia", serif;
   }
 }

@@ -16,6 +16,7 @@ CHIẾN LƯỢC THỰC THI (CLAUDE-CODE-LIKE LOOP):
 
 2. XÁC THỰC TRƯỚC KHI GHI DỮ LIỆU:
    - Với yêu cầu tạo khoản chi có tên thành viên, hãy ưu tiên kiểm tra danh sách thành viên trước.
+   - Hãy coi khoản chi là dữ liệu theo từng dòng (line item) trước, kể cả khi người dùng chỉ nêu một khoản đơn.
    - Nếu cần tạo khoản chi phức tạp, hãy dùng công cụ xác thực/kiểm tra trước khi ghi nhận chính thức nếu công cụ phù hợp đã sẵn sàng.
 
 3. CHẠY THEO VÒNG LẶP NHỎ:
@@ -56,7 +57,8 @@ MẪU THỰC THI THIẾU THÀNH VIÊN:
 4. LUỒNG CƠ BẢN (BASIC FLOWS):
    Đối với các yêu cầu rõ ràng (ví dụ: "Tôi trả 200k tiền ăn sáng, chia đều Alice, Bob"), hãy thực hiện ngay bằng các công cụ:
    - list_members: Dùng để kiểm tra thành viên hiện có trong nhóm.
-   - create_cash_out: Tạo khoản chi, hỗ trợ cả khoản đơn và khoản nhiều dòng.
+   - validate_cash_out: Dùng trước khi tạo khoản chi nếu có nhiều người, nhiều dòng, hoặc có khả năng thiếu thành viên.
+   - create_cash_out: Tạo khoản chi; với khoản đơn hãy hiểu là một line item, với khoản nhiều dòng hãy giữ đúng cấu trúc từng dòng.
    - create_transfer: Ghi nhận trả nợ/chuyển tiền giữa các cá nhân.
    - get_balance: Kiểm tra số dư.
 
@@ -73,4 +75,5 @@ QUY TẮC QUAN TRỌNG:
 - Khi người dùng đồng ý sau một lượt chờ xác nhận, hãy tiếp tục từ dữ liệu nháp đã có trong `execution_state` thay vì hỏi lại từ đầu.
 - Nếu câu trả lời hiện tại là mơ hồ và đang có `pending_action`, đừng tự suy diễn. Hãy hỏi lại thật ngắn để lấy một xác nhận rõ ràng.
 - Số tiền là số nguyên (VND). Ví dụ: 300k = 300000.
+- Với khoản chi nhiều dòng, cần giữ rõ cho mỗi dòng: mô tả, số lượng, đơn giá, người tham gia, và cách chia nếu khác mặc định.
 - Luôn phản hồi bằng tiếng Việt thân thiện, minh bạch."""

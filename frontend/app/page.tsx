@@ -120,24 +120,24 @@ export default function HomePage() {
         <div className="flex-1 flex flex-col items-center justify-center px-4 py-16 bg-gradient-to-b from-background to-muted/20">
           <div className="max-w-7xl mx-auto text-center space-y-6">
             <h1 className="text-5xl md:text-7xl font-bold tracking-tight">
-              Quản lý chi phí cầu lông
+              Manage Badminton Expenses
               <span className="block text-primary mt-2">
-                đơn giản & hiệu quả
+                Simple & Effective
               </span>
             </h1>
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto">
-              CourtPay giúp nhóm cầu lông của bạn theo dõi chi phí sân, phân
-              chia tiền công bằng và quản lý thành viên dễ dàng.
+              CourtPay helps your badminton group track court costs, split money
+              fairly, and manage members easily.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
               <Link href="/login" className="inline-block">
                 <Button size="lg" className="text-lg px-8">
-                  Đăng nhập
+                  Login
                 </Button>
               </Link>
               <Link href="/register" className="inline-block">
                 <Button size="lg" variant="outline" className="text-lg px-8">
-                  Đăng ký ngay
+                  Register Now
                 </Button>
               </Link>
             </div>
@@ -146,45 +146,45 @@ export default function HomePage() {
         <div className="py-16 px-4 bg-muted/30">
           <div className="max-w-7xl mx-auto">
             <h2 className="text-3xl font-bold text-center mb-12">
-              Tính năng nổi bật
+              Key Features
             </h2>
             <div className="grid md:grid-cols-3 gap-6">
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <span className="text-2xl">💰</span> Phân chia công bằng
+                    <span className="text-2xl">💰</span> Fair Splitting
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <CardDescription>
-                    Chia đều chi phí sân theo số người chơi hoặc tùy chỉnh theo
-                    tỷ lệ phần trăm phù hợp với nhóm của bạn.
+                    Split court costs equally by number of players or customize
+                    percentages to suit your group.
                   </CardDescription>
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <span className="text-2xl">📊</span> Theo dõi công nợ
+                    <span className="text-2xl">📊</span> Debt Tracking
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <CardDescription>
-                    Tự động tính toán số tiền nợ của từng thành viên, giúp bạn
-                    không bao giờ quên khoản chi nào.
+                    Automatically calculate debt for each member, so you never
+                    miss an expense.
                   </CardDescription>
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <span className="text-2xl">👥</span> Quản lý nhóm
+                    <span className="text-2xl">👥</span> Group Management
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <CardDescription>
-                    Tạo nhiều nhóm, quản lý thành viên, mời người chơi mới tham
-                    gia bằng mã invite đơn giản.
+                    Create multiple groups, manage members, and invite new
+                    players with simple codes.
                   </CardDescription>
                 </CardContent>
               </Card>
@@ -205,7 +205,7 @@ export default function HomePage() {
               <Trophy className="h-8 w-8 text-primary" />
               <div>
                 <h1 className="text-3xl font-bold tracking-tight">CourtPay</h1>
-                <p className="text-muted-foreground">Xin chào, {user.name}</p>
+                <p className="text-muted-foreground">Hello, {user.name}</p>
               </div>
             </div>
             <Button
@@ -228,17 +228,17 @@ export default function HomePage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Plus className="h-5 w-5" /> Tạo nhóm mới
+                  <Plus className="h-5 w-5" /> Create new group
                 </CardTitle>
                 <CardDescription>
-                  Tạo nhóm cầu lông mới để bắt đầu quản lý chi phí
+                  Create a new badminton group to start managing expenses
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleCreateTenant} className="flex gap-3">
                   <div className="flex-1">
                     <Input
-                      placeholder="Tên nhóm (vd: Cầu lông Thứ 7)"
+                      placeholder="Group name (e.g. Saturday Badminton)"
                       value={newTenantName}
                       onChange={(e) => setNewTenantName(e.target.value)}
                       disabled={isCreating}
@@ -251,7 +251,7 @@ export default function HomePage() {
                     {isCreating ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      "Tạo"
+                      "Create"
                     )}
                   </Button>
                 </form>
@@ -262,16 +262,16 @@ export default function HomePage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <LogIn className="h-5 w-5" /> Tham gia nhóm
+                  <LogIn className="h-5 w-5" /> Join group
                 </CardTitle>
                 <CardDescription>
-                  Nhập mã mời để tham gia nhóm đã có
+                  Enter invite code to join an existing group
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <Link href="/join">
                   <Button variant="outline" className="w-full">
-                    Nhập mã mời
+                    Enter invite code
                   </Button>
                 </Link>
               </CardContent>
@@ -281,7 +281,7 @@ export default function HomePage() {
             {tenants.length > 0 && (
               <div>
                 <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                  <Users className="h-5 w-5" /> Nhóm của bạn
+                  <Users className="h-5 w-5" /> Your groups
                 </h2>
                 <div className="grid gap-3">
                   {tenants.map((tenant) => (
@@ -295,7 +295,7 @@ export default function HomePage() {
                             <div>
                               <p className="font-medium">{tenant.name}</p>
                               <p className="text-sm text-muted-foreground">
-                                Mã mời: {tenant.invite_code}
+                                Invite code: {tenant.invite_code}
                               </p>
                             </div>
                           </div>
@@ -310,9 +310,9 @@ export default function HomePage() {
 
             {tenants.length === 0 && (
               <div className="text-center py-8 text-muted-foreground">
-                <p>Bạn chưa tham gia nhóm nào.</p>
+                <p>You haven&apos;t joined any groups yet.</p>
                 <p className="text-sm mt-1">
-                  Tạo nhóm mới hoặc tham gia bằng mã mời.
+                  Create a new group or join using an invite code.
                 </p>
               </div>
             )}

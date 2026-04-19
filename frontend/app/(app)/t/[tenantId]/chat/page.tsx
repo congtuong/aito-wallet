@@ -27,10 +27,9 @@ export default function ChatPage({
   return (
     <div ref={containerRef} className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Trợ lý AI</h1>
+        <h1 className="text-3xl font-bold tracking-tight">AI Assistant</h1>
         <p className="text-muted-foreground">
-          Không gian làm việc mở rộng để cùng Copilot xử lý các tình huống chi
-          phí cầu lông phức tạp.
+          Expanded workspace to handle complex badminton costs with Copilot.
         </p>
       </div>
 
@@ -45,20 +44,21 @@ export default function ChatPage({
 
         <Card className="border-border/70 bg-[linear-gradient(180deg,rgba(250,250,250,0.9),rgba(248,250,252,0.75))] shadow-sm dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.82),rgba(15,23,42,0.68))]">
           <CardHeader>
-            <CardTitle className="text-base">Cách dùng nhanh</CardTitle>
+            <CardTitle className="text-base">Quick Usage</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-muted-foreground">
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Mô tả một buổi chơi thật như bạn đang nhắn trong nhóm. Copilot sẽ
-              giúp tách khoản chi, người tham gia, và bước tiếp theo.
+              Describe a session just as you would message in a group. Copilot
+              will help separate expenses, participants, and next steps.
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Nếu có người mới, hãy cứ nêu tên. Trợ lý có thể dừng lại để xin
-              xác nhận trước khi tạo thành viên mới và tiếp tục.
+              If there&apos;s a new person, just state their name. The assistant
+              may pause for confirmation before creating a new member and
+              proceeding.
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Dùng trang này khi bạn muốn nhiều không gian hơn panel bên phải để
-              xử lý các ca phức tạp hoặc xem lại lịch sử chat dài.
+              Use this page when you want more space than the right panel to
+              handle complex cases or review long chat history.
             </div>
           </CardContent>
         </Card>

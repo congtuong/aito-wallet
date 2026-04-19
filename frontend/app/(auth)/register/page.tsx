@@ -23,19 +23,19 @@ export default function RegisterPage() {
     e.preventDefault();
 
     if (!name || !email || !password) {
-      toast.error("Vui lòng nhập đầy đủ thông tin bắt buộc");
+      toast.error("Please fill in all required fields");
       return;
     }
 
     if (password.length < 6) {
-      toast.error("Mật khẩu phải có ít nhất 6 ký tự");
+      toast.error("Password must be at least 6 characters");
       return;
     }
 
     setIsLoading(true);
     try {
       await register(email, password, name, phone || undefined);
-      toast.success("Đăng nhập thành công!");
+      toast.success("Registration successful!");
       router.refresh();
 
       try {
@@ -51,7 +51,7 @@ export default function RegisterPage() {
       }
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Đăng ký thất bại";
+        error instanceof Error ? error.message : "Registration failed";
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -61,19 +61,19 @@ export default function RegisterPage() {
   return (
     <div className="p-6">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">Đăng ký</h1>
+        <h1 className="text-2xl font-bold">Register</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Tạo tài khoản mới để bắt đầu
+          Create a new account to get started
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="name">Họ và tên *</Label>
+          <Label htmlFor="name">Full Name *</Label>
           <Input
             id="name"
             type="text"
-            placeholder="Nguyễn Văn A"
+            placeholder="John Doe"
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={isLoading}
@@ -95,7 +95,7 @@ export default function RegisterPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="phone">Số điện thoại</Label>
+          <Label htmlFor="phone">Phone Number</Label>
           <Input
             id="phone"
             type="tel"
@@ -107,7 +107,7 @@ export default function RegisterPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Mật khẩu *</Label>
+          <Label htmlFor="password">Password *</Label>
           <Input
             id="password"
             type="password"
@@ -119,22 +119,22 @@ export default function RegisterPage() {
             minLength={6}
           />
           <p className="text-xs text-muted-foreground">
-            Mật khẩu phải có ít nhất 6 ký tự
+            Password must be at least 6 characters
           </p>
         </div>
 
         <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? "Đang đăng ký..." : "Đăng ký"}
+          {isLoading ? "Registering..." : "Register"}
         </Button>
       </form>
 
       <div className="mt-6 text-center text-sm">
-        <span className="text-muted-foreground">Đã có tài khoản? </span>
+        <span className="text-muted-foreground">Already have an account? </span>
         <Link
           href="/login"
           className="text-primary hover:underline font-medium"
         >
-          Đăng nhập
+          Login
         </Link>
       </div>
     </div>

@@ -419,7 +419,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <LinkIcon className="h-4 w-4 text-primary" />
-                  Chi tiết hóa đơn
+                  Invoice Details
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -443,7 +443,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                     </div>
                     <div className="mt-3 pt-3 border-t border-border/30 flex flex-wrap gap-2">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground mr-1">
-                        Chia cho:
+                        Split among:
                       </span>
                       {getLineItemParticipantIds(item).map((pid) => (
                         <Badge
@@ -582,7 +582,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                                 {isActionLoading ? (
                                   <Loader2 className="h-4 w-4 animate-spin mr-1" />
                                 ) : null}
-                                Xác nhận
+                                Confirm
                               </Button>
                               <Button
                                 size="sm"
@@ -592,12 +592,12 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                                 }
                                 disabled={isActionLoading}
                               >
-                                Từ chối
+                                Reject
                               </Button>
                             </div>
                           ) : transfer.status === "progressing" ? (
                             <Badge variant="outline" className="text-primary">
-                              Đang chờ xác nhận...
+                              Waiting for confirmation...
                             </Badge>
                           ) : null}
                         </div>

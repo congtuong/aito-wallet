@@ -34,12 +34,12 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      expect(screen.getByText("Thêm tài khoản ngân hàng")).toBeInTheDocument()
-      expect(screen.getByLabelText(/ngân hàng \*/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/số tài khoản \*/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/tên chủ tài khoản \*/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/nhãn/i)).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Thêm tài khoản" })).toBeInTheDocument()
+      expect(screen.getByText("Add bank account")).toBeInTheDocument()
+      expect(screen.getByLabelText(/bank \*/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/account number \*/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/account name \*/i)).toBeInTheDocument()
+      expect(screen.getByLabelText(/label/i)).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Add account" })).toBeInTheDocument()
     })
 
     it("shows bank dropdown when focusing on bank input", () => {
@@ -50,7 +50,7 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      const bankInput = screen.getByPlaceholderText("Tìm ngân hàng...")
+      const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
 
       expect(screen.getByText("Agribank - Ngan Hang Nong Nong Viet Nam")).toBeInTheDocument()
@@ -65,7 +65,7 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      const bankInput = screen.getByPlaceholderText("Tìm ngân hàng...")
+      const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
       fireEvent.change(bankInput, { target: { value: "TP" } })
 
@@ -81,7 +81,7 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      const bankInput = screen.getByPlaceholderText("Tìm ngân hàng...")
+      const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
       fireEvent.change(bankInput, { target: { value: "Techcom" } })
 
@@ -99,11 +99,11 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      const submitButton = screen.getByRole("button", { name: "Thêm tài khoản" })
+      const submitButton = screen.getByRole("button", { name: "Add account" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("Vui lòng điền đầy đủ thông tin bắt buộc")
+        expect(toast.error).toHaveBeenCalledWith("Please fill in all required fields")
       })
       expect(mockOnSubmit).not.toHaveBeenCalled()
     })
@@ -119,20 +119,20 @@ describe("BankConfigForm", () => {
       )
 
       // Select bank
-      const bankInput = screen.getByPlaceholderText("Tìm ngân hàng...")
+      const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
       const firstBankOption = screen.getByText("Agribank - Ngan Hang Nong Nong Viet Nam")
       fireEvent.click(firstBankOption)
 
       // Fill account info
-      const accountNumberInput = screen.getByLabelText(/số tài khoản \*/i)
+      const accountNumberInput = screen.getByLabelText(/account number \*/i)
       fireEvent.change(accountNumberInput, { target: { value: "1234567890" } })
 
-      const accountNameInput = screen.getByLabelText(/tên chủ tài khoản \*/i)
+      const accountNameInput = screen.getByLabelText(/account name \*/i)
       fireEvent.change(accountNameInput, { target: { value: "NGUYEN VAN A" } })
 
       // Submit
-      const submitButton = screen.getByRole("button", { name: "Thêm tài khoản" })
+      const submitButton = screen.getByRole("button", { name: "Add account" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
@@ -155,7 +155,7 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      const cancelButton = screen.getByRole("button", { name: "Hủy" })
+      const cancelButton = screen.getByRole("button", { name: "Cancel" })
       fireEvent.click(cancelButton)
 
       expect(mockOnCancel).toHaveBeenCalled()
@@ -172,22 +172,22 @@ describe("BankConfigForm", () => {
       )
 
       // Fill form
-      const bankInput = screen.getByPlaceholderText("Tìm ngân hàng...")
+      const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
       const firstBankOption = screen.getByText("Agribank - Ngan Hang Nong Nong Viet Nam")
       fireEvent.click(firstBankOption)
 
-      const accountNumberInput = screen.getByLabelText(/số tài khoản \*/i)
+      const accountNumberInput = screen.getByLabelText(/account number \*/i)
       fireEvent.change(accountNumberInput, { target: { value: "1234567890" } })
 
-      const accountNameInput = screen.getByLabelText(/tên chủ tài khoản \*/i)
+      const accountNameInput = screen.getByLabelText(/account name \*/i)
       fireEvent.change(accountNameInput, { target: { value: "NGUYEN VAN A" } })
 
-      const submitButton = screen.getByRole("button", { name: "Thêm tài khoản" })
+      const submitButton = screen.getByRole("button", { name: "Add account" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("Lưu cấu hình thất bại")
+        expect(toast.error).toHaveBeenCalledWith("Failed to save configuration")
       })
     })
   })
@@ -201,7 +201,7 @@ describe("BankConfigForm", () => {
       bank_short_name: "Agribank",
       bank_account_number: "1234567890",
       bank_account_name: "NGUYEN VAN A",
-      label: "Tài khoản chính",
+      label: "Primary account",
       is_default: true,
       created_at: "2024-01-01T00:00:00Z",
     }
@@ -215,11 +215,11 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      expect(screen.getByText("Cập nhật tài khoản ngân hàng")).toBeInTheDocument()
+      expect(screen.getByText("Update bank account")).toBeInTheDocument()
       expect(screen.getByPlaceholderText("Agribank")).toBeInTheDocument()
       expect(screen.getByDisplayValue("1234567890")).toBeInTheDocument()
       expect(screen.getByDisplayValue("NGUYEN VAN A")).toBeInTheDocument()
-      expect(screen.getByDisplayValue("Tài khoản chính")).toBeInTheDocument()
+      expect(screen.getByDisplayValue("Primary account")).toBeInTheDocument()
       expect(screen.getByRole("checkbox")).toBeChecked()
     })
 
@@ -234,7 +234,7 @@ describe("BankConfigForm", () => {
         />,
       )
 
-      const submitButton = screen.getByRole("button", { name: "Cập nhật" })
+      const submitButton = screen.getByRole("button", { name: "Update" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
@@ -242,7 +242,7 @@ describe("BankConfigForm", () => {
           bank_bin: "970418",
           bank_account_number: "1234567890",
           bank_account_name: "NGUYEN VAN A",
-          label: "Tài khoản chính",
+          label: "Primary account",
           is_default: true,
         })
       })

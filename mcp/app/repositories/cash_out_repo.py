@@ -1,9 +1,12 @@
 """CashOut repository with tenant-specific operations."""
+
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit, CashOutParticipant
+from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.repositories.base import SQLAlchemyRepository
@@ -34,45 +37,6 @@ class CashOutRepo(SQLAlchemyRepository):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def create_with_participants(
-        self,
-        tenant_id: uuid.UUID,
-        created_by: uuid.UUID,
-        paid_by: uuid.UUID,
-        title: str,
-        category: str,
-        total_amount: int,
-        split_type: str,
-        participant_shares: dict[uuid.UUID, int],
-        notes: str | None = None,
-    ) -> CashOut:
-        """Create a cash out with participants."""
-        cash_out = CashOut(
-            tenant_id=tenant_id,
-            created_by=created_by,
-            paid_by=paid_by,
-            title=title,
-            category=category,
-            total_amount=total_amount,
-            split_type=split_type,
-            status="open",
-            notes=notes,
-        )
-        self.session.add(cash_out)
-        await self.session.flush()
-
-        # Create participants
-        for member_id, share_amount in participant_shares.items():
-            participant = CashOutParticipant(
-                cash_out_id=cash_out.id,
-                member_id=member_id,
-                share_amount=share_amount,
-            )
-            self.session.add(participant)
-
-        await self.session.flush()
-        return cash_out
-
     async def create_with_line_items(
         self,
         tenant_id: uuid.UUID,
@@ -81,11 +45,9 @@ class CashOutRepo(SQLAlchemyRepository):
         title: str | None,
         category: str,
         line_items_data: list[dict],
-        participant_shares: dict[uuid.UUID, int],
         notes: str | None = None,
     ) -> CashOut:
-        """Create a cash out with line items and participants."""
-        # Calculate amounts and total
+        """Create a cash out with line items and line splits."""
         total_amount = 0
         processed_items = []
         for i, item in enumerate(line_items_data):
@@ -96,7 +58,6 @@ class CashOutRepo(SQLAlchemyRepository):
                 'quantity': item['quantity'],
                 'unit_price': item['unit_price'],
                 'amount': amount,
-                'split_type': item['split_type'],
                 'participant_shares': item['participant_shares'],
                 'sort_order': i,
             })
@@ -104,7 +65,6 @@ class CashOutRepo(SQLAlchemyRepository):
         # Auto-generate title
         effective_title = title or (line_items_data[0]['description'] if line_items_data else 'Untitled')
 
-        # Create cash out
         cash_out = CashOut(
             tenant_id=tenant_id,
             created_by=created_by,
@@ -112,14 +72,12 @@ class CashOutRepo(SQLAlchemyRepository):
             title=effective_title,
             category=category,
             total_amount=total_amount,
-            split_type="line_item",
             status="open",
             notes=notes,
         )
         self.session.add(cash_out)
         await self.session.flush()
 
-        # Create line items
         for item_data in processed_items:
             line_item = CashOutLineItem(
                 cash_out_id=cash_out.id,
@@ -127,7 +85,6 @@ class CashOutRepo(SQLAlchemyRepository):
                 quantity=item_data['quantity'],
                 unit_price=item_data['unit_price'],
                 amount=item_data['amount'],
-                split_type=item_data['split_type'],
                 sort_order=item_data['sort_order'],
             )
             self.session.add(line_item)
@@ -141,15 +98,6 @@ class CashOutRepo(SQLAlchemyRepository):
                         share_amount=share_amount,
                     )
                 )
-
-        # Create aggregate participants for balance closing logic
-        for member_id, share_amount in participant_shares.items():
-            participant = CashOutParticipant(
-                cash_out_id=cash_out.id,
-                member_id=member_id,
-                share_amount=share_amount,
-            )
-            self.session.add(participant)
 
         await self.session.flush()
         return cash_out
@@ -171,7 +119,6 @@ class CashOutRepo(SQLAlchemyRepository):
         Raises:
             ValueError: If cash out not found, wrong status, or tenant mismatch
         """
-        # Get cash out with participants
         stmt = select(CashOut).where(CashOut.id == cash_out_id)
         result = await self.session.execute(stmt)
         cash_out = result.scalar_one_or_none()
@@ -186,12 +133,19 @@ class CashOutRepo(SQLAlchemyRepository):
         if cash_out.status != "open":
             raise ValueError(f"Cannot close cash out with status: {cash_out.status}")
 
-        # Get participants
-        part_stmt = select(CashOutParticipant).where(
-            CashOutParticipant.cash_out_id == cash_out_id
+        split_stmt = (
+            select(CashOutLineSplit)
+            .join(CashOutLineItem, CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id)
+            .where(CashOutLineItem.cash_out_id == cash_out_id)
         )
-        part_result = await self.session.execute(part_stmt)
-        participants = list(part_result.scalars().all())
+        split_result = await self.session.execute(split_stmt)
+        line_splits = list(split_result.scalars().all())
+
+        member_totals: dict[uuid.UUID, int] = defaultdict(int)
+        member_split_ids: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+        for split in line_splits:
+            member_totals[split.member_id] += split.share_amount
+            member_split_ids[split.member_id].append(split.id)
 
         # Get payer
         payer_stmt = select(TenantMember).where(TenantMember.id == cash_out.paid_by)
@@ -201,22 +155,21 @@ class CashOutRepo(SQLAlchemyRepository):
         if not payer:
             raise ValueError(f"Payer not found: {cash_out.paid_by}")
 
-        # Create settlement transfers for each participant (excluding payer)
-        for participant in participants:
-            if participant.member_id == cash_out.paid_by:
+        for member_id, share_amount in member_totals.items():
+            if member_id == cash_out.paid_by:
                 continue
 
-            # Create pending settlement transfer from participant to payer
             transfer = Transfer(
                 tenant_id=cash_out.tenant_id,
                 cash_out_id=cash_out.id,
-                from_member_id=participant.member_id,
+                from_member_id=member_id,
                 to_member_id=cash_out.paid_by,
-                amount=participant.share_amount,
+                amount=share_amount,
                 description=f"Settlement for {cash_out.title}",
                 created_by=cash_out.created_by,
                 status="pending",
                 settlement_method="manual",
+                split_id=member_split_ids[member_id][0] if member_split_ids[member_id] else None,
             )
             self.session.add(transfer)
 
@@ -225,9 +178,8 @@ class CashOutRepo(SQLAlchemyRepository):
 
         await self.session.flush()
 
-        # Recalculate balances for all affected members (payer + all participants)
         affected_member_ids = {cash_out.paid_by}
-        affected_member_ids.update(p.member_id for p in participants)
+        affected_member_ids.update(member_totals.keys())
 
         for member_id in affected_member_ids:
             await recalculate(self.session, member_id)

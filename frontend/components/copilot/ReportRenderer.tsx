@@ -19,7 +19,9 @@ export function ReportRenderer({ status, title, result }: ReportRendererProps) {
       className="border-blue-500/20 bg-blue-500/5"
     >
       {status === 'executing' && (
-        <p className="text-muted-foreground italic text-xs animate-pulse">Đang phân tích dữ liệu...</p>
+        <p className="text-muted-foreground italic text-xs animate-pulse">
+          Analyzing data...
+        </p>
       )}
       {result && (
         <div className="whitespace-pre-wrap text-[11px] leading-relaxed">

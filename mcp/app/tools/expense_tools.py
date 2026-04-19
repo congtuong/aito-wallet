@@ -399,21 +399,22 @@ async def create_expense(
     except ValueError as e:
         raise ValueError(f"Split calculation error: {e}")
 
-    # Convert to UUID dict
-    participant_shares = {
-        uuid.UUID(pid): amount for pid, amount in shares_by_id.items()
-    }
-
-    # Create cash out with participants
-    cash_out = await cash_out_repo.create_with_participants(
+    cash_out = await cash_out_repo.create_with_line_items(
         tenant_id=tenant_uuid,
         created_by=created_by.id,
         paid_by=paid_by.id,
         title=title,
         category=category,
-        total_amount=total_amount,
-        split_type=split_type,
-        participant_shares=participant_shares,
+        line_items_data=[
+            {
+                'description': title,
+                'quantity': 1,
+                'unit_price': total_amount,
+                'participant_shares': {
+                    uuid.UUID(pid): amount for pid, amount in shares_by_id.items()
+                },
+            }
+        ],
         notes=notes,
     )
 
@@ -542,7 +543,6 @@ async def create_multi_line_expense(
         title=title,
         category=category,
         line_items_data=prepared_line_items,
-        participant_shares=participant_shares,
         notes=notes,
     )
 

@@ -13,11 +13,13 @@ export function ListExpensesRenderer({ status, result }: ListExpensesRendererPro
   return (
     <BaseToolRenderer
       status={status}
-      title={status === 'executing' ? 'Đang tìm kiếm chi phí...' : 'Danh sách chi phí'}
+      title={status === 'executing' ? 'Searching for expenses...' : 'Expense List'}
       icon={Search}
     >
       {status === 'executing' && (
-        <p className="text-muted-foreground italic text-xs">Vui lòng đợi giây lát...</p>
+        <p className="text-muted-foreground italic text-xs">
+          Please wait a moment...
+        </p>
       )}
       {result && (
         <div className="whitespace-pre-wrap font-mono text-[11px] bg-muted/30 p-2 rounded border border-dashed">

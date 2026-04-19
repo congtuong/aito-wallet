@@ -183,10 +183,10 @@ export function BankTransferQrCard({
   };
 
   const handleApprove = async () => {
-    if (!transferQrResponse) return;
+    if (!selectedTransferId) return;
     setIsProcessingAction(true);
     try {
-      const updated = await paymentApi.approvePayment(tenantId, transferQrResponse.transfer_id);
+      const updated = await paymentApi.approvePayment(tenantId, selectedTransferId);
       setTransferQrResponse((prev) => prev ? { ...prev, status: updated.status } : null);
       toast.success("Payment approved");
       onSuccess?.();
@@ -199,10 +199,10 @@ export function BankTransferQrCard({
   };
 
   const handleReject = async () => {
-    if (!transferQrResponse) return;
+    if (!selectedTransferId) return;
     setIsProcessingAction(true);
     try {
-      const updated = await paymentApi.rejectPayment(tenantId, transferQrResponse.transfer_id);
+      const updated = await paymentApi.rejectPayment(tenantId, selectedTransferId);
       setTransferQrResponse((prev) => prev ? { ...prev, status: updated.status } : null);
       toast.success("Payment rejected");
       onSuccess?.();
@@ -222,9 +222,9 @@ export function BankTransferQrCard({
           Bank Transfer QR
         </CardTitle>
       </CardHeader>
-      <CardContent>
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <form onSubmit={handleGenerateTransferQr} className="space-y-4">
+      <CardContent className="max-w-full overflow-hidden">
+        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <div className="min-w-0 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="settlementTransfer">Pending settlement *</Label>
@@ -268,20 +268,20 @@ export function BankTransferQrCard({
 
             {bankConfigs.length > 0 && (
               <div className="space-y-2">
-                <Label htmlFor="bankConfig">Tài khoản nhận</Label>
+                <Label htmlFor="bankConfig">Receiving account</Label>
                 <Select
                   value={selectedBankConfigId ?? ""}
                   onValueChange={(value) => setSelectedBankConfigId(value || null)}
                 >
                   <SelectTrigger id="bankConfig">
-                    <SelectValue placeholder="Tài khoản cá nhân" />
+                    <SelectValue placeholder="Personal account" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Tài khoản cá nhân</SelectItem>
+                    <SelectItem value="">Personal account</SelectItem>
                     {bankConfigs.map((config) => (
                       <SelectItem key={config.id} value={config.id}>
                         {config.bank_short_name} - {config.bank_account_number}
-                        {config.is_default && " (Mặc định)"}
+                        {config.is_default && " (Default)"}
                         {config.label && ` - ${config.label}`}
                       </SelectItem>
                     ))}
@@ -308,9 +308,9 @@ export function BankTransferQrCard({
               ) : null}
               Generate VietQR
             </Button>
-          </form>
+          </div>
 
-          <div className="rounded-2xl border bg-muted/20 p-4">
+          <div className="min-w-0 rounded-2xl border bg-muted/20 p-4 transition-all hover:bg-muted/30">
             {selectedSettlementTransfer ? (
               <div className="space-y-4">
                 {transferQrResponse && transferQrDataUrl && (
@@ -395,7 +395,7 @@ export function BankTransferQrCard({
                   </div>
                   <div>
                     <p className="text-muted-foreground">Transfer reference</p>
-                    <p className="font-mono text-xs">{selectedSettlementTransfer.id}</p>
+                    <p className="break-all font-mono text-xs">{selectedSettlementTransfer.id}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Amount</p>
@@ -416,7 +416,7 @@ export function BankTransferQrCard({
                         ) : (
                           <Send className="mr-2 h-4 w-4" />
                         )}
-                        Yêu cầu người nhận kiểm tra
+                        Request receiver review
                       </Button>
                     )}
 
@@ -429,12 +429,12 @@ export function BankTransferQrCard({
                             disabled={isProcessingAction}
                             onClick={handleApprove}
                           >
-                            {isProcessingAction ? (
+                             {isProcessingAction ? (
                               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             ) : (
                               <CheckCircle2 className="mr-2 h-4 w-4" />
                             )}
-                            Xác nhận
+                            Confirm
                           </Button>
                           <Button
                             type="button"
@@ -447,7 +447,7 @@ export function BankTransferQrCard({
                             ) : (
                               <XCircle className="mr-2 h-4 w-4" />
                             )}
-                            Từ chối
+                            Reject
                           </Button>
                         </div>
                       )}
@@ -455,7 +455,7 @@ export function BankTransferQrCard({
                     {selectedSettlementTransfer.status === "progressing" &&
                       currentTenantMember?.id !== selectedSettlementTransfer.to_member_id && (
                         <div className="rounded-lg bg-primary/10 p-3 text-center text-xs font-medium text-primary">
-                          Đang chờ người nhận xác nhận...
+                          Waiting for receiver confirmation...
                         </div>
                       )}
                   </div>

@@ -31,7 +31,7 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
                 <span className="font-bold text-lg">{config.bank_short_name}</span>
                 {config.is_default && (
                   <Badge className="bg-primary/20 text-primary hover:bg-primary/30 border-none px-1.5 py-0 text-[10px] uppercase font-bold tracking-wider">
-                    Mặc định
+                    Default
                   </Badge>
                 )}
               </div>
@@ -42,7 +42,7 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
           </div>
           <div className="flex gap-1">
             {onPreviewQR && (
-              <Button variant="ghost" size="icon" onClick={onPreviewQR} title="Xem trước QR">
+              <Button variant="ghost" size="icon" onClick={onPreviewQR} title="Preview QR">
                 <QrCode className="h-4 w-4 text-muted-foreground" />
               </Button>
             )}
@@ -61,13 +61,13 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
 
         <div className="mt-6 space-y-3">
           <div className="flex flex-col">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Số tài khoản</span>
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Account number</span>
             <span className="font-mono text-base font-medium tracking-tight">
               {maskAccountNumber(config.bank_account_number)}
             </span>
           </div>
           <div className="flex flex-col">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Chủ tài khoản</span>
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Account name</span>
             <span className="font-semibold uppercase text-sm tracking-wide">
               {config.bank_account_name}
             </span>

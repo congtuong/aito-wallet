@@ -100,7 +100,7 @@ export function DynamicIslandCopilot({}: DynamicIslandCopilotProps) {
                 ref={inputRef}
                 autoFocus
                 className="flex-1 bg-transparent text-sm text-white placeholder:text-white/40 outline-none"
-                placeholder="Hỏi trợ lý AI..."
+                placeholder="Ask AI assistant..."
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onBlur={() => !inputValue && setState('COMPACT')}

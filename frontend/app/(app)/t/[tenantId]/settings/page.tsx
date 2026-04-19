@@ -249,7 +249,7 @@ export default function SettingsPage() {
 
   async function handleSaveAISettings() {
     if (!apiKey.trim()) {
-      toast.error("Vui lòng nhập API key");
+      toast.error("Please enter an API key");
       return;
     }
 
@@ -262,10 +262,10 @@ export default function SettingsPage() {
       const updated = await aiSettingsApi.update(update);
       setAiSettings(updated);
       setApiKey("");
-      toast.success("Đã lưu cài đặt AI thành công");
+      toast.success("AI settings saved successfully");
     } catch (error) {
       console.error("Failed to save AI settings:", error);
-      toast.error("Không thể lưu cài đặt AI");
+      toast.error("Failed to save AI settings");
     } finally {
       setIsSavingAi(false);
     }
@@ -277,10 +277,10 @@ export default function SettingsPage() {
       await aiSettingsApi.delete();
       setAiSettings(null);
       setApiKey("");
-      toast.success("Đã xóa API key");
+      toast.success("API key deleted");
     } catch (error) {
       console.error("Failed to delete API key:", error);
-      toast.error("Không thể xóa API key");
+      toast.error("Failed to delete API key");
     } finally {
       setIsSavingAi(false);
     }
@@ -292,10 +292,10 @@ export default function SettingsPage() {
       const newConfig = await bankConfigApi.create(tenantId, data);
       setBankConfigs((prev) => [...prev, newConfig]);
       setShowBankConfigForm(false);
-      toast.success("Thêm tài khoản ngân hàng thành công");
+      toast.success("Bank account added successfully");
     } catch (error) {
       console.error(error);
-      toast.error("Không thể thêm tài khoản ngân hàng");
+      toast.error("Failed to add bank account");
     }
   };
 
@@ -312,22 +312,22 @@ export default function SettingsPage() {
       );
       setEditingConfig(undefined);
       setShowBankConfigForm(false);
-      toast.success("Cập nhật thành công");
+      toast.success("Updated successfully");
     } catch (error) {
       console.error(error);
-      toast.error("Không thể cập nhật tài khoản ngân hàng");
+      toast.error("Failed to update bank account");
     }
   };
 
   const handleDeleteBankConfig = async (id: string) => {
-    if (!confirm("Bạn có chắc chắn muốn xóa?")) return;
+    if (!confirm("Are you sure you want to delete?")) return;
     try {
       await bankConfigApi.delete(tenantId, id);
       setBankConfigs((prev) => prev.filter((c) => c.id !== id));
-      toast.success("Xóa thành công");
+      toast.success("Deleted successfully");
     } catch (error) {
       console.error(error);
-      toast.error("Không thể xóa tài khoản ngân hàng");
+      toast.error("Failed to delete bank account");
     }
   };
 
@@ -352,7 +352,7 @@ export default function SettingsPage() {
       setPreviewQrUrl(url);
     } catch (error) {
       console.error(error);
-      toast.error("Không thể tạo bản xem trước QR");
+      toast.error("Failed to create QR preview");
     }
   };
 
@@ -466,21 +466,20 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Landmark className="h-5 w-5" />
-              Cấu hình tài khoản ngân hàng
+              Bank Account Configuration
             </CardTitle>
             <CardDescription>
-              Quản lý tài khoản ngân hàng dùng để nhận chuyển khoản từ thành
-              viên
+              Manage bank accounts used to receive transfers from members
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {canEditBankConfig && (
-              <Button onClick={handleOpenAddForm}>Thêm tài khoản</Button>
+              <Button onClick={handleOpenAddForm}>Add account</Button>
             )}
 
             {bankConfigs.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Chưa có tài khoản ngân hàng nào được cấu hình.
+                No bank accounts configured yet.
               </p>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -503,15 +502,15 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Key className="h-5 w-5" />
-              Cài đặt AI
+              AI Settings
             </CardTitle>
             <CardDescription>
-              Thiết lập nhà cung cấp AI và API key cho trợ lý ảo
+              Configure AI provider and API key for virtual assistant
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="provider">Nhà cung cấp AI</Label>
+              <Label htmlFor="provider">AI Provider</Label>
               <Select
                 value={selectedProvider}
                 onValueChange={(value: AIProvider) =>
@@ -519,7 +518,7 @@ export default function SettingsPage() {
                 }
               >
                 <SelectTrigger id="provider">
-                  <SelectValue placeholder="Chọn nhà cung cấp" />
+                  <SelectValue placeholder="Select provider" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="gemini">Google Gemini</SelectItem>
@@ -540,13 +539,13 @@ export default function SettingsPage() {
                 placeholder={
                   aiSettings?.has_custom_key
                     ? "••••••••••••••••"
-                    : "Nhập API key của bạn"
+                    : "Enter your API key"
                 }
               />
               <p className="text-xs text-muted-foreground">
                 {aiSettings?.has_custom_key
-                  ? "Đang sử dụng API key tùy chỉnh. Nhập key mới để thay đổi."
-                  : "Đang sử dụng API key của hệ thống. Nhập key để sử dụng key riêng của bạn."}
+                  ? "Using custom API key. Enter a new key to change."
+                  : "Using system API key. Enter a key to use your own key."}
               </p>
             </div>
 
@@ -555,7 +554,7 @@ export default function SettingsPage() {
                 onClick={handleSaveAISettings}
                 disabled={isSavingAi || !apiKey.trim()}
               >
-                {isSavingAi ? "Đang lưu..." : "Lưu"}
+                {isSavingAi ? "Saving..." : "Save"}
               </Button>
               {aiSettings?.has_custom_key && (
                 <Button
@@ -563,7 +562,7 @@ export default function SettingsPage() {
                   variant="outline"
                   disabled={isSavingAi}
                 >
-                  Xóa API Key
+                  Delete API Key
                 </Button>
               )}
             </div>
@@ -572,9 +571,9 @@ export default function SettingsPage() {
 
             <div className="rounded-lg bg-muted p-3">
               <p className="text-xs text-muted-foreground">
-                <strong className="text-foreground">Lưu ý:</strong> API key của
-                bạn được lưu trữ an toàn và chỉ được sử dụng cho các yêu cầu AI
-                của bạn. Xóa API key sẽ quay về sử dụng key của hệ thống.
+                <strong className="text-foreground">Note:</strong> Your API key
+                is stored securely and used only for your AI requests. Deleting
+                the API key will revert to using the system key.
               </p>
             </div>
           </CardContent>
@@ -624,9 +623,7 @@ export default function SettingsPage() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {editingConfig
-                ? "Cập nhật tài khoản ngân hàng"
-                : "Thêm tài khoản ngân hàng"}
+              {editingConfig ? "Update bank account" : "Add bank account"}
             </DialogTitle>
           </DialogHeader>
           <BankConfigForm
@@ -646,7 +643,7 @@ export default function SettingsPage() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Xem trước Bank QR</DialogTitle>
+            <DialogTitle>Preview Bank QR</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col items-center justify-center space-y-4 py-4">
             {previewQrUrl && (
@@ -673,15 +670,15 @@ export default function SettingsPage() {
             </div>
             <div className="w-full rounded-lg bg-orange-50 p-3 border border-orange-100">
               <p className="text-[10px] text-orange-800 leading-tight">
-                <strong>Lưu ý:</strong> Đây là bản xem trước của Bank QR. Nội
-                dung chuyển khoản và số tiền sẽ được tự động tạo khi thành viên
-                thực hiện giao dịch cụ thể.
+                <strong>Note:</strong> This is a preview of the Bank QR.
+                Transfer content and amount will be automatically generated when
+                a member performs a specific transaction.
               </p>
             </div>
           </div>
           <div className="flex justify-center">
             <Button variant="outline" onClick={() => setPreviewConfig(null)}>
-              Đóng
+              Close
             </Button>
           </div>
         </DialogContent>

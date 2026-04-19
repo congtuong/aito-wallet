@@ -36,7 +36,7 @@ export function BankConfigForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!bankBin || !accountNumber || !accountName) {
-      toast.error("Vui lòng điền đầy đủ thông tin bắt buộc")
+      toast.error("Please fill in all required fields")
       return
     }
     setLoading(true)
@@ -50,7 +50,7 @@ export function BankConfigForm({
       })
     } catch (error) {
       console.error(error)
-      toast.error("Lưu cấu hình thất bại")
+      toast.error("Failed to save configuration")
     } finally {
       setLoading(false)
     }
@@ -60,7 +60,7 @@ export function BankConfigForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{initialData ? "Cập nhật tài khoản ngân hàng" : "Thêm tài khoản ngân hàng"}</CardTitle>
+        <CardTitle>{initialData ? "Update bank account" : "Add bank account"}</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -70,35 +70,35 @@ export function BankConfigForm({
             bankList={bankList}
             onChange={handleBankSelect}
             required
-            label="Ngân hàng *"
+            label="Bank *"
           />
 
           <div className="space-y-2">
-            <Label>Số tài khoản *</Label>
+            <Label>Account number *</Label>
             <Input
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
-              placeholder="Nhập số tài khoản"
+              placeholder="Enter account number"
               required
             />
           </div>
 
           <div className="space-y-2">
-            <Label>Tên chủ tài khoản *</Label>
+            <Label>Account name *</Label>
             <Input
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
-              placeholder="Nhập tên chủ tài khoản"
+              placeholder="Enter account name"
               required
             />
           </div>
 
           <div className="space-y-2">
-            <Label>Nhãn</Label>
+            <Label>Label</Label>
             <Input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="VD: Tài khoản chính"
+              placeholder="e.g. Primary account"
             />
           </div>
 
@@ -110,16 +110,16 @@ export function BankConfigForm({
               onChange={(e) => setIsDefault(e.target.checked)}
               className="rounded"
             />
-            <Label htmlFor="isDefault">Đặt làm mặc định</Label>
+            <Label htmlFor="isDefault">Set as default</Label>
           </div>
 
           <div className="flex gap-2">
             <Button type="submit" className="flex-1" disabled={loading || !bankBin || !accountNumber || !accountName}>
-              {loading ? "Đang lưu..." : initialData ? "Cập nhật" : "Thêm tài khoản"}
+              {loading ? "Saving..." : initialData ? "Update" : "Add account"}
             </Button>
             {onCancel && (
               <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
-                Hủy
+                Cancel
               </Button>
             )}
           </div>

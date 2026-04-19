@@ -122,7 +122,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
     <div ref={rootRef}>
       <Card>
         <CardHeader>
-          <CardTitle>Chi tiết hóa đơn</CardTitle>
+          <CardTitle>Invoice Details</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
         {items.map((item, index) => {
@@ -133,15 +133,15 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
             <div key={index} className="space-y-4 rounded-xl border p-4" data-line-item-card>
               <div className="grid gap-3 md:grid-cols-[1.4fr_100px_160px_120px_40px] md:items-end">
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Mô tả</Label>}
+                  {index === 0 && <Label className="text-xs">Description</Label>}
                   <Input
-                    placeholder="VD: Thuê sân..."
+                    placeholder="e.g. Court rental..."
                     value={item.description}
                     onChange={(e) => updateItem(index, 'description', e.target.value)}
                   />
                 </div>
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Số lượng</Label>}
+                  {index === 0 && <Label className="text-xs">Quantity</Label>}
                   <Input
                     type="number"
                     min={1}
@@ -150,7 +150,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                   />
                 </div>
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Đơn giá (VND)</Label>}
+                  {index === 0 && <Label className="text-xs">Unit Price (VND)</Label>}
                   <Input
                     type="number"
                     min={0}
@@ -160,7 +160,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                   />
                 </div>
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Thành tiền</Label>}
+                  {index === 0 && <Label className="text-xs">Amount</Label>}
                   <div className="flex h-9 items-center text-sm font-medium">
                     {formatVnd(lineAmount)}
                   </div>
@@ -182,7 +182,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
 
               <div className="grid gap-3 md:grid-cols-[220px_1fr] md:items-end">
                 <div className="space-y-1">
-                  <Label className="text-xs">Kiểu chia</Label>
+                  <Label className="text-xs">Split Type</Label>
                   <Select
                     value={item.split_type}
                     onValueChange={(value) => updateSplitType(index, value as SplitType)}
@@ -191,27 +191,30 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="equal">Chia đều</SelectItem>
-                      <SelectItem value="custom">Số tiền tùy chỉnh</SelectItem>
-                      <SelectItem value="percentage">Theo phần trăm</SelectItem>
+                      <SelectItem value="equal">Equal</SelectItem>
+                      <SelectItem value="custom">Custom Amount</SelectItem>
+                      <SelectItem value="percentage">Percentage</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-                  {item.split_type === 'equal' && 'Mỗi người được chia đều phần tiền của dòng này.'}
-                  {item.split_type === 'custom' && 'Nhập số tiền cụ thể cho từng người tham gia dòng này.'}
-                  {item.split_type === 'percentage' && 'Nhập phần trăm của từng người. Tổng phải bằng 100%.'}
+                  {item.split_type === "equal" &&
+                    "Each person gets an equal share of this line item."}
+                  {item.split_type === "custom" &&
+                    "Enter specific amounts for each participant of this line item."}
+                  {item.split_type === "percentage" &&
+                    "Enter percentages for each person. Total must equal 100%."}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">Chia dòng này cho</Label>
+                  <Label className="text-xs">Split this line among</Label>
                   <span className="text-xs text-muted-foreground">
                     {participantCount === 0
-                      ? 'Chua chon nguoi chia'
-                      : `${participantCount} thanh vien`}
+                      ? 'No participants selected'
+                      : `${participantCount} members`}
                   </span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -269,12 +272,12 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                 </div>
                 {item.split_type === 'custom' && (
                   <p className="text-xs text-muted-foreground">
-                    Da phan bo: {formatVnd(item.participant_ids.reduce((sum, participantId) => sum + (item.custom_amounts?.[participantId] ?? 0), 0))}
+                    Allocated: {formatVnd(item.participant_ids.reduce((sum, participantId) => sum + (item.custom_amounts?.[participantId] ?? 0), 0))}
                   </p>
                 )}
                 {item.split_type === 'percentage' && (
                   <p className="text-xs text-muted-foreground">
-                    Tong phan tram: {item.participant_ids.reduce((sum, participantId) => sum + (item.percentages?.[participantId] ?? 0), 0)}%
+                    Total percentage: {item.participant_ids.reduce((sum, participantId) => sum + (item.percentages?.[participantId] ?? 0), 0)}%
                   </p>
                 )}
               </div>
@@ -285,10 +288,10 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
         <div className="flex items-center justify-between pt-4 border-t">
           <Button type="button" variant="outline" size="sm" onClick={addItem}>
             <Plus className="mr-2 h-4 w-4" />
-            Thêm dòng
+            Add line
           </Button>
-          <div className="text-lg font-semibold">
-            Tổng cộng: <span className="text-primary">{formatVnd(total)}</span>
+          <div className="text-sm font-semibold">
+            Total: <span className="text-primary">{formatVnd(total)}</span>
           </div>
         </div>
         </CardContent>

@@ -14,7 +14,7 @@ async def test_get_summary_totals(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
     from app.models.transfer import Transfer
-    from app.models.cash_out import CashOut, CashOutParticipant
+    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 
     # Create tenant and member
     tenant = Tenant(name="Test Court", invite_code="TEST123")
@@ -45,18 +45,28 @@ async def test_get_summary_totals(db_session):
         title="Booking",
         category="booking",
         total_amount=60000,
-        split_type="equal",
         status="closed",
     )
     db_session.add(cash_out)
     await db_session.flush()
 
-    participant = CashOutParticipant(
+    line_item = CashOutLineItem(
         cash_out_id=cash_out.id,
+        description="Booking",
+        quantity=1,
+        unit_price=60000,
+        amount=60000,
+        sort_order=0,
+    )
+    db_session.add(line_item)
+    await db_session.flush()
+
+    split = CashOutLineSplit(
+        cash_out_line_item_id=line_item.id,
         member_id=member.id,
         share_amount=60000,
     )
-    db_session.add(participant)
+    db_session.add(split)
     await db_session.flush()
 
     # Get summary

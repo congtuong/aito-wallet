@@ -115,14 +115,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     <Building2 className="h-4 w-4 shrink-0 text-primary" />
                     <span className="truncate">
                       {tenants.find((t) => t.id === tenantId)?.name ??
-                        "Chọn nhóm"}
+                        "Select group"}
                     </span>
                   </div>
                   <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuLabel>Nhóm của bạn</DropdownMenuLabel>
+                <DropdownMenuLabel>Your groups</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {tenants.map((t) => (
                   <DropdownMenuItem
@@ -140,21 +140,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   </DropdownMenuItem>
                 ))}
                 {tenants.length === 0 && (
-                  <DropdownMenuItem disabled>
-                    Chưa tham gia nhóm nào
-                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled>No groups joined</DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <Link href="/" className="flex items-center gap-2">
                     <LayoutDashboard className="h-4 w-4" />
-                    Tất cả nhóm
+                    All groups
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/join" className="flex items-center gap-2">
                     <LogIn className="h-4 w-4" />
-                    Tham gia nhóm
+                    Join group
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -234,13 +232,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   >
                     <span className="truncate max-w-[120px]">
                       {tenants.find((t) => t.id === tenantId)?.name ??
-                        "Chọn nhóm"}
+                        "Select group"}
                     </span>
                     <ChevronDown className="h-3 w-3 opacity-50" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-56">
-                  <DropdownMenuLabel>Nhóm của bạn</DropdownMenuLabel>
+                  <DropdownMenuLabel>Your groups</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {tenants.map((t) => (
                     <DropdownMenuItem
@@ -261,13 +259,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <DropdownMenuItem asChild>
                     <Link href="/" className="flex items-center gap-2">
                       <LayoutDashboard className="h-4 w-4" />
-                      Tất cả nhóm
+                      All groups
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/join" className="flex items-center gap-2">
                       <LogIn className="h-4 w-4" />
-                      Tham gia nhóm
+                      Join group
                     </Link>
                   </DropdownMenuItem>
                 </DropdownMenuContent>

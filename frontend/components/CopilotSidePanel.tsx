@@ -340,10 +340,10 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
 
   const subtitle = useMemo(() => {
     if (user?.name) {
-      return `Đang hỗ trợ ${user.name} trong tenant hiện tại`
+      return `Assisting ${user.name} in current tenant`
     }
 
-    return 'Trợ lý AI cho chi phí, chuyển tiền và báo cáo'
+    return 'AI Assistant for expenses, transfers, and reports'
   }, [user?.name])
 
   return (

@@ -26,21 +26,23 @@ export function CreateExpenseRenderer({ status, args, result }: CreateExpenseRen
   return (
     <BaseToolRenderer
       status={status}
-      title={status === 'executing' ? 'Đang tạo chi phí...' : 'Chi phí đã tạo'}
+      title={status === 'executing' ? 'Creating expense...' : 'Created Expense'}
       icon={Receipt}
     >
       <div className="space-y-2">
         <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-          <span className="text-muted-foreground">Tiêu đề:</span>
-          <span className="font-medium">{args.title || 'Không có tiêu đề'}</span>
+          <span className="text-muted-foreground">Title:</span>
+          <span className="font-medium">
+            {args.title || "No title"}
+          </span>
 
-          <span className="text-muted-foreground">Số tiền:</span>
+          <span className="text-muted-foreground">Amount:</span>
           <span className="font-medium text-primary">{formatVnd(args.total_amount)}</span>
 
-          <span className="text-muted-foreground">Người trả:</span>
+          <span className="text-muted-foreground">Paid by:</span>
           <span>{args.paid_by_name}</span>
 
-          <span className="text-muted-foreground">Phân loại:</span>
+          <span className="text-muted-foreground">Category:</span>
           <span className="capitalize">{args.category}</span>
         </div>
 

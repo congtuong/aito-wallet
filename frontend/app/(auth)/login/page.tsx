@@ -20,20 +20,19 @@ export default function LoginPage() {
     e.preventDefault();
 
     if (!email || !password) {
-      toast.error("Vui lòng nhập email và mật khẩu");
+      toast.error("Please enter email and password");
       return;
     }
 
     setIsLoading(true);
     try {
       await login(email, password);
-      toast.success("Đăng nhập thành công!");
+      toast.success("Login successful!");
       router.refresh();
 
       router.push("/");
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Đăng nhập thất bại";
+      const message = error instanceof Error ? error.message : "Login failed";
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -43,9 +42,9 @@ export default function LoginPage() {
   return (
     <div className="p-6">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">Đăng nhập</h1>
+        <h1 className="text-2xl font-bold">Login</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Nhập email và mật khẩu để tiếp tục
+          Enter email and password to continue
         </p>
       </div>
 
@@ -64,7 +63,7 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Mật khẩu</Label>
+          <Label htmlFor="password">Password</Label>
           <Input
             id="password"
             type="password"
@@ -77,17 +76,19 @@ export default function LoginPage() {
         </div>
 
         <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? "Đang đăng nhập..." : "Đăng nhập"}
+          {isLoading ? "Logging in..." : "Login"}
         </Button>
       </form>
 
       <div className="mt-6 text-center text-sm">
-        <span className="text-muted-foreground">Chưa có tài khoản? </span>
+        <span className="text-muted-foreground">
+          Don&apos;t have an account?{" "}
+        </span>
         <Link
           href="/register"
           className="text-primary hover:underline font-medium"
         >
-          Đăng ký ngay
+          Register now
         </Link>
       </div>
     </div>

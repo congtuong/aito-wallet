@@ -116,6 +116,7 @@ async def test_close_expense_creates_pending_settlement_transfers(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
     from app.models.transfer import Transfer
+    from app.models.cash_out import CashOutLineItem, CashOutLineSplit
     from app.repositories.cash_out_repo import CashOutRepo
 
     # Create tenant and members
@@ -159,6 +160,15 @@ async def test_close_expense_creates_pending_settlement_transfers(db_session):
     assert transfer.to_member_id == payer.id  # To Alice
     assert transfer.amount == 30000  # Bob's share
     assert transfer.status == "pending"  # Settlement is pending
+
+    split = (
+        await db_session.execute(
+            select(CashOutLineSplit)
+            .join(CashOutLineItem, CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id)
+            .where(CashOutLineItem.cash_out_id == cash_out.id, CashOutLineSplit.member_id == member2.id)
+        )
+    ).scalar_one()
+    assert transfer.split_id == split.id
 
 
 @pytest.mark.asyncio

@@ -223,7 +223,7 @@ export default function ProfilePage() {
                 Member Since
               </span>
               <span className="text-sm">
-                {new Date(user.created_at).toLocaleDateString("vi-VN")}
+                {new Date(user.created_at).toLocaleDateString("en-US")}
               </span>
             </div>
             <div className="flex items-center justify-between py-2">
@@ -267,12 +267,12 @@ export default function ProfilePage() {
                       // Optionally auto-set account name if we can fetch it,
                       // but for now just the BIN
                     }}
-                    label="Ngân hàng"
-                    placeholder="Chọn ngân hàng của bạn..."
+                    label="Bank"
+                    placeholder="Select your bank..."
                   />
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="bankAccountNumber">Số tài khoản</Label>
+                      <Label htmlFor="bankAccountNumber">Account number</Label>
                       <Input
                         id="bankAccountNumber"
                         value={bankAccountNumber}
@@ -281,12 +281,12 @@ export default function ProfilePage() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="bankAccountName">Tên chủ tài khoản</Label>
+                      <Label htmlFor="bankAccountName">Account name</Label>
                       <Input
                         id="bankAccountName"
                         value={bankAccountName}
                         onChange={(e) => setBankAccountName(e.target.value)}
-                        placeholder="NGUYEN VAN A"
+                        placeholder="JOHN DOE"
                       />
                     </div>
                   </div>

@@ -22,26 +22,26 @@ function ActionRegister({ action }: { action: CentralizedCopilotAction }) {
 }
 
 const LABELS = {
-  title: 'Trợ lý AI Cầu Lông',
-  initial: 'Tôi có thể giúp bạn chia chi phí, kiểm tra số dư, và xử lý các khoản thanh toán trong nhóm.',
-  placeholder: 'Hỏi về chi phí, thanh toán, hoặc báo cáo...',
+  title: 'Badminton AI Assistant',
+  initial: 'I can help you split costs, check balances, and handle payments within the group.',
+  placeholder: 'Ask about costs, payments, or reports...',
 }
 
 const SUGGESTIONS = [
   {
     icon: WalletCards,
-    title: 'Tạo khoản chi nhiều dòng',
-    description: 'Nhập một buổi chơi có sân, cầu, nước uống và để tôi giúp tách người tham gia theo từng dòng.',
+    title: 'Create multi-line expenses',
+    description: 'Enter a session with courts, shuttles, drinks and let me help separate participants by line.',
   },
   {
     icon: Waves,
-    title: 'Theo dõi số dư',
-    description: 'Hỏi ai còn nợ, ai đang ứng tiền, hoặc xin báo cáo tóm tắt theo nhóm hiện tại.',
+    title: 'Track balances',
+    description: 'Ask who owes, who advanced money, or get a summary report for the current group.',
   },
   {
     icon: Sparkles,
-    title: 'Xử lý tình huống rối',
-    description: 'Kể lại câu chuyện thực tế, tôi sẽ giúp tách thành khoản chi, chuyển tiền và bước tiếp theo rõ ràng.',
+    title: 'Handle complex situations',
+    description: "Tell a real story, I'll help split it into expenses, transfers and clear next steps.",
   },
 ]
 
@@ -78,7 +78,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
             <span className="text-xs text-muted-foreground">Tenant-aware</span>
           </div>
           <p className="text-sm text-muted-foreground">
-            Đặt câu hỏi như đang nhắn với một trợ lý biết rõ nhóm, lịch sử chi phí, và cách chia tiền thực tế.
+            Ask questions as if you were messaging an assistant who knows the group, expense history, and practical money splitting.
           </p>
         </div>
       </div>
@@ -105,7 +105,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
 
       <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-border/70 bg-card/90 shadow-[0_30px_90px_-50px_rgba(15,23,42,0.75)]">
         <CopilotConversation
-          instructions="Bạn là một trợ lý AI quản lý chi phí cầu lông. Giúp người dùng theo dõi chi phí, thanh toán, và quản lý nhóm cầu lông của họ. Ưu tiên xác thực thông tin trước khi ghi nhận khoản chi, đặc biệt khi có thành viên mới hoặc dòng chi phức tạp. Luôn trả lời bằng tiếng Việt."
+          instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. Always respond in English."
           labels={LABELS}
           className="h-full border-none bg-transparent"
         />

@@ -21,8 +21,8 @@ export function BankSelector({
   value,
   bankList,
   onChange,
-  label = "Ngân hàng",
-  placeholder = "Chọn ngân hàng...",
+  label = "Bank",
+  placeholder = "Select bank...",
   required = false,
   className,
 }: BankSelectorProps) {
@@ -95,7 +95,7 @@ export function BankSelector({
 
       {isOpen && filteredBanks.length === 0 && search && (
         <div className="absolute z-50 w-full mt-1 p-4 bg-popover text-popover-foreground border rounded-md shadow-xl text-center text-sm text-muted-foreground">
-          Không tìm thấy ngân hàng nào
+          No banks found
         </div>
       )}
     </div>

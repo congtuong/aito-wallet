@@ -10,7 +10,7 @@ const mockConfig: BankConfigResponse = {
   bank_short_name: "Agribank",
   bank_account_number: "1234567890",
   bank_account_name: "NGUYEN VAN A",
-  label: "Tài khoản chính",
+  label: "Primary account",
   is_default: true,
   created_at: "2024-01-01T00:00:00Z",
 }
@@ -35,10 +35,10 @@ describe("BankConfigCard", () => {
 
     expect(screen.getByText("Agribank")).toBeInTheDocument()
     expect(screen.getByText("Ngan Hang Nong Nong Viet Nam")).toBeInTheDocument()
-    expect(screen.getByText("STK: 123****7890")).toBeInTheDocument()
+    expect(screen.getByText("123****7890")).toBeInTheDocument()
     expect(screen.getByText("NGUYEN VAN A")).toBeInTheDocument()
-    expect(screen.getByText("Mặc định")).toBeInTheDocument()
-    expect(screen.getByText("Tài khoản chính")).toBeInTheDocument()
+    expect(screen.getByText("Default")).toBeInTheDocument()
+    expect(screen.getByText("Primary account")).toBeInTheDocument()
   })
 
   it("masks account number correctly", () => {
@@ -56,7 +56,7 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    expect(screen.getByText("STK: 123")).toBeInTheDocument()
+    expect(screen.getByText("123")).toBeInTheDocument()
   })
 
   it("shows edit and delete buttons when canEdit is true", () => {
@@ -140,7 +140,7 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    expect(screen.queryByText("Mặc định")).not.toBeInTheDocument()
+    expect(screen.queryByText("Default")).not.toBeInTheDocument()
   })
 
   it("does not show label badge when label is null", () => {
@@ -158,6 +158,6 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    expect(screen.queryByText("Tài khoản chính")).not.toBeInTheDocument()
+    expect(screen.queryByText("Primary account")).not.toBeInTheDocument()
   })
 })

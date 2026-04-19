@@ -1,9 +1,11 @@
 'use client'
 
 import React from 'react'
+import { z } from 'zod'
 import { CreateExpenseRenderer } from '@/components/copilot/CreateExpenseRenderer'
 import { ListExpensesRenderer } from '@/components/copilot/ListExpensesRenderer'
 import { ReportRenderer } from '@/components/copilot/ReportRenderer'
+import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
 
 /**
  * Interface for Copilot actions handled in the frontend.
@@ -12,7 +14,8 @@ import { ReportRenderer } from '@/components/copilot/ReportRenderer'
 export interface CentralizedCopilotAction {
   name: string
   description: string
-  parameters?: unknown[]
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  parameters?: any
   available?: 'remote' | 'disabled'
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   render: (props: any) => React.JSX.Element
@@ -21,56 +24,67 @@ export interface CentralizedCopilotAction {
 export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
   {
     name: 'create_expense',
-    description: 'Tạo một chi phí chia sẻ mới',
+    description: "Create a new shared expense",
     available: 'remote',
     render: (props) => <CreateExpenseRenderer {...props} />,
   },
   {
     name: 'create_multi_line_expense',
-    description: 'Tạo chi phí nhiều dòng (ví dụ: tiền sân + tiền cầu)',
+    description: "Create a multi-line expense (e.g. court fees + shuttlecocks)",
     available: 'remote',
     render: (props) => <CreateExpenseRenderer {...props} />, // Reusing CreateExpenseRenderer
   },
   {
     name: 'list_expenses',
-    description: 'Liệt kê danh sách các chi phí',
+    description: "List all expenses",
     available: 'remote',
     render: (props) => <ListExpensesRenderer {...props} />,
   },
   {
     name: 'get_summary',
-    description: 'Xem báo cáo tổng quan',
-    available: 'remote',
-    render: (props) => <ReportRenderer title="Báo cáo tổng quan" {...props} />,
+    description: "View overview report",
+    parameters: z.object({}),
+    render: (props) => <ReportRenderer title="Overview Report" {...props} />,
   },
   {
     name: 'get_debts',
-    description: 'Xem báo cáo nợ (đã đơn giản hóa)',
-    available: 'remote',
-    render: (props) => <ReportRenderer title="Báo cáo nợ" {...props} />,
+    description: "View simplified debt report",
+    parameters: z.object({}),
+    render: (props) => <ReportRenderer title="Debt Report" {...props} />,
   },
   {
     name: 'get_monthly_report',
-    description: 'Xem báo cáo theo tháng',
-    available: 'remote',
-    render: (props) => <ReportRenderer title="Báo cáo tháng" {...props} />,
+    description: "View monthly report",
+    parameters: z.object({}),
+    render: (props) => <ReportRenderer title="Monthly Report" {...props} />,
   },
   {
     name: 'list_members',
-    description: 'Liệt kê danh sách thành viên và số dư',
-    available: 'remote',
-    render: (props) => <ReportRenderer title="Danh sách thành viên" {...props} />,
+    description: "List members and their balances",
+    parameters: z.object({}),
+    render: (props) => <ReportRenderer title="Member List" {...props} />,
   },
   {
     name: 'close_expense',
-    description: 'Đóng một khoản chi phí để cập nhật số dư',
-    available: 'remote',
+    description: "Settle an expense to update balances",
+    parameters: z.object({
+      cash_out_id: z.string(),
+    }),
     render: (props) => (
-      <div className="text-xs p-2 bg-muted rounded my-1 italic">
-        {props.status === 'executing'
-          ? 'Đang thực hiện đóng chi phí...'
-          : (typeof props.result === 'string' ? props.result : JSON.stringify(props.result))}
-      </div>
+      <BaseToolRenderer
+        status={props.status}
+        title={
+          props.status === "executing"
+            ? "Settling expense..."
+            : "Expense Settled"
+        }
+      >
+        <div className="text-xs p-2 bg-muted rounded my-1 italic">
+          {props.status === 'executing'
+            ? 'Settling expense...'
+            : (typeof props.result === 'string' ? props.result : JSON.stringify(props.result))}
+        </div>
+      </BaseToolRenderer>
     ),
   },
 ]

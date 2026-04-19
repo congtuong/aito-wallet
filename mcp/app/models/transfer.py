@@ -23,3 +23,4 @@ class Transfer(Base, BaseMixin):
     settled_by_webhook_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     source: Mapped[str] = mapped_column(String, default="manual")
     verified_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenant_members.id"), nullable=True)
+    split_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cash_out_line_splits.id", ondelete="SET NULL"), nullable=True, index=True)

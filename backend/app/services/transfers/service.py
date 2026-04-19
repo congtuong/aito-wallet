@@ -59,7 +59,13 @@ class TransferService:
         if from_id is None and created_by is None:
             raise ValueError("created_by is required when from_id is None")
 
-        if status not in {"pending", "completed", "cancelled", "expired"}:
+        if status not in {
+            "pending",
+            "progressing",
+            "completed",
+            "cancelled",
+            "expired",
+        }:
             raise ValueError(f"Invalid transfer status: {status}")
 
         completed_at = datetime.now(UTC) if status == "completed" else None
@@ -109,7 +115,7 @@ class TransferService:
             raise ValueError("Transfer not found")
         if transfer.status == "completed":
             return transfer
-        if transfer.status != "pending":
+        if transfer.status not in ["pending", "progressing"]:
             raise ValueError(f"Cannot complete transfer with status: {transfer.status}")
 
         transfer.status = "completed"

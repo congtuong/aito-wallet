@@ -37,6 +37,16 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
   }, [isOpen])
 
   useEffect(() => {
+    const handleOpen = () => {
+      setIsOpen(true)
+      setIsMobileOpen(true)
+    }
+
+    window.addEventListener('copilot-panel-open', handleOpen)
+    return () => window.removeEventListener('copilot-panel-open', handleOpen)
+  }, [])
+
+  useEffect(() => {
     if (!desktopPanelRef.current) {
       return
     }

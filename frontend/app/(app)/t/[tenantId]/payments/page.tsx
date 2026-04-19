@@ -76,7 +76,7 @@ export default function PaymentsPage({
           Payments & Transfers
         </h1>
         <p className="text-muted-foreground">
-          Record payments, manage transfers, and generate VietQR
+          Record payments, manage transfers, and generate Bank QR
         </p>
       </div>
 
@@ -94,6 +94,7 @@ export default function PaymentsPage({
             transfers={transfers}
             currentTenantMember={currentTenantMember}
             initialTransferId={initialTransferId}
+            onSuccess={loadPage}
           />
         </TabsContent>
 

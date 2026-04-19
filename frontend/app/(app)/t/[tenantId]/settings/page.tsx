@@ -344,7 +344,7 @@ export default function SettingsPage() {
   const handlePreviewQR = async (config: BankConfigResponse) => {
     setPreviewConfig(config);
     try {
-      // Create a simple mock VietQR payload for preview
+      // Create a simple mock Bank QR payload for preview
       // Format: 00020101021138540010A00000072701200006970415010612345653037045405500005802VN62110007PREVIEW6304XXXX
       // For preview, we just show the account info and a fixed amount
       const qrPayload = `00020101021138540010A00000072701200006${config.bank_bin}0106${config.bank_account_number}53037045405500005802VN62110007PREVIEW6304`;
@@ -646,14 +646,14 @@ export default function SettingsPage() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Xem trước VietQR</DialogTitle>
+            <DialogTitle>Xem trước Bank QR</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col items-center justify-center space-y-4 py-4">
             {previewQrUrl && (
               <div className="rounded-xl border bg-white p-4 shadow-sm">
                 <Image
                   src={previewQrUrl}
-                  alt="VietQR Preview"
+                  alt="Bank QR Preview"
                   width={300}
                   height={300}
                   className="mx-auto h-auto w-full max-w-[280px]"
@@ -673,7 +673,7 @@ export default function SettingsPage() {
             </div>
             <div className="w-full rounded-lg bg-orange-50 p-3 border border-orange-100">
               <p className="text-[10px] text-orange-800 leading-tight">
-                <strong>Lưu ý:</strong> Đây là bản xem trước của VietQR. Nội
+                <strong>Lưu ý:</strong> Đây là bản xem trước của Bank QR. Nội
                 dung chuyển khoản và số tiền sẽ được tự động tạo khi thành viên
                 thực hiện giao dịch cụ thể.
               </p>

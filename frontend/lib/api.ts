@@ -298,6 +298,24 @@ export const paymentApi = {
       body: JSON.stringify(data),
     })
   },
+
+  requestReview(tenantId: string, paymentId: string): Promise<PaymentResponse> {
+    return request(`/api/tenants/${tenantId}/payments/${paymentId}/request-review`, {
+      method: 'POST',
+    })
+  },
+
+  approvePayment(tenantId: string, paymentId: string): Promise<PaymentResponse> {
+    return request(`/api/tenants/${tenantId}/payments/${paymentId}/approve`, {
+      method: 'POST',
+    })
+  },
+
+  rejectPayment(tenantId: string, paymentId: string): Promise<PaymentResponse> {
+    return request(`/api/tenants/${tenantId}/payments/${paymentId}/reject`, {
+      method: 'POST',
+    })
+  },
 }
 
 // --- Cash Outs ---

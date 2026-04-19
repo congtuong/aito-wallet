@@ -97,7 +97,7 @@ async def create_bank_transfer_qr(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
-    """Generate VietQR for a pending bank transfer. Stateless - no DB record."""
+    """Generate Bank QR for a pending bank transfer. Stateless - no DB record."""
     try:
         transfer, bank_details, qr_payload = await service.generate_bank_qr(
             tenant_id,
@@ -127,5 +127,46 @@ async def create_bank_transfer_qr(
     )
 
 
-# NOTE: The GET /bank-transfer-requests/{request_id} endpoint is REMOVED.
-# Frontend polls Transfer status directly instead.
+@router.post("/{payment_id}/request-review", response_model=PaymentResponse)
+async def request_payment_review(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Payer requests receiver to review the payment."""
+    try:
+        transfer = await service.request_review(payment_id, current_member.id)
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/{payment_id}/approve", response_model=PaymentResponse)
+async def approve_payment_review(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Receiver approves the payment review."""
+    try:
+        transfer = await service.approve_payment(payment_id, current_member.id)
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/{payment_id}/reject", response_model=PaymentResponse)
+async def reject_payment_review(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Receiver rejects the payment review."""
+    try:
+        transfer = await service.reject_payment(payment_id, current_member.id)
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

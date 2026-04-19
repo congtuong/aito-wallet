@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { DynamicIslandCopilot } from "@/components/DynamicIslandCopilot";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -320,6 +321,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </main>
 
       {showCopilotPanel && <CopilotSidePanel tenantId={tenantId} />}
+      <DynamicIslandCopilot tenantId={tenantId} />
     </div>
   );
 }

@@ -10,8 +10,9 @@ export function getPendingBankSettlementTransfers(
 
   return transfers.filter(
     (transfer) =>
-      transfer.from_member_id === currentMemberId &&
-      transfer.status === 'pending' &&
-      transfer.settlement_method === 'bank_transfer',
+      (transfer.from_member_id === currentMemberId &&
+        transfer.status === 'pending' &&
+        transfer.settlement_method === 'bank_transfer') ||
+      (transfer.to_member_id === currentMemberId && transfer.status === 'progressing'),
   )
 }

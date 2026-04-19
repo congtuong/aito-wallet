@@ -14,7 +14,7 @@ from app.models.transfer import Transfer
 from app.models.user import User
 from app.services.members.balance import recalculate
 from app.services.payments.bankqr import (
-    build_vietqr_payload,
+    build_bank_qr_payload,
     extract_transfer_content,
     parse_transfer_content,
 )
@@ -76,7 +76,7 @@ class PaymentService:
                 await self.db.flush()
                 return webhook
 
-            if transfer.status == "pending":
+            if transfer.status in ["pending", "progressing"]:
                 completed_transfer = await TransferService(self.db).complete(
                     transfer.id,
                     settled_by_webhook_id=webhook.id,
@@ -159,13 +159,69 @@ class PaymentService:
         transfer = await self.transfer_repo.get_by_id(payment_id)
         if not transfer:
             raise ValueError("Payment not found")
-        if transfer.status != "pending":
+        if transfer.status not in ["pending", "progressing"]:
             raise ValueError(f"Cannot reject payment with status: {transfer.status}")
 
-        transfer.status = "cancelled"
+        transfer.status = "rejected"
         transfer.verified_by = verifier_member_id
         await self.db.flush()
         return transfer
+
+    async def request_review(
+        self,
+        transfer_id: uuid.UUID,
+        requester_id: uuid.UUID,
+    ) -> Transfer:
+        transfer = await self.transfer_repo.get_by_id(transfer_id)
+        if not transfer:
+            raise ValueError("Transfer not found")
+        if transfer.status != "pending":
+            raise ValueError(
+                f"Cannot request review for transfer with status: {transfer.status}"
+            )
+
+        # Basic Auth: requester must be the payer
+        # In Topup: to_member_id is the payer
+        # In Member-to-Member: from_member_id is the payer
+        is_topup = transfer.from_member_id is None
+        payer_id = transfer.to_member_id if is_topup else transfer.from_member_id
+        if payer_id != requester_id:
+            raise ValueError("Only the payer can request a payment review")
+
+        transfer.status = "progressing"
+        await self.db.flush()
+        return transfer
+
+    async def approve_payment(
+        self,
+        transfer_id: uuid.UUID,
+        approver_id: uuid.UUID,
+    ) -> Transfer:
+        transfer = await self.transfer_repo.get_by_id(transfer_id)
+        if not transfer:
+            raise ValueError("Transfer not found")
+        if transfer.status != "progressing":
+            raise ValueError(f"Cannot approve transfer with status: {transfer.status}")
+        if transfer.to_member_id != approver_id:
+            raise ValueError("Only the receiver can approve the payment review")
+
+        transfer.status = "completed"
+        transfer.verified_by = approver_id
+        transfer.completed_at = datetime.now(UTC)
+        await self.db.flush()
+
+        await recalculate(self.db, transfer.to_member_id)
+        if transfer.from_member_id:
+            await recalculate(self.db, transfer.from_member_id)
+
+        return transfer
+
+    async def reject_payment(
+        self,
+        transfer_id: uuid.UUID,
+        rejecter_id: uuid.UUID,
+    ) -> Transfer:
+        return await self.reject(transfer_id, rejecter_id)
 
     async def list_payments(
         self,
@@ -196,7 +252,7 @@ class PaymentService:
         transfer_id: uuid.UUID,
         bank_config_id: uuid.UUID | None = None,
     ) -> tuple[Transfer, dict, str]:
-        """Generate VietQR for a pending bank transfer. Stateless - no DB record created."""
+        """Generate Bank QR for a pending bank transfer. Stateless - no DB record created."""
         transfer = await self.transfer_repo.get_by_id(transfer_id)
         if not transfer or transfer.tenant_id != tenant_id:
             raise LookupError("Transfer not found")
@@ -283,7 +339,7 @@ class PaymentService:
             )
 
         transfer_content = f"BM{transfer.id.hex.upper()}"
-        qr_payload = build_vietqr_payload(
+        qr_payload = build_bank_qr_payload(
             bank_bin,
             bank_account_number,
             transfer.amount,
@@ -340,6 +396,9 @@ class PaymentService:
 
         transfer = await self.transfer_repo.get_by_id(transfer_id)
         if not transfer or transfer.tenant_id != tenant_id:
+            return None
+
+        if transfer.status not in ["pending", "progressing"]:
             return None
 
         return transfer

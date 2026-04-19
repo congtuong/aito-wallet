@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Copy, Landmark } from "lucide-react";
+import { Loader2, Copy, Landmark, Send, CheckCircle2, XCircle } from "lucide-react";
 
 interface BankTransferQrCardProps {
   tenantId: string;
@@ -27,6 +27,7 @@ interface BankTransferQrCardProps {
   transfers: TransferResponse[];
   currentTenantMember: MemberResponse | null;
   initialTransferId?: string;
+  onSuccess?: () => void;
 }
 
 export function BankTransferQrCard({
@@ -35,9 +36,11 @@ export function BankTransferQrCard({
   transfers,
   currentTenantMember,
   initialTransferId,
+  onSuccess,
 }: BankTransferQrCardProps) {
   const [selectedTransferId, setSelectedTransferId] = useState("");
   const [isGeneratingTransferQr, setIsGeneratingTransferQr] = useState(false);
+  const [isProcessingAction, setIsProcessingAction] = useState(false);
   const [transferQrResponse, setTransferQrResponse] =
     useState<BankTransferQRResponse | null>(null);
   const [transferQrDataUrl, setTransferQrDataUrl] = useState<string | null>(null);
@@ -94,7 +97,7 @@ export function BankTransferQrCard({
       } catch (error) {
         console.error(error);
         if (!isCancelled) {
-          toast.error("Failed to render VietQR");
+          toast.error("Failed to render Bank QR");
         }
       }
     }
@@ -139,10 +142,10 @@ export function BankTransferQrCard({
         bank_config_id: selectedBankConfigId ?? undefined,
       });
       setTransferQrResponse(response);
-      toast.success("VietQR generated successfully");
+      toast.success("Bank QR generated successfully");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to generate VietQR for this settlement");
+      toast.error("Failed to generate Bank QR for this settlement");
     } finally {
       setIsGeneratingTransferQr(false);
     }
@@ -150,12 +153,64 @@ export function BankTransferQrCard({
 
   const getStatusVariant = (status: string) => {
     switch (status) {
+      case "completed":
+        return "secondary";
       case "verified":
         return "secondary";
+      case "progressing":
+        return "default";
       case "rejected":
         return "destructive";
       default:
         return "outline";
+    }
+  };
+
+  const handleRequestReview = async () => {
+    if (!transferQrResponse) return;
+    setIsProcessingAction(true);
+    try {
+      const updated = await paymentApi.requestReview(tenantId, transferQrResponse.transfer_id);
+      setTransferQrResponse((prev) => prev ? { ...prev, status: updated.status } : null);
+      toast.success("Review request sent to receiver");
+      onSuccess?.();
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to request review");
+    } finally {
+      setIsProcessingAction(false);
+    }
+  };
+
+  const handleApprove = async () => {
+    if (!transferQrResponse) return;
+    setIsProcessingAction(true);
+    try {
+      const updated = await paymentApi.approvePayment(tenantId, transferQrResponse.transfer_id);
+      setTransferQrResponse((prev) => prev ? { ...prev, status: updated.status } : null);
+      toast.success("Payment approved");
+      onSuccess?.();
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to approve payment");
+    } finally {
+      setIsProcessingAction(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!transferQrResponse) return;
+    setIsProcessingAction(true);
+    try {
+      const updated = await paymentApi.rejectPayment(tenantId, transferQrResponse.transfer_id);
+      setTransferQrResponse((prev) => prev ? { ...prev, status: updated.status } : null);
+      toast.success("Payment rejected");
+      onSuccess?.();
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to reject payment");
+    } finally {
+      setIsProcessingAction(false);
     }
   };
 
@@ -190,7 +245,7 @@ export function BankTransferQrCard({
                 </Select>
                 {pendingSettlementTransfers.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    No pending bank-transfer settlements are assigned to you.
+                    No pending Bank QR settlements are available for you.
                   </p>
                 ) : null}
               </div>
@@ -256,96 +311,160 @@ export function BankTransferQrCard({
           </form>
 
           <div className="rounded-2xl border bg-muted/20 p-4">
-            {transferQrResponse && transferQrDataUrl ? (
+            {selectedSettlementTransfer ? (
               <div className="space-y-4">
-                <div className="overflow-hidden rounded-xl border bg-white p-4">
-                  <Image
-                    src={transferQrDataUrl}
-                    alt="Generated VietQR"
-                    width={280}
-                    height={280}
-                    unoptimized
-                    className="mx-auto h-auto w-full max-w-[280px]"
-                  />
-                </div>
+                {transferQrResponse && transferQrDataUrl && (
+                  <div className="overflow-hidden rounded-xl border bg-white p-4">
+                    <Image
+                      src={transferQrDataUrl}
+                      alt="Generated Bank QR"
+                      width={280}
+                      height={280}
+                      unoptimized
+                      className="mx-auto h-auto w-full max-w-[280px]"
+                    />
+                  </div>
+                )}
 
                 <div className="space-y-3 text-sm">
                   <div>
                     <p className="text-muted-foreground">Receiver member</p>
                     <p className="font-medium">
-                      {getMemberName(transferQrResponse.receiver_member_id)}
+                      {getMemberName(selectedSettlementTransfer.to_member_id)}
                     </p>
                   </div>
-                  <div>
-                    <p className="text-muted-foreground">Account name</p>
-                    <p className="font-medium">{transferQrResponse.bank_account_name}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Account number</p>
-                    <div className="flex items-center gap-2">
-                      <p className="font-mono">{transferQrResponse.bank_account_number}</p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() =>
-                          copyText(
-                            transferQrResponse.bank_account_number,
-                            "Account number",
-                          )
-                        }
-                      >
-                        <Copy className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Bank BIN</p>
-                    <p className="font-mono">{transferQrResponse.bank_bin}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Transfer content</p>
-                    <div className="flex items-start gap-2">
-                      <Textarea
-                        readOnly
-                        value={transferQrResponse.transfer_content}
-                        className="min-h-[72px] font-mono"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        onClick={() =>
-                          copyText(
-                            transferQrResponse.transfer_content,
-                            "Transfer content",
-                          )
-                        }
-                      >
-                        <Copy className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
+                  {transferQrResponse && (
+                    <>
+                      <div>
+                        <p className="text-muted-foreground">Account name</p>
+                        <p className="font-medium">{transferQrResponse.bank_account_name}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Account number</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-mono">{transferQrResponse.bank_account_number}</p>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                              copyText(
+                                transferQrResponse.bank_account_number,
+                                "Account number",
+                              )
+                            }
+                          >
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Bank BIN</p>
+                        <p className="font-mono">{transferQrResponse.bank_bin}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Transfer content</p>
+                        <div className="flex items-start gap-2">
+                          <Textarea
+                            readOnly
+                            value={transferQrResponse.transfer_content}
+                            className="min-h-[72px] font-mono"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() =>
+                              copyText(
+                                transferQrResponse.transfer_content,
+                                "Transfer content",
+                              )
+                            }
+                          >
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  )}
                   <div>
                     <p className="text-muted-foreground">Transfer status</p>
-                    <Badge variant={getStatusVariant(transferQrResponse.status)}>
-                      {transferQrResponse.status}
+                    <Badge variant={getStatusVariant(selectedSettlementTransfer.status)}>
+                      {selectedSettlementTransfer.status}
                     </Badge>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Transfer reference</p>
-                    <p className="font-mono text-xs">{transferQrResponse.transfer_id}</p>
+                    <p className="font-mono text-xs">{selectedSettlementTransfer.id}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Amount</p>
-                    <p className="font-medium">{formatVnd(transferQrResponse.amount)}</p>
+                    <p className="font-medium">{formatVnd(selectedSettlementTransfer.amount)}</p>
+                  </div>
+
+                  <div className="pt-2">
+                    {selectedSettlementTransfer.status === "pending" && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="w-full"
+                        disabled={isProcessingAction || !transferQrResponse}
+                        onClick={handleRequestReview}
+                      >
+                        {isProcessingAction ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="mr-2 h-4 w-4" />
+                        )}
+                        Yêu cầu người nhận kiểm tra
+                      </Button>
+                    )}
+
+                    {selectedSettlementTransfer.status === "progressing" &&
+                      currentTenantMember?.id === selectedSettlementTransfer.to_member_id && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            variant="default"
+                            disabled={isProcessingAction}
+                            onClick={handleApprove}
+                          >
+                            {isProcessingAction ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="mr-2 h-4 w-4" />
+                            )}
+                            Xác nhận
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={isProcessingAction}
+                            onClick={handleReject}
+                          >
+                            {isProcessingAction ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <XCircle className="mr-2 h-4 w-4" />
+                            )}
+                            Từ chối
+                          </Button>
+                        </div>
+                      )}
+
+                    {selectedSettlementTransfer.status === "progressing" &&
+                      currentTenantMember?.id !== selectedSettlementTransfer.to_member_id && (
+                        <div className="rounded-lg bg-primary/10 p-3 text-center text-xs font-medium text-primary">
+                          Đang chờ người nhận xác nhận...
+                        </div>
+                      )}
                   </div>
                 </div>
               </div>
             ) : (
               <div className="flex h-full min-h-[260px] items-center justify-center text-center text-sm text-muted-foreground">
                 Select one of your pending settlement transfers to generate a
-                VietQR.
+                Bank QR.
               </div>
             )}
           </div>

@@ -243,11 +243,11 @@ export default function ProfilePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Landmark className="h-5 w-5" />
-              Bank Transfer QR
+              Bank QR
             </CardTitle>
             <CardDescription>
               Save your receiving bank details so other members can generate
-              your VietQR in tenant payment flows.
+              your Bank QR in tenant payment flows.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

@@ -472,7 +472,7 @@ TRANSFER_CONTENT_PREFIX = "BM"
 TRANSFER_CONTENT_PATTERN = re.compile(rf"{TRANSFER_CONTENT_PREFIX}[0-9A-F]{{32}}")
 
 
-class VietQR:
+class BankQR:
     def __init__(self):
         self.payload_format_indicator = "000201"
         self.point_of_initiation_method = "010212"
@@ -827,7 +827,7 @@ def extract_transfer_content(text: str | None) -> str | None:
     return match.group(0)
 
 
-def build_vietqr_payload(
+def build_bank_qr_payload(
     bank_bin: str,
     bank_account_number: str,
     amount: int,
@@ -836,11 +836,11 @@ def build_vietqr_payload(
     if amount <= 0:
         raise ValueError("Amount must be greater than 0")
 
-    viet_qr = VietQR()
-    viet_qr.set_beneficiary_organization(bank_bin, bank_account_number)
-    viet_qr.set_transaction_amount(str(amount))
-    viet_qr.set_additional_data_field_template(transfer_content)
-    return viet_qr.build()
+    bank_qr = BankQR()
+    bank_qr.set_beneficiary_organization(bank_bin, bank_account_number)
+    bank_qr.set_transaction_amount(str(amount))
+    bank_qr.set_additional_data_field_template(transfer_content)
+    return bank_qr.build()
 
 
 def generate_qr_code(data: str, filename: str = "qrcode.png") -> None:

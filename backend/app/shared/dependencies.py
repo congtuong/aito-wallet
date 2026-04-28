@@ -25,6 +25,12 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
         )
 
+    if payload.get("role") == "ghost":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ghost tokens cannot access user-level APIs",
+        )
+
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(
@@ -96,8 +102,24 @@ async def get_tenant_member(
 
 async def get_admin_member(
     member: Annotated[TenantMember, Depends(get_tenant_member)],
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ) -> TenantMember:
-    """Ensure the member has admin or owner roles."""
+    """Ensure the member has admin or owner roles. Ghost tokens are never allowed admin access."""
+    # Double check the token payload to ensure it's not a ghost token
+    try:
+        payload = verify_token(credentials.credentials)
+        if payload.get("role") == "ghost":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Ghost tokens cannot have admin access",
+            )
+    except Exception:
+        # If token fails here, get_tenant_member would have already failed,
+        # but we catch just in case.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+
     if member.role not in ["admin", "owner", "tenant_admin"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Admin permissions required"

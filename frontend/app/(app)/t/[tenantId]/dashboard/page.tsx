@@ -1,0 +1,431 @@
+"use client";
+
+import { use, useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import {
+  tenantApi,
+  memberApi,
+  cashOutApi,
+  transferApi,
+  reportApi,
+  formatVnd,
+} from "@/lib/api";
+import type {
+  TenantResponse,
+  MemberResponse,
+  CashOutResponse,
+  TransferResponse,
+  ReportSummary,
+} from "@/lib/types";
+import {
+  DollarSign,
+  Users,
+  TrendingUp,
+  Clock,
+  Loader2,
+  PlusCircle,
+  UserPlus,
+  Wallet,
+  AlertCircle,
+  ChevronRight,
+  ArrowUpRight,
+  Share2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import {
+  QuickActionProvider,
+  useQuickAction,
+} from "@/lib/quick-action-context";
+
+export default function DashboardPage({
+  params,
+}: {
+  params: Promise<{ tenantId: string }>;
+}) {
+  const { tenantId } = use(params);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cardsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [tenant, setTenant] = useState<TenantResponse | null>(null);
+  const [members, setMembers] = useState<MemberResponse[]>([]);
+  const [recentCashOuts, setRecentCashOuts] = useState<CashOutResponse[]>([]);
+  const [processingTransfers, setProcessingTransfers] = useState<
+    TransferResponse[]
+  >([]);
+  const [reportSummary, setReportSummary] = useState<ReportSummary | null>(
+    null,
+  );
+  const { open: openQuickAction } = useQuickAction();
+
+  const refreshData = () => {
+    setIsLoading(true);
+    Promise.allSettled([
+      tenantApi.get(tenantId),
+      memberApi.list(tenantId),
+      cashOutApi.list(tenantId, { limit: "5" }),
+      transferApi.list(tenantId, 1, 100, "progressing"),
+      reportApi.summary(tenantId),
+    ]).then(
+      ([
+        tenantResult,
+        membersResult,
+        cashOutsResult,
+        transfersResult,
+        reportResult,
+      ]) => {
+        if (tenantResult.status === "fulfilled" && tenantResult.value) {
+          setTenant(tenantResult.value);
+        }
+        if (membersResult.status === "fulfilled" && membersResult.value) {
+          setMembers(membersResult.value.items);
+        }
+        if (cashOutsResult.status === "fulfilled" && cashOutsResult.value) {
+          setRecentCashOuts(cashOutsResult.value.items);
+        }
+        if (transfersResult.status === "fulfilled" && transfersResult.value) {
+          setProcessingTransfers(transfersResult.value.items);
+        }
+        if (reportResult.status === "fulfilled" && reportResult.value) {
+          setReportSummary(reportResult.value);
+        }
+        setIsLoading(false);
+      },
+    );
+  };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshData();
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      const ctx = gsap.context(() => {
+        gsap.from(".animate-header", {
+          y: -20,
+          opacity: 0,
+          duration: 0.6,
+          ease: "power3.out",
+        });
+        gsap.from(".animate-action", {
+          scale: 0.9,
+          opacity: 0,
+          duration: 0.5,
+          stagger: 0.1,
+          ease: "back.out(1.7)",
+        });
+        gsap.from(".animate-card", {
+          y: 30,
+          opacity: 0,
+          duration: 0.6,
+          stagger: 0.1,
+          ease: "power2.out",
+          delay: 0.2,
+        });
+      }, containerRef);
+      return () => ctx.revert();
+    }
+  }, [isLoading]);
+
+  if (isLoading) {
+    return (
+      <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const totalFund = reportSummary
+    ? reportSummary.total_payments - reportSummary.total_cash_outs
+    : 0;
+  const negativeMembers = members.filter((m) => m.balance < 0);
+  const pendingReviewsCount =
+    recentCashOuts.filter((m) => m.status === "open").length +
+    processingTransfers.length;
+
+  return (
+    <div ref={containerRef} className="space-y-10 pb-12">
+      {/* Premium Hero Card */}
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+        <div className="flex items-center gap-6">
+          <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
+            <TrendingUp className="h-8 w-8" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
+              {tenant?.name || "Group Dashboard"}
+            </h1>
+            <p className="text-muted-foreground font-medium italic">
+              {
+                "Welcome back! Here\u0027s a snapshot of your group\u0027s financial health."
+              }
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 w-full md:w-auto">
+          <Button
+            variant="outline"
+            className="h-12 px-6 rounded-xl border-primary/10 font-bold bg-white hover:bg-slate-50 text-primary"
+            onClick={() => {
+              const url = `${window.location.origin}/t/${tenantId}/share`;
+              navigator.clipboard.writeText(url);
+              toast.success("Copied group share link!");
+            }}
+          >
+            <Share2 className="mr-2 h-5 w-5" />
+            Share Group
+          </Button>
+        </div>
+      </div>
+
+      {/* Premium Quick Action Bar */}
+      <div
+        ref={actionsRef}
+        className="grid grid-cols-2 md:grid-cols-4 gap-6 animate-action-container"
+      >
+        <button
+          onClick={() => openQuickAction("expense")}
+          className="animate-action group relative h-32 rounded-[2.5rem] bg-gradient-to-br from-primary to-indigo-600 p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all duration-300 overflow-hidden"
+        >
+          <div className="absolute top-0 right-0 p-6 opacity-20 group-hover:scale-110 transition-transform duration-500">
+            <PlusCircle className="h-16 w-16 text-white" />
+          </div>
+          <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center mb-3">
+            <PlusCircle className="h-5 w-5 text-white" />
+          </div>
+          <p className="font-black text-white text-lg leading-tight mb-0.5">
+            Split Expense
+          </p>
+          <p className="text-[10px] text-white/70 uppercase font-black tracking-widest">
+            Instant recording
+          </p>
+        </button>
+
+        <button
+          onClick={() => openQuickAction("topup")}
+          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden"
+        >
+          <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
+            <Wallet className="h-16 w-16 text-primary" />
+          </div>
+          <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <Wallet className="h-5 w-5 text-emerald-500" />
+          </div>
+          <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+            Record Top-up
+          </p>
+          <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+            Payment received
+          </p>
+        </button>
+
+        <button
+          onClick={() => openQuickAction("member")}
+          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden"
+        >
+          <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
+            <UserPlus className="h-16 w-16 text-primary" />
+          </div>
+          <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <UserPlus className="h-5 w-5 text-blue-500" />
+          </div>
+          <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+            Add Member
+          </p>
+          <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+            New ghost/user
+          </p>
+        </button>
+
+        <Link href={`/t/${tenantId}/settings`} className="h-32">
+          <button className="animate-action group relative h-full w-full rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden text-left">
+            <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
+              <TrendingUp className="h-16 w-16 text-primary" />
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <TrendingUp className="h-5 w-5 text-slate-600" />
+            </div>
+            <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+              View Reports
+            </p>
+            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+              Full analytics
+            </p>
+          </button>
+        </Link>
+      </div>
+
+      {/* Core Stats */}
+      <div className="grid gap-6 md:grid-cols-3">
+        <Card className="animate-card border-primary/5 bg-gradient-to-br from-primary to-indigo-600 text-white rounded-[2.5rem] shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-8 opacity-10">
+            <DollarSign className="h-24 w-24" />
+          </div>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] opacity-80 text-white">
+              Group Balance
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-4xl font-black tracking-tighter">
+              {formatVnd(totalFund)}
+            </div>
+            <p className="text-xs mt-2 opacity-60 font-medium">
+              Total available fund
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="animate-card border-primary/5 bg-white rounded-[2.5rem] shadow-sm relative overflow-hidden group">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
+              Active Members
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-4xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
+              {members.length}
+            </div>
+            <p className="text-xs mt-2 text-muted-foreground font-medium">
+              Currently in the group
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="animate-card border-primary/5 bg-white rounded-[2.5rem] shadow-sm relative overflow-hidden group">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
+              Total Expenses
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-4xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
+              {reportSummary?.total_cash_outs || 0}
+            </div>
+            <p className="text-xs mt-2 text-muted-foreground font-medium">
+              Recorded transactions
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Needs Attention Section */}
+      <div className="animate-card space-y-6">
+        <h2 className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-amber-500" />
+          Needs Attention
+        </h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Link href={`/t/${tenantId}/members`}>
+            <Card className="rounded-[2rem] border-primary/5 bg-amber-50/50 hover:bg-amber-50 transition-colors cursor-pointer">
+              <CardContent className="p-6 flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="h-12 w-12 rounded-xl bg-amber-500/10 flex items-center justify-center">
+                    <Users className="h-6 w-6 text-amber-600" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-lg">
+                      {negativeMembers.length} Members in Debt
+                    </p>
+                    <p className="text-sm text-muted-foreground font-medium">
+                      Action recommended
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="h-5 w-5 text-muted-foreground" />
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href={`/t/${tenantId}/finance`}>
+            <Card className="rounded-[2rem] border-primary/5 bg-blue-50/50 hover:bg-blue-50 transition-colors cursor-pointer">
+              <CardContent className="p-6 flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="h-12 w-12 rounded-xl bg-blue-500/10 flex items-center justify-center">
+                    <Clock className="h-6 w-6 text-blue-600" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-lg">
+                      {pendingReviewsCount} Pending Reviews
+                    </p>
+                    <p className="text-sm text-muted-foreground font-medium">
+                      Unconfirmed expenses & transfers
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="h-5 w-5 text-muted-foreground" />
+              </CardContent>
+            </Card>
+          </Link>
+        </div>
+      </div>
+
+      {/* Recent Activity */}
+      <div className="animate-card space-y-6">
+        <div className="flex justify-between items-center px-2">
+          <h2 className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground">
+            Recent Activity
+          </h2>
+          <Link
+            href={`/t/${tenantId}/finance`}
+            className="text-xs font-black uppercase tracking-widest text-primary flex items-center gap-1 hover:gap-2 transition-all"
+          >
+            See All <ChevronRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <Card className="rounded-[2.5rem] border-primary/5 bg-white shadow-sm overflow-hidden">
+          <CardContent className="p-2 space-y-1">
+            <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
+              {recentCashOuts.length === 0 ? (
+                <p className="text-center py-12 text-muted-foreground italic">
+                  No recent activity.
+                </p>
+              ) : (
+                recentCashOuts.map((cashOut) => (
+                  <div
+                    key={cashOut.id}
+                    className="group flex items-center justify-between p-4 rounded-[1.5rem] hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="h-10 w-10 rounded-xl bg-destructive/5 flex items-center justify-center text-destructive">
+                        <ArrowUpRight className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-sm group-hover:text-primary transition-colors">
+                          {cashOut.title}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+                          {new Date(cashOut.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-black text-sm text-destructive">
+                        -{formatVnd(cashOut.total_amount)}
+                      </p>
+                      <span className="text-[9px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground">
+                        {cashOut.status}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

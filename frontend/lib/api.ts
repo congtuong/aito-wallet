@@ -46,6 +46,15 @@ import type {
   GhostAuthResponse,
   PublicMemberResponse,
 } from './types'
+
+export interface PaginatedData<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
 export { calculateLineItemsTotal } from './cash-out-helpers'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
@@ -254,8 +263,8 @@ export const tenantApi = {
 // --- Members ---
 
 export const memberApi = {
-  list(tenantId: string): Promise<MemberResponse[]> {
-    return request(`/api/tenants/${tenantId}/members`)
+  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<MemberResponse>> {
+    return request(`/api/tenants/${tenantId}/members?page=${page}&page_size=${page_size}`)
   },
 
   create(tenantId: string, data: MemberCreate): Promise<MemberResponse> {
@@ -286,8 +295,18 @@ export const memberApi = {
 // --- Payments ---
 
 export const paymentApi = {
-  list(tenantId: string, params?: Record<string, string>): Promise<PaymentResponse[]> {
-    const allParams = new URLSearchParams({ ...params })
+  list(
+    tenantId: string,
+    params?: Record<string, string | number | boolean>
+  ): Promise<PaginatedData<PaymentResponse>> {
+    const allParams = new URLSearchParams()
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          allParams.append(key, String(value))
+        }
+      })
+    }
     return request(`/api/tenants/${tenantId}/payments?${allParams.toString()}`)
   },
 
@@ -344,8 +363,18 @@ export const paymentApi = {
 // --- Cash Outs ---
 
 export const cashOutApi = {
-  list(tenantId: string, params?: Record<string, string>): Promise<CashOutResponse[]> {
-    const allParams = new URLSearchParams({ tenant_id: tenantId, ...params })
+  list(
+    tenantId: string,
+    params?: Record<string, string | number | boolean>
+  ): Promise<PaginatedData<CashOutResponse>> {
+    const allParams = new URLSearchParams({ tenant_id: tenantId })
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          allParams.append(key, String(value))
+        }
+      })
+    }
     return request(`/cash-outs?${allParams.toString()}`)
   },
 
@@ -390,8 +419,8 @@ export const cashOutApi = {
 // --- Cash Out Notes ---
 
 export const noteApi = {
-  list(tenantId: string, cashOutId: string): Promise<NoteResponse[]> {
-    return request(`/notes?tenant_id=${tenantId}&cash_out_id=${cashOutId}`)
+  list(tenantId: string, cashOutId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<NoteResponse>> {
+    return request(`/notes?tenant_id=${tenantId}&cash_out_id=${cashOutId}&page=${page}&page_size=${page_size}`)
   },
 
   create(tenantId: string, cashOutId: string, authorMemberId: string, data: NoteCreate): Promise<NoteResponse> {
@@ -411,8 +440,12 @@ export const noteApi = {
 // --- Transfers ---
 
 export const transferApi = {
-  list(tenantId: string): Promise<TransferResponse[]> {
-    return request(`/transfers/${tenantId}`)
+  list(tenantId: string, page: number = 1, page_size: number = 20, status?: string): Promise<PaginatedData<TransferResponse>> {
+    let url = `/transfers/${tenantId}?page=${page}&page_size=${page_size}`
+    if (status) {
+      url += `&status=${status}`
+    }
+    return request(url)
   },
 
   create(tenantId: string, data: TransferCreate): Promise<TransferResponse> {
@@ -432,8 +465,8 @@ export const transferApi = {
 // --- Recurring ---
 
 export const recurringApi = {
-  list(tenantId: string): Promise<RecurringCashOutResponse[]> {
-    return request(`/recurring?tenant_id=${tenantId}`)
+  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<RecurringCashOutResponse>> {
+    return request(`/recurring?tenant_id=${tenantId}&page=${page}&page_size=${page_size}`)
   },
 
   create(
@@ -485,8 +518,10 @@ export const notificationApi = {
     tenantId: string,
     memberId: string,
     unreadOnly: boolean = false,
-  ): Promise<NotificationResponse[]> {
-    return request(`/notifications/${tenantId}?member_id=${memberId}&unread_only=${String(unreadOnly)}`)
+    page: number = 1,
+    page_size: number = 20,
+  ): Promise<PaginatedData<NotificationResponse>> {
+    return request(`/notifications/${tenantId}?member_id=${memberId}&unread_only=${String(unreadOnly)}&page=${page}&page_size=${page_size}`)
   },
 
   markRead(tenantId: string, notificationId: string): Promise<{ success: boolean; count: number }> {
@@ -498,6 +533,13 @@ export const notificationApi = {
   markAllRead(tenantId: string, memberId: string): Promise<{ success: boolean; count: number }> {
     return request(`/notifications/${tenantId}/read-all?member_id=${memberId}`, {
       method: 'POST',
+    })
+  },
+
+  callAction<T>(method: string, url: string, payload?: unknown): Promise<T> {
+    return request(url, {
+      method,
+      body: payload ? JSON.stringify(payload) : undefined,
     })
   },
 }
@@ -513,8 +555,8 @@ export const reportApi = {
     return request(`/api/tenants/${tenantId}/reports/monthly`)
   },
 
-  debts(tenantId: string): Promise<DebtEntry[]> {
-    return request(`/api/tenants/${tenantId}/reports/debts`)
+  debts(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<DebtEntry>> {
+    return request(`/api/tenants/${tenantId}/reports/debts?page=${page}&page_size=${page_size}`)
   },
 
   exportCsv(tenantId: string): Promise<ExportResponse> {
@@ -525,8 +567,8 @@ export const reportApi = {
 // --- Activity Log ---
 
 export const activityApi = {
-  list(tenantId: string, page: number = 1, limit: number = 20): Promise<ActivityLogResponse[]> {
-    return request(`/activity/${tenantId}?page=${page}&limit=${limit}`)
+  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<ActivityLogResponse>> {
+    return request(`/activity/${tenantId}?page=${page}&page_size=${page_size}`)
   },
 }
 

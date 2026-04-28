@@ -28,7 +28,18 @@ const handlerMulti = createCopilotRuntimeHandler({
 });
 
 export const POST = async (req: NextRequest) => {
-  return handlerSingle(req);
+  try {
+    console.log("[CopilotKit] Handling POST request:", req.url);
+    const res = await handlerSingle(req);
+    console.log("[CopilotKit] Response status:", res.status);
+    return res;
+  } catch (error) {
+    console.error("[CopilotKit] Error in POST handler:", error);
+    return new Response(JSON.stringify({ error: "Internal Server Error" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 };
 
 export const GET = async (req: NextRequest) => {

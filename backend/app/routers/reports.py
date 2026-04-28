@@ -21,6 +21,7 @@ from app.services.reporting.service import ReportingService
 from app.services.reporting.export import export_to_csv
 from app.shared.dependencies import get_tenant_member
 from app.models.tenant_member import TenantMember
+from app.schemas.pagination import PaginatedData, PaginationParams
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/reports", tags=["reports"])
 
@@ -62,21 +63,24 @@ async def get_monthly_breakdown(
     return monthly
 
 
-@router.get("/debts", response_model=list[DebtEntry])
+@router.get("/debts", response_model=PaginatedData[DebtEntry])
 async def get_debts(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    params: PaginationParams = Depends(),
 ):
-    """Generate debt report showing who owes whom with simplification.
-
-    Returns a simplified list of debt relationships between members.
-    Negative balance members owe money to positive balance members.
-    The debt simplification algorithm minimizes the number of transactions.
-    """
+    """Generate debt report showing who owes whom with simplification."""
     service = ReportingService(db)
-    debts = await service.debts(tenant_id)
-    return debts
+    items, total = await service.debts(
+        tenant_id=tenant_id, page=params.page, page_size=params.page_size
+    )
+    return PaginatedData(
+        items=items,
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
 
 
 @router.get("/export", response_model=ExportResponse)

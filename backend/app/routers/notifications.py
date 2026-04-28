@@ -8,6 +8,8 @@ from app.database import get_db
 from app.schemas.notification import NotificationResponse
 from app.services.notifications.in_app import InAppChannel
 from app.services.notifications.service import NotificationService
+from app.schemas.pagination import PaginationParams, PaginatedResponse
+from typing import Annotated
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -42,20 +44,29 @@ async def create_notification(
     )
 
 
-@router.get("/{tenant_id}", response_model=list[NotificationResponse])
+@router.get("/{tenant_id}", response_model=PaginatedResponse[NotificationResponse])
 async def list_unread_notifications(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
+    params: Annotated[PaginationParams, Depends()],
     unread_only: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
     """List notifications for a member."""
     channel = InAppChannel(db)
     service = NotificationService(channel)
-    return await service.list_notifications(
+    items, total = await service.list_notifications(
         tenant_id,
         member_id,
         unread_only=unread_only,
+        page=params.page,
+        page_size=params.page_size,
+    )
+    return PaginatedResponse.create(
+        items=[NotificationResponse.model_validate(n) for n in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
     )
 
 

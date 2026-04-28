@@ -11,6 +11,7 @@ from app.schemas.recurring import (
     RecurringCashOutUpdate,
 )
 from app.services.recurring.service import RecurringService
+from app.schemas.pagination import PaginatedData, PaginationParams
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
@@ -41,19 +42,29 @@ async def create_recurring(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.get("", response_model=list[RecurringCashOutResponse])
+@router.get("", response_model=PaginatedData[RecurringCashOutResponse])
 async def list_recurring(
     tenant_id: uuid.UUID,
     category: str | None = None,
     is_active: bool | None = None,
+    params: PaginationParams = Depends(),
     session: AsyncSession = Depends(get_db),
 ):
     """List recurring cash outs for a tenant with optional filters."""
     service = RecurringService(session)
-    recurring_list = await service.list(
-        tenant_id=tenant_id, category=category, is_active=is_active
+    items, total = await service.list(
+        tenant_id=tenant_id,
+        category=category,
+        is_active=is_active,
+        page=params.page,
+        page_size=params.page_size,
     )
-    return [_to_response(r) for r in recurring_list]
+    return PaginatedData(
+        items=[_to_response(r) for r in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
 
 
 @router.get("/{recurring_id}", response_model=RecurringCashOutResponse)

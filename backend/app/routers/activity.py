@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.activity_log import ActivityLog
+from app.schemas.pagination import PaginationParams, PaginatedResponse
+from typing import Annotated
+from sqlalchemy import func
 
 router = APIRouter(prefix="/activity", tags=["activity"])
 
@@ -25,11 +28,11 @@ class ActivityResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-@router.get("/{tenant_id}", response_model=list[ActivityResponse])
+@router.get("/{tenant_id}", response_model=PaginatedResponse[ActivityResponse])
 async def list_activity(
     tenant_id: uuid.UUID,
+    params: Annotated[PaginationParams, Depends()],
     member_id: uuid.UUID | None = None,
-    limit: int = 100,
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -42,7 +45,21 @@ async def list_activity(
     if member_id:
         stmt = stmt.where(ActivityLog.member_id == member_id)
 
-    stmt = stmt.order_by(ActivityLog.created_at.desc()).limit(limit)
+    stmt = stmt.order_by(ActivityLog.created_at.desc())
 
+    # Count total
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    count_result = await db.execute(count_stmt)
+    total = count_result.scalar() or 0
+
+    # Get items
+    stmt = stmt.offset((params.page - 1) * params.page_size).limit(params.page_size)
     result = await db.execute(stmt)
-    return list(result.scalars().all())
+    items = list(result.scalars().all())
+
+    return PaginatedResponse.create(
+        items=[ActivityResponse.model_validate(i) for i in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )

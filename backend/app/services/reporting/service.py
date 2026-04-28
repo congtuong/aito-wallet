@@ -171,14 +171,18 @@ class ReportingService:
 
         return breakdowns
 
-    async def debts(self, tenant_id: uuid.UUID) -> list[DebtEntry]:
+    async def debts(
+        self, tenant_id: uuid.UUID, page: int = 1, page_size: int = 20
+    ) -> tuple[list[DebtEntry], int]:
         """Generate debt report showing who owes whom with simplification.
 
         Args:
             tenant_id: Tenant to generate report for
+            page: Page number
+            page_size: Items per page
 
         Returns:
-            List of debt entries with simplified debt relationships
+            Tuple of (paginated list of debt entries, total count)
         """
         # Get all members with their balances
         stmt_members = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
@@ -266,4 +270,6 @@ class ReportingService:
                     )
                 )
 
-        return result
+        total_count = len(result)
+        paginated_result = result[(page - 1) * page_size : page * page_size]
+        return paginated_result, total_count

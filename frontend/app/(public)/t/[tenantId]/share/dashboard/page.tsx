@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import gsap from "gsap";
 import QRCode from "qrcode";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 export default function GhostDashboard() {
   const params = useParams();
@@ -42,6 +43,9 @@ export default function GhostDashboard() {
   const [transfers, setTransfers] = useState<TransferResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   const [qrData, setQrData] = useState<BankTransferQRResponse | null>(null);
   const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
@@ -58,7 +62,7 @@ export default function GhostDashboard() {
     if (dataLoaded.current) return;
     dataLoaded.current = true;
     loadData();
-  }, [tenantId]);
+  }, [tenantId, page, pageSize]);
 
   useEffect(() => {
     if (!loading && containerRef.current) {
@@ -88,8 +92,9 @@ export default function GhostDashboard() {
       const me = await ghostApi.getMe(tenantId);
       setMember(me);
 
-      const transfersData = await transferApi.list(tenantId);
-      setTransfers(transfersData);
+      const transfersData = await transferApi.list(tenantId, page, pageSize);
+      setTransfers(transfersData.items);
+      setTotalPages(transfersData.pages);
     } catch (err) {
       console.error(err);
       toast.error("Could not load data. Please log in again.");
@@ -247,7 +252,7 @@ export default function GhostDashboard() {
             </h2>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-4 max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar">
             {pendingTransfers.map((transfer) => (
               <Card
                 key={transfer.id}
@@ -323,45 +328,56 @@ export default function GhostDashboard() {
           </h2>
           <Card className="border-primary/5 bg-card/50 backdrop-blur-sm rounded-[2.5rem] overflow-hidden">
             <CardContent className="p-2 space-y-1">
-              {transfers.slice(0, 10).map((t, idx) => (
-                <div
-                  key={t.id}
-                  className="group flex items-center justify-between p-4 rounded-2xl hover:bg-primary/[0.03] transition-all cursor-pointer"
-                >
-                  <div className="flex items-center space-x-4">
-                    <div
-                      className={`h-10 w-10 rounded-xl flex items-center justify-center ${t.status === "completed" ? "bg-emerald-500/5 text-emerald-500" : "bg-amber-500/5 text-amber-500"}`}
-                    >
-                      <ArrowUpRight className="h-5 w-5" />
+              <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
+                {transfers.map((t, idx) => (
+                  <div
+                    key={t.id}
+                    className="group flex items-center justify-between p-4 rounded-2xl hover:bg-primary/[0.03] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center space-x-4">
+                      <div
+                        className={`h-10 w-10 rounded-xl flex items-center justify-center ${t.status === "completed" ? "bg-emerald-500/5 text-emerald-500" : "bg-amber-500/5 text-amber-500"}`}
+                      >
+                        <ArrowUpRight className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-sm leading-none mb-1 group-hover:text-primary transition-colors">
+                          {t.description || "Transaction"}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">
+                          {t.status}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-bold text-sm leading-none mb-1 group-hover:text-primary transition-colors">
-                        {t.description || "Transaction"}
+                    <div className="text-right">
+                      <p
+                        className={`font-bold text-sm ${t.status === "completed" ? "text-foreground" : "text-muted-foreground"}`}
+                      >
+                        {t.from_member_id === member?.id ? "-" : "+"}
+                        {formatVnd(t.amount)}
                       </p>
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">
-                        {t.status}
+                      <p className="text-[9px] text-muted-foreground">
+                        {new Date(t.created_at).toLocaleDateString()}
                       </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p
-                      className={`font-bold text-sm ${t.status === "completed" ? "text-foreground" : "text-muted-foreground"}`}
-                    >
-                      {t.from_member_id === member?.id ? "-" : "+"}
-                      {formatVnd(t.amount)}
-                    </p>
-                    <p className="text-[9px] text-muted-foreground">
-                      {new Date(t.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
               {transfers.length === 0 && (
                 <p className="text-center py-12 text-muted-foreground italic text-sm">
                   No transaction history found
                 </p>
               )}
             </CardContent>
+            <div className="p-4 border-t border-primary/5">
+              <PaginationControls
+                currentPage={page}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
           </Card>
         </section>
       </div>

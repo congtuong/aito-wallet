@@ -44,6 +44,7 @@ const CATEGORIES: CashOutCategory[] = [
 interface CashOutFormProps {
   tenantId: string;
   initialData?: CashOutResponse;
+  members?: MemberResponse[];
   onSubmit: (data: CashOutCreate | CashOutUpdate) => Promise<void>;
   onCancel: () => void;
   submitLabel?: string;
@@ -52,13 +53,14 @@ interface CashOutFormProps {
 export function CashOutForm({
   tenantId,
   initialData,
+  members: initialMembers,
   onSubmit,
   onCancel,
   submitLabel = initialData ? "Update Cash Out" : "Create Cash Out",
 }: CashOutFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [members, setMembers] = useState<MemberResponse[]>(initialMembers || []);
+  const [isLoading, setIsLoading] = useState(!initialMembers);
 
   // Form state
   const [title, setTitle] = useState(initialData?.title || "");
@@ -72,14 +74,20 @@ export function CashOutForm({
   const [notes, setNotes] = useState(initialData?.notes || "");
 
   useEffect(() => {
+    if (initialMembers) {
+      setMembers(initialMembers);
+      setIsLoading(false);
+      return;
+    }
+
     import("@/lib/api").then(({ memberApi }) => {
       memberApi
         .list(tenantId)
         .then((data) => {
-          setMembers(data);
+          setMembers(data.items);
           // If creating new and no participants set, set default participants
           if (!initialData) {
-            const defaultParticipantIds = data.map((m) => m.id);
+            const defaultParticipantIds = data.items.map((m) => m.id);
             setLineItems((items) =>
               items.map((item) =>
                 item.participant_ids.length === 0
@@ -92,7 +100,7 @@ export function CashOutForm({
         .catch(console.error)
         .finally(() => setIsLoading(false));
     });
-  }, [tenantId, initialData]);
+  }, [tenantId, initialData, initialMembers]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

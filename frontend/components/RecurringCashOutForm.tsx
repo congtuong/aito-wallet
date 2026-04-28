@@ -84,9 +84,9 @@ export function RecurringCashOutForm({
     memberApi
       .list(tenantId)
       .then((data) => {
-        setMembers(data)
+        setMembers(data.items)
         if (!initialData) {
-          const defaultParticipantIds = data.map((member) => member.id)
+          const defaultParticipantIds = data.items.map((member) => member.id)
           setLineItems((items) =>
             items.map((item) =>
               item.participant_ids.length > 0

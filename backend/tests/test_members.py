@@ -100,9 +100,10 @@ async def test_list_members_with_balances(db_session: AsyncSession):
         role="member",
     )
 
-    members = await member_service.list(tenant.id)
+    members, total = await member_service.list(tenant.id)
 
     assert len(members) == 3  # Owner + 2 added members
+    assert total == 3
     member_names = {m.name for m in members}
     assert "Member One" in member_names
     assert "Member Two" in member_names

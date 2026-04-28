@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useEffect, useState, use, useRef } from "react";
+import gsap from "gsap";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -11,6 +12,7 @@ import {
   paymentApi,
   formatVnd,
 } from "@/lib/api";
+import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import {
@@ -76,8 +78,48 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
   const [newOwnerId, setNewOwnerId] = useState("");
   const [isTransferring, setIsTransferring] = useState(false);
+  const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
+    null,
+  );
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const currentTenantMember = findCurrentTenantMember(members, user?.id);
+
+  useEffect(() => {
+    if (!isLoading && cashOut) {
+      const ctx = gsap.context(() => {
+        gsap.from(".animate-header", {
+          y: -20,
+          opacity: 0,
+          duration: 0.8,
+          ease: "power3.out",
+        });
+        gsap.from(".animate-stats", {
+          y: 20,
+          opacity: 0,
+          duration: 0.8,
+          delay: 0.2,
+          ease: "power3.out",
+        });
+        gsap.from(".animate-content-left", {
+          x: -30,
+          opacity: 0,
+          duration: 0.8,
+          delay: 0.4,
+          ease: "power3.out",
+        });
+        gsap.from(".animate-content-right", {
+          x: 30,
+          opacity: 0,
+          duration: 0.8,
+          delay: 0.4,
+          ease: "power3.out",
+        });
+      }, containerRef);
+      return () => ctx.revert();
+    }
+  }, [isLoading, cashOut]);
 
   useEffect(() => {
     Promise.all([
@@ -86,11 +128,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       transferApi.list(tenantId),
       noteApi.list(tenantId, id),
     ])
-      .then(([cashOutData, membersData, transfersData, notesData]) => {
+      .then(([cashOutData, membersRes, transfersRes, notesRes]) => {
         setCashOut(cashOutData);
-        setMembers(membersData);
-        setTransfers(transfersData);
-        setNotes(notesData);
+        setMembers(membersRes.items);
+        setTransfers(transfersRes.items);
+        setNotes(notesRes.items);
       })
       .catch(console.error)
       .finally(() => setIsLoading(false));
@@ -124,6 +166,21 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         return "bg-gray-500/10 text-gray-500 border-gray-500/20";
       default:
         return "";
+    }
+  };
+
+  const getTransferStatusColor = (status: string) => {
+    switch (status) {
+      case "pending":
+        return "bg-amber-500/10 text-amber-600 border-amber-500/20";
+      case "progressing":
+        return "bg-blue-500/10 text-blue-600 border-blue-500/20";
+      case "completed":
+        return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
+      case "rejected":
+        return "bg-destructive/10 text-destructive border-destructive/20";
+      default:
+        return "bg-slate-500/10 text-slate-500 border-slate-500/20";
     }
   };
 
@@ -245,8 +302,8 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     try {
       await paymentApi.approvePayment(tenantId, transferId);
       // Refresh transfers
-      const updatedTransfers = await transferApi.list(tenantId);
-      setTransfers(updatedTransfers);
+      const res = await transferApi.list(tenantId);
+      setTransfers(res.items);
       toast.success("Payment approved");
     } catch (error) {
       toast.error("Failed to approve payment");
@@ -262,8 +319,8 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     try {
       await paymentApi.rejectPayment(tenantId, transferId);
       // Refresh transfers
-      const updatedTransfers = await transferApi.list(tenantId);
-      setTransfers(updatedTransfers);
+      const res = await transferApi.list(tenantId);
+      setTransfers(res.items);
       toast.success("Payment rejected");
     } catch (error) {
       toast.error("Failed to reject payment");
@@ -334,8 +391,8 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     transfer.status === "pending";
 
   return (
-    <div className="w-full space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div ref={containerRef} className="w-full space-y-6">
+      <div className="animate-header flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="h-4 w-4" />
@@ -363,7 +420,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         {/* Main Column - Spans 2 */}
         <div className="lg:col-span-2 space-y-6">
           {/* Summary Stats Card */}
-          <Card className="bg-background/60 backdrop-blur-md border-primary/10 shadow-lg overflow-hidden">
+          <Card className="animate-stats bg-background/60 backdrop-blur-md border-primary/10 shadow-lg overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none" />
             <CardContent className="p-6 relative">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -415,7 +472,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
           {/* Line Items Card */}
           {cashOut.line_items && cashOut.line_items.length > 0 && (
-            <Card className="bg-background/40 backdrop-blur-sm border-primary/5">
+            <Card className="animate-content-left bg-background/40 backdrop-blur-sm border-primary/5">
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <LinkIcon className="h-4 w-4 text-primary" />
@@ -462,7 +519,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
           )}
 
           {/* Participants & Settlements Grid */}
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="animate-content-left grid md:grid-cols-2 gap-6">
             <Card className="bg-background/40 backdrop-blur-sm border-primary/5 h-full">
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -471,7 +528,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-1">
+                <div className="space-y-1 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                   {memberShares.map((share) => {
                     const member = members.find(
                       (m) => m.id === share.member_id,
@@ -509,7 +566,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-3">
+                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                   {settlementTransfers.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-8 text-center space-y-2">
                       <Loader2 className="h-8 w-8 text-muted-foreground/20" />
@@ -536,12 +593,8 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                             </span>
                           </div>
                           <Badge
-                            variant={
-                              transfer.status === "completed"
-                                ? "secondary"
-                                : "outline"
-                            }
-                            className="text-[10px] h-4 py-0"
+                            variant="outline"
+                            className={`text-[10px] h-4 py-0 uppercase font-black ${getTransferStatusColor(transfer.status)}`}
                           >
                             {transfer.status}
                           </Badge>
@@ -560,13 +613,12 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                           {canPayThisTransfer(transfer) ? (
                             <Button
                               size="sm"
-                              onClick={() =>
-                                router.push(
-                                  `/t/${tenantId}/payments?transferId=${transfer.id}`,
-                                )
-                              }
+                              onClick={() => {
+                                setSelectedTransferId(transfer.id);
+                                setIsQrModalOpen(true);
+                              }}
                             >
-                              Generate QR
+                              QR Code
                             </Button>
                           ) : transfer.status === "progressing" &&
                             currentTenantMember?.id ===
@@ -611,7 +663,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         </div>
 
         {/* Sidebar Column - Spans 1 */}
-        <div className="space-y-6">
+        <div className="animate-content-right space-y-6">
           {/* Quick Actions Card */}
           <Card className="bg-primary/5 border-primary/10 shadow-sm overflow-hidden">
             <CardHeader className="pb-3">
@@ -843,6 +895,33 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
               Transfer
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
+        <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl bg-transparent">
+          {selectedTransferId && (
+            <SimpleTransferQrModal
+              tenantId={tenantId}
+              transferId={selectedTransferId}
+              amount={
+                transfers.find((t) => t.id === selectedTransferId)?.amount || 0
+              }
+              receiverName={
+                members.find(
+                  (m) =>
+                    m.id ===
+                    transfers.find((t) => t.id === selectedTransferId)
+                      ?.to_member_id,
+                )?.name || "Receiver"
+              }
+              onSuccess={() => {
+                transferApi
+                  .list(tenantId)
+                  .then((res) => setTransfers(res.items));
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

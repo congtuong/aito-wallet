@@ -1,13 +1,14 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import gsap from "gsap";
+import { ArrowLeft, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { MemberForm } from "@/components/MemberForm";
 import { memberApi } from "@/lib/api";
 import type { MemberCreate } from "@/lib/types";
-import { Button } from "@/components/ui/button";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
-import { MemberForm } from "@/components/MemberForm";
 
 export default function NewMemberPage({
   params,
@@ -16,6 +17,7 @@ export default function NewMemberPage({
 }) {
   const router = useRouter();
   const { tenantId } = use(params);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [formData] = useState<MemberCreate>({
     name: "",
@@ -23,35 +25,65 @@ export default function NewMemberPage({
     role: "member",
   });
 
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.from(".animate-header", {
+        y: -20,
+        opacity: 0,
+        duration: 0.6,
+        ease: "power3.out",
+      });
+      gsap.from(".animate-form", {
+        y: 20,
+        opacity: 0,
+        duration: 0.6,
+        delay: 0.2,
+        ease: "power3.out",
+      });
+    }, containerRef);
+    return () => ctx.revert();
+  }, []);
+
   const handleSubmit = async (data: MemberCreate) => {
     await memberApi.create(tenantId, data);
     router.push(`/t/${tenantId}/members`);
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link href={`/t/${tenantId}/members`}>
-          <Button variant="ghost" size="icon">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Add Member</h1>
-          <p className="text-muted-foreground">
-            Add a new member to your team.
-          </p>
+    <div ref={containerRef} className="max-w-4xl mx-auto space-y-8 pb-20">
+      {/* Premium Header */}
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+        <div className="flex items-center gap-6">
+          <Link href={`/t/${tenantId}/members`}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-12 w-12 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-all border border-slate-200"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+          </Link>
+          <div className="space-y-1">
+            <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
+              <UserPlus className="h-8 w-8 text-primary" />
+              New Member
+            </h1>
+            <p className="text-muted-foreground font-medium italic">
+              Grow your community and manage collective expenses.
+            </p>
+          </div>
         </div>
       </div>
 
-      <MemberForm
-        initialData={formData}
-        title="Member Information"
-        submitLabel="Create Member"
-        onSubmit={(data) => handleSubmit(data as MemberCreate)}
-        onCancel={() => router.push(`/t/${tenantId}/members`)}
-      />
+      <div className="animate-form">
+        <MemberForm
+          initialData={formData}
+          title="Member Information"
+          submitLabel="Create Member"
+          onSubmit={(data) => handleSubmit(data as MemberCreate)}
+          onCancel={() => router.push(`/t/${tenantId}/members`)}
+        />
+      </div>
     </div>
   );
 }

@@ -155,6 +155,12 @@
       "type": "file"
     },
     {
+      "path": "app/routers/notes.py",
+      "accessCount": 2,
+      "lastAccessed": 1777399312580,
+      "type": "file"
+    },
+    {
       "path": "alembic/env.py",
       "accessCount": 1,
       "lastAccessed": 1776579923245,
@@ -200,6 +206,12 @@
       "path": "app/services/payments/bankqr.py",
       "accessCount": 1,
       "lastAccessed": 1776583502655,
+      "type": "file"
+    },
+    {
+      "path": "app/schemas/pagination.py",
+      "accessCount": 1,
+      "lastAccessed": 1777399227188,
       "type": "file"
     }
   ],

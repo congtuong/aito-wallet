@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
+from app.shared.repository import SQLAlchemyRepository
 
 
 class TransferService:
@@ -14,6 +15,7 @@ class TransferService:
 
     def __init__(self, session: AsyncSession):
         self.session = session
+        self.repo = SQLAlchemyRepository(Transfer, session)
 
     async def create(
         self,
@@ -157,7 +159,13 @@ class TransferService:
 
         return True
 
-    async def list(self, tenant_id: uuid.UUID) -> list[Transfer]:
+    async def list(
+        self,
+        tenant_id: uuid.UUID,
+        page: int = 1,
+        page_size: int = 20,
+        status: str | None = None,
+    ) -> tuple[list[Transfer], int]:
         """
         List all transfers for a tenant.
 
@@ -165,20 +173,29 @@ class TransferService:
             tenant_id: Tenant UUID
 
         Returns:
-            List of Transfer instances
+            Tuple of (List of Transfer instances, total count)
         """
         stmt = select(Transfer).where(Transfer.tenant_id == tenant_id)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        if status:
+            stmt = stmt.where(Transfer.status == status)
+        stmt = stmt.order_by(Transfer.created_at.desc())
+        return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
 
     async def list_for_member(
-        self, tenant_id: uuid.UUID, member_id: uuid.UUID
-    ) -> list[Transfer]:
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        page: int = 1,
+        page_size: int = 20,
+        status: str | None = None,
+    ) -> tuple[list[Transfer], int]:
         """List transfers where the member is either sender or receiver."""
         stmt = select(Transfer).where(
             Transfer.tenant_id == tenant_id,
             (Transfer.from_member_id == member_id)
             | (Transfer.to_member_id == member_id),
         )
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        if status:
+            stmt = stmt.where(Transfer.status == status)
+        stmt = stmt.order_by(Transfer.created_at.desc())
+        return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)

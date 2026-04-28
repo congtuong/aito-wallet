@@ -13,6 +13,7 @@ class NotificationChannel(Protocol):
         message: str,
         tenant_id: uuid.UUID,
         type: str,
+        notif_metadata: dict | None = None,
     ) -> uuid.UUID | None:
         """Send a notification to a member.
 

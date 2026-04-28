@@ -220,9 +220,10 @@ async def test_list_notifications_includes_read_entries_when_requested(db_sessio
     )
     await service.mark_read(read_notification.id)
 
-    notifications = await service.list_notifications(tenant_id, member_id)
+    notifications, total = await service.list_notifications(tenant_id, member_id)
 
     assert len(notifications) == 2
+    assert total == 2
     notification_ids = {notification.id for notification in notifications}
     assert read_notification.id in notification_ids
     assert unread_notification.id in notification_ids

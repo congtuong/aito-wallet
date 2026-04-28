@@ -39,12 +39,23 @@ class NotesService:
         await self.session.flush()
         return note
 
-    async def list_notes(self, cash_out_id: uuid.UUID) -> list[CashOutNote]:
+    async def list_notes(
+        self, cash_out_id: uuid.UUID, page: int = 1, page_size: int = 20
+    ) -> tuple[list[CashOutNote], int]:
         """List all notes for a cash out, ordered by created_at descending."""
         stmt = select(CashOutNote).where(CashOutNote.cash_out_id == cash_out_id)
+
+        # Get total count
+        from sqlalchemy import func
+
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = await self.session.execute(count_stmt)
+        total_count = total.scalar_one()
+
         stmt = stmt.order_by(CashOutNote.created_at.desc())
+        stmt = stmt.limit(page_size).offset((page - 1) * page_size)
         result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return list(result.scalars().all()), total_count
 
     async def delete_note(
         self,

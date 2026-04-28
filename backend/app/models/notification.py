@@ -1,6 +1,7 @@
 import uuid
 
 from sqlalchemy import Boolean, ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, BaseMixin
@@ -16,4 +17,5 @@ class Notification(Base, BaseMixin):
     type: Mapped[str] = mapped_column(String)
     title: Mapped[str] = mapped_column(String)
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notif_metadata: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)

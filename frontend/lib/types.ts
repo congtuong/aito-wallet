@@ -119,6 +119,7 @@ export interface PaymentResponse {
   status: string
   description?: string | null
   verified_by?: string | null
+  member_name?: string
   created_at: string
 }
 
@@ -301,6 +302,20 @@ export interface RecurringCashOutResponse {
 
 // --- Notifications ---
 
+export interface NotificationAction {
+  id: string
+  label: string
+  url: string
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
+  variant: 'default' | 'primary' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
+  payload?: Record<string, unknown>
+}
+
+export interface NotificationMetadata {
+  actions?: NotificationAction[]
+  [key: string]: unknown
+}
+
 export interface NotificationResponse {
   id: string
   tenant_id: string
@@ -308,6 +323,7 @@ export interface NotificationResponse {
   type: string
   title: string
   message?: string | null
+  notif_metadata?: NotificationMetadata | null
   is_read: boolean
   created_at: string
 }
@@ -367,8 +383,8 @@ export interface ActivityLogResponse {
   id: string
   tenant_id: string
   member_id: string
-  member_name: string
-  action_type: string
+  member_name?: string
+  action: string
   entity_type: string
   entity_id: string
   changes?: Record<string, unknown> | null

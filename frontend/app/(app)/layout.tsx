@@ -20,30 +20,35 @@ import {
 import {
   LayoutDashboard,
   Users,
-  DollarSign,
-  CreditCard,
-  Repeat,
-  History,
-  BarChart3,
+  Wallet,
   Settings,
   Menu,
   LogOut,
   User,
   Trophy,
-  MessageCircle,
-  Bell,
   ChevronDown,
-  LogIn,
   Building2,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { DynamicIslandCopilot } from "@/components/DynamicIslandCopilot";
+import { AppSidebar } from "@/components/AppSidebar";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+import {
+  QuickActionProvider,
+  useQuickAction,
+} from "@/lib/quick-action-context";
+import { QuickActionOverlay } from "@/components/QuickActionOverlay";
+
+import { Bell } from "lucide-react";
+import { NotificationPopover } from "@/components/NotificationPopover";
+
+function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
+  const { isOpen: isQuickActionOpen, close: closeQuickAction } =
+    useQuickAction();
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
 
   useEffect(() => {
@@ -63,6 +68,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Extract tenantId from pathname if it exists
   const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
   const tenantId = tenantIdMatch ? tenantIdMatch[1] : "";
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const showCopilotPanel = shouldShowCopilotPanel(pathname) && !!tenantId;
 
   if (isLoading || !user) {
@@ -73,253 +79,118 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(href + "/");
+
   const navItems = [
-    { href: `/t/${tenantId}`, label: "Dashboard", icon: LayoutDashboard },
-    { href: `/t/${tenantId}/members`, label: "Members", icon: Users },
-    { href: `/t/${tenantId}/cash-outs`, label: "Cash Outs", icon: DollarSign },
-    { href: `/t/${tenantId}/payments`, label: "Payments", icon: CreditCard },
-    { href: `/t/${tenantId}/recurring`, label: "Recurring", icon: Repeat },
     {
-      href: `/t/${tenantId}/notifications`,
-      label: "Notifications",
-      icon: Bell,
+      href: `/t/${tenantId}/dashboard`,
+      label: "Dashboard",
+      icon: LayoutDashboard,
     },
-    { href: `/t/${tenantId}/history`, label: "History", icon: History },
-    { href: `/t/${tenantId}/reports`, label: "Reports", icon: BarChart3 },
-    { href: `/t/${tenantId}/chat`, label: "Chat", icon: MessageCircle },
+    { href: `/t/${tenantId}/finance`, label: "Finance", icon: Wallet },
+    { href: `/t/${tenantId}/members`, label: "Community", icon: Users },
     { href: `/t/${tenantId}/settings`, label: "Settings", icon: Settings },
   ];
 
-  const isActive = (href: string) => pathname === href;
-
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen overflow-hidden bg-background">
       {/* Sidebar - Desktop */}
-      <aside className="hidden w-64 flex-col border-r bg-card md:flex">
-        {/* Logo */}
-        <div className="flex h-16 items-center gap-2 border-b px-6">
-          <Trophy className="h-6 w-6 text-primary" />
-          <span className="text-lg font-semibold">CourtPay</span>
-        </div>
+      <AppSidebar
+        tenantId={tenantId}
+        tenant={tenants.find((t) => t.id === tenantId)}
+        tenants={tenants}
+        user={user}
+        onLogout={logout}
+        isCollapsed={isCollapsed}
+        onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
+      />
 
-        {/* Tenant Selector */}
-        {tenantId && (
-          <div className="border-b px-3 py-2">
+      {/* Main Content Area */}
+      <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+        {/* Mobile Header */}
+        <header className="flex h-16 items-center justify-between border-b bg-card/50 backdrop-blur-md px-4 md:hidden">
+          <div className="flex items-center gap-2">
+            <Trophy className="h-6 w-6 text-primary" />
+            <span className="font-heading font-bold tracking-tight">
+              CourtPay
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="w-full justify-between gap-2 truncate text-sm font-medium"
-                >
-                  <div className="flex items-center gap-2 truncate">
-                    <Building2 className="h-4 w-4 shrink-0 text-primary" />
-                    <span className="truncate">
-                      {tenants.find((t) => t.id === tenantId)?.name ??
-                        "Select group"}
-                    </span>
-                  </div>
-                  <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+                <Button variant="ghost" size="icon" className="rounded-xl">
+                  <Menu className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56">
-                <DropdownMenuLabel>Your groups</DropdownMenuLabel>
+              <DropdownMenuContent
+                align="end"
+                className="w-64 rounded-2xl p-2 shadow-2xl border-primary/5"
+              >
+                <DropdownMenuLabel className="px-4 py-2 text-xs uppercase tracking-widest text-muted-foreground font-black">
+                  Navigation
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {tenants.map((t) => (
-                  <DropdownMenuItem
-                    key={t.id}
-                    asChild
-                    className={t.id === tenantId ? "bg-accent" : ""}
-                  >
-                    <Link
-                      href={`/t/${t.id}`}
-                      className="flex items-center gap-2"
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.href);
+                  return (
+                    <DropdownMenuItem
+                      key={item.href}
+                      asChild
+                      className={`rounded-xl mb-1 p-3 ${active ? "bg-primary/10 text-primary" : ""}`}
                     >
-                      <Building2 className="h-4 w-4" />
-                      <span className="truncate">{t.name}</span>
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-                {tenants.length === 0 && (
-                  <DropdownMenuItem disabled>No groups joined</DropdownMenuItem>
-                )}
+                      <Link
+                        href={item.href}
+                        className="flex items-center gap-3"
+                      >
+                        <Icon className="h-4 w-4" />
+                        <span className="font-bold">{item.label}</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/" className="flex items-center gap-2">
-                    <LayoutDashboard className="h-4 w-4" />
-                    All groups
+                <DropdownMenuLabel className="px-4 py-2 text-xs uppercase tracking-widest text-muted-foreground font-black">
+                  My Account
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild className="rounded-xl p-3">
+                  <Link href="/profile" className="flex items-center gap-3">
+                    <User className="h-4 w-4" />
+                    <span className="font-bold">Profile</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/join" className="flex items-center gap-2">
-                    <LogIn className="h-4 w-4" />
-                    Join group
-                  </Link>
+                <DropdownMenuItem
+                  onClick={logout}
+                  className="rounded-xl p-3 text-destructive focus:bg-destructive/10 focus:text-destructive"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  <span className="font-bold">Logout</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        )}
-
-        {/* Navigation */}
-        <nav className="flex-1 space-y-1 overflow-y-auto p-4">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link key={item.href} href={item.href}>
-                <Button
-                  variant={isActive(item.href) ? "secondary" : "ghost"}
-                  className="w-full justify-start gap-2"
-                >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </Button>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <Separator />
-
-        {/* User Info */}
-        <div className="p-4">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="w-full justify-start gap-2 px-2"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                  <User className="h-4 w-4" />
-                </div>
-                <div className="flex flex-col items-start text-sm">
-                  <span className="font-medium">{user?.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {user?.email}
-                  </span>
-                </div>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>My Account</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/profile">
-                  <User className="mr-2 h-4 w-4" />
-                  Profile
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={logout}>
-                <LogOut className="mr-2 h-4 w-4" />
-                Logout
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </aside>
-
-      {/* Mobile Header */}
-      <div className="flex flex-1 flex-col md:hidden">
-        <header className="flex h-16 items-center justify-between border-b bg-card px-4">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-6 w-6 text-primary" />
-            {tenantId && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="gap-1 px-2 text-sm font-medium"
-                  >
-                    <span className="truncate max-w-[120px]">
-                      {tenants.find((t) => t.id === tenantId)?.name ??
-                        "Select group"}
-                    </span>
-                    <ChevronDown className="h-3 w-3 opacity-50" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
-                  <DropdownMenuLabel>Your groups</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {tenants.map((t) => (
-                    <DropdownMenuItem
-                      key={t.id}
-                      asChild
-                      className={t.id === tenantId ? "bg-accent" : ""}
-                    >
-                      <Link
-                        href={`/t/${t.id}`}
-                        className="flex items-center gap-2"
-                      >
-                        <Building2 className="h-4 w-4" />
-                        <span className="truncate">{t.name}</span>
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link href="/" className="flex items-center gap-2">
-                      <LayoutDashboard className="h-4 w-4" />
-                      All groups
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/join" className="flex items-center gap-2">
-                      <LogIn className="h-4 w-4" />
-                      Join group
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>Navigation</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <DropdownMenuItem key={item.href} asChild>
-                    <Link href={item.href} className="flex items-center gap-2">
-                      <Icon className="h-4 w-4" />
-                      {item.label}
-                    </Link>
-                  </DropdownMenuItem>
-                );
-              })}
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>My Account</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/profile" className="flex items-center gap-2">
-                  <User className="h-4 w-4" />
-                  Profile
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={logout}>
-                <LogOut className="mr-2 h-4 w-4" />
-                Logout
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-y-auto p-4">{children}</main>
+        <main className="flex-1 overflow-y-auto p-8 bg-slate-50/50">
+          <div className="max-w-6xl mx-auto">{children}</div>
+        </main>
       </div>
 
-      {/* Main Content - Desktop */}
-      <main className="hidden min-w-0 flex-1 overflow-y-auto p-6 md:block">
-        {children}
-      </main>
+      <QuickActionOverlay tenantId={tenantId} />
 
       {showCopilotPanel && <CopilotSidePanel tenantId={tenantId} />}
       <DynamicIslandCopilot tenantId={tenantId} />
     </div>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <QuickActionProvider>
+      <AppLayoutContent>{children}</AppLayoutContent>
+    </QuickActionProvider>
   );
 }

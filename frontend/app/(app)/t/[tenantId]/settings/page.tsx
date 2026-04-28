@@ -142,7 +142,7 @@ export default function SettingsPage() {
           bankConfigApi.list(tenantId),
           bankListApi.list(),
         ]);
-        setMembers(membersData);
+        setMembers(membersData.items);
         setBankConfigs(bConfigs);
         setBankOptions(bOptions);
       } catch (error) {

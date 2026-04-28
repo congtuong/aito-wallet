@@ -492,15 +492,18 @@ class TestCashOutService:
             ],
         )
 
-        all_cash_outs = await service.list(tenant_id=tenant.id)
+        all_cash_outs, total = await service.list(tenant_id=tenant.id)
         assert len(all_cash_outs) == 2
+        assert total == 2
 
-        bookings = await service.list(tenant_id=tenant.id, category="booking")
+        bookings, total = await service.list(tenant_id=tenant.id, category="booking")
         assert len(bookings) == 1
+        assert total == 1
         assert bookings[0].title == "Court booking"
 
-        open_cash_outs = await service.list(tenant_id=tenant.id, status="open")
+        open_cash_outs, total = await service.list(tenant_id=tenant.id, status="open")
         assert len(open_cash_outs) == 2
+        assert total == 2
 
     async def test_close_cash_out_creates_one_transfer_per_split_with_split_id(
         self, db_session: AsyncSession

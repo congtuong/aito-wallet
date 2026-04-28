@@ -44,9 +44,18 @@ class MemberService:
             role=role,
         )
 
-    async def list(self, tenant_id: uuid.UUID) -> list[TenantMember]:
+    async def list(
+        self, tenant_id: uuid.UUID, page: int = 1, page_size: int = 20
+    ) -> tuple[list[TenantMember], int]:
         """List all members of a tenant with their balances."""
-        return await self.member_repo.get_all(tenant_id=tenant_id)
+        stmt = (
+            select(TenantMember)
+            .where(TenantMember.tenant_id == tenant_id)
+            .order_by(TenantMember.name.asc())
+        )
+        return await self.member_repo.get_paginated(
+            stmt=stmt, page=page, page_size=page_size
+        )
 
     async def update(
         self,

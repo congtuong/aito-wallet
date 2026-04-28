@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { Loader2, Plus, Trash2, Power, Pencil } from "lucide-react";
 import { RecurringCashOutForm } from "@/components/RecurringCashOutForm";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 const CRON_OPTIONS = [
   { value: "weekly:mon", label: "Weekly on Monday" },
@@ -60,18 +61,22 @@ export default function RecurringPage({
   const [recurringItems, setRecurringItems] = useState<
     RecurringCashOutResponse[]
   >([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   useEffect(() => {
     recurringApi
-      .list(tenantId)
-      .then((recurringData) => {
-        setRecurringItems(recurringData);
+      .list(tenantId, page, pageSize)
+      .then((res) => {
+        setRecurringItems(res.items);
+        setTotalPages(res.pages);
       })
       .catch(() => {
         toast.error("Failed to load data");
       })
       .finally(() => setIsLoading(false));
-  }, [tenantId]);
+  }, [tenantId, page, pageSize]);
 
   const handleSubmit = async (data: RecurringCashOutCreate) => {
     try {
@@ -167,91 +172,106 @@ export default function RecurringPage({
           <CardTitle>Recurring Items</CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Title</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Schedule</TableHead>
-                <TableHead>Next Run</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recurringItems.length === 0 ? (
+          <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+            <Table>
+              <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                 <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="h-24 text-center text-muted-foreground"
-                  >
-                    No recurring cash outs found
-                  </TableCell>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Schedule</TableHead>
+                  <TableHead>Next Run</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              ) : (
-                recurringItems.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.title}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="capitalize">
-                        {item.category}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {formatVnd(item.total_amount)}
-                    </TableCell>
-                    <TableCell>
-                      {formatCronPattern(item.cron_pattern)}
-                    </TableCell>
-                    <TableCell>
-                      {item.next_run
-                        ? new Date(item.next_run).toLocaleDateString()
-                        : "-"}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={item.is_active ? "default" : "secondary"}>
-                        {item.is_active ? "Active" : "Paused"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() =>
-                            router.push(
-                              `/t/${tenantId}/recurring/${item.id}/edit`,
-                            )
-                          }
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleToggle(item.id)}
-                          title={item.is_active ? "Pause" : "Resume"}
-                        >
-                          <Power
-                            className={`h-4 w-4 ${item.is_active ? "text-orange-500" : "text-green-500"}`}
-                          />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDelete(item.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
+              </TableHeader>
+              <TableBody>
+                {recurringItems.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={7}
+                      className="h-24 text-center text-muted-foreground"
+                    >
+                      No recurring cash outs found
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : (
+                  recurringItems.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">
+                        {item.title}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="capitalize">
+                          {item.category}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {formatVnd(item.total_amount)}
+                      </TableCell>
+                      <TableCell>
+                        {formatCronPattern(item.cron_pattern)}
+                      </TableCell>
+                      <TableCell>
+                        {item.next_run
+                          ? new Date(item.next_run).toLocaleDateString()
+                          : "-"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={item.is_active ? "default" : "secondary"}
+                        >
+                          {item.is_active ? "Active" : "Paused"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                              router.push(
+                                `/t/${tenantId}/recurring/${item.id}/edit`,
+                              )
+                            }
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleToggle(item.id)}
+                            title={item.is_active ? "Pause" : "Resume"}
+                          >
+                            <Power
+                              className={`h-4 w-4 ${item.is_active ? "text-orange-500" : "text-green-500"}`}
+                            />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(item.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
+        <div className="p-4 border-t">
+          <PaginationControls
+            currentPage={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+          />
+        </div>
       </Card>
     </div>
   );

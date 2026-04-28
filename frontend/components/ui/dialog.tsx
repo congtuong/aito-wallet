@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { Slot } from "@radix-ui/react-slot"
 
 interface DialogProps {
   open?: boolean
@@ -12,7 +13,7 @@ const Dialog = ({ open, onOpenChange, children }: DialogProps) => {
     <>
       {React.Children.map(children, child => {
         if (React.isValidElement(child)) {
-          return React.cloneElement(child as React.ReactElement<{ open?: boolean; onOpenChange?: (open: boolean) => void }>, {
+          return React.cloneElement(child as React.ReactElement<Record<string, unknown>>, {
             open,
             onOpenChange,
           })
@@ -23,15 +24,25 @@ const Dialog = ({ open, onOpenChange, children }: DialogProps) => {
   )
 }
 
+interface DialogTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  asChild?: boolean
+  onOpenChange?: (open: boolean) => void
+}
+
 const DialogTrigger = React.forwardRef<
   HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ className, onClick, ...props }, ref) => {
+  DialogTriggerProps
+>(({ className, onClick, asChild, onOpenChange, ...props }, ref) => {
+  const Comp = asChild ? Slot : "button"
+
   return (
-    <button
+    <Comp
       ref={ref}
       className={cn(className)}
-      onClick={onClick}
+      onClick={(e) => {
+        onOpenChange?.(true)
+        onClick?.(e)
+      }}
       {...props}
     />
   )
@@ -50,15 +61,15 @@ const DialogContent = React.forwardRef<
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-[500] flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-black/80"
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300"
         onClick={() => onOpenChange?.(false)}
       />
       <div
         ref={ref}
         className={cn(
-          "relative z-50 bg-background p-6 shadow-lg rounded-lg max-w-lg w-full",
+          "relative z-[501] bg-background shadow-2xl rounded-[2.5rem] max-w-lg w-full border border-primary/5 p-6 animate-in zoom-in-95 fade-in duration-300",
           className
         )}
         {...props}

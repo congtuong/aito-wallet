@@ -16,6 +16,7 @@ from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
 from app.services.transfers.service import TransferService
+from app.shared.repository import SQLAlchemyRepository
 
 if TYPE_CHECKING:
     from app.models.transfer import Transfer
@@ -32,6 +33,7 @@ class CashOutService:
 
     def __init__(self, session: AsyncSession):
         self.session = session
+        self.repo = SQLAlchemyRepository(CashOut, session)
 
     async def create(
         self,
@@ -288,7 +290,9 @@ class CashOutService:
         status: str | None = None,
         category: str | None = None,
         paid_by: uuid.UUID | None = None,
-    ) -> list[CashOut]:
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[CashOut], int]:
         """List cash outs with optional filters."""
         stmt = (
             select(CashOut)
@@ -306,8 +310,7 @@ class CashOutService:
             stmt = stmt.where(CashOut.paid_by == paid_by)
 
         stmt = stmt.order_by(CashOut.created_at.desc())
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
 
     def _prepare_line_items(self, line_items_data: list[dict]) -> list[dict]:
         """Normalize line item payloads and compute derived amounts."""

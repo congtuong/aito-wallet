@@ -1,12 +1,14 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useState, useRef } from "react";
+import gsap from "gsap";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memberApi } from "@/lib/api";
 import type { MemberResponse } from "@/lib/types";
 import { BalanceBadge } from "@/components/BalanceBadge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -23,8 +25,12 @@ import {
   Loader2,
   Lock as LockIcon,
   Share2,
+  Users as UsersIcon,
+  Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 export default function MembersPage({
   params,
@@ -33,19 +39,56 @@ export default function MembersPage({
 }) {
   const router = useRouter();
   const { tenantId } = use(params);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [members, setMembers] = useState<MemberResponse[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+
+  const filteredMembers = members.filter(
+    (m) =>
+      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      m.phone?.includes(searchQuery),
+  );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsLoading(true);
     memberApi
-      .list(tenantId)
-      .then(setMembers)
+      .list(tenantId, page, pageSize)
+      .then((res) => {
+        setMembers(res.items);
+        setTotalPages(res.pages);
+      })
       .catch(() => {
-        // Handle error
+        toast.error("Failed to load members");
       })
       .finally(() => setIsLoading(false));
-  }, [tenantId]);
+  }, [tenantId, page, pageSize]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      const ctx = gsap.context(() => {
+        gsap.from(".animate-header", {
+          y: -20,
+          opacity: 0,
+          duration: 0.6,
+          ease: "power3.out",
+        });
+        gsap.from(".animate-table", {
+          y: 20,
+          opacity: 0,
+          duration: 0.6,
+          delay: 0.2,
+          ease: "power3.out",
+        });
+      }, containerRef);
+      return () => ctx.revert();
+    }
+  }, [isLoading]);
 
   const handleDelete = async (memberId: string) => {
     if (!confirm("Are you sure you want to delete this member?")) return;
@@ -53,143 +96,209 @@ export default function MembersPage({
     try {
       await memberApi.delete(tenantId, memberId);
       setMembers(members.filter((m) => m.id !== memberId));
+      toast.success("Member removed successfully");
     } catch (error) {
-      // Handle error - show toast notification
       console.error("Failed to delete member:", error);
+      toast.error("Failed to remove member");
     }
   };
 
   if (isLoading) {
     return (
       <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Members</h1>
-          <p className="text-muted-foreground">
-            Manage your team members and their balances.
+    <div ref={containerRef} className="space-y-8 pb-20">
+      {/* Premium Header */}
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+        <div className="space-y-1">
+          <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
+            <UsersIcon className="h-8 w-8 text-primary" />
+            Community
+          </h1>
+          <p className="text-muted-foreground font-medium">
+            Manage your team members, roles, and group balances.
           </p>
-          <div className="mt-2 text-sm">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-indigo-600 bg-indigo-50 border-indigo-100 hover:bg-indigo-100"
-              onClick={() => {
-                const url = `${window.location.origin}/t/${tenantId}/share`;
-                navigator.clipboard.writeText(url);
-                toast.success("Copied group share link!");
-              }}
-            >
-              <Share2 className="mr-2 h-3 w-3" />
-              Copy Group Share Link
-            </Button>
-          </div>
         </div>
-        <Link href={`/t/${tenantId}/members/new`}>
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Member
+
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          <Button
+            variant="outline"
+            className="h-14 px-6 rounded-2xl border-primary/10 font-bold bg-white hover:bg-slate-50 text-indigo-600"
+            onClick={() => {
+              const url = `${window.location.origin}/t/${tenantId}/share`;
+              navigator.clipboard.writeText(url);
+              toast.success("Copied group share link!");
+            }}
+          >
+            <Share2 className="mr-2 h-5 w-5" />
+            Share Link
           </Button>
-        </Link>
+
+          <Link
+            href={`/t/${tenantId}/members/new`}
+            className="flex-1 md:flex-none"
+          >
+            <Button className="h-14 px-6 rounded-2xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform w-full">
+              <Plus className="mr-2 h-5 w-5" />
+              Add Member
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {/* Members Table */}
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {members.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="h-24 text-center">
-                  <div className="flex flex-col items-center gap-2">
-                    <p className="text-muted-foreground">No members found</p>
-                    <Link href={`/t/${tenantId}/members/new`}>
-                      <Button variant="outline" size="sm">
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add your first member
-                      </Button>
-                    </Link>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              members.map((member) => (
-                <TableRow key={member.id}>
-                  <TableCell className="font-medium">{member.name}</TableCell>
-                  <TableCell>{member.phone || "-"}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className="capitalize">
-                      {member.role}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <BalanceBadge balance={member.balance} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Reset PIN"
-                        onClick={async () => {
-                          if (confirm(`Reset PIN for ${member.name}?`)) {
-                            await memberApi.update(tenantId, member.id, {
-                              pin: null,
-                            });
-                            toast.success("PIN reset successfully");
-                            setMembers(
-                              members.map((m) =>
-                                m.id === member.id
-                                  ? { ...m, has_pin: false }
-                                  : m,
-                              ),
-                            );
-                          }
-                        }}
-                      >
-                        <LockIcon className="h-4 w-4 text-amber-500" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() =>
-                          router.push(
-                            `/t/${tenantId}/members/${member.id}/edit`,
-                          )
-                        }
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDelete(member.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+      {/* Search and Filters */}
+      <div className="animate-table flex flex-col md:flex-row gap-4 items-center justify-between">
+        <div className="relative w-full md:w-96">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search members by name or phone..."
+            className="pl-12 h-12 rounded-xl border-primary/5 bg-white shadow-sm"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground">
+          <span className="bg-primary/10 text-primary px-3 py-1 rounded-full">
+            {members.length} Total
+          </span>
+          <span className="bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full">
+            {members.filter((m) => m.balance >= 0).length} Positive
+          </span>
+          <span className="bg-destructive/10 text-destructive px-3 py-1 rounded-full">
+            {members.filter((m) => m.balance < 0).length} In Debt
+          </span>
+        </div>
       </div>
+
+      {/* Members Table Card */}
+      <Card className="animate-table rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-white">
+        <CardContent className="p-0">
+          <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
+                  <TableRow className="border-none">
+                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
+                      Name
+                    </TableHead>
+                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
+                      Phone
+                    </TableHead>
+                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
+                      Role
+                    </TableHead>
+                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground text-right">
+                      Balance
+                    </TableHead>
+                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground text-right">
+                      Actions
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredMembers.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="h-64 text-center">
+                        <div className="flex flex-col items-center gap-4">
+                          <UsersIcon className="h-12 w-12 text-muted-foreground/20" />
+                          <p className="text-muted-foreground font-medium italic">
+                            No members found matching your search.
+                          </p>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredMembers.map((member) => (
+                      <TableRow
+                        key={member.id}
+                        className="group hover:bg-slate-50/50 transition-colors border-slate-100"
+                      >
+                        <TableCell className="px-8 py-4 font-bold text-base">
+                          {member.name}
+                        </TableCell>
+                        <TableCell className="px-8 py-4 font-medium text-muted-foreground">
+                          {member.phone || "-"}
+                        </TableCell>
+                        <TableCell className="px-8 py-4">
+                          <Badge
+                            variant="outline"
+                            className="capitalize rounded-lg px-3 py-1 border-primary/10 bg-primary/5 text-primary font-bold"
+                          >
+                            {member.role}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="px-8 py-4 text-right">
+                          <BalanceBadge balance={member.balance} />
+                        </TableCell>
+                        <TableCell className="px-8 py-4 text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="rounded-xl hover:bg-amber-50 hover:text-amber-600 transition-colors"
+                              title="Reset PIN"
+                              onClick={async () => {
+                                if (confirm(`Reset PIN for ${member.name}?`)) {
+                                  await memberApi.update(tenantId, member.id, {
+                                    pin: null,
+                                  });
+                                  toast.success("PIN reset successfully");
+                                  setMembers(
+                                    members.map((m) =>
+                                      m.id === member.id
+                                        ? { ...m, has_pin: false }
+                                        : m,
+                                    ),
+                                  );
+                                }
+                              }}
+                            >
+                              <LockIcon className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="rounded-xl hover:bg-primary/10 hover:text-primary transition-colors"
+                              onClick={() =>
+                                router.push(
+                                  `/t/${tenantId}/members/${member.id}/edit`,
+                                )
+                              }
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="rounded-xl hover:bg-destructive/10 hover:text-destructive transition-colors"
+                              onClick={() => handleDelete(member.id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <PaginationControls
+        currentPage={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        pageSize={pageSize}
+        onPageSizeChange={setPageSize}
+      />
     </div>
   );
 }

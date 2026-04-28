@@ -164,6 +164,18 @@ class PaymentService:
         if transfer.status not in ["pending", "progressing"]:
             raise ValueError(f"Cannot reject payment with status: {transfer.status}")
 
+        verifier = await self.member_repo.get_by_id(verifier_member_id)
+        if not verifier or verifier.tenant_id != transfer.tenant_id:
+            raise ValueError("Verifier not found or not in tenant")
+
+        is_receiver = transfer.to_member_id == verifier_member_id
+        is_admin = verifier.role in ["admin", "owner"]
+
+        if not is_receiver and not is_admin:
+            raise ValueError(
+                "Only the receiver or an admin can reject the payment review"
+            )
+
         transfer.status = "rejected"
         transfer.verified_by = verifier_member_id
         await self.db.flush()
@@ -182,13 +194,15 @@ class PaymentService:
                 f"Cannot request review for transfer with status: {transfer.status}"
             )
 
-        # Basic Auth: requester must be the payer
-        # In Topup: to_member_id is the payer
-        # In Member-to-Member: from_member_id is the payer
+        requester = await self.member_repo.get_by_id(requester_id)
+        if not requester or requester.tenant_id != transfer.tenant_id:
+            raise ValueError("Requester not found or not in tenant")
+
+        is_admin = requester.role in ["admin", "owner"]
         is_topup = transfer.from_member_id is None
         payer_id = transfer.to_member_id if is_topup else transfer.from_member_id
-        if payer_id != requester_id:
-            raise ValueError("Only the payer can request a payment review")
+        if payer_id != requester_id and not is_admin:
+            raise ValueError("Only the payer or an admin can request a payment review")
 
         transfer.status = "progressing"
         await self.db.flush()
@@ -202,12 +216,37 @@ class PaymentService:
         sender = await self.member_repo.get_by_id(requester_id)
         sender_name = sender.name if sender else "Ai đó"
 
+        from app.services.notifications.actions import (
+            NotificationAction,
+            NotificationMetadata,
+        )
+
+        actions = NotificationMetadata(
+            actions=[
+                NotificationAction(
+                    id="approve",
+                    label="Chấp nhận",
+                    url=f"/api/tenants/{transfer.tenant_id}/payments/{transfer.id}/approve",
+                    method="POST",
+                    variant="primary",
+                ),
+                NotificationAction(
+                    id="reject",
+                    label="Từ chối",
+                    url=f"/api/tenants/{transfer.tenant_id}/payments/{transfer.id}/reject",
+                    method="POST",
+                    variant="destructive",
+                ),
+            ]
+        )
+
         await notif_service.create(
             tenant_id=transfer.tenant_id,
             member_id=transfer.to_member_id,
             type="transfer_approval",
             title="Yêu cầu xác nhận thanh toán",
             message=f"{sender_name} đã gửi yêu cầu xác nhận thanh toán {transfer.amount:,} VND",
+            notif_metadata=actions.to_dict(),
         )
 
         return transfer
@@ -222,8 +261,17 @@ class PaymentService:
             raise ValueError("Transfer not found")
         if transfer.status != "progressing":
             raise ValueError(f"Cannot approve transfer with status: {transfer.status}")
-        if transfer.to_member_id != approver_id:
-            raise ValueError("Only the receiver can approve the payment review")
+        approver = await self.member_repo.get_by_id(approver_id)
+        if not approver or approver.tenant_id != transfer.tenant_id:
+            raise ValueError("Approver not found or not in tenant")
+
+        is_receiver = transfer.to_member_id == approver_id
+        is_admin = approver.role in ["admin", "owner"]
+
+        if not is_receiver and not is_admin:
+            raise ValueError(
+                "Only the receiver or an admin can approve the payment review"
+            )
 
         transfer.status = "completed"
         transfer.verified_by = approver_id
@@ -247,10 +295,12 @@ class PaymentService:
         self,
         tenant_id: uuid.UUID,
         *,
+        page: int = 1,
+        page_size: int = 20,
         source: str | None = None,
         status: str | None = None,
         member_id: uuid.UUID | None = None,
-    ) -> list[Transfer]:
+    ) -> tuple[list[Transfer], int]:
         stmt = select(Transfer).where(
             Transfer.tenant_id == tenant_id,
             Transfer.from_member_id.is_(None),
@@ -262,8 +312,11 @@ class PaymentService:
         if member_id:
             stmt = stmt.where(Transfer.to_member_id == member_id)
 
-        result = await self.db.execute(stmt)
-        return list(result.scalars().all())
+        stmt = stmt.order_by(Transfer.created_at.desc())
+
+        return await self.transfer_repo.get_paginated(
+            stmt=stmt, page=page, page_size=page_size
+        )
 
     async def generate_bank_qr(
         self,
@@ -289,16 +342,28 @@ class PaymentService:
         #   Real-world Payer: from_member_id
         #   Real-world Receiver: to_member_id
 
+        requester = await self.member_repo.get_by_id(requester_member_id)
+        if not requester or requester.tenant_id != tenant_id:
+            raise LookupError("Requester member not found")
+
+        is_admin = requester.role in ["admin", "owner"]
         is_topup = transfer.from_member_id is None
 
         if is_topup:
-            if transfer.to_member_id != requester_member_id:
+            # Topup: to_member_id is the one paying to the tenant
+            is_payer = transfer.to_member_id == requester_member_id
+            if not is_payer and not is_admin:
                 raise ValueError(
-                    "Only the member being topped up can generate a bank QR"
+                    "Only the member being topped up or an admin can generate a bank QR"
                 )
         else:
-            if transfer.from_member_id != requester_member_id:
-                raise ValueError("Only the debtor can generate a bank QR")
+            # Member-to-Member: from_member_id pays to to_member_id
+            is_payer = transfer.from_member_id == requester_member_id
+            is_receiver = transfer.to_member_id == requester_member_id
+            if not is_payer and not is_receiver and not is_admin:
+                raise ValueError(
+                    "Only the payer, receiver, or an admin can generate a bank QR"
+                )
 
         receiver_user = None
         if not is_topup:

@@ -18,6 +18,7 @@ class InAppChannel:
         message: str,
         tenant_id: uuid.UUID,
         type: str,
+        notif_metadata: dict | None = None,
     ) -> uuid.UUID | None:
         """Store notification in database."""
         notification = Notification(
@@ -26,6 +27,7 @@ class InAppChannel:
             type=type,
             title=title,
             message=message,
+            notif_metadata=notif_metadata,
             is_read=False,
         )
         self.session.add(notification)

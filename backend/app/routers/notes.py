@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.cash_out_note import NoteCreate, NoteResponse
 from app.services.cash_outs.notes_service import NotesService
+from app.schemas.pagination import PaginatedResponse, PaginationParams
 
 router = APIRouter(prefix="/notes", tags=["notes"])
 
@@ -32,16 +33,24 @@ async def add_note(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.get("", response_model=list[NoteResponse])
+@router.get("", response_model=PaginatedResponse[NoteResponse])
 async def list_notes(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
+    params: PaginationParams = Depends(),
     session: AsyncSession = Depends(get_db),
 ):
     """List all notes for a cash out."""
     service = NotesService(session)
-    notes = await service.list_notes(cash_out_id=cash_out_id)
-    return [NoteResponse.model_validate(note) for note in notes]
+    items, total = await service.list_notes(
+        cash_out_id=cash_out_id, page=params.page, page_size=params.page_size
+    )
+    return PaginatedResponse.create(
+        items=[NoteResponse.model_validate(note) for note in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
 
 
 @router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT)

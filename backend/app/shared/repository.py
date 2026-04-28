@@ -1,7 +1,7 @@
 import uuid
 from typing import Protocol, TypeVar, runtime_checkable
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.base import Base
@@ -16,6 +16,9 @@ class RepositoryProtocol(Protocol[ModelType]):
     async def create(self, **kwargs) -> ModelType: ...
     async def update(self, id: uuid.UUID, **kwargs) -> ModelType | None: ...
     async def delete(self, id: uuid.UUID) -> bool: ...
+    async def get_paginated(
+        self, stmt=None, page: int = 1, page_size: int = 20, **filters
+    ) -> tuple[list[ModelType], int]: ...
 
 
 class SQLAlchemyRepository:
@@ -56,3 +59,21 @@ class SQLAlchemyRepository:
         await self.session.delete(instance)
         await self.session.flush()
         return True
+
+    async def get_paginated(
+        self, stmt=None, page: int = 1, page_size: int = 20, **filters
+    ) -> tuple[list[ModelType], int]:
+        if stmt is None:
+            stmt = select(self.model)
+            for key, value in filters.items():
+                stmt = stmt.where(getattr(self.model, key) == value)
+
+        # Count total
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        count_result = await self.session.execute(count_stmt)
+        total = count_result.scalar() or 0
+
+        # Get items
+        stmt = stmt.offset((page - 1) * page_size).limit(page_size)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all()), total

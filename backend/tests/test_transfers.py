@@ -50,7 +50,7 @@ async def _add_closed_cash_out(
     )
     await db_session.flush()
 
-    # Create pending settlement transfer for   cash out
+    # Create pending settlement transfer for cash out
     # participant owes paid_by
     if participant_id != paid_by:
         settlement_transfer = Transfer(
@@ -113,9 +113,6 @@ async def test_create_transfer_updates_balances(db_session):
     await db_session.refresh(to_member)
     await db_session.refresh(payer)
 
-    # from_member: topups(0) + received(0) - sent(50k) = -50k
-    # to_member: topups(0) + received(50k) - sent(0) = 50k
-    # payer: topups(0) + received(0) - sent(0) = 0
     assert from_member.balance == -50_000
     assert to_member.balance == 50_000
     assert payer.balance == 0
@@ -195,9 +192,6 @@ async def test_delete_transfer_reverses_balances(db_session):
     await db_session.refresh(to_member)
     await db_session.refresh(payer)
 
-    # from_member: topups(0) + received(0) - sent(50k) = -50k
-    # to_member: topups(0) + received(50k) - sent(0) = 50k
-    # payer: topups(0) + received(0) - sent(0) = 0
     assert from_member.balance == -50_000
     assert to_member.balance == 50_000
     assert payer.balance == 0
@@ -208,11 +202,6 @@ async def test_delete_transfer_reverses_balances(db_session):
     await db_session.refresh(to_member)
     await db_session.refresh(payer)
 
-    # After deletion, from_member has 0 topup + 0 received - 0 sent = 0
-    # to_member has 0 topup + 0 received - 0 sent = 0
-    # payer has 0
-    # Note: With Transfer-only model, balances are calculated from transfers only.
-    # Initial balances in this test are all zero, so result is correct.
     assert from_member.balance == 0
     assert to_member.balance == 0
     assert payer.balance == 0
@@ -265,72 +254,9 @@ async def test_list_transfers(db_session):
         status="pending",
     )
 
-    transfers = await service.list(tenant_id)
+    transfers, total = await service.list(tenant_id)
     assert len(transfers) == 2
-    assert transfers[0].amount == 50_000
-    assert transfers[0].status == "completed"
-    assert transfers[1].amount == 30_000
-    assert transfers[1].status == "pending"
-
-    # After deletion, from_member has 0 topup + 0 received - 0 sent = 0
-    # to_member has 0 topup + 0 received - 0 sent = 0
-    # payer has 0
-    # Note: With Transfer-only model, balances are calculated from transfers only.
-    # Initial balances in this test are all zero, so result is correct.
-    assert from_member.balance == 0
-    assert to_member.balance == 0
-    assert payer.balance == 0
-
-
-@pytest.mark.asyncio
-async def test_list_transfers(db_session):
-    tenant_id = uuid.uuid4()
-    from_member_id = uuid.uuid4()
-    to_member_id = uuid.uuid4()
-    created_by = uuid.uuid4()
-    from_member = TenantMember(
-        id=from_member_id,
-        tenant_id=tenant_id,
-        name="From",
-        balance=0,
-        joined_at=datetime.now(),
-    )
-    to_member = TenantMember(
-        id=to_member_id,
-        tenant_id=tenant_id,
-        name="To",
-        balance=0,
-        joined_at=datetime.now(),
-    )
-    db_session.add_all([from_member, to_member])
-    await db_session.commit()
-
-    service = TransferService(db_session)
-
-    # Completed transfer
-    await service.create(
-        tenant_id=tenant_id,
-        cash_out_id=None,
-        from_id=from_member_id,
-        to_id=to_member_id,
-        amount=50_000,
-        created_by=created_by,
-        status="completed",
-    )
-
-    # Pending transfer
-    await service.create(
-        tenant_id=tenant_id,
-        cash_out_id=None,
-        from_id=from_member_id,
-        to_id=to_member_id,
-        amount=30_000,
-        created_by=created_by,
-        status="pending",
-    )
-
-    transfers = await service.list(tenant_id)
-    assert len(transfers) == 2
+    assert total == 2
     assert transfers[0].amount == 50_000
     assert transfers[0].status == "completed"
     assert transfers[1].amount == 30_000

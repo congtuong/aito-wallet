@@ -12,6 +12,8 @@ from app.schemas.cash_out import (
     CashOutUpdate,
 )
 from app.services.cash_outs.service import CashOutService
+from app.schemas.pagination import PaginationParams, PaginatedResponse
+from typing import Annotated
 
 router = APIRouter(prefix="/cash-outs", tags=["cash-outs"])
 
@@ -40,19 +42,29 @@ async def create_cash_out(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.get("", response_model=list[CashOutResponse])
+@router.get("", response_model=PaginatedResponse[CashOutResponse])
 async def list_cash_outs(
     tenant_id: uuid.UUID,
+    params: Annotated[PaginationParams, Depends()],
     status: str | None = None,
     category: str | None = None,
     session: AsyncSession = Depends(get_db),
 ):
     """List cash outs with optional filters."""
     service = CashOutService(session)
-    cash_outs = await service.list(
-        tenant_id=tenant_id, status=status, category=category
+    items, total = await service.list(
+        tenant_id=tenant_id,
+        status=status,
+        category=category,
+        page=params.page,
+        page_size=params.page_size,
     )
-    return [CashOutResponse.model_validate(co) for co in cash_outs]
+    return PaginatedResponse.create(
+        items=[CashOutResponse.model_validate(co) for co in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
 
 
 @router.get("/{cash_out_id}", response_model=CashOutResponse)

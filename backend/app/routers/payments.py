@@ -14,6 +14,7 @@ from app.schemas.payment import (
     PaymentResponse,
     PaymentVerify,
 )
+from app.schemas.pagination import PaginationParams, PaginatedResponse
 from app.models.tenant_member import TenantMember
 from app.services.payments.sepay import SePayParser
 from app.services.payments.service import PaymentService
@@ -28,6 +29,7 @@ async def get_payment_service(
     return PaymentService(db, SePayParser())
 
 
+@router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)
 async def create_payment(
     tenant_id: uuid.UUID,
     payment_data: PaymentCreate,
@@ -43,23 +45,33 @@ async def create_payment(
     return PaymentResponse.model_validate(transfer)
 
 
+@router.get("", response_model=PaginatedResponse[PaymentResponse])
 async def list_payments(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
+    params: Annotated[PaginationParams, Depends()],
     source: str | None = None,
     status: str | None = None,
     member_id: uuid.UUID | None = None,
 ):
-    payments = await service.list_payments(
+    payments, total = await service.list_payments(
         tenant_id,
+        page=params.page,
+        page_size=params.page_size,
         source=source,
         status=status,
         member_id=member_id,
     )
-    return [PaymentResponse.model_validate(p) for p in payments]
+    return PaginatedResponse.create(
+        items=[PaymentResponse.model_validate(p) for p in payments],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
 
 
+@router.patch("/{payment_id}", response_model=PaymentResponse)
 async def update_payment_status(
     tenant_id: uuid.UUID,
     payment_id: uuid.UUID,

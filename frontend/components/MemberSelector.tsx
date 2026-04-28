@@ -30,7 +30,7 @@ export function MemberSelector({
   useEffect(() => {
     memberApi
       .list(tenantId)
-      .then(setMembers)
+      .then((data) => setMembers(data.items))
       .catch(() => {
         // Handle error silently or show toast
       })

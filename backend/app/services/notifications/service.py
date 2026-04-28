@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification
 from app.services.notifications.protocols import NotificationChannel
+from app.shared.repository import SQLAlchemyRepository
 
 
 class NotificationService:
@@ -12,6 +13,8 @@ class NotificationService:
 
     def __init__(self, channel: NotificationChannel):
         self.channel = channel
+        if hasattr(channel, "session"):
+            self.repo = SQLAlchemyRepository(Notification, channel.session)  # type: ignore
 
     async def create(
         self,
@@ -20,6 +23,7 @@ class NotificationService:
         type: str,
         title: str,
         message: str | None = None,
+        notif_metadata: dict | None = None,
     ) -> Notification:
         """
         Create a new notification.
@@ -30,6 +34,7 @@ class NotificationService:
             type: Notification type (payment_received, cash_out_closed, etc.)
             title: Notification title
             message: Optional notification message
+            notif_metadata: Optional notification metadata (e.g., quick actions)
 
         Returns:
             Created Notification instance (if channel supports retrieval)
@@ -40,6 +45,7 @@ class NotificationService:
             message=message or "",
             tenant_id=tenant_id,
             type=type,
+            notif_metadata=notif_metadata,
         )
 
         # If channel returns an ID, fetch the notification
@@ -56,6 +62,7 @@ class NotificationService:
             type=type,
             title=title,
             message=message,
+            notif_metadata=notif_metadata,
             is_read=False,
         )
 
@@ -143,12 +150,13 @@ class NotificationService:
         member_id: uuid.UUID,
         *,
         unread_only: bool = False,
-    ) -> list[Notification]:
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[Notification], int]:
         """List notifications for a member, optionally filtering to unread only."""
         if not hasattr(self.channel, "session"):
-            return []
+            return [], 0
 
-        session: AsyncSession = self.channel.session  # type: ignore
         stmt = select(Notification).where(
             Notification.tenant_id == tenant_id,
             Notification.member_id == member_id,
@@ -157,5 +165,4 @@ class NotificationService:
             stmt = stmt.where(Notification.is_read.is_(False))
 
         stmt = stmt.order_by(Notification.created_at.desc())
-        result = await session.execute(stmt)
-        return list(result.scalars().all())
+        return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)

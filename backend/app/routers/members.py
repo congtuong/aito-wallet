@@ -9,20 +9,29 @@ from app.schemas.member import MemberCreate, MemberResponse, MemberUpdate
 from app.services.members.service import MemberService
 from app.shared.dependencies import get_tenant_member
 from app.models.tenant_member import TenantMember
+from app.schemas.pagination import PaginationParams, PaginatedResponse
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/members", tags=["members"])
 
 
-@router.get("", response_model=list[MemberResponse])
+@router.get("", response_model=PaginatedResponse[MemberResponse])
 async def list_members(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    params: Annotated[PaginationParams, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """List all members of a tenant with their balances."""
     service = MemberService(db)
-    members = await service.list(tenant_id)
-    return [MemberResponse.model_validate(m) for m in members]
+    items, total = await service.list(
+        tenant_id, page=params.page, page_size=params.page_size
+    )
+    return PaginatedResponse.create(
+        items=[MemberResponse.model_validate(m) for m in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
 
 
 @router.post("", response_model=MemberResponse, status_code=status.HTTP_201_CREATED)

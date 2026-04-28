@@ -64,8 +64,8 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
   useEffect(() => {
     memberApi
       .list(tenantId)
-      .then((membersData) => {
-        setMembers(membersData);
+      .then((res) => {
+        setMembers(res.items);
       })
       .catch((error) => {
         console.error(error);

@@ -75,7 +75,9 @@ class RecurringService:
         tenant_id: uuid.UUID,
         category: str | None = None,
         is_active: bool | None = None,
-    ) -> list[RecurringCashOut]:
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[RecurringCashOut], int]:
         """List recurring cash outs for a tenant with optional filters."""
         stmt = select(RecurringCashOut).where(RecurringCashOut.tenant_id == tenant_id)
 
@@ -84,9 +86,17 @@ class RecurringService:
         if is_active is not None:
             stmt = stmt.where(RecurringCashOut.is_active == is_active)
 
+        # Get total count
+        from sqlalchemy import func
+
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = await self.session.execute(count_stmt)
+        total_count = total.scalar_one()
+
         stmt = stmt.order_by(RecurringCashOut.created_at.desc())
+        stmt = stmt.limit(page_size).offset((page - 1) * page_size)
         result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        return list(result.scalars().all()), total_count
 
     async def toggle(self, recurring_id: uuid.UUID) -> RecurringCashOut:
         """Toggle pause/resume on a recurring cash out."""

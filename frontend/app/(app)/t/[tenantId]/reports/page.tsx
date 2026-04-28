@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { reportApi, formatVnd } from "@/lib/api";
 import { DebtGraph } from "@/components/DebtGraph";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import type { ReportSummary, MonthlyBreakdown, DebtEntry } from "@/lib/types";
 import {
   BarChart,
@@ -40,6 +41,9 @@ export default function ReportsPage() {
   const [monthly, setMonthly] = useState<MonthlyBreakdown[]>([]);
   const [debts, setDebts] = useState<DebtEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [debtPage, setDebtPage] = useState(1);
+  const [debtTotal, setDebtTotal] = useState(1);
+  const [debtPageSize, setDebtPageSize] = useState(5);
 
   const chartCardsRef = useRef<HTMLDivElement>(null);
 
@@ -50,11 +54,12 @@ export default function ReportsPage() {
         const [summaryData, monthlyData, debtsData] = await Promise.all([
           reportApi.summary(tenantId),
           reportApi.monthly(tenantId),
-          reportApi.debts(tenantId),
+          reportApi.debts(tenantId, debtPage, debtPageSize),
         ]);
         setSummary(summaryData);
         setMonthly(monthlyData);
-        setDebts(debtsData);
+        setDebts(debtsData.items);
+        setDebtTotal(debtsData.pages);
       } catch (error) {
         console.error("Failed to load reports:", error);
         toast.error("Failed to load reports");
@@ -64,7 +69,7 @@ export default function ReportsPage() {
     }
 
     loadData();
-  }, [tenantId]);
+  }, [tenantId, debtPage, debtPageSize]);
 
   useEffect(() => {
     if (!chartCardsRef.current || !summary) return;
@@ -266,7 +271,16 @@ export default function ReportsPage() {
               <CardDescription>Who owes whom within the group</CardDescription>
             </CardHeader>
             <CardContent>
-              <DebtGraph debts={debts} />
+              <div className="space-y-4">
+                <DebtGraph debts={debts} />
+                <PaginationControls
+                  currentPage={debtPage}
+                  totalPages={debtTotal}
+                  onPageChange={setDebtPage}
+                  pageSize={debtPageSize}
+                  onPageSizeChange={setDebtPageSize}
+                />
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

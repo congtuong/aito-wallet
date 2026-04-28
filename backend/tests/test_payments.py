@@ -211,7 +211,7 @@ class TestPaymentService:
         # Reject payment
         rejected = await service.reject(transfer.id, admin_member.id)
 
-        assert rejected.status == "cancelled"
+        assert rejected.status == "rejected"
         assert rejected.verified_by == admin_member.id
 
         # Balance should NOT be updated
@@ -247,14 +247,16 @@ class TestPaymentService:
         )
 
         # Filter by manual
-        manual_payments = await service.list_payments(tenant.id, source="manual")
+        manual_payments, total = await service.list_payments(tenant.id, source="manual")
         assert len(manual_payments) == 2
+        assert total == 2
         assert all(p.source == "manual" for p in manual_payments)
 
         # Filter by sepay
-        sepay_payments = await service.list_payments(tenant.id, source="sepay")
+        sepay_payments, total = await service.list_payments(tenant.id, source="sepay")
         assert len(sepay_payments) == 1
         assert sepay_payments[0].source == "sepay"
+        assert total == 1
 
     async def test_list_payments_filtered_by_member(
         self,
@@ -272,11 +274,11 @@ class TestPaymentService:
         await service.record_manual(tenant.id, other_member.id, 150000, "Member2 payment")
 
         # Filter by member
-        member_payments = await service.list_payments(tenant.id, member_id=member.id)
+        member_payments, total = await service.list_payments(tenant.id, member_id=member.id)
         assert len(member_payments) == 1
         assert member_payments[0].to_member_id == member.id
 
-        other_payments = await service.list_payments(tenant.id, member_id=other_member.id)
+        other_payments, total = await service.list_payments(tenant.id, member_id=other_member.id)
         assert len(other_payments) == 1
         assert other_payments[0].to_member_id == other_member.id
 
@@ -295,11 +297,11 @@ class TestPaymentService:
         verified = await service.record_manual(tenant.id, member.id, 150000, "Verified payment")
         await service.verify(verified.id, admin_member.id)
 
-        pending_payments = await service.list_payments(tenant.id, status="pending")
+        pending_payments, total = await service.list_payments(tenant.id, status="pending")
         assert len(pending_payments) == 1
         assert pending_payments[0].id == pending.id
 
-        completed_payments = await service.list_payments(tenant.id, status="completed")
+        completed_payments, total = await service.list_payments(tenant.id, status="completed")
         assert len(completed_payments) == 1
         assert completed_payments[0].id == verified.id
 

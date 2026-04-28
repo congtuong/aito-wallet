@@ -14,6 +14,7 @@ async def get_or_create_session(
     tenant_id: str,
     member_id: str,
     channel: str = "web",
+    session_id: str | None = None,
 ) -> AgentSession:
     """Get existing session or create new one for member.
 
@@ -22,28 +23,54 @@ async def get_or_create_session(
         tenant_id: Tenant ID
         member_id: Member ID
         channel: Channel type ("web" or "telegram")
+        session_id: Optional specific session ID string
 
     Returns:
         AgentSession instance
     """
-    # Try to find existing session
-    stmt = select(AgentSession).where(
-        AgentSession.tenant_id == uuid.UUID(tenant_id),
-        AgentSession.member_id == uuid.UUID(member_id),
-        AgentSession.channel == channel,
-    ).order_by(AgentSession.updated_at.desc())
+    # If session_id is provided, try to find by ID first (for shared group context)
+    if session_id:
+        # Check if we can parse it as UUID
+        try:
+            session_uuid = uuid.UUID(session_id)
+            stmt = select(AgentSession).where(AgentSession.id == session_uuid)
+            result = await db.execute(stmt)
+            session = result.scalar_one_or_none()
+            if session:
+                return session
+        except (ValueError, TypeError):
+            # Not a valid UUID or special string ID, continue with standard lookup
+            pass
+
+    # Try to find existing session by tenant/member/channel
+    stmt = (
+        select(AgentSession)
+        .where(
+            AgentSession.tenant_id == uuid.UUID(tenant_id),
+            AgentSession.member_id == uuid.UUID(member_id),
+            AgentSession.channel == channel,
+        )
+        .order_by(AgentSession.updated_at.desc())
+    )
 
     result = await db.execute(stmt)
     session = result.scalar_one_or_none()
 
     # Create new session if none exists
     if not session:
-        session = AgentSession(
-            tenant_id=uuid.UUID(tenant_id),
-            member_id=uuid.UUID(member_id),
-            channel=channel,
-            messages=[],
-        )
+        session_kwargs = {
+            "tenant_id": uuid.UUID(tenant_id),
+            "member_id": uuid.UUID(member_id),
+            "channel": channel,
+            "messages": [],
+        }
+        if session_id:
+            try:
+                session_kwargs["id"] = uuid.UUID(session_id)
+            except (ValueError, TypeError):
+                pass
+
+        session = AgentSession(**session_kwargs)
         db.add(session)
         await db.flush()
 

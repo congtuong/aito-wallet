@@ -55,26 +55,39 @@ def wait_for_db(url: str, timeout: int = 60):
     return False
 
 
-def run_migrations():
+def run_migrations(command="upgrade"):
     """Run alembic migrations."""
-    print("Checking and running migrations...")
+    print(f"Running alembic {command}...")
     # Set PYTHONPATH to current directory so alembic can find 'app'
     env = os.environ.copy()
     env["PYTHONPATH"] = os.getcwd()
 
-    result = subprocess.run(
-        ["alembic", "upgrade", "head"], capture_output=True, text=True, env=env
-    )
+    cmd = ["alembic", command, "head"]
+    result = subprocess.run(cmd, capture_output=True, text=True, env=env)
     print(result.stdout)
     if result.returncode != 0:
-        print(f"Error running migrations:\n{result.stderr}")
-        # If it's the 'Target database is not up to date' error, it might be due to
-        # the same stamping issue I encountered. But in a fresh setup it should be fine.
+        print(f"Error running alembic {command}:\n{result.stderr}")
         sys.exit(1)
-    print("Migrations complete.")
+    print(f"Alembic {command} complete.")
+
+
+async def setup_base_tables(url: str):
+    """Create all tables from SQLAlchemy metadata."""
+    print("Creating base tables from metadata...")
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from app.models.base import Base
+    import app.models  # noqa: F401 - ensure all models are imported and registered
+
+    engine = create_async_engine(url)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    await engine.dispose()
+    print("Base tables created.")
 
 
 if __name__ == "__main__":
+    import asyncio
+
     try:
         from app.config import settings
 
@@ -87,7 +100,9 @@ if __name__ == "__main__":
         sys.exit(1)
 
     if wait_for_db(db_url):
-        run_migrations()
+        # Run async setup
+        asyncio.run(setup_base_tables(db_url))
+        run_migrations("stamp")
     else:
         print("Database connection timed out.")
         sys.exit(1)

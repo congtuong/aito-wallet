@@ -19,6 +19,7 @@ from app.agent.providers import create_model, resolve_api_key
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.db import get_agno_db
 from app.config import settings
+from app.auth_context import auth_token_var
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,7 @@ async def create_agent(
             "X-Tenant-Id": tenant_id,
             "X-Member-Id": member_id,
             "Host": "localhost:8002",
+            **({"Authorization": f"Bearer {token}"} if (token := auth_token_var.get()) else {}),
         },
         timeout=datetime.timedelta(seconds=30),
     )
@@ -79,19 +81,27 @@ async def create_agent(
     skills = Skills(loaders=[LocalSkills(skills_path)])
     logger.info(f"Skills loaded: {skills}")
 
+    from agno.tools.telegram import TelegramTools
+
+    # Add Telegram tools if token is available
+    tools = [mcp_tools]
+    if settings.TELEGRAM_BOT_TOKEN:
+        # In Telegram context, session_id is used as chat_id
+        tools.append(TelegramTools(token=settings.TELEGRAM_BOT_TOKEN, chat_id=session_id))
+
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
     return Agent(
         model=model,
         db=get_agno_db(),
-        tools=[mcp_tools],
+        tools=tools,
         skills=skills,
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         user_id=user_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},
         add_history_to_context=True,
-        num_history_runs=3,
+        num_history_runs=10,
         add_session_state_to_context=True,
         enable_agentic_state=True,
         read_chat_history=True,

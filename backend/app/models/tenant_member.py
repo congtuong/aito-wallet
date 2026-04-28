@@ -23,3 +23,8 @@ class TenantMember(Base, BaseMixin):
     joined_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now()
     )
+    pin: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    @property
+    def has_pin(self) -> bool:
+        return self.pin is not None and len(self.pin) > 0

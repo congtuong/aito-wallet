@@ -6,6 +6,7 @@ import pytest
 
 from app.agent.factory import create_agent
 from app.agent.prompts import SYSTEM_PROMPT
+from app.auth_context import auth_token_var
 
 
 @pytest.mark.asyncio
@@ -187,6 +188,33 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
         assert server_params.headers["X-Tenant-Id"] == str(tenant_id)
         assert server_params.headers["X-Member-Id"] == str(member_id)
         assert server_params.timeout == datetime.timedelta(seconds=30)
+
+
+@pytest.mark.asyncio
+async def test_create_agent_forwards_authorization_header_when_available(db_session, tenant_id, member_id):
+    session_id = str(uuid.uuid4())
+
+    mock_model = Mock()
+    mock_mcp_tools = Mock()
+    mock_agent = Mock()
+
+    token = auth_token_var.set("jwt-token")
+    try:
+        with patch("app.agent.factory.create_model", return_value=mock_model), \
+             patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
+             patch("app.agent.factory.Agent", return_value=mock_agent):
+
+            await create_agent(
+                session_id=session_id,
+                tenant_id=str(tenant_id),
+                member_id=str(member_id),
+                db=db_session,
+            )
+    finally:
+        auth_token_var.reset(token)
+
+    server_params = mock_mcp_cls.call_args[1]["server_params"]
+    assert server_params.headers["Authorization"] == "Bearer jwt-token"
 
 
 @pytest.mark.asyncio

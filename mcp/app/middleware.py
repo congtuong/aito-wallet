@@ -21,7 +21,7 @@ from starlette.responses import JSONResponse
 
 from app.config import settings
 from app.database import async_session
-from app.tenant_context import tenant_id_var, member_id_var
+from app.tenant_context import tenant_id_var, member_id_var, auth_token_var
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +51,14 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         # which raises if no context is set.
         if request.url.path.startswith("/mcp"):
             tenant_id, member_id = await self._resolve_tenant_context(request)
+            auth_header = request.headers.get("Authorization", "")
 
             # Store validated IDs if resolved (may be None for initial connections)
             if tenant_id is not None:
                 tenant_id_var.set(tenant_id)
                 member_id_var.set(member_id)
+            if auth_header.startswith("Bearer "):
+                auth_token_var.set(auth_header[7:])
 
         return await call_next(request)
 

@@ -81,6 +81,7 @@ export interface MemberUpdate {
   name?: string
   phone?: string
   role?: string
+  pin?: string | null
 }
 
 export interface MemberResponse {
@@ -92,6 +93,7 @@ export interface MemberResponse {
   balance: number
   role: string
   joined_at: string
+  has_pin: boolean
 }
 
 // --- Payments ---
@@ -425,4 +427,39 @@ export interface BankOption {
   code: string
   bin: string
   shortName: string
+}
+
+// --- Telegram ---
+
+export interface TelegramLinkTokenResponse {
+  token: string
+  bot_username: string
+}
+
+export interface TelegramStatusResponse {
+  is_linked: boolean
+  telegram_user_id?: string | null
+  telegram_chat_id?: string | null
+}
+// --- Ghost ---
+
+export interface GhostVerifyRequest {
+  member_id: string
+  pin: string
+}
+
+export interface GhostSetPinRequest {
+  member_id: string
+  phone: string
+  pin: string
+}
+
+export interface GhostAuthResponse {
+  access_token: string
+}
+
+export interface PublicMemberResponse {
+  id: string
+  name: string
+  has_pin: boolean
 }

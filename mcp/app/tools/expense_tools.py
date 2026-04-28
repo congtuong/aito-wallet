@@ -418,6 +418,8 @@ async def create_expense(
         notes=notes,
     )
 
+    await db.commit()
+
     # Format response
     share_lines = _format_share_lines(participants, shares_by_id)
     return f"""Expense created: {title}
@@ -546,6 +548,8 @@ async def create_multi_line_expense(
         notes=notes,
     )
 
+    await db.commit()
+
     # Format response with line details
     line_details = []
     for item in prepared_line_items:
@@ -613,6 +617,39 @@ async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> s
 
     try:
         cash_out = await repo.close_and_update_balances(cash_out_uuid, tenant_uuid)
+        await db.commit()
         return f"Expense '{cash_out.title}' closed and balances updated."
     except ValueError as e:
-        return f"Error: {e}"
+        await db.rollback()
+        raise ValueError(f"Error: {e}")
+
+
+async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: str, new_paid_by_name: str) -> str:
+    """Change the member who paid for an open expense.
+
+    Args:
+        db: Database session
+        tenant_id: Tenant UUID as string
+        cash_out_id: CashOut UUID as string
+        new_paid_by_name: Name or ID of the newly assigned payer
+
+    Returns:
+        Confirmation message
+    """
+    repo = MemberRepo(db)
+    cash_out_repo = CashOutRepo(db)
+    tenant_uuid = uuid.UUID(tenant_id)
+    cash_out_uuid = uuid.UUID(cash_out_id)
+
+    # Resolve the new payer member
+    new_payer = await _resolve_member(repo, tenant_uuid, new_paid_by_name)
+    if not new_payer:
+        raise ValueError(f"New payer '{new_paid_by_name}' not found.")
+
+    try:
+        cash_out = await cash_out_repo.update_payer(cash_out_uuid, new_payer.id, tenant_uuid)
+        await db.commit()
+        return f"Expense '{cash_out.title}' updated. New payer is '{new_payer.name}'."
+    except ValueError as e:
+        await db.rollback()
+        raise ValueError(f"Error updating payer: {e}")

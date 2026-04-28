@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel
 
@@ -13,6 +14,7 @@ class MemberUpdate(BaseModel):
     name: str | None = None
     phone: str | None = None
     role: str | None = None
+    pin: str | None = None
 
 
 class MemberResponse(BaseModel):
@@ -23,6 +25,7 @@ class MemberResponse(BaseModel):
     phone: str | None = None
     balance: int
     role: str
-    joined_at: str
+    joined_at: datetime
+    has_pin: bool = False
 
     model_config = {"from_attributes": True}

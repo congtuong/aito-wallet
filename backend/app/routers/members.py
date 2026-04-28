@@ -22,21 +22,7 @@ async def list_members(
     """List all members of a tenant with their balances."""
     service = MemberService(db)
     members = await service.list(tenant_id)
-    return [
-        MemberResponse(
-            id=m.id,
-            tenant_id=m.tenant_id,
-            user_id=m.user_id,
-            name=m.name,
-            phone=m.phone,
-            balance=m.balance,
-            role=m.role,
-            joined_at=m.joined_at.isoformat()
-            if hasattr(m.joined_at, "isoformat")
-            else str(m.joined_at),
-        )
-        for m in members
-    ]
+    return [MemberResponse.model_validate(m) for m in members]
 
 
 @router.post("", response_model=MemberResponse, status_code=status.HTTP_201_CREATED)
@@ -54,18 +40,7 @@ async def add_member(
         phone=data.phone,
         role=data.role,
     )
-    return MemberResponse(
-        id=member.id,
-        tenant_id=member.tenant_id,
-        user_id=member.user_id,
-        name=member.name,
-        phone=member.phone,
-        balance=member.balance,
-        role=member.role,
-        joined_at=member.joined_at.isoformat()
-        if hasattr(member.joined_at, "isoformat")
-        else str(member.joined_at),
-    )
+    return MemberResponse.model_validate(member)
 
 
 @router.patch("/{member_id}", response_model=MemberResponse)
@@ -80,31 +55,14 @@ async def update_member(
     service = MemberService(db)
 
     # Build update dict from non-None values
-    update_data = {}
-    if data.name is not None:
-        update_data["name"] = data.name
-    if data.phone is not None:
-        update_data["phone"] = data.phone
-    if data.role is not None:
-        update_data["role"] = data.role
+    update_data = data.model_dump(exclude_unset=True)
 
     try:
         member = await service.update(tenant_id, member_id, **update_data)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
-    return MemberResponse(
-        id=member.id,
-        tenant_id=member.tenant_id,
-        user_id=member.user_id,
-        name=member.name,
-        phone=member.phone,
-        balance=member.balance,
-        role=member.role,
-        joined_at=member.joined_at.isoformat()
-        if hasattr(member.joined_at, "isoformat")
-        else str(member.joined_at),
-    )
+    return MemberResponse.model_validate(member)
 
 
 @router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)

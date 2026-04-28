@@ -102,6 +102,48 @@ class CashOutRepo(SQLAlchemyRepository):
         await self.session.flush()
         return cash_out
 
+    async def update_payer(
+        self, cash_out_id: uuid.UUID, new_payer_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+    ) -> CashOut:
+        """Update the member who paid a cash out.
+
+        Args:
+            cash_out_id: CashOut UUID
+            new_payer_id: New payer (TenantMember UUID)
+            tenant_id: Optional tenant UUID for authorization
+
+        Returns:
+            The updated CashOut
+
+        Raises:
+            ValueError: If cash out not found, wrong status, or tenant mismatch
+        """
+        stmt = select(CashOut).where(CashOut.id == cash_out_id)
+        result = await self.session.execute(stmt)
+        cash_out = result.scalar_one_or_none()
+
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+
+        # Verify tenant_id matches if provided
+        if tenant_id is not None and cash_out.tenant_id != tenant_id:
+            raise ValueError("Expense not found or access denied.")
+
+        if cash_out.status != "open":
+            raise ValueError(f"Cannot update payer of cash out with status: {cash_out.status}")
+
+        payer_stmt = select(TenantMember).where(TenantMember.id == new_payer_id)
+        payer_result = await self.session.execute(payer_stmt)
+        payer = payer_result.scalar_one_or_none()
+
+        if not payer:
+            raise ValueError(f"Payer not found: {new_payer_id}")
+
+        cash_out.paid_by = new_payer_id
+        await self.session.flush()
+
+        return cash_out
+
     async def close_and_update_balances(
         self, cash_out_id: uuid.UUID, tenant_id: uuid.UUID | None = None
     ) -> CashOut:

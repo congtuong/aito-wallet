@@ -105,7 +105,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
 
       <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-border/70 bg-card/90 shadow-[0_30px_90px_-50px_rgba(15,23,42,0.75)]">
         <CopilotConversation
-          instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. Always respond in English."
+          instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. When a user asks for a bank transfer QR, generate it with the dedicated tool instead of describing it manually. Always respond in English."
           labels={LABELS}
           className="h-full border-none bg-transparent"
         />

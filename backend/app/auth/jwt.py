@@ -7,7 +7,10 @@ from app.config import settings
 
 
 def create_token(
-    user_id: str, minutes: int = settings.JWT_EXPIRE_MINUTES, token_type: str = "access"
+    user_id: str,
+    minutes: int = settings.JWT_EXPIRE_MINUTES,
+    token_type: str = "access",
+    extra_payload: dict | None = None,
 ) -> str:
     secret = (
         settings.REFRESH_JWT_SECRET if token_type == "refresh" else settings.JWT_SECRET
@@ -19,6 +22,8 @@ def create_token(
         "jti": str(uuid.uuid4()),
         "type": token_type,
     }
+    if extra_payload:
+        payload.update(extra_payload)
     return jwt.encode(payload, secret, algorithm=settings.JWT_ALGORITHM)
 
 

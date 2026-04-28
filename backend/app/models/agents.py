@@ -38,3 +38,13 @@ class TelegramLink(Base, BaseMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(index=True)
     telegram_chat_id: Mapped[str] = mapped_column(index=True)
     telegram_user_id: Mapped[str] = mapped_column(index=True)
+
+
+class TelegramLinkToken(Base, BaseMixin):
+    """Temporary token for linking a Telegram account."""
+
+    __tablename__ = "telegram_link_tokens"
+    token: Mapped[str] = mapped_column(index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    expires_at: Mapped[DateTime] = mapped_column(DateTime)

@@ -5,4 +5,8 @@ from app.models.agent_session import AgentSession
 from app.models.telegram_link import TelegramLink
 from app.models.user_api_key import UserApiKey
 
-__all__ = ["Base", "BaseMixin", "AgentSession", "TelegramLink", "UserApiKey"]
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.models.telegram_link_token import TelegramLinkToken
+
+__all__ = ["Base", "BaseMixin", "AgentSession", "TelegramLink", "UserApiKey", "Tenant", "TenantMember", "TelegramLinkToken"]

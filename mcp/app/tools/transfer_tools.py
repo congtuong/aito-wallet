@@ -75,9 +75,12 @@ async def create_transfer(
             created_by=created_by_uuid,
         )
 
+        await db.commit()
+
         desc_part = f" - {description}" if description else ""
         return f"Transfer created: {from_member.name} -> {to_member.name}: {amount:,} VND{desc_part}"
     except ValueError as e:
+        await db.rollback()
         raise ValueError(f"Transfer error: {e}")
 
 

@@ -1,8 +1,8 @@
 'use client'
 
 import React from 'react'
-import { z } from 'zod'
 import { CreateExpenseRenderer } from '@/components/copilot/CreateExpenseRenderer'
+import { BankTransferQrRenderer } from '@/components/copilot/BankTransferQrRenderer'
 import { ListExpensesRenderer } from '@/components/copilot/ListExpensesRenderer'
 import { ReportRenderer } from '@/components/copilot/ReportRenderer'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
@@ -15,7 +15,7 @@ export interface CentralizedCopilotAction {
   name: string
   description: string
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  parameters?: any
+  parameters?: any[]
   available?: 'remote' | 'disabled'
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   render: (props: any) => React.JSX.Element
@@ -43,33 +43,43 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
   {
     name: 'get_summary',
     description: "View overview report",
-    parameters: z.object({}),
+    available: 'remote',
+    parameters: [],
     render: (props) => <ReportRenderer title="Overview Report" {...props} />,
   },
   {
     name: 'get_debts',
     description: "View simplified debt report",
-    parameters: z.object({}),
+    available: 'remote',
+    parameters: [],
     render: (props) => <ReportRenderer title="Debt Report" {...props} />,
   },
   {
     name: 'get_monthly_report',
     description: "View monthly report",
-    parameters: z.object({}),
+    available: 'remote',
+    parameters: [],
     render: (props) => <ReportRenderer title="Monthly Report" {...props} />,
   },
   {
     name: 'list_members',
     description: "List members and their balances",
-    parameters: z.object({}),
+    available: 'remote',
+    parameters: [],
     render: (props) => <ReportRenderer title="Member List" {...props} />,
   },
   {
     name: 'close_expense',
     description: "Settle an expense to update balances",
-    parameters: z.object({
-      cash_out_id: z.string(),
-    }),
+    available: 'remote',
+    parameters: [
+      {
+        name: 'cash_out_id',
+        type: 'string',
+        description: 'The ID of the cash out to settle',
+        required: true,
+      },
+    ],
     render: (props) => (
       <BaseToolRenderer
         status={props.status}
@@ -86,5 +96,67 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
         </div>
       </BaseToolRenderer>
     ),
+  },
+  {
+    name: 'generate_bank_transfer_qr',
+    description: 'Generate a Bank QR for a pending settlement transfer',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'transfer_id',
+        type: 'string',
+        description: 'The ID of the transfer',
+        required: true,
+      },
+      {
+        name: 'bank_config_id',
+        type: 'string',
+        description: 'Optional bank configuration ID',
+        required: false,
+      },
+    ],
+    render: (props) => <BankTransferQrRenderer {...props} />,
+  },
+  {
+    name: 'request_payment_review',
+    description: 'Ask the receiver to review a payment',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'payment_id',
+        type: 'string',
+        description: 'The ID of the payment to review',
+        required: true,
+      },
+    ],
+    render: (props) => <ReportRenderer title="Payment Review Requested" {...props} />,
+  },
+  {
+    name: 'approve_payment_review',
+    description: 'Approve a payment review',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'payment_id',
+        type: 'string',
+        description: 'The ID of the payment to approve',
+        required: true,
+      },
+    ],
+    render: (props) => <ReportRenderer title="Payment Approved" {...props} />,
+  },
+  {
+    name: 'reject_payment_review',
+    description: 'Reject a payment review',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'payment_id',
+        type: 'string',
+        description: 'The ID of the payment to reject',
+        required: true,
+      },
+    ],
+    render: (props) => <ReportRenderer title="Payment Rejected" {...props} />,
   },
 ]

@@ -39,6 +39,12 @@ import type {
   UserResponse,
   UserBankAccountResponse,
   UserBankAccountUpdate,
+  TelegramLinkTokenResponse,
+  TelegramStatusResponse,
+  GhostVerifyRequest,
+  GhostSetPinRequest,
+  GhostAuthResponse,
+  PublicMemberResponse,
 } from './types'
 export { calculateLineItemsTotal } from './cash-out-helpers'
 
@@ -54,9 +60,17 @@ class ApiError extends Error {
   }
 }
 
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null
+  const value = `; ${document.cookie}`
+  const parts = value.split(`; ${name}=`)
+  if (parts.length === 2) return parts.pop()?.split(';').shift() || null
+  return null
+}
+
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
-  return localStorage.getItem('accessToken')
+  return localStorage.getItem('accessToken') || getCookie('token')
 }
 
 function getRefreshToken(): string | null {
@@ -64,9 +78,11 @@ function getRefreshToken(): string | null {
   return localStorage.getItem('refreshToken')
 }
 
-function setTokens(access: string, refresh: string) {
+export function setTokens(access: string, refresh?: string) {
   localStorage.setItem('accessToken', access)
-  localStorage.setItem('refreshToken', refresh)
+  if (refresh) {
+    localStorage.setItem('refreshToken', refresh)
+  }
   if (typeof document !== 'undefined') {
     document.cookie = `token=${access}; path=/; SameSite=Lax`
     window.dispatchEvent(new Event('auth-token-updated'))
@@ -96,6 +112,8 @@ async function request<T>(
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
+  } else {
+    console.warn(`[API] No token found for request: ${path}`)
   }
 
   let response = await fetch(`${API_BASE}${path}`, {
@@ -104,7 +122,12 @@ async function request<T>(
   })
 
   // Handle 401 and try to refresh
-  const isAuthPath = path.includes('/api/auth/login') || path.includes('/api/auth/register') || path.includes('/api/auth/refresh')
+  const isAuthPath =
+    path.includes('/api/auth/login') ||
+    path.includes('/api/auth/register') ||
+    path.includes('/api/auth/refresh') ||
+    path.includes('/api/ghost/verify') ||
+    path.includes('/api/ghost/set-pin')
   if (response.status === 401 && !isAuthPath) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
@@ -523,6 +546,8 @@ async function agentsRequest<T>(
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
+  } else {
+    console.warn(`[API/Agents] No token found for request: ${path}`)
   }
 
   let response = await fetch(`${AGENTS_BASE}${path}`, {
@@ -531,7 +556,13 @@ async function agentsRequest<T>(
   })
 
   // Handle 401 and try to refresh
-  if (response.status === 401) {
+  const isAuthPath =
+    path.includes('/api/auth/login') ||
+    path.includes('/api/auth/register') ||
+    path.includes('/api/auth/refresh') ||
+    path.includes('/api/ghost/verify') ||
+    path.includes('/api/ghost/set-pin')
+  if (response.status === 401 && !isAuthPath) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
       try {
@@ -588,6 +619,16 @@ export const aiSettingsApi = {
   },
 }
 
+export const telegramApi = {
+  getLinkToken(tenantId: string): Promise<TelegramLinkTokenResponse> {
+    return agentsRequest(`/api/telegram/link-token?tenant_id=${tenantId}`)
+  },
+
+  getStatus(tenantId: string): Promise<TelegramStatusResponse> {
+    return agentsRequest(`/api/telegram/status?tenant_id=${tenantId}`)
+  },
+}
+
 // --- Helpers ---
 
 export function formatVnd(amount: number): string {
@@ -630,5 +671,31 @@ export const bankConfigApi = {
 export const bankListApi = {
   list(): Promise<BankOption[]> {
     return request('/api/bank-list')
+  },
+}
+
+// --- Ghost ---
+
+export const ghostApi = {
+  listMembers(tenantId: string): Promise<PublicMemberResponse[]> {
+    return request(`/api/ghost/tenants/${tenantId}/members`)
+  },
+
+  verify(data: GhostVerifyRequest): Promise<GhostAuthResponse> {
+    return request('/api/ghost/verify', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  setPin(data: GhostSetPinRequest): Promise<void> {
+    return request('/api/ghost/set-pin', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  getMe(tenantId: string): Promise<MemberResponse> {
+    return request(`/api/ghost/tenants/${tenantId}/me`)
   },
 }

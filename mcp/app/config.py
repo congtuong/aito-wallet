@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     MCP_PORT: int = 8002
     MCP_API_KEY: str = "dev-mcp-key-change-in-production"
     JWT_SECRET: str = "dev-secret-change-in-production"
+    BACKEND_URL: str = "http://localhost:8000"
 
     model_config = {
         "env_file": ".env",

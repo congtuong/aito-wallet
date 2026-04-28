@@ -51,17 +51,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Only fetch if we have a token but no user yet
-    if (accessToken && !user) {
+    // Skip if we're in a ghost portal as ghost tokens are restricted and don't have a regular user profile
+    const isGhostPath = typeof window !== 'undefined' && window.location.pathname.includes('/share/dashboard')
+
+    if (accessToken && !user && !isGhostPath) {
       setIsLoading(true)
       authApi
         .me()
         .then(setUser)
         .catch(() => {
-          localStorage.removeItem('accessToken')
-          localStorage.removeItem('refreshToken')
-          setAccessToken(null)
-          setRefreshToken(null)
-          setUser(null)
+          // Only clear if we're not in a ghost session
+          if (!isGhostPath) {
+            localStorage.removeItem('accessToken')
+            localStorage.removeItem('refreshToken')
+            setAccessToken(null)
+            setRefreshToken(null)
+            setUser(null)
+          }
         })
         .finally(() => setIsLoading(false))
     } else if (!accessToken) {

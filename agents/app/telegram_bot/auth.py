@@ -23,19 +23,27 @@ async def get_linked_member(
     Returns:
         Member dict with tenant_id, member_id, member_name or None
     """
-    # Query telegram_links table
-    stmt = select(TelegramLink).where(TelegramLink.telegram_user_id == str(telegram_user_id))
-    result = await db.execute(stmt)
-    link = result.scalar_one_or_none()
+    from app.models.tenant_member import TenantMember
 
-    if not link:
+    # Query telegram_links table joined with tenant_members
+    stmt = (
+        select(TelegramLink, TenantMember)
+        .join(TenantMember, TelegramLink.user_id == TenantMember.user_id)
+        .where(TelegramLink.telegram_user_id == str(telegram_user_id))
+    )
+    result = await db.execute(stmt)
+    row = result.first()
+
+    if not row:
         return None
 
-    # Get member details (user_id IS the member_id in TelegramLink)
+    link, member = row
+
+    # Get member details
     return {
-        "id": link.user_id,
-        "tenant_id": None,  # Would need to query tenant_members table
-        "member_name": f"Member {link.user_id}",
+        "id": member.id,
+        "tenant_id": member.tenant_id,
+        "member_name": member.name,
     }
 
 
@@ -54,12 +62,24 @@ async def create_link_token(
     Returns:
         Link token string
     """
+    from app.models.telegram_link_token import TelegramLinkToken
+
     # Generate secure token
     token = secrets.token_urlsafe(32)
 
-    # Store token with expiration (24 hours)
-    # In a real implementation, you'd have a link_tokens table
-    # For now, return the token
+    # Store token with expiration (1 hour)
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+
+    link_token = TelegramLinkToken(
+        token=token,
+        user_id=user_id,
+        tenant_id=tenant_id,
+        expires_at=expires_at.replace(tzinfo=None), # Store as naive UTC
+    )
+
+    db.add(link_token)
+    await db.commit()
+
     return token
 
 
@@ -76,16 +96,26 @@ async def verify_link_token(
     Returns:
         User info dict or None if invalid/expired
     """
-    # In a real implementation, check link_tokens table
-    # For now, return None
-    return None
+    from app.models.telegram_link_token import TelegramLinkToken
+
+    stmt = select(TelegramLinkToken).where(TelegramLinkToken.token == token)
+    result = await db.execute(stmt)
+    link_token = result.scalar_one_or_none()
+
+    if not link_token or link_token.is_expired:
+        return None
+
+    return {
+        "user_id": link_token.user_id,
+        "tenant_id": link_token.tenant_id,
+    }
 
 
 async def link_telegram_account(
     db: AsyncSession,
-    member_id: uuid.UUID,
-    telegram_user_id: int,
-    telegram_chat_id: int,
+    user_id: uuid.UUID,
+    telegram_user_id: str,
+    telegram_chat_id: str,
 ) -> TelegramLink:
     """Link Telegram account to a member.
 
@@ -111,12 +141,12 @@ async def link_telegram_account(
 
     # Create link
     link = TelegramLink(
-        user_id=member_id,  # Assuming member_id is the user_id
-        telegram_chat_id=str(telegram_chat_id),
-        telegram_user_id=str(telegram_user_id),
+        user_id=user_id,
+        telegram_chat_id=telegram_chat_id,
+        telegram_user_id=telegram_user_id,
     )
 
     db.add(link)
-    await db.flush()
+    await db.commit()
 
     return link

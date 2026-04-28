@@ -16,7 +16,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Loader2,
+  Lock as LockIcon,
+  Share2,
+} from "lucide-react";
+import { toast } from "sonner";
 
 export default function MembersPage({
   params,
@@ -68,6 +76,21 @@ export default function MembersPage({
           <p className="text-muted-foreground">
             Manage your team members and their balances.
           </p>
+          <div className="mt-2 text-sm">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-indigo-600 bg-indigo-50 border-indigo-100 hover:bg-indigo-100"
+              onClick={() => {
+                const url = `${window.location.origin}/t/${tenantId}/share`;
+                navigator.clipboard.writeText(url);
+                toast.success("Copied group share link!");
+              }}
+            >
+              <Share2 className="mr-2 h-3 w-3" />
+              Copy Group Share Link
+            </Button>
+          </div>
         </div>
         <Link href={`/t/${tenantId}/members/new`}>
           <Button>
@@ -119,6 +142,28 @@ export default function MembersPage({
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Reset PIN"
+                        onClick={async () => {
+                          if (confirm(`Reset PIN for ${member.name}?`)) {
+                            await memberApi.update(tenantId, member.id, {
+                              pin: null,
+                            });
+                            toast.success("PIN reset successfully");
+                            setMembers(
+                              members.map((m) =>
+                                m.id === member.id
+                                  ? { ...m, has_pin: false }
+                                  : m,
+                              ),
+                            );
+                          }
+                        }}
+                      >
+                        <LockIcon className="h-4 w-4 text-amber-500" />
+                      </Button>
                       <Button
                         variant="ghost"
                         size="icon"

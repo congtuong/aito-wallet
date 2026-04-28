@@ -1,11 +1,14 @@
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.tenant_member import TenantMember
 from app.schemas.transfer import TransferCreate, TransferResponse
 from app.services.transfers.service import TransferService
+from app.shared.dependencies import get_tenant_member, get_admin_member
 
 router = APIRouter(prefix="/transfers", tags=["transfers"])
 
@@ -14,6 +17,7 @@ router = APIRouter(prefix="/transfers", tags=["transfers"])
 async def create_transfer(
     tenant_id: uuid.UUID,
     data: TransferCreate,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new transfer between members."""
@@ -36,17 +40,25 @@ async def create_transfer(
 @router.get("/{tenant_id}", response_model=list[TransferResponse])
 async def list_transfers(
     tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """List all transfers for a tenant."""
+    """List transfers for a tenant, filtered for non-admins."""
     service = TransferService(db)
-    return await service.list(tenant_id)
+
+    # If member is admin/owner, show all. If guest/member/ghost, show only their own.
+    if current_member.role in ["admin", "owner"]:
+        return await service.list(tenant_id)
+
+    # Filter by member_id (either sender or receiver)
+    return await service.list_for_member(tenant_id, current_member.id)
 
 
 @router.delete("/{tenant_id}/{transfer_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_transfer(
     tenant_id: uuid.UUID,
     transfer_id: uuid.UUID,
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a transfer and reverse balance changes."""

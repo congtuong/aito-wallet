@@ -31,19 +31,33 @@ export default function DashboardPage({
       memberApi.list(tenantId),
       cashOutApi.list(tenantId, { limit: "5" }),
     ]).then(([tenantResult, membersResult, cashOutsResult]) => {
-      if (tenantResult.status === "fulfilled") setTenant(tenantResult.value);
-      if (membersResult.status === "fulfilled") setMembers(membersResult.value);
-      if (cashOutsResult.status === "fulfilled")
+      if (tenantResult.status === "fulfilled" && tenantResult.value) {
+        setTenant(tenantResult.value);
+      }
+      if (
+        membersResult.status === "fulfilled" &&
+        Array.isArray(membersResult.value)
+      ) {
+        setMembers(membersResult.value);
+      }
+      if (
+        cashOutsResult.status === "fulfilled" &&
+        Array.isArray(cashOutsResult.value)
+      ) {
         setRecentCashOuts(cashOutsResult.value.slice(0, 5));
+      }
       setIsLoading(false);
     });
   }, [tenantId]);
 
   useEffect(() => {
     if (!isLoading && containerRef.current) {
+      const targets = cardRefs.current.filter(Boolean);
+      if (targets.length === 0) return;
+
       // Animate cards in with stagger
       gsap.fromTo(
-        cardRefs.current,
+        targets,
         { opacity: 0, y: 20 },
         {
           opacity: 1,

@@ -17,7 +17,7 @@ from app.schemas.payment import (
 from app.models.tenant_member import TenantMember
 from app.services.payments.sepay import SePayParser
 from app.services.payments.service import PaymentService
-from app.shared.dependencies import get_tenant_member
+from app.shared.dependencies import get_tenant_member, get_admin_member
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"])
 
@@ -28,10 +28,10 @@ async def get_payment_service(
     return PaymentService(db, SePayParser())
 
 
-@router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)
 async def create_payment(
     tenant_id: uuid.UUID,
     payment_data: PaymentCreate,
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
     transfer = await service.record_manual(
@@ -43,9 +43,9 @@ async def create_payment(
     return PaymentResponse.model_validate(transfer)
 
 
-@router.get("", response_model=list[PaymentResponse])
 async def list_payments(
     tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
     source: str | None = None,
     status: str | None = None,
@@ -60,12 +60,12 @@ async def list_payments(
     return [PaymentResponse.model_validate(p) for p in payments]
 
 
-@router.patch("/{payment_id}", response_model=PaymentResponse)
 async def update_payment_status(
     tenant_id: uuid.UUID,
     payment_id: uuid.UUID,
     status_data: PaymentVerify,
     verifier_id: uuid.UUID,
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
     try:

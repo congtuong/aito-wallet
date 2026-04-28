@@ -1,3 +1,4 @@
+from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
@@ -167,5 +168,17 @@ class TransferService:
             List of Transfer instances
         """
         stmt = select(Transfer).where(Transfer.tenant_id == tenant_id)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def list_for_member(
+        self, tenant_id: uuid.UUID, member_id: uuid.UUID
+    ) -> list[Transfer]:
+        """List transfers where the member is either sender or receiver."""
+        stmt = select(Transfer).where(
+            Transfer.tenant_id == tenant_id,
+            (Transfer.from_member_id == member_id)
+            | (Transfer.to_member_id == member_id),
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())

@@ -7,18 +7,66 @@ even through prompt injection.
 from contextlib import asynccontextmanager
 
 from mcp.server.fastmcp import FastMCP
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from http import HTTPStatus
+from mcp.server.streamable_http import StreamableHTTPServerTransport
+from mcp.types import JSONRPCResponse, JSONRPCError, CallToolResult
 
 from app.config import settings
 from app.database import async_session
 from app.middleware import ApiKeyMiddleware
-from app.tenant_context import get_tenant_id
-from app.tools import member_tools, expense_tools, transfer_tools, report_tools
+from app.tenant_context import get_tenant_id, get_auth_token
+from app.tools import member_tools, expense_tools, transfer_tools, report_tools, payment_tools
 
 
 # Create FastMCP server
 mcp = FastMCP("badminton-tools")
+
+
+# Re-implementing robust monkeypatches to force JSON mode and correct status codes.
+# This is necessary because SSE-based tool calls send headers (200 OK) before the tool executes.
+# By forcing JSON mode for tool calls, we can wait for the result and set 400 if it fails.
+
+_original_create_json_response = StreamableHTTPServerTransport._create_json_response
+_original_handle_request = StreamableHTTPServerTransport.handle_request
+
+
+async def _patched_handle_request(self, scope, receive, send):
+    # Force JSON response mode for all POST requests (tool calls) to ensure status codes are respected.
+    if scope.get("method") == "POST":
+        self.is_json_response_enabled = True
+        self._is_json_response_enabled = True
+    return await _original_handle_request(self, scope, receive, send)
+
+
+def _patched_create_json_response(self, response_message, status_code=HTTPStatus.OK, headers=None):
+    if response_message and status_code == HTTPStatus.OK:
+        # Check for errors in the response message
+        is_error = False
+
+        # 1. Standard JSON-RPC error object
+        if hasattr(response_message, "root") and isinstance(response_message.root, JSONRPCError):
+            is_error = True
+        # 2. MCP tool execution error (isError: true in result)
+        elif hasattr(response_message, "root") and isinstance(response_message.root, JSONRPCResponse):
+            result = response_message.root.result
+            if hasattr(result, "isError") and result.isError:
+                is_error = True
+            elif isinstance(result, dict) and result.get("isError"):
+                is_error = True
+            elif hasattr(result, "get") and result.get("isError"):
+                is_error = True
+
+        if is_error:
+            status_code = HTTPStatus.BAD_REQUEST
+
+    return _original_create_json_response(self, response_message, status_code, headers)
+
+
+StreamableHTTPServerTransport.handle_request = _patched_handle_request
+StreamableHTTPServerTransport._create_json_response = _patched_create_json_response
 
 
 @asynccontextmanager
@@ -35,11 +83,14 @@ async def get_db():
 async def list_members() -> str:
     """List all members with their current balances.
 
-    Tenant context is injected via middleware — not a parameter.
-    The LLM cannot specify which tenant to query.
+    Retrieves a list of all members (real and ghost) associated with the current tenant,
+    showing their unique ID, name, and current financial balance.
 
     Returns:
-        Formatted list of members with balances in VND
+        Formatted multi-line string. Each line showing:
+        - Member Name
+        - Member ID (UUID)
+        - Current balance (e.g., '50,000 VND' or 'OWES 20,000 VND')
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -48,13 +99,14 @@ async def list_members() -> str:
 
 @mcp.tool()
 async def get_balance(name: str) -> str:
-    """Get the current balance for a specific member.
+    """Get the current balance for a specific member by name or ID.
 
     Args:
-        name: The member name
+        name: The member's name or their UUID string.
 
     Returns:
-        Formatted balance in VND
+        A human-readable string indicating the member's name and their current balance.
+        Positive values indicate they are owed money; negative values indicate they owe money.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -63,7 +115,14 @@ async def get_balance(name: str) -> str:
 
 @mcp.tool()
 async def add_member(name: str) -> str:
-    """Add a new ghost member to the current tenant."""
+    """Add a new 'ghost member' to the group.
+
+    A ghost member is a person tracked for balance purposes who doesn't have an individual
+    account/login for the system. Useful for tracking irregular participants.
+
+    Args:
+        name: The display name of the new member.
+    """
     tenant_id = get_tenant_id()
     async with get_db() as db:
         return await member_tools.add_member(db, tenant_id, name)
@@ -86,20 +145,28 @@ async def create_expense(
 ) -> str:
     """Create a shared expense with automatic split calculation.
 
+    This tool handles the logic of dividing a total amount among multiple participants
+    using different mathematical split strategies. It creates an 'OPEN' expense that
+    must be closed later to actually update member balances.
+
     Args:
-        created_by_name: Name of member creating the expense
-        paid_by_name: Name of member who paid
-        title: Expense description
-        category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'
-        total_amount: Total expense amount in VND (integer)
-        split_type: One of 'equal', 'custom', 'percentage'
-        participant_names: List of participant names
-        custom_splits: For 'custom': dict of name -> amount
-                       For 'percentage': dict of name -> percentage
-        notes: Optional notes
+        created_by_name: Name/ID of the member creating the record.
+        paid_by_name: Name/ID of the member who physically paid the bill.
+        title: Short descriptive title (e.g., 'Badminton Court Booking').
+        category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'.
+        total_amount: Total amount in VND (e.g., 200000).
+        split_type: Strategy for dividing costs:
+            - 'equal': Divides total equally among all participants (handles VND rounding).
+            - 'custom': Each participant is assigned a specific VND amount.
+            - 'percentage': Each participant is assigned a percentage (total must sum to 100).
+        participant_names: List of member names/IDs involved in the expense.
+        custom_splits: Required for 'custom' or 'percentage' splits.
+            Example for 'custom': {"Member A": 150000, "Member B": 50000}
+            Example for 'percentage': {"Member A": 75, "Member B": 25}
+        notes: Optional extra details about the expense.
 
     Returns:
-        Confirmation message with share breakdown
+        Confirmation message with the computed share breakdown for each participant.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -130,22 +197,30 @@ async def create_multi_line_expense(
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
 ) -> str:
-    """Create an expense with multiple line items (invoice-style).
+    """Create a complex expense with multiple different line items (invoice-style).
+
+    Useful when one payment covers multiple different things (e.g., shuttlecocks + court fees)
+    where different groups of people might be sharing different items.
 
     Args:
-        created_by_name: Name of member creating the expense
-        paid_by_name: Name of member who paid
-        line_items: List of dicts with keys: description, quantity, unit_price,
-            and optional line-level overrides: participant_names, split_type, custom_splits
-        split_type: One of 'equal', 'custom', 'percentage'
-        participant_names: Default list of participant names when a line does not define its own
-        category: Expense category (default 'other')
-        title: Optional title (auto-generated from first line item if omitted)
-        custom_splits: Default split config for lines using custom/percentage without overrides
-        notes: Optional notes
+        created_by_name: Name/ID of the member creating the record.
+        paid_by_name: Name/ID of the member who physically paid.
+        line_items: List of dictionary objects. Each must have:
+            - 'description': (str) What this item is.
+            - 'unit_price': (int) Price per unit in VND.
+            - 'quantity': (int, optional) Default is 1.
+            - 'participant_names': (list, optional) Override default participants for this line.
+            - 'split_type': (str, optional) Override default split type for this line.
+            - 'custom_splits': (dict, optional) Override default splits for this line.
+        split_type: Default split strategy ('equal', 'custom', 'percentage') if not specified on lines.
+        participant_names: Default participants if not specified on individual lines.
+        category: Overall category (default 'other').
+        title: Optional title. Defaults to the description of the first line item.
+        custom_splits: Default split details if not specified on lines.
+        notes: Optional additional context.
 
     Returns:
-        Confirmation message with line items and share breakdown
+        Detailed confirmation with line-by-line breakdown and total shares.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -203,10 +278,18 @@ async def validate_cash_out(
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
 ) -> dict:
-    """Validate a cash-out draft without mutating data.
+    """Validate a cash-out draft without actually saving it to the database.
 
-    Returns a structured result with missing members, computed totals,
-    validation errors, and a normalized draft payload.
+    Perform a 'dry run' to check if participants exist, if the split math adds up correctly,
+    and what the final amounts would be.
+
+    Returns:
+        A dictionary containing:
+        - 'ok': boolean, true if valid.
+        - 'errors': list of strings explaining why it's invalid.
+        - 'missing_members': list of names that couldn't be resolved.
+        - 'computed_total': final total amount.
+        - 'normalized_draft': the data as it would be sent to creation tools.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -254,10 +337,12 @@ async def create_multi_line_cash_out(
 
 @mcp.tool()
 async def list_expenses() -> str:
-    """List all expenses for the current tenant.
+    """List all expenses (cash-outs) for the current tenant.
+
+    Shows historical and active expenses, their categories, total amounts, and statuses.
 
     Returns:
-        Formatted list of expenses with status
+        Formatted multi-line list. 'OPEN' expenses are pending; 'CLOSED' are finalized.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -266,17 +351,39 @@ async def list_expenses() -> str:
 
 @mcp.tool()
 async def close_expense(cash_out_id: str) -> str:
-    """Close an expense and update member balances.
+    """Finalize an expense, update member balances, and create settlement transfers.
+
+    This tool takes an 'OPEN' expense and closes it.
+    Side Effects:
+    - Sets expense status to 'CLOSED'.
+    - Automatically creates 'Pending' transfers from each participant to the payer.
+    - Recalculates the affected members' net balances based on these new transfers.
+
+    Args:
+        cash_out_id: The unique UUID of the expense to close.
+
+    Returns:
+        Confirmation message.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await expense_tools.close_expense(db, cash_out_id, tenant_id)
+
+
+@mcp.tool()
+async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> str:
+    """Change the member who paid for an open expense.
 
     Args:
         cash_out_id: The expense/cash out UUID
+        new_paid_by_name: Name or ID of the newly assigned payer
 
     Returns:
         Confirmation message
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
-        return await expense_tools.close_expense(db, cash_out_id, tenant_id)
+        return await expense_tools.update_expense_payer(db, tenant_id, cash_out_id, new_paid_by_name)
 
 
 # ===== TRANSFER TOOLS (NO tenant_id parameter) =====
@@ -290,17 +397,20 @@ async def create_transfer(
     description: str | None = None,
     created_by_name: str | None = None,
 ) -> str:
-    """Create a money transfer between members and update balances.
+    """Create a direct money transfer between two members.
+
+    Use this for direct payments (e.g., Member A paying back Member B for a coffee)
+    rather than shared group expenses.
 
     Args:
-        from_name: Name of member sending money
-        to_name: Name of member receiving money
-        amount: Amount in VND (integer)
-        description: Optional description
-        created_by_name: Name of member creating the transfer (defaults to sender)
+        from_name: Name/ID of the member sending the money.
+        to_name: Name/ID of the member receiving the money.
+        amount: Amount in VND (integer).
+        description: Optional context (e.g., 'Pay back for lunch').
+        created_by_name: Optional creator name. Defaults to the sender.
 
     Returns:
-        Confirmation message
+        Confirmation message. Transfers are created with 'Completed' status immediately.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -317,10 +427,12 @@ async def create_transfer(
 
 @mcp.tool()
 async def list_transfers() -> str:
-    """List all transfers for the current tenant.
+    """List all financial transfers for the current tenant.
+
+    Includes both direct transfers and settlement transfers generated from expenses.
 
     Returns:
-        Formatted list of transfers
+        Formatted multi-line list of all transactions.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -332,10 +444,14 @@ async def list_transfers() -> str:
 
 @mcp.tool()
 async def get_summary() -> str:
-    """Get summary report with totals by category.
+    """Get a high-level summary of group finances for the current tenant.
 
     Returns:
-        Formatted summary report
+        A report showing:
+        - Total top-ups (money coming into the group).
+        - Total cash outs (money spent).
+        - Total internal transfers.
+        - Breakdown of spending by category (Booking, Ministop, etc.).
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -344,10 +460,13 @@ async def get_summary() -> str:
 
 @mcp.tool()
 async def get_debts() -> str:
-    """Get simplified debt report showing who owes whom.
+    """Get a report of simplified debt relationships.
+
+    Uses a simplification algorithm to minimize the number of actual payments needed
+    to clear all debts within the group.
 
     Returns:
-        Formatted debt report with simplified relationships
+        List of 'Who owes how much to whom' (e.g., 'Alice owes Bob: 50,000 VND').
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -356,14 +475,85 @@ async def get_debts() -> str:
 
 @mcp.tool()
 async def get_monthly_report() -> str:
-    """Get monthly breakdown of payments, expenses, and transfers.
+    """Get a monthly chronological breakdown of all group financial activity.
 
     Returns:
-        Formatted monthly report
+        A report grouped by month showing total incoming and outgoing funds.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
         return await report_tools.get_monthly_report(db, tenant_id)
+
+
+# ===== PAYMENT TOOLS (BACKEND-PROXIED, AUTH REQUIRED) =====
+
+
+@mcp.tool()
+async def generate_bank_transfer_qr(transfer_id: str, bank_config_id: str | None = None) -> dict:
+    """Generate a bank transfer (VietQR) image/data for a pending transfer.
+
+    Used when a member wants to pay a debt via bank transfer.
+
+    Args:
+        transfer_id: The UUID of the pending transfer record.
+        bank_config_id: Optional specific bank account configuration to use.
+
+    Returns:
+        Dictionary containing QR data and payment instructions.
+    """
+    tenant_id = get_tenant_id()
+    auth_token = get_auth_token()
+    return await payment_tools.generate_bank_transfer_qr(
+        tenant_id=tenant_id,
+        auth_token=auth_token,
+        transfer_id=transfer_id,
+        bank_config_id=bank_config_id,
+    )
+
+
+@mcp.tool()
+async def request_payment_review(payment_id: str) -> dict:
+    """Signal that a payment has been made and is ready for the receiver to review.
+
+    Args:
+        payment_id: The UUID of the transfer/payment record.
+
+    Returns:
+        Updated payment status.
+    """
+    tenant_id = get_tenant_id()
+    auth_token = get_auth_token()
+    return await payment_tools.request_payment_review(tenant_id, auth_token, payment_id)
+
+
+@mcp.tool()
+async def approve_payment_review(payment_id: str) -> dict:
+    """Approve a payment after verifying the money has been received.
+
+    Args:
+        payment_id: The UUID of the transfer/payment record.
+
+    Returns:
+        Updated status. Approval move the transfer to 'Completed' status.
+    """
+    tenant_id = get_tenant_id()
+    auth_token = get_auth_token()
+    return await payment_tools.approve_payment_review(tenant_id, auth_token, payment_id)
+
+
+@mcp.tool()
+async def reject_payment_review(payment_id: str) -> dict:
+    """Reject a payment if the money was not received or the amount is wrong.
+
+    Args:
+        payment_id: The UUID of the transfer/payment record.
+
+    Returns:
+        Updated status.
+    """
+    tenant_id = get_tenant_id()
+    auth_token = get_auth_token()
+    return await payment_tools.reject_payment_review(tenant_id, auth_token, payment_id)
 
 
 async def health_check(request):

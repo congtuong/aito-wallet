@@ -22,7 +22,7 @@ from fastapi import FastAPI
 from app.auth_context import auth_token_var
 from app.config import settings
 from app.middleware import AguiAuthMiddleware
-from app.routers import api_keys, chat
+from app.routers import api_keys, chat, telegram
 from app.telegram_bot.bot import create_telegram_bot
 
 # Configure logging
@@ -69,6 +69,7 @@ base_app.add_middleware(AguiAuthMiddleware)
 
 base_app.include_router(chat.router, prefix="/api")
 base_app.include_router(api_keys.router, prefix="/api")
+base_app.include_router(telegram.router, prefix="/api")
 
 
 @base_app.get("/health")

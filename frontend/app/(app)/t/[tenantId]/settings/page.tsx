@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Copy, Trash2, LogOut, Key, Landmark } from "lucide-react";
+import { Copy, Trash2, LogOut, Key, Landmark, Send } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -34,6 +34,7 @@ import {
   bankConfigApi,
   bankListApi,
   memberApi,
+  telegramApi,
 } from "@/lib/api";
 import type {
   TenantResponse,
@@ -45,6 +46,7 @@ import type {
   BankOption,
   BankConfigCreate,
   MemberResponse,
+  TelegramStatusResponse,
 } from "@/lib/types";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { useAuth } from "@/lib/auth";
@@ -72,6 +74,11 @@ export default function SettingsPage() {
     useState<AIProvider>("gemini");
   const [apiKey, setApiKey] = useState("");
   const [isSavingAi, setIsSavingAi] = useState(false);
+
+  // Telegram Integration state
+  const [telegramStatus, setTelegramStatus] =
+    useState<TelegramStatusResponse | null>(null);
+  const [isLinkingTelegram, setIsLinkingTelegram] = useState(false);
 
   // Bank Config state
   const [members, setMembers] = useState<MemberResponse[]>([]);
@@ -144,6 +151,19 @@ export default function SettingsPage() {
     }
 
     loadBankData();
+  }, [tenantId]);
+
+  useEffect(() => {
+    async function loadTelegramStatus() {
+      try {
+        const status = await telegramApi.getStatus(tenantId);
+        setTelegramStatus(status);
+      } catch (error) {
+        console.error("Failed to load telegram status:", error);
+      }
+    }
+
+    loadTelegramStatus();
   }, [tenantId]);
 
   useEffect(() => {
@@ -355,6 +375,23 @@ export default function SettingsPage() {
       toast.error("Failed to create QR preview");
     }
   };
+
+  async function handleConnectTelegram() {
+    try {
+      setIsLinkingTelegram(true);
+      const { token, bot_username } = await telegramApi.getLinkToken(tenantId);
+
+      const link = `https://t.me/${bot_username}?start=${token}`;
+      window.open(link, "_blank");
+
+      toast.info("Đang chuyển hướng đến Telegram...");
+    } catch (error) {
+      console.error("Failed to get telegram link token:", error);
+      toast.error("Không thể lấy mã liên kết Telegram");
+    } finally {
+      setIsLinkingTelegram(false);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -574,6 +611,54 @@ export default function SettingsPage() {
                 <strong className="text-foreground">Note:</strong> Your API key
                 is stored securely and used only for your AI requests. Deleting
                 the API key will revert to using the system key.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Send className="h-5 w-5" />
+              Telegram Integration
+            </CardTitle>
+            <CardDescription>
+              Link your Telegram account to chat with the badminton assistant
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">Status</p>
+                {telegramStatus?.is_linked ? (
+                  <p className="text-sm text-green-600 font-medium">
+                    Linked ✅
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Not linked ❌</p>
+                )}
+              </div>
+              <Button
+                onClick={handleConnectTelegram}
+                disabled={isLinkingTelegram}
+                variant={telegramStatus?.is_linked ? "outline" : "default"}
+              >
+                {telegramStatus?.is_linked ? "Re-connect" : "Connect Telegram"}
+              </Button>
+            </div>
+
+            {telegramStatus?.is_linked && (
+              <div className="text-xs text-muted-foreground bg-muted p-2 rounded">
+                <p>Telegram User ID: {telegramStatus.telegram_user_id}</p>
+              </div>
+            )}
+
+            <div className="rounded-lg bg-blue-50 p-3 border border-blue-100">
+              <p className="text-xs text-blue-800 leading-tight">
+                <strong>How it works:</strong> Clicking Connect will open
+                Telegram. Send the <code>/start</code> command to automatically
+                link your account. Once linked, the assistant will recognize you
+                in both private and group chats.
               </p>
             </div>
           </CardContent>

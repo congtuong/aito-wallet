@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # App (Application Core)
 
@@ -9,17 +9,17 @@ Core application package containing the FastAPI application factory, configurati
 ## Key Files
 | File | Description |
 |------|-------------|
-| `main.py` | FastAPI app with lifespan (auto-creates tables), CORS middleware, all 13 routers included, `/health` endpoint |
+| `main.py` | FastAPI app with lifespan (auto-creates tables), CORS middleware, all 15 routers included, `/health` endpoint |
 | `config.py` | `Settings` via pydantic-settings: `DATABASE_URL`, `JWT_SECRET`, `JWT_ALGORITHM` (HS256), `JWT_EXPIRE_MINUTES` (1440), `CORS_ORIGINS` |
 | `database.py` | Async SQLAlchemy engine + `async_sessionmaker` with auto-commit/rollback in `get_db()` generator |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `models/` | SQLAlchemy ORM models (10 models across 9 files) with UUID PKs and `BaseMixin` |
-| `routers/` | FastAPI route modules (13 modules) exposing REST endpoints under `/api/` |
-| `schemas/` | Pydantic v2 models for request/response validation (11 modules) |
-| `services/` | Domain services organized by bounded context (9 domains) |
+| `models/` | SQLAlchemy ORM models (16 models across 12 files (including agents.py with AI/Telegram models, bank_config.py)) with UUID PKs and `BaseMixin` |
+| `routers/` | FastAPI route modules (15 modules — added bank_configs, ghost) exposing REST endpoints under `/api/` |
+| `schemas/` | Pydantic v2 models for request/response validation (13 modules — added pagination, bank_config) |
+| `services/` | Domain services organized by bounded context (9 domains) — internal additions: notifications/actions.py, payments/bankqr.py |
 | `auth/` | JWT token creation/verification and password hashing with bcrypt |
 | `shared/` | Cross-cutting: generic repository, FastAPI dependencies, activity logging |
 

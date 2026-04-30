@@ -3,7 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Copy, Trash2, LogOut, Key, Landmark, Send } from "lucide-react";
+import {
+  Copy,
+  Trash2,
+  LogOut,
+  Key,
+  Landmark,
+  Send,
+  Settings,
+} from "lucide-react";
 import {
   Card,
   CardContent,
@@ -94,6 +102,7 @@ export default function SettingsPage() {
   const [previewQrUrl, setPreviewQrUrl] = useState<string | null>(null);
 
   const cardsRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const currentTenantMember = findCurrentTenantMember(members, user?.id);
   const canEditBankConfig =
@@ -167,16 +176,25 @@ export default function SettingsPage() {
   }, [tenantId]);
 
   useEffect(() => {
-    if (!cardsRef.current) return;
+    if (!containerRef.current) return;
 
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-
-    tl.from(cardsRef.current?.children || [], {
-      opacity: 0,
-      y: 20,
-      stagger: 0.1,
-      duration: 0.4,
-    });
+    const ctx = gsap.context(() => {
+      gsap.from(".animate-header", {
+        y: -20,
+        opacity: 0,
+        duration: 0.6,
+        ease: "power3.out",
+      });
+      gsap.from(cardsRef.current?.children || [], {
+        opacity: 0,
+        y: 20,
+        stagger: 0.1,
+        duration: 0.4,
+        ease: "power2.out",
+        delay: 0.2,
+      });
+    }, containerRef);
+    return () => ctx.revert();
   }, [tenant, bankConfigs]);
 
   async function handleUpdateName() {
@@ -402,12 +420,22 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Group Settings</h1>
-        <p className="text-muted-foreground mt-1">
-          Manage your group configuration
-        </p>
+    <div ref={containerRef} className="space-y-10 pb-12">
+      {/* Premium Hero Card */}
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+        <div className="flex items-center gap-6">
+          <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
+            <Settings className="h-8 w-8" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-4xl font-heading font-black tracking-tight text-foreground">
+              {"Group Settings"}
+            </h1>
+            <p className="text-muted-foreground font-medium italic">
+              {"Manage your group\u0027s configuration"}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div ref={cardsRef} className="space-y-6">

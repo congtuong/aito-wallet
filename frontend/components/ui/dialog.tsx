@@ -58,18 +58,39 @@ const DialogContent = React.forwardRef<
   HTMLDivElement,
   DialogContentProps
 >(({ className, children, open, onOpenChange, ...props }, ref) => {
-  if (!open) return null
+  const [shouldRender, setShouldRender] = React.useState(false)
+  const [visible, setVisible] = React.useState(false)
+
+  React.useEffect(() => {
+    if (open) {
+      setShouldRender(true)
+      const raf = requestAnimationFrame(() => {
+        requestAnimationFrame(() => setVisible(true))
+      })
+      return () => cancelAnimationFrame(raf)
+    } else if (shouldRender) {
+      setVisible(false)
+      const timer = setTimeout(() => setShouldRender(false), 500)
+      return () => clearTimeout(timer)
+    }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!open && !shouldRender) return null
 
   return (
     <div className="fixed inset-0 z-[500] flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300"
+        className={cn(
+          "fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300",
+          visible ? "opacity-100" : "opacity-0"
+        )}
         onClick={() => onOpenChange?.(false)}
       />
       <div
         ref={ref}
         className={cn(
-          "relative z-[501] bg-background shadow-2xl rounded-[2.5rem] max-w-lg w-full border border-primary/5 p-6 animate-in zoom-in-95 fade-in duration-300",
+          "relative z-[501] bg-background shadow-2xl rounded-[2.5rem] max-w-lg w-full border border-primary/5 p-6 transition-all duration-300",
+          visible ? "opacity-100 scale-100" : "opacity-0 scale-95",
           className
         )}
         {...props}

@@ -24,10 +24,11 @@ from app.config import settings
 from app.middleware import AguiAuthMiddleware
 from app.routers import api_keys, chat, telegram
 from app.telegram_bot.bot import create_telegram_bot
+from app.agent.db import verify_agno_db
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s | %(message)s")
-logging.getLogger("agno").setLevel(logging.INFO)
+logging.getLogger("agno").setLevel(logging.DEBUG)
 logging.getLogger("mcp").setLevel(logging.INFO)
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,9 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
+    # Verify Agno DB is healthy on startup
+    await verify_agno_db()
+
     telegram_bot = create_telegram_bot()
 
     if telegram_bot:

@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Backend
 
@@ -19,7 +19,7 @@ FastAPI (Python 3.13) backend for the Badminton Fee Management application. Prov
 | Directory | Purpose |
 |-----------|---------|
 | `app/` | Application source code (FastAPI app, models, routers, schemas, services, auth, shared utilities) |
-| `tests/` | Test suite (pytest-asyncio with SQLite in-memory, 20 test files) |
+| `tests/` | Test suite (pytest-asyncio with SQLite in-memory, 26 test files) |
 | `alembic/` | Database migration scripts (standard Alembic, no AGENTS.md needed) |
 
 ## For AI Agents

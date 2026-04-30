@@ -3,6 +3,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.member_repo import MemberRepo
 from app.repositories.transfer_repo import TransferRepo
+from app.tools._response import ok
 
 
 async def _resolve_member(
@@ -28,26 +29,12 @@ async def create_transfer(
     amount: int,
     description: str | None = None,
     created_by_id: str | None = None,
-) -> str:
-    """Create a money transfer between members.
-
-    Args:
-        db: Database session
-        tenant_id: Tenant UUID as string
-        from_id: Sender member ID
-        to_id: Receiver member ID
-        amount: Amount in VND
-        description: Optional description
-        created_by_id: ID of member creating the transfer (defaults to sender)
-
-    Returns:
-        Confirmation message
-    """
+) -> dict:
+    """Create a money transfer between members."""
     member_repo = MemberRepo(db)
     transfer_repo = TransferRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 
-    # Get members
     from_member = await _resolve_member(member_repo, tenant_uuid, from_id)
     to_member = await _resolve_member(member_repo, tenant_uuid, to_id)
 
@@ -56,7 +43,6 @@ async def create_transfer(
     if not to_member:
         raise ValueError(f"Receiver '{to_id}' not found.")
 
-    # Get creator
     created_by_uuid = from_member.id
     if created_by_id:
         created_by_member = await _resolve_member(member_repo, tenant_uuid, created_by_id)
@@ -64,7 +50,6 @@ async def create_transfer(
             raise ValueError(f"Creator '{created_by_id}' not found.")
         created_by_uuid = created_by_member.id
 
-    # Create transfer
     try:
         transfer = await transfer_repo.create_and_update_balances(
             tenant_id=tenant_uuid,
@@ -74,45 +59,140 @@ async def create_transfer(
             description=description,
             created_by=created_by_uuid,
         )
-
         await db.commit()
-
-        desc_part = f" - {description}" if description else ""
-        return f"Transfer created: {from_member.name} -> {to_member.name}: {amount:,} VND{desc_part}"
     except ValueError as e:
         await db.rollback()
         raise ValueError(f"Transfer error: {e}")
 
+    return ok(
+        f"Transfer created: {from_member.name} -> {to_member.name}: {amount:,} VND",
+        {
+            "transfer_id": str(transfer.id),
+            "from_name": from_member.name,
+            "to_name": to_member.name,
+            "amount": amount,
+            "description": description,
+            "status": transfer.status,
+        },
+    )
 
-async def list_transfers(db: AsyncSession, tenant_id: str) -> str:
-    """List all transfers for a tenant.
 
-    Args:
-        db: Database session
-        tenant_id: Tenant UUID as string
-
-    Returns:
-        Formatted string with transfer list
-    """
+async def list_transfers(
+    db: AsyncSession,
+    tenant_id: str,
+    status: str | None = None,
+    from_name: str | None = None,
+    to_name: str | None = None,
+) -> dict:
+    """List transfers for a tenant with optional filters."""
     repo = TransferRepo(db)
-    tenant_uuid = uuid.UUID(tenant_id)
-    transfers = await repo.list_by_tenant(tenant_uuid)
-
-    if not transfers:
-        return "No transfers found."
-
-    # Get member names
     member_repo = MemberRepo(db)
+    tenant_uuid = uuid.UUID(tenant_id)
+
+    from_member_id = None
+    to_member_id = None
+    if from_name:
+        m = await _resolve_member(member_repo, tenant_uuid, from_name)
+        if m:
+            from_member_id = m.id
+    if to_name:
+        m = await _resolve_member(member_repo, tenant_uuid, to_name)
+        if m:
+            to_member_id = m.id
+
+    transfers = await repo.list_by_tenant(
+        tenant_uuid, status=status, from_member_id=from_member_id, to_member_id=to_member_id,
+    )
+
     members = await member_repo.get_by_tenant(tenant_uuid)
     member_names = {m.id: m.name for m in members}
 
-    lines = ["Transfers:", ""]
+    items = []
     for t in transfers:
-        from_name = member_names.get(t.from_member_id, "Unknown")
-        to_name = member_names.get(t.to_member_id, "Unknown")
-        desc_part = f" - {t.description}" if t.description else ""
-        lines.append(
-            f"{from_name} -> {to_name}: {t.amount:,} VND{desc_part}"
-        )
+        items.append({
+            "id": str(t.id),
+            "from_name": member_names.get(t.from_member_id, "Unknown"),
+            "to_name": member_names.get(t.to_member_id, "Unknown"),
+            "amount": t.amount,
+            "description": t.description,
+            "status": t.status,
+        })
 
-    return "\n".join(lines)
+    return ok(
+        f"{len(items)} transfer(s) found",
+        {"transfers": items},
+    )
+
+
+async def delete_transfer(db: AsyncSession, tenant_id: str, transfer_id: str) -> dict:
+    """Delete a transfer and reverse balance changes."""
+    from app.services.balance import recalculate
+
+    repo = TransferRepo(db)
+    tenant_uuid = uuid.UUID(tenant_id)
+    transfer_uuid = uuid.UUID(transfer_id)
+
+    transfer = await repo.get_by_id(transfer_uuid)
+    if not transfer or transfer.tenant_id != tenant_uuid:
+        raise ValueError("Transfer not found or access denied.")
+
+    affected_ids = set()
+    if transfer.from_member_id:
+        affected_ids.add(transfer.from_member_id)
+    affected_ids.add(transfer.to_member_id)
+
+    await db.delete(transfer)
+    await db.flush()
+
+    for mid in affected_ids:
+        await recalculate(db, mid)
+
+    await db.commit()
+
+    return ok(
+        "Transfer deleted and balances recalculated.",
+        {"transfer_id": transfer_id, "deleted": True},
+    )
+
+
+async def get_debt_summary(db: AsyncSession, tenant_id: str) -> dict:
+    """Get aggregated debt summary for the group."""
+    from sqlalchemy import select, func
+    from app.models.transfer import Transfer
+    from app.models.tenant_member import TenantMember
+
+    tenant_uuid = uuid.UUID(tenant_id)
+
+    pending_stmt = select(
+        func.count(Transfer.id),
+        func.sum(Transfer.amount),
+    ).where(
+        Transfer.tenant_id == tenant_uuid,
+        Transfer.status == "pending",
+    )
+    pending_result = await db.execute(pending_stmt)
+    pending_count, pending_total = pending_result.one()
+
+    progressing_stmt = select(
+        func.count(Transfer.id),
+        func.sum(Transfer.amount),
+    ).where(
+        Transfer.tenant_id == tenant_uuid,
+        Transfer.status == "progressing",
+    )
+    progressing_result = await db.execute(progressing_stmt)
+    progressing_count, progressing_total = progressing_result.one()
+
+    members_stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_uuid)
+    members_result = await db.execute(members_stmt)
+    members = list(members_result.scalars().all())
+    total_owed = sum(abs(m.balance) for m in members if m.balance < 0)
+
+    return ok(
+        f"Pending: {pending_count or 0}, In progress: {progressing_count or 0}, Total owed: {total_owed:,} VND",
+        {
+            "pending": {"count": pending_count or 0, "total": pending_total or 0},
+            "progressing": {"count": progressing_count or 0, "total": progressing_total or 0},
+            "total_owed": total_owed,
+        },
+    )

@@ -2,9 +2,11 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
+from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
 from app.shared.repository import SQLAlchemyRepository
@@ -107,6 +109,46 @@ class TransferService:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def get_debt_summary(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID | None = None,
+    ) -> dict:
+        """Get aggregated debt summary across all transfers."""
+        # Total pending amount + count
+        pending_stmt = select(
+            func.coalesce(func.sum(Transfer.amount), 0),
+            func.count(),
+        ).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.status.in_(["pending", "progressing"]),
+        )
+        total_pending, pending_count = (await self.session.execute(pending_stmt)).one()
+
+        # Progressing count
+        progressing_stmt = select(func.count()).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.status == "progressing",
+        )
+        progressing_count = (await self.session.execute(progressing_stmt)).scalar()
+
+        # My pending amount
+        my_pending = 0
+        if member_id:
+            my_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
+                Transfer.tenant_id == tenant_id,
+                Transfer.status.in_(["pending", "progressing"]),
+                Transfer.from_member_id == member_id,
+            )
+            my_pending = (await self.session.execute(my_stmt)).scalar()
+
+        return {
+            "total_pending_amount": total_pending,
+            "pending_count": pending_count,
+            "progressing_count": progressing_count,
+            "my_pending_amount": my_pending,
+        }
+
     async def complete(
         self,
         transfer_id: uuid.UUID,
@@ -165,12 +207,14 @@ class TransferService:
         page: int = 1,
         page_size: int = 20,
         status: str | None = None,
+        search: str | None = None,
     ) -> tuple[list[Transfer], int]:
         """
         List all transfers for a tenant.
 
         Args:
             tenant_id: Tenant UUID
+            search: Optional search string to filter by member name
 
         Returns:
             Tuple of (List of Transfer instances, total count)
@@ -178,6 +222,20 @@ class TransferService:
         stmt = select(Transfer).where(Transfer.tenant_id == tenant_id)
         if status:
             stmt = stmt.where(Transfer.status == status)
+        if search:
+            Sender = aliased(TenantMember)
+            Receiver = aliased(TenantMember)
+            stmt = (
+                stmt.outerjoin(Sender, Transfer.from_member_id == Sender.id)
+                .outerjoin(Receiver, Transfer.to_member_id == Receiver.id)
+                .where(
+                    or_(
+                        Sender.name.ilike(f"%{search}%"),
+                        Receiver.name.ilike(f"%{search}%"),
+                        Transfer.description.ilike(f"%{search}%"),
+                    )
+                )
+            )
         stmt = stmt.order_by(Transfer.created_at.desc())
         return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
 
@@ -188,6 +246,7 @@ class TransferService:
         page: int = 1,
         page_size: int = 20,
         status: str | None = None,
+        search: str | None = None,
     ) -> tuple[list[Transfer], int]:
         """List transfers where the member is either sender or receiver."""
         stmt = select(Transfer).where(
@@ -197,5 +256,19 @@ class TransferService:
         )
         if status:
             stmt = stmt.where(Transfer.status == status)
+        if search:
+            Sender = aliased(TenantMember)
+            Receiver = aliased(TenantMember)
+            stmt = (
+                stmt.outerjoin(Sender, Transfer.from_member_id == Sender.id)
+                .outerjoin(Receiver, Transfer.to_member_id == Receiver.id)
+                .where(
+                    or_(
+                        Sender.name.ilike(f"%{search}%"),
+                        Receiver.name.ilike(f"%{search}%"),
+                        Transfer.description.ilike(f"%{search}%"),
+                    )
+                )
+            )
         stmt = stmt.order_by(Transfer.created_at.desc())
         return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)

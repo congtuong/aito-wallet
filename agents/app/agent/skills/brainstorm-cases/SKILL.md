@@ -5,26 +5,49 @@ description: Analyze complex or ambiguous group finance scenarios and create a v
 
 # Brainstorm & Plan Skill
 
-Use this skill when the user provides complex, messy, or multi-faceted financial information that doesn't fit a standard template.
+Use this skill when the user provides complex, multi-faceted financial information that doesn't fit a standard template.
 
 ## When to Use
 - User describes multiple interlinked transactions (e.g., "Alice paid for X, Bob paid for Y, we need to settle Z").
 - User provides a narrative instead of a simple expense statement.
 - Intent involves multiple tool calls across different categories.
+- User wants to set up recurring expenses.
+- User wants to review group financial status.
 
 ## Process
-1. **Analyze**: Identify all actors, amounts, and specific item categories.
-2. **Brainstorm**: Map the narrative to a sequence of MCP tool calls:
-   - `validate_cash_out` then `create_cash_out` for group costs.
-   - `create_transfer` for peer-to-peer settlements.
-   - `add_member` if the user approves creating new names.
-3. **Draft Plan**: Create a concise summary of your intended actions.
-   - Example: "I will validate 1 shared cash-out, create 2 missing members if you approve, and then record 1 transfer."
-4. **Request Approval**: Present the plan to the user and ask: "Does this plan look correct to you? Should I proceed?"
-5. **Execute**: Only call the MCP tools after the user confirms (e.g., "Yes", "Go ahead").
+
+### 1. Analyze
+Identify all actors, amounts, categories, and relationships.
+
+### 2. Map to Tool Calls
+Map the narrative to MCP tool sequences:
+
+| Intent | Tool Sequence |
+|--------|--------------|
+| Group cost shared | `validate_cash_out` → `create_expense` → `close_expense` |
+| Peer settlement | `create_transfer` |
+| Missing members | `list_members` → `add_member` (with confirmation) |
+| Recurring setup | `create_recurring` |
+| Check balances | `list_members` / `get_balance` / `get_debts` |
+| Generate QR | `list_bank_configs` → `generate_bank_transfer_qr` |
+| Review expense | `get_expense_detail` |
+| Cancel expense | `cancel_expense` |
+| View reports | `get_summary` / `get_monthly_report` / `get_debts` |
+| Activity history | `get_activity_log` |
+| Add discussion | `add_note` |
+
+### 3. Draft Plan
+Create a concise summary of intended actions.
+Example: "Tôi sẽ: (1) tạo 2 khoản chi, (2) tạo 1 thành viên mới, (3) ghi 1 khoản chuyển tiền."
+
+### 4. Request Approval
+"Kế hoạch này có đúng không? Tôi có thể tiến hành không?"
+
+### 5. Execute
+Only call tools after user confirms ("Có", "Đồng ý", "OK", "Tiếp đi").
 
 ## Best Practices
 - Never execute multi-step plans without confirmation.
-- If info is missing (e.g., a specific total), stop and ask during the Brainstorm phase.
-- Be transparent about how you are splitting the costs.
-- If member names are missing, save the pending plan in `execution_state` before asking for approval to create them.
+- If info is missing (e.g., a specific total), stop and ask during Brainstorm phase.
+- Be transparent about how you split costs.
+- Save pending plan in `execution_state` before asking for approval to create members.

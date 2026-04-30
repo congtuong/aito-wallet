@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.tenant_member import TenantMember
-from app.schemas.transfer import TransferCreate, TransferResponse
+from app.schemas.transfer import DebtSummary, TransferCreate, TransferResponse
 from app.services.transfers.service import TransferService
 from app.shared.dependencies import get_tenant_member, get_admin_member
 from app.schemas.pagination import PaginationParams, PaginatedResponse
@@ -38,6 +38,17 @@ async def create_transfer(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
+@router.get("/{tenant_id}/debt-summary", response_model=DebtSummary)
+async def get_debt_summary(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Get aggregated debt summary for a tenant."""
+    service = TransferService(db)
+    return await service.get_debt_summary(tenant_id, member_id=current_member.id)
+
+
 @router.get("/{tenant_id}", response_model=PaginatedResponse[TransferResponse])
 async def list_transfers(
     tenant_id: uuid.UUID,
@@ -45,6 +56,7 @@ async def list_transfers(
     params: Annotated[PaginationParams, Depends()],
     db: AsyncSession = Depends(get_db),
     status: str | None = None,
+    search: str | None = None,
 ):
     """List transfers for a tenant, filtered for non-admins."""
     service = TransferService(db)
@@ -52,7 +64,11 @@ async def list_transfers(
     # If member is admin/owner, show all. If guest/member/ghost, show only their own.
     if current_member.role in ["admin", "owner"]:
         items, total = await service.list(
-            tenant_id, page=params.page, page_size=params.page_size, status=status
+            tenant_id,
+            page=params.page,
+            page_size=params.page_size,
+            status=status,
+            search=search,
         )
     else:
         # Filter by member_id (either sender or receiver)
@@ -62,6 +78,7 @@ async def list_transfers(
             page=params.page,
             page_size=params.page_size,
             status=status,
+            search=search,
         )
 
     return PaginatedResponse.create(

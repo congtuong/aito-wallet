@@ -100,26 +100,39 @@ export function QuickActionOverlay({
   }, [activeAction]);
 
   const handleActionSelect = (type: ActionType) => {
+    const wrapper = contentWrapperRef.current;
+    const currentHeight = wrapper?.scrollHeight ?? 0;
+
     gsap.to(".action-card", {
       y: -20,
       opacity: 0,
       stagger: 0.05,
       duration: 0.25,
       ease: "power2.in",
-      onComplete: () => setActiveAction(type)
+      onComplete: () => {
+        if (wrapper) gsap.set(wrapper, { height: currentHeight });
+        setActiveAction(type);
+      }
     });
   };
 
   const handleBack = () => {
+    const wrapper = contentWrapperRef.current;
+    const currentHeight = wrapper?.scrollHeight ?? 0;
+
     if (formsRef.current) {
       gsap.to(formsRef.current, {
         y: 20,
         opacity: 0,
         duration: 0.25,
         ease: "power2.in",
-        onComplete: () => setActiveAction("none")
+        onComplete: () => {
+          if (wrapper) gsap.set(wrapper, { height: currentHeight });
+          setActiveAction("none");
+        }
       });
     } else {
+      if (wrapper) gsap.set(wrapper, { height: currentHeight });
       setActiveAction("none");
     }
   };
@@ -175,7 +188,7 @@ export function QuickActionOverlay({
             </div>
           </DialogHeader>
 
-          <div ref={contentWrapperRef} className="relative overflow-hidden transition-[height] duration-500 ease-in-out">
+          <div ref={contentWrapperRef} className="relative overflow-hidden">
             {activeAction === "none" && (
               <div className="grid gap-4 grid-cols-1 md:grid-cols-3 pb-2">
                 <button

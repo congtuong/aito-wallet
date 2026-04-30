@@ -37,7 +37,7 @@ export function CreateExpenseRenderer({ status, args, result }: CreateExpenseRen
           </span>
 
           <span className="text-muted-foreground">Amount:</span>
-          <span className="font-medium text-primary">{formatVnd(args.total_amount)}</span>
+          <span className="font-medium text-primary">{formatVnd(args.total_amount ?? 0)}</span>
 
           <span className="text-muted-foreground">Paid by:</span>
           <span>{args.paid_by_name}</span>

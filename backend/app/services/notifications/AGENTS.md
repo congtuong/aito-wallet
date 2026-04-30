@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Notifications Service
 
@@ -12,6 +12,7 @@ Orchestrates notification delivery to tenant members using the Strategy pattern.
 | `service.py` | `NotificationService` — send notification to member(s), list by member, mark read, mark all read. Delegates actual delivery to `NotificationChannel` implementation |
 | `protocols.py` | `NotificationChannel` protocol — `async def send(member_id, title, message, tenant_id, type) -> uuid.UUID | None`. Returns notification ID if stored |
 | `in_app.py` | `InAppChannel` — stores `Notification` record in database with `is_read=False`. Takes `AsyncSession` in constructor |
+| `actions.py` | `NotificationAction` dataclass (id, label, url, method, variant, payload) for interactive notification buttons. `NotificationMetadata` class wrapping a list of actions with dict serialization |
 | `__init__.py` | Package init |
 
 ## For AI Agents
@@ -21,6 +22,7 @@ Orchestrates notification delivery to tenant members using the Strategy pattern.
 - `InAppChannel` is the current default. It creates a `Notification` model instance and flushes to the session.
 - Notification types are strings: "payment", "cash_out", "transfer", "member", etc.
 - The service is called by other domain services after key events, not directly by routers (except for list/mark-read).
+- **Action metadata**: Notifications can carry interactive action metadata (via `NotificationMetadata` / `NotificationAction` from `actions.py`) enabling UI buttons like "Verify Payment" directly in the notification. Actions are serialized as dicts into the notification's metadata field.
 
 ### Testing Requirements
 - Test notification creation, listing by member, mark read, mark all read.

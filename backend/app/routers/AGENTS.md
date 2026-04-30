@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Routers
 
@@ -9,18 +9,20 @@ FastAPI route modules that expose REST API endpoints. Each router handles a spec
 ## Key Files
 | File | Description |
 |------|-------------|
-| `auth.py` | POST `/api/auth/register`, POST `/api/auth/login`, GET `/api/auth/me` |
+| `auth.py` | POST `/api/auth/register`, POST `/api/auth/login`, GET `/api/auth/me`, POST `/api/auth/refresh`, GET `/api/auth/me/bank-account`, PATCH `/api/auth/me/bank-account` |
 | `tenants.py` | CRUD for tenants, POST join/leave by invite code, invite code management |
 | `members.py` | CRUD for tenant members (ghost creation, link to user, edit profile) |
 | `webhooks.py` | POST `/api/webhooks/{provider}/{tenant_id}` — receives external payment webhooks |
 | `payments.py` | Manual payment CRUD, POST verify/reject endpoints |
 | `cash_outs.py` | POST create, close, cancel, edit, delete cash outs with participant management |
 | `notes.py` | Cash out notes CRUD (create, list, delete) |
-| `transfers.py` | Peer-to-peer transfer CRUD |
+| `transfers.py` | Peer-to-peer transfer CRUD, GET debt-summary endpoint, search query param, DELETE endpoint (admin only) |
 | `recurring.py` | Recurring cash out CRUD, toggle active/inactive |
 | `reports.py` | GET summary, monthly breakdown, debts, CSV export |
-| `notifications.py` | GET list notifications, POST mark read, POST mark all read |
+| `notifications.py` | GET list notifications (PaginatedResponse), PATCH mark single read, POST mark-all-read |
 | `activity.py` | GET paginated audit trail with entity/action filters |
+| `bank_configs.py` | CRUD for tenant bank configs: GET list, GET by id, POST create, PATCH update, DELETE. Also exports `bank_list_router` for GET /api/bank-list |
+| `ghost.py` | Ghost member PIN auth: GET public members (no auth), POST verify PIN (returns restricted JWT), POST set PIN (phone verification), GET /me |
 
 ## For AI Agents
 

@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Transfers Service
 
@@ -9,7 +9,7 @@ Handles peer-to-peer transfers between tenant members. A transfer records that o
 ## Key Files
 | File | Description |
 |------|-------------|
-| `service.py` | `TransferService` — create transfer (from_member_id, to_member_id, amount, description), list transfers by tenant, get by ID. On creation: validates both members belong to tenant, creates Transfer record, recalculates balances for both members |
+| `service.py` | `TransferService` — create transfer (from_member_id, to_member_id, amount, description), list transfers by tenant, get by ID, `get_debt_summary(tenant_id, member_id)` (SQL aggregation of pending/progressing transfers). `list()` and `list_for_member()` accept a `search` parameter (ILIKE filter on sender/receiver name and description via aliased TenantMember JOINs). On creation: validates both members belong to tenant, creates Transfer record, recalculates balances for both members |
 | `__init__.py` | Package init |
 
 ## For AI Agents
@@ -19,12 +19,16 @@ Handles peer-to-peer transfers between tenant members. A transfer records that o
 - **Balance impact**: `from_member` balance increases (they sent money, so they are owed less or paid more), `to_member` balance decreases (they received money, offsetting what they owe). See `members/balance.py` for the formula.
 - **Self-transfer prevention**: Validate `from_member_id != to_member_id`.
 - No `protocols.py` — transfers are straightforward CRUD with balance side effects.
+- **Debt summary aggregation**: `get_debt_summary()` computes sum of amounts where status is pending or progressing, filtered by member (as sender or receiver) to produce "my_pending" totals.
+- **Search filtering**: `list()` and `list_for_member()` support an optional `search` query parameter that applies an ILIKE filter on sender name, receiver name, and description via aliased `TenantMember` JOINs.
 
 ### Testing Requirements
 - Test transfer creation between two members.
 - Test balance updates after transfer (both sender and receiver).
 - Test self-transfer rejection.
 - Test transfer between members of different tenants (should fail).
+- Test `get_debt_summary()` returns correct sums for pending/progressing transfers.
+- Test `search` parameter filters by sender/receiver name and description.
 - See `tests/test_transfers.py` for coverage.
 
 ### Common Patterns

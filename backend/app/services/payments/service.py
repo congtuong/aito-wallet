@@ -329,8 +329,10 @@ class PaymentService:
         transfer = await self.transfer_repo.get_by_id(transfer_id)
         if not transfer or transfer.tenant_id != tenant_id:
             raise LookupError("Transfer not found")
-        if transfer.status != "pending":
-            raise ValueError("Only pending transfers can generate a bank QR")
+        if transfer.status not in ["pending", "progressing"]:
+            raise ValueError(
+                "Only pending and progressing transfers can generate a bank QR"
+            )
         if transfer.settlement_method != "bank_transfer":
             raise ValueError("Transfer does not support bank transfer settlement")
 

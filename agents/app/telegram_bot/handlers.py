@@ -1,4 +1,5 @@
 """Telegram bot message handlers."""
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -11,6 +12,8 @@ from telegram.ext import ContextTypes
 from app.agent.factory import create_agent
 from app.agent.session import get_or_create_session, save_message
 from app.telegram_bot.auth import get_linked_member
+
+logger = logging.getLogger(__name__)
 
 
 async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -159,14 +162,33 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             },
         )
+        await db.commit()
 
         # Create agent and run
+        agno_session_id = str(session.id)
         agent = await create_agent(
-            session_id=str(session.id),
+            session_id=agno_session_id,
             tenant_id=str(member.get("tenant_id", uuid.uuid4())),
             member_id=str(member.get("id", uuid.uuid4())),
             db=db,
+            telegram_chat_id=str(chat.id) if chat else str(update.effective_user.id),
         )
+
+        # Pre-check: try to read the Agno session directly to verify DB access
+        from app.agent.db import get_agno_db
+        agno_db = get_agno_db()
+        try:
+            from agno.db.base import SessionType
+            existing = await agno_db.get_session(
+                session_id=agno_session_id, session_type=SessionType.AGENT
+            )
+            logger.info(
+                "Telegram pre-check: agno_session_id=%s existing_in_agno_db=%s",
+                agno_session_id,
+                "YES" if existing else "NO",
+            )
+        except Exception as e:
+            logger.error("Telegram pre-check FAILED: %s", e)
 
         # Add reaction and send typing indicator
         if update.message:
@@ -187,6 +209,13 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         run_response = await agent.arun(user_text)
         response_text = run_response.content if hasattr(run_response, "content") else str(run_response)
 
+        # Log session state for history debugging
+        logger.info(
+            "Telegram agent run complete: session_id=%s runs_in_session=%s",
+            agent.session_id,
+            len(agent._cached_session.runs) if agent._cached_session else "no_cached_session",
+        )
+
         # Save assistant response
         await save_message(
             db,
@@ -197,6 +226,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             },
         )
+        await db.commit()
 
         # Send response
         await update.message.reply_text(response_text, parse_mode=ParseMode.MARKDOWN)

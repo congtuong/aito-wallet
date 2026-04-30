@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState, useRef } from "react";
+import { use, useEffect, useRef, useState, useCallback } from "react";
 import gsap from "gsap";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 
 export default function MembersPage({
   params,
@@ -40,62 +41,52 @@ export default function MembersPage({
   const router = useRouter();
   const { tenantId } = use(params);
   const containerRef = useRef<HTMLDivElement>(null);
+  const hasAnimated = useRef(false);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [members, setMembers] = useState<MemberResponse[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
 
-  const filteredMembers = members.filter(
+  const members = usePaginatedData<MemberResponse>({
+    fetcher: useCallback(
+      (page, pageSize) => memberApi.list(tenantId, page, pageSize),
+      [tenantId],
+    ),
+    deps: [tenantId],
+  });
+
+  const filteredMembers = members.items.filter(
     (m) =>
       m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.phone?.includes(searchQuery),
   );
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsLoading(true);
-    memberApi
-      .list(tenantId, page, pageSize)
-      .then((res) => {
-        setMembers(res.items);
-        setTotalPages(res.pages);
-      })
-      .catch(() => {
-        toast.error("Failed to load members");
-      })
-      .finally(() => setIsLoading(false));
-  }, [tenantId, page, pageSize]);
-
-  useEffect(() => {
-    if (!isLoading) {
-      const ctx = gsap.context(() => {
-        gsap.from(".animate-header", {
-          y: -20,
-          opacity: 0,
-          duration: 0.6,
-          ease: "power3.out",
-        });
-        gsap.from(".animate-table", {
-          y: 20,
-          opacity: 0,
-          duration: 0.6,
-          delay: 0.2,
-          ease: "power3.out",
-        });
-      }, containerRef);
-      return () => ctx.revert();
-    }
-  }, [isLoading]);
+    if (members.loading || hasAnimated.current) return;
+    if (!containerRef.current) return;
+    hasAnimated.current = true;
+    const ctx = gsap.context(() => {
+      gsap.from(".animate-header", {
+        y: -20,
+        opacity: 0,
+        duration: 0.6,
+        ease: "power3.out",
+      });
+      gsap.from(".animate-table", {
+        y: 20,
+        opacity: 0,
+        duration: 0.6,
+        delay: 0.2,
+        ease: "power3.out",
+      });
+    }, containerRef);
+    return () => ctx.revert();
+  }, [members.loading]);
 
   const handleDelete = async (memberId: string) => {
     if (!confirm("Are you sure you want to delete this member?")) return;
 
     try {
       await memberApi.delete(tenantId, memberId);
-      setMembers(members.filter((m) => m.id !== memberId));
+      members.refresh();
       toast.success("Member removed successfully");
     } catch (error) {
       console.error("Failed to delete member:", error);
@@ -103,7 +94,7 @@ export default function MembersPage({
     }
   };
 
-  if (isLoading) {
+  if (members.loading && members.items.length === 0) {
     return (
       <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -164,13 +155,13 @@ export default function MembersPage({
         </div>
         <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground">
           <span className="bg-primary/10 text-primary px-3 py-1 rounded-full">
-            {members.length} Total
+            {members.items.length} Total
           </span>
           <span className="bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full">
-            {members.filter((m) => m.balance >= 0).length} Positive
+            {members.items.filter((m) => m.balance >= 0).length} Positive
           </span>
           <span className="bg-destructive/10 text-destructive px-3 py-1 rounded-full">
-            {members.filter((m) => m.balance < 0).length} In Debt
+            {members.items.filter((m) => m.balance < 0).length} In Debt
           </span>
         </div>
       </div>
@@ -179,7 +170,7 @@ export default function MembersPage({
       <Card className="animate-table rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-white">
         <CardContent className="p-0">
           <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
-            <div className="overflow-x-auto">
+            <div key={members.page} className="overflow-x-auto animate-page-in">
               <Table>
                 <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                   <TableRow className="border-none">
@@ -248,13 +239,7 @@ export default function MembersPage({
                                     pin: null,
                                   });
                                   toast.success("PIN reset successfully");
-                                  setMembers(
-                                    members.map((m) =>
-                                      m.id === member.id
-                                        ? { ...m, has_pin: false }
-                                        : m,
-                                    ),
-                                  );
+                                  members.refresh();
                                 }
                               }}
                             >
@@ -293,11 +278,11 @@ export default function MembersPage({
       </Card>
 
       <PaginationControls
-        currentPage={page}
-        totalPages={totalPages}
-        onPageChange={setPage}
-        pageSize={pageSize}
-        onPageSizeChange={setPageSize}
+        currentPage={members.page}
+        totalPages={members.totalPages}
+        onPageChange={members.setPage}
+        pageSize={members.pageSize}
+        onPageSizeChange={members.setPageSize}
       />
     </div>
   );

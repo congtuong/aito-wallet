@@ -12,9 +12,13 @@ class MemberRepo(SQLAlchemyRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(TenantMember, session)
 
-    async def get_by_tenant(self, tenant_id: uuid.UUID) -> list[TenantMember]:
-        """Get all members for a tenant."""
+    async def get_by_tenant(
+        self, tenant_id: uuid.UUID, search: str | None = None
+    ) -> list[TenantMember]:
+        """Get all members for a tenant, optionally filtered by name search."""
         stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
+        if search:
+            stmt = stmt.where(TenantMember.name.ilike(f"%{search}%"))
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

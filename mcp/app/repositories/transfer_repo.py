@@ -14,9 +14,23 @@ class TransferRepo(SQLAlchemyRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(Transfer, session)
 
-    async def list_by_tenant(self, tenant_id: uuid.UUID) -> list[Transfer]:
-        """List all transfers for a tenant."""
+    async def list_by_tenant(
+        self,
+        tenant_id: uuid.UUID,
+        status: str | None = None,
+        from_member_id: uuid.UUID | None = None,
+        to_member_id: uuid.UUID | None = None,
+    ) -> list[Transfer]:
+        """List transfers for a tenant with optional filters."""
         stmt = select(Transfer).where(Transfer.tenant_id == tenant_id)
+
+        if status:
+            stmt = stmt.where(Transfer.status == status)
+        if from_member_id:
+            stmt = stmt.where(Transfer.from_member_id == from_member_id)
+        if to_member_id:
+            stmt = stmt.where(Transfer.to_member_id == to_member_id)
+
         stmt = stmt.order_by(Transfer.created_at.desc())
         result = await self.session.execute(stmt)
         return list(result.scalars().all())

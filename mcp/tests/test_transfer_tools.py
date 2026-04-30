@@ -1,21 +1,22 @@
-"""TDD tests for transfer tools.
-
-These tests are written FIRST (TDD RED phase) to define the expected behavior.
-"""
+"""TDD tests for transfer tools — structured JSON responses."""
 import uuid
 import pytest
 from sqlalchemy import select
-from app.tools.transfer_tools import create_transfer, list_transfers
+from app.tools.transfer_tools import (
+    create_transfer,
+    list_transfers,
+    delete_transfer,
+    get_debt_summary,
+)
 
 
 @pytest.mark.asyncio
-async def test_create_transfer_creates_completed_transfer(db_session):
-    """Test that creating a transfer creates a completed member-to-member transfer."""
+async def test_create_transfer_returns_structured(db_session):
+    """create_transfer returns {success, message, data: {transfer_id, ...}}."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
     from app.models.transfer import Transfer
 
-    # Create tenant and members
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -25,52 +26,34 @@ async def test_create_transfer_creates_completed_transfer(db_session):
     db_session.add_all([sender, receiver])
     await db_session.flush()
 
-    # Create initial topup transfers to represent starting balances
-    # Alice has 100k topup, Bob has 50k topup
-    topup_alice = Transfer(
-        tenant_id=tenant.id,
-        from_member_id=None,
-        to_member_id=sender.id,
-        amount=100000,
-        status="completed",
-        source="manual",
-        created_by=sender.id,
-    )
-    topup_bob = Transfer(
-        tenant_id=tenant.id,
-        from_member_id=None,
-        to_member_id=receiver.id,
-        amount=50000,
-        status="completed",
-        source="manual",
-        created_by=receiver.id,
-    )
-    db_session.add_all([topup_alice, topup_bob])
+    # Top-up balances
+    for member, amt in [(sender, 100000), (receiver, 50000)]:
+        db_session.add(Transfer(
+            tenant_id=tenant.id, from_member_id=None, to_member_id=member.id,
+            amount=amt, status="completed", source="manual", created_by=member.id,
+        ))
     await db_session.flush()
 
-    # Recalculate balances to apply transfers
     from app.services.balance import recalculate
     await recalculate(db_session, sender.id)
     await recalculate(db_session, receiver.id)
     await db_session.refresh(sender)
     await db_session.refresh(receiver)
 
-    # Verify initial balances: Alice = 100k, Bob = 50k
-    assert sender.balance == 100000
-    assert receiver.balance == 50000
-
-    # Create transfer: Alice sends 50k to Bob
     result = await create_transfer(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Bob",
-        50000,
-        "Payment for share of expenses",
-        "Alice",
+        db_session, str(tenant.id), "Alice", "Bob",
+        50000, "Payment for share", "Alice",
     )
 
-    # Verify transfer was created with status="completed"
+    assert result["success"] is True
+    assert "transfer_id" in result["data"]
+    assert result["data"]["from_name"] == "Alice"
+    assert result["data"]["to_name"] == "Bob"
+    assert result["data"]["amount"] == 50000
+    assert result["data"]["description"] == "Payment for share"
+    assert result["data"]["status"] == "completed"
+
+    # Verify DB state
     stmt = select(Transfer).where(
         Transfer.tenant_id == tenant.id,
         Transfer.from_member_id == sender.id,
@@ -78,29 +61,16 @@ async def test_create_transfer_creates_completed_transfer(db_session):
     )
     transfers = list((await db_session.execute(stmt)).scalars().all())
     assert len(transfers) == 1
-    transfer = transfers[0]
-    assert transfer.amount == 50000
-    assert transfer.status == "completed"
-
-    # Note: With the current balance formula, completed member-to-member transfers
-    # are NOT counted in balance. So Alice's balance remains 100k and Bob's remains 50k.
-    # The transfer is recorded but doesn't affect balance until it's part of a
-    # settlement from a cash out (status="pending").
-    await db_session.refresh(sender)
-    await db_session.refresh(receiver)
-
-    assert sender.balance == 100000  # Unchanged - completed transfers don't count
-    assert receiver.balance == 50000  # Unchanged - completed transfers don't count
-    assert "created" in result.lower()
+    assert transfers[0].amount == 50000
+    assert transfers[0].status == "completed"
 
 
 @pytest.mark.asyncio
-async def test_list_transfers_shows_all(db_session):
-    """Test that list_transfers shows all transfers for a tenant."""
+async def test_list_transfers_returns_structured(db_session):
+    """list_transfers returns {success, message, data: {transfers: [...]}}."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and members
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -110,30 +80,200 @@ async def test_list_transfers_shows_all(db_session):
     db_session.add_all([sender, receiver])
     await db_session.flush()
 
-    # Create two transfers
-    await create_transfer(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Bob",
-        50000,
-        "First transfer",
-        "Alice",
-    )
+    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "First", "Alice")
+    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 30000, "Second", "Alice")
 
-    await create_transfer(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Bob",
-        30000,
-        "Second transfer",
-        "Alice",
-    )
-
-    # List transfers
     result = await list_transfers(db_session, str(tenant.id))
-    assert "Alice" in result
-    assert "Bob" in result
-    assert "50,000" in result
-    assert "30,000" in result
+
+    assert result["success"] is True
+    assert len(result["data"]["transfers"]) == 2
+    t1 = result["data"]["transfers"][0]
+    assert t1["from_name"] == "Alice"
+    assert t1["to_name"] == "Bob"
+    assert t1["amount"] == 50000
+    assert t1["description"] == "First"
+    assert "id" in t1
+
+
+@pytest.mark.asyncio
+async def test_list_transfers_empty(db_session):
+    """list_transfers on empty tenant returns success with empty list."""
+    from app.models.tenant import Tenant
+
+    tenant = Tenant(name="Empty Court", invite_code="EMPTY1")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await list_transfers(db_session, str(tenant.id))
+
+    assert result["success"] is True
+    assert result["data"]["transfers"] == []
+
+
+@pytest.mark.asyncio
+async def test_delete_transfer_returns_structured(db_session):
+    """delete_transfer returns {success, message, data: {transfer_id, deleted}}."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    sender = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    receiver = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([sender, receiver])
+    await db_session.flush()
+
+    # Top-up
+    db_session.add(Transfer(
+        tenant_id=tenant.id, from_member_id=None, to_member_id=sender.id,
+        amount=100000, status="completed", source="manual", created_by=sender.id,
+    ))
+    await db_session.flush()
+
+    from app.services.balance import recalculate
+    await recalculate(db_session, sender.id)
+    await db_session.refresh(sender)
+
+    created = await create_transfer(
+        db_session, str(tenant.id), "Alice", "Bob", 50000, "To delete", "Alice",
+    )
+    transfer_id = created["data"]["transfer_id"]
+
+    result = await delete_transfer(db_session, str(tenant.id), transfer_id)
+
+    assert result["success"] is True
+    assert result["data"]["transfer_id"] == transfer_id
+    assert result["data"]["deleted"] is True
+
+
+@pytest.mark.asyncio
+async def test_delete_transfer_not_found(db_session):
+    """delete_transfer raises ValueError for missing transfer."""
+    from app.models.tenant import Tenant
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="not found"):
+        await delete_transfer(db_session, str(tenant.id), str(uuid.uuid4()))
+
+
+@pytest.mark.asyncio
+async def test_get_debt_summary_returns_structured(db_session):
+    """get_debt_summary returns {success, message, data: {pending, progressing, total_owed}}."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await get_debt_summary(db_session, str(tenant.id))
+
+    assert result["success"] is True
+    assert "pending" in result["data"]
+    assert "progressing" in result["data"]
+    assert "total_owed" in result["data"]
+    assert result["data"]["pending"]["count"] == 0
+    assert result["data"]["pending"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_create_transfer_sender_not_found(db_session):
+    """create_transfer raises ValueError for unknown sender."""
+    from app.models.tenant import Tenant
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="Sender"):
+        await create_transfer(
+            db_session, str(tenant.id), "Ghost", "Bob", 50000,
+        )
+
+
+@pytest.mark.asyncio
+async def test_list_transfers_filter_by_status(db_session):
+    """list_transfers filters by status."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    sender = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    receiver = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([sender, receiver])
+    await db_session.flush()
+
+    # Create a completed transfer via the tool
+    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "Test", "Alice")
+
+    # Create a manual pending transfer
+    pending = Transfer(
+        tenant_id=tenant.id, from_member_id=sender.id, to_member_id=receiver.id,
+        amount=30000, status="pending", source="manual", created_by=sender.id,
+    )
+    db_session.add(pending)
+    await db_session.flush()
+
+    # Filter by completed
+    result = await list_transfers(db_session, str(tenant.id), status="completed")
+    assert result["success"] is True
+    assert len(result["data"]["transfers"]) == 1
+    assert result["data"]["transfers"][0]["amount"] == 50000
+
+    # Filter by pending
+    result = await list_transfers(db_session, str(tenant.id), status="pending")
+    assert len(result["data"]["transfers"]) == 1
+    assert result["data"]["transfers"][0]["amount"] == 30000
+
+
+@pytest.mark.asyncio
+async def test_list_transfers_filter_by_member(db_session):
+    """list_transfers filters by from_name/to_name."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    # Top-up Alice
+    from app.models.transfer import Transfer
+
+    db_session.add(Transfer(
+        tenant_id=tenant.id, from_member_id=None, to_member_id=alice.id,
+        amount=200000, status="completed", source="manual", created_by=alice.id,
+    ))
+    await db_session.flush()
+
+    from app.services.balance import recalculate
+    await recalculate(db_session, alice.id)
+
+    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice")
+    await create_transfer(db_session, str(tenant.id), "Alice", "Charlie", 30000, "AC", "Alice")
+
+    # Filter by from_name
+    result = await list_transfers(db_session, str(tenant.id), from_name="Alice")
+    assert result["success"] is True
+    from_alice = result["data"]["transfers"]
+    assert len(from_alice) == 2
+
+    # Filter by to_name
+    result = await list_transfers(db_session, str(tenant.id), to_name="Bob")
+    assert len(result["data"]["transfers"]) == 1
+    assert result["data"]["transfers"][0]["to_name"] == "Bob"

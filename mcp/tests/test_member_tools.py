@@ -1,55 +1,58 @@
-"""TDD tests for member tools.
-
-These tests are written FIRST (TDD RED phase) to define the expected behavior.
-"""
+"""TDD tests for member tools — structured JSON responses."""
 import uuid
 import pytest
-from app.tools.member_tools import list_members, get_balance
+from app.tools.member_tools import (
+    list_members,
+    get_balance,
+    add_member,
+    update_member,
+    remove_member,
+)
 
 
 @pytest.mark.asyncio
-async def test_list_members_returns_empty_list_for_new_tenant(db_session):
-    """Test that list_members returns empty list for tenant with no members."""
+async def test_list_members_empty_tenant(db_session):
+    """list_members returns success with empty list for tenant with no members."""
     result = await list_members(db_session, str(uuid.uuid4()))
-    assert "No members found" in result
+
+    assert result["success"] is True
+    assert result["data"]["members"] == []
 
 
 @pytest.mark.asyncio
-async def test_list_members_returns_balances(db_session):
-    """Test that list_members returns members with their balances."""
+async def test_list_members_returns_structured(db_session):
+    """list_members returns {success, message, data: {members: [{id, name, balance, role}]}}."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
-    from app.repositories.member_repo import MemberRepo
 
-    # Create tenant
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
 
-    # Create members with different balances
-    member1 = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
-    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=-50000)
-    member3 = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
-    db_session.add_all([member1, member2, member3])
+    m1 = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    m2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=-50000)
+    db_session.add_all([m1, m2])
     await db_session.flush()
 
-    # Test list_members
     result = await list_members(db_session, str(tenant.id))
-    assert "Alice" in result
-    assert "100,000" in result  # Positive balance formatted with commas
-    assert "Bob" in result
-    assert "50,000" in result  # Negative balance shows as debt
-    assert "Charlie" in result
-    assert "0" in result
+
+    assert result["success"] is True
+    members = result["data"]["members"]
+    assert len(members) == 2
+    names = {m["name"] for m in members}
+    assert names == {"Alice", "Bob"}
+    alice = next(m for m in members if m["name"] == "Alice")
+    assert alice["balance"] == 100000
+    assert "id" in alice
+    assert "role" in alice
 
 
 @pytest.mark.asyncio
-async def test_get_balance_returns_vnd_format(db_session):
-    """Test that get_balance returns balance in VND format."""
+async def test_get_balance_positive(db_session):
+    """get_balance returns {success, data: {id, name, balance}}."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and member
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -58,18 +61,20 @@ async def test_get_balance_returns_vnd_format(db_session):
     db_session.add(member)
     await db_session.flush()
 
-    # Test get_balance
     result = await get_balance(db_session, str(tenant.id), "Alice")
-    assert "150,000 VND" in result
+
+    assert result["success"] is True
+    assert result["data"]["name"] == "Alice"
+    assert result["data"]["balance"] == 150000
+    assert "id" in result["data"]
 
 
 @pytest.mark.asyncio
-async def test_get_balance_negative_shows_debt(db_session):
-    """Test that negative balance shows as debt."""
+async def test_get_balance_negative(db_session):
+    """get_balance returns negative balance as-is (LLM interprets)."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and member with debt
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -78,7 +83,167 @@ async def test_get_balance_negative_shows_debt(db_session):
     db_session.add(member)
     await db_session.flush()
 
-    # Test get_balance shows debt
     result = await get_balance(db_session, str(tenant.id), "Bob")
-    assert "75,000 VND" in result
-    assert "debt" in result.lower() or "owes" in result.lower()
+
+    assert result["success"] is True
+    assert result["data"]["balance"] == -75000
+    assert result["data"]["name"] == "Bob"
+
+
+@pytest.mark.asyncio
+async def test_get_balance_not_found(db_session):
+    """get_balance raises ValueError for missing member."""
+    from app.models.tenant import Tenant
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="not found"):
+        await get_balance(db_session, str(tenant.id), "Ghost")
+
+
+@pytest.mark.asyncio
+async def test_add_member_returns_structured(db_session):
+    """add_member returns {success, data: {id, name, balance, role}}."""
+    from app.models.tenant import Tenant
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await add_member(db_session, str(tenant.id), "Alice")
+
+    assert result["success"] is True
+    assert result["data"]["name"] == "Alice"
+    assert result["data"]["balance"] == 0
+    assert "id" in result["data"]
+    assert "role" in result["data"]
+
+
+@pytest.mark.asyncio
+async def test_add_member_duplicate(db_session):
+    """add_member returns fail for duplicate name."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    db_session.add(TenantMember(tenant_id=tenant.id, name="Alice", balance=0))
+    await db_session.flush()
+
+    result = await add_member(db_session, str(tenant.id), "Alice")
+
+    assert result["success"] is False
+    assert "already exists" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_update_member_name(db_session):
+    """update_member returns {success, data: {id, name, role}}."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(member)
+    await db_session.flush()
+
+    result = await update_member(db_session, str(tenant.id), "Alice", name="Alice2")
+
+    assert result["success"] is True
+    assert result["data"]["name"] == "Alice2"
+    assert result["data"]["id"] == str(member.id)
+
+
+@pytest.mark.asyncio
+async def test_update_member_no_changes(db_session):
+    """update_member returns fail when no changes specified."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    db_session.add(TenantMember(tenant_id=tenant.id, name="Alice", balance=0))
+    await db_session.flush()
+
+    result = await update_member(db_session, str(tenant.id), "Alice")
+
+    assert result["success"] is False
+    assert "no changes" in result["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_remove_member_returns_structured(db_session):
+    """remove_member returns {success, data: {id, name, removed}}."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0, role="member")
+    db_session.add(member)
+    await db_session.flush()
+
+    result = await remove_member(db_session, str(tenant.id), "Alice")
+
+    assert result["success"] is True
+    assert result["data"]["name"] == "Alice"
+    assert result["data"]["removed"] is True
+    assert result["data"]["id"] == str(member.id)
+
+
+@pytest.mark.asyncio
+async def test_remove_member_not_found(db_session):
+    """remove_member raises ValueError for missing member."""
+    from app.models.tenant import Tenant
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="not found"):
+        await remove_member(db_session, str(tenant.id), "Ghost")
+
+
+@pytest.mark.asyncio
+async def test_list_members_search(db_session):
+    """list_members filters by name search (case-insensitive partial)."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    db_session.add_all([
+        TenantMember(tenant_id=tenant.id, name="Nguyen Van An", balance=0),
+        TenantMember(tenant_id=tenant.id, name="Tran Thi Bich", balance=0),
+        TenantMember(tenant_id=tenant.id, name="Le Van Anh", balance=0),
+    ])
+    await db_session.flush()
+
+    # Search for "anh" should match "Anh" only (ILIKE %anh% doesn't match "An")
+    result = await list_members(db_session, str(tenant.id), search="anh")
+    assert result["success"] is True
+    assert len(result["data"]["members"]) == 1
+    assert result["data"]["members"][0]["name"] == "Le Van Anh"
+
+    # Search for "Van An" should match both "Nguyen Van An" and "Le Van Anh"
+    result = await list_members(db_session, str(tenant.id), search="Van An")
+    assert len(result["data"]["members"]) == 2
+    names = {m["name"] for m in result["data"]["members"]}
+    assert names == {"Nguyen Van An", "Le Van Anh"}
+
+    # Search for non-existent
+    result = await list_members(db_session, str(tenant.id), search="zzz")
+    assert len(result["data"]["members"]) == 0

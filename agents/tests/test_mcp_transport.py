@@ -29,10 +29,10 @@ class TestMCPTransportConfig:
 
     def test_mcp_url_default_value(self):
         """MCP_URL default should be http://mcp:8002/mcp."""
-        # Clear env var to test actual default value
+        # Clear env var and .env file override to test actual default value
         mcp_url_backup = os.environ.pop("MCP_URL", None)
         try:
-            settings = Settings()
+            settings = Settings(_env_file=None)
             assert settings.MCP_URL == "http://mcp:8002/mcp", (
                 f"MCP_URL default should be http://mcp:8002/mcp, "
                 f"got: {settings.MCP_URL}"

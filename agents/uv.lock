@@ -166,6 +166,7 @@ dependencies = [
     { name = "mcp" },
     { name = "openai" },
     { name = "pydantic-settings" },
+    { name = "pytelegrambotapi" },
     { name = "python-telegram-bot" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "sseclient-py" },
@@ -194,6 +195,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.27.0" },
     { name = "openai", specifier = ">=1.0.0" },
     { name = "pydantic-settings", specifier = ">=2.6.0" },
+    { name = "pytelegrambotapi", specifier = ">=4.26.0" },
     { name = "python-telegram-bot", specifier = ">=21.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
     { name = "sseclient-py", specifier = ">=1.0.0" },
@@ -1116,6 +1118,18 @@ wheels = [
 [package.optional-dependencies]
 crypto = [
     { name = "cryptography" },
+]
+
+[[package]]
+name = "pytelegrambotapi"
+version = "4.33.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6b/3c/ab2936cb4ab75c59fab8343e34df2472c79f9f6d2f20b3cdf27e215231b4/pytelegrambotapi-4.33.0.tar.gz", hash = "sha256:df35be14d015d6ac874768db848d0c6d7864f586b242d4902efa2244efca6512", size = 1378027, upload-time = "2026-04-11T19:28:11.13Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/c6/383f0a951afeec0f6b44cba460ea651668ceb0a86d82f9c91ca696c52729/pytelegrambotapi-4.33.0-py3-none-any.whl", hash = "sha256:0c34ded8c6f7afe41b8d591ef102aeaa9ca158d97ec50309279d09a6603e0ffb", size = 308423, upload-time = "2026-04-11T19:28:08.961Z" },
 ]
 
 [[package]]

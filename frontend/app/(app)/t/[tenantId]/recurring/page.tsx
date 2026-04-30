@@ -1,9 +1,10 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { useCallback, use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { recurringApi, formatVnd } from "@/lib/api";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import type {
   RecurringCashOutCreate,
   RecurringCashOutResponse,
@@ -56,34 +57,22 @@ export default function RecurringPage({
   const { tenantId } = use(params);
   const router = useRouter();
 
-  const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [recurringItems, setRecurringItems] = useState<
-    RecurringCashOutResponse[]
-  >([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
 
-  useEffect(() => {
-    recurringApi
-      .list(tenantId, page, pageSize)
-      .then((res) => {
-        setRecurringItems(res.items);
-        setTotalPages(res.pages);
-      })
-      .catch(() => {
-        toast.error("Failed to load data");
-      })
-      .finally(() => setIsLoading(false));
-  }, [tenantId, page, pageSize]);
+  const recurring = usePaginatedData<RecurringCashOutResponse>({
+    fetcher: useCallback(
+      (page, pageSize) => recurringApi.list(tenantId, page, pageSize),
+      [tenantId],
+    ),
+    deps: [tenantId],
+  });
 
   const handleSubmit = async (data: RecurringCashOutCreate) => {
     try {
-      const newItem = await recurringApi.create(tenantId, data.paid_by, data);
-      setRecurringItems([newItem, ...recurringItems]);
+      await recurringApi.create(tenantId, data.paid_by, data);
       toast.success("Recurring cash out created successfully");
       setIsDialogOpen(false);
+      recurring.refresh();
     } catch (error) {
       toast.error("Failed to create recurring cash out");
       console.error(error);
@@ -93,14 +82,12 @@ export default function RecurringPage({
   const handleToggle = async (id: string) => {
     try {
       const updated = await recurringApi.toggle(tenantId, id);
-      setRecurringItems(
-        recurringItems.map((item) => (item.id === id ? updated : item)),
-      );
       toast.success(
         updated.is_active
           ? "Recurring cash out resumed"
           : "Recurring cash out paused",
       );
+      recurring.refresh();
     } catch (error) {
       toast.error("Failed to toggle recurring cash out");
       console.error(error);
@@ -113,15 +100,15 @@ export default function RecurringPage({
 
     try {
       await recurringApi.delete(tenantId, id);
-      setRecurringItems(recurringItems.filter((item) => item.id !== id));
       toast.success("Recurring cash out deleted");
+      recurring.refresh();
     } catch (error) {
       toast.error("Failed to delete recurring cash out");
       console.error(error);
     }
   };
 
-  if (isLoading) {
+  if (recurring.loading && recurring.items.length === 0) {
     return (
       <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -172,7 +159,10 @@ export default function RecurringPage({
           <CardTitle>Recurring Items</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+          <div
+            key={recurring.page}
+            className="max-h-[60vh] overflow-y-auto custom-scrollbar animate-page-in"
+          >
             <Table>
               <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
                 <TableRow>
@@ -186,7 +176,7 @@ export default function RecurringPage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {recurringItems.length === 0 ? (
+                {recurring.items.length === 0 ? (
                   <TableRow>
                     <TableCell
                       colSpan={7}
@@ -196,7 +186,7 @@ export default function RecurringPage({
                     </TableCell>
                   </TableRow>
                 ) : (
-                  recurringItems.map((item) => (
+                  recurring.items.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell className="font-medium">
                         {item.title}
@@ -265,11 +255,11 @@ export default function RecurringPage({
         </CardContent>
         <div className="p-4 border-t">
           <PaginationControls
-            currentPage={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            pageSize={pageSize}
-            onPageSizeChange={setPageSize}
+            currentPage={recurring.page}
+            totalPages={recurring.totalPages}
+            onPageChange={recurring.setPage}
+            pageSize={recurring.pageSize}
+            onPageSizeChange={recurring.setPageSize}
           />
         </div>
       </Card>

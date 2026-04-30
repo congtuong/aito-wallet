@@ -1,34 +1,28 @@
 "use client";
 
-import { use, useState, useEffect, useRef, useMemo, Suspense } from "react";
+import {
+  use,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+  Suspense,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import gsap from "gsap";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Plus,
   ArrowUpRight,
   ArrowDownLeft,
-  History as HistoryIcon,
-  Filter,
   Download,
   Search,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
   QrCode,
   ArrowRightLeft,
-  Landmark,
-  ShieldCheck,
-  AlertCircle,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,17 +45,11 @@ import { useQuickAction } from "@/lib/quick-action-context";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { BankTransferQrCard } from "@/components/transactions/BankTransferQrCard";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import gsap from "gsap";
 
 export default function FinancePage({
   params,
@@ -90,13 +78,6 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const initialTab = searchParams.get("tab") || "expenses";
 
   const [activeTab, setActiveTab] = useState(initialTab);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [expenses, setExpenses] = useState<CashOutResponse[]>([]);
-  const [payments, setPayments] = useState<PaymentResponse[]>([]);
-  const [transfers, setTransfers] = useState<TransferResponse[]>([]);
-  const [activities, setActivities] = useState<ActivityLogResponse[]>([]);
 
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
     null,
@@ -104,59 +85,59 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState<string | null>(null);
 
-  // Pagination States
-  const [expensesPage, setExpensesPage] = useState(1);
-  const [expensesTotal, setExpensesTotal] = useState(1);
-  const [expensesPageSize, setExpensesPageSize] = useState(5);
-  const [paymentsPageSize, setPaymentsPageSize] = useState(5);
-  const [transfersPageSize, setTransfersPageSize] = useState(5);
-  const [activityPageSize, setActivityPageSize] = useState(5);
-  const [paymentsPage, setPaymentsPage] = useState(1);
-  const [paymentsTotal, setPaymentsTotal] = useState(1);
-  const [transfersPage, setTransfersPage] = useState(1);
-  const [transfersTotal, setTransfersTotal] = useState(1);
-  const [activityPage, setActivityPage] = useState(1);
-  const [activityTotal, setActivityTotal] = useState(1);
+  // Independent paginated data hooks (S: Single Responsibility, D: Dependency Inversion)
+  const members = usePaginatedData<MemberResponse>({
+    fetcher: useCallback(
+      (page, pageSize) => memberApi.list(tenantId, page, pageSize),
+      [tenantId],
+    ),
+    pageSize: 100,
+    deps: [tenantId],
+  });
 
+  const expenses = usePaginatedData<CashOutResponse>({
+    fetcher: useCallback(
+      (page, pageSize) =>
+        cashOutApi.list(tenantId, { page, page_size: pageSize }),
+      [tenantId],
+    ),
+    deps: [tenantId],
+  });
+
+  const payments = usePaginatedData<PaymentResponse>({
+    fetcher: useCallback(
+      (page, pageSize) =>
+        paymentApi.list(tenantId, { page, page_size: pageSize }),
+      [tenantId],
+    ),
+    deps: [tenantId],
+  });
+
+  const transfers = usePaginatedData<TransferResponse>({
+    fetcher: useCallback(
+      (page, pageSize) => transferApi.list(tenantId, page, pageSize),
+      [tenantId],
+    ),
+    deps: [tenantId],
+  });
+
+  const activities = usePaginatedData<ActivityLogResponse>({
+    fetcher: useCallback(
+      (page, pageSize) => activityApi.list(tenantId, page, pageSize),
+      [tenantId],
+    ),
+    deps: [tenantId],
+  });
+
+  // GSAP refs — header animates once when content first appears
   const headerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const hasAnimated = useRef(false);
 
   const currentMember = useMemo(
-    () => findCurrentTenantMember(members, user?.id),
-    [members, user?.id],
+    () => findCurrentTenantMember(members.items, user?.id),
+    [members.items, user?.id],
   );
-
-  const loadData = async (silent = false) => {
-    if (!silent) setIsLoading(true);
-    try {
-      const [memRes, expRes, payRes, transRes, actRes] = await Promise.all([
-        memberApi.list(tenantId, 1, 100),
-        cashOutApi.list(tenantId, {
-          page: expensesPage,
-          page_size: expensesPageSize,
-        }),
-        paymentApi.list(tenantId, {
-          page: paymentsPage,
-          page_size: paymentsPageSize,
-        }),
-        transferApi.list(tenantId, transfersPage, transfersPageSize),
-        activityApi.list(tenantId, activityPage, activityPageSize),
-      ]);
-      setMembers(memRes.items);
-      setExpenses(expRes.items);
-      setExpensesTotal(expRes.pages);
-      setPayments(payRes.items);
-      setPaymentsTotal(payRes.pages);
-      setTransfers(transRes.items);
-      setTransfersTotal(transRes.pages);
-      setActivities(actRes.items);
-      setActivityTotal(actRes.pages);
-    } catch (error) {
-      console.error("Failed to load finance data", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -165,39 +146,28 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     }
   }, [searchParams, activeTab]);
 
-  useEffect(() => {
-    if (tenantId) {
-      loadData();
-    }
-  }, [
-    tenantId,
-    expensesPage,
-    paymentsPage,
-    transfersPage,
-    activityPage,
-    expensesPageSize,
-    paymentsPageSize,
-    transfersPageSize,
-    activityPageSize,
-  ]);
+  // GSAP: animate header + content once when initial data finishes loading
+  const isInitialLoad = members.loading && members.items.length === 0;
 
   useEffect(() => {
-    if (!isLoading && headerRef.current && contentRef.current) {
-      const ctx = gsap.context(() => {
-        gsap.fromTo(
-          headerRef.current,
-          { y: -20, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
-        );
-        gsap.fromTo(
-          contentRef.current,
-          { y: 20, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: "power3.out" },
-        );
-      });
-      return () => ctx.revert();
-    }
-  }, [isLoading]);
+    if (isInitialLoad || hasAnimated.current) return;
+    if (!headerRef.current || !contentRef.current) return;
+
+    hasAnimated.current = true;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        headerRef.current!,
+        { y: -20, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
+      );
+      gsap.fromTo(
+        contentRef.current!,
+        { y: 20, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: "power3.out" },
+      );
+    });
+    return () => ctx.revert();
+  }, [isInitialLoad]);
 
   const onTabChange = (value: string) => {
     setActiveTab(value);
@@ -206,13 +176,18 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     router.replace(`?${params.toString()}`, { scroll: false });
   };
 
+  const refreshTransfersAndActivity = useCallback(() => {
+    transfers.refresh();
+    activities.refresh();
+  }, [transfers, activities]);
+
   const handleApprove = async (transferId: string) => {
     setIsProcessing(transferId);
     try {
       await paymentApi.approvePayment(tenantId, transferId);
       toast.success("Transfer approved");
-      loadData(true);
-    } catch (error) {
+      refreshTransfersAndActivity();
+    } catch {
       toast.error("Failed to approve");
     } finally {
       setIsProcessing(null);
@@ -224,8 +199,8 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     try {
       await paymentApi.rejectPayment(tenantId, transferId);
       toast.success("Transfer rejected");
-      loadData(true);
-    } catch (error) {
+      refreshTransfersAndActivity();
+    } catch {
       toast.error("Failed to reject");
     } finally {
       setIsProcessing(null);
@@ -237,8 +212,8 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     try {
       await paymentApi.requestReview(tenantId, transferId);
       toast.success("Review request sent");
-      loadData(true);
-    } catch (error) {
+      refreshTransfersAndActivity();
+    } catch {
       toast.error("Failed to send request");
     } finally {
       setIsProcessing(null);
@@ -287,27 +262,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   };
 
   const pendingTransfers = useMemo(() => {
-    return (transfers || []).filter(
+    return (transfers.items || []).filter(
       (t) => t && (t.status === "pending" || t.status === "progressing"),
     );
-  }, [transfers]);
+  }, [transfers.items]);
 
-  const myDebts = useMemo(() => {
-    if (!currentMember) return [];
-    return pendingTransfers.filter(
-      (t) => t?.from_member_id === currentMember.id && t?.status === "pending",
-    );
-  }, [pendingTransfers, currentMember]);
-
-  const reviewRequests = useMemo(() => {
-    if (!currentMember) return [];
-    return pendingTransfers.filter(
-      (t) =>
-        t?.to_member_id === currentMember.id && t?.status === "progressing",
-    );
-  }, [pendingTransfers, currentMember]);
-
-  if (isLoading) {
+  if (isInitialLoad) {
     return (
       <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -349,7 +309,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
       {/* Settlement Quick Access */}
       {currentMember &&
-        transfers?.some(
+        transfers.items?.some(
           (t) =>
             t?.from_member_id === currentMember.id && t?.status === "pending",
         ) && (
@@ -374,7 +334,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                 <Button
                   className="h-16 px-10 rounded-2xl bg-white text-primary font-black text-lg hover:bg-slate-50 hover:scale-105 transition-all shadow-xl"
                   onClick={() => {
-                    const firstDebt = transfers?.find(
+                    const firstDebt = transfers.items?.find(
                       (t) =>
                         t?.from_member_id === currentMember.id &&
                         t?.status === "pending",
@@ -391,18 +351,19 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                       tenantId={tenantId}
                       transferId={selectedTransferId}
                       amount={
-                        transfers.find((t) => t.id === selectedTransferId)
+                        transfers.items.find((t) => t.id === selectedTransferId)
                           ?.amount || 0
                       }
                       receiverName={
-                        members.find(
+                        members.items.find(
                           (m) =>
                             m.id ===
-                            transfers.find((t) => t.id === selectedTransferId)
-                              ?.to_member_id,
+                            transfers.items.find(
+                              (t) => t.id === selectedTransferId,
+                            )?.to_member_id,
                         )?.name || "Receiver"
                       }
-                      onSuccess={() => loadData(true)}
+                      onSuccess={() => refreshTransfersAndActivity()}
                     />
                   )}
                 </DialogContent>
@@ -455,15 +416,22 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
             value="expenses"
             className="mt-0 focus-visible:outline-none"
           >
-            <div className="grid gap-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-              {expenses.length === 0 ? (
+            <div
+              key={expenses.page}
+              className="grid gap-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar relative animate-page-in"
+            >
+              {expenses.loading && expenses.items.length === 0 ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+              ) : expenses.items.length === 0 ? (
                 <Card className="border-dashed border-2 p-12 text-center rounded-[2rem]">
                   <p className="text-muted-foreground italic">
                     No expense records found.
                   </p>
                 </Card>
               ) : (
-                expenses.map((expense) => (
+                expenses.items.map((expense) => (
                   <Link
                     key={expense?.id}
                     href={`/t/${tenantId}/cash-outs/${expense?.id}`}
@@ -508,11 +476,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               )}
             </div>
             <PaginationControls
-              currentPage={expensesPage}
-              totalPages={expensesTotal}
-              onPageChange={setExpensesPage}
-              pageSize={expensesPageSize}
-              onPageSizeChange={setExpensesPageSize}
+              currentPage={expenses.page}
+              totalPages={expenses.totalPages}
+              onPageChange={expenses.setPage}
+              pageSize={expenses.pageSize}
+              onPageSizeChange={expenses.setPageSize}
             />
           </TabsContent>
 
@@ -520,15 +488,22 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
             value="payments"
             className="mt-0 focus-visible:outline-none"
           >
-            <div className="grid gap-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-              {payments.length === 0 ? (
+            <div
+              key={payments.page}
+              className="grid gap-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar relative animate-page-in"
+            >
+              {payments.loading && payments.items.length === 0 ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+              ) : payments.items.length === 0 ? (
                 <Card className="border-dashed border-2 p-12 text-center rounded-[2rem]">
                   <p className="text-muted-foreground italic">
                     No payment records found.
                   </p>
                 </Card>
               ) : (
-                payments.map((payment) => (
+                payments.items.map((payment) => (
                   <Card
                     key={payment?.id}
                     className="group hover:border-primary/20 transition-all rounded-[1.5rem] border-primary/5 overflow-hidden"
@@ -542,7 +517,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                           <div>
                             <p className="font-bold text-lg group-hover:text-primary transition-colors">
                               {payment?.member_name ||
-                                members.find(
+                                members.items.find(
                                   (m) => m.id === payment?.to_member_id,
                                 )?.name ||
                                 "Member"}
@@ -574,11 +549,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               )}
             </div>
             <PaginationControls
-              currentPage={paymentsPage}
-              totalPages={paymentsTotal}
-              onPageChange={setPaymentsPage}
-              pageSize={paymentsPageSize}
-              onPageSizeChange={setPaymentsPageSize}
+              currentPage={payments.page}
+              totalPages={payments.totalPages}
+              onPageChange={payments.setPage}
+              pageSize={payments.pageSize}
+              onPageSizeChange={payments.setPageSize}
             />
           </TabsContent>
 
@@ -586,15 +561,22 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
             value="transfers"
             className="mt-0 focus-visible:outline-none"
           >
-            <div className="grid gap-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-              {transfers.length === 0 ? (
+            <div
+              key={transfers.page}
+              className="grid gap-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar relative animate-page-in"
+            >
+              {transfers.loading && transfers.items.length === 0 ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+              ) : transfers.items.length === 0 ? (
                 <Card className="border-dashed border-2 p-12 text-center rounded-[2rem]">
                   <p className="text-muted-foreground italic">
                     No peer-to-peer transfers found.
                   </p>
                 </Card>
               ) : (
-                transfers.map((transfer) => (
+                transfers.items.map((transfer) => (
                   <Card
                     key={transfer?.id}
                     className="group hover:border-primary/20 transition-all rounded-[1.5rem] border-primary/5 overflow-hidden"
@@ -611,11 +593,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                           </div>
                           <div>
                             <p className="font-bold text-lg group-hover:text-primary transition-colors">
-                              {members.find(
+                              {members.items.find(
                                 (m) => m.id === transfer?.from_member_id,
                               )?.name || "Someone"}{" "}
                               →{" "}
-                              {members.find(
+                              {members.items.find(
                                 (m) => m.id === transfer?.to_member_id,
                               )?.name || "Someone"}
                             </p>
@@ -710,11 +692,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               )}
             </div>
             <PaginationControls
-              currentPage={transfersPage}
-              totalPages={transfersTotal}
-              onPageChange={setTransfersPage}
-              pageSize={transfersPageSize}
-              onPageSizeChange={setTransfersPageSize}
+              currentPage={transfers.page}
+              totalPages={transfers.totalPages}
+              onPageChange={transfers.setPage}
+              pageSize={transfers.pageSize}
+              onPageSizeChange={transfers.setPageSize}
             />
           </TabsContent>
 
@@ -724,71 +706,84 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           >
             <Card className="rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-white">
               <CardContent className="p-0">
-                <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="text-[10px] uppercase font-black tracking-widest text-muted-foreground bg-slate-50 sticky top-0 z-10 shadow-sm">
-                        <tr>
-                          <th className="px-6 py-4">Action</th>
-                          <th className="px-6 py-4">Entity</th>
-                          <th className="px-6 py-4">Member</th>
-                          <th className="px-6 py-4">Date</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {(activities || []).map((activity) => (
-                          <tr
-                            key={activity?.id}
-                            className="hover:bg-slate-50/50 transition-colors"
-                          >
-                            <td className="px-6 py-4">
-                              <Badge
-                                variant={getActionBadgeVariant(
-                                  activity?.action,
-                                )}
-                              >
-                                {(activity?.action || "unknown").toUpperCase()}
-                              </Badge>
-                            </td>
-                            <td className="px-6 py-4 font-bold capitalize">
-                              {activity?.entity_type
-                                ? activity.entity_type.replace(/_/g, " ")
-                                : "Unknown"}
-                            </td>
-                            <td className="px-6 py-4 font-medium text-muted-foreground">
-                              {activity?.member_name ||
-                                activity?.member_id ||
-                                "System"}
-                            </td>
-                            <td className="px-6 py-4 text-muted-foreground font-medium">
-                              {activity?.created_at
-                                ? new Date(activity.created_at).toLocaleString()
-                                : "-"}
-                            </td>
-                          </tr>
-                        ))}
-                        {(!activities || activities.length === 0) && (
-                          <tr>
-                            <td
-                              colSpan={4}
-                              className="px-6 py-12 text-center text-muted-foreground italic"
-                            >
-                              No activity logs found.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+                {activities.loading && activities.items.length === 0 ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
                   </div>
-                </div>
+                ) : (
+                  <div
+                    key={activities.page}
+                    className="max-h-[60vh] overflow-y-auto custom-scrollbar relative animate-page-in"
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm text-left">
+                        <thead className="text-[10px] uppercase font-black tracking-widest text-muted-foreground bg-slate-50 sticky top-0 z-10 shadow-sm">
+                          <tr>
+                            <th className="px-6 py-4">Action</th>
+                            <th className="px-6 py-4">Entity</th>
+                            <th className="px-6 py-4">Member</th>
+                            <th className="px-6 py-4">Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(activities.items || []).map((activity) => (
+                            <tr
+                              key={activity?.id}
+                              className="hover:bg-slate-50/50 transition-colors"
+                            >
+                              <td className="px-6 py-4">
+                                <Badge
+                                  variant={getActionBadgeVariant(
+                                    activity?.action,
+                                  )}
+                                >
+                                  {(
+                                    activity?.action || "unknown"
+                                  ).toUpperCase()}
+                                </Badge>
+                              </td>
+                              <td className="px-6 py-4 font-bold capitalize">
+                                {activity?.entity_type
+                                  ? activity.entity_type.replace(/_/g, " ")
+                                  : "Unknown"}
+                              </td>
+                              <td className="px-6 py-4 font-medium text-muted-foreground">
+                                {activity?.member_name ||
+                                  activity?.member_id ||
+                                  "System"}
+                              </td>
+                              <td className="px-6 py-4 text-muted-foreground font-medium">
+                                {activity?.created_at
+                                  ? new Date(
+                                      activity.created_at,
+                                    ).toLocaleString()
+                                  : "-"}
+                              </td>
+                            </tr>
+                          ))}
+                          {(!activities.items ||
+                            activities.items.length === 0) && (
+                            <tr>
+                              <td
+                                colSpan={4}
+                                className="px-6 py-12 text-center text-muted-foreground italic"
+                              >
+                                No activity logs found.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
 
-                {/* Pagination */}
                 <PaginationControls
-                  currentPage={activityPage}
-                  totalPages={activityTotal}
-                  onPageChange={setActivityPage}
-                  pageSize={activityPageSize}
-                  onPageSizeChange={setActivityPageSize}
+                  currentPage={activities.page}
+                  totalPages={activities.totalPages}
+                  onPageChange={activities.setPage}
+                  pageSize={activities.pageSize}
+                  onPageSizeChange={activities.setPageSize}
                 />
               </CardContent>
             </Card>
@@ -803,20 +798,18 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               tenantId={tenantId}
               transferId={selectedTransferId}
               amount={
-                transfers.find((t) => t.id === selectedTransferId)?.amount || 0
+                transfers.items.find((t) => t.id === selectedTransferId)
+                  ?.amount || 0
               }
               receiverName={
-                members.find(
+                members.items.find(
                   (m) =>
                     m.id ===
-                    transfers.find((t) => t.id === selectedTransferId)
+                    transfers.items.find((t) => t.id === selectedTransferId)
                       ?.to_member_id,
                 )?.name || "Receiver"
               }
-              onSuccess={() => {
-                // Keep modal open so they can see "Request Sent" state
-                loadData(true);
-              }}
+              onSuccess={() => refreshTransfersAndActivity()}
             />
           )}
         </DialogContent>

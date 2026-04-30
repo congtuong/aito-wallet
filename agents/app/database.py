@@ -28,6 +28,17 @@ async_session_maker = async_sessionmaker(
 
 
 async def get_db() -> AsyncSession:
-    """Get database session."""
+    """Get database session.
+
+    Auto-commits on clean exit (including FastAPI Depends).
+    Rolls back on exception.
+    Note: callers using 'break' from async for must commit manually,
+    since GeneratorExit skips the commit line.
+    """
     async with async_session_maker() as session:
-        yield session
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise

@@ -80,10 +80,6 @@ async def run_agent(agent: Agent, run_input: RunAgentInput) -> AsyncIterator[Bas
     run_id = run_input.run_id or str(uuid.uuid4())
 
     try:
-        # Set the agent's session_id for history tracking
-        if run_input.thread_id:
-            agent.session_id = run_input.thread_id
-
         prepared_run = await prepare_agent_run(agent, run_input)
 
         # Preparing the input for the Agent and emitting the run started event
@@ -94,10 +90,10 @@ async def run_agent(agent: Agent, run_input: RunAgentInput) -> AsyncIterator[Bas
             type=EventType.RUN_STARTED, thread_id=run_input.thread_id, run_id=run_id
         )
         # Request streaming response from agent
-        # Note: When input is List[Message], Agno uses all messages as conversation
+        # Note: Uses agent.session_id (set by factory via get_or_create_session)
+        # for stable session affinity, NOT the ephemeral thread_id from CopilotKit.
         response_stream = agent.arun(
             input=messages,
-            session_id=run_input.thread_id,
             session_state=prepared_run.session_state,
             stream=True,
             stream_events=True,

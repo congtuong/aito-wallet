@@ -18,7 +18,18 @@ from app.config import settings
 from app.database import async_session
 from app.middleware import ApiKeyMiddleware
 from app.tenant_context import get_tenant_id, get_auth_token
-from app.tools import member_tools, expense_tools, transfer_tools, report_tools, payment_tools
+from app.tools import (
+    member_tools,
+    expense_tools,
+    transfer_tools,
+    report_tools,
+    payment_tools,
+    recurring_tools,
+    bank_config_tools,
+    notification_tools,
+    activity_tools,
+    note_tools,
+)
 
 
 # Create FastMCP server
@@ -80,33 +91,33 @@ async def get_db():
 
 
 @mcp.tool()
-async def list_members() -> str:
+async def list_members(search: str | None = None) -> dict:
     """List all members with their current balances.
 
     Retrieves a list of all members (real and ghost) associated with the current tenant,
     showing their unique ID, name, and current financial balance.
 
+    Args:
+        search: Optional name filter (case-insensitive partial match).
+
     Returns:
-        Formatted multi-line string. Each line showing:
-        - Member Name
-        - Member ID (UUID)
-        - Current balance (e.g., '50,000 VND' or 'OWES 20,000 VND')
+        Structured response with member list.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
-        return await member_tools.list_members(db, tenant_id)
+        return await member_tools.list_members(db, tenant_id, search)
 
 
 @mcp.tool()
-async def get_balance(name: str) -> str:
+async def get_balance(name: str) -> dict:
     """Get the current balance for a specific member by name or ID.
 
     Args:
         name: The member's name or their UUID string.
 
     Returns:
-        A human-readable string indicating the member's name and their current balance.
-        Positive values indicate they are owed money; negative values indicate they owe money.
+        Structured dict: {success, message, data: {id, name, balance}}.
+        Positive balance = owed money; negative = owes money.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -114,7 +125,7 @@ async def get_balance(name: str) -> str:
 
 
 @mcp.tool()
-async def add_member(name: str) -> str:
+async def add_member(name: str) -> dict:
     """Add a new 'ghost member' to the group.
 
     A ghost member is a person tracked for balance purposes who doesn't have an individual
@@ -122,10 +133,62 @@ async def add_member(name: str) -> str:
 
     Args:
         name: The display name of the new member.
+
+    Returns:
+        Structured dict: {success, message, data: {id, name, balance, role}}.
+        Returns fail envelope if name already exists.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
         return await member_tools.add_member(db, tenant_id, name)
+
+
+@mcp.tool()
+async def update_member(
+    member_identifier: str,
+    name: str | None = None,
+    role: str | None = None,
+) -> dict:
+    """Update a member's name or role.
+
+    Args:
+        member_identifier: The member's current name or UUID.
+        name: New display name (optional). Must be unique within the group.
+        role: New role — one of 'owner', 'admin', 'member', 'guest' (optional).
+
+    Returns:
+        Structured dict: {success, message, data: {id, name, role}}.
+        Returns fail envelope if no changes specified.
+
+    Raises:
+        ValueError: If new name conflicts with existing member or member not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await member_tools.update_member(db, tenant_id, member_identifier, name, role)
+
+
+@mcp.tool()
+async def remove_member(member_identifier: str) -> dict:
+    """Remove a member from the group.
+
+    DESTRUCTIVE: Always confirm with user before calling.
+    Restrictions:
+    - Cannot remove the owner (must transfer ownership first).
+    - Cannot remove members with pending settlement transfers.
+
+    Args:
+        member_identifier: The member's name or UUID.
+
+    Returns:
+        Structured dict: {success, message, data: {id, name, removed}}.
+
+    Raises:
+        ValueError: If member is the owner or has pending transfers.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await member_tools.remove_member(db, tenant_id, member_identifier)
 
 
 # ===== EXPENSE TOOLS (NO tenant_id parameter) =====
@@ -142,31 +205,35 @@ async def create_expense(
     participant_names: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
-) -> str:
+) -> dict:
     """Create a shared expense with automatic split calculation.
 
-    This tool handles the logic of dividing a total amount among multiple participants
-    using different mathematical split strategies. It creates an 'OPEN' expense that
-    must be closed later to actually update member balances.
+    WORKFLOW: validate_cash_out → create_expense → close_expense
+    Creates an OPEN expense. Balances do NOT change until close_expense is called.
 
     Args:
         created_by_name: Name/ID of the member creating the record.
         paid_by_name: Name/ID of the member who physically paid the bill.
         title: Short descriptive title (e.g., 'Badminton Court Booking').
         category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'.
-        total_amount: Total amount in VND (e.g., 200000).
+        total_amount: Total amount in VND integer (e.g., 200000, NOT 200000.00).
         split_type: Strategy for dividing costs:
             - 'equal': Divides total equally among all participants (handles VND rounding).
-            - 'custom': Each participant is assigned a specific VND amount.
-            - 'percentage': Each participant is assigned a percentage (total must sum to 100).
+            - 'custom': Each participant is assigned a specific VND amount. Requires custom_splits.
+            - 'percentage': Each participant is assigned a percentage (must sum to 100). Requires custom_splits.
         participant_names: List of member names/IDs involved in the expense.
-        custom_splits: Required for 'custom' or 'percentage' splits.
-            Example for 'custom': {"Member A": 150000, "Member B": 50000}
-            Example for 'percentage': {"Member A": 75, "Member B": 25}
+        custom_splits: Required when split_type is 'custom' or 'percentage'.
+            For 'custom': {"Member A": 150000, "Member B": 50000} — amounts must sum to total_amount.
+            For 'percentage': {"Member A": 75, "Member B": 25} — values must sum to 100.
         notes: Optional extra details about the expense.
 
     Returns:
-        Confirmation message with the computed share breakdown for each participant.
+        Structured dict: {success, message, data: {cash_out_id, title, category, total_amount,
+        status, paid_by_name, shares: [{member_id, name, amount}]}}.
+        Use data.cash_out_id for subsequent calls (close_expense, etc.).
+
+    Raises:
+        ValueError: If participant not found or split math is invalid.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -196,31 +263,43 @@ async def create_multi_line_expense(
     title: str | None = None,
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
-) -> str:
+) -> dict:
     """Create a complex expense with multiple different line items (invoice-style).
 
-    Useful when one payment covers multiple different things (e.g., shuttlecocks + court fees)
-    where different groups of people might be sharing different items.
+    WORKFLOW: validate_cash_out → create_multi_line_expense → close_expense
+    Use when one payment covers multiple items where different groups share different items.
+    Creates an OPEN expense. Balances do NOT change until close_expense is called.
 
     Args:
         created_by_name: Name/ID of the member creating the record.
         paid_by_name: Name/ID of the member who physically paid.
-        line_items: List of dictionary objects. Each must have:
-            - 'description': (str) What this item is.
-            - 'unit_price': (int) Price per unit in VND.
-            - 'quantity': (int, optional) Default is 1.
-            - 'participant_names': (list, optional) Override default participants for this line.
+        line_items: List of dicts. Each dict:
+            - 'description': (str, required) What this item is.
+            - 'unit_price': (int, required) Price per unit in VND.
+            - 'quantity': (int, optional) Default 1.
+            - 'participant_names': (list[str], optional) Override default participants for this line.
             - 'split_type': (str, optional) Override default split type for this line.
             - 'custom_splits': (dict, optional) Override default splits for this line.
-        split_type: Default split strategy ('equal', 'custom', 'percentage') if not specified on lines.
-        participant_names: Default participants if not specified on individual lines.
-        category: Overall category (default 'other').
-        title: Optional title. Defaults to the description of the first line item.
-        custom_splits: Default split details if not specified on lines.
+        split_type: Default split strategy ('equal', 'custom', 'percentage') for lines without override.
+        participant_names: Default participants for lines without explicit participant_names.
+        category: Overall category — 'booking', 'ministop', 'coaching', 'equipment', 'other' (default 'other').
+        title: Optional title. Defaults to the first line item's description.
+        custom_splits: Default split details for lines without explicit custom_splits.
         notes: Optional additional context.
 
     Returns:
-        Detailed confirmation with line-by-line breakdown and total shares.
+        Structured dict: {success, message, data: {cash_out_id, title, category, total_amount,
+        status, paid_by_name, shares: [{member_id, name, amount}]}}.
+        Use data.cash_out_id for subsequent calls (close_expense, etc.).
+
+    Raises:
+        ValueError: If participant not found, line items invalid, or split math is invalid.
+
+    Example:
+        line_items=[
+            {"description": "Court fee", "unit_price": 200000, "quantity": 1},
+            {"description": "Shuttlecocks", "unit_price": 50000, "quantity": 2, "participant_names": ["Alice", "Bob"]}
+        ]
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -250,7 +329,7 @@ async def create_cash_out(
     participant_names: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
-) -> str:
+) -> dict:
     """Alias for create_expense using cash-out terminology."""
     return await create_expense(
         created_by_name,
@@ -278,18 +357,37 @@ async def validate_cash_out(
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
 ) -> dict:
-    """Validate a cash-out draft without actually saving it to the database.
+    """Dry-run validation of an expense before creation. ALWAYS call this for complex expenses.
 
-    Perform a 'dry run' to check if participants exist, if the split math adds up correctly,
-    and what the final amounts would be.
+    Validates participant names exist, split math is correct, and shows what the final
+    amounts would be — without writing anything to the database.
+
+    WORKFLOW: validate_cash_out → (if ok) create_expense or create_multi_line_expense
+
+    Args:
+        created_by_name: Name/ID of the member creating the record.
+        paid_by_name: Name/ID of the member who paid.
+        category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'.
+        split_type: 'equal' (default), 'custom', or 'percentage'.
+        participant_names: List of member names/IDs to split among.
+        title: Optional expense title.
+        total_amount: Total amount in VND for single-line expenses.
+        line_items: List of line item dicts for multi-line expenses (same format as create_multi_line_expense).
+        custom_splits: Required for 'custom'/'percentage' splits. See create_expense for format.
+        notes: Optional notes.
 
     Returns:
-        A dictionary containing:
-        - 'ok': boolean, true if valid.
-        - 'errors': list of strings explaining why it's invalid.
-        - 'missing_members': list of names that couldn't be resolved.
-        - 'computed_total': final total amount.
-        - 'normalized_draft': the data as it would be sent to creation tools.
+        Dict with keys:
+        - 'ok': bool — true if validation passes.
+        - 'errors': list[str] — validation errors (empty if ok).
+        - 'missing_members': list[str] — names not found in the group.
+        - 'computed_total': int — the calculated total from line items or total_amount.
+        - 'normalized_draft': dict — the data ready to pass to create_expense/create_multi_line_expense.
+
+    Next steps:
+        - If ok=true and no missing_members → proceed to create_expense or create_multi_line_expense.
+        - If missing_members is non-empty → use add_member first, then re-validate.
+        - If errors is non-empty → show errors to user and ask for corrections.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -320,7 +418,7 @@ async def create_multi_line_cash_out(
     title: str | None = None,
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
-) -> str:
+) -> dict:
     """Alias for create_multi_line_expense using cash-out terminology."""
     return await create_multi_line_expense(
         created_by_name,
@@ -336,34 +434,52 @@ async def create_multi_line_cash_out(
 
 
 @mcp.tool()
-async def list_expenses() -> str:
-    """List all expenses (cash-outs) for the current tenant.
+async def list_expenses(
+    status: str | None = None,
+    category: str | None = None,
+    title_search: str | None = None,
+    paid_by_name: str | None = None,
+) -> dict:
+    """List expenses (cash-outs) for the current tenant with optional filters.
 
-    Shows historical and active expenses, their categories, total amounts, and statuses.
+    Args:
+        status: Filter by status ('open', 'closed', 'cancelled').
+        category: Filter by category (e.g., 'booking', 'shuttlecock').
+        title_search: Case-insensitive partial match on expense title.
+        paid_by_name: Filter by the member who paid (name or ID).
 
     Returns:
-        Formatted multi-line list. 'OPEN' expenses are pending; 'CLOSED' are finalized.
+        Structured response with expense list.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
-        return await expense_tools.list_expenses(db, tenant_id)
+        return await expense_tools.list_expenses(db, tenant_id, status, category, title_search, paid_by_name)
 
 
 @mcp.tool()
-async def close_expense(cash_out_id: str) -> str:
-    """Finalize an expense, update member balances, and create settlement transfers.
+async def close_expense(cash_out_id: str) -> dict:
+    """Finalize an OPEN expense — creates settlement transfers and updates member balances.
 
-    This tool takes an 'OPEN' expense and closes it.
-    Side Effects:
-    - Sets expense status to 'CLOSED'.
-    - Automatically creates 'Pending' transfers from each participant to the payer.
-    - Recalculates the affected members' net balances based on these new transfers.
+    STATE: open → closed. This is the CRITICAL step that makes balances change.
+    Before calling: expense must be in 'open' status (check via get_expense_detail).
+
+    Side effects:
+    - Sets expense status to 'closed'.
+    - Creates PENDING transfer from each participant to the payer.
+    - Recalculates balances for all affected members.
 
     Args:
-        cash_out_id: The unique UUID of the expense to close.
+        cash_out_id: The UUID of the OPEN expense (from create_expense return value).
 
     Returns:
-        Confirmation message.
+        Structured dict: {success, message, data: {cash_out_id, status, transfers:
+        [{id, from_name, to_name, amount}]}}.
+
+    After closing: Guide users to debt-settlement skill to settle the pending transfers
+    via QR code (generate_bank_transfer_qr) or cash (create_transfer).
+
+    Raises:
+        ValueError: If expense not found, access denied, or not in 'open' status.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -371,7 +487,7 @@ async def close_expense(cash_out_id: str) -> str:
 
 
 @mcp.tool()
-async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> str:
+async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
     """Change the member who paid for an open expense.
 
     Args:
@@ -379,11 +495,117 @@ async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> str:
         new_paid_by_name: Name or ID of the newly assigned payer
 
     Returns:
-        Confirmation message
+        Structured dict: {success, message, data: {cash_out_id, new_paid_by_name}}.
+
+    Raises:
+        ValueError: If new payer not found or expense not open.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
         return await expense_tools.update_expense_payer(db, tenant_id, cash_out_id, new_paid_by_name)
+
+
+@mcp.tool()
+async def get_expense_detail(cash_out_id: str) -> dict:
+    """Get detailed information about a specific expense, including its status.
+
+    Shows title, category, total amount, current status (open/closed/cancelled),
+    all line items, and each participant's share breakdown.
+    Use this before calling update_expense, close_expense, or cancel_expense
+    to verify the current status and determine allowed actions.
+
+    Args:
+        cash_out_id: The UUID of the expense.
+
+    Returns:
+        Structured dict: {success, message, data: {id, title, category, total_amount, status,
+        paid_by_name, created_by_name, notes, line_items, shares: [{member_id, name, amount}]}}.
+        Check data.status to determine next action: 'open' → update/close/delete,
+        'closed' → cancel, 'cancelled' → final state.
+
+    Raises:
+        ValueError: If expense not found or access denied.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await expense_tools.get_expense_detail(db, tenant_id, cash_out_id)
+
+
+@mcp.tool()
+async def update_expense(
+    cash_out_id: str,
+    title: str | None = None,
+    category: str | None = None,
+    notes: str | None = None,
+) -> dict:
+    """Update title, category, or notes of an OPEN expense.
+
+    STATE: Only works on 'open' expenses. Closed/cancelled expenses cannot be updated.
+    At least one optional field must be provided.
+
+    Args:
+        cash_out_id: The UUID of the expense to update.
+        title: New title (optional).
+        category: New category — 'booking', 'ministop', 'coaching', 'equipment', 'other' (optional).
+        notes: New notes (optional).
+
+    Returns:
+        Structured dict: {success, message, data: {cash_out_id, title, category, notes}}.
+        Returns fail envelope if no changes specified.
+
+    Raises:
+        ValueError: If expense not found or not in 'open' status.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await expense_tools.update_expense(db, tenant_id, cash_out_id, title, category, notes)
+
+
+@mcp.tool()
+async def cancel_expense(cash_out_id: str) -> dict:
+    """Cancel a CLOSED expense and reverse all its settlement transfers.
+
+    STATE: closed → cancelled. Only works on closed expenses (not open, not already cancelled).
+    DESTRUCTIVE: Always confirm with user before calling.
+
+    What happens:
+    - All PENDING settlement transfers from this expense are cancelled.
+    - Member balances are recalculated (reversed).
+    - Cannot cancel if any settlement transfer is already completed (ask user to handle that first).
+
+    Args:
+        cash_out_id: The UUID of the CLOSED expense to cancel.
+
+    Returns:
+        Structured dict: {success, message, data: {cash_out_id, status}}.
+
+    Raises:
+        ValueError: If expense not found, not 'closed', or has completed transfers.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await expense_tools.cancel_expense(db, tenant_id, cash_out_id)
+
+
+@mcp.tool()
+async def delete_expense(cash_out_id: str) -> dict:
+    """Delete an OPEN expense permanently. For closed expenses, use cancel_expense instead.
+
+    STATE: open → deleted. Only works on open (unfinalized) expenses.
+    DESTRUCTIVE: Always confirm with user before calling.
+
+    Args:
+        cash_out_id: The UUID of the OPEN expense to delete.
+
+    Returns:
+        Structured dict: {success, message, data: {cash_out_id, deleted}}.
+
+    Raises:
+        ValueError: If expense not found or not in 'open' status.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await expense_tools.delete_expense(db, tenant_id, cash_out_id)
 
 
 # ===== TRANSFER TOOLS (NO tenant_id parameter) =====
@@ -396,21 +618,26 @@ async def create_transfer(
     amount: int,
     description: str | None = None,
     created_by_name: str | None = None,
-) -> str:
-    """Create a direct money transfer between two members.
+) -> dict:
+    """Create a direct COMPLETED money transfer between two members.
 
-    Use this for direct payments (e.g., Member A paying back Member B for a coffee)
-    rather than shared group expenses.
+    Use for cash settlements (e.g., "Bob paid Alice 100k in cash").
+    Transfer is COMPLETED immediately — balances update right away.
+    For bank QR settlements, use generate_bank_transfer_qr instead (creates PENDING transfer).
 
     Args:
         from_name: Name/ID of the member sending the money.
         to_name: Name/ID of the member receiving the money.
-        amount: Amount in VND (integer).
-        description: Optional context (e.g., 'Pay back for lunch').
-        created_by_name: Optional creator name. Defaults to the sender.
+        amount: Amount in VND integer (e.g., 100000).
+        description: Optional context (e.g., 'Cash settlement for court booking').
+        created_by_name: Optional creator name. Defaults to from_name.
 
     Returns:
-        Confirmation message. Transfers are created with 'Completed' status immediately.
+        Structured dict: {success, message, data: {transfer_id, from_name, to_name, amount,
+        description, status}}. Both members' balances are updated immediately.
+
+    Raises:
+        ValueError: If sender or receiver not found, or transfer creation fails.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -426,32 +653,75 @@ async def create_transfer(
 
 
 @mcp.tool()
-async def list_transfers() -> str:
-    """List all financial transfers for the current tenant.
+async def list_transfers(
+    status: str | None = None,
+    from_name: str | None = None,
+    to_name: str | None = None,
+) -> dict:
+    """List financial transfers for the current tenant with optional filters.
 
-    Includes both direct transfers and settlement transfers generated from expenses.
+    Args:
+        status: Filter by status ('pending', 'completed', 'progressing').
+        from_name: Filter by sender name/ID.
+        to_name: Filter by receiver name/ID.
 
     Returns:
-        Formatted multi-line list of all transactions.
+        Structured response with transfer list.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
-        return await transfer_tools.list_transfers(db, tenant_id)
+        return await transfer_tools.list_transfers(db, tenant_id, status, from_name, to_name)
+
+
+@mcp.tool()
+async def delete_transfer(transfer_id: str) -> dict:
+    """Delete a transfer and recalculate affected member balances.
+
+    DESTRUCTIVE: Reverses the financial impact. Always confirm with user before calling.
+    Use ONLY when the user explicitly asks to reverse a completed transfer.
+
+    Args:
+        transfer_id: The UUID of the transfer to delete.
+
+    Returns:
+        Structured dict: {success, message, data: {transfer_id, deleted}}.
+
+    Raises:
+        ValueError: If transfer not found or access denied.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await transfer_tools.delete_transfer(db, tenant_id, transfer_id)
+
+
+@mcp.tool()
+async def get_debt_summary() -> dict:
+    """Get an aggregated debt summary for the group.
+
+    Shows counts and totals for pending and in-progress settlement transfers.
+    Use before generate_bank_transfer_qr to show users what's owed.
+
+    Returns:
+        Structured dict: {success, message, data: {pending: {count, total},
+        progressing: {count, total}, total_owed}}.
+
+    Also see: get_debts() for simplified who-owes-whom relationships.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await transfer_tools.get_debt_summary(db, tenant_id)
 
 
 # ===== REPORT TOOLS (NO tenant_id parameter) =====
 
 
 @mcp.tool()
-async def get_summary() -> str:
+async def get_summary() -> dict:
     """Get a high-level summary of group finances for the current tenant.
 
     Returns:
-        A report showing:
-        - Total top-ups (money coming into the group).
-        - Total cash outs (money spent).
-        - Total internal transfers.
-        - Breakdown of spending by category (Booking, Ministop, etc.).
+        Structured dict: {success, message, data: {total_topups, total_cash_outs,
+        total_transfers, categories: [{category, total_amount, count}]}}.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -459,14 +729,15 @@ async def get_summary() -> str:
 
 
 @mcp.tool()
-async def get_debts() -> str:
+async def get_debts() -> dict:
     """Get a report of simplified debt relationships.
 
     Uses a simplification algorithm to minimize the number of actual payments needed
     to clear all debts within the group.
 
     Returns:
-        List of 'Who owes how much to whom' (e.g., 'Alice owes Bob: 50,000 VND').
+        Structured dict: {success, message, data: {debts: [{from_name, to_name, amount,
+        from_member_id, to_member_id}]}}.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -474,11 +745,12 @@ async def get_debts() -> str:
 
 
 @mcp.tool()
-async def get_monthly_report() -> str:
+async def get_monthly_report() -> dict:
     """Get a monthly chronological breakdown of all group financial activity.
 
     Returns:
-        A report grouped by month showing total incoming and outgoing funds.
+        Structured dict: {success, message, data: {months: [{month, topups, cash_outs,
+        transfers}]}}.
     """
     tenant_id = get_tenant_id()
     async with get_db() as db:
@@ -490,16 +762,19 @@ async def get_monthly_report() -> str:
 
 @mcp.tool()
 async def generate_bank_transfer_qr(transfer_id: str, bank_config_id: str | None = None) -> dict:
-    """Generate a bank transfer (VietQR) image/data for a pending transfer.
+    """Generate a VietQR code for a PENDING transfer so the payer can scan and pay.
 
-    Used when a member wants to pay a debt via bank transfer.
+    WORKFLOW: list_transfers → generate_bank_transfer_qr → (payer pays) → request_payment_review → approve_payment_review
+    Use list_bank_configs first to find available bank accounts.
 
     Args:
-        transfer_id: The UUID of the pending transfer record.
-        bank_config_id: Optional specific bank account configuration to use.
+        transfer_id: UUID of the PENDING transfer (from close_expense or list_transfers).
+        bank_config_id: Optional specific bank config UUID. Defaults to the group's default bank account.
 
     Returns:
-        Dictionary containing QR data and payment instructions.
+        Dict containing QR image data and payment instructions for the member to scan.
+
+    After generating: Payer pays via bank app, then call request_payment_review to signal payment sent.
     """
     tenant_id = get_tenant_id()
     auth_token = get_auth_token()
@@ -513,13 +788,18 @@ async def generate_bank_transfer_qr(transfer_id: str, bank_config_id: str | None
 
 @mcp.tool()
 async def request_payment_review(payment_id: str) -> dict:
-    """Signal that a payment has been made and is ready for the receiver to review.
+    """Payer confirms they sent the money. Transfer status: pending → progressing.
+
+    WORKFLOW STEP: Called after payer has transferred money via bank (following generate_bank_transfer_qr).
+    Notifies the receiver that payment is ready for review.
 
     Args:
-        payment_id: The UUID of the transfer/payment record.
+        payment_id: UUID of the transfer record (same as transfer_id).
 
     Returns:
-        Updated payment status.
+        Dict with updated payment status ('progressing').
+
+    Next step: Receiver calls approve_payment_review or reject_payment_review.
     """
     tenant_id = get_tenant_id()
     auth_token = get_auth_token()
@@ -528,13 +808,18 @@ async def request_payment_review(payment_id: str) -> dict:
 
 @mcp.tool()
 async def approve_payment_review(payment_id: str) -> dict:
-    """Approve a payment after verifying the money has been received.
+    """Receiver confirms money was received. Transfer status: progressing → completed.
+
+    WORKFLOW STEP: Called by the receiver after verifying the payment in their bank account.
+    Finalizes the transfer and updates both members' balances.
 
     Args:
-        payment_id: The UUID of the transfer/payment record.
+        payment_id: UUID of the transfer record (same as transfer_id).
 
     Returns:
-        Updated status. Approval move the transfer to 'Completed' status.
+        Dict with updated status ('completed'). Balances are recalculated.
+
+    After approval: Optionally call get_balance to show updated balances to both parties.
     """
     tenant_id = get_tenant_id()
     auth_token = get_auth_token()
@@ -543,17 +828,374 @@ async def approve_payment_review(payment_id: str) -> dict:
 
 @mcp.tool()
 async def reject_payment_review(payment_id: str) -> dict:
-    """Reject a payment if the money was not received or the amount is wrong.
+    """Receiver rejects payment — money was NOT received or amount is wrong.
+
+    WORKFLOW STEP: Called by the receiver when the payment doesn't match.
+    Transfer status: progressing → rejected. Payer can re-attempt.
 
     Args:
-        payment_id: The UUID of the transfer/payment record.
+        payment_id: UUID of the transfer record (same as transfer_id).
 
     Returns:
-        Updated status.
+        Dict with updated status ('rejected').
+
+    After rejection: Suggest using add_note to discuss the issue on the related expense.
     """
     tenant_id = get_tenant_id()
     auth_token = get_auth_token()
     return await payment_tools.reject_payment_review(tenant_id, auth_token, payment_id)
+
+
+# ===== RECURRING EXPENSE TOOLS =====
+
+
+@mcp.tool()
+async def list_recurring(
+    is_active: bool | None = None,
+    category: str | None = None,
+    title_search: str | None = None,
+) -> dict:
+    """List recurring expense templates for the group.
+
+    Args:
+        is_active: Filter by active status - true for active, false for paused.
+        category: Filter by category.
+        title_search: Case-insensitive partial match on template title.
+
+    Returns:
+        Structured response with recurring template list.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await recurring_tools.list_recurring(db, tenant_id, is_active, category, title_search)
+
+
+@mcp.tool()
+async def create_recurring(
+    created_by_name: str,
+    paid_by_name: str,
+    title: str,
+    category: str,
+    total_amount: int,
+    cron_pattern: str,
+    line_items: list[dict] | None = None,
+    split_type: str = "equal",
+    participant_names: list[str] | None = None,
+) -> dict:
+    """Create a recurring expense template that can be executed periodically.
+
+    WORKFLOW: create_recurring → (on schedule) execute_recurring → close_expense
+    Templates do NOT affect balances. Only execute_recurring + close_expense does.
+
+    Args:
+        created_by_name: Name/ID of the member creating the template.
+        paid_by_name: Name/ID of the member who usually pays.
+        title: Template title (e.g., 'Weekly Court Booking').
+        category: One of 'booking', 'ministop', 'coaching', 'equipment', 'other'.
+        total_amount: Amount in VND integer.
+        cron_pattern: Recurrence pattern:
+            - 'weekly:mon' through 'weekly:sun' — weekly on specific weekday.
+            - 'monthly:1' through 'monthly:31' — monthly on specific day.
+        line_items: Optional list of line item dicts (same format as create_multi_line_expense).
+        split_type: Default split strategy — 'equal', 'custom', or 'percentage'.
+        participant_names: Default participant names/IDs for each execution.
+
+    Returns:
+        Structured dict: {success, message, data: {id, title, category, total_amount,
+        paid_by_name, cron_pattern, is_active}}.
+
+    Note: Template is created in 'active' state. Use toggle_recurring to pause.
+
+    Raises:
+        ValueError: If creator or payer not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await recurring_tools.create_recurring(
+            db, tenant_id, created_by_name, paid_by_name,
+            title, category, total_amount, cron_pattern,
+            line_items, split_type, participant_names,
+        )
+
+
+@mcp.tool()
+async def update_recurring(
+    recurring_id: str,
+    title: str | None = None,
+    category: str | None = None,
+    total_amount: int | None = None,
+    cron_pattern: str | None = None,
+) -> dict:
+    """Update a recurring expense template.
+
+    Args:
+        recurring_id: The UUID of the recurring template.
+        title: New title (optional).
+        category: New category (optional).
+        total_amount: New amount in VND (optional).
+        cron_pattern: New schedule pattern (optional).
+
+    Returns:
+        Structured dict: {success, message, data: {id, title, category, total_amount,
+        cron_pattern}}. Returns fail envelope if no changes specified.
+
+    Raises:
+        ValueError: If recurring template not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await recurring_tools.update_recurring(
+            db, tenant_id, recurring_id, title, category, total_amount, cron_pattern,
+        )
+
+
+@mcp.tool()
+async def toggle_recurring(recurring_id: str) -> dict:
+    """Toggle a recurring expense between active and paused.
+
+    Args:
+        recurring_id: The UUID of the recurring template.
+
+    Returns:
+        Structured dict: {success, message, data: {id, title, is_active}}.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await recurring_tools.toggle_recurring(db, tenant_id, recurring_id)
+
+
+@mcp.tool()
+async def delete_recurring(recurring_id: str) -> dict:
+    """Delete a recurring expense template.
+
+    Args:
+        recurring_id: The UUID of the recurring template.
+
+    Returns:
+        Structured dict: {success, message, data: {id, title, deleted}}.
+
+    Raises:
+        ValueError: If recurring template not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await recurring_tools.delete_recurring(db, tenant_id, recurring_id)
+
+
+@mcp.tool()
+async def execute_recurring(recurring_id: str) -> dict:
+    """Execute a recurring template to create a new OPEN expense.
+
+    WORKFLOW: execute_recurring → close_expense (to update balances)
+    Creates an OPEN expense using the template's stored participants, amounts, and splits.
+    The expense does NOT affect balances until close_expense is called.
+
+    Args:
+        recurring_id: UUID of the ACTIVE recurring template.
+
+    Returns:
+        Structured dict: {success, message, data: {cash_out_id, title, category, total_amount,
+        paid_by_name, status, source_recurring_id}}. Use data.cash_out_id for close_expense.
+
+    Raises:
+        ValueError: If template not found, paused, or payer no longer exists.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await recurring_tools.execute_recurring(db, tenant_id, recurring_id)
+
+
+# ===== BANK CONFIG TOOLS =====
+
+
+@mcp.tool()
+async def list_bank_configs(bank_name: str | None = None) -> dict:
+    """List bank account configurations for the group.
+
+    Args:
+        bank_name: Case-insensitive partial match on bank name or short name.
+
+    Returns:
+        Structured response with bank config list.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await bank_config_tools.list_bank_configs(db, tenant_id, bank_name)
+
+
+@mcp.tool()
+async def get_bank_config(config_id: str) -> dict:
+    """Get details of a specific bank configuration.
+
+    Args:
+        config_id: The UUID of the bank configuration.
+
+    Returns:
+        Structured dict: {success, message, data: {id, bank_name, bank_short_name,
+        bank_bin, bank_account_number, bank_account_name, is_default, label}}.
+
+    Raises:
+        ValueError: If bank config not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await bank_config_tools.get_bank_config(db, tenant_id, config_id)
+
+
+# ===== NOTIFICATION TOOLS =====
+
+
+@mcp.tool()
+async def list_notifications(
+    member_identifier: str,
+    unread_only: bool = False,
+    type: str | None = None,
+) -> dict:
+    """List notifications for a member.
+
+    Args:
+        member_identifier: The member's name or UUID.
+        unread_only: Set to true to show only unread notifications.
+        type: Filter by notification type (e.g., 'payment', 'reminder').
+
+    Returns:
+        Structured response with notification list.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await notification_tools.list_notifications(
+            db, tenant_id, member_identifier, unread_only, type,
+        )
+
+
+@mcp.tool()
+async def mark_notification_read(
+    member_identifier: str,
+    notification_id: str,
+) -> dict:
+    """Mark a notification as read.
+
+    Args:
+        member_identifier: The member's name or UUID.
+        notification_id: The UUID of the notification.
+
+    Returns:
+        Structured dict: {success, message, data: {notification_id, is_read}}.
+
+    Raises:
+        ValueError: If member or notification not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await notification_tools.mark_notification_read(
+            db, tenant_id, member_identifier, notification_id,
+        )
+
+
+@mcp.tool()
+async def mark_all_notifications_read(member_identifier: str) -> dict:
+    """Mark all notifications as read for a member.
+
+    Args:
+        member_identifier: The member's name or UUID.
+
+    Returns:
+        Structured dict: {success, message, data: {count}}.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await notification_tools.mark_all_notifications_read(
+            db, tenant_id, member_identifier,
+        )
+
+
+# ===== ACTIVITY LOG TOOLS =====
+
+
+@mcp.tool()
+async def get_activity_log(
+    member_identifier: str | None = None,
+    limit: int = 20,
+    action: str | None = None,
+    entity_type: str | None = None,
+) -> dict:
+    """Get recent activity log for the group.
+
+    Args:
+        member_identifier: Filter by member name/ID (optional).
+        limit: Maximum number of entries to return (default 20, max 100).
+        action: Filter by action type (e.g., 'created', 'closed', 'deleted').
+        entity_type: Filter by entity type (e.g., 'cash_out', 'transfer', 'member').
+
+    Returns:
+        Structured response with activity log entries.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await activity_tools.get_activity_log(
+            db, tenant_id, member_identifier, min(limit, 100), action, entity_type,
+        )
+
+
+# ===== NOTE TOOLS =====
+
+
+@mcp.tool()
+async def list_notes(cash_out_id: str) -> dict:
+    """List notes/comments on an expense.
+
+    Args:
+        cash_out_id: The UUID of the expense.
+
+    Returns:
+        Structured dict: {success, message, data: {notes: [{id, author_name, content,
+        created_at}]}}.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await note_tools.list_notes(db, tenant_id, cash_out_id)
+
+
+@mcp.tool()
+async def add_note(
+    cash_out_id: str,
+    author_name: str,
+    content: str,
+) -> dict:
+    """Add a note/comment to an expense for discussion.
+
+    Args:
+        cash_out_id: The UUID of the expense.
+        author_name: Name/ID of the member adding the note.
+        content: The note content.
+
+    Returns:
+        Structured dict: {success, message, data: {cash_out_id, author_name}}.
+
+    Raises:
+        ValueError: If expense or author not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await note_tools.add_note(db, tenant_id, cash_out_id, author_name, content)
+
+
+@mcp.tool()
+async def delete_note(note_id: str) -> dict:
+    """Delete a note from an expense.
+
+    Args:
+        note_id: The UUID of the note to delete.
+
+    Returns:
+        Structured dict: {success, message, data: {note_id, deleted}}.
+
+    Raises:
+        ValueError: If note not found.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await note_tools.delete_note(db, tenant_id, note_id)
 
 
 async def health_check(request):

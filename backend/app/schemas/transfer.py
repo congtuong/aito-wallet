@@ -31,3 +31,10 @@ class TransferResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class DebtSummary(BaseModel):
+    total_pending_amount: int
+    pending_count: int
+    progressing_count: int
+    my_pending_amount: int = 0

@@ -35,6 +35,7 @@ def mock_context():
     """Mock Telegram Context object."""
     context = MagicMock()
     context.args = []
+    context.bot.send_chat_action = AsyncMock()
     return context
 
 
@@ -102,7 +103,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
 
         # Mock agent
         mock_agent = MagicMock()
-        mock_agent.run = AsyncMock(return_value="Bạn có 500,000 VND")
+        mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
         mock_create_agent.return_value = mock_agent
 
         # Mock session
@@ -113,7 +114,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
         await handle_text_message(mock_update, mock_context)
 
         # Verify agent was called
-        mock_agent.run.assert_called_once_with("Tôi có bao nhiêu tiền?")
+        mock_agent.arun.assert_called_once_with("Tôi có bao nhiêu tiền?")
         # Verify response was sent
         mock_update.message.reply_text.assert_called()
 
@@ -149,7 +150,7 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
         mock_get_member.return_value = mock_member
 
         mock_agent = MagicMock()
-        mock_agent.run = AsyncMock(return_value="Đã tạo chi tiêu")
+        mock_agent.arun = AsyncMock(return_value="Đã tạo chi tiêu")
         mock_create_agent.return_value = mock_agent
 
         mock_session = MagicMock()

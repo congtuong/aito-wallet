@@ -1,5 +1,6 @@
 """Tests for chat router (TDD - RED phase)."""
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -184,8 +185,8 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
     )
     await db_session.execute(
         text("""
-            INSERT INTO tenant_members (id, tenant_id, user_id, name, role, balance)
-            VALUES (:id, :tenant_id, :user_id, :name, :role, :balance)
+            INSERT INTO tenant_members (id, tenant_id, user_id, name, role, balance, joined_at)
+            VALUES (:id, :tenant_id, :user_id, :name, :role, :balance, :joined_at)
         """),
         {
             "id": member_id.hex,
@@ -194,6 +195,7 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
             "name": "Test Member",
             "role": "member",
             "balance": 0,
+            "joined_at": datetime.now(timezone.utc).isoformat(),
         }
     )
     await db_session.commit()

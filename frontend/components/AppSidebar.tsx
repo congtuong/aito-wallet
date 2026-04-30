@@ -129,12 +129,15 @@ export function AppSidebar({
       </div>
 
       {/* Group Selector */}
-      <div className={`p-4 transition-all duration-300 ${isCollapsed ? 'px-2' : 'px-6'}`}>
+      <div className={cn("p-4 transition-all duration-300", isCollapsed ? 'p-2' : 'px-6')}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
-              className={`w-full h-14 justify-start gap-3 rounded-2xl border-primary/5 bg-background/50 hover:bg-accent transition-all duration-300 ${isCollapsed ? 'px-0 justify-center gap-0' : 'px-4'}`}
+              className={cn(
+                "w-full h-14 justify-start gap-3 rounded-2xl border-primary/5 bg-background/50 hover:bg-accent transition-all duration-300",
+                isCollapsed ? 'h-12 justify-center gap-0 px-0' : 'px-4'
+              )}
             >
               <div className="h-8 w-8 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
                 <Building2 className="h-4 w-4 text-primary" />
@@ -184,7 +187,7 @@ export function AppSidebar({
 
       {/* Notifications - Below Group Selector */}
       {tenantId && (
-        <div className={`px-4 pb-2 transition-all duration-300 ${isCollapsed ? 'px-2' : 'px-6'}`}>
+        <div className={cn("px-4 pb-2 transition-all duration-300", isCollapsed ? 'px-2' : 'px-6')}>
           <div className={cn(
             "flex items-center gap-3 rounded-2xl border border-primary/5 bg-background/30 p-2",
             isCollapsed ? "justify-center gap-0 p-0 h-12" : "justify-between px-3 h-14"
@@ -201,7 +204,7 @@ export function AppSidebar({
       )}
 
       {/* Navigation */}
-      <nav className={`flex-1 space-y-2 p-4 transition-all duration-300 ${isCollapsed ? 'p-2' : 'p-6'} overflow-y-auto`}>
+      <nav className={cn("flex-1 space-y-2 p-4 transition-all duration-300 overflow-y-auto", isCollapsed ? 'p-2' : 'p-6')}>
         {navItems.map((item, idx) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -213,11 +216,13 @@ export function AppSidebar({
               <Link href={item.href}>
                 <Button
                   variant="ghost"
-                  className={`group w-full h-12 justify-start gap-4 rounded-xl transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'px-0 justify-center gap-0' : 'px-4'} ${
+                  className={cn(
+                    "group w-full h-12 justify-start gap-4 rounded-xl transition-all duration-300 relative overflow-hidden",
+                    isCollapsed ? 'justify-center gap-0 px-0' : 'px-4',
                     active
                       ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
                       : "text-muted-foreground hover:bg-primary/5 hover:text-primary"
-                  }`}
+                  )}
                 >
                   <Icon className={`h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110 ${active ? "animate-pulse" : ""}`} />
                   <span className={cn(
@@ -239,7 +244,7 @@ export function AppSidebar({
         })}
       </nav>
 
-      <div className={`p-4 transition-all duration-300 ${isCollapsed ? 'p-2' : 'p-6'}`}>
+      <div className={cn("p-4 transition-all duration-300", isCollapsed ? 'p-2' : 'p-6')}>
         <Separator className="mb-6 opacity-20" />
 
         {/* User Card */}
@@ -247,7 +252,10 @@ export function AppSidebar({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className={`w-full h-16 justify-start gap-3 rounded-2xl hover:bg-accent group transition-all ${isCollapsed ? 'px-0 justify-center gap-0' : 'p-2'}`}
+              className={cn(
+                "w-full h-16 justify-start gap-3 rounded-2xl hover:bg-accent group transition-all",
+                isCollapsed ? 'justify-center gap-0 px-0' : 'p-2'
+              )}
             >
               <div className="h-12 w-12 shrink-0 rounded-xl bg-gradient-to-br from-primary to-indigo-600 flex items-center justify-center text-white shadow-lg group-hover:rotate-6 transition-transform">
                 <UserIcon className="h-6 w-6" />

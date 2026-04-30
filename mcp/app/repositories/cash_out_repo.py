@@ -24,6 +24,8 @@ class CashOutRepo(SQLAlchemyRepository):
         tenant_id: uuid.UUID,
         status: str | None = None,
         category: str | None = None,
+        title_search: str | None = None,
+        paid_by: uuid.UUID | None = None,
     ) -> list[CashOut]:
         """List cash outs for a tenant with optional filters."""
         stmt = select(CashOut).where(CashOut.tenant_id == tenant_id)
@@ -32,6 +34,10 @@ class CashOutRepo(SQLAlchemyRepository):
             stmt = stmt.where(CashOut.status == status)
         if category:
             stmt = stmt.where(CashOut.category == category)
+        if title_search:
+            stmt = stmt.where(CashOut.title.ilike(f"%{title_search}%"))
+        if paid_by:
+            stmt = stmt.where(CashOut.paid_by == paid_by)
 
         stmt = stmt.order_by(CashOut.created_at.desc())
         result = await self.session.execute(stmt)

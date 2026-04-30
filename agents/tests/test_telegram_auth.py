@@ -43,13 +43,26 @@ def mock_telegram_user():
 
 
 @pytest.mark.asyncio
-async def test_get_linked_member_found(db_session, sample_tenant_id, sample_member_id, mock_telegram_user):
+async def test_get_linked_member_found(db_session, sample_tenant_id, sample_member_id, sample_user_id, mock_telegram_user):
     """Test retrieving linked member when link exists."""
     from app.models.telegram_link import TelegramLink
+    from app.models.tenant_member import TenantMember
 
-    # Create a telegram link
+    # Create a TenantMember with a user_id so the JOIN succeeds
+    tenant_member = TenantMember(
+        id=sample_member_id,
+        tenant_id=sample_tenant_id,
+        user_id=sample_user_id,
+        name="Test User",
+        role="member",
+        balance=0,
+    )
+    db_session.add(tenant_member)
+    await db_session.flush()
+
+    # Create a telegram link with matching user_id
     link = TelegramLink(
-        user_id=sample_member_id,
+        user_id=sample_user_id,
         telegram_chat_id=str(mock_telegram_user.id),
         telegram_user_id=str(mock_telegram_user.id),
     )
@@ -69,7 +82,7 @@ async def test_get_linked_member_found(db_session, sample_tenant_id, sample_memb
 async def test_get_linked_member_not_found(mock_db_session, mock_telegram_user):
     """Test retrieving linked member when no link exists."""
     mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = None
+    mock_result.first.return_value = None
     mock_db_session.execute.return_value = mock_result
 
     member = await get_linked_member(
@@ -147,7 +160,7 @@ async def test_link_telegram_account(db_session, sample_member_id, mock_telegram
     """Test linking Telegram account to member."""
     link = await link_telegram_account(
         db=db_session,
-        member_id=sample_member_id,
+        user_id=sample_member_id,
         telegram_user_id=mock_telegram_user.id,
         telegram_chat_id=mock_telegram_user.id
     )
@@ -155,7 +168,7 @@ async def test_link_telegram_account(db_session, sample_member_id, mock_telegram
     # Verify link was created
     assert link is not None
     assert link.user_id == sample_member_id
-    assert link.telegram_user_id == str(mock_telegram_user.id)
+    assert str(link.telegram_user_id) == str(mock_telegram_user.id)
 
 
 @pytest.mark.asyncio
@@ -176,7 +189,7 @@ async def test_link_telegram_account_prevents_duplicate(db_session, sample_membe
     with pytest.raises(ValueError, match="already linked"):
         await link_telegram_account(
             db=db_session,
-            member_id=sample_member_id,
+            user_id=sample_member_id,
             telegram_user_id=mock_telegram_user.id,
             telegram_chat_id=mock_telegram_user.id
         )

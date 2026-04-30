@@ -863,7 +863,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 <SelectTrigger id="new-owner">
                   <SelectValue placeholder="Select a member" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="z-[502]">
                   {members
                     .filter((m) => m.id !== cashOut.paid_by)
                     .map((member) => (

@@ -118,13 +118,17 @@ export default function DashboardPage({
           duration: 0.6,
           ease: "power3.out",
         });
-        gsap.from(".animate-action", {
-          scale: 0.9,
-          opacity: 0,
-          duration: 0.5,
-          stagger: 0.1,
-          ease: "back.out(1.7)",
-        });
+        gsap.fromTo(
+          ".animate-action",
+          { scale: 0.9, opacity: 0 },
+          {
+            scale: 1,
+            opacity: 1,
+            duration: 0.5,
+            stagger: 0.1,
+            ease: "back.out(1.7)",
+          },
+        );
         gsap.from(".animate-card", {
           y: 30,
           opacity: 0,
@@ -197,7 +201,7 @@ export default function DashboardPage({
       >
         <button
           onClick={() => openQuickAction("expense")}
-          className="animate-action group relative h-32 rounded-[2.5rem] bg-gradient-to-br from-primary to-indigo-600 p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all duration-300 overflow-hidden"
+          className="animate-action group relative h-32 rounded-[2.5rem] bg-gradient-to-br from-primary to-indigo-600 p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden"
         >
           <div className="absolute top-0 right-0 p-6 opacity-20 group-hover:scale-110 transition-transform duration-500">
             <PlusCircle className="h-16 w-16 text-white" />
@@ -215,7 +219,7 @@ export default function DashboardPage({
 
         <button
           onClick={() => openQuickAction("topup")}
-          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden"
+          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden"
         >
           <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
             <Wallet className="h-16 w-16 text-primary" />
@@ -233,7 +237,7 @@ export default function DashboardPage({
 
         <button
           onClick={() => openQuickAction("member")}
-          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden"
+          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden"
         >
           <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
             <UserPlus className="h-16 w-16 text-primary" />
@@ -250,7 +254,7 @@ export default function DashboardPage({
         </button>
 
         <Link href={`/t/${tenantId}/settings`} className="h-32">
-          <button className="animate-action group relative h-full w-full rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden text-left">
+          <button className="animate-action group relative h-full w-full rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden text-left">
             <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
               <TrendingUp className="h-16 w-16 text-primary" />
             </div>

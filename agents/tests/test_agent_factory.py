@@ -49,7 +49,7 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
             "member_id": str(member_id)
         }
         assert call_kwargs["add_history_to_context"] is True
-        assert call_kwargs["num_history_runs"] == 3
+        assert call_kwargs["num_history_runs"] == 5
         assert call_kwargs["add_session_state_to_context"] is True
         assert call_kwargs["enable_agentic_state"] is True
         assert call_kwargs["read_chat_history"] is True
@@ -143,7 +143,7 @@ def test_system_prompt_is_vietnamese():
     assert "update_session_state" in SYSTEM_PROMPT
     assert "missing_members" in SYSTEM_PROMPT
     assert '"pending_action": null' in SYSTEM_PROMPT
-    assert "Tôi không tìm thấy" in SYSTEM_PROMPT
+    assert "Không bao giờ yêu cầu" in SYSTEM_PROMPT or "QUY TẮC BẢO MẬT" in SYSTEM_PROMPT
 
 
 def test_config_has_mcp_api_key():

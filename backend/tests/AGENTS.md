@@ -1,10 +1,10 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Tests
 
 ## Purpose
-Test suite for the Badminton Fee Management backend. Uses pytest-asyncio with an in-memory SQLite database (via aiosqlite) that replaces PostgreSQL-specific types (UUID, JSONB) for compatibility. Contains 20 test files covering all domains: authentication, member management, cash outs, payments, transfers, reporting, notifications, recurring events, webhooks, multi-tenant isolation, and integration scenarios.
+Test suite for the Badminton Fee Management backend. Uses pytest-asyncio with an in-memory SQLite database (via aiosqlite) that replaces PostgreSQL-specific types (UUID, JSONB) for compatibility. Contains 26 test files covering all domains: authentication, member management, cash outs, payments, transfers, reporting, notifications, recurring events, webhooks, multi-tenant isolation, and integration scenarios.
 
 ## Key Files
 | File | Description |
@@ -29,6 +29,12 @@ Test suite for the Badminton Fee Management backend. Uses pytest-asyncio with an
 | `test_tenants.py` | Tenant CRUD, join, leave, invite code |
 | `test_transfers.py` | Peer-to-peer transfer CRUD |
 | `test_webhook_simulation.py` | Webhook endpoint simulation |
+| `test_bank_configs.py` | Bank config CRUD endpoint tests |
+| `test_bank_transfer_requests.py` | Bank transfer request flow tests |
+| `test_notification_actions.py` | NotificationAction and NotificationMetadata tests |
+| `test_payment_review.py` | Payment review/verification flow tests |
+| `test_auth_refresh.py` | Token refresh endpoint tests |
+| `test_member_name_and_ghost_link.py` | Member name updates and ghost member linking tests |
 
 ## For AI Agents
 

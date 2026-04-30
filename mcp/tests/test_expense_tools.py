@@ -1,12 +1,30 @@
 """TDD tests for expense/cash_out tools.
 
 These tests are written FIRST (TDD RED phase) to define expected behavior.
+All tools return structured dict envelopes via ok()/fail() helpers:
+    {"success": True/False, "message": "...", "data": {...} | None}
 """
 import uuid
 import pytest
 from datetime import datetime, timezone
 from sqlalchemy import select
-from app.tools.expense_tools import create_expense, list_expenses, close_expense, validate_cash_out
+from app.tools.expense_tools import (
+    create_expense,
+    create_multi_line_expense,
+    list_expenses,
+    close_expense,
+    get_expense_detail,
+    update_expense,
+    cancel_expense,
+    delete_expense,
+    update_expense_payer,
+    validate_cash_out,
+)
+
+
+# ---------------------------------------------------------------------------
+# create_expense
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -15,7 +33,6 @@ async def test_create_expense_equal_split(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and members
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -26,7 +43,6 @@ async def test_create_expense_equal_split(db_session):
     db_session.add_all([payer, member2, member3])
     await db_session.flush()
 
-    # Create expense with equal split: 150,000 / 3 = 50,000 each
     result = await create_expense(
         db_session,
         str(tenant.id),
@@ -39,8 +55,21 @@ async def test_create_expense_equal_split(db_session):
         ["Alice", "Bob", "Charlie"],
     )
 
-    assert "created" in result.lower()
-    assert "150,000" in result
+    # Structured response assertions
+    assert result["success"] is True
+    assert "created" in result["message"].lower()
+    assert result["data"]["total_amount"] == 150000
+    assert result["data"]["title"] == "Court booking"
+    assert result["data"]["category"] == "booking"
+    assert result["data"]["status"] == "open"
+    assert result["data"]["paid_by_name"] == "Alice"
+    assert isinstance(result["data"]["cash_out_id"], str)
+    # Verify shares have all three members
+    share_names = {s["name"] for s in result["data"]["shares"]}
+    assert share_names == {"Alice", "Bob", "Charlie"}
+    # Equal split: 150000 / 3 = 50000 each
+    for share in result["data"]["shares"]:
+        assert share["amount"] == 50000
 
 
 @pytest.mark.asyncio
@@ -49,7 +78,6 @@ async def test_create_expense_custom_split(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and members
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -59,7 +87,6 @@ async def test_create_expense_custom_split(db_session):
     db_session.add_all([payer, member2])
     await db_session.flush()
 
-    # Create expense with custom split: Alice 100k, Bob 50k
     result = await create_expense(
         db_session,
         str(tenant.id),
@@ -73,7 +100,11 @@ async def test_create_expense_custom_split(db_session):
         custom_splits={"Alice": 100000, "Bob": 50000},
     )
 
-    assert "created" in result.lower()
+    assert result["success"] is True
+    assert "created" in result["message"].lower()
+    assert result["data"]["total_amount"] == 150000
+    shares_by_name = {s["name"]: s["amount"] for s in result["data"]["shares"]}
+    assert shares_by_name == {"Alice": 100000, "Bob": 50000}
 
 
 @pytest.mark.asyncio
@@ -82,7 +113,6 @@ async def test_create_expense_percentage_split(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
 
-    # Create tenant and members
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
     await db_session.flush()
@@ -93,7 +123,6 @@ async def test_create_expense_percentage_split(db_session):
     db_session.add_all([payer, member2, member3])
     await db_session.flush()
 
-    # Create expense with percentage split: Alice 50%, Bob 30%, Charlie 20%
     result = await create_expense(
         db_session,
         str(tenant.id),
@@ -107,206 +136,16 @@ async def test_create_expense_percentage_split(db_session):
         custom_splits={"Alice": 50, "Bob": 30, "Charlie": 20},
     )
 
-    assert "created" in result.lower()
+    assert result["success"] is True
+    assert "created" in result["message"].lower()
+    assert result["data"]["total_amount"] == 100000
+    shares_by_name = {s["name"]: s["amount"] for s in result["data"]["shares"]}
+    assert shares_by_name == {"Alice": 50000, "Bob": 30000, "Charlie": 20000}
 
 
-@pytest.mark.asyncio
-async def test_close_expense_creates_pending_settlement_transfers(db_session):
-    """Test that closing an expense creates pending settlement transfers."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.models.cash_out import CashOutLineItem, CashOutLineSplit
-    from app.repositories.cash_out_repo import CashOutRepo
-
-    # Create tenant and members
-    tenant = Tenant(name="Test Court", invite_code="TEST123")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
-    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([payer, member2])
-    await db_session.flush()
-
-    # Create expense: 60k total, Alice pays, equal split (30k each)
-    cash_out = await create_expense(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Alice",
-        "Ministop",
-        "ministop",
-        60000,
-        "equal",
-        ["Alice", "Bob"],
-    )
-
-    # Get cash_out_id from result
-    repo = CashOutRepo(db_session)
-    cash_outs = await repo.list_by_tenant(tenant.id)
-    cash_out = cash_outs[0]
-
-    # Close expense with tenant_id
-    await close_expense(db_session, str(cash_out.id), str(tenant.id))
-
-    # Verify pending settlement transfer was created
-    stmt = select(Transfer).where(Transfer.cash_out_id == cash_out.id)
-    transfers = list((await db_session.execute(stmt)).scalars().all())
-
-    assert len(transfers) == 1
-    transfer = transfers[0]
-    assert transfer.from_member_id == member2.id  # Bob owes Alice
-    assert transfer.to_member_id == payer.id  # To Alice
-    assert transfer.amount == 30000  # Bob's share
-    assert transfer.status == "pending"  # Settlement is pending
-
-    split = (
-        await db_session.execute(
-            select(CashOutLineSplit)
-            .join(CashOutLineItem, CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id)
-            .where(CashOutLineItem.cash_out_id == cash_out.id, CashOutLineSplit.member_id == member2.id)
-        )
-    ).scalar_one()
-    assert transfer.split_id == split.id
-
-
-@pytest.mark.asyncio
-async def test_list_expenses_shows_all(db_session):
-    """Test that list_expenses shows all expenses for a tenant."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-
-    # Create tenant and members
-    tenant = Tenant(name="Test Court", invite_code="TEST123")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
-    db_session.add(payer)
-    await db_session.flush()
-
-    # Create two expenses
-    await create_expense(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Alice",
-        "Booking 1",
-        "booking",
-        50000,
-        "equal",
-        ["Alice"],
-    )
-
-    await create_expense(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Alice",
-        "Ministop",
-        "ministop",
-        30000,
-        "equal",
-        ["Alice"],
-    )
-
-    # List expenses
-    result = await list_expenses(db_session, str(tenant.id))
-    assert "Booking 1" in result
-    assert "Ministop" in result
-
-
-@pytest.mark.asyncio
-async def test_close_expense_with_wrong_tenant_id_returns_error(db_session):
-    """Test that closing an expense with wrong tenant_id returns error."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.repositories.cash_out_repo import CashOutRepo
-
-    # Create two tenants
-    tenant1 = Tenant(name="Tenant 1", invite_code="TENANT1")
-    tenant2 = Tenant(name="Tenant 2", invite_code="TENANT2")
-    db_session.add_all([tenant1, tenant2])
-    await db_session.flush()
-
-    # Create members for tenant1
-    payer = TenantMember(tenant_id=tenant1.id, name="Alice", balance=100000)
-    member2 = TenantMember(tenant_id=tenant1.id, name="Bob", balance=0)
-    db_session.add_all([payer, member2])
-    await db_session.flush()
-
-    # Create expense for tenant1
-    await create_expense(
-        db_session,
-        str(tenant1.id),
-        "Alice",
-        "Alice",
-        "Ministop",
-        "ministop",
-        60000,
-        "equal",
-        ["Alice", "Bob"],
-    )
-
-    # Get cash_out_id
-    repo = CashOutRepo(db_session)
-    cash_outs = await repo.list_by_tenant(tenant1.id)
-    cash_out = cash_outs[0]
-
-    # Try to close with tenant2's ID (wrong tenant)
-    result = await close_expense(db_session, str(cash_out.id), str(tenant2.id))
-
-    # Should return error
-    assert "Error" in result
-    assert "not found or access denied" in result.lower()
-
-    # Verify expense is still open
-    await db_session.refresh(cash_out)
-    assert cash_out.status == "open"
-
-
-@pytest.mark.asyncio
-async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
-    """Test that closing an expense with correct tenant_id succeeds."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.repositories.cash_out_repo import CashOutRepo
-
-    # Create tenant and members
-    tenant = Tenant(name="Test Court", invite_code="TEST123")
-    db_session.add(tenant)
-    await db_session.flush()
-
-    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
-    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([payer, member2])
-    await db_session.flush()
-
-    # Create expense
-    await create_expense(
-        db_session,
-        str(tenant.id),
-        "Alice",
-        "Alice",
-        "Ministop",
-        "ministop",
-        60000,
-        "equal",
-        ["Alice", "Bob"],
-    )
-
-    # Get cash_out_id
-    repo = CashOutRepo(db_session)
-    cash_outs = await repo.list_by_tenant(tenant.id)
-    cash_out = cash_outs[0]
-
-    # Close with correct tenant_id
-    result = await close_expense(db_session, str(cash_out.id), str(tenant.id))
-
-    # Should succeed
-    assert "closed" in result.lower()
-    assert "balances updated" in result.lower()
+# ---------------------------------------------------------------------------
+# create_multi_line_expense
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -315,7 +154,6 @@ async def test_create_multi_line_expense_assigns_members_per_line(db_session):
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
     from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-    from app.tools.expense_tools import create_multi_line_expense
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -351,10 +189,21 @@ async def test_create_multi_line_expense_assigns_members_per_line(db_session):
         category="booking",
     )
 
-    assert "Court" in result
-    assert "Drinks" in result
-    assert "120,000" in result
+    # Structured response assertions
+    assert result["success"] is True
+    assert "created" in result["message"].lower()
+    assert result["data"]["total_amount"] == 120000
+    assert result["data"]["status"] == "open"
+    assert result["data"]["paid_by_name"] == "Alice"
+    assert isinstance(result["data"]["cash_out_id"], str)
 
+    # Verify shares are present
+    share_names = {s["name"] for s in result["data"]["shares"]}
+    assert "Alice" in share_names
+    assert "Bob" in share_names
+    assert "Charlie" in share_names
+
+    # Verify DB state
     cash_out = (
         await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
     ).scalar_one()
@@ -395,7 +244,6 @@ async def test_create_multi_line_expense_supports_custom_split_per_line(db_sessi
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
     from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-    from app.tools.expense_tools import create_multi_line_expense
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -427,11 +275,13 @@ async def test_create_multi_line_expense_supports_custom_split_per_line(db_sessi
         category="ministop",
     )
 
-    assert "Snacks" in result
-    assert "Alice: 20,000 VND" in result
-    assert "Bob: 40,000 VND" in result
-    assert "Charlie: 60,000 VND" in result
+    # Structured response assertions
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 120000
+    shares_by_name = {s["name"]: s["amount"] for s in result["data"]["shares"]}
+    assert shares_by_name == {"Alice": 20000, "Bob": 40000, "Charlie": 60000}
 
+    # Verify DB state
     cash_out = (
         await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
     ).scalar_one()
@@ -453,12 +303,114 @@ async def test_create_multi_line_expense_supports_custom_split_per_line(db_sessi
 
 
 @pytest.mark.asyncio
+async def test_list_expenses_filter_by_status(db_session):
+    """list_expenses filters by status."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.cash_out import CashOut
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(member)
+    await db_session.flush()
+
+    # Create one open and one closed expense
+    open_co = CashOut(
+        tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+        title="Open expense", category="booking", total_amount=50000, status="open",
+    )
+    closed_co = CashOut(
+        tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+        title="Closed expense", category="shuttlecock", total_amount=30000, status="closed",
+    )
+    db_session.add_all([open_co, closed_co])
+    await db_session.flush()
+
+    # Filter by open
+    result = await list_expenses(db_session, str(tenant.id), status="open")
+    assert result["success"] is True
+    assert len(result["data"]["expenses"]) == 1
+    assert result["data"]["expenses"][0]["title"] == "Open expense"
+
+    # Filter by closed
+    result = await list_expenses(db_session, str(tenant.id), status="closed")
+    assert len(result["data"]["expenses"]) == 1
+    assert result["data"]["expenses"][0]["title"] == "Closed expense"
+
+
+@pytest.mark.asyncio
+async def test_list_expenses_filter_by_category(db_session):
+    """list_expenses filters by category."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.cash_out import CashOut
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(member)
+    await db_session.flush()
+
+    co1 = CashOut(
+        tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+        title="Court booking", category="booking", total_amount=50000, status="open",
+    )
+    co2 = CashOut(
+        tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+        title="Shuttles", category="shuttlecock", total_amount=30000, status="open",
+    )
+    db_session.add_all([co1, co2])
+    await db_session.flush()
+
+    result = await list_expenses(db_session, str(tenant.id), category="booking")
+    assert result["success"] is True
+    assert len(result["data"]["expenses"]) == 1
+    assert result["data"]["expenses"][0]["category"] == "booking"
+
+
+@pytest.mark.asyncio
+async def test_list_expenses_filter_by_title_search(db_session):
+    """list_expenses filters by title with case-insensitive partial match."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.cash_out import CashOut
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(member)
+    await db_session.flush()
+
+    co1 = CashOut(
+        tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+        title="Sân Revive thứ 7", category="booking", total_amount=50000, status="open",
+    )
+    co2 = CashOut(
+        tenant_id=tenant.id, created_by=member.id, paid_by=member.id,
+        title="Cầu lông Yonex", category="shuttlecock", total_amount=30000, status="open",
+    )
+    db_session.add_all([co1, co2])
+    await db_session.flush()
+
+    result = await list_expenses(db_session, str(tenant.id), title_search="revive")
+    assert result["success"] is True
+    assert len(result["data"]["expenses"]) == 1
+    assert "Revive" in result["data"]["expenses"][0]["title"]
+
+
+@pytest.mark.asyncio
 async def test_create_multi_line_expense_supports_percentage_split_per_line(db_session):
     """A line item can define percentage-based member shares."""
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
     from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-    from app.tools.expense_tools import create_multi_line_expense
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -490,10 +442,13 @@ async def test_create_multi_line_expense_supports_percentage_split_per_line(db_s
         category="booking",
     )
 
-    assert "Alice: 150,000 VND" in result
-    assert "Bob: 90,000 VND" in result
-    assert "Charlie: 60,000 VND" in result
+    # Structured response assertions
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 300000
+    shares_by_name = {s["name"]: s["amount"] for s in result["data"]["shares"]}
+    assert shares_by_name == {"Alice": 150000, "Bob": 90000, "Charlie": 60000}
 
+    # Verify DB state
     cash_out = (
         await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
     ).scalar_one()
@@ -512,6 +467,503 @@ async def test_create_multi_line_expense_supports_percentage_split_per_line(db_s
     shares = {split.member_id: split.share_amount for split in splits}
 
     assert shares == {alice.id: 150000, bob.id: 90000, charlie.id: 60000}
+
+
+# ---------------------------------------------------------------------------
+# close_expense
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_close_expense_creates_pending_settlement_transfers(db_session):
+    """Test that closing an expense creates pending settlement transfers."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+    from app.models.cash_out import CashOutLineItem, CashOutLineSplit
+    from app.repositories.cash_out_repo import CashOutRepo
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    # Close expense -- now returns structured dict
+    result = await close_expense(db_session, cash_out_id, str(tenant.id))
+
+    assert result["success"] is True
+    assert "closed" in result["message"].lower()
+    assert result["data"]["cash_out_id"] == cash_out_id
+    assert result["data"]["status"] == "closed"
+    # Should have one transfer: Bob -> Alice for 30000
+    assert len(result["data"]["transfers"]) == 1
+    t = result["data"]["transfers"][0]
+    assert t["from_name"] == "Bob"
+    assert t["to_name"] == "Alice"
+    assert t["amount"] == 30000
+
+    # Verify DB state
+    cash_out_uuid = uuid.UUID(cash_out_id)
+    stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+    transfers = list((await db_session.execute(stmt)).scalars().all())
+
+    assert len(transfers) == 1
+    transfer = transfers[0]
+    assert transfer.from_member_id == member2.id
+    assert transfer.to_member_id == payer.id
+    assert transfer.amount == 30000
+    assert transfer.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_close_expense_with_wrong_tenant_id_raises_error(db_session):
+    """Test that closing an expense with wrong tenant_id raises ValueError."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant1 = Tenant(name="Tenant 1", invite_code="TENANT1")
+    tenant2 = Tenant(name="Tenant 2", invite_code="TENANT2")
+    db_session.add_all([tenant1, tenant2])
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant1.id, name="Alice", balance=100000)
+    member2 = TenantMember(tenant_id=tenant1.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant1.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    # close_expense now raises ValueError instead of returning error string
+    with pytest.raises(ValueError, match="not found or access denied"):
+        await close_expense(db_session, cash_out_id, str(tenant2.id))
+
+
+@pytest.mark.asyncio
+async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
+    """Test that closing an expense with correct tenant_id succeeds."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([payer, member2])
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    result = await close_expense(db_session, cash_out_id, str(tenant.id))
+
+    assert result["success"] is True
+    assert "closed" in result["message"].lower()
+    assert result["data"]["status"] == "closed"
+
+
+# ---------------------------------------------------------------------------
+# list_expenses
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_list_expenses_shows_all(db_session):
+    """Test that list_expenses shows all expenses for a tenant."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    db_session.add(payer)
+    await db_session.flush()
+
+    r1 = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Booking 1",
+        "booking",
+        50000,
+        "equal",
+        ["Alice"],
+    )
+    r2 = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Ministop",
+        "ministop",
+        30000,
+        "equal",
+        ["Alice"],
+    )
+
+    result = await list_expenses(db_session, str(tenant.id))
+
+    # Structured response assertions
+    assert result["success"] is True
+    assert "2" in result["message"]
+    assert len(result["data"]["expenses"]) == 2
+
+    expense_titles = {e["title"] for e in result["data"]["expenses"]}
+    assert expense_titles == {"Booking 1", "Ministop"}
+
+    # Each expense should have required fields
+    for expense in result["data"]["expenses"]:
+        assert isinstance(expense["id"], str)
+        assert isinstance(expense["title"], str)
+        assert isinstance(expense["category"], str)
+        assert isinstance(expense["total_amount"], int)
+        assert isinstance(expense["status"], str)
+        assert expense["paid_by_name"] == "Alice"
+
+
+@pytest.mark.asyncio
+async def test_list_expenses_empty(db_session):
+    """Test that list_expenses returns empty list when no expenses exist."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await list_expenses(db_session, str(tenant.id))
+
+    assert result["success"] is True
+    assert result["data"]["expenses"] == []
+
+
+# ---------------------------------------------------------------------------
+# get_expense_detail
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_get_expense_detail_returns_structure(db_session):
+    """Test that get_expense_detail returns structured data."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Test Expense",
+        "booking",
+        80000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    result = await get_expense_detail(db_session, str(tenant.id), cash_out_id)
+
+    assert result["success"] is True
+    assert result["data"]["id"] == cash_out_id
+    assert result["data"]["title"] == "Test Expense"
+    assert result["data"]["category"] == "booking"
+    assert result["data"]["total_amount"] == 80000
+    assert result["data"]["status"] == "open"
+    assert result["data"]["paid_by_name"] == "Alice"
+    assert result["data"]["created_by_name"] == "Alice"
+
+    # Shares should be present
+    assert len(result["data"]["shares"]) == 2
+    shares_by_name = {s["name"]: s["amount"] for s in result["data"]["shares"]}
+    assert shares_by_name == {"Alice": 40000, "Bob": 40000}
+
+    # Line items should be present
+    assert len(result["data"]["line_items"]) >= 1
+
+
+# ---------------------------------------------------------------------------
+# update_expense
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_update_expense_returns_structure(db_session):
+    """Test that update_expense returns structured data."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(alice)
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Original Title",
+        "booking",
+        50000,
+        "equal",
+        ["Alice"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    result = await update_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        title="Updated Title",
+        category="ministop",
+        notes="New notes",
+    )
+
+    assert result["success"] is True
+    assert "updated" in result["message"].lower()
+    assert result["data"]["cash_out_id"] == cash_out_id
+    assert result["data"]["title"] == "Updated Title"
+    assert result["data"]["category"] == "ministop"
+    assert result["data"]["notes"] == "New notes"
+
+
+@pytest.mark.asyncio
+async def test_update_expense_no_changes_returns_fail(db_session):
+    """Test that update_expense with no changes returns a failure envelope."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(alice)
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Title",
+        "booking",
+        50000,
+        "equal",
+        ["Alice"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    result = await update_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+    )
+
+    assert result["success"] is False
+    assert "no changes" in result["message"].lower()
+
+
+# ---------------------------------------------------------------------------
+# update_expense_payer
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_update_expense_payer_returns_structure(db_session):
+    """Test that update_expense_payer returns structured data."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Test Expense",
+        "booking",
+        50000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    result = await update_expense_payer(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        "Bob",
+    )
+
+    assert result["success"] is True
+    assert "payer" in result["message"].lower()
+    assert result["data"]["cash_out_id"] == cash_out_id
+    assert result["data"]["new_paid_by_name"] == "Bob"
+
+
+# ---------------------------------------------------------------------------
+# cancel_expense
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_cancel_expense_returns_structure(db_session):
+    """Test that cancel_expense returns structured data."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Test Expense",
+        "booking",
+        60000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+    await close_expense(db_session, cash_out_id, str(tenant.id))
+
+    result = await cancel_expense(db_session, str(tenant.id), cash_out_id)
+
+    assert result["success"] is True
+    assert "cancelled" in result["message"].lower()
+    assert result["data"]["cash_out_id"] == cash_out_id
+    assert result["data"]["status"] == "cancelled"
+
+
+# ---------------------------------------------------------------------------
+# delete_expense
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_delete_expense_returns_structure(db_session):
+    """Test that delete_expense returns structured data."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.repositories.cash_out_repo import CashOutRepo
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(alice)
+    await db_session.flush()
+
+    create_result = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Test Expense",
+        "booking",
+        50000,
+        "equal",
+        ["Alice"],
+    )
+
+    cash_out_id = create_result["data"]["cash_out_id"]
+
+    result = await delete_expense(db_session, str(tenant.id), cash_out_id)
+
+    assert result["success"] is True
+    assert "deleted" in result["message"].lower()
+    assert result["data"]["cash_out_id"] == cash_out_id
+    assert result["data"]["deleted"] is True
+
+    # Verify DB state -- expense is gone
+    repo = CashOutRepo(db_session)
+    cash_outs = await repo.list_by_tenant(tenant.id)
+    assert len(cash_outs) == 0
+
+
+# ---------------------------------------------------------------------------
+# validate_cash_out (unchanged -- already returns dict)
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio

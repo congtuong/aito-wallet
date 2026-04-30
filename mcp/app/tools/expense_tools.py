@@ -1,9 +1,11 @@
 """MCP tools for expense/cash out management."""
 import uuid
 from collections import defaultdict
+from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.member_repo import MemberRepo
 from app.repositories.cash_out_repo import CashOutRepo
+from app.tools._response import ok, fail
 
 
 async def _resolve_member(
@@ -339,7 +341,7 @@ async def create_expense(
     participant_ids: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
-) -> str:
+) -> dict[str, Any]:
     """Create a shared expense with automatic split calculation.
 
     Args:
@@ -357,7 +359,7 @@ async def create_expense(
         notes: Optional notes
 
     Returns:
-        Confirmation message
+        Structured response dict with expense data
     """
     repo = MemberRepo(db)
     cash_out_repo = CashOutRepo(db)
@@ -420,16 +422,29 @@ async def create_expense(
 
     await db.commit()
 
-    # Format response
-    share_lines = _format_share_lines(participants, shares_by_id)
-    return f"""Expense created: {title}
-Category: {category}
-Total: {total_amount:,} VND
-Paid by: {paid_by.name}
-Split type: {split_type}
-Shares:
-{chr(10).join(share_lines)}
-Status: OPEN (close to update balances)"""
+    # Build shares list with member name resolution
+    participant_lookup = {str(p.id): p for p in participants}
+    shares_list = [
+        {
+            "member_id": pid,
+            "name": participant_lookup[pid].name,
+            "amount": amount,
+        }
+        for pid, amount in shares_by_id.items()
+    ]
+
+    return ok(
+        f"Created expense: {title}",
+        {
+            "cash_out_id": str(cash_out.id),
+            "title": cash_out.title,
+            "category": cash_out.category,
+            "total_amount": cash_out.total_amount,
+            "status": cash_out.status,
+            "paid_by_name": paid_by.name,
+            "shares": shares_list,
+        },
+    )
 
 
 async def create_multi_line_expense(
@@ -444,7 +459,7 @@ async def create_multi_line_expense(
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
     title: str | None = None,
-) -> str:
+) -> dict[str, Any]:
     """Create a multi-line shared expense with automatic split calculation.
 
     Args:
@@ -461,7 +476,7 @@ async def create_multi_line_expense(
         title: Optional title
 
     Returns:
-        Confirmation message with line item details
+        Structured response dict with expense data
     """
     repo = MemberRepo(db)
     cash_out_repo = CashOutRepo(db)
@@ -550,57 +565,80 @@ async def create_multi_line_expense(
 
     await db.commit()
 
-    # Format response with line details
-    line_details = []
-    for item in prepared_line_items:
-        line_total = item['amount']
-        line_details.append(
-            f"  - {item['description']}: {item['quantity']} x {item['unit_price']:,} = {line_total:,} VND"
-        )
+    # Build shares list with member name resolution
+    shares_list = [
+        {
+            "member_id": str(mid),
+            "name": overall_participants[str(mid)].name,
+            "amount": amount,
+        }
+        for mid, amount in participant_shares.items()
+    ]
 
-    aggregated_share_strings = {str(member_id): amount for member_id, amount in participant_shares.items()}
-    share_lines = _format_share_lines(ordered_participants, aggregated_share_strings, prefix="  ")
+    return ok(
+        f"Created expense: {cash_out.title}",
+        {
+            "cash_out_id": str(cash_out.id),
+            "title": cash_out.title,
+            "category": cash_out.category,
+            "total_amount": cash_out.total_amount,
+            "status": cash_out.status,
+            "paid_by_name": paid_by.name,
+            "shares": shares_list,
+        },
+    )
 
-    return f"""Expense created: {cash_out.title}
-Category: {category}
-Line items:
-{chr(10).join(line_details)}
-Total: {total_amount:,} VND
-Paid by: {paid_by.name}
-Split type: {split_type}
-Shares:
-{chr(10).join(share_lines)}
-Status: OPEN (close to update balances)"""
 
-
-async def list_expenses(db: AsyncSession, tenant_id: str) -> str:
-    """List all expenses for a tenant.
-
-    Args:
-        db: Database session
-        tenant_id: Tenant UUID as string
-
-    Returns:
-        Formatted string with expense list
-    """
+async def list_expenses(
+    db: AsyncSession,
+    tenant_id: str,
+    status: str | None = None,
+    category: str | None = None,
+    title_search: str | None = None,
+    paid_by_name: str | None = None,
+) -> dict[str, Any]:
+    """List expenses for a tenant with optional filters."""
     repo = CashOutRepo(db)
+    member_repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
-    cash_outs = await repo.list_by_tenant(tenant_uuid)
 
-    if not cash_outs:
-        return "No expenses found."
+    paid_by_id = None
+    if paid_by_name:
+        m = await _resolve_member(member_repo, tenant_uuid, paid_by_name)
+        if m:
+            paid_by_id = m.id
 
-    lines = ["Expenses:", ""]
-    for co in cash_outs:
-        status_emoji = "🟢" if co.status == "open" else "✅" if co.status == "closed" else "❌"
-        lines.append(
-            f"{status_emoji} {co.title} ({co.category}): {co.total_amount:,} VND - {co.status.upper()}"
-        )
+    cash_outs = await repo.list_by_tenant(
+        tenant_uuid,
+        status=status,
+        category=category,
+        title_search=title_search,
+        paid_by=paid_by_id,
+    )
 
-    return "\n".join(lines)
+    # Resolve member names for paid_by fields
+    members = await member_repo.get_by_tenant(tenant_uuid)
+    member_names = {m.id: m.name for m in members}
+
+    expenses = [
+        {
+            "id": str(co.id),
+            "title": co.title,
+            "category": co.category,
+            "total_amount": co.total_amount,
+            "status": co.status,
+            "paid_by_name": member_names.get(co.paid_by, "Unknown"),
+        }
+        for co in cash_outs
+    ]
+
+    return ok(
+        f"Listed {len(expenses)} expenses",
+        {"expenses": expenses},
+    )
 
 
-async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> str:
+async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> dict[str, Any]:
     """Close an expense and update member balances.
 
     Args:
@@ -609,22 +647,315 @@ async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> s
         tenant_id: Tenant UUID as string for authorization
 
     Returns:
-        Confirmation message
+        Structured response dict with closed expense data and transfers
     """
+    from sqlalchemy import select as sa_select
+    from app.models.transfer import Transfer
+
     repo = CashOutRepo(db)
+    member_repo = MemberRepo(db)
     cash_out_uuid = uuid.UUID(cash_out_id)
     tenant_uuid = uuid.UUID(tenant_id)
 
     try:
         cash_out = await repo.close_and_update_balances(cash_out_uuid, tenant_uuid)
         await db.commit()
-        return f"Expense '{cash_out.title}' closed and balances updated."
-    except ValueError as e:
+    except ValueError:
         await db.rollback()
-        raise ValueError(f"Error: {e}")
+        raise
+
+    # Resolve member names for transfers
+    members = await member_repo.get_by_tenant(tenant_uuid)
+    member_names = {m.id: m.name for m in members}
+
+    # Fetch created transfers
+    stmt = sa_select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+    result = await db.execute(stmt)
+    transfers = list(result.scalars().all())
+
+    transfer_list = [
+        {
+            "id": str(t.id),
+            "from_name": member_names.get(t.from_member_id, "Unknown"),
+            "to_name": member_names.get(t.to_member_id, "Unknown"),
+            "amount": t.amount,
+        }
+        for t in transfers
+    ]
+
+    return ok(
+        "Expense closed, balances updated",
+        {
+            "cash_out_id": str(cash_out.id),
+            "status": "closed",
+            "transfers": transfer_list,
+        },
+    )
 
 
-async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: str, new_paid_by_name: str) -> str:
+async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict[str, Any]:
+    """Get detailed information about a specific expense.
+
+    Args:
+        db: Database session
+        tenant_id: Tenant UUID as string
+        cash_out_id: CashOut UUID as string
+
+    Returns:
+        Structured response dict with expense detail
+    """
+    from sqlalchemy import select
+    from app.models.cash_out import CashOutLineItem, CashOutLineSplit
+
+    repo = CashOutRepo(db)
+    member_repo = MemberRepo(db)
+    tenant_uuid = uuid.UUID(tenant_id)
+    cash_out_uuid = uuid.UUID(cash_out_id)
+
+    cash_out = await repo.get_by_id(cash_out_uuid)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Expense not found or access denied.")
+
+    li_stmt = select(CashOutLineItem).where(
+        CashOutLineItem.cash_out_id == cash_out_uuid
+    ).order_by(CashOutLineItem.sort_order)
+    li_result = await db.execute(li_stmt)
+    line_items = list(li_result.scalars().all())
+
+    members = await member_repo.get_by_tenant(tenant_uuid)
+    member_names = {m.id: m.name for m in members}
+
+    # Get all splits for this cash out
+    split_stmt = (
+        select(CashOutLineSplit)
+        .join(CashOutLineItem, CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id)
+        .where(CashOutLineItem.cash_out_id == cash_out_uuid)
+    )
+    split_result = await db.execute(split_stmt)
+    all_splits = list(split_result.scalars().all())
+
+    # Build line items list
+    line_items_data = [
+        {
+            "description": li.description,
+            "quantity": li.quantity,
+            "unit_price": li.unit_price,
+            "amount": li.amount,
+        }
+        for li in line_items
+    ]
+
+    # Aggregate participant shares
+    participant_totals: dict[uuid.UUID, int] = defaultdict(int)
+    for split in all_splits:
+        participant_totals[split.member_id] += split.share_amount
+
+    shares_data = [
+        {
+            "member_id": str(mid),
+            "name": member_names.get(mid, "Unknown"),
+            "amount": total,
+        }
+        for mid, total in participant_totals.items()
+    ]
+
+    return ok(
+        "Expense detail",
+        {
+            "id": str(cash_out.id),
+            "title": cash_out.title,
+            "category": cash_out.category,
+            "total_amount": cash_out.total_amount,
+            "status": cash_out.status,
+            "paid_by_name": member_names.get(cash_out.paid_by, "Unknown"),
+            "created_by_name": member_names.get(cash_out.created_by, "Unknown"),
+            "notes": cash_out.notes,
+            "line_items": line_items_data,
+            "shares": shares_data,
+        },
+    )
+
+
+async def update_expense(
+    db: AsyncSession,
+    tenant_id: str,
+    cash_out_id: str,
+    title: str | None = None,
+    category: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Update details of an open expense.
+
+    Args:
+        db: Database session
+        tenant_id: Tenant UUID as string
+        cash_out_id: CashOut UUID as string
+        title: New title (optional)
+        category: New category (optional)
+        notes: New notes (optional)
+
+    Returns:
+        Structured response dict with updated expense data
+    """
+    repo = CashOutRepo(db)
+    tenant_uuid = uuid.UUID(tenant_id)
+    cash_out_uuid = uuid.UUID(cash_out_id)
+
+    cash_out = await repo.get_by_id(cash_out_uuid)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Expense not found or access denied.")
+
+    if cash_out.status != "open":
+        raise ValueError(f"Cannot update expense with status: {cash_out.status}")
+
+    updates = []
+    if title is not None:
+        cash_out.title = title
+        updates.append("title")
+    if category is not None:
+        cash_out.category = category
+        updates.append("category")
+    if notes is not None:
+        cash_out.notes = notes
+        updates.append("notes")
+
+    if not updates:
+        return fail("No changes specified.")
+
+    await db.commit()
+    return ok(
+        "Expense updated",
+        {
+            "cash_out_id": str(cash_out.id),
+            "title": cash_out.title,
+            "category": cash_out.category,
+            "notes": cash_out.notes,
+        },
+    )
+
+
+async def cancel_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict[str, Any]:
+    """Cancel a closed expense and reverse all settlement transfers.
+
+    Args:
+        db: Database session
+        tenant_id: Tenant UUID as string
+        cash_out_id: CashOut UUID as string
+
+    Returns:
+        Structured response dict with cancelled expense data
+    """
+    from sqlalchemy import select, update as sa_update
+    from app.models.transfer import Transfer
+    from app.services.balance import recalculate
+
+    tenant_uuid = uuid.UUID(tenant_id)
+    cash_out_uuid = uuid.UUID(cash_out_id)
+
+    repo = CashOutRepo(db)
+    cash_out = await repo.get_by_id(cash_out_uuid)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Expense not found or access denied.")
+
+    if cash_out.status != "closed":
+        raise ValueError(f"Can only cancel closed expenses. Current status: {cash_out.status}")
+
+    # Check if any settlement transfers are completed
+    completed_stmt = select(Transfer).where(
+        Transfer.cash_out_id == cash_out_uuid,
+        Transfer.status == "completed",
+    )
+    completed_result = await db.execute(completed_stmt)
+    completed_transfers = list(completed_result.scalars().all())
+
+    if completed_transfers:
+        raise ValueError(
+            f"Cannot cancel: {len(completed_transfers)} settlement transfer(s) are already completed. "
+            "Reject them first before cancelling."
+        )
+
+    # Cancel all pending transfers
+    cancel_stmt = (
+        sa_update(Transfer)
+        .where(
+            Transfer.cash_out_id == cash_out_uuid,
+            Transfer.status == "pending",
+        )
+        .values(status="cancelled")
+    )
+    await db.execute(cancel_stmt)
+
+    cash_out.status = "cancelled"
+    await db.flush()
+
+    # Recalculate balances for all affected members
+    all_transfers_stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+    all_transfers_result = await db.execute(all_transfers_stmt)
+    affected_ids = {cash_out.paid_by}
+    for t in all_transfers_result.scalars().all():
+        if t.from_member_id:
+            affected_ids.add(t.from_member_id)
+        affected_ids.add(t.to_member_id)
+
+    for mid in affected_ids:
+        await recalculate(db, mid)
+
+    await db.commit()
+    return ok(
+        "Expense cancelled",
+        {
+            "cash_out_id": str(cash_out.id),
+            "status": "cancelled",
+        },
+    )
+
+
+async def delete_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict[str, Any]:
+    """Delete an open (unfinalized) expense.
+
+    Args:
+        db: Database session
+        tenant_id: Tenant UUID as string
+        cash_out_id: CashOut UUID as string
+
+    Returns:
+        Structured response dict confirming deletion
+    """
+    from sqlalchemy import select, delete as sa_delete
+    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+
+    tenant_uuid = uuid.UUID(tenant_id)
+    cash_out_uuid = uuid.UUID(cash_out_id)
+
+    repo = CashOutRepo(db)
+    cash_out = await repo.get_by_id(cash_out_uuid)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Expense not found or access denied.")
+
+    if cash_out.status != "open":
+        raise ValueError(f"Can only delete open expenses. Current status: {cash_out.status}")
+
+    # Delete splits -> line items -> cash out (cascade)
+    li_stmt = select(CashOutLineItem.id).where(CashOutLineItem.cash_out_id == cash_out_uuid)
+    li_result = await db.execute(li_stmt)
+    li_ids = [row[0] for row in li_result.all()]
+
+    if li_ids:
+        await db.execute(sa_delete(CashOutLineSplit).where(CashOutLineSplit.cash_out_line_item_id.in_(li_ids)))
+    await db.execute(sa_delete(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out_uuid))
+    await db.execute(sa_delete(CashOut).where(CashOut.id == cash_out_uuid))
+
+    await db.commit()
+    return ok(
+        "Expense deleted",
+        {
+            "cash_out_id": cash_out_id,
+            "deleted": True,
+        },
+    )
+
+
+async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: str, new_paid_by_name: str) -> dict[str, Any]:
     """Change the member who paid for an open expense.
 
     Args:
@@ -634,7 +965,7 @@ async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: st
         new_paid_by_name: Name or ID of the newly assigned payer
 
     Returns:
-        Confirmation message
+        Structured response dict with updated payer info
     """
     repo = MemberRepo(db)
     cash_out_repo = CashOutRepo(db)
@@ -649,7 +980,14 @@ async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: st
     try:
         cash_out = await cash_out_repo.update_payer(cash_out_uuid, new_payer.id, tenant_uuid)
         await db.commit()
-        return f"Expense '{cash_out.title}' updated. New payer is '{new_payer.name}'."
-    except ValueError as e:
+    except ValueError:
         await db.rollback()
-        raise ValueError(f"Error updating payer: {e}")
+        raise
+
+    return ok(
+        "Payer updated",
+        {
+            "cash_out_id": str(cash_out.id),
+            "new_paid_by_name": new_payer.name,
+        },
+    )

@@ -440,12 +440,15 @@ export const noteApi = {
 // --- Transfers ---
 
 export const transferApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20, status?: string): Promise<PaginatedData<TransferResponse>> {
-    let url = `/transfers/${tenantId}?page=${page}&page_size=${page_size}`
-    if (status) {
-      url += `&status=${status}`
-    }
-    return request(url)
+  list(tenantId: string, page: number = 1, page_size: number = 20, status?: string, search?: string): Promise<PaginatedData<TransferResponse>> {
+    const params = new URLSearchParams({ page: String(page), page_size: String(page_size) })
+    if (status) params.set("status", status)
+    if (search) params.set("search", search)
+    return request(`/transfers/${tenantId}?${params}`)
+  },
+
+  debtSummary(tenantId: string): Promise<{ total_pending_amount: number; pending_count: number; progressing_count: number; my_pending_amount: number }> {
+    return request(`/transfers/${tenantId}/debt-summary`)
   },
 
   create(tenantId: string, data: TransferCreate): Promise<TransferResponse> {
@@ -673,11 +676,13 @@ export const telegramApi = {
 
 // --- Helpers ---
 
-export function formatVnd(amount: number): string {
+export function formatVnd(amount: number | string | undefined): string {
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return '0 ₫'
   return new Intl.NumberFormat('vi-VN', {
     style: 'currency',
     currency: 'VND',
-  }).format(amount)
+  }).format(n)
 }
 
 export { ApiError }

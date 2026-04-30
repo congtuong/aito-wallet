@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import gsap from "gsap";
 import { useAuth } from "@/lib/auth";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 
 type NotificationFilter = "all" | "unread";
 
@@ -30,77 +31,79 @@ export default function NotificationsPage({
   const { tenantId } = use(params);
   const { user } = useAuth();
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const hasAnimated = useRef(false);
+
   const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [notifications, setNotifications] = useState<NotificationResponse[]>(
-    [],
-  );
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
 
-  const currentTenantMember = findCurrentTenantMember(members, user?.id);
+  const currentMember = useMemo(
+    () => findCurrentTenantMember(members, user?.id),
+    [members, user?.id],
+  );
 
-  const loadNotifications = useCallback(() => {
-    setIsLoading(true);
-
+  // Fetch members once on mount
+  useEffect(() => {
     memberApi
       .list(tenantId, 1, 100)
-      .then(async (res) => {
-        setMembers(res.items);
-        const member = findCurrentTenantMember(res.items, user?.id);
-        if (!member) {
-          setNotifications([]);
-          return;
-        }
+      .then((res) => setMembers(res.items))
+      .catch((err: unknown) => {
+        console.error(err);
+        toast.error("Failed to load members");
+      });
+  }, [tenantId]);
 
-        const notificationsRes = await notificationApi.list(
+  // Paginated notifications — only fetches when currentMember is available
+  const notifications = usePaginatedData<NotificationResponse>({
+    fetcher: useCallback(
+      (page, pageSize) =>
+        notificationApi.list(
           tenantId,
-          member.id,
+          currentMember?.id || "",
           filter === "unread",
           page,
           pageSize,
-        );
-        setNotifications(notificationsRes.items);
-        setTotalPages(notificationsRes.pages);
-      })
-      .catch(() => toast.error("Failed to load notifications"))
-      .finally(() => setIsLoading(false));
-  }, [filter, tenantId, user?.id, page, pageSize]);
+        ),
+      [tenantId, currentMember?.id, filter],
+    ),
+    deps: [tenantId, currentMember?.id, filter],
+  });
 
+  // Reset page to 1 when filter changes (avoid double-fetch race)
+  const prevFilter = useRef(filter);
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+    if (prevFilter.current !== filter) {
+      prevFilter.current = filter;
+      notifications.setPage(1);
+    }
+  }, [filter, notifications]);
 
+  // GSAP entrance animation — runs once when notifications first load
   useEffect(() => {
+    if (
+      notifications.loading ||
+      hasAnimated.current ||
+      notifications.items.length === 0
+    )
+      return;
     if (!containerRef.current) return;
-    gsap.fromTo(
-      containerRef.current.querySelectorAll("[data-notification-card]"),
-      { opacity: 0, y: 16 },
-      { opacity: 1, y: 0, duration: 0.35, stagger: 0.08, ease: "power2.out" },
-    );
-  }, [isLoading, notifications.length]);
+    hasAnimated.current = true;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        containerRef.current!.querySelectorAll("[data-notification-card]"),
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.35, stagger: 0.08, ease: "power2.out" },
+      );
+    }, containerRef);
+    return () => ctx.revert();
+  }, [notifications.loading, notifications.items.length]);
 
   const handleMarkRead = async (notificationId: string) => {
     setIsUpdating(notificationId);
     try {
       await notificationApi.markRead(tenantId, notificationId);
-      setNotifications((currentNotifications) => {
-        if (filter === "unread") {
-          return currentNotifications.filter(
-            (notification) => notification.id !== notificationId,
-          );
-        }
-
-        return currentNotifications.map((notification) =>
-          notification.id === notificationId
-            ? { ...notification, is_read: true }
-            : notification,
-        );
-      });
+      notifications.refresh();
       toast.success("Notification marked as read");
     } catch (error) {
       console.error(error);
@@ -111,19 +114,12 @@ export default function NotificationsPage({
   };
 
   const handleMarkAllRead = async () => {
-    if (!currentTenantMember) return;
+    if (!currentMember) return;
 
     setIsMarkingAll(true);
     try {
-      await notificationApi.markAllRead(tenantId, currentTenantMember.id);
-      setNotifications((currentNotifications) =>
-        filter === "unread"
-          ? []
-          : currentNotifications.map((notification) => ({
-              ...notification,
-              is_read: true,
-            })),
-      );
+      await notificationApi.markAllRead(tenantId, currentMember.id);
+      notifications.refresh();
       toast.success("All notifications marked as read");
     } catch (error) {
       console.error(error);
@@ -145,7 +141,7 @@ export default function NotificationsPage({
         <Button
           onClick={handleMarkAllRead}
           disabled={
-            isMarkingAll || notifications.length === 0 || !currentTenantMember
+            isMarkingAll || notifications.items.length === 0 || !currentMember
           }
         >
           {isMarkingAll ? (
@@ -165,10 +161,7 @@ export default function NotificationsPage({
           <div className="w-full max-w-xs space-y-2">
             <Select
               value={filter}
-              onValueChange={(value) => {
-                setFilter(value as NotificationFilter);
-                setPage(1); // Reset to first page on filter change
-              }}
+              onValueChange={(value) => setFilter(value as NotificationFilter)}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -180,11 +173,11 @@ export default function NotificationsPage({
             </Select>
           </div>
 
-          {isLoading ? (
+          {notifications.loading && notifications.items.length === 0 ? (
             <div className="flex h-48 items-center justify-center">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-          ) : notifications.length === 0 ? (
+          ) : notifications.items.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-12 text-center">
               <Bell className="h-10 w-10 text-muted-foreground" />
               <div>
@@ -196,8 +189,11 @@ export default function NotificationsPage({
             </div>
           ) : (
             <>
-              <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-                {notifications.map((notification) => (
+              <div
+                key={notifications.page}
+                className="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar animate-page-in"
+              >
+                {notifications.items.map((notification) => (
                   <div
                     key={notification.id}
                     data-notification-card
@@ -294,11 +290,11 @@ export default function NotificationsPage({
                 ))}
               </div>
               <PaginationControls
-                currentPage={page}
-                totalPages={totalPages}
-                onPageChange={setPage}
-                pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+                currentPage={notifications.page}
+                totalPages={notifications.totalPages}
+                onPageChange={notifications.setPage}
+                pageSize={notifications.pageSize}
+                onPageSizeChange={notifications.setPageSize}
               />
             </>
           )}

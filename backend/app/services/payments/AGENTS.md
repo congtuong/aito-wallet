@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Payments Service
 
@@ -12,6 +12,7 @@ Manages payment records including manual entry and automated webhook processing.
 | `service.py` | `PaymentService` — manual payment CRUD, webhook processing (validate payload, parse, match to member by phone, create payment record), verify/reject workflows. Updates member balance after verification |
 | `protocols.py` | `PaymentParser` protocol — `parse(payload: dict) -> ParsedPayment` and `validate(payload: dict, secret: str) -> bool`. Abstracts payment provider webhook parsing |
 | `sepay.py` | `SePayParser` — parses SePay webhook payloads. Extracts amount (int), phone from content (9-11 digit string), transaction_id, description. Validates required fields (amount, transaction_id). Validates webhook secret by comparing payload secret to expected value |
+| `bankqr.py` | Bank QR code generation for payment requests |
 | `__init__.py` | Package init |
 
 ## For AI Agents

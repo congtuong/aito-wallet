@@ -29,6 +29,7 @@ async def create_agent(
     member_id: str,
     db: AsyncSession,
     user_id: str | None = None,
+    telegram_chat_id: str | None = None,
 ) -> Agent:
     """Create an Agno agent with code-enforced tenant isolation.
 
@@ -38,6 +39,8 @@ async def create_agent(
         member_id: VERIFIED member ID (from DB, not from client)
         db: Database session
         user_id: Optional user ID for BYOK (Bring Your Own Key)
+        telegram_chat_id: Optional Telegram chat ID. Only set for Telegram-sourced
+            requests — adds TelegramTools so the LLM can send messages to the chat.
 
     Returns:
         Configured Agno Agent instance with tenant-isolated MCP tools
@@ -83,11 +86,10 @@ async def create_agent(
 
     from agno.tools.telegram import TelegramTools
 
-    # Add Telegram tools if token is available
+    # Add Telegram tools only for Telegram-sourced requests
     tools = [mcp_tools]
-    if settings.TELEGRAM_BOT_TOKEN:
-        # In Telegram context, session_id is used as chat_id
-        tools.append(TelegramTools(token=settings.TELEGRAM_BOT_TOKEN, chat_id=session_id))
+    if telegram_chat_id and settings.TELEGRAM_BOT_TOKEN:
+        tools.append(TelegramTools(token=settings.TELEGRAM_BOT_TOKEN, chat_id=telegram_chat_id))
 
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
@@ -100,8 +102,11 @@ async def create_agent(
         session_id=session_id,
         user_id=user_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},
+        # History: summary of full conversation (compaction) + last 5 turns verbatim
         add_history_to_context=True,
-        num_history_runs=10,
+        num_history_runs=5,
+        add_session_summary_to_context=True,
+        enable_session_summaries=True,
         add_session_state_to_context=True,
         enable_agentic_state=True,
         read_chat_history=True,

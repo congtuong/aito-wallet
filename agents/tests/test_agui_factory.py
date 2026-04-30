@@ -55,7 +55,12 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
 
     membership = {"member_id": uuid.uuid4()}
     created_agent = Mock()
-    fake_db = object()
+    fake_db = AsyncMock()
+
+    # Stable session returned by get_or_create_session
+    stable_session_id = uuid.uuid4()
+    fake_session = Mock()
+    fake_session.id = stable_session_id
 
     class FakeSessionMaker:
         async def __aenter__(self):
@@ -71,6 +76,9 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
         "app.agent.agui_factory.verify_tenant_member",
         AsyncMock(return_value=membership),
     ) as mock_verify, patch(
+        "app.agent.agui_factory.get_or_create_session",
+        AsyncMock(return_value=fake_session),
+    ) as mock_get_session, patch(
         "app.agent.agui_factory.create_agent",
         AsyncMock(return_value=created_agent),
     ) as mock_create:
@@ -78,8 +86,16 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
 
     assert result is created_agent
     mock_verify.assert_awaited_once()
+    # Verify stable session lookup was called with correct params
+    mock_get_session.assert_awaited_once_with(
+        db=fake_db,
+        tenant_id="tenant-123",
+        member_id=str(membership["member_id"]),
+        channel="agui",
+    )
+    # Verify agent uses stable session ID (not CopilotKit's thread_id)
     mock_create.assert_awaited_once_with(
-        session_id="thread-123",
+        session_id=str(stable_session_id),
         tenant_id="tenant-123",
         member_id=str(membership["member_id"]),
         db=fake_db,

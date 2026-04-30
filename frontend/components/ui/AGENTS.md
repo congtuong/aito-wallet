@@ -1,5 +1,5 @@
 <!-- Parent: ../../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # UI (shadcn/ui Primitives)
 
@@ -16,6 +16,7 @@ Auto-generated shadcn/ui component primitives. These are the base building block
 | `dropdown-menu.tsx` | Dropdown menu — built on `@radix-ui/react-dropdown-menu`. Used for user menu, mobile navigation |
 | `input.tsx` | Text input — styled form input. Used in forms throughout the app |
 | `label.tsx` | Form label — accessible label element. Used alongside Input/Select |
+| `pagination-controls.tsx` | Pagination UI with page size selector and navigation buttons — used by list pages for paginated data display |
 | `select.tsx` | Select dropdown — built on `@radix-ui/react-select`. Used in `MemberSelector` and forms |
 | `separator.tsx` | Horizontal/vertical divider — built on `@radix-ui/react-separator`. Used in sidebar layout |
 | `table.tsx` | Data table — `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`. Used in `PaymentTable` |

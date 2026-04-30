@@ -17,6 +17,8 @@ import { reportApi, formatVnd } from "@/lib/api";
 import { DebtGraph } from "@/components/DebtGraph";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import type { ReportSummary, MonthlyBreakdown, DebtEntry } from "@/lib/types";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import gsap from "gsap";
 import {
   BarChart,
   Bar,
@@ -29,7 +31,6 @@ import {
   Pie,
   Cell,
 } from "recharts";
-import gsap from "gsap";
 
 const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"];
 
@@ -37,51 +38,59 @@ export default function ReportsPage() {
   const params = useParams();
   const tenantId = params.tenantId as string;
 
+  // Static report data — fetch once on mount
   const [summary, setSummary] = useState<ReportSummary | null>(null);
   const [monthly, setMonthly] = useState<MonthlyBreakdown[]>([]);
-  const [debts, setDebts] = useState<DebtEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [debtPage, setDebtPage] = useState(1);
-  const [debtTotal, setDebtTotal] = useState(1);
-  const [debtPageSize, setDebtPageSize] = useState(5);
+  const [staticLoading, setStaticLoading] = useState(true);
 
-  const chartCardsRef = useRef<HTMLDivElement>(null);
+  // Paginated debts — independent from static data
+  const debts = usePaginatedData<DebtEntry>({
+    fetcher: (page, pageSize) => reportApi.debts(tenantId, page, pageSize),
+    deps: [tenantId],
+  });
 
   useEffect(() => {
-    async function loadData() {
+    let cancelled = false;
+    async function loadStaticData() {
       try {
-        setIsLoading(true);
-        const [summaryData, monthlyData, debtsData] = await Promise.all([
+        const [summaryData, monthlyData] = await Promise.all([
           reportApi.summary(tenantId),
           reportApi.monthly(tenantId),
-          reportApi.debts(tenantId, debtPage, debtPageSize),
         ]);
-        setSummary(summaryData);
-        setMonthly(monthlyData);
-        setDebts(debtsData.items);
-        setDebtTotal(debtsData.pages);
+        if (!cancelled) {
+          setSummary(summaryData);
+          setMonthly(monthlyData);
+        }
       } catch (error) {
-        console.error("Failed to load reports:", error);
+        console.error("Failed to load report data:", error);
         toast.error("Failed to load reports");
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setStaticLoading(false);
       }
     }
+    loadStaticData();
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId]);
 
-    loadData();
-  }, [tenantId, debtPage, debtPageSize]);
+  // GSAP: chart cards animate once when summary data loads
+  const chartCardsRef = useRef<HTMLDivElement>(null);
+  const chartHasAnimated = useRef(false);
 
   useEffect(() => {
-    if (!chartCardsRef.current || !summary) return;
-
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-
-    tl.from(chartCardsRef.current?.children || [], {
-      opacity: 0,
-      y: 30,
-      stagger: 0.15,
-      duration: 0.5,
-    });
+    if (!summary || chartHasAnimated.current || !chartCardsRef.current) return;
+    chartHasAnimated.current = true;
+    const ctx = gsap.context(() => {
+      gsap.from(chartCardsRef.current!.children || [], {
+        opacity: 0,
+        y: 30,
+        stagger: 0.15,
+        duration: 0.5,
+        ease: "power3.out",
+      });
+    }, chartCardsRef);
+    return () => ctx.revert();
   }, [summary]);
 
   async function handleExportCsv() {
@@ -103,7 +112,7 @@ export default function ReportsPage() {
     }
   }
 
-  if (isLoading) {
+  if (staticLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <p className="text-muted-foreground">Loading reports...</p>
@@ -271,16 +280,22 @@ export default function ReportsPage() {
               <CardDescription>Who owes whom within the group</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                <DebtGraph debts={debts} />
-                <PaginationControls
-                  currentPage={debtPage}
-                  totalPages={debtTotal}
-                  onPageChange={setDebtPage}
-                  pageSize={debtPageSize}
-                  onPageSizeChange={setDebtPageSize}
-                />
+              <div key={debts.page} className="space-y-4 animate-page-in">
+                {debts.loading && debts.items.length === 0 ? (
+                  <div className="flex items-center justify-center py-8">
+                    <p className="text-muted-foreground">Loading debts...</p>
+                  </div>
+                ) : (
+                  <DebtGraph debts={debts.items} />
+                )}
               </div>
+              <PaginationControls
+                currentPage={debts.page}
+                totalPages={debts.totalPages}
+                onPageChange={debts.setPage}
+                pageSize={debts.pageSize}
+                onPageSizeChange={debts.setPageSize}
+              />
             </CardContent>
           </Card>
         </TabsContent>

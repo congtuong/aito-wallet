@@ -1,5 +1,5 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-13 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
 
 # Models
 
@@ -19,8 +19,10 @@ SQLAlchemy ORM models defining the database schema for the Badminton Fee Managem
 | `recurring_cash_out.py` | `RecurringCashOut` model — tenant_id, title, category, total_amount, split_type, cron_pattern, next_run, is_active, participant_ids (JSONB array), created_by |
 | `cash_out_note.py` | `CashOutNote` model — cash_out_id FK, author_member_id, content, attachment_url |
 | `activity_log.py` | `ActivityLog` model — tenant_id, member_id, action, entity_type, entity_id, changes (JSONB) |
-| `notification.py` | `Notification` model — tenant_id, member_id, type, title, message, is_read |
-| `__init__.py` | Re-exports all models for easy import (`from app.models import User, Tenant, ...`) |
+| `notification.py` | `Notification` model — tenant_id, member_id, type, title, message, is_read, notif_metadata (JSONB) |
+| `agents.py` | 4 models: `UserApiKey` (user-provided LLM API keys with provider/name/key), `AgentSession` (AI chat session history with messages JSONB), `TelegramLink` (user-Telegram account link with chat_id), `TelegramLinkToken` (temporary token for Telegram linking with expiry) |
+| `bank_config.py` | `BankConfig` model — tenant bank account config with bank_bin, bank_name, bank_short_name, bank_account_number, bank_account_name, is_default, optional label |
+| `__init__.py` | Re-exports all 16 models for easy import (`from app.models import User, Tenant, ...`) |
 
 ## For AI Agents
 
@@ -28,7 +30,7 @@ SQLAlchemy ORM models defining the database schema for the Badminton Fee Managem
 - All models must be registered with `Base` by being imported in `__init__.py`. The `main.py` uses `from app.models import *` to ensure table creation.
 - Use `Mapped[type]` with `mapped_column` for all column definitions (SQLAlchemy 2.0 style).
 - UUID columns use `sa.Uuid` type (PostgreSQL native). Tests replace this with a custom `UUID` type for SQLite.
-- JSONB columns (raw_payload, participant_ids, changes) use `sqlalchemy.dialects.postgresql.JSONB`.
+- JSONB columns (raw_payload, participant_ids, changes, notif_metadata, messages) use `sqlalchemy.dialects.postgresql.JSONB`.
 - Enum-like fields use Python `str` type with documented enum values (not SQLAlchemy Enum).
 
 ### Testing Requirements

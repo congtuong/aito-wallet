@@ -22,7 +22,7 @@ os.environ.setdefault("ANTHROPIC_API_KEY", "test-anthropic-key")
 os.environ.setdefault("OPENROUTER_API_KEY", "test-openrouter-key")
 os.environ.setdefault("SYSTEM_ENCRYPTION_KEY", "HYlWhRNGPcc8f4YOSvXa-pID4C5S7Q3C4AbODbsbAG8=")
 os.environ.setdefault("MCP_URL", "http://localhost:8002/mcp")
-os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-telegram-token")
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 
 # Import after setting environment variables

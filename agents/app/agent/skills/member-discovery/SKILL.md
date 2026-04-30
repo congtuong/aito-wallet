@@ -1,39 +1,60 @@
 ---
 name: member-discovery
-description: Resolve member names and handle missing participants with explicit user confirmation and resumable state.
+description: Resolve member names, handle missing participants, update member details, and remove members.
 ---
 
-# Member Discovery Skill
+# Member Discovery & Management Skill
 
-Use this skill whenever a member name must be checked before continuing a financial action.
+Use this skill whenever member names must be checked, created, updated, or removed.
 
-## When to Use
-- User mentions names of participants, payers, or creators.
+## Part A: Discovery & Creation
+
+### When to Use
+- User mentions names not yet in the system.
 - `validate_cash_out` reports missing members.
-- A tool call fails with a "Member not found" error.
+- A tool call fails with "Member not found".
 
-## Process
-1. **Initial Search**: Call `list_members` to see which names already exist.
-2. **Collect Missing Names**: If one or more names are missing, group them into a single confirmation step.
-3. **Persist Pending State**: Before asking the user, call `update_session_state` and save:
-   - `execution_state.pending_action.type = "confirmation"`
-   - `execution_state.pending_action.reason = "missing_members"`
-   - `execution_state.pending_action.payload.members = [...]`
-   - the original draft or intended next action in `payload`
-4. **Ask User**: Example:
-   - "Tôi không tìm thấy Gina và Kevin. Bạn có muốn tôi tạo 2 thành viên mới này rồi tiếp tục không?"
-5. **If Confirmed**:
-   - Call `add_member(name="...")` for each missing member.
-   - Resume from the saved draft in `execution_state`.
-   - Clear the pending action using `update_session_state` with `{"execution_state": {"pending_action": null}}`.
-6. **If Rejected**:
-   - Cancel the pending plan.
-   - Clear the pending action.
-7. **If Reply Is Ambiguous**:
-   - Ask again briefly.
-   - Keep `execution_state` unchanged.
+### Process
+1. **Search**: Call `list_members(search="name")` to find matching names (partial, case-insensitive). Omit `search` to list all.
+2. **Collect Missing Names**: Group all missing names into a single confirmation step.
+3. **Persist Pending State**: Call `update_session_state` with:
+   ```json
+   {"execution_state": {"pending_action": {"type": "confirmation", "reason": "missing_members", "payload": {"members": ["Gina", "Kevin"], "draft": {...}}}}}
+   ```
+4. **Ask User**: "Tôi không tìm thấy Gina và Kevin. Bạn có muốn tạo 2 thành viên mới rồi tiếp tục không?"
+5. **If Confirmed**: Call `add_member(name="Gina")` for each. Resume from saved draft. Clear pending action.
+6. **If Rejected**: Cancel plan. Clear pending action.
+
+## Part B: Update Member
+
+### When to Use
+- "Đổi tên Bob thành Robert"
+- "Thăng Bob lên admin"
+
+### Tool
+```
+update_member(
+    member_identifier="Bob",      # name or UUID
+    name="Robert",                # optional: new name
+    role="admin"                  # optional: owner | admin | member | guest
+)
+```
+
+## Part C: Remove Member
+
+### When to Use
+- "Xóa Bob khỏi nhóm"
+
+### Process
+1. **Check pending transfers**: Removing a member with pending transfers will fail.
+2. **Confirm with user**: "Bạn chắc chắn muốn xóa Bob khỏi nhóm?"
+3. **Execute**: `remove_member(member_identifier="Bob")`
+
+### Restrictions
+- Cannot remove the owner (must transfer ownership first).
+- Cannot remove members with pending transfers.
 
 ## Best Practices
 - Never assume a typo; always ask before creating a new member.
-- Prefer name-based continuity; do not force UUID-oriented conversation.
+- Prefer name-based identification; do not show UUIDs.
 - If multiple names are missing, ask once, not once per member.

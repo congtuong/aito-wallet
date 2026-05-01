@@ -8,12 +8,12 @@ import { Button } from '@/components/ui/button'
 import { TextMessage, Role } from '@copilotkit/runtime-client-gql'
 
 interface DynamicIslandCopilotProps {
-  tenantId: string
+  tenantId?: string
 }
 
 type IslandState = 'COMPACT' | 'INPUT'
 
-export function DynamicIslandCopilot({}: DynamicIslandCopilotProps) {
+export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
   const { appendMessage } = useCopilotChat()
   const [state, setState] = useState<IslandState>('COMPACT')
   const [inputValue, setInputValue] = useState('')

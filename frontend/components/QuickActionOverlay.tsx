@@ -32,7 +32,7 @@ import { useQuickAction, type ActionType } from "@/lib/quick-action-context";
 
 
 interface QuickActionOverlayProps {
-  tenantId: string;
+  tenantId?: string;
   onSuccess?: () => void;
 }
 
@@ -50,6 +50,7 @@ export function QuickActionOverlay({
 
   useEffect(() => {
     if (isOpen) {
+      if (!tenantId) return;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsMembersLoading(true);
       memberApi.list(tenantId)
@@ -240,10 +241,11 @@ export function QuickActionOverlay({
                       </div>
                     ) : (
                       <CashOutForm
-                        tenantId={tenantId}
+                        tenantId={tenantId || ""}
                         members={members}
                         onCancel={handleBack}
                         onSubmit={async (data) => {
+                          if (!tenantId) return;
                           if (!currentMember) {
                             toast.error("You must be a member of this group to split expenses");
                             return;
@@ -266,7 +268,7 @@ export function QuickActionOverlay({
                       </div>
                     ) : (
                       <TransactionForm
-                        tenantId={tenantId}
+                        tenantId={tenantId || ""}
                         mode="topup"
                         onSuccess={handleSuccess}
                         members={members}
@@ -283,6 +285,7 @@ export function QuickActionOverlay({
                       submitLabel="Add Member"
                       onCancel={handleBack}
                       onSubmit={async (data) => {
+                        if (!tenantId) return;
                         await memberApi.create(tenantId, data as Parameters<typeof memberApi.create>[1]);
                         handleSuccess();
                       }}

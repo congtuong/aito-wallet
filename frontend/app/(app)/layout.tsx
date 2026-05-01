@@ -50,10 +50,18 @@ import {
 } from "@/lib/copilot-session-context";
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 
-function CopilotWrapper({ children }: { children: React.ReactNode }) {
+function CopilotWrapper({
+  children,
+  tenantId,
+}: {
+  children: React.ReactNode;
+  tenantId?: string;
+}) {
   const { sessionId } = useCopilotSession();
   return (
-    <CopilotKitBoundary sessionId={sessionId}>{children}</CopilotKitBoundary>
+    <CopilotKitBoundary sessionId={sessionId} tenantId={tenantId}>
+      {children}
+    </CopilotKitBoundary>
   );
 }
 
@@ -81,9 +89,27 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Extract tenantId from pathname if it exists
   const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
-  const tenantId = tenantIdMatch ? tenantIdMatch[1] : "";
+  const tenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
+
+  useEffect(() => {
+    if (
+      tenantId &&
+      tenants.length > 0 &&
+      !tenants.some((t) => t.id === tenantId)
+    ) {
+      tenantApi
+        .list()
+        .then(setTenants)
+        .catch(() => {});
+    }
+  }, [tenantId, tenants]);
+
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const showCopilotPanel = shouldShowCopilotPanel(pathname) && !!tenantId;
+
+  // Only show copilot if we have a valid tenant that is loaded in our list
+  const currentTenant = tenants.find((t) => t.id === tenantId);
+  const showCopilotPanel =
+    shouldShowCopilotPanel(pathname) && !!tenantId && !!currentTenant;
 
   if (isLoading || !user) {
     return (
@@ -108,7 +134,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen overflow-hidden bg-transparent">
       {/* Sidebar - Desktop */}
       <AppSidebar
         tenantId={tenantId}
@@ -121,17 +147,19 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       />
 
       {/* Main Content Area */}
-      <div className="flex flex-1 flex-col min-w-0 overflow-x-auto overflow-y-hidden">
+      <div className="flex flex-1 flex-col min-w-0 overflow-x-auto overflow-y-hidden relative z-10">
         {/* Mobile Header */}
-        <header className="flex h-16 items-center justify-between border-b bg-card/50 backdrop-blur-md px-4 md:hidden sticky top-0 z-50">
+        <header className="flex h-16 items-center justify-between border-b border-slate-200/50 bg-white/40 backdrop-blur-xl px-4 md:hidden sticky top-0 z-50">
           <div className="flex items-center gap-2 overflow-hidden mr-2">
-            <Trophy className="h-6 w-6 text-primary shrink-0" />
+            <div className="w-8 h-8 rounded-xl bg-slate-900 flex items-center justify-center shadow-lg">
+              <Trophy className="h-5 w-5 text-white shrink-0" />
+            </div>
             <div className="flex flex-col leading-none overflow-hidden">
-              <span className="font-heading font-bold tracking-tight">
+              <span className="font-bold tracking-tight text-slate-900">
                 CourtPay
               </span>
               {tenants.find((t) => t.id === tenantId) && (
-                <span className="text-[10px] text-muted-foreground font-black uppercase truncate">
+                <span className="text-[10px] text-emerald-600 font-black uppercase truncate">
                   {tenants.find((t) => t.id === tenantId)?.name}
                 </span>
               )}
@@ -141,18 +169,22 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
             {tenantId && <NotificationPopover tenantId={tenantId} />}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="rounded-xl">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-2xl hover:bg-white/50"
+                >
                   <Menu className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-72 rounded-2xl p-2 shadow-2xl border-primary/5"
+                className="w-72 rounded-[2rem] p-2 shadow-2xl border-white/50 bg-white/90 backdrop-blur-xl"
               >
-                <DropdownMenuLabel className="px-4 py-2 text-xs uppercase tracking-widest text-muted-foreground font-black">
+                <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
                   Navigation
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator />
+                <DropdownMenuSeparator className="opacity-50" />
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
@@ -160,7 +192,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                     <DropdownMenuItem
                       key={item.href}
                       asChild
-                      className={`rounded-xl mb-1 p-3 ${active ? "bg-primary/10 text-primary" : ""}`}
+                      className={`rounded-2xl mb-1 p-3 transition-all ${active ? "bg-slate-900 text-white shadow-lg" : "hover:bg-slate-100"}`}
                     >
                       <Link
                         href={item.href}
@@ -173,17 +205,17 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                   );
                 })}
 
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="px-4 py-2 text-xs uppercase tracking-widest text-muted-foreground font-black">
+                <DropdownMenuSeparator className="opacity-50" />
+                <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
                   My Groups
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator />
+                <DropdownMenuSeparator className="opacity-50" />
                 <div className="max-h-48 overflow-y-auto px-1">
                   {tenants.map((t) => (
                     <DropdownMenuItem
                       key={t.id}
                       asChild
-                      className={`rounded-xl mb-1 p-3 ${t.id === tenantId ? "bg-primary/5 text-primary" : ""}`}
+                      className={`rounded-2xl mb-1 p-3 ${t.id === tenantId ? "bg-emerald-50 text-emerald-600 border border-emerald-100" : "hover:bg-slate-100"}`}
                     >
                       <Link
                         href={`/t/${t.id}/dashboard`}
@@ -194,22 +226,30 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                       </Link>
                     </DropdownMenuItem>
                   ))}
-                  <DropdownMenuItem asChild className="rounded-xl mb-1 p-3">
+                  <DropdownMenuItem
+                    asChild
+                    className="rounded-2xl mb-1 p-3 hover:bg-emerald-50 group"
+                  >
                     <Link href="/join" className="flex items-center gap-3">
-                      <div className="h-6 w-6 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                        <Plus className="h-3 w-3 text-emerald-500" />
+                      <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <Plus className="h-4 w-4 text-emerald-500" />
                       </div>
-                      <span className="font-bold">Join New Group</span>
+                      <span className="font-bold text-emerald-600">
+                        Join New Group
+                      </span>
                     </Link>
                   </DropdownMenuItem>
                 </div>
 
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="px-4 py-2 text-xs uppercase tracking-widest text-muted-foreground font-black">
+                <DropdownMenuSeparator className="opacity-50" />
+                <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
                   My Account
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild className="rounded-xl p-3">
+                <DropdownMenuSeparator className="opacity-50" />
+                <DropdownMenuItem
+                  asChild
+                  className="rounded-2xl p-3 hover:bg-slate-100"
+                >
                   <Link href="/profile" className="flex items-center gap-3">
                     <User className="h-4 w-4" />
                     <span className="font-bold">Profile</span>
@@ -217,10 +257,10 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={logout}
-                  className="rounded-xl p-3 text-destructive focus:bg-destructive/10 focus:text-destructive"
+                  className="rounded-2xl p-3 text-rose-600 focus:bg-rose-50 focus:text-rose-600 font-bold"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  <span className="font-bold">Logout</span>
+                  <span>Logout</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -228,8 +268,8 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-auto p-4 md:p-8 bg-slate-50/50 custom-scrollbar">
-          <div className="max-w-6xl mx-auto">{children}</div>
+        <main className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0">
+          <div className="max-w-6xl mx-auto animate-page-in">{children}</div>
         </main>
       </div>
 
@@ -247,9 +287,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const tenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
 
   return (
-    <QuickActionProvider>
-      <CopilotSessionProvider tenantId={tenantId}>
-        <CopilotWrapper>
+    <QuickActionProvider key={tenantId || "global"}>
+      <CopilotSessionProvider key={tenantId || "global"} tenantId={tenantId}>
+        <CopilotWrapper tenantId={tenantId}>
           <AppLayoutContent>{children}</AppLayoutContent>
         </CopilotWrapper>
       </CopilotSessionProvider>

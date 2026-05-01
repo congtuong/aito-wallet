@@ -8,7 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { formatDistanceToNow } from 'date-fns'
 
 interface CopilotSessionManagerProps {
-  tenantId: string
+  tenantId?: string
   onSelect?: () => void
 }
 
@@ -16,6 +16,7 @@ export function CopilotSessionManager({ tenantId, onSelect }: CopilotSessionMana
   const { sessionId, setSessionId, sessions, loading, createNewSession } = useCopilotSession()
 
   const handleNewSession = async () => {
+    if (!tenantId) return
     await createNewSession(tenantId)
     if (onSelect) onSelect()
   }

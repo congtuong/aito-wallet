@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Trophy, Users, ArrowRight, Loader2, Plus, LogIn } from "lucide-react";
 import { toast } from "sonner";
+import { LandingView } from "@/components/landing/LandingView";
 
 export default function HomePage() {
   const router = useRouter();
@@ -115,84 +116,7 @@ export default function HomePage() {
 
   // Not logged in - show landing page
   if (!user) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <div className="flex-1 flex flex-col items-center justify-center px-4 py-16 bg-gradient-to-b from-background to-muted/20">
-          <div className="max-w-7xl mx-auto text-center space-y-6">
-            <h1 className="text-5xl md:text-7xl font-bold tracking-tight">
-              Manage Badminton Expenses
-              <span className="block text-primary mt-2">
-                Simple & Effective
-              </span>
-            </h1>
-            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto">
-              CourtPay helps your badminton group track court costs, split money
-              fairly, and manage members easily.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
-              <Link href="/login" className="inline-block">
-                <Button size="lg" className="text-lg px-8">
-                  Login
-                </Button>
-              </Link>
-              <Link href="/register" className="inline-block">
-                <Button size="lg" variant="outline" className="text-lg px-8">
-                  Register Now
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-        <div className="py-16 px-4 bg-muted/30">
-          <div className="max-w-7xl mx-auto">
-            <h2 className="text-3xl font-bold text-center mb-12">
-              Key Features
-            </h2>
-            <div className="grid md:grid-cols-3 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <span className="text-2xl">💰</span> Fair Splitting
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription>
-                    Split court costs equally by number of players or customize
-                    percentages to suit your group.
-                  </CardDescription>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <span className="text-2xl">📊</span> Debt Tracking
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription>
-                    Automatically calculate debt for each member, so you never
-                    miss an expense.
-                  </CardDescription>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <span className="text-2xl">👥</span> Group Management
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription>
-                    Create multiple groups, manage members, and invite new
-                    players with simple codes.
-                  </CardDescription>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    return <LandingView />;
   }
 
   // Logged in - show tenant picker

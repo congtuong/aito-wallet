@@ -8,12 +8,19 @@ import { ReactNode, useMemo } from 'react'
 interface CopilotKitWithAuthProps {
   children: ReactNode
   sessionId?: string
+  tenantId?: string
 }
 
-export function CopilotKitWithAuth({ children, sessionId }: CopilotKitWithAuthProps) {
+export function CopilotKitWithAuth({ children, sessionId, tenantId }: CopilotKitWithAuthProps) {
   const { accessToken } = useAuth()
 
-  const headers = useMemo(() => getAuthHeaders(accessToken), [accessToken])
+  const headers = useMemo(() => {
+    const h = getAuthHeaders(accessToken)
+    if (tenantId) {
+      h['X-Tenant-Id'] = tenantId
+    }
+    return h
+  }, [accessToken, tenantId])
 
   return (
     <CopilotKit
@@ -21,6 +28,9 @@ export function CopilotKitWithAuth({ children, sessionId }: CopilotKitWithAuthPr
       agent={getAgentName()}
       headers={headers}
       threadId={sessionId}
+      properties={{
+        tenant_id: tenantId
+      }}
     >
       {children}
     </CopilotKit>

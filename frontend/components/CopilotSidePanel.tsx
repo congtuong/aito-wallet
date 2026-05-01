@@ -13,7 +13,7 @@ import {
 } from '@/lib/copilot-panel'
 
 interface CopilotSidePanelProps {
-  tenantId: string
+  tenantId?: string
 }
 
 export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
@@ -425,7 +425,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                   onSelect={() => setShowHistory(false)}
                 />
               ) : (
-                <CopilotChat tenantId={tenantId} memberId={user?.id} />
+                <CopilotChat key={tenantId} tenantId={tenantId} memberId={user?.id} />
               )}
             </div>
           ) : (
@@ -532,7 +532,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
               onSelect={() => setShowHistory(false)}
             />
           ) : (
-            <CopilotChat tenantId={tenantId} memberId={user?.id} />
+            <CopilotChat key={tenantId} tenantId={tenantId} memberId={user?.id} />
           )}
         </div>
       </div>

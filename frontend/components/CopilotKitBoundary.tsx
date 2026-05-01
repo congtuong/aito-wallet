@@ -5,9 +5,10 @@ import { ReactNode, useEffect, useState } from 'react'
 interface CopilotKitBoundaryProps {
   children: ReactNode
   sessionId?: string
+  tenantId?: string
 }
 
-export function CopilotKitBoundary({ children, sessionId }: CopilotKitBoundaryProps) {
+export function CopilotKitBoundary({ children, sessionId, tenantId }: CopilotKitBoundaryProps) {
   const [Provider, setProvider] = useState<null | ((props: CopilotKitBoundaryProps) => ReactNode)>(null)
 
   useEffect(() => {
@@ -28,5 +29,5 @@ export function CopilotKitBoundary({ children, sessionId }: CopilotKitBoundaryPr
     return <>{children}</>
   }
 
-  return <Provider sessionId={sessionId}>{children}</Provider>
+  return <Provider sessionId={sessionId} tenantId={tenantId}>{children}</Provider>
 }

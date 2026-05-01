@@ -1,0 +1,935 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { Button } from "@/components/ui/button";
+import { ArrowRight, ChevronRight, ChevronDown, Zap, Shield, Smartphone, CheckCircle2 } from "lucide-react";
+
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
+export function LandingView() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const heroTextRef = useRef<HTMLDivElement>(null);
+  const mockupRef = useRef<HTMLDivElement>(null);
+  const floatLeftRef = useRef<HTMLDivElement>(null);
+  const floatRightRef = useRef<HTMLDivElement>(null);
+  const bentoRef = useRef<HTMLDivElement>(null);
+  const scrollLineRef = useRef<HTMLDivElement>(null);
+  const orbsRef = useRef<HTMLDivElement>(null);
+  const hero3DRef = useRef<HTMLDivElement>(null);
+  const horizontalSectionRef = useRef<HTMLDivElement>(null);
+  const horizontalWrapperRef = useRef<HTMLDivElement>(null);
+  const aiSectionRef = useRef<HTMLDivElement>(null);
+  const mockupSectionRef = useRef<HTMLDivElement>(null);
+  const bentoSectionRef = useRef<HTMLDivElement>(null);
+  const bentoOrbsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    // Mouse Parallax for 3D Hero
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!hero3DRef.current) return;
+      const { clientX, clientY } = e;
+      const xPos = (clientX / window.innerWidth - 0.5) * 20; // -10 to 10
+      const yPos = (clientY / window.innerHeight - 0.5) * 20;
+
+      gsap.to(hero3DRef.current, {
+        rotateY: xPos,
+        rotateX: -yPos,
+        ease: "power2.out",
+        duration: 1
+      });
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+
+    const ctx = gsap.context(() => {
+      // 1. Colorful Glowing Orbs Animation (Smoother & Slower)
+      const orbs = orbsRef.current?.children;
+      if (orbs) {
+        Array.from(orbs).forEach((orb, i) => {
+          gsap.to(orb, {
+            x: "random(-300, 300)",
+            y: "random(-300, 300)",
+            scale: "random(0.8, 1.5)",
+            rotation: "random(-45, 45)",
+            duration: "random(20, 30)",
+            ease: "sine.inOut",
+            repeat: -1,
+            yoyo: true,
+            delay: i * -5,
+          });
+        });
+      }
+
+      // Bento Orbs Animation
+      const bOrbs = bentoOrbsRef.current?.children;
+      if (bOrbs) {
+        Array.from(bOrbs).forEach((orb, i) => {
+          gsap.to(orb, {
+            x: "random(-300, 300)",
+            y: "random(-300, 300)",
+            scale: "random(0.8, 1.5)",
+            rotation: "random(-45, 45)",
+            duration: "random(20, 30)",
+            ease: "sine.inOut",
+            repeat: -1,
+            yoyo: true,
+            delay: i * -5,
+          });
+        });
+      }
+
+      // 2. Hyper-speed 3D Fly-In & Continuous Tumble for all 10 items
+      for (let i = 1; i <= 10; i++) {
+        const item = `.floating-item-${i}`;
+        gsap.fromTo(item,
+          { z: 1500, opacity: 0, scale: 0.2, rotateX: "random(-90, 90)", rotateY: "random(-90, 90)" },
+          { z: 0, opacity: 1, scale: 1, rotateX: 0, rotateY: 0, duration: 2.5, ease: "expo.out", delay: i * 0.08 }
+        );
+
+        gsap.to(item, {
+          y: "random(-60, 60)",
+          x: "random(-40, 40)",
+          z: "random(-100, 100)",
+          rotationX: "random(-30, 30)",
+          rotationY: "random(-30, 30)",
+          rotationZ: "random(-15, 15)",
+          duration: "random(5, 10)",
+          ease: "sine.inOut",
+          repeat: -1,
+          yoyo: true,
+          delay: 2.5 + (i * 0.1)
+        });
+      }
+
+      // 3. Hero Reveal (Elegant 3D Flip)
+      const tl = gsap.timeline();
+      tl.fromTo(
+        ".hero-badge",
+        { opacity: 0, y: 30, rotateX: 90, transformOrigin: "bottom center" },
+        { opacity: 1, y: 0, rotateX: 0, duration: 1.2, ease: "expo.out" }
+      ).fromTo(
+        ".hero-title-line",
+        { opacity: 0, y: 80, rotateX: -90, transformOrigin: "top center", filter: "blur(20px)" },
+        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.5, stagger: 0.2, ease: "expo.out" },
+        "-=1"
+      ).fromTo(
+        ".hero-desc",
+        { opacity: 0, y: 30, rotateX: 45, filter: "blur(10px)" },
+        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.2, ease: "power4.out" },
+        "-=1.2"
+      ).fromTo(
+        ".hero-cta",
+        { opacity: 0, y: 40, scale: 0.8, rotateX: 30 },
+        { opacity: 1, y: 0, scale: 1, rotateX: 0, duration: 1.2, stagger: 0.1, ease: "back.out(1.7)" },
+        "-=1"
+      ).fromTo(
+        ".hero-scroll",
+        { opacity: 0 },
+        { opacity: 1, duration: 2, ease: "power2.inOut" },
+        "-=0.5"
+      );
+
+      // Scroll Flow Indicator Line
+      gsap.to(scrollLineRef.current, {
+        height: "100%",
+        ease: "none",
+        scrollTrigger: {
+          trigger: containerRef.current,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: 0,
+        },
+      });
+
+      // 4. Mockup Showcase
+      if (mockupSectionRef.current) {
+        ScrollTrigger.create({
+          trigger: mockupSectionRef.current,
+          start: "top top",
+          end: "+=150%",
+          pin: true,
+          pinSpacing: true,
+          anticipatePin: 1
+        });
+      }
+
+      gsap.fromTo(
+        mockupRef.current,
+        {
+          rotateX: 45,
+          scale: 0.8,
+          y: 200,
+          opacity: 0,
+          boxShadow: "0 0 0px rgba(0,0,0,0)"
+        },
+        {
+          rotateX: 0,
+          scale: 1,
+          y: -20,
+          opacity: 1,
+          boxShadow: "0 40px 100px -20px rgba(0,0,0,0.15), 0 20px 40px -20px rgba(0,0,0,0.1)",
+          ease: "power2.out",
+          scrollTrigger: {
+            trigger: mockupSectionRef.current,
+            start: "top 80%",
+            end: "+=150%",
+            scrub: 1.2,
+          },
+        }
+      );
+
+      gsap.fromTo(
+        floatLeftRef.current,
+        { y: 200, x: -80, opacity: 0, rotateZ: -15, scale: 0.8 },
+        {
+          y: -100,
+          x: 0,
+          opacity: 1,
+          rotateZ: -5,
+          scale: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: mockupSectionRef.current,
+            start: "top 80%",
+            end: "+=150%",
+            scrub: 1.5,
+            pinnedContainer: mockupSectionRef.current
+          },
+        }
+      );
+
+      gsap.fromTo(
+        floatRightRef.current,
+        { y: 300, x: 80, opacity: 0, rotateZ: 15, scale: 0.8 },
+        {
+          y: -50,
+          x: 0,
+          opacity: 1,
+          rotateZ: 6,
+          scale: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: mockupSectionRef.current,
+            start: "top 80%",
+            end: "+=150%",
+            scrub: 1,
+            pinnedContainer: mockupSectionRef.current
+          },
+        }
+      );
+
+      // Continuous floating/bobbing (Applied to children to avoid conflict with ScrollTrigger on parents)
+      if (floatLeftRef.current?.children[0]) {
+        gsap.to(floatLeftRef.current.children[0], { y: "+=15", duration: 3, ease: "sine.inOut", repeat: -1, yoyo: true });
+      }
+      if (floatRightRef.current?.children[0]) {
+        gsap.to(floatRightRef.current.children[0], { y: "-=15", duration: 4, ease: "sine.inOut", repeat: -1, yoyo: true });
+      }
+
+      // 5. Bento Grid Crazy Scrub Animation
+      if (bentoSectionRef.current) {
+        ScrollTrigger.create({
+          trigger: bentoSectionRef.current,
+          start: "top top",
+          end: "+=200%",
+          pin: true,
+          pinSpacing: true,
+          anticipatePin: 1
+        });
+      }
+
+      gsap.fromTo(
+        ".bento-header",
+        { opacity: 0, y: 80, scale: 0.9, rotateX: 20 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          rotateX: 0,
+          ease: "power2.out",
+          scrollTrigger: {
+            trigger: bentoSectionRef.current,
+            start: "top 60%",
+            end: "+=80%",
+            scrub: 1.2,
+          },
+        }
+      );
+
+      const bentoItems = bentoRef.current?.children;
+      if (bentoItems) {
+        // Find the actual grid items, skipping the orb background div
+        const gridItems = Array.from(bentoItems).filter(item => !item.classList.contains('pointer-events-none'));
+
+        gridItems.forEach((item, index) => {
+          const isEven = index % 2 === 0;
+          gsap.fromTo(
+            item,
+            {
+              opacity: 0,
+              y: 100,
+              scale: 0.8,
+              rotateX: -60,
+              rotateY: isEven ? 15 : -15,
+              transformOrigin: "center top",
+              filter: "blur(20px)"
+            },
+            {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              rotateX: 0,
+              rotateY: 0,
+              rotateZ: 0,
+              filter: "blur(0px)",
+              ease: "expo.out",
+              scrollTrigger: {
+                trigger: bentoSectionRef.current,
+                start: "top 60%",
+                end: `+=${120 + (index * 10)}%`,
+                scrub: 1.5,
+              },
+            }
+          );
+        });
+      }
+
+      // 6. Horizontal Scroll Section
+      const hSection = horizontalSectionRef.current;
+      const hWrapper = horizontalWrapperRef.current;
+
+      if (hSection && hWrapper) {
+        const scrollDistance = window.innerWidth < 768 ? 250 : 150;
+
+        gsap.to(hWrapper, {
+          x: () => `-${scrollDistance}vw`,
+          ease: "none",
+          scrollTrigger: {
+            trigger: hSection,
+            start: "top top",
+            end: () => `+=${scrollDistance + 80}%`,
+            pin: true,
+            pinSpacing: true,
+            scrub: 1,
+            invalidateOnRefresh: true,
+            anticipatePin: 1,
+          }
+        });
+      }
+
+      // 7. AI Section Reveal & 3D Effect
+      if (aiSectionRef.current) {
+        ScrollTrigger.create({
+          trigger: aiSectionRef.current,
+          start: "top top",
+          end: "+=150%",
+          pin: true,
+          pinSpacing: true,
+          anticipatePin: 1
+        });
+
+        // Elegant reveal for AI Section content
+        const aiHeader = aiSectionRef.current.querySelector(".ai-header");
+        if (aiHeader) {
+          gsap.fromTo(aiHeader,
+            { opacity: 0, y: 100, rotateX: 30 },
+            {
+              opacity: 1, y: 0, rotateX: 0,
+              scrollTrigger: {
+                trigger: aiSectionRef.current,
+                start: "top 90%",
+                end: "top 40%",
+                scrub: 1.2
+              }
+            }
+          );
+        }
+
+        gsap.fromTo(
+          ".ai-receipt",
+          { rotateX: 45, y: 150, opacity: 0, scale: 0.8 },
+          {
+            rotateX: 10,
+            y: 0,
+            opacity: 1,
+            scale: 1,
+            scrollTrigger: {
+              trigger: aiSectionRef.current,
+              start: "top 80%",
+              end: "top 10%",
+              scrub: 1.5,
+            }
+          }
+        );
+      }
+
+    }, containerRef);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      ctx.revert();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative min-h-screen w-full bg-white text-slate-900 overflow-hidden selection:bg-emerald-500/30 selection:text-emerald-900"
+    >
+      {/* Scroll Flow Indicator Line */}
+      <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-slate-900/5 z-0 pointer-events-none hidden sm:block">
+        <div ref={scrollLineRef} className="w-full bg-gradient-to-b from-blue-400 via-emerald-400 to-purple-400 rounded-full relative shadow-[0_0_10px_rgba(52,211,153,0.5)]" style={{ height: "0%" }}>
+          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-white border border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
+        </div>
+      </div>
+
+      {/* --- Luminous White Background Orbs --- */}
+      <div className="fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.8)_0%,rgba(250,250,250,1)_100%)] pointer-events-none" />
+      <div
+        ref={orbsRef}
+        className="fixed inset-0 z-0 overflow-hidden mix-blend-multiply opacity-[0.65] pointer-events-none"
+      >
+        <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-[100%] bg-blue-300/40 blur-[120px]" />
+        <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-[100%] bg-emerald-200/40 blur-[150px]" />
+        <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-[100%] bg-purple-300/40 blur-[130px]" />
+      </div>
+
+      {/* Grid Pattern */}
+      <div className="fixed inset-0 z-0 opacity-[0.03] pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')]" />
+      <div
+        className="fixed inset-0 z-0 opacity-20 pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.1) 1px, transparent 1px)`,
+          backgroundSize: "60px 60px",
+          maskImage: "linear-gradient(to bottom, black 0%, transparent 80%)",
+          WebkitMaskImage: "linear-gradient(to bottom, black 0%, transparent 80%)"
+        }}
+      />
+
+      <div className="relative z-10 flex flex-col min-h-screen">
+        {/* Floating Pill Navbar */}
+        <header className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-white/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-6 py-3 w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-white/90">
+          <div className="text-xl font-bold tracking-tighter flex items-center gap-2 text-slate-900">
+            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-slate-800 to-black text-white flex items-center justify-center text-sm font-black shadow-md">C</div>
+            CourtPay
+          </div>
+          <div className="flex items-center gap-4 sm:gap-6">
+            <Link href="/login" className="text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors hidden sm:block">
+              Sign In
+            </Link>
+            <Link href="/register">
+              <Button className="rounded-full h-10 px-6 bg-slate-900 text-white hover:bg-slate-800 font-semibold text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95">
+                Get Started
+              </Button>
+            </Link>
+          </div>
+        </header>
+
+        {/* Hero Section */}
+        <main className="relative flex-1 flex flex-col items-center justify-center min-h-[90vh] pt-32 pb-20 px-4 text-center perspective-[2000px] overflow-visible">
+
+          {/* Crazy 3D Floating UI Galaxy Background */}
+          <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none" style={{ transformStyle: "preserve-3d" }}>
+            <div className="hero-3d-container relative w-full max-w-6xl h-full flex items-center justify-center" style={{ transformStyle: "preserve-3d" }}>
+
+              {/* Element 1: Top Left Glass Card */}
+              <div className="absolute top-[10%] left-[5%] md:left-[15%] w-48 md:w-64 p-5 bg-white/30 backdrop-blur-3xl rounded-3xl border border-white/60 shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1)] floating-item-1" style={{ transform: "translateZ(-200px) rotateY(15deg) rotateX(-10deg)" }}>
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg" />
+                  <div className="space-y-1">
+                    <div className="h-3 w-20 bg-slate-800/40 rounded-full" />
+                    <div className="h-2 w-12 bg-slate-800/20 rounded-full" />
+                  </div>
+                </div>
+                <div className="h-16 w-full bg-white/40 rounded-xl border border-white/40" />
+              </div>
+
+              {/* Element 2: Bottom Right Receipt */}
+              <div className="absolute bottom-[10%] right-[5%] md:right-[15%] w-56 md:w-72 p-6 bg-white/40 backdrop-blur-2xl rounded-[2.5rem] border border-white/60 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.15)] floating-item-2" style={{ transform: "translateZ(150px) rotateY(-25deg) rotateX(15deg)" }}>
+                <div className="text-left space-y-4">
+                  <div className="h-4 w-24 bg-slate-800/30 rounded-full" />
+                  <div className="text-3xl font-black text-slate-900 tracking-tighter">-350k ₫</div>
+                  <div className="flex gap-2">
+                    <div className="h-8 w-8 rounded-full bg-rose-400 shadow-inner" />
+                    <div className="h-8 w-8 rounded-full bg-blue-400 shadow-inner" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Element 3: Abstract 3D Coin/Pill */}
+              <div className="absolute top-[30%] right-[20%] w-24 h-12 bg-gradient-to-r from-amber-300 to-orange-400 rounded-full shadow-[0_20px_40px_rgba(251,191,36,0.4)] backdrop-blur-md border border-white/50 floating-item-3" style={{ transform: "translateZ(300px) rotateZ(45deg) rotateY(45deg)" }} />
+
+              {/* Element 4: Floating Graph Line */}
+              <div className="absolute bottom-[30%] left-[20%] w-64 h-32 floating-item-4" style={{ transform: "translateZ(50px) rotateY(30deg)" }}>
+                <svg viewBox="0 0 100 50" className="w-full h-full overflow-visible drop-shadow-xl">
+                  <path d="M0,50 Q20,40 40,20 T80,30 T100,10" fill="none" stroke="url(#emerald-grad)" strokeWidth="4" strokeLinecap="round" />
+                  <defs>
+                    <linearGradient id="emerald-grad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#34d399" />
+                      <stop offset="100%" stopColor="#3b82f6" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </div>
+              {/* Element 5: Floating Verified Badge */}
+              <div className="absolute top-[50%] left-[10%] bg-white/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] p-3 pr-5 rounded-full flex items-center gap-3 floating-item-5" style={{ transform: "translateZ(400px) rotateY(-15deg)" }}>
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-purple-500/30">
+                  <CheckCircle2 className="w-5 h-5 text-white" />
+                </div>
+                <span className="text-slate-800 font-bold text-sm tracking-wide">Verified Identity</span>
+              </div>
+
+              {/* Element 6: Frosted Glass Ring */}
+              <div className="absolute top-[15%] right-[25%] w-32 h-32 rounded-full border-[8px] border-white/20 backdrop-blur-sm floating-item-6" style={{ transform: "translateZ(-400px) rotateX(60deg) rotateY(20deg)" }} />
+
+              {/* Element 7: Code Snippet Card */}
+              <div className="absolute bottom-[20%] right-[30%] bg-slate-900/90 backdrop-blur-2xl p-5 rounded-2xl border border-slate-700 shadow-2xl floating-item-7" style={{ transform: "translateZ(-150px) rotateY(-30deg) rotateZ(10deg)" }}>
+                <div className="flex gap-1.5 mb-3">
+                  <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                </div>
+                <div className="font-mono text-xs text-emerald-400">const<span className="text-white"> split </span>= <span className="text-blue-400">auto()</span>;</div>
+                <div className="font-mono text-xs text-slate-500 mt-1">{"// zero friction"}</div>
+              </div>
+
+              {/* Element 8: 3D Diamond / Cube */}
+              <div className="absolute top-[40%] left-[25%] w-16 h-16 bg-gradient-to-tr from-blue-400 to-indigo-500 rounded-xl shadow-[0_0_50px_rgba(99,102,241,0.5)] floating-item-8" style={{ transform: "translateZ(250px) rotateX(45deg) rotateZ(45deg)" }} />
+
+              {/* Element 9: CourtPay Pro Badge */}
+              <div className="absolute bottom-[5%] left-[30%] bg-gradient-to-r from-slate-800 to-black p-1 rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.4)] border border-slate-700 floating-item-9" style={{ transform: "translateZ(500px) rotateX(-20deg) rotateY(10deg)" }}>
+                <div className="bg-gradient-to-r from-amber-200 to-yellow-500 text-slate-900 text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest">
+                  PRO
+                </div>
+              </div>
+
+              {/* Element 10: Distant Purple Blur Sphere */}
+              <div className="absolute top-[60%] right-[5%] w-48 h-48 bg-purple-500/30 rounded-full blur-[40px] floating-item-10" style={{ transform: "translateZ(-800px)" }} />
+
+            </div>
+          </div>
+
+          {/* Main Hero Text (Z-index above 3D elements) */}
+          <div ref={heroTextRef} className="relative z-10 max-w-5xl mx-auto space-y-8 flex flex-col items-center font-sans mt-10">
+
+            <div className="hero-badge inline-flex items-center gap-2 px-5 py-2 rounded-full border border-slate-900/10 bg-white/90 backdrop-blur-2xl shadow-[0_10px_30px_-10px_rgba(0,0,0,0.1)] text-xs font-bold text-slate-800 uppercase tracking-widest hover:scale-105 transition-transform cursor-pointer">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.8)]" />
+              CourtPay 2.0 is live
+              <ChevronRight className="w-3.5 h-3.5 ml-1 text-slate-400" />
+            </div>
+
+            <h1 className="text-[5rem] sm:text-[7rem] md:text-[9rem] font-black tracking-tighter leading-[0.85] flex flex-col items-center drop-shadow-xl">
+              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600 pb-4 mix-blend-multiply">
+                Manage groups.
+              </span>
+              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 pb-4 filter drop-shadow-[0_10px_20px_rgba(16,185,129,0.2)]">
+                Zero friction.
+              </span>
+            </h1>
+
+            <p className="hero-desc text-xl md:text-3xl text-slate-600 max-w-3xl mx-auto font-medium tracking-tight leading-snug mt-8 bg-white/30 backdrop-blur-sm p-4 rounded-3xl border border-white/50 shadow-sm">
+              The financial standard for badminton groups. Split expenses, track debts, and collect payments <span className="text-slate-900 font-bold">automatically</span>.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
+              <Link href="/register" className="hero-cta w-full sm:w-auto relative group">
+                <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
+                <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-slate-900 text-white hover:bg-slate-800 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3">
+                  Start your group <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
+                </Button>
+              </Link>
+              <Link href="/login" className="hero-cta w-full sm:w-auto relative group">
+                <div className="absolute inset-0 bg-white rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] group-hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] transition-shadow"></div>
+                <Button size="lg" variant="outline" className="relative w-full h-16 rounded-full px-10 text-lg font-bold bg-transparent border-slate-200 text-slate-900 hover:bg-slate-50 transition-all hover:-translate-y-1">
+                  Sign in to portal
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          {/* Scroll Down Indicator */}
+          <div className="hero-scroll absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-slate-400 animate-bounce cursor-pointer hover:text-slate-600 transition-colors z-30">
+            <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-60">Scroll</span>
+            <ChevronDown className="w-5 h-5" />
+          </div>
+        </main>
+        {/* Mockup Showcase Section */}
+        <section ref={mockupSectionRef} className="w-full relative bg-slate-50 py-20 md:py-32 z-10 overflow-hidden min-h-screen flex flex-col items-center justify-center">
+
+          {/* Section Header */}
+          <div className="text-center space-y-6 max-w-3xl px-4 mb-20 relative z-40">
+             <h2 className="text-4xl md:text-6xl font-black text-slate-900 tracking-tighter">
+               Command center for your <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-600">group.</span>
+             </h2>
+             <p className="text-slate-500 text-xl font-medium">
+               A pristine, powerful dashboard to track every penny, every player, and every session with absolute clarity.
+             </p>
+          </div>
+
+          <div className="w-full max-w-6xl mx-auto px-4 relative h-[600px] md:h-[700px] flex justify-center items-start">
+          {/* Left Floating Badge (Notification) */}
+          <div ref={floatLeftRef} className="absolute left-0 lg:-left-12 top-20 z-30 hidden md:flex">
+            <div className="flex items-center gap-3 bg-white/95 backdrop-blur-xl p-4 pr-6 rounded-2xl shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] border border-white/50">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                </div>
+                <div className="text-left">
+                  <p className="text-sm font-bold text-slate-900">Payment Confirmed</p>
+                  <p className="text-xs font-semibold text-emerald-600">+450,000 ₫ from Tuan</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Desktop Mockup */}
+            <div
+              ref={mockupRef}
+              className="relative w-full max-w-5xl rounded-2xl md:rounded-[2rem] border border-slate-200/50 bg-white/80 backdrop-blur-3xl overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,0.02)] aspect-[16/10] sm:aspect-[16/9] flex flex-col transform-gpu z-10"
+            >
+              {/* Fake Browser Header */}
+              <div className="h-12 border-b border-slate-100 bg-white/50 flex items-center px-4 gap-4 shrink-0">
+                <div className="flex gap-2">
+                  <div className="w-3 h-3 rounded-full bg-rose-400" />
+                  <div className="w-3 h-3 rounded-full bg-amber-400" />
+                  <div className="w-3 h-3 rounded-full bg-emerald-400" />
+                </div>
+                <div className="h-6 w-64 bg-slate-100/50 rounded-md mx-auto border border-slate-200/50 flex items-center justify-center gap-2 text-[10px] text-slate-400 font-medium tracking-wide">
+                  courtpay.app / dashboard
+                </div>
+              </div>
+
+              {/* Detailed Fake Desktop UI */}
+              <div className="flex-1 p-6 flex gap-6 bg-slate-50/50 overflow-hidden">
+                {/* Sidebar */}
+                <div className="w-56 hidden lg:flex flex-col gap-6 shrink-0">
+                  <div className="text-sm font-black text-slate-800 px-4">Saturday Badminton</div>
+                  <div className="space-y-1">
+                    <div className="h-10 w-full bg-white rounded-xl shadow-sm border border-slate-100 flex items-center px-4 gap-3 text-sm font-semibold text-emerald-600">
+                      <div className="w-5 h-5 rounded bg-emerald-100 flex items-center justify-center"><Zap className="w-3 h-3" /></div>
+                      Dashboard
+                    </div>
+                    <div className="h-10 w-full rounded-xl flex items-center px-4 gap-3 text-sm font-medium text-slate-500 hover:bg-slate-100/50">
+                      <div className="w-5 h-5 rounded bg-slate-200" />
+                      Cash Outs
+                    </div>
+                    <div className="h-10 w-full rounded-xl flex items-center px-4 gap-3 text-sm font-medium text-slate-500 hover:bg-slate-100/50">
+                      <div className="w-5 h-5 rounded bg-slate-200" />
+                      Members (12)
+                    </div>
+                  </div>
+
+                  <div className="mt-auto p-4 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl border border-blue-100/50 space-y-2">
+                    <div className="text-xs font-bold text-blue-900">Total Group Debt</div>
+                    <div className="text-xl font-black text-blue-600">2,450,000 ₫</div>
+                    <div className="text-[10px] text-blue-500 font-medium">3 members have pending payments</div>
+                  </div>
+                </div>
+
+                {/* Main Content Area */}
+                <div className="flex-1 flex flex-col gap-6 overflow-hidden">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xl font-bold text-slate-800">Financial Overview</div>
+                    <div className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold shadow-sm">
+                      + New Cash Out
+                    </div>
+                  </div>
+
+                  {/* Top Stats Row */}
+                  <div className="flex gap-4">
+                    <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col justify-between relative overflow-hidden">
+                      <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-100/30 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
+                      <div className="text-xs font-bold text-slate-500 uppercase tracking-wider relative z-10">Money to Receive</div>
+                      <div className="mt-4 space-y-1 relative z-10">
+                        <div className="text-3xl font-black text-slate-800">+1,200,000 ₫</div>
+                        <div className="text-xs font-medium text-emerald-600 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" /> All verified
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col justify-between relative overflow-hidden">
+                      <div className="absolute top-0 right-0 w-32 h-32 bg-rose-100/30 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
+                      <div className="text-xs font-bold text-slate-500 uppercase tracking-wider relative z-10">Money to Pay</div>
+                      <div className="mt-4 space-y-1 relative z-10">
+                        <div className="text-3xl font-black text-slate-800">-350,000 ₫</div>
+                        <div className="text-xs font-medium text-rose-500">2 pending transfers</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* List View */}
+                  <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col gap-4 min-h-0">
+                    <div className="text-sm font-bold text-slate-800">Recent Activity</div>
+                    <div className="flex-1 overflow-hidden flex flex-col gap-2">
+                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100/50 bg-slate-50/50">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-xs">TN</div>
+                          <div>
+                            <div className="text-sm font-bold text-slate-800">Transfer from Tuan</div>
+                            <div className="text-xs text-slate-500">Sat, 14 Oct</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm font-black text-emerald-600">+450,000 ₫</div>
+                          <div className="text-[9px] font-bold text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">Completed</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100/50 bg-slate-50/50">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 font-bold text-xs">M</div>
+                          <div>
+                            <div className="text-sm font-bold text-slate-800">Paid Court Fee (Minh)</div>
+                            <div className="text-xs text-slate-500">Fri, 13 Oct</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm font-black text-slate-800">-350,000 ₫</div>
+                          <div className="text-[9px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">Pending</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Phone Mockup (Right) */}
+            <div
+              ref={floatRightRef}
+              className="absolute right-0 lg:-right-4 top-40 z-30 hidden md:flex w-64 h-[500px]"
+            >
+              <div className="w-full h-full bg-white border-[6px] border-slate-900 rounded-[2.5rem] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col relative">
+                {/* Dynamic Island / Notch */}
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-6 bg-slate-900 rounded-b-xl z-50" />
+
+                {/* Mobile UI Content */}
+                <div className="flex-1 bg-slate-50 pt-10 px-4 flex flex-col gap-4">
+                  <div className="text-center space-y-1 mb-2">
+                    <h3 className="text-lg font-black text-slate-900">Member Portal</h3>
+                    <p className="text-[10px] font-medium text-slate-500">Saturday Badminton</p>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Money to Pay</p>
+                    <div className="flex justify-between items-start mb-3">
+                      <div>
+                        <p className="font-bold text-sm text-slate-800">Court Fee</p>
+                        <p className="text-[10px] text-slate-500">To: <span className="font-bold text-slate-700">Minh Host</span></p>
+                      </div>
+                      <p className="text-sm font-black text-rose-500">-350,000 ₫</p>
+                    </div>
+                    <div className="w-full bg-slate-900 text-white rounded-xl py-2 flex items-center justify-center gap-2 text-xs font-bold shadow-md">
+                      <span className="w-4 h-4 rounded bg-white/20 flex items-center justify-center">📷</span>
+                      Scan QR to Pay
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 opacity-60">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Money to Pay</p>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className="font-bold text-sm text-slate-800">Shuttlecocks</p>
+                        <p className="text-[10px] text-slate-500">To: <span className="font-bold text-slate-700">Minh Host</span></p>
+                      </div>
+                      <p className="text-sm font-black text-rose-500">-120,000 ₫</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Home Indicator */}
+                <div className="h-1 w-20 bg-slate-300 rounded-full mx-auto my-2 absolute bottom-1 left-1/2 -translate-x-1/2 z-50" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Bento Grid Section (Pinned & Themed) */}
+        <section ref={bentoSectionRef} className="py-12 md:py-20 px-4 relative z-10 min-h-screen border-t border-slate-200/50 overflow-hidden flex flex-col justify-center">
+          <div className="max-w-7xl mx-auto space-y-10 relative z-10 w-full">
+            <div className="bento-header text-center space-y-4">
+              <h2 className="text-4xl md:text-5xl font-black tracking-tighter text-slate-900">Everything you need. <br/><span className="text-emerald-600 font-bold">Nothing you don&apos;t.</span></h2>
+              <p className="text-slate-500 text-lg max-w-2xl mx-auto font-medium">A radically simple approach to group finances, designed to keep players focused on the game.</p>
+            </div>
+
+            <div ref={bentoRef} className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[20rem] md:auto-rows-[22rem]">
+
+              {/* Card 1: Automated Splits (Large) */}
+              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500 p-8 flex flex-col justify-between">
+                <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-bl from-emerald-500/5 to-transparent rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                  <Zap className="w-6 h-6 text-emerald-600" />
+                </div>
+                <div className="relative z-10 space-y-2">
+                  <h3 className="text-3xl font-black tracking-tight text-slate-900">Automated Splits</h3>
+                  <p className="text-slate-500 text-lg max-w-md font-medium leading-relaxed">
+                    Drop a cash-out, select the players, and we instantly calculate exactly who owes what. Equal or custom splits, handled in milliseconds.
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 2: AI Scanner (Small but featured) */}
+              <div className="group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-fuchsia-500/10 transition-all duration-500 p-8 flex flex-col justify-between">
+                <div className="absolute inset-0 bg-gradient-to-br from-fuchsia-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                  <div className="relative">
+                    <Zap className="w-6 h-6 text-fuchsia-600 animate-pulse" />
+                    <div className="absolute inset-0 bg-fuchsia-500 blur-md opacity-40" />
+                  </div>
+                </div>
+                <div className="relative z-10 space-y-2">
+                  <h3 className="text-2xl font-black tracking-tight text-slate-900">AI Scanner</h3>
+                  <p className="text-slate-500 text-base font-medium leading-relaxed">
+                    Upload any receipt. Our AI extracts line items and players automatically. Just upload a photo, we do the rest.
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 3: Bulletproof Audit (Small) */}
+              <div className="group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-blue-500/10 transition-all duration-500 p-8 flex flex-col justify-between">
+                <div className="absolute inset-0 bg-gradient-to-b from-blue-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                  <Shield className="w-6 h-6 text-blue-600" />
+                </div>
+                <div className="relative z-10 space-y-2">
+                  <h3 className="text-2xl font-black tracking-tight text-slate-900">Bulletproof Audit</h3>
+                  <p className="text-slate-500 text-base font-medium leading-relaxed">
+                    Every transaction, every payment, permanently recorded for full transparency. No more disputes.
+                  </p>
+                </div>
+              </div>
+
+              {/* Card 4: Ghost Members (Large but shifted) */}
+              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-purple-500/10 transition-all duration-500 p-8 flex flex-col justify-between items-end text-right">
+                <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-gradient-to-tr from-purple-500/5 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                  <Smartphone className="w-6 h-6 text-purple-600" />
+                </div>
+                <div className="relative z-10 space-y-2">
+                  <h3 className="text-3xl font-black tracking-tight text-slate-900">Ghost Members</h3>
+                  <p className="text-slate-500 text-lg max-w-md font-medium leading-relaxed">
+                    No app? No problem. Generate secure web payment links for players without the app to pay you instantly via precise QR codes.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+
+        {/* Horizontal Scroll Section (Pinned) */}
+        <section ref={horizontalSectionRef} className="h-screen w-full relative overflow-hidden flex items-center z-10">
+          <div className="absolute top-20 left-20 z-30">
+            <h2 className="text-slate-900/10 text-4xl md:text-7xl font-black tracking-tighter">How it works</h2>
+          </div>
+          <div ref={horizontalWrapperRef} className="flex gap-10 px-10 md:px-32 w-max h-full items-center">
+
+            {/* Card 1 */}
+            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
+              <div className="absolute top-10 right-10 w-32 h-32 bg-white/20 rounded-full blur-2xl" />
+              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">01</div>
+              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">Drop a bill.</h3>
+              <p className="text-emerald-100 text-xl md:text-2xl mt-4 font-medium relative z-10">Just upload the receipt and tag the players who showed up.</p>
+            </div>
+
+            {/* Card 2 */}
+            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-blue-400 to-indigo-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
+              <div className="absolute top-10 right-10 w-32 h-32 bg-white/20 rounded-full blur-2xl" />
+              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">02</div>
+              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">We split it.</h3>
+              <p className="text-blue-100 text-xl md:text-2xl mt-4 font-medium relative z-10">Equal, custom, or percentages. Instantly calculated and added to tabs.</p>
+            </div>
+
+            {/* Card 3 */}
+            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-purple-400 to-pink-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
+              <div className="absolute top-10 right-10 w-32 h-32 bg-white/20 rounded-full blur-2xl" />
+              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">03</div>
+              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">Get paid.</h3>
+              <p className="text-purple-100 text-xl md:text-2xl mt-4 font-medium relative z-10">Members pay you instantly via auto-generated precise QR codes.</p>
+            </div>
+
+            {/* Empty space at the end to allow scrolling past the last card smoothly */}
+            <div className="w-[10vw] shrink-0" />
+          </div>
+        </section>
+
+        {/* Let AI Handle It Section (Dedicated) */}
+        <section ref={aiSectionRef} className="relative w-full min-h-screen flex flex-col items-center justify-center py-32 px-4 overflow-hidden border-t border-slate-200/50 z-10 perspective-[1500px]">
+          <div className="ai-header relative z-10 text-center space-y-6 max-w-3xl mb-20">
+             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-600 text-xs font-bold uppercase tracking-widest shadow-[0_0_20px_rgba(217,70,239,0.1)]">
+               <Zap className="w-4 h-4" /> Powered by CourtPay AI
+             </div>
+             <h2 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter">
+               Let AI <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-500 to-indigo-600">read your receipts.</span>
+             </h2>
+             <p className="text-slate-500 text-xl md:text-2xl font-medium">Just upload a photo of the bill. Our AI extracts line items, matches players, and calculates splits instantly.</p>
+          </div>
+
+          {/* Interactive 3D Receipt Scanner */}
+          <div className="ai-receipt relative w-full max-w-md bg-white rounded-xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.15)] p-8 transform-style-3d border border-slate-100">
+            {/* The Laser */}
+            <div className="absolute left-[-10%] right-[-10%] h-[3px] bg-fuchsia-500 shadow-[0_0_25px_6px_rgba(217,70,239,0.5)] z-50 animate-[scan_4s_infinite]"></div>
+
+            {/* Receipt Header */}
+            <div className="text-center mb-8 border-b border-slate-200 pb-4">
+              <h3 className="font-black text-slate-900 text-2xl uppercase tracking-widest">Badminton Club</h3>
+              <p className="text-slate-500 text-xs mt-1 uppercase font-bold tracking-tighter">Oct 14, 2026 • Receipt #7742</p>
+            </div>
+
+            {/* Line Items */}
+            <div className="space-y-4 relative">
+              <div className="flex justify-between items-center text-slate-800 font-bold">
+                <span>Court Rental (2h)</span>
+                <span>240,000 ₫</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-800 font-bold">
+                <span>Shuttlecocks (x3)</span>
+                <span>120,000 ₫</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-800 font-bold">
+                <span>Water (x4)</span>
+                <span>40,000 ₫</span>
+              </div>
+            </div>
+
+            {/* Total */}
+            <div className="mt-8 border-t-2 border-slate-900 border-dashed pt-4 flex justify-between items-center">
+              <span className="text-xl font-black text-slate-900">TOTAL</span>
+              <span className="text-2xl font-black text-fuchsia-600">400,000 ₫</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <footer className="relative py-32 border-t border-slate-200/50 overflow-hidden text-center z-30">
+          <div className="relative z-10 max-w-2xl mx-auto space-y-8 px-4">
+            <h2 className="text-6xl font-black tracking-tighter text-slate-900">Ready to play?</h2>
+            <p className="text-2xl text-slate-500 font-medium">
+              Join thousands of players automating their group finances.
+            </p>
+            <Link href="/register" className="inline-block pt-8">
+              <Button size="lg" className="h-16 rounded-full px-12 text-xl bg-slate-900 text-white hover:bg-slate-800 shadow-xl hover:shadow-2xl hover:-translate-y-1 transition-all font-bold">
+                Create your group
+              </Button>
+            </Link>
+          </div>
+          <div className="relative z-10 mt-32 text-slate-400 font-medium text-sm">
+            © {new Date().getFullYear()} CourtPay. All rights reserved.
+          </div>
+        </footer>
+
+        <style jsx global>{`
+          @keyframes scan {
+            0%, 100% { top: 0%; opacity: 0.2; }
+            50% { top: 100%; opacity: 1; }
+          }
+        `}</style>
+      </div>
+    </div>
+  );
+}

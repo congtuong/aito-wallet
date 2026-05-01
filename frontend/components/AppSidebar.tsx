@@ -18,7 +18,8 @@ import {
   ChevronRight,
   PanelLeftClose,
   PanelLeftOpen,
-  Receipt
+  Receipt,
+  Plus
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -35,7 +36,7 @@ import {
 import type { TenantResponse, UserResponse } from "@/lib/types";
 
 interface AppSidebarProps {
-  tenantId: string;
+  tenantId?: string;
   tenant?: TenantResponse | null;
   tenants?: TenantResponse[];
   user?: { id?: string; name?: string; email?: string } | null;
@@ -68,36 +69,43 @@ export function AppSidebar({
   ];
 
   useEffect(() => {
-    if (navRef.current) {
-      gsap.to(navRef.current, {
-        width: isCollapsed ? "5rem" : "18rem",
-        duration: 0.4,
-        ease: "power3.inOut"
-      });
-    }
+    const ctx = gsap.context(() => {
+      if (navRef.current) {
+        gsap.to(navRef.current, {
+          width: isCollapsed ? "5rem" : "18rem",
+          duration: 0.4,
+          ease: "power3.inOut"
+        });
+      }
+    });
+    return () => ctx.revert();
   }, [isCollapsed]);
 
   useEffect(() => {
-    if (navRef.current) {
-      gsap.fromTo(
-        itemsRef.current.filter(Boolean),
-        { x: -20, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          stagger: 0.05,
-          duration: 0.4,
-          ease: "power2.out"
-        }
-      );
-    }
+    const ctx = gsap.context(() => {
+      const targets = itemsRef.current.filter(Boolean);
+      if (targets.length > 0) {
+        gsap.fromTo(
+          targets,
+          { x: -20, opacity: 0 },
+          {
+            x: 0,
+            opacity: 1,
+            stagger: 0.05,
+            duration: 0.4,
+            ease: "power2.out"
+          }
+        );
+      }
+    });
+    return () => ctx.revert();
   }, [tenantId]);
 
   return (
     <aside
       ref={navRef}
       className={cn(
-        "hidden flex-col border-r bg-card/50 backdrop-blur-xl md:flex relative shrink-0",
+        "hidden flex-col border-r border-slate-200/50 bg-white/30 backdrop-blur-2xl md:flex relative shrink-0 z-30",
         isCollapsed ? 'w-20' : 'w-72'
       )}
     >
@@ -106,25 +114,25 @@ export function AppSidebar({
         variant="ghost"
         size="icon"
         onClick={onToggleCollapse}
-        className="absolute -right-3 top-24 h-6 w-6 rounded-full border bg-background shadow-md z-50 hover:bg-accent"
+        className="absolute -right-3 top-24 h-6 w-6 rounded-full border border-slate-200 bg-white shadow-md z-50 hover:bg-slate-50 transition-all hover:scale-110"
       >
-        {isCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronLeft className="h-3 w-3" />}
+        {isCollapsed ? <ChevronRight className="h-3 w-3 text-slate-400" /> : <ChevronLeft className="h-3 w-3 text-slate-400" />}
       </Button>
 
       {/* Brand Header */}
       <div className={cn(
-        "flex h-20 items-center border-b transition-all duration-300",
+        "flex h-20 items-center border-b border-slate-200/50 transition-all duration-300",
         isCollapsed ? "justify-center px-2" : "gap-3 px-8"
       )}>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-lg">
           <Trophy className="h-6 w-6" />
         </div>
         <div className={cn(
           "transition-all duration-300 ease-in-out flex flex-col overflow-hidden",
           isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs"
         )}>
-          <span className="block text-xl font-heading font-bold tracking-tight whitespace-nowrap">CourtPay</span>
-          <span className="block text-[10px] uppercase tracking-[0.2em] text-muted-foreground font-black whitespace-nowrap">Group Manager</span>
+          <span className="block text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap">CourtPay</span>
+          <span className="block text-[10px] uppercase tracking-[0.2em] text-emerald-600 font-black whitespace-nowrap">Group Manager</span>
         </div>
       </div>
 
@@ -135,36 +143,36 @@ export function AppSidebar({
             <Button
               variant="outline"
               className={cn(
-                "w-full h-14 justify-start gap-3 rounded-2xl border-primary/5 bg-background/50 hover:bg-accent transition-all duration-300",
+                "w-full h-14 justify-start gap-3 rounded-[2rem] border-slate-200/50 bg-white/50 hover:bg-white hover:shadow-lg transition-all duration-300",
                 isCollapsed ? 'h-12 justify-center gap-0 px-0' : 'px-4'
               )}
             >
-              <div className="h-8 w-8 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
-                <Building2 className="h-4 w-4 text-primary" />
+              <div className="h-8 w-8 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                <Building2 className="h-4 w-4 text-slate-600" />
               </div>
               <div className={cn(
                 "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
                 isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
               )}>
-                <span className="text-[10px] uppercase font-bold text-muted-foreground leading-none mb-1 whitespace-nowrap">Active Group</span>
-                <span className="text-sm font-bold truncate whitespace-nowrap">
+                <span className="text-[10px] uppercase font-bold text-slate-400 leading-none mb-1 whitespace-nowrap tracking-wider">Active Group</span>
+                <span className="text-sm font-bold text-slate-900 truncate whitespace-nowrap">
                   {tenant?.name ?? "Select Group"}
                 </span>
               </div>
               <ChevronDown className={cn(
-                "ml-auto h-4 w-4 shrink-0 opacity-50 transition-all duration-300",
-                isCollapsed ? "opacity-0 scale-0 w-0" : "opacity-50 scale-100 w-4"
+                "ml-auto h-4 w-4 shrink-0 opacity-30 transition-all duration-300",
+                isCollapsed ? "opacity-0 scale-0 w-0" : "opacity-30 scale-100 w-4"
               )} />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align={isCollapsed ? "center" : "start"} className="w-64 rounded-2xl p-2 border-primary/5 shadow-2xl">
-            <DropdownMenuLabel className="px-4 py-2 text-xs uppercase tracking-widest text-muted-foreground font-black">My Groups</DropdownMenuLabel>
-            <DropdownMenuSeparator className="bg-primary/5" />
+          <DropdownMenuContent align={isCollapsed ? "center" : "start"} className="w-64 rounded-[2rem] p-2 border-white/50 bg-white/95 backdrop-blur-xl shadow-2xl">
+            <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">My Groups</DropdownMenuLabel>
+            <DropdownMenuSeparator className="opacity-50" />
             {tenants.map((t) => (
               <DropdownMenuItem
                 key={t.id}
                 asChild
-                className={`rounded-xl mb-1 p-3 cursor-pointer ${t.id === tenantId ? "bg-primary/10 text-primary" : "hover:bg-accent"}`}
+                className={`rounded-2xl mb-1 p-3 cursor-pointer transition-all ${t.id === tenantId ? "bg-emerald-50 text-emerald-600 border border-emerald-100" : "hover:bg-slate-50"}`}
               >
                 <Link href={`/t/${t.id}/dashboard`} className="flex items-center gap-3">
                   <Building2 className="h-4 w-4" />
@@ -172,36 +180,18 @@ export function AppSidebar({
                 </Link>
               </DropdownMenuItem>
             ))}
-            <DropdownMenuSeparator className="bg-primary/5" />
-            <DropdownMenuItem asChild className="rounded-xl p-3 cursor-pointer">
+            <DropdownMenuSeparator className="opacity-50" />
+            <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-emerald-50 group">
               <Link href="/join" className="flex items-center gap-3">
-                <div className="h-6 w-6 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                  <LayoutDashboard className="h-3 w-3 text-emerald-500" />
+                <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Plus className="h-4 w-4 text-emerald-500" />
                 </div>
-                <span className="font-bold">Join New Group</span>
+                <span className="font-bold text-emerald-600">Join New Group</span>
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-
-      {/* Notifications - Below Group Selector */}
-      {tenantId && (
-        <div className={cn("px-4 pb-2 transition-all duration-300", isCollapsed ? 'px-2' : 'px-6')}>
-          <div className={cn(
-            "flex items-center gap-3 rounded-2xl border border-primary/5 bg-background/30 p-2",
-            isCollapsed ? "justify-center gap-0 p-0 h-12" : "justify-between px-3 h-14"
-          )}>
-              <span className={cn(
-                "text-xs font-bold text-muted-foreground uppercase tracking-widest pl-1 transition-all duration-300 whitespace-nowrap overflow-hidden inline-block",
-                isCollapsed ? "opacity-0 max-w-0 -translate-x-2" : "opacity-100 max-w-xs translate-x-0"
-              )}>
-                Inbox
-              </span>
-            <NotificationPopover tenantId={tenantId} />
-          </div>
-        </div>
-      )}
 
       {/* Navigation */}
       <nav className={cn("flex-1 space-y-2 p-4 transition-all duration-300 overflow-y-auto", isCollapsed ? 'p-2' : 'p-6')}>
@@ -217,14 +207,14 @@ export function AppSidebar({
                 <Button
                   variant="ghost"
                   className={cn(
-                    "group w-full h-12 justify-start gap-4 rounded-xl transition-all duration-300 relative overflow-hidden",
+                    "group w-full h-12 justify-start gap-4 rounded-2xl transition-all duration-300 relative overflow-hidden",
                     isCollapsed ? 'justify-center gap-0 px-0' : 'px-4',
                     active
-                      ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-                      : "text-muted-foreground hover:bg-primary/5 hover:text-primary"
+                      ? "bg-slate-900 text-white shadow-xl shadow-slate-900/10"
+                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                   )}
                 >
-                  <Icon className={`h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110 ${active ? "animate-pulse" : ""}`} />
+                  <Icon className={`h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110`} />
                   <span className={cn(
                     "font-bold tracking-tight transition-all duration-300 whitespace-nowrap overflow-hidden inline-block",
                     isCollapsed ? "opacity-0 max-w-0 -translate-x-2" : "opacity-100 max-w-xs translate-x-0"
@@ -233,7 +223,7 @@ export function AppSidebar({
                   </span>
                   {active && (
                     <div className={cn(
-                      "absolute right-4 h-1.5 w-1.5 rounded-full bg-white animate-ping transition-all duration-300",
+                      "absolute right-4 h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse",
                       isCollapsed ? "opacity-0 scale-0" : "opacity-100 scale-100"
                     )} />
                   )}
@@ -245,7 +235,7 @@ export function AppSidebar({
       </nav>
 
       <div className={cn("p-4 transition-all duration-300", isCollapsed ? 'p-2' : 'p-6')}>
-        <Separator className="mb-6 opacity-20" />
+        <Separator className="mb-6 opacity-50" />
 
         {/* User Card */}
         <DropdownMenu>
@@ -253,28 +243,28 @@ export function AppSidebar({
             <Button
               variant="ghost"
               className={cn(
-                "w-full h-16 justify-start gap-3 rounded-2xl hover:bg-accent group transition-all",
+                "w-full h-16 justify-start gap-3 rounded-[2rem] hover:bg-white hover:shadow-lg transition-all",
                 isCollapsed ? 'justify-center gap-0 px-0' : 'p-2'
               )}
             >
-              <div className="h-12 w-12 shrink-0 rounded-xl bg-gradient-to-br from-primary to-indigo-600 flex items-center justify-center text-white shadow-lg group-hover:rotate-6 transition-transform">
+              <div className="h-12 w-12 shrink-0 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-700 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
                 <UserIcon className="h-6 w-6" />
               </div>
               <div className={cn(
                 "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
                 isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
               )}>
-                <span className="text-sm font-black truncate whitespace-nowrap">{user?.name}</span>
-                <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-tighter truncate whitespace-nowrap">
+                <span className="text-sm font-black text-slate-900 truncate whitespace-nowrap">{user?.name}</span>
+                <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider truncate whitespace-nowrap">
                   {user?.email}
                 </span>
               </div>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side={isCollapsed ? "right" : "bottom"} className="w-64 rounded-2xl p-2 border-primary/5 shadow-2xl">
-            <DropdownMenuLabel className="px-4 py-2">Account Management</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild className="rounded-xl p-3 cursor-pointer">
+          <DropdownMenuContent align="end" side={isCollapsed ? "right" : "top"} className="w-64 rounded-[2rem] p-2 border-white/50 bg-white/95 backdrop-blur-xl shadow-2xl">
+            <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">Account</DropdownMenuLabel>
+            <DropdownMenuSeparator className="opacity-50" />
+            <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-slate-50">
               <Link href="/profile" className="flex items-center gap-3">
                 <UserIcon className="h-4 w-4" />
                 <span className="font-bold">Profile Settings</span>
@@ -282,10 +272,10 @@ export function AppSidebar({
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={onLogout}
-              className="rounded-xl p-3 cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+              className="rounded-2xl p-3 cursor-pointer text-rose-600 focus:bg-rose-50 focus:text-rose-600 font-bold"
             >
               <LogOut className="mr-2 h-4 w-4" />
-              <span className="font-bold">Sign Out</span>
+              <span>Sign Out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

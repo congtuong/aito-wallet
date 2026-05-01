@@ -486,7 +486,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                     className="rounded-xl bg-muted/30 p-4 border border-border/50 group transition-all hover:bg-muted/50"
                   >
                     <div className="flex justify-between items-start gap-4">
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-medium text-sm group-hover:text-primary transition-colors">
                           {item.description}
                         </p>

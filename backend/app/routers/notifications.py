@@ -11,7 +11,7 @@ from app.services.notifications.service import NotificationService
 from app.schemas.pagination import PaginationParams, PaginatedResponse
 from typing import Annotated
 
-router = APIRouter(prefix="/notifications", tags=["notifications"])
+router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
 class NotificationCreate(BaseModel):

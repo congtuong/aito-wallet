@@ -216,7 +216,6 @@ class CashOutRepo(SQLAlchemyRepository):
                 description=f"Settlement for {cash_out.title}",
                 created_by=cash_out.created_by,
                 status="pending",
-                settlement_method="manual",
                 split_id=member_split_ids[member_id][0] if member_split_ids[member_id] else None,
             )
             self.session.add(transfer)

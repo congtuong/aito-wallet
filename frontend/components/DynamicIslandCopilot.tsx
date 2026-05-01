@@ -63,21 +63,23 @@ export function DynamicIslandCopilot({}: DynamicIslandCopilotProps) {
       return
     }
 
+    // Trigger panel first for immediate feedback
+    handleOpenPanel()
+
     const message = new TextMessage({
       content: inputValue,
       role: Role.User,
     })
 
-    // Send the message to the global context
-    await appendMessage(message)
+    // Send the message to the global context without blocking UI
+    appendMessage(message)
 
-    // Clear input and trigger panel
+    // Clear input
     setInputValue('')
-    handleOpenPanel()
   }
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 select-none">
+    <div className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 select-none">
       <div
         ref={containerRef}
         className="relative flex items-center justify-center overflow-hidden border border-white/10 shadow-2xl backdrop-blur-xl transition-colors duration-300 hover:border-white/20"

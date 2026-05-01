@@ -11,6 +11,7 @@ from app.models.base import Base, BaseMixin
 
 if TYPE_CHECKING:
     from app.models.cash_out import CashOutLineSplit
+    from app.models.tenant_member import TenantMember
 
 
 class Transfer(Base, BaseMixin):
@@ -46,4 +47,10 @@ class Transfer(Base, BaseMixin):
     )
     split: Mapped[CashOutLineSplit | None] = relationship(
         back_populates="transfer", lazy="selectin"
+    )
+    from_member: Mapped[TenantMember] = relationship(
+        "TenantMember", foreign_keys=[from_member_id], lazy="selectin"
+    )
+    to_member: Mapped[TenantMember] = relationship(
+        "TenantMember", foreign_keys=[to_member_id], lazy="selectin"
     )

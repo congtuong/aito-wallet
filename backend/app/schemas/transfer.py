@@ -29,6 +29,17 @@ class TransferResponse(BaseModel):
     settled_by_webhook_id: uuid.UUID | None = None
     split_id: uuid.UUID | None = None
     created_at: datetime
+    from_member_name: str | None = None
+    to_member_name: str | None = None
+
+    @classmethod
+    def model_validate(cls, obj, **kwargs):
+        res = super().model_validate(obj, **kwargs)
+        if hasattr(obj, "from_member") and obj.from_member:
+            res.from_member_name = obj.from_member.name
+        if hasattr(obj, "to_member") and obj.to_member:
+            res.to_member_name = obj.to_member.name
+        return res
 
     model_config = {"from_attributes": True}
 

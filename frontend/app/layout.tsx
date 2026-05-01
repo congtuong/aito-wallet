@@ -25,10 +25,8 @@ export default function RootLayout({
     <html lang="en" className={`${ptSerif.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <AuthProvider>
-          <CopilotKitBoundary>
-            {children}
-            <Toaster position="top-right" richColors />
-          </CopilotKitBoundary>
+          {children}
+          <Toaster position="top-right" richColors />
         </AuthProvider>
       </body>
     </html>

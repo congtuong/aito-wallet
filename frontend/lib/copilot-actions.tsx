@@ -1,8 +1,9 @@
 'use client'
 
 import React from 'react'
+import { CheckCircle2, Send, XCircle } from 'lucide-react'
 import { CreateExpenseRenderer } from '@/components/copilot/CreateExpenseRenderer'
-import { BankTransferQrRenderer } from '@/components/copilot/BankTransferQrRenderer'
+import { BankTransferQrRenderer, unwrapToolResult } from '@/components/copilot/BankTransferQrRenderer'
 import { ListExpensesRenderer } from '@/components/copilot/ListExpensesRenderer'
 import { ReportRenderer } from '@/components/copilot/ReportRenderer'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
@@ -80,22 +81,23 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
         required: true,
       },
     ],
-    render: (props) => (
-      <BaseToolRenderer
-        status={props.status}
-        title={
-          props.status === "executing"
-            ? "Settling expense..."
-            : "Expense Settled"
-        }
-      >
-        <div className="text-xs p-2 bg-muted rounded my-1 italic">
-          {props.status === 'executing'
-            ? 'Settling expense...'
-            : (typeof props.result === 'string' ? props.result : JSON.stringify(props.result))}
-        </div>
-      </BaseToolRenderer>
-    ),
+    render: (props) => {
+      const unwrapped = unwrapToolResult(props.result)
+      const isSuccess = unwrapped && typeof unwrapped === 'object' && 'success' in unwrapped && (unwrapped as { success: boolean }).success
+      const message = unwrapped && typeof unwrapped === 'object' && 'message' in unwrapped
+        ? (unwrapped as { message: string }).message
+        : typeof props.result === 'string' ? props.result : JSON.stringify(props.result)
+      return (
+        <BaseToolRenderer
+          status={props.status}
+          title={props.status === 'executing' ? 'Settling expense...' : isSuccess ? 'Expense Settled' : 'Settle Expense'}
+        >
+          <div className="text-xs p-2 bg-muted rounded my-1 italic">
+            {props.status === 'executing' ? 'Settling expense...' : message}
+          </div>
+        </BaseToolRenderer>
+      )
+    },
   },
   {
     name: 'generate_bank_transfer_qr',
@@ -107,12 +109,6 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
         type: 'string',
         description: 'The ID of the transfer',
         required: true,
-      },
-      {
-        name: 'bank_config_id',
-        type: 'string',
-        description: 'Optional bank configuration ID',
-        required: false,
       },
     ],
     render: (props) => <BankTransferQrRenderer {...props} />,
@@ -129,7 +125,20 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
         required: true,
       },
     ],
-    render: (props) => <ReportRenderer title="Payment Review Requested" {...props} />,
+    render: (props) => {
+      const unwrapped = unwrapToolResult(props.result)
+      const message = unwrapped && typeof unwrapped === 'object' && 'message' in unwrapped
+        ? (unwrapped as { message: string }).message
+        : typeof props.result === 'string' ? props.result : JSON.stringify(props.result)
+      const isSuccess = unwrapped && typeof unwrapped === 'object' && 'success' in unwrapped && (unwrapped as { success: boolean }).success
+      return (
+        <BaseToolRenderer status={props.status} title="Payment Review" icon={Send}>
+          <div className="text-xs p-2 bg-muted rounded my-1 italic">
+            {props.status === 'executing' ? 'Requesting review...' : message}
+          </div>
+        </BaseToolRenderer>
+      )
+    },
   },
   {
     name: 'approve_payment_review',
@@ -143,7 +152,19 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
         required: true,
       },
     ],
-    render: (props) => <ReportRenderer title="Payment Approved" {...props} />,
+    render: (props) => {
+      const unwrapped = unwrapToolResult(props.result)
+      const message = unwrapped && typeof unwrapped === 'object' && 'message' in unwrapped
+        ? (unwrapped as { message: string }).message
+        : typeof props.result === 'string' ? props.result : JSON.stringify(props.result)
+      return (
+        <BaseToolRenderer status={props.status} title="Approve Payment" icon={CheckCircle2}>
+          <div className="text-xs p-2 bg-muted rounded my-1 italic">
+            {props.status === 'executing' ? 'Approving payment...' : message}
+          </div>
+        </BaseToolRenderer>
+      )
+    },
   },
   {
     name: 'reject_payment_review',
@@ -157,6 +178,18 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
         required: true,
       },
     ],
-    render: (props) => <ReportRenderer title="Payment Rejected" {...props} />,
+    render: (props) => {
+      const unwrapped = unwrapToolResult(props.result)
+      const message = unwrapped && typeof unwrapped === 'object' && 'message' in unwrapped
+        ? (unwrapped as { message: string }).message
+        : typeof props.result === 'string' ? props.result : JSON.stringify(props.result)
+      return (
+        <BaseToolRenderer status={props.status} title="Reject Payment" icon={XCircle}>
+          <div className="text-xs p-2 bg-muted rounded my-1 italic">
+            {props.status === 'executing' ? 'Rejecting payment...' : message}
+          </div>
+        </BaseToolRenderer>
+      )
+    },
   },
 ]

@@ -11,7 +11,7 @@ from app.services.transfers.service import TransferService
 from app.shared.dependencies import get_tenant_member, get_admin_member
 from app.schemas.pagination import PaginationParams, PaginatedResponse
 
-router = APIRouter(prefix="/transfers", tags=["transfers"])
+router = APIRouter(prefix="/api/transfers", tags=["transfers"])
 
 
 @router.post("/{tenant_id}", response_model=TransferResponse)

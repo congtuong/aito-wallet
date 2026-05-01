@@ -333,8 +333,6 @@ class PaymentService:
             raise ValueError(
                 "Only pending and progressing transfers can generate a bank QR"
             )
-        if transfer.settlement_method != "bank_transfer":
-            raise ValueError("Transfer does not support bank transfer settlement")
 
         # Determine who should be the payer and receiver from a bank perspective
         # If it's a topup (from_member_id is None):

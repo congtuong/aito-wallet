@@ -41,7 +41,6 @@ async def _create_pending_bank_transfer(
         amount=amount,
         created_by=from_member_id,
         status="pending",
-        settlement_method="bank_transfer",
     )
 
 
@@ -117,7 +116,7 @@ async def test_create_bank_qr_returns_qr_payload(async_client, db_session):
     stored_transfer = await transfer_repo.get_by_id(transfer.id)
     assert stored_transfer is not None
     assert stored_transfer.status == "pending"
-    assert stored_transfer.settlement_method == "bank_transfer"
+    assert stored_transfer.settlement_method == "manual"
 
 
 @pytest.mark.asyncio

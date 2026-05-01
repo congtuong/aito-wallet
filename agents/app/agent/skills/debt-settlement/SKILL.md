@@ -34,6 +34,18 @@ get_summary()              # category breakdown + totals
 get_monthly_report()       # month-by-month breakdown
 ```
 
+## Response Format
+
+All payment tools return a structured envelope:
+```
+# Success
+{"success": true, "message": "...", "data": { ... }}
+
+# Error
+{"success": false, "message": "error detail from backend"}
+```
+Always check `success` first. If `false`, show `message` to the user and stop.
+
 ## Bank QR Settlement Flow
 
 ### Step 1 — List Bank Accounts
@@ -41,41 +53,51 @@ get_monthly_report()       # month-by-month breakdown
 list_bank_configs()                          # all
 list_bank_configs(bank_name="Vietcombank")   # search by bank name
 ```
-Returns available bank accounts. Note the `config_id` of the target account.
+Returns `data.configs` with available bank accounts. Note the `config_id` of the target account.
 
 ### Step 2 — Generate QR
 ```
-generate_bank_transfer_qr(
-    transfer_id="<UUID of pending transfer>",
-    bank_config_id="<optional specific bank config UUID>"
-)
+generate_bank_transfer_qr(transfer_id="<UUID of pending transfer>")
 ```
-Returns QR data and payment instructions for the member to scan and pay.
+Bank account is resolved automatically: tenant default config → receiver's personal bank info.
+Returns envelope with `data` containing:
+- `transfer_id`, `amount`, `description`, `transfer_content`, `status`
+- `bank_bin`, `bank_account_number`, `bank_account_name`
+- `qr_payload` — VietQR EMV string (frontend renders as QR image)
+
+The frontend `BankTransferQrRenderer` displays the QR image, bank details, and action buttons automatically.
+
+**Error cases** (`success: false`):
+- Transfer is not `pending` or `progressing` — only these statuses can generate QR
+- Transfer not found or not owned by this tenant
 
 ### Step 3 — Request Review (payer confirms they sent money)
 ```
 request_payment_review(payment_id="<transfer UUID>")
 ```
+Returns `{"success": true, "message": "Payment review requested", "data": {"id", "status", "amount"}}`.
 Changes transfer status: `pending` → `progressing`. Notifies the receiver.
 
 ### Step 4 — Approve (receiver confirms money received)
 ```
 approve_payment_review(payment_id="<transfer UUID>")
 ```
+Returns `{"success": true, "message": "Payment approved", "data": {"id", "status", "amount"}}`.
 Changes status: `progressing` → `completed`. Updates balances.
 
 ### Reject (receiver says money not received)
 ```
 reject_payment_review(payment_id="<transfer UUID>")
 ```
+Returns `{"success": true, "message": "Payment rejected", "data": {"id", "status", "amount"}}`.
 Changes status: `progressing` → `rejected`.
 
 ## Full Settlement Process Example
-1. `get_debts()` → "Bob owes Alice: 200,000 VND" (returns `data.debts: [{from_name, to_name, amount}]`)
-2. `list_transfers(status="pending", from_name="Bob")` → find the pending transfer UUID from `data.transfers`
-3. `generate_bank_transfer_qr(transfer_id="<UUID>")` → give QR to Bob
-4. Bob pays → `request_payment_review(payment_id="<UUID>")`
-5. Alice checks → `approve_payment_review(payment_id="<UUID>")`
+1. `get_debts()` → returns `data.debts: [{from_name, to_name, amount}]`
+2. `list_transfers(status="pending", from_name="Bob")` → find pending transfer UUID in `data.transfers`
+3. `generate_bank_transfer_qr(transfer_id="<UUID>")` → bank info auto-resolved, show QR + details to Bob
+4. Bob pays → `request_payment_review(payment_id="<UUID>")` → status becomes `progressing`
+5. Alice checks → `approve_payment_review(payment_id="<UUID>")` → status becomes `completed`, balances updated
 
 ## Notifications
 Check pending payment notifications:
@@ -101,6 +123,8 @@ get_activity_log(action="created", entity_type="cash_out")    # filter by action
 
 ## Best Practices
 - Always show the debt overview before generating QR.
-- Guide the user through the full review flow (request → approve).
+- Check `success` field on every tool response — if `false`, relay `message` to user and stop.
+- Guide the user through the full review flow (QR → request review → approve).
 - Use `get_balance` after approval to confirm balance update.
 - If a payment is disputed, use `reject_payment_review` and discuss via notes.
+- When listing transfers to find one for QR, filter by `status="pending"` — only pending/progressing transfers can generate QR.

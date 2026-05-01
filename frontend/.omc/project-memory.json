@@ -216,6 +216,12 @@
       "type": "file"
     },
     {
+      "path": "lib/copilot-actions.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1777622718685,
+      "type": "file"
+    },
+    {
       "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
       "accessCount": 1,
       "lastAccessed": 1777405201363,
@@ -237,6 +243,12 @@
       "path": "lib/quick-action-context.tsx",
       "accessCount": 1,
       "lastAccessed": 1777406592928,
+      "type": "file"
+    },
+    {
+      "path": "components/copilot/BankTransferQrRenderer.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1777620405533,
       "type": "file"
     }
   ],

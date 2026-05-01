@@ -45,6 +45,10 @@ import type {
   GhostSetPinRequest,
   GhostAuthResponse,
   PublicMemberResponse,
+  AgentSessionCreate,
+  AgentSessionUpdate,
+  AgentSessionResponse,
+  AgentSessionListResponse,
 } from './types'
 
 export interface PaginatedData<T> {
@@ -57,7 +61,7 @@ export interface PaginatedData<T> {
 
 export { calculateLineItemsTotal } from './cash-out-helpers'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ''
 
 class ApiError extends Error {
   constructor(
@@ -375,41 +379,41 @@ export const cashOutApi = {
         }
       })
     }
-    return request(`/cash-outs?${allParams.toString()}`)
+    return request(`/api/cash-outs?${allParams.toString()}`)
   },
 
   create(tenantId: string, createdBy: string, data: CashOutCreate): Promise<CashOutResponse> {
-    return request(`/cash-outs?tenant_id=${tenantId}&created_by=${createdBy}`, {
+    return request(`/api/cash-outs?tenant_id=${tenantId}&created_by=${createdBy}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
   get(id: string): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}`)
+    return request(`/api/cash-outs/${id}`)
   },
 
   update(id: string, member_id: string, data: CashOutUpdate): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}?member_id=${member_id}`, {
+    return request(`/api/cash-outs/${id}?member_id=${member_id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   },
 
   delete(id: string, member_id: string): Promise<void> {
-    return request(`/cash-outs/${id}?member_id=${member_id}`, { method: 'DELETE' })
+    return request(`/api/cash-outs/${id}?member_id=${member_id}`, { method: 'DELETE' })
   },
 
   close(id: string, member_id: string): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}/close?member_id=${member_id}`, { method: 'POST' })
+    return request(`/api/cash-outs/${id}/close?member_id=${member_id}`, { method: 'POST' })
   },
 
   cancel(id: string, member_id: string): Promise<CashOutResponse> {
-    return request(`/cash-outs/${id}/cancel?member_id=${member_id}`, { method: 'POST' })
+    return request(`/api/cash-outs/${id}/cancel?member_id=${member_id}`, { method: 'POST' })
   },
 
   transferOwnership(tenantId: string, cashOutId: string, member_id: string, data: TransferOwnershipRequest): Promise<CashOutResponse> {
-    return request(`/cash-outs/${cashOutId}/transfer-ownership?member_id=${member_id}`, {
+    return request(`/api/cash-outs/${cashOutId}/transfer-ownership?member_id=${member_id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
@@ -420,18 +424,18 @@ export const cashOutApi = {
 
 export const noteApi = {
   list(tenantId: string, cashOutId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<NoteResponse>> {
-    return request(`/notes?tenant_id=${tenantId}&cash_out_id=${cashOutId}&page=${page}&page_size=${page_size}`)
+    return request(`/api/notes?tenant_id=${tenantId}&cash_out_id=${cashOutId}&page=${page}&page_size=${page_size}`)
   },
 
   create(tenantId: string, cashOutId: string, authorMemberId: string, data: NoteCreate): Promise<NoteResponse> {
-    return request(`/notes?tenant_id=${tenantId}&cash_out_id=${cashOutId}&author_member_id=${authorMemberId}`, {
+    return request(`/api/notes?tenant_id=${tenantId}&cash_out_id=${cashOutId}&author_member_id=${authorMemberId}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
   delete(tenantId: string, cashOutId: string, noteId: string, requesterMemberId: string): Promise<void> {
-    return request(`/notes/${noteId}?tenant_id=${tenantId}&cash_out_id=${cashOutId}&requester_member_id=${requesterMemberId}`, {
+    return request(`/api/notes/${noteId}?tenant_id=${tenantId}&cash_out_id=${cashOutId}&requester_member_id=${requesterMemberId}`, {
       method: 'DELETE',
     })
   },
@@ -444,22 +448,22 @@ export const transferApi = {
     const params = new URLSearchParams({ page: String(page), page_size: String(page_size) })
     if (status) params.set("status", status)
     if (search) params.set("search", search)
-    return request(`/transfers/${tenantId}?${params}`)
+    return request(`/api/transfers/${tenantId}?${params}`)
   },
 
   debtSummary(tenantId: string): Promise<{ total_pending_amount: number; pending_count: number; progressing_count: number; my_pending_amount: number }> {
-    return request(`/transfers/${tenantId}/debt-summary`)
+    return request(`/api/transfers/${tenantId}/debt-summary`)
   },
 
   create(tenantId: string, data: TransferCreate): Promise<TransferResponse> {
-    return request(`/transfers/${tenantId}`, {
+    return request(`/api/transfers/${tenantId}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
   delete(tenantId: string, transferId: string): Promise<void> {
-    return request(`/transfers/${tenantId}/${transferId}`, {
+    return request(`/api/transfers/${tenantId}/${transferId}`, {
       method: 'DELETE',
     })
   },
@@ -469,7 +473,7 @@ export const transferApi = {
 
 export const recurringApi = {
   list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<RecurringCashOutResponse>> {
-    return request(`/recurring?tenant_id=${tenantId}&page=${page}&page_size=${page_size}`)
+    return request(`/api/recurring?tenant_id=${tenantId}&page=${page}&page_size=${page_size}`)
   },
 
   create(
@@ -477,7 +481,7 @@ export const recurringApi = {
     createdBy: string,
     data: RecurringCashOutCreate,
   ): Promise<RecurringCashOutResponse> {
-    return request(`/recurring?tenant_id=${tenantId}&created_by=${createdBy}`, {
+    return request(`/api/recurring?tenant_id=${tenantId}&created_by=${createdBy}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -488,27 +492,27 @@ export const recurringApi = {
     id: string,
     data: RecurringCashOutUpdate,
   ): Promise<RecurringCashOutResponse> {
-    return request(`/recurring/${id}?tenant_id=${tenantId}`, {
+    return request(`/api/recurring/${id}?tenant_id=${tenantId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     })
   },
 
   delete(tenantId: string, id: string): Promise<void> {
-    return request(`/recurring/${id}?tenant_id=${tenantId}`, {
+    return request(`/api/recurring/${id}?tenant_id=${tenantId}`, {
       method: 'DELETE',
     })
   },
 
   get(tenantId: string, id: string): Promise<RecurringCashOutResponse> {
-    return request(`/recurring/${id}?tenant_id=${tenantId}`)
+    return request(`/api/recurring/${id}?tenant_id=${tenantId}`)
   },
 
   toggle(
     tenantId: string,
     id: string,
   ): Promise<RecurringCashOutResponse> {
-    return request(`/recurring/${id}/toggle?tenant_id=${tenantId}`, {
+    return request(`/api/recurring/${id}/toggle?tenant_id=${tenantId}`, {
       method: 'POST',
     })
   },
@@ -524,17 +528,17 @@ export const notificationApi = {
     page: number = 1,
     page_size: number = 20,
   ): Promise<PaginatedData<NotificationResponse>> {
-    return request(`/notifications/${tenantId}?member_id=${memberId}&unread_only=${String(unreadOnly)}&page=${page}&page_size=${page_size}`)
+    return request(`/api/notifications/${tenantId}?member_id=${memberId}&unread_only=${String(unreadOnly)}&page=${page}&page_size=${page_size}`)
   },
 
   markRead(tenantId: string, notificationId: string): Promise<{ success: boolean; count: number }> {
-    return request(`/notifications/${tenantId}/${notificationId}/read`, {
+    return request(`/api/notifications/${tenantId}/${notificationId}/read`, {
       method: 'PATCH',
     })
   },
 
   markAllRead(tenantId: string, memberId: string): Promise<{ success: boolean; count: number }> {
-    return request(`/notifications/${tenantId}/read-all?member_id=${memberId}`, {
+    return request(`/api/notifications/${tenantId}/read-all?member_id=${memberId}`, {
       method: 'POST',
     })
   },
@@ -571,13 +575,13 @@ export const reportApi = {
 
 export const activityApi = {
   list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<ActivityLogResponse>> {
-    return request(`/activity/${tenantId}?page=${page}&page_size=${page_size}`)
+    return request(`/api/activity/${tenantId}?page=${page}&page_size=${page_size}`)
   },
 }
 
 // --- AI Settings ---
 
-const AGENTS_BASE = process.env.NEXT_PUBLIC_AGENTS_URL ?? 'http://localhost:8001'
+const AGENTS_BASE = process.env.NEXT_PUBLIC_AGENTS_URL ?? ''
 
 async function agentsRequest<T>(
   path: string,
@@ -744,5 +748,35 @@ export const ghostApi = {
 
   getMe(tenantId: string): Promise<MemberResponse> {
     return request(`/api/ghost/tenants/${tenantId}/me`)
+  },
+}
+
+// --- Agent Sessions ---
+
+export const agentSessionApi = {
+  list(tenantId: string): Promise<AgentSessionListResponse> {
+    return request(`/api/t/${tenantId}/agents/sessions`)
+  },
+
+  create(tenantId: string, data: AgentSessionCreate): Promise<AgentSessionResponse> {
+    return request(`/api/t/${tenantId}/agents/sessions`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  get(tenantId: string, id: string): Promise<AgentSessionResponse> {
+    return request(`/api/t/${tenantId}/agents/sessions/${id}`)
+  },
+
+  update(tenantId: string, id: string, data: AgentSessionUpdate): Promise<AgentSessionResponse> {
+    return request(`/api/t/${tenantId}/agents/sessions/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+
+  delete(tenantId: string, id: string): Promise<void> {
+    return request(`/api/t/${tenantId}/agents/sessions/${id}`, { method: 'DELETE' })
   },
 }

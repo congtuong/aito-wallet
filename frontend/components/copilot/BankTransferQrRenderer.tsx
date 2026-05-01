@@ -20,6 +20,12 @@ type WrappedToolResult = {
   result?: unknown
 }
 
+interface McpEnvelope {
+  success?: boolean
+  message?: string
+  data?: unknown
+}
+
 function unwrapToolResult(result: unknown): unknown {
   if (typeof result === 'string') {
     try {
@@ -30,26 +36,58 @@ function unwrapToolResult(result: unknown): unknown {
   }
 
   if (result && typeof result === 'object' && 'result' in (result as WrappedToolResult)) {
-    return (result as WrappedToolResult).result
+    return unwrapToolResult((result as WrappedToolResult).result)
+  }
+
+  // Unwrap MCP envelope {success, message, data}
+  if (
+    result &&
+    typeof result === 'object' &&
+    'success' in result &&
+    'data' in (result as McpEnvelope)
+  ) {
+    return result
   }
 
   return result
 }
 
-function isQrResponse(value: unknown): value is BankTransferQRResponse {
+function isMcpError(value: unknown): value is { success: false; message: string } {
   return Boolean(
     value &&
       typeof value === 'object' &&
-      'transfer_id' in value &&
-      'qr_payload' in value &&
-      'bank_account_number' in value,
+      'success' in value &&
+      (value as McpEnvelope).success === false &&
+      'message' in value,
   )
+}
+
+function isQrResponse(value: unknown): value is BankTransferQRResponse {
+  const data = value && typeof value === 'object' && 'data' in (value as McpEnvelope)
+    ? (value as McpEnvelope).data
+    : value
+  return Boolean(
+    data &&
+      typeof data === 'object' &&
+      'transfer_id' in (data as Record<string, unknown>) &&
+      'qr_payload' in (data as Record<string, unknown>) &&
+      'bank_account_number' in (data as Record<string, unknown>),
+  )
+}
+
+function extractQrData(value: unknown): BankTransferQRResponse | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = 'data' in (value as McpEnvelope) ? (value as McpEnvelope).data : value
+  if (!raw || typeof raw !== 'object') return null
+  return raw as BankTransferQRResponse
 }
 
 export function BankTransferQrRenderer({ status, result }: BankTransferQrRendererProps) {
   const params = useParams<{ tenantId: string }>()
   const unwrapped = useMemo(() => unwrapToolResult(result), [result])
-  const initialQrResponse = isQrResponse(unwrapped) ? unwrapped : null
+  const hasError = isMcpError(unwrapped)
+  const errorMessage = hasError ? (unwrapped as { message: string }).message : null
+  const initialQrResponse = isQrResponse(unwrapped) ? extractQrData(unwrapped) : null
   const [qrResponse, setQrResponse] = useState<BankTransferQRResponse | null>(initialQrResponse)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -120,8 +158,13 @@ export function BankTransferQrRenderer({ status, result }: BankTransferQrRendere
       icon={Landmark}
       result={!qrResponse ? result : undefined}
     >
-      {status === 'executing' && !qrResponse ? (
+      {status === 'executing' && !qrResponse && !hasError ? (
         <p className="text-xs italic text-muted-foreground">Preparing QR details...</p>
+      ) : hasError ? (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          <XCircle className="h-4 w-4 shrink-0" />
+          <span>{errorMessage || 'Failed to generate bank transfer QR'}</span>
+        </div>
       ) : qrResponse ? (
         <div className="space-y-4">
           {qrDataUrl ? (

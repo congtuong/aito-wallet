@@ -261,6 +261,8 @@ export interface TransferResponse {
   settled_by_webhook_id?: string | null
   split_id?: string | null
   created_at: string
+  from_member_name?: string
+  to_member_name?: string
 }
 
 // --- Recurring ---
@@ -478,4 +480,31 @@ export interface PublicMemberResponse {
   id: string
   name: string
   has_pin: boolean
+}
+
+// --- Agent Sessions ---
+
+export interface AgentSessionCreate {
+  title?: string
+  channel?: string
+}
+
+export interface AgentSessionUpdate {
+  title?: string
+  messages?: string
+}
+
+export interface AgentSessionResponse {
+  id: string
+  tenant_id: string
+  member_id: string
+  title?: string | null
+  channel: string
+  messages?: string | null
+  updated_at: string
+}
+
+export interface AgentSessionListResponse {
+  items: AgentSessionResponse[]
+  total: number
 }

@@ -12,7 +12,7 @@ from app.schemas.pagination import PaginationParams, PaginatedResponse
 from typing import Annotated
 from sqlalchemy import func
 
-router = APIRouter(prefix="/activity", tags=["activity"])
+router = APIRouter(prefix="/api/activity", tags=["activity"])
 
 
 class ActivityResponse(BaseModel):

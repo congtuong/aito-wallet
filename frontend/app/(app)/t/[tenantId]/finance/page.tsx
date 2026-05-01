@@ -313,7 +313,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           (t) =>
             t?.from_member_id === currentMember.id && t?.status === "pending",
         ) && (
-          <div className="bg-gradient-to-br from-indigo-600 via-primary to-indigo-800 p-8 rounded-[2.5rem] shadow-xl shadow-primary/20 text-white relative overflow-hidden group">
+          <div className="bg-gradient-to-br from-indigo-600 via-primary to-indigo-800 p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] shadow-xl shadow-primary/20 text-white relative overflow-hidden group">
             <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl group-hover:bg-white/20 transition-all duration-500" />
             <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
               <div className="space-y-2 text-center md:text-left">
@@ -321,10 +321,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                   <QrCode className="h-3 w-3" />
                   Action Required
                 </div>
-                <h2 className="text-2xl md:text-3xl font-black tracking-tight">
+                <h2 className="text-xl md:text-3xl font-black tracking-tight">
                   Pending Settlements
                 </h2>
-                <p className="text-white/70 font-medium max-w-md">
+                <p className="text-white/70 text-sm md:text-base font-medium max-w-md">
                   You have pending transfers that need to be settled. Use the QR
                   system for instant verification.
                 </p>
@@ -332,7 +332,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
               <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
                 <Button
-                  className="h-16 px-10 rounded-2xl bg-white text-primary font-black text-lg hover:bg-slate-50 hover:scale-105 transition-all shadow-xl"
+                  className="h-12 md:h-16 px-8 md:px-10 rounded-2xl bg-white text-primary font-black text-base md:text-lg hover:bg-slate-50 hover:scale-105 transition-all shadow-xl w-full md:w-auto"
                   onClick={() => {
                     const firstDebt = transfers.items?.find(
                       (t) =>
@@ -345,6 +345,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                 >
                   Settle Now
                 </Button>
+
                 <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl bg-transparent">
                   {selectedTransferId && (
                     <SimpleTransferQrModal
@@ -375,40 +376,42 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       {/* Tabs Section */}
       <div ref={contentRef}>
         <Tabs value={activeTab} className="w-full" onValueChange={onTabChange}>
-          <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-            <TabsList className="bg-slate-100/50 p-1.5 rounded-2xl h-auto self-start">
-              <TabsTrigger
-                value="expenses"
-                className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
-              >
-                Expenses
-              </TabsTrigger>
-              <TabsTrigger
-                value="payments"
-                className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
-              >
-                Payments
-              </TabsTrigger>
-              <TabsTrigger
-                value="transfers"
-                className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
-              >
-                Transfers
-              </TabsTrigger>
-              <TabsTrigger
-                value="history"
-                className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
-              >
-                Audit Log
-              </TabsTrigger>
-            </TabsList>
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-6 overflow-hidden">
+            <div className="w-full overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">
+              <TabsList className="bg-slate-100/50 p-1.5 rounded-2xl h-auto flex w-max md:w-auto flex-nowrap">
+                <TabsTrigger
+                  value="expenses"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                >
+                  Expenses
+                </TabsTrigger>
+                <TabsTrigger
+                  value="payments"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                >
+                  Payments
+                </TabsTrigger>
+                <TabsTrigger
+                  value="transfers"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                >
+                  Transfers
+                </TabsTrigger>
+                <TabsTrigger
+                  value="history"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                >
+                  Audit Log
+                </TabsTrigger>
+              </TabsList>
 
-            <div className="relative w-full md:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search records..."
-                className="pl-10 h-12 rounded-xl border-primary/5 bg-white/50"
-              />
+              <div className="relative w-full md:w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search records..."
+                  className="pl-10 h-12 rounded-xl border-primary/5 bg-white/50"
+                />
+              </div>
             </div>
           </div>
 
@@ -438,13 +441,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                   >
                     <Card className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 overflow-hidden cursor-pointer">
                       <CardContent className="p-0">
-                        <div className="flex items-center justify-between p-6">
-                          <div className="flex items-center gap-4">
-                            <div className="h-12 w-12 rounded-xl bg-destructive/5 flex items-center justify-center">
-                              <ArrowUpRight className="h-6 w-6 text-destructive" />
+                        <div className="flex items-center justify-between p-4 md:p-6 overflow-x-auto scrollbar-none gap-6">
+                          <div className="flex items-center gap-3 md:gap-4 shrink-0">
+                            <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-destructive/5 flex items-center justify-center shrink-0">
+                              <ArrowUpRight className="h-5 w-5 md:h-6 md:w-6 text-destructive" />
                             </div>
-                            <div>
-                              <p className="font-bold text-lg group-hover:text-primary transition-colors">
+                            <div className="min-w-0">
+                              <p className="font-bold text-base md:text-lg group-hover:text-primary transition-colors truncate">
                                 {expense?.title}
                               </p>
                               <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest">
@@ -453,18 +456,17 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                       expense.created_at,
                                     ).toLocaleDateString(undefined, {
                                       day: "numeric",
-                                      month: "long",
-                                      year: "numeric",
+                                      month: "short",
                                     })
                                   : "-"}
                               </p>
                             </div>
                           </div>
-                          <div className="text-right">
-                            <p className="text-xl font-black text-destructive">
+                          <div className="text-right shrink-0">
+                            <p className="text-lg md:text-xl font-black text-destructive leading-none">
                               -{formatVnd(expense?.total_amount || 0)}
                             </p>
-                            <span className="text-[10px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground">
+                            <span className="text-[9px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
                               {expense?.status}
                             </span>
                           </div>
@@ -509,13 +511,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                     className="group hover:border-primary/20 transition-all rounded-[1.5rem] border-primary/5 overflow-hidden"
                   >
                     <CardContent className="p-0">
-                      <div className="flex items-center justify-between p-6">
-                        <div className="flex items-center gap-4">
-                          <div className="h-12 w-12 rounded-xl bg-emerald-500/5 flex items-center justify-center">
-                            <ArrowDownLeft className="h-6 w-6 text-emerald-500" />
+                      <div className="flex items-center justify-between p-4 md:p-6">
+                        <div className="flex items-center gap-3 md:gap-4 shrink-0">
+                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-emerald-500/5 flex items-center justify-center shrink-0">
+                            <ArrowDownLeft className="h-5 w-5 md:h-6 md:w-6 text-emerald-500" />
                           </div>
-                          <div>
-                            <p className="font-bold text-lg group-hover:text-primary transition-colors">
+                          <div className="min-w-0">
+                            <p className="font-bold text-base md:text-lg group-hover:text-primary transition-colors truncate">
                               {payment?.member_name ||
                                 members.items.find(
                                   (m) => m.id === payment?.to_member_id,
@@ -528,17 +530,17 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                     payment.created_at,
                                   ).toLocaleDateString(undefined, {
                                     day: "numeric",
-                                    month: "long",
+                                    month: "short",
                                   })
                                 : "-"}
                             </p>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <p className="text-xl font-black text-emerald-600">
+                        <div className="text-right shrink-0">
+                          <p className="text-lg md:text-xl font-black text-emerald-600 leading-none">
                             +{formatVnd(payment?.amount || 0)}
                           </p>
-                          <span className="text-[10px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground">
+                          <span className="text-[9px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
                             {payment?.status}
                           </span>
                         </div>
@@ -582,47 +584,47 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                     className="group hover:border-primary/20 transition-all rounded-[1.5rem] border-primary/5 overflow-hidden"
                   >
                     <CardContent className="p-0">
-                      <div className="flex items-center justify-between p-6">
-                        <div className="flex items-center gap-4">
-                          <div
-                            className={`h-12 w-12 rounded-xl flex items-center justify-center ${getTransferStatusColor(transfer?.status).split(" ")[0]}`}
-                          >
-                            <ArrowRightLeft
-                              className={`h-6 w-6 ${getTransferStatusColor(transfer?.status).split(" ")[1]}`}
-                            />
-                          </div>
-                          <div>
-                            <p className="font-bold text-lg group-hover:text-primary transition-colors">
-                              {members.items.find(
-                                (m) => m.id === transfer?.from_member_id,
-                              )?.name || "Someone"}{" "}
-                              →{" "}
-                              {members.items.find(
-                                (m) => m.id === transfer?.to_member_id,
-                              )?.name || "Someone"}
-                            </p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <Badge
-                                variant="outline"
-                                className={`text-[9px] uppercase font-black px-1.5 py-0 ${getTransferStatusColor(transfer?.status)}`}
-                              >
-                                {transfer?.status}
-                              </Badge>
-                              <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest">
-                                {transfer?.description ||
-                                  "Peer-to-peer transfer"}
+                      <div className="flex items-center justify-between p-4 md:p-6 overflow-x-auto scrollbar-none gap-6">
+                        <div className="flex items-center gap-3 md:gap-4 shrink-0">
+                          <div className="flex items-center gap-3 md:gap-4 min-w-0">
+                            <div
+                              className={`h-10 w-10 md:h-12 md:w-12 rounded-xl flex items-center justify-center shrink-0 ${getTransferStatusColor(transfer?.status).split(" ")[0]}`}
+                            >
+                              <ArrowRightLeft
+                                className={`h-5 w-5 md:h-6 md:w-6 ${getTransferStatusColor(transfer?.status).split(" ")[1]}`}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-base md:text-lg group-hover:text-primary transition-colors truncate">
+                                {members.items.find(
+                                  (m) => m.id === transfer?.from_member_id,
+                                )?.name || "Someone"}{" "}
+                                →{" "}
+                                {members.items.find(
+                                  (m) => m.id === transfer?.to_member_id,
+                                )?.name || "Someone"}
                               </p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[9px] uppercase font-black px-1.5 py-0 ${getTransferStatusColor(transfer?.status)}`}
+                                >
+                                  {transfer?.status}
+                                </Badge>
+                                <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest truncate max-w-[120px]">
+                                  {transfer?.description ||
+                                    "Peer-to-peer transfer"}
+                                </p>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-6">
-                          <div className="text-right">
+                          <div className="text-right shrink-0">
                             <p
-                              className={`text-xl font-black ${getTransferStatusColor(transfer?.status).split(" ")[1]}`}
+                              className={`text-lg md:text-xl font-black leading-none ${getTransferStatusColor(transfer?.status).split(" ")[1]}`}
                             >
                               {formatVnd(transfer?.amount || 0)}
                             </p>
-                            <span className="text-[10px] font-black uppercase text-muted-foreground">
+                            <span className="text-[9px] font-black uppercase text-muted-foreground mt-1 inline-block">
                               {transfer?.created_at
                                 ? new Date(
                                     transfer.created_at,
@@ -630,60 +632,57 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 : "-"}
                             </span>
                           </div>
+                        </div>
 
-                          <div className="flex items-center gap-2">
-                            {transfer?.status !== "completed" && (
+                        <div className="flex items-center justify-end gap-2 border-t pt-4 border-primary/5 md:border-t-0 md:pt-0">
+                          {transfer?.status !== "completed" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="rounded-full h-8 px-3 text-[11px] font-bold"
+                              onClick={() => {
+                                setSelectedTransferId(transfer.id);
+                                setIsQrModalOpen(true);
+                              }}
+                            >
+                              <QrCode className="h-3 w-3 mr-1" />
+                              QR
+                            </Button>
+                          )}
+
+                          {transfer?.status === "pending" &&
+                            transfer?.from_member_id === currentMember?.id && (
                               <Button
                                 size="sm"
-                                variant="outline"
-                                className="rounded-full h-8"
-                                onClick={() => {
-                                  setSelectedTransferId(transfer.id);
-                                  setIsQrModalOpen(true);
-                                }}
+                                className="rounded-full h-8 px-3 text-[11px] font-bold"
+                                disabled={isProcessing === transfer?.id}
+                                onClick={() => handleRequestReview(transfer.id)}
                               >
-                                <QrCode className="h-3 w-3 mr-1" />
-                                QR Code
+                                Review
                               </Button>
                             )}
 
-                            {transfer?.status === "pending" &&
-                              transfer?.from_member_id ===
-                                currentMember?.id && (
-                                <Button
-                                  size="sm"
-                                  className="rounded-full h-8"
-                                  disabled={isProcessing === transfer?.id}
-                                  onClick={() =>
-                                    handleRequestReview(transfer.id)
-                                  }
-                                >
-                                  Request Review
-                                </Button>
-                              )}
-
-                            {canApprove(transfer) && (
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  size="sm"
-                                  className="rounded-full h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
-                                  disabled={isProcessing === transfer?.id}
-                                  onClick={() => handleApprove(transfer.id)}
-                                >
-                                  Approve
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  className="rounded-full h-8"
-                                  disabled={isProcessing === transfer?.id}
-                                  onClick={() => handleReject(transfer.id)}
-                                >
-                                  Reject
-                                </Button>
-                              </div>
-                            )}
-                          </div>
+                          {canApprove(transfer) && (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                className="rounded-full h-8 px-3 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                                disabled={isProcessing === transfer?.id}
+                                onClick={() => handleApprove(transfer.id)}
+                              >
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="rounded-full h-8 px-3 text-[11px] font-bold"
+                                disabled={isProcessing === transfer?.id}
+                                onClick={() => handleReject(transfer.id)}
+                              >
+                                Reject
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </CardContent>

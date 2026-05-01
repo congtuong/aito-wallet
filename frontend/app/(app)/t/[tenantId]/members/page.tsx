@@ -166,10 +166,11 @@ export default function MembersPage({
         </div>
       </div>
 
-      {/* Members Table Card */}
+      {/* Members List Section */}
       <Card className="animate-table rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-white">
         <CardContent className="p-0">
-          <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+          {/* Desktop Table View */}
+          <div className="hidden md:block max-h-[60vh] overflow-y-auto custom-scrollbar">
             <div key={members.page} className="overflow-x-auto animate-page-in">
               <Table>
                 <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
@@ -273,6 +274,85 @@ export default function MembersPage({
                 </TableBody>
               </Table>
             </div>
+          </div>
+
+          {/* Mobile Card View */}
+          <div className="md:hidden divide-y divide-slate-100 max-h-[60vh] overflow-y-auto custom-scrollbar p-4 space-y-4">
+            {filteredMembers.length === 0 ? (
+              <div className="flex flex-col items-center gap-4 py-12">
+                <UsersIcon className="h-12 w-12 text-muted-foreground/20" />
+                <p className="text-muted-foreground font-medium italic text-center">
+                  No members found matching your search.
+                </p>
+              </div>
+            ) : (
+              filteredMembers.map((member) => (
+                <div
+                  key={member.id}
+                  className="bg-slate-50/30 rounded-2xl p-5 space-y-4 animate-page-in border border-primary/5 shadow-sm"
+                >
+                  <div className="flex justify-between items-start">
+                    <div className="min-w-0">
+                      <h3 className="font-black text-lg truncate">
+                        {member.name}
+                      </h3>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {member.phone || "No phone recorded"}
+                      </p>
+                    </div>
+                    <BalanceBadge balance={member.balance} />
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-primary/5">
+                    <Badge
+                      variant="outline"
+                      className="capitalize rounded-lg px-3 py-1 border-primary/10 bg-primary/5 text-primary font-bold text-[10px]"
+                    >
+                      {member.role}
+                    </Badge>
+
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 rounded-xl hover:bg-amber-50 hover:text-amber-600 transition-colors"
+                        onClick={async () => {
+                          if (confirm(`Reset PIN for ${member.name}?`)) {
+                            await memberApi.update(tenantId, member.id, {
+                              pin: null,
+                            });
+                            toast.success("PIN reset successfully");
+                            members.refresh();
+                          }
+                        }}
+                      >
+                        <LockIcon className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 rounded-xl hover:bg-primary/10 hover:text-primary transition-colors"
+                        onClick={() =>
+                          router.push(
+                            `/t/${tenantId}/members/${member.id}/edit`,
+                          )
+                        }
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 rounded-xl hover:bg-destructive/10 hover:text-destructive transition-colors"
+                        onClick={() => handleDelete(member.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </CardContent>
       </Card>

@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
-import { MessageSquareText, PanelRightClose, PanelRightOpen, Sparkles } from 'lucide-react'
+import { ChevronRight, History, MessageSquareText, PanelRightClose, PanelRightOpen, Sparkles } from 'lucide-react'
 import { CopilotChat } from '@/components/CopilotChat'
+import { CopilotSessionManager } from '@/components/CopilotSessionManager'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import {
@@ -19,6 +20,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
   const { user } = useAuth()
   const [isOpen, setIsOpen] = useState(getInitialCopilotPanelOpen)
   const [isMobileOpen, setIsMobileOpen] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
   const desktopPanelRef = useRef<HTMLDivElement | null>(null)
   const desktopContentRef = useRef<HTMLDivElement | null>(null)
   const desktopHeaderIconRef = useRef<HTMLDivElement | null>(null)
@@ -86,37 +88,39 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
 
     if (isMobileOpen) {
       gsap.set(mobileBackdropRef.current, { pointerEvents: 'auto' })
-      gsap.fromTo(
-        mobileBackdropRef.current,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.22, ease: 'power2.out', overwrite: 'auto' },
-      )
-      gsap.fromTo(
-        mobilePanelRef.current,
-        { xPercent: 100, opacity: 0.8 },
-        { xPercent: 0, opacity: 1, duration: 0.32, ease: 'power3.out', overwrite: 'auto' },
-      )
-      return
+      gsap.to(mobileBackdropRef.current, {
+        opacity: 1,
+        duration: 0.25,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      })
+      gsap.to(mobilePanelRef.current, {
+        xPercent: 0,
+        opacity: 1,
+        duration: 0.45,
+        ease: 'power3.out',
+        overwrite: 'auto',
+      })
+    } else {
+      gsap.to(mobileBackdropRef.current, {
+        opacity: 0,
+        duration: 0.22,
+        ease: 'power2.in',
+        overwrite: 'auto',
+        onComplete: () => {
+          if (mobileBackdropRef.current) {
+            gsap.set(mobileBackdropRef.current, { pointerEvents: 'none' })
+          }
+        },
+      })
+      gsap.to(mobilePanelRef.current, {
+        xPercent: 100,
+        opacity: 0.85,
+        duration: 0.25,
+        ease: 'power2.in',
+        overwrite: 'auto',
+      })
     }
-
-    gsap.to(mobileBackdropRef.current, {
-      opacity: 0,
-      duration: 0.18,
-      ease: 'power2.in',
-      overwrite: 'auto',
-      onComplete: () => {
-        if (mobileBackdropRef.current) {
-          gsap.set(mobileBackdropRef.current, { pointerEvents: 'none' })
-        }
-      },
-    })
-    gsap.to(mobilePanelRef.current, {
-      xPercent: 100,
-      opacity: 0.85,
-      duration: 0.2,
-      ease: 'power2.in',
-      overwrite: 'auto',
-    })
   }, [isMobileOpen])
 
   useEffect(() => {
@@ -377,29 +381,52 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
               </div>
             </div>
 
-            <div className="relative shrink-0">
-              <span
-                ref={desktopHeaderToggleHaloRef}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-primary/15 ring-8 ring-primary/10 shadow-[0_18px_50px_-28px_rgba(14,165,233,0.6)]"
-              />
-              <Button
-                ref={desktopHeaderToggleRef}
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setIsOpen((current) => !current)}
-                className="relative h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur"
-                aria-label={isOpen ? 'Collapse assistant panel' : 'Expand assistant panel'}
-              >
-                {isOpen ? <PanelRightClose className="h-4 w-4 text-primary" /> : <PanelRightOpen className="h-4 w-4 text-primary" />}
-              </Button>
+            <div className="flex items-center gap-2 relative shrink-0">
+              {isOpen && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowHistory((prev) => !prev)}
+                  className={`h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur transition-colors ${
+                    showHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                  }`}
+                  title={showHistory ? 'Back to Chat' : 'Chat History'}
+                >
+                  {showHistory ? <MessageSquareText className="h-4 w-4" /> : <History className="h-4 w-4" />}
+                </Button>
+              )}
+              <div className="relative">
+                <span
+                  ref={desktopHeaderToggleHaloRef}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-primary/15 ring-8 ring-primary/10 shadow-[0_18px_50px_-28px_rgba(14,165,233,0.6)]"
+                />
+                <Button
+                  ref={desktopHeaderToggleRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsOpen((current) => !current)}
+                  className="relative h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur"
+                  aria-label={isOpen ? 'Collapse assistant panel' : 'Expand assistant panel'}
+                >
+                  {isOpen ? <PanelRightClose className="h-4 w-4 text-primary" /> : <PanelRightOpen className="h-4 w-4 text-primary" />}
+                </Button>
+              </div>
             </div>
           </div>
 
           {isOpen ? (
             <div ref={desktopContentRef} className="min-h-0 flex-1 p-4">
-              <CopilotChat tenantId={tenantId} memberId={user?.id} />
+              {showHistory ? (
+                <CopilotSessionManager
+                  tenantId={tenantId}
+                  onSelect={() => setShowHistory(false)}
+                />
+              ) : (
+                <CopilotChat tenantId={tenantId} memberId={user?.id} />
+              )}
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-between py-6">
@@ -434,7 +461,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         </aside>
       </div>
 
-      <div className="fixed bottom-5 right-5 z-40 xl:hidden">
+      <div className="fixed bottom-5 right-5 z-[90] xl:hidden">
         <span
           ref={mobileTriggerHaloRef}
           aria-hidden="true"
@@ -455,13 +482,13 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
 
       <div
         ref={mobileBackdropRef}
-        className="fixed inset-0 z-40 bg-slate-950/45 opacity-0 pointer-events-none xl:hidden"
+        className="fixed inset-0 z-[100] bg-slate-950/45 opacity-0 pointer-events-none xl:hidden"
         onClick={() => setIsMobileOpen(false)}
       />
 
       <div
         ref={mobilePanelRef}
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[92vw] translate-x-full flex-col border-l border-border/70 bg-background/95 shadow-[-40px_0_120px_-70px_rgba(15,23,42,0.75)] backdrop-blur-xl xl:hidden"
+        className="fixed inset-y-0 right-0 z-[101] flex w-full max-w-[92vw] flex-col border-l border-border/70 bg-background shadow-[-40px_0_120px_-70px_rgba(15,23,42,0.75)] xl:hidden"
       >
         <div className="flex items-center justify-between border-b border-border/70 px-4 py-4">
           <div className="flex items-center gap-3">
@@ -473,20 +500,40 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
               <p className="text-xs text-muted-foreground">{subtitle}</p>
             </div>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsMobileOpen(false)}
-            className="rounded-2xl"
-            aria-label="Close assistant panel"
-          >
-            <PanelRightClose className="h-4 w-4" />
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowHistory((prev) => !prev)}
+              className={`h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur transition-colors ${
+                showHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+              }`}
+            >
+              {showHistory ? <MessageSquareText className="h-4 w-4" /> : <History className="h-4 w-4" />}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsMobileOpen(false)}
+              className="relative h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur"
+              aria-label="Close assistant panel"
+            >
+              <PanelRightClose className="h-4 w-4 text-primary" />
+            </Button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 p-4">
-          <CopilotChat tenantId={tenantId} memberId={user?.id} />
+          {showHistory ? (
+            <CopilotSessionManager
+              tenantId={tenantId}
+              onSelect={() => setShowHistory(false)}
+            />
+          ) : (
+            <CopilotChat tenantId={tenantId} memberId={user?.id} />
+          )}
         </div>
       </div>
     </>

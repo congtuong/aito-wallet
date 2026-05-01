@@ -15,7 +15,7 @@ from app.services.cash_outs.service import CashOutService
 from app.schemas.pagination import PaginationParams, PaginatedResponse
 from typing import Annotated
 
-router = APIRouter(prefix="/cash-outs", tags=["cash-outs"])
+router = APIRouter(prefix="/api/cash-outs", tags=["cash-outs"])
 
 
 @router.post("", response_model=CashOutResponse, status_code=status.HTTP_201_CREATED)

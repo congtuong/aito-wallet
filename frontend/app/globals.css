@@ -144,3 +144,12 @@
 .animate-page-in {
   animation: page-fade-in 0.25s ease-out;
 }
+
+/* Hide scrollbar but keep functionality */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

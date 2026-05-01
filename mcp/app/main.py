@@ -761,18 +761,19 @@ async def get_monthly_report() -> dict:
 
 
 @mcp.tool()
-async def generate_bank_transfer_qr(transfer_id: str, bank_config_id: str | None = None) -> dict:
+async def generate_bank_transfer_qr(transfer_id: str) -> dict:
     """Generate a VietQR code for a PENDING transfer so the payer can scan and pay.
 
     WORKFLOW: list_transfers → generate_bank_transfer_qr → (payer pays) → request_payment_review → approve_payment_review
-    Use list_bank_configs first to find available bank accounts.
+    Bank account is resolved automatically: tenant default config → receiver's personal bank info.
 
     Args:
         transfer_id: UUID of the PENDING transfer (from close_expense or list_transfers).
-        bank_config_id: Optional specific bank config UUID. Defaults to the group's default bank account.
 
     Returns:
-        Dict containing QR image data and payment instructions for the member to scan.
+        Structured dict: {success, message, data: {transfer_id, amount, description,
+        transfer_content, status, bank_bin, bank_account_number, bank_account_name, qr_payload}}.
+        The qr_payload is a VietQR EMV string rendered as QR image by the frontend.
 
     After generating: Payer pays via bank app, then call request_payment_review to signal payment sent.
     """
@@ -782,7 +783,6 @@ async def generate_bank_transfer_qr(transfer_id: str, bank_config_id: str | None
         tenant_id=tenant_id,
         auth_token=auth_token,
         transfer_id=transfer_id,
-        bank_config_id=bank_config_id,
     )
 
 

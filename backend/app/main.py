@@ -22,6 +22,7 @@ from app.routers import (
     transfers,
     webhooks,
     ghost,
+    agents,
 )
 
 
@@ -59,6 +60,7 @@ app.include_router(activity.router)
 app.include_router(notes.router)
 app.include_router(recurring.router)
 app.include_router(reports.router)
+app.include_router(agents.router)
 
 
 @app.get("/health")

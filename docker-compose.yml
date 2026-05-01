@@ -39,14 +39,15 @@ services:
       - ./backend:/app
     networks:
       - default
+      - internal
 
   frontend:
     build: ./frontend
     ports:
       - "3000:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8000
-      - NEXT_PUBLIC_AGENTS_URL=http://localhost:8001
+      - NEXT_PUBLIC_API_URL=
+      - NEXT_PUBLIC_AGENTS_URL=
       - AGENTS_URL=http://agents:8001
     depends_on:
       backend:
@@ -60,6 +61,7 @@ services:
     environment:
       - MCP_API_KEY=${MCP_API_KEY}
       - JWT_SECRET=${JWT_SECRET}
+      - BACKEND_URL=http://backend:8000
     depends_on:
       db:
         condition: service_healthy
@@ -93,6 +95,20 @@ services:
       retries: 5
     networks:
       - internal
+      - default
+
+  nginx:
+    build: ./nginx
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+      agents:
+        condition: service_healthy
+    networks:
       - default
 
 volumes:

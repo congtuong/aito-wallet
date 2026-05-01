@@ -1,6 +1,7 @@
 """Agent models consolidated for database migrations."""
 
 import uuid
+from typing import Optional
 from sqlalchemy import Text, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,6 +25,7 @@ class AgentSession(Base, BaseMixin):
     __tablename__ = "agent_sessions"
     tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
     member_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     channel: Mapped[str] = mapped_column(default="web")  # "web" or "telegram"
     _messages: Mapped[str] = mapped_column(Text, name="messages", default="")
     updated_at: Mapped[str] = mapped_column(

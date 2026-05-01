@@ -2,7 +2,9 @@
 
 import { use, useEffect, useRef } from "react";
 import { CopilotChat } from "@/components/CopilotChat";
+import { CopilotSessionManager } from "@/components/CopilotSessionManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { History } from "lucide-react";
 import gsap from "gsap";
 
 export default function ChatPage({
@@ -39,6 +41,18 @@ export default function ChatPage({
             <div className="h-[660px]">
               <CopilotChat tenantId={tenantId} variant="page" />
             </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/70 bg-card/50 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <History className="h-4 w-4" />
+              Conversations
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0 h-[600px]">
+            <CopilotSessionManager tenantId={tenantId} />
           </CardContent>
         </Card>
 

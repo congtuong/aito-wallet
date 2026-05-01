@@ -8,7 +8,7 @@ from app.schemas.cash_out_note import NoteCreate, NoteResponse
 from app.services.cash_outs.notes_service import NotesService
 from app.schemas.pagination import PaginatedResponse, PaginationParams
 
-router = APIRouter(prefix="/notes", tags=["notes"])
+router = APIRouter(prefix="/api/notes", tags=["notes"])
 
 
 @router.post("", response_model=NoteResponse, status_code=status.HTTP_201_CREATED)

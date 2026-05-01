@@ -153,13 +153,29 @@ export default function GhostDashboard() {
     }
   };
 
+  const handleApprove = async (transferId: string) => {
+    try {
+      await paymentApi.approvePayment(tenantId, transferId);
+      toast.success("Transfer confirmed and completed");
+      loadData();
+    } catch (err) {
+      console.error("[Ghost] Approve error:", err);
+      toast.error("Could not confirm transfer. Please try again.");
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem("accessToken");
     document.cookie = "token=; path=/; Max-Age=0";
     router.push(`/t/${tenantId}/share`);
   };
 
-  const pendingTransfers = transfers.filter((t) => t.status !== "completed");
+  const pendingDebts = transfers.filter(
+    (t) => t.status !== "completed" && t.from_member_id === member?.id,
+  );
+  const pendingReceivables = transfers.filter(
+    (t) => t.status !== "completed" && t.to_member_id === member?.id,
+  );
 
   if (loading) {
     return (
@@ -244,80 +260,159 @@ export default function GhostDashboard() {
         </div>
 
         {/* Actionable Transfers */}
-        <section ref={pendingRef} className="space-y-4">
-          <div className="flex items-center justify-between px-2">
-            <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
-              <AlertCircle className="h-4 w-4 mr-2" />
-              Pending ({pendingTransfers.length})
-            </h2>
-          </div>
+        <section ref={pendingRef} className="space-y-8">
+          {/* Money to Pay */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between px-2">
+              <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
+                <AlertCircle className="h-4 w-4 mr-2" />
+                Money to Pay ({pendingDebts.length})
+              </h2>
+            </div>
 
-          <div className="space-y-4 max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar">
-            {pendingTransfers.map((transfer) => (
-              <Card
-                key={transfer.id}
-                className="border-primary/5 shadow-lg shadow-primary/[0.02] bg-card rounded-3xl overflow-hidden group hover:border-primary/20 transition-all"
-              >
-                <CardContent className="p-6">
-                  <div className="flex justify-between items-start mb-6">
-                    <div className="space-y-1">
-                      <p className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
-                        {transfer.description || "New Transaction"}
-                      </p>
-                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                        {new Date(transfer.created_at).toLocaleDateString(
-                          "en-US",
-                          { day: "numeric", month: "long" },
-                        )}
-                      </p>
+            <div className="space-y-4">
+              {pendingDebts.map((transfer) => (
+                <Card
+                  key={transfer.id}
+                  className="border-primary/5 shadow-lg shadow-primary/[0.02] bg-card rounded-3xl overflow-hidden group hover:border-primary/20 transition-all"
+                >
+                  <CardContent className="p-6">
+                    <div className="flex justify-between items-start mb-6">
+                      <div className="space-y-1">
+                        <p className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
+                          {transfer.description || "New Transaction"}
+                        </p>
+                        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                          Pay to:{" "}
+                          <span className="text-foreground font-bold">
+                            {transfer.to_member_name}
+                          </span>
+                        </p>
+                        <p className="text-[10px] text-muted-foreground/60 font-medium">
+                          {new Date(transfer.created_at).toLocaleDateString(
+                            "en-US",
+                            { day: "numeric", month: "long" },
+                          )}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-xl font-bold tracking-tight text-destructive">
+                          -{formatVnd(transfer.amount)}
+                        </p>
+                        <span className="text-[10px] font-black uppercase bg-destructive/10 text-destructive px-2 py-0.5 rounded-full">
+                          {transfer.status === "progressing"
+                            ? "Verifying"
+                            : "Unmatched"}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-xl font-bold tracking-tight text-destructive">
-                        -{formatVnd(transfer.amount)}
-                      </p>
-                      <span className="text-[10px] font-black uppercase bg-destructive/10 text-destructive px-2 py-0.5 rounded-full">
+                    <div className="grid grid-cols-2 gap-3">
+                      <Button
+                        className="h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold"
+                        onClick={() => handleGenerateQR(transfer.id)}
+                        disabled={
+                          isGeneratingQr || transfer.status === "progressing"
+                        }
+                      >
+                        {isGeneratingQr ? "Creating..." : "Scan QR"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-12 rounded-xl border-primary/10 hover:bg-primary/5 font-bold"
+                        onClick={() => handleMarkAsPaid(transfer.id)}
+                        disabled={transfer.status === "progressing"}
+                      >
                         {transfer.status === "progressing"
-                          ? "Verifying"
-                          : "Unmatched"}
-                      </span>
+                          ? "Awaiting Approval"
+                          : "I have paid"}
+                      </Button>
                     </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Button
-                      className="h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold"
-                      onClick={() => handleGenerateQR(transfer.id)}
-                      disabled={
-                        isGeneratingQr || transfer.status === "progressing"
-                      }
-                    >
-                      {isGeneratingQr ? "Creating..." : "Scan QR"}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="h-12 rounded-xl border-primary/10 hover:bg-primary/5 font-bold"
-                      onClick={() => handleMarkAsPaid(transfer.id)}
-                      disabled={transfer.status === "progressing"}
-                    >
-                      {transfer.status === "progressing"
-                        ? "Awaiting Approval"
-                        : "I have paid"}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              ))}
 
-            {pendingTransfers.length === 0 && (
-              <div className="text-center py-16 bg-card/50 rounded-[2.5rem] border border-dashed border-primary/10">
-                <div className="h-20 w-20 rounded-full bg-emerald-500/5 flex items-center justify-center mx-auto mb-4 scale-110">
-                  <CheckCircle2 className="h-10 w-10 text-emerald-500/40" />
+              {pendingDebts.length === 0 && (
+                <div className="text-center py-10 bg-card/50 rounded-[2.5rem] border border-dashed border-primary/10">
+                  <div className="h-16 w-16 rounded-full bg-emerald-500/5 flex items-center justify-center mx-auto mb-3">
+                    <CheckCircle2 className="h-8 w-8 text-emerald-500/40" />
+                  </div>
+                  <p className="text-muted-foreground font-medium text-sm">
+                    No debts to pay!
+                  </p>
                 </div>
-                <p className="text-muted-foreground font-medium text-lg leading-relaxed max-w-[200px] mx-auto">
-                  All clear! No pending balance.
-                </p>
-              </div>
-            )}
+              )}
+            </div>
           </div>
+
+          {/* Money to Receive */}
+          {pendingReceivables.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between px-2">
+                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
+                  <ArrowUpRight className="h-4 w-4 mr-2" />
+                  Money to Receive ({pendingReceivables.length})
+                </h2>
+              </div>
+
+              <div className="space-y-3">
+                {pendingReceivables.map((transfer) => (
+                  <Card
+                    key={transfer.id}
+                    className="border-primary/5 bg-emerald-500/[0.02] rounded-2xl overflow-hidden"
+                  >
+                    <CardContent className="p-4 flex justify-between items-center group/card">
+                      <div className="space-y-1">
+                        <p className="font-bold text-sm">
+                          {transfer.description || "Receivable"}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground uppercase tracking-widest">
+                          From:{" "}
+                          <span className="text-foreground font-bold">
+                            {transfer.from_member_name}
+                          </span>
+                        </p>
+                        <p className="text-[9px] text-muted-foreground/60">
+                          {new Date(transfer.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-emerald-600">
+                            +{formatVnd(transfer.amount)}
+                          </p>
+                          <span className="text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full">
+                            {transfer.status === "progressing"
+                              ? "Verifying"
+                              : "Pending"}
+                          </span>
+                        </div>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-10 w-10 rounded-xl bg-emerald-500/5 text-emerald-600 hover:bg-emerald-500/10 transition-all opacity-0 group-hover/card:opacity-100"
+                          onClick={() => handleGenerateQR(transfer.id)}
+                          disabled={isGeneratingQr}
+                          title="Show QR for this transfer"
+                        >
+                          <QrCode className="h-4 w-4" />
+                        </Button>
+                        {transfer.status === "progressing" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-10 px-4 rounded-xl border-emerald-500/20 text-emerald-600 hover:bg-emerald-500/5 font-bold animate-in fade-in slide-in-from-right-2"
+                            onClick={() => handleApprove(transfer.id)}
+                          >
+                            I have received
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Full History */}
@@ -345,7 +440,9 @@ export default function GhostDashboard() {
                           {t.description || "Transaction"}
                         </p>
                         <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">
-                          {t.status}
+                          {t.from_member_id === member?.id
+                            ? `To: ${t.to_member_name}`
+                            : `From: ${t.from_member_name}`}
                         </p>
                       </div>
                     </div>
@@ -390,7 +487,9 @@ export default function GhostDashboard() {
               Bank Transfer
             </DialogTitle>
             <DialogDescription className="text-center">
-              Use your banking app to scan the QR code below.
+              {qrData?.receiver_member_id === member?.id
+                ? "Show this QR to the sender so they can transfer money to you."
+                : "Use your banking app to scan the QR code below."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col items-center justify-center p-6 space-y-6">

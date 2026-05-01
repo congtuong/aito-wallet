@@ -313,17 +313,17 @@ export default function DebtsPage({
                   className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 overflow-hidden bg-white"
                 >
                   <CardContent className="p-0">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between p-6 gap-6">
-                      <div className="flex items-center gap-6">
-                        <div className="flex items-center gap-3">
-                          <div className="h-12 w-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                            <User className="h-6 w-6 text-slate-400" />
+                    <div className="flex items-center justify-between p-4 md:p-6 gap-8 overflow-x-auto scrollbar-none">
+                      <div className="flex items-center justify-start gap-4 md:gap-6 shrink-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                            <User className="h-5 w-5 md:h-6 md:w-6 text-slate-400" />
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
                               Debtor
                             </p>
-                            <p className="font-black text-lg">
+                            <p className="font-black text-base md:text-lg truncate">
                               {debt.from_member_id
                                 ? getMemberName(debt.from_member_id)
                                 : "System"}
@@ -331,56 +331,56 @@ export default function DebtsPage({
                           </div>
                         </div>
 
-                        <ArrowRight className="h-5 w-5 text-muted-foreground/30 hidden md:block" />
+                        <ArrowRight className="h-4 w-4 md:h-5 md:w-5 text-muted-foreground/30" />
 
-                        <div className="flex items-center gap-3">
-                          <div className="h-12 w-12 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
-                            <User className="h-6 w-6 text-primary" />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
+                            <User className="h-5 w-5 md:h-6 md:w-6 text-primary" />
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
                               Creditor
                             </p>
-                            <p className="font-black text-lg">
+                            <p className="font-black text-base md:text-lg truncate">
                               {getMemberName(debt.to_member_id)}
                             </p>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between md:justify-end gap-8 flex-1">
-                        <div className="text-right">
-                          <p className="text-2xl font-black text-primary">
+                      <div className="flex items-center justify-end gap-4 md:gap-8 shrink-0">
+                        <div className="text-left md:text-right">
+                          <p className="text-xl md:text-2xl font-black text-primary">
                             {formatVnd(debt.amount)}
                           </p>
-                          <div className="flex items-center justify-end gap-2 mt-1">
+                          <div className="flex items-center md:justify-end gap-2 mt-1">
                             <Badge
                               variant="outline"
-                              className={`text-[9px] uppercase font-black px-2 py-0 h-5 ${getStatusBadge(debt.status)}`}
+                              className={`text-[9px] uppercase font-black px-2 py-0 h-5 shrink-0 ${getStatusBadge(debt.status)}`}
                             >
                               {debt.status}
                             </Badge>
-                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[120px]">
+                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
                               {debt.description || "Expense Share"}
                             </span>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 md:gap-3">
                           {/* Approve Action */}
                           {debt.status === "progressing" &&
                             (currentMember?.id === debt.to_member_id ||
                               currentMember?.role === "admin" ||
                               currentMember?.role === "owner") && (
                               <Button
-                                className="h-12 md:px-6 rounded-xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/20 hover:scale-105 transition-all shrink-0"
+                                className="h-10 md:h-12 px-4 md:px-6 rounded-xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/20 hover:scale-105 transition-all shrink-0"
                                 onClick={() => handleApprove(debt.id)}
                                 disabled={isApproving === debt.id}
                               >
                                 {isApproving === debt.id ? (
-                                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                                  <Loader2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5 animate-spin" />
                                 ) : (
-                                  <CheckCircle2 className="mr-2 h-5 w-5" />
+                                  <CheckCircle2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
                                 )}
                                 <span className="hidden md:inline">
                                   Approve
@@ -390,7 +390,7 @@ export default function DebtsPage({
 
                           {debt.status !== "completed" && (
                             <Button
-                              className="h-12 w-12 md:w-auto md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform shrink-0"
+                              className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform shrink-0"
                               onClick={() => {
                                 setSelectedTransferId(debt.id);
                                 setIsQrModalOpen(true);
@@ -402,15 +402,21 @@ export default function DebtsPage({
                             >
                               {debt.status === "progressing" &&
                               currentMember?.id === debt.from_member_id ? (
-                                <Loader2 className="md:mr-2 h-5 w-5 animate-spin" />
+                                <Loader2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5 animate-spin" />
                               ) : (
-                                <QrCode className="md:mr-2 h-5 w-5" />
+                                <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
                               )}
                               <span className="hidden md:inline">
                                 {debt.status === "progressing" &&
                                 currentMember?.id === debt.from_member_id
                                   ? "Awaiting Review"
                                   : "Settle"}
+                              </span>
+                              <span className="md:hidden">
+                                {debt.status === "progressing" &&
+                                currentMember?.id === debt.from_member_id
+                                  ? ""
+                                  : ""}
                               </span>
                             </Button>
                           )}

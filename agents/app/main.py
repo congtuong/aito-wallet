@@ -93,7 +93,7 @@ try:
         agents=[],
         interfaces=[AGUI(agent_factory=create_agui_agent)],
         base_app=base_app,
-        cors_allowed_origins=["http://localhost:3000", "http://localhost:8000"],
+        cors_allowed_origins=["http://localhost:3000", "http://localhost:8000", "http://localhost"],
     )
     app = agent_os.get_app()
 except Exception as e:

@@ -13,7 +13,7 @@ from app.schemas.recurring import (
 from app.services.recurring.service import RecurringService
 from app.schemas.pagination import PaginatedData, PaginationParams
 
-router = APIRouter(prefix="/recurring", tags=["recurring"])
+router = APIRouter(prefix="/api/recurring", tags=["recurring"])
 
 
 @router.post(

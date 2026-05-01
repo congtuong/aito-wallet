@@ -7,9 +7,10 @@ import { ReactNode, useMemo } from 'react'
 
 interface CopilotKitWithAuthProps {
   children: ReactNode
+  sessionId?: string
 }
 
-export function CopilotKitWithAuth({ children }: CopilotKitWithAuthProps) {
+export function CopilotKitWithAuth({ children, sessionId }: CopilotKitWithAuthProps) {
   const { accessToken } = useAuth()
 
   const headers = useMemo(() => getAuthHeaders(accessToken), [accessToken])
@@ -19,6 +20,7 @@ export function CopilotKitWithAuth({ children }: CopilotKitWithAuthProps) {
       runtimeUrl={getCopilotRuntimeUrl()}
       agent={getAgentName()}
       headers={headers}
+      threadId={sessionId}
     >
       {children}
     </CopilotKit>

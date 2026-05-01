@@ -161,7 +161,7 @@ export default function DashboardPage({
   return (
     <div ref={containerRef} className="space-y-10 pb-12">
       {/* Premium Hero Card */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="flex items-center gap-6">
           <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
             <TrendingUp className="h-8 w-8" />
@@ -197,11 +197,11 @@ export default function DashboardPage({
       {/* Premium Quick Action Bar */}
       <div
         ref={actionsRef}
-        className="grid grid-cols-2 md:grid-cols-4 gap-6 animate-action-container"
+        className="flex md:grid md:grid-cols-4 gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0"
       >
         <button
           onClick={() => openQuickAction("expense")}
-          className="animate-action group relative h-32 rounded-[2.5rem] bg-gradient-to-br from-primary to-indigo-600 p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden"
+          className="animate-action group relative h-32 rounded-[2rem] bg-gradient-to-br from-primary to-indigo-600 p-5 md:p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
           <div className="absolute top-0 right-0 p-6 opacity-20 group-hover:scale-110 transition-transform duration-500">
             <PlusCircle className="h-16 w-16 text-white" />
@@ -219,7 +219,7 @@ export default function DashboardPage({
 
         <button
           onClick={() => openQuickAction("topup")}
-          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden"
+          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
           <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
             <Wallet className="h-16 w-16 text-primary" />
@@ -237,7 +237,7 @@ export default function DashboardPage({
 
         <button
           onClick={() => openQuickAction("member")}
-          className="animate-action group relative h-32 rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden"
+          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
           <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
             <UserPlus className="h-16 w-16 text-primary" />
@@ -253,8 +253,11 @@ export default function DashboardPage({
           </p>
         </button>
 
-        <Link href={`/t/${tenantId}/settings`} className="h-32">
-          <button className="animate-action group relative h-full w-full rounded-[2.5rem] bg-white border border-primary/5 p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden text-left">
+        <Link
+          href={`/t/${tenantId}/settings`}
+          className="h-32 shrink-0 w-[160px] md:w-auto"
+        >
+          <button className="animate-action group relative h-full w-full rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden text-left">
             <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
               <TrendingUp className="h-16 w-16 text-primary" />
             </div>
@@ -272,8 +275,8 @@ export default function DashboardPage({
       </div>
 
       {/* Core Stats */}
-      <div className="grid gap-6 md:grid-cols-3">
-        <Card className="animate-card border-primary/5 bg-gradient-to-br from-primary to-indigo-600 text-white rounded-[2.5rem] shadow-2xl relative overflow-hidden">
+      <div className="flex md:grid gap-6 md:grid-cols-3 overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">
+        <Card className="animate-card border-primary/5 bg-gradient-to-br from-primary to-indigo-600 text-white rounded-[2rem] md:rounded-[2.5rem] shadow-2xl relative overflow-hidden shrink-0 w-[280px] md:w-auto">
           <div className="absolute top-0 right-0 p-8 opacity-10">
             <DollarSign className="h-24 w-24" />
           </div>
@@ -292,7 +295,7 @@ export default function DashboardPage({
           </CardContent>
         </Card>
 
-        <Card className="animate-card border-primary/5 bg-white rounded-[2.5rem] shadow-sm relative overflow-hidden group">
+        <Card className="animate-card border-primary/5 bg-white rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group shrink-0 w-[280px] md:w-auto">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
               Active Members
@@ -308,7 +311,7 @@ export default function DashboardPage({
           </CardContent>
         </Card>
 
-        <Card className="animate-card border-primary/5 bg-white rounded-[2.5rem] shadow-sm relative overflow-hidden group">
+        <Card className="animate-card border-primary/5 bg-white rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
               Total Expenses
@@ -389,7 +392,7 @@ export default function DashboardPage({
             See All <ChevronRight className="h-3 w-3" />
           </Link>
         </div>
-        <Card className="rounded-[2.5rem] border-primary/5 bg-white shadow-sm overflow-hidden">
+        <Card className="rounded-[2rem] md:rounded-[2.5rem] border-primary/5 bg-white shadow-sm overflow-hidden">
           <CardContent className="p-2 space-y-1">
             <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
               {recentCashOuts.length === 0 ? (

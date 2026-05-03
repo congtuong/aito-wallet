@@ -201,76 +201,82 @@ export default function DashboardPage({
       >
         <button
           onClick={() => openQuickAction("expense")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-gradient-to-br from-primary to-indigo-600 p-5 md:p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          className="animate-action group relative h-32 rounded-[2rem] bg-gradient-to-br from-primary to-indigo-600 p-5 md:p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
-          <div className="absolute top-0 right-0 p-6 opacity-20 group-hover:scale-110 transition-transform duration-500">
-            <PlusCircle className="h-16 w-16 text-white" />
+          <div className="absolute -top-2 -right-2 p-0 opacity-15 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
+            <PlusCircle className="h-20 w-20 text-white" />
           </div>
-          <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center mb-3">
-            <PlusCircle className="h-5 w-5 text-white" />
+          <div className="relative z-10">
+            <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center mb-3">
+              <PlusCircle className="h-5 w-5 text-white" />
+            </div>
+            <p className="font-black text-white text-lg leading-tight mb-0.5">
+              Split Expense
+            </p>
+            <p className="text-[10px] text-white/70 uppercase font-black tracking-widest">
+              Instant recording
+            </p>
           </div>
-          <p className="font-black text-white text-lg leading-tight mb-0.5">
-            Split Expense
-          </p>
-          <p className="text-[10px] text-white/70 uppercase font-black tracking-widest">
-            Instant recording
-          </p>
         </button>
 
         <button
           onClick={() => openQuickAction("topup")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
-          <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
-            <Wallet className="h-16 w-16 text-primary" />
+          <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
+            <Wallet className="h-20 w-20 text-primary" />
           </div>
-          <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-            <Wallet className="h-5 w-5 text-emerald-500" />
+          <div className="relative z-10">
+            <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <Wallet className="h-5 w-5 text-emerald-500" />
+            </div>
+            <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+              Record Top-up
+            </p>
+            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+              Payment received
+            </p>
           </div>
-          <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-            Record Top-up
-          </p>
-          <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-            Payment received
-          </p>
         </button>
 
         <button
           onClick={() => openQuickAction("member")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
-          <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
-            <UserPlus className="h-16 w-16 text-primary" />
+          <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
+            <UserPlus className="h-20 w-20 text-primary" />
           </div>
-          <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-            <UserPlus className="h-5 w-5 text-blue-500" />
+          <div className="relative z-10">
+            <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <UserPlus className="h-5 w-5 text-blue-500" />
+            </div>
+            <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+              Add Member
+            </p>
+            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+              New ghost/user
+            </p>
           </div>
-          <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-            Add Member
-          </p>
-          <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-            New ghost/user
-          </p>
         </button>
 
         <Link
-          href={`/t/${tenantId}/settings`}
-          className="h-32 shrink-0 w-[160px] md:w-auto"
+          href={`/t/${tenantId}/reports`}
+          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto block"
         >
-          <button className="animate-action group relative h-full w-full rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-[transform,box-shadow,border-color,background-color,color] duration-300 overflow-hidden text-left">
-            <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform duration-500">
-              <TrendingUp className="h-16 w-16 text-primary" />
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <TrendingUp className="h-5 w-5 text-slate-600" />
+          <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
+            <TrendingUp className="h-20 w-20 text-primary" />
+          </div>
+          <div className="relative z-10">
+            <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <TrendingUp className="h-5 w-5 text-amber-500" />
             </div>
             <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              View Reports
+              Reports
             </p>
             <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              Full analytics
+              Financial overview
             </p>
-          </button>
+          </div>
         </Link>
       </div>
 

@@ -1,5 +1,6 @@
 import uuid
 import re
+import urllib.parse
 
 
 BANK_LIST = [
@@ -472,336 +473,6 @@ TRANSFER_CONTENT_PREFIX = "BM"
 TRANSFER_CONTENT_PATTERN = re.compile(rf"{TRANSFER_CONTENT_PREFIX}[0-9A-F]{{32}}")
 
 
-class BankQR:
-    def __init__(self):
-        self.payload_format_indicator = "000201"
-        self.point_of_initiation_method = "010212"
-        self.consumer_account_information = ""
-        self.guid = "0010A000000727"
-        self.service_code = "0208QRIBFTTA"
-        self.transaction_currency = "5303704"
-        self.transaction_amount = ""
-        self.country_code = "5802VN"
-        self.additional_data_field_template = ""
-
-    def convert_length(self, string: str) -> str:
-        num = len(string)
-        return f"0{num}" if num < 10 else str(num)
-
-    def set_transaction_amount(self, money: str):
-        length = self.convert_length(money)
-        self.transaction_amount = f"54{length}{money}"
-        return self
-
-    def set_beneficiary_organization(self, acquirer_id: str, consumer_id: str):
-        acquirer_length = self.convert_length(acquirer_id)
-        acquirer = f"00{acquirer_length}{acquirer_id}"
-        consumer_length = self.convert_length(consumer_id)
-        consumer = f"01{consumer_length}{consumer_id}"
-        beneficiary_organization = f"{acquirer}{consumer}"
-        beneficiary_organization_length = self.convert_length(beneficiary_organization)
-        consumer_account_information = (
-            f"{self.guid}01{beneficiary_organization_length}{beneficiary_organization}"
-            f"{self.service_code}"
-        )
-        consumer_account_information_length = self.convert_length(
-            consumer_account_information
-        )
-        self.consumer_account_information = (
-            f"38{consumer_account_information_length}{consumer_account_information}"
-        )
-        return self
-
-    def set_additional_data_field_template(self, content: str):
-        content_length = self.convert_length(content)
-        additional_data = f"08{content_length}{content}"
-        additional_data_field_template_length = self.convert_length(additional_data)
-        self.additional_data_field_template = (
-            f"62{additional_data_field_template_length}{additional_data}"
-        )
-        return self
-
-    def calc_crc(self, string: str) -> int:
-        crc_table = [
-            0x0000,
-            0x1021,
-            0x2042,
-            0x3063,
-            0x4084,
-            0x50A5,
-            0x60C6,
-            0x70E7,
-            0x8108,
-            0x9129,
-            0xA14A,
-            0xB16B,
-            0xC18C,
-            0xD1AD,
-            0xE1CE,
-            0xF1EF,
-            0x1231,
-            0x0210,
-            0x3273,
-            0x2252,
-            0x52B5,
-            0x4294,
-            0x72F7,
-            0x62D6,
-            0x9339,
-            0x8318,
-            0xB37B,
-            0xA35A,
-            0xD3BD,
-            0xC39C,
-            0xF3FF,
-            0xE3DE,
-            0x2462,
-            0x3443,
-            0x0420,
-            0x1401,
-            0x64E6,
-            0x74C7,
-            0x44A4,
-            0x5485,
-            0xA56A,
-            0xB54B,
-            0x8528,
-            0x9509,
-            0xE5EE,
-            0xF5CF,
-            0xC5AC,
-            0xD58D,
-            0x3653,
-            0x2672,
-            0x1611,
-            0x0630,
-            0x76D7,
-            0x66F6,
-            0x5695,
-            0x46B4,
-            0xB75B,
-            0xA77A,
-            0x9719,
-            0x8738,
-            0xF7DF,
-            0xE7FE,
-            0xD79D,
-            0xC7BC,
-            0x48C4,
-            0x58E5,
-            0x6886,
-            0x78A7,
-            0x0840,
-            0x1861,
-            0x2802,
-            0x3823,
-            0xC9CC,
-            0xD9ED,
-            0xE98E,
-            0xF9AF,
-            0x8948,
-            0x9969,
-            0xA90A,
-            0xB92B,
-            0x5AF5,
-            0x4AD4,
-            0x7AB7,
-            0x6A96,
-            0x1A71,
-            0x0A50,
-            0x3A33,
-            0x2A12,
-            0xDBFD,
-            0xCBDC,
-            0xFBBF,
-            0xEB9E,
-            0x9B79,
-            0x8B58,
-            0xBB3B,
-            0xAB1A,
-            0x6CA6,
-            0x7C87,
-            0x4CE4,
-            0x5CC5,
-            0x2C22,
-            0x3C03,
-            0x0C60,
-            0x1C41,
-            0xEDAE,
-            0xFD8F,
-            0xCDEC,
-            0xDDCD,
-            0xAD2A,
-            0xBD0B,
-            0x8D68,
-            0x9D49,
-            0x7E97,
-            0x6EB6,
-            0x5ED5,
-            0x4EF4,
-            0x3E13,
-            0x2E32,
-            0x1E51,
-            0x0E70,
-            0xFF9F,
-            0xEFBE,
-            0xDFDD,
-            0xCFFC,
-            0xBF1B,
-            0xAF3A,
-            0x9F59,
-            0x8F78,
-            0x9188,
-            0x81A9,
-            0xB1CA,
-            0xA1EB,
-            0xD10C,
-            0xC12D,
-            0xF14E,
-            0xE16F,
-            0x1080,
-            0x00A1,
-            0x30C2,
-            0x20E3,
-            0x5004,
-            0x4025,
-            0x7046,
-            0x6067,
-            0x83B9,
-            0x9398,
-            0xA3FB,
-            0xB3DA,
-            0xC33D,
-            0xD31C,
-            0xE37F,
-            0xF35E,
-            0x02B1,
-            0x1290,
-            0x22F3,
-            0x32D2,
-            0x4235,
-            0x5214,
-            0x6277,
-            0x7256,
-            0xB5EA,
-            0xA5CB,
-            0x95A8,
-            0x8589,
-            0xF56E,
-            0xE54F,
-            0xD52C,
-            0xC50D,
-            0x34E2,
-            0x24C3,
-            0x14A0,
-            0x0481,
-            0x7466,
-            0x6447,
-            0x5424,
-            0x4405,
-            0xA7DB,
-            0xB7FA,
-            0x8799,
-            0x97B8,
-            0xE75F,
-            0xF77E,
-            0xC71D,
-            0xD73C,
-            0x26D3,
-            0x36F2,
-            0x0691,
-            0x16B0,
-            0x6657,
-            0x7676,
-            0x4615,
-            0x5634,
-            0xD94C,
-            0xC96D,
-            0xF90E,
-            0xE92F,
-            0x99C8,
-            0x89E9,
-            0xB98A,
-            0xA9AB,
-            0x5844,
-            0x4865,
-            0x7806,
-            0x6827,
-            0x18C0,
-            0x08E1,
-            0x3882,
-            0x28A3,
-            0xCB7D,
-            0xDB5C,
-            0xEB3F,
-            0xFB1E,
-            0x8BF9,
-            0x9BD8,
-            0xABBB,
-            0xBB9A,
-            0x4A75,
-            0x5A54,
-            0x6A37,
-            0x7A16,
-            0x0AF1,
-            0x1AD0,
-            0x2AB3,
-            0x3A92,
-            0xFD2E,
-            0xED0F,
-            0xDD6C,
-            0xCD4D,
-            0xBDAA,
-            0xAD8B,
-            0x9DE8,
-            0x8DC9,
-            0x7C26,
-            0x6C07,
-            0x5C64,
-            0x4C45,
-            0x3CA2,
-            0x2C83,
-            0x1CE0,
-            0x0CC1,
-            0xEF1F,
-            0xFF3E,
-            0xCF5D,
-            0xDF7C,
-            0xAF9B,
-            0xBFBA,
-            0x8FD9,
-            0x9FF8,
-            0x6E17,
-            0x7E36,
-            0x4E55,
-            0x5E74,
-            0x2E93,
-            0x3EB2,
-            0x0ED1,
-            0x1EF0,
-        ]
-
-        crc = 0xFFFF
-        for char in string:
-            c = ord(char)
-            if c > 255:
-                raise ValueError("Character out of range")
-            index = (c ^ (crc >> 8)) & 0xFF
-            crc = crc_table[index] ^ (crc << 8)
-
-        return crc & 0xFFFF
-
-    def build(self) -> str:
-        content_qr = (
-            f"{self.payload_format_indicator}{self.point_of_initiation_method}"
-            f"{self.consumer_account_information}{self.transaction_currency}"
-            f"{self.transaction_amount}{self.country_code}"
-            f"{self.additional_data_field_template}6304"
-        )
-        crc = format(self.calc_crc(content_qr), "04x").upper()
-        return f"{content_qr}{crc}"
-
-
 def parse_transfer_content(content: str) -> uuid.UUID | None:
     if not content.startswith(TRANSFER_CONTENT_PREFIX):
         return None
@@ -832,27 +503,33 @@ def build_bank_qr_payload(
     bank_account_number: str,
     amount: int,
     transfer_content: str,
+    bank_account_name: str | None = None,
 ) -> str:
+    """Build VietQR image URL for a transfer.
+
+    Args:
+        bank_bin: Bank BIN code
+        bank_account_number: Bank account number
+        amount: Transfer amount
+        transfer_content: Transfer content (BM...)
+        bank_account_name: Optional bank account name
+
+    Returns:
+        VietQR image URL
+    """
     if amount <= 0:
         raise ValueError("Amount must be greater than 0")
 
-    bank_qr = BankQR()
-    bank_qr.set_beneficiary_organization(bank_bin, bank_account_number)
-    bank_qr.set_transaction_amount(str(amount))
-    bank_qr.set_additional_data_field_template(transfer_content)
-    return bank_qr.build()
-
-
-def generate_qr_code(data: str, filename: str = "qrcode.png") -> None:
-    import qrcode
-
-    qr = qrcode.QRCode(
-        version=1,
-        error_correction=qrcode.constants.ERROR_CORRECT_L,
-        box_size=10,
-        border=4,
+    # VietQR Quick Link format
+    # https://img.vietqr.io/image/<BANK_ID>-<ACCOUNT_NO>-<TEMPLATE>.png?amount=<AMOUNT>&addInfo=<DESCRIPTION>&accountName=<ACCOUNT_NAME>
+    base_url = (
+        f"https://img.vietqr.io/image/{bank_bin}-{bank_account_number}-compact2.png"
     )
-    qr.add_data(data)
-    qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
-    img.save(filename)
+    params = {
+        "amount": amount,
+        "addInfo": transfer_content,
+    }
+    if bank_account_name:
+        params["accountName"] = bank_account_name
+
+    return f"{base_url}?{urllib.parse.urlencode(params)}"

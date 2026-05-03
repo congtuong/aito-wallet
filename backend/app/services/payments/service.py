@@ -429,6 +429,7 @@ class PaymentService:
             bank_account_number,
             transfer.amount,
             transfer_content,
+            bank_account_name=bank_account_name,
         )
 
         bank_details = {

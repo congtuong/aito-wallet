@@ -64,7 +64,7 @@ export default function JoinPage() {
       setIsLoading(true);
       const tenant = await tenantApi.join({ invite_code: inviteCode.trim() });
       toast.success("Successfully joined the group!");
-      router.push(`/t/${tenant.id}`);
+      window.location.href = `/t/${tenant.id}`;
     } catch (error) {
       console.error("Failed to join group:", error);
       toast.error("Invalid or expired invite code");
@@ -115,7 +115,7 @@ export default function JoinPage() {
                   type="button"
                   variant="link"
                   className="text-sm"
-                  onClick={() => router.push("/")}
+                  onClick={() => (window.location.href = "/")}
                 >
                   Back to Home
                 </Button>

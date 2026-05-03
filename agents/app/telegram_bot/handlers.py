@@ -1,19 +1,70 @@
-"""Telegram bot message handlers."""
+import json
 import logging
 import uuid
+import urllib.parse
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Dict, List
 
 import secrets
-from telegram import Update
+from telegram import Update, Message as TelegramMessage
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ContextTypes
 
+from agno.run.agent import RunEvent
 from app.agent.factory import create_agent
 from app.agent.session import get_or_create_session, save_message
+from app.agent.agui.utils import extract_response_chunk_content
 from app.telegram_bot.auth import get_linked_member
 
 logger = logging.getLogger(__name__)
+
+
+class ToolCallTracker:
+    """Tracks and formats tool calls for Telegram feedback."""
+
+    def __init__(self):
+        self.tool_calls: Dict[str, Dict[str, Any]] = {}
+        self.order: List[str] = []
+
+    def add_call(self, call_id: str, name: str, args: Any):
+        if call_id not in self.tool_calls:
+            self.tool_calls[call_id] = {
+                "name": name,
+                "args": args,
+                "result": None,
+                "status": "running",
+            }
+            self.order.append(call_id)
+
+    def add_result(self, call_id: str, result: Any):
+        if call_id in self.tool_calls:
+            self.tool_calls[call_id]["result"] = result
+            self.tool_calls[call_id]["status"] = "completed"
+
+    def format_for_telegram(self) -> str:
+        if not self.order:
+            return "🤔 *Đang suy nghĩ...*"
+
+        text = "🛠 **TIẾN TRÌNH XỬ LÝ**\n\n"
+        for call_id in self.order:
+            call = self.tool_calls[call_id]
+            if call["status"] == "running":
+                text += f"⏳ **Đang gọi:** `{call['name']}`\n"
+                try:
+                    args_str = json.dumps(call["args"], ensure_ascii=False)
+                    if len(args_str) < 100:
+                        text += f"   └ 📥 `{args_str}`\n"
+                except Exception:
+                    pass
+            else:
+                text += f"✅ **Hoàn thành:** `{call['name']}`\n"
+                if call["result"] is not None:
+                    res_str = str(call["result"])
+                    if len(res_str) > 200:
+                        res_str = res_str[:197] + "..."
+                    text += f"   └ 📤 `{res_str}`\n"
+            text += "\n"
+        return text.strip()
 
 
 async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -196,7 +247,6 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 # Add a "Thinking" reaction to the user's message
                 await update.message.set_reaction(reaction="🤔")
             except Exception:
-                # Reactions might fail if not supported or not allowed
                 pass
 
             await context.bot.send_chat_action(
@@ -204,10 +254,91 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 action=ChatAction.TYPING
             )
 
-        # Get response from agent
-        # agent.run returns a RunResponse object, content is in content
-        run_response = await agent.arun(user_text)
-        response_text = run_response.content if hasattr(run_response, "content") else str(run_response)
+        # Initial status message
+        status_msg = await update.message.reply_text(
+            "🤔 *Đang suy nghĩ...*",
+            parse_mode=ParseMode.MARKDOWN
+        )
+
+        tracker = ToolCallTracker()
+        full_response = ""
+        last_tracker_text = ""
+
+        try:
+            # Get response from agent with streaming to capture tool calls
+            async for chunk in agent.arun(user_text, stream=True):
+                # Handle tool calls
+                if chunk.event == RunEvent.tool_call_started:
+                    tool_call = chunk.tool
+                    if tool_call:
+                        tracker.add_call(
+                            tool_call.tool_call_id,
+                            tool_call.tool_name,
+                            tool_call.tool_args
+                        )
+                        current_text = tracker.format_for_telegram()
+                        if current_text != last_tracker_text:
+                            try:
+                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
+                                last_tracker_text = current_text
+                            except Exception:
+                                pass
+
+                elif chunk.event == RunEvent.tool_call_completed:
+                    tool_call = chunk.tool
+                    if tool_call:
+                        tracker.add_result(tool_call.tool_call_id, tool_call.result)
+                        current_text = tracker.format_for_telegram()
+                        if current_text != last_tracker_text:
+                            try:
+                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
+                                last_tracker_text = current_text
+                            except Exception:
+                                pass
+
+                        # Handle special tool results (like QR codes)
+                        if tool_call.tool_name == "generate_bank_transfer_qr":
+                            result = tool_call.result
+                            if result and result.get("success") and "data" in result:
+                                d = result["data"]
+                                try:
+                                    # Use the backend provided QR payload if it's a URL, otherwise construct it
+                                    qr_url = d.get("qr_payload")
+                                    if not qr_url or not qr_url.startswith("http"):
+                                        base_url = f"https://img.vietqr.io/image/{d['bank_bin']}-{d['bank_account_number']}-compact2.png"
+                                        params = {
+                                            "amount": int(d["amount"]),
+                                            "addInfo": d["transfer_content"],
+                                            "accountName": d.get("bank_account_name", "")
+                                        }
+                                        qr_url = f"{base_url}?{urllib.parse.urlencode(params)}"
+
+                                    await update.message.reply_photo(
+                                        photo=qr_url,
+                                        caption=(
+                                            f"💸 **Thông tin chuyển khoản**\n\n"
+                                            f"👤 Chủ tài khoản: `{d.get('bank_account_name', 'N/A')}`\n"
+                                            f"🏦 Ngân hàng: `{d['bank_bin']}`\n"
+                                            f"🔢 Số tài khoản: `{d['bank_account_number']}`\n"
+                                            f"💰 Số tiền: `{int(d['amount']):,} VND`\n"
+                                            f"📝 Nội dung: `{d['transfer_content']}`\n\n"
+                                            f"*Vui lòng quét mã QR để thanh toán nhanh hơn.*"
+                                        ),
+                                        parse_mode=ParseMode.MARKDOWN
+                                    )
+                                except Exception as qr_err:
+                                    logger.error("Failed to send QR photo: %s", qr_err)
+
+                # Handle text content
+                elif chunk.event == RunEvent.run_content:
+                    content = extract_response_chunk_content(chunk)
+                    if content:
+                        full_response += content
+
+        except Exception as e:
+            logger.error("Error during agent run: %s", e, exc_info=True)
+            await status_msg.edit_text(f"❌ *Có lỗi xảy ra:* {str(e)}", parse_mode=ParseMode.MARKDOWN)
+            return
 
         # Log session state for history debugging
         logger.info(
@@ -217,6 +348,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
 
         # Save assistant response
+        response_text = full_response.strip() or "✅ Đã xử lý xong."
         await save_message(
             db,
             session,
@@ -228,8 +360,30 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         await db.commit()
 
-        # Send response
-        await update.message.reply_text(response_text, parse_mode=ParseMode.MARKDOWN)
+        # Update status message to final state
+        final_tracker_text = tracker.format_for_telegram()
+        if tracker.order:
+            await status_msg.edit_text(f"{final_tracker_text}\n\n✅ *Hoàn thành*", parse_mode=ParseMode.MARKDOWN)
+        else:
+            # If no tools were called, we can just delete the "Thinking" message to keep it clean
+            try:
+                await status_msg.delete()
+            except Exception:
+                pass
+
+        # Send final text response
+        if full_response:
+            await update.message.reply_text(full_response, parse_mode=ParseMode.MARKDOWN)
+        elif not tracker.order:
+            # Fallback if no content and no tools
+            await update.message.reply_text("✅ Đã xử lý yêu cầu của bạn.", parse_mode=ParseMode.MARKDOWN)
+
+        # Update reaction to show completion
+        if update.message:
+            try:
+                await update.message.set_reaction(reaction="👍")
+            except Exception:
+                pass
 
         # Update reaction to show completion
         if update.message:

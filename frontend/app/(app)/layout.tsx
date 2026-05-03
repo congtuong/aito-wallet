@@ -92,11 +92,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const tenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
 
   useEffect(() => {
-    if (
-      tenantId &&
-      tenants.length > 0 &&
-      !tenants.some((t) => t.id === tenantId)
-    ) {
+    if (tenantId && !tenants.some((t) => t.id === tenantId)) {
       tenantApi
         .list()
         .then(setTenants)
@@ -105,16 +101,37 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   }, [tenantId, tenants]);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    requestAnimationFrame(() => setMounted(true));
+  }, []);
 
   // Only show copilot if we have a valid tenant that is loaded in our list
   const currentTenant = tenants.find((t) => t.id === tenantId);
   const showCopilotPanel =
-    shouldShowCopilotPanel(pathname) && !!tenantId && !!currentTenant;
+    mounted &&
+    shouldShowCopilotPanel(pathname) &&
+    !!tenantId &&
+    !!currentTenant;
 
-  if (isLoading || !user) {
+  // If we are on a tenant-specific page, we MUST wait for the tenant metadata to load
+  // to avoid crashes in child components that expect a valid group context.
+  const isWaitingForTenant = tenantId && !currentTenant;
+
+  if (!mounted || isLoading || !user || isWaitingForTenant) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="text-lg">Loading...</div>
+      <div className="flex h-screen items-center justify-center bg-white">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-12 w-12 rounded-2xl bg-slate-900 flex items-center justify-center text-white shadow-xl animate-bounce">
+            <Trophy className="h-6 w-6" />
+          </div>
+          <div className="text-lg font-bold text-slate-900 animate-pulse">
+            {isWaitingForTenant
+              ? "Synchronizing Group..."
+              : "Initializing Luminous..."}
+          </div>
+        </div>
       </div>
     );
   }
@@ -287,8 +304,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const tenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
 
   return (
-    <QuickActionProvider key={tenantId || "global"}>
-      <CopilotSessionProvider key={tenantId || "global"} tenantId={tenantId}>
+    <QuickActionProvider>
+      <CopilotSessionProvider tenantId={tenantId}>
         <CopilotWrapper tenantId={tenantId}>
           <AppLayoutContent>{children}</AppLayoutContent>
         </CopilotWrapper>

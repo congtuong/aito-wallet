@@ -97,7 +97,7 @@ export default function HomePage() {
     try {
       const tenant = await tenantApi.create({ name: newTenantName.trim() });
       toast.success("Group created!");
-      router.push(`/t/${tenant.id}`);
+      window.location.href = `/t/${tenant.id}`;
     } catch {
       toast.error("Failed to create group");
     } finally {
@@ -193,11 +193,11 @@ export default function HomePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Link href="/join">
+                <div onClick={() => (window.location.href = "/join")}>
                   <Button variant="outline" className="w-full">
                     Enter invite code
                   </Button>
-                </Link>
+                </div>
               </CardContent>
             </Card>
 
@@ -209,7 +209,10 @@ export default function HomePage() {
                 </h2>
                 <div className="grid gap-3">
                   {tenants.map((tenant) => (
-                    <Link key={tenant.id} href={`/t/${tenant.id}`}>
+                    <div
+                      key={tenant.id}
+                      onClick={() => (window.location.href = `/t/${tenant.id}`)}
+                    >
                       <Card className="hover:border-primary/50 transition-colors cursor-pointer">
                         <CardContent className="flex items-center justify-between py-4">
                           <div className="flex items-center gap-3">
@@ -226,7 +229,7 @@ export default function HomePage() {
                           <ArrowRight className="h-5 w-5 text-muted-foreground" />
                         </CardContent>
                       </Card>
-                    </Link>
+                    </div>
                   ))}
                 </div>
               </div>

@@ -105,6 +105,12 @@ export function BankTransferQrRenderer({ status, result }: BankTransferQrRendere
         return
       }
 
+      // If the payload is already a URL (VietQR quick link), use it directly
+      if (qrResponse.qr_payload.startsWith('http')) {
+        setQrDataUrl(qrResponse.qr_payload)
+        return
+      }
+
       const url = await QRCode.toDataURL(qrResponse.qr_payload, {
         width: 280,
         margin: 1,

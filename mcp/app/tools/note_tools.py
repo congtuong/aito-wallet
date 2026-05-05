@@ -16,7 +16,11 @@ async def _resolve_member(repo: MemberRepo, tenant_uuid: uuid.UUID, identifier: 
     if member is not None:
         return member
     try:
-        return await repo.get_by_id(uuid.UUID(identifier))
+        member_uuid = uuid.UUID(identifier)
+        member = await repo.get_by_id(member_uuid)
+        if member and member.tenant_id == tenant_uuid:
+            return member
+        return None
     except ValueError:
         return None
 
@@ -63,6 +67,7 @@ async def add_note(
     cash_out_id: str,
     author_name: str,
     content: str,
+    requester_member_id: str | None = None,
 ) -> dict:
     """Add a note/comment to an expense."""
     from app.repositories.cash_out_repo import CashOutRepo
@@ -79,6 +84,10 @@ async def add_note(
     author = await _resolve_member(member_repo, tenant_uuid, author_name)
     if not author:
         raise ValueError(f"Member '{author_name}' not found.")
+
+    # Verify requester is the author (prevent forging notes under someone else's name)
+    if requester_member_id and str(author.id) != requester_member_id:
+        raise ValueError("Access denied: you can only add notes as yourself.")
 
     note = CashOutNote(
         cash_out_id=cash_out_uuid,
@@ -98,8 +107,9 @@ async def delete_note(
     db: AsyncSession,
     tenant_id: str,
     note_id: str,
+    requester_member_id: str | None = None,
 ) -> dict:
-    """Delete a note from an expense."""
+    """Delete a note from an expense. Only the note author can delete."""
     note_uuid = uuid.UUID(note_id)
 
     stmt = select(CashOutNote).where(CashOutNote.id == note_uuid)
@@ -108,6 +118,10 @@ async def delete_note(
 
     if not note:
         raise ValueError("Note not found.")
+
+    # Authorization: only the author can delete their note
+    if requester_member_id and str(note.author_member_id) != requester_member_id:
+        raise ValueError("Access denied: you can only delete your own notes.")
 
     await db.delete(note)
     await db.commit()

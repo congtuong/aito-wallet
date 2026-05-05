@@ -85,11 +85,18 @@ async def create_agent(
     logger.info(f"Skills loaded: {skills}")
 
     from agno.tools.telegram import TelegramTools
+    from app.tools.telegram_qr import TelegramQRTools
 
     # Add Telegram tools only for Telegram-sourced requests
     tools = [mcp_tools]
     if telegram_chat_id and settings.TELEGRAM_BOT_TOKEN:
-        tools.append(TelegramTools(token=settings.TELEGRAM_BOT_TOKEN, chat_id=telegram_chat_id))
+        tools.append(TelegramTools(
+            token=settings.TELEGRAM_BOT_TOKEN,
+            chat_id=telegram_chat_id,
+            enable_send_message=True,
+            enable_send_photo=True,
+        ))
+        tools.append(TelegramQRTools(chat_id=telegram_chat_id, token=settings.TELEGRAM_BOT_TOKEN))
 
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.

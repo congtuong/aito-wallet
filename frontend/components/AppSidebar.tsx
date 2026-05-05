@@ -19,7 +19,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
-  Plus
+  Plus,
+  HelpCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -66,6 +67,7 @@ export function AppSidebar({
     { href: `/t/${tenantId}/debts`, label: "Debts", icon: Receipt },
     { href: `/t/${tenantId}/members`, label: "Community", icon: Users },
     { href: `/t/${tenantId}/settings`, label: "Settings", icon: Settings },
+    { href: "/guide", label: "User Guide", icon: HelpCircle },
   ];
 
   useEffect(() => {
@@ -105,7 +107,7 @@ export function AppSidebar({
     <aside
       ref={navRef}
       className={cn(
-        "hidden flex-col border-r border-slate-200/50 bg-white/30 backdrop-blur-2xl md:flex relative shrink-0 z-30",
+        "hidden flex-col border-r border-slate-200/50 bg-white/60 backdrop-blur-md md:flex relative shrink-0 z-30",
         isCollapsed ? 'w-20' : 'w-72'
       )}
     >

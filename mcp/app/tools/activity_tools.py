@@ -16,7 +16,11 @@ async def _resolve_member(repo: MemberRepo, tenant_uuid: uuid.UUID, identifier: 
     if member is not None:
         return member
     try:
-        return await repo.get_by_id(uuid.UUID(identifier))
+        member_uuid = uuid.UUID(identifier)
+        member = await repo.get_by_id(member_uuid)
+        if member and member.tenant_id == tenant_uuid:
+            return member
+        return None
     except ValueError:
         return None
 

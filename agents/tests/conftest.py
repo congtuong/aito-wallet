@@ -73,7 +73,7 @@ def event_loop():
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
     # Import all models to ensure they're registered with Base
-    from app.models import agent_session, telegram_link, user_api_key
+    from app.models import agent_session, telegram_link, user_api_key, tenant_member, tenant
 
     # Replace Uuid with our custom UUID type for SQLite
     for model in Base.__subclasses__():

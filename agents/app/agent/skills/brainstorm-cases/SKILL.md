@@ -25,7 +25,7 @@ Map the narrative to MCP tool sequences:
 | Intent | Tool Sequence |
 |--------|--------------|
 | Group cost shared | `validate_cash_out` → `create_expense` → `close_expense` |
-| Peer settlement | `create_transfer` |
+| Peer settlement | `list_transfers(status="pending")` → `generate_bank_transfer_qr` |
 | Missing members | `list_members` → `add_member` (with confirmation) |
 | Recurring setup | `create_recurring` |
 | Check balances | `list_members` / `get_balance` / `get_debts` |

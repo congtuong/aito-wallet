@@ -17,7 +17,7 @@ from mcp.types import JSONRPCResponse, JSONRPCError, CallToolResult
 from app.config import settings
 from app.database import async_session
 from app.middleware import ApiKeyMiddleware
-from app.tenant_context import get_tenant_id, get_auth_token
+from app.tenant_context import get_tenant_id, get_member_id
 from app.tools import (
     member_tools,
     expense_tools,
@@ -25,7 +25,6 @@ from app.tools import (
     report_tools,
     payment_tools,
     recurring_tools,
-    bank_config_tools,
     notification_tools,
     activity_tools,
     note_tools,
@@ -164,8 +163,9 @@ async def update_member(
         ValueError: If new name conflicts with existing member or member not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await member_tools.update_member(db, tenant_id, member_identifier, name, role)
+        return await member_tools.update_member(db, tenant_id, member_identifier, name, role, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -187,8 +187,9 @@ async def remove_member(member_identifier: str) -> dict:
         ValueError: If member is the owner or has pending transfers.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await member_tools.remove_member(db, tenant_id, member_identifier)
+        return await member_tools.remove_member(db, tenant_id, member_identifier, requester_member_id=member_id)
 
 
 # ===== EXPENSE TOOLS (NO tenant_id parameter) =====
@@ -476,7 +477,7 @@ async def close_expense(cash_out_id: str) -> dict:
         [{id, from_name, to_name, amount}]}}.
 
     After closing: Guide users to debt-settlement skill to settle the pending transfers
-    via QR code (generate_bank_transfer_qr) or cash (create_transfer).
+    via QR code (generate_bank_transfer_qr) or request_payment_review/approve_payment_review.
 
     Raises:
         ValueError: If expense not found, access denied, or not in 'open' status.
@@ -612,47 +613,6 @@ async def delete_expense(cash_out_id: str) -> dict:
 
 
 @mcp.tool()
-async def create_transfer(
-    from_name: str,
-    to_name: str,
-    amount: int,
-    description: str | None = None,
-    created_by_name: str | None = None,
-) -> dict:
-    """Create a direct COMPLETED money transfer between two members.
-
-    Use for cash settlements (e.g., "Bob paid Alice 100k in cash").
-    Transfer is COMPLETED immediately — balances update right away.
-    For bank QR settlements, use generate_bank_transfer_qr instead (creates PENDING transfer).
-
-    Args:
-        from_name: Name/ID of the member sending the money.
-        to_name: Name/ID of the member receiving the money.
-        amount: Amount in VND integer (e.g., 100000).
-        description: Optional context (e.g., 'Cash settlement for court booking').
-        created_by_name: Optional creator name. Defaults to from_name.
-
-    Returns:
-        Structured dict: {success, message, data: {transfer_id, from_name, to_name, amount,
-        description, status}}. Both members' balances are updated immediately.
-
-    Raises:
-        ValueError: If sender or receiver not found, or transfer creation fails.
-    """
-    tenant_id = get_tenant_id()
-    async with get_db() as db:
-        return await transfer_tools.create_transfer(
-            db,
-            tenant_id,
-            from_name,
-            to_name,
-            amount,
-            description,
-            created_by_name,
-        )
-
-
-@mcp.tool()
 async def list_transfers(
     status: str | None = None,
     from_name: str | None = None,
@@ -757,7 +717,7 @@ async def get_monthly_report() -> dict:
         return await report_tools.get_monthly_report(db, tenant_id)
 
 
-# ===== PAYMENT TOOLS (BACKEND-PROXIED, AUTH REQUIRED) =====
+# ===== PAYMENT TOOLS (DIRECT DB) =====
 
 
 @mcp.tool()
@@ -773,17 +733,13 @@ async def generate_bank_transfer_qr(transfer_id: str) -> dict:
     Returns:
         Structured dict: {success, message, data: {transfer_id, amount, description,
         transfer_content, status, bank_bin, bank_account_number, bank_account_name, qr_payload}}.
-        The qr_payload is a VietQR EMV string rendered as QR image by the frontend.
+        The qr_payload is a VietQR image URL rendered by the frontend.
 
     After generating: Payer pays via bank app, then call request_payment_review to signal payment sent.
     """
     tenant_id = get_tenant_id()
-    auth_token = get_auth_token()
-    return await payment_tools.generate_bank_transfer_qr(
-        tenant_id=tenant_id,
-        auth_token=auth_token,
-        transfer_id=transfer_id,
-    )
+    async with get_db() as db:
+        return await payment_tools.generate_bank_transfer_qr(db, tenant_id, transfer_id)
 
 
 @mcp.tool()
@@ -802,8 +758,9 @@ async def request_payment_review(payment_id: str) -> dict:
     Next step: Receiver calls approve_payment_review or reject_payment_review.
     """
     tenant_id = get_tenant_id()
-    auth_token = get_auth_token()
-    return await payment_tools.request_payment_review(tenant_id, auth_token, payment_id)
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await payment_tools.request_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -822,8 +779,9 @@ async def approve_payment_review(payment_id: str) -> dict:
     After approval: Optionally call get_balance to show updated balances to both parties.
     """
     tenant_id = get_tenant_id()
-    auth_token = get_auth_token()
-    return await payment_tools.approve_payment_review(tenant_id, auth_token, payment_id)
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await payment_tools.approve_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -842,8 +800,9 @@ async def reject_payment_review(payment_id: str) -> dict:
     After rejection: Suggest using add_note to discuss the issue on the related expense.
     """
     tenant_id = get_tenant_id()
-    auth_token = get_auth_token()
-    return await payment_tools.reject_payment_review(tenant_id, auth_token, payment_id)
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await payment_tools.reject_payment_review(db, tenant_id, payment_id, requester_member_id=member_id)
 
 
 # ===== RECURRING EXPENSE TOOLS =====
@@ -1005,56 +964,17 @@ async def execute_recurring(recurring_id: str) -> dict:
         return await recurring_tools.execute_recurring(db, tenant_id, recurring_id)
 
 
-# ===== BANK CONFIG TOOLS =====
-
-
-@mcp.tool()
-async def list_bank_configs(bank_name: str | None = None) -> dict:
-    """List bank account configurations for the group.
-
-    Args:
-        bank_name: Case-insensitive partial match on bank name or short name.
-
-    Returns:
-        Structured response with bank config list.
-    """
-    tenant_id = get_tenant_id()
-    async with get_db() as db:
-        return await bank_config_tools.list_bank_configs(db, tenant_id, bank_name)
-
-
-@mcp.tool()
-async def get_bank_config(config_id: str) -> dict:
-    """Get details of a specific bank configuration.
-
-    Args:
-        config_id: The UUID of the bank configuration.
-
-    Returns:
-        Structured dict: {success, message, data: {id, bank_name, bank_short_name,
-        bank_bin, bank_account_number, bank_account_name, is_default, label}}.
-
-    Raises:
-        ValueError: If bank config not found.
-    """
-    tenant_id = get_tenant_id()
-    async with get_db() as db:
-        return await bank_config_tools.get_bank_config(db, tenant_id, config_id)
-
-
 # ===== NOTIFICATION TOOLS =====
 
 
 @mcp.tool()
 async def list_notifications(
-    member_identifier: str,
     unread_only: bool = False,
     type: str | None = None,
 ) -> dict:
-    """List notifications for a member.
+    """List notifications for the current authenticated member.
 
     Args:
-        member_identifier: The member's name or UUID.
         unread_only: Set to true to show only unread notifications.
         type: Filter by notification type (e.g., 'payment', 'reminder').
 
@@ -1062,50 +982,48 @@ async def list_notifications(
         Structured response with notification list.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await notification_tools.list_notifications(
-            db, tenant_id, member_identifier, unread_only, type,
+            db, tenant_id, member_id, unread_only, type,
         )
 
 
 @mcp.tool()
 async def mark_notification_read(
-    member_identifier: str,
     notification_id: str,
 ) -> dict:
-    """Mark a notification as read.
+    """Mark a notification as read for the authenticated member.
 
     Args:
-        member_identifier: The member's name or UUID.
         notification_id: The UUID of the notification.
 
     Returns:
         Structured dict: {success, message, data: {notification_id, is_read}}.
 
     Raises:
-        ValueError: If member or notification not found.
+        ValueError: If notification not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await notification_tools.mark_notification_read(
-            db, tenant_id, member_identifier, notification_id,
+            db, tenant_id, member_id, notification_id,
         )
 
 
 @mcp.tool()
-async def mark_all_notifications_read(member_identifier: str) -> dict:
-    """Mark all notifications as read for a member.
-
-    Args:
-        member_identifier: The member's name or UUID.
+async def mark_all_notifications_read() -> dict:
+    """Mark all notifications as read for the authenticated member.
 
     Returns:
         Structured dict: {success, message, data: {count}}.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await notification_tools.mark_all_notifications_read(
-            db, tenant_id, member_identifier,
+            db, tenant_id, member_id,
         )
 
 
@@ -1176,8 +1094,9 @@ async def add_note(
         ValueError: If expense or author not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await note_tools.add_note(db, tenant_id, cash_out_id, author_name, content)
+        return await note_tools.add_note(db, tenant_id, cash_out_id, author_name, content, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -1194,8 +1113,9 @@ async def delete_note(note_id: str) -> dict:
         ValueError: If note not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await note_tools.delete_note(db, tenant_id, note_id)
+        return await note_tools.delete_note(db, tenant_id, note_id, requester_member_id=member_id)
 
 
 async def health_check(request):

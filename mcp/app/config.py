@@ -14,8 +14,16 @@ class Settings(BaseSettings):
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
-        "extra": "ignore"
+        "extra": "ignore",
     }
+
+    @property
+    def is_production(self) -> bool:
+        """Check if running with default dev secrets (not safe for production)."""
+        return (
+            self.MCP_API_KEY != "dev-mcp-key-change-in-production"
+            and self.JWT_SECRET != "dev-secret-change-in-production"
+        )
 
 
 settings = Settings()

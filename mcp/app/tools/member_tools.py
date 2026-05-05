@@ -11,7 +11,11 @@ async def _resolve_member(repo: MemberRepo, tenant_uuid: uuid.UUID, identifier: 
     if member is not None:
         return member
     try:
-        return await repo.get_by_id(uuid.UUID(identifier))
+        member_uuid = uuid.UUID(identifier)
+        member = await repo.get_by_id(member_uuid)
+        if member and member.tenant_id == tenant_uuid:
+            return member
+        return None
     except ValueError:
         return None
 
@@ -72,8 +76,9 @@ async def update_member(
     member_identifier: str,
     name: str | None = None,
     role: str | None = None,
+    requester_member_id: str | None = None,
 ) -> dict:
-    """Update a member's details."""
+    """Update a member's details. Role changes require admin/owner."""
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 
@@ -81,16 +86,23 @@ async def update_member(
     if not member or member.tenant_id != tenant_uuid:
         raise ValueError(f"Member '{member_identifier}' not found.")
 
+    if role is not None:
+        valid_roles = {"owner", "admin", "member", "guest"}
+        if role not in valid_roles:
+            raise ValueError(f"Invalid role '{role}'. Must be one of: {', '.join(valid_roles)}")
+        # RBAC: only admin/owner can change roles
+        if requester_member_id:
+            requester_uuid = uuid.UUID(requester_member_id)
+            requester = await repo.get_by_id(requester_uuid)
+            if not requester or requester.tenant_id != tenant_uuid or requester.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only admins or owners can change member roles.")
+        member.role = role
+
     if name is not None:
         existing = await repo.get_by_name(tenant_uuid, name)
         if existing and existing.id != member.id:
             raise ValueError(f"Name '{name}' is already taken by another member.")
         member.name = name
-    if role is not None:
-        valid_roles = {"owner", "admin", "member", "guest"}
-        if role not in valid_roles:
-            raise ValueError(f"Invalid role '{role}'. Must be one of: {', '.join(valid_roles)}")
-        member.role = role
 
     if name is None and role is None:
         return fail("No changes specified.")
@@ -103,13 +115,25 @@ async def update_member(
     )
 
 
-async def remove_member(db: AsyncSession, tenant_id: str, member_identifier: str) -> dict:
-    """Remove a member from the group."""
+async def remove_member(
+    db: AsyncSession,
+    tenant_id: str,
+    member_identifier: str,
+    requester_member_id: str | None = None,
+) -> dict:
+    """Remove a member from the group. Requires admin/owner."""
     from sqlalchemy import select
     from app.models.transfer import Transfer
 
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
+
+    # RBAC: only admin/owner can remove members
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        requester = await repo.get_by_id(requester_uuid)
+        if not requester or requester.tenant_id != tenant_uuid or requester.role not in ("admin", "owner"):
+            raise ValueError("Access denied: only admins or owners can remove members.")
 
     member = await _resolve_member(repo, tenant_uuid, member_identifier)
     if not member or member.tenant_id != tenant_uuid:

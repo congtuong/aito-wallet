@@ -82,7 +82,7 @@ async def test_get_linked_member_found(db_session, sample_tenant_id, sample_memb
 async def test_get_linked_member_not_found(mock_db_session, mock_telegram_user):
     """Test retrieving linked member when no link exists."""
     mock_result = MagicMock()
-    mock_result.first.return_value = None
+    mock_result.scalar_one_or_none.return_value = None
     mock_db_session.execute.return_value = mock_result
 
     member = await get_linked_member(

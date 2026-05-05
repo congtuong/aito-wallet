@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { tenantApi } from "@/lib/api";
+import { saveLastTenantId, getLastTenantId } from "@/lib/storage";
 import type { TenantResponse } from "@/lib/types";
 import { CopilotSidePanel } from "@/components/CopilotSidePanel";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ import {
   ChevronDown,
   Building2,
   Plus,
-  Sparkles,
+  HelpCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -42,7 +43,6 @@ import {
 } from "@/lib/quick-action-context";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 
-import { Bell } from "lucide-react";
 import { NotificationPopover } from "@/components/NotificationPopover";
 import {
   CopilotSessionProvider,
@@ -69,8 +69,6 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
-  const { isOpen: isQuickActionOpen, close: closeQuickAction } =
-    useQuickAction();
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
 
   useEffect(() => {
@@ -89,16 +87,51 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Extract tenantId from pathname if it exists
   const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
-  const tenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
+  const urlTenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
 
+  const [storedTenantId, setStoredTenantId] = useState<string | undefined>(
+    () => {
+      if (typeof window !== "undefined") return getLastTenantId() || undefined;
+      return undefined;
+    },
+  );
+
+  if (urlTenantId && urlTenantId !== storedTenantId) {
+    setStoredTenantId(urlTenantId);
+  }
+
+  const tenantId = urlTenantId || storedTenantId;
+
+  // Persist URL tenant to storage
   useEffect(() => {
-    if (tenantId && !tenants.some((t) => t.id === tenantId)) {
+    if (urlTenantId) {
+      saveLastTenantId(urlTenantId);
+    }
+  }, [urlTenantId]);
+
+  const hasAttemptedFetch = useRef(false);
+  useEffect(() => {
+    if (
+      tenantId &&
+      !tenants.some((t) => t.id === tenantId) &&
+      !hasAttemptedFetch.current
+    ) {
+      hasAttemptedFetch.current = true;
       tenantApi
         .list()
         .then(setTenants)
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          // Reset after a delay or under certain conditions if needed
+          // but for now, once per mount/tenant change is enough
+        });
     }
   }, [tenantId, tenants]);
+
+  // Reset fetch flag when tenantId changes from URL
+  useEffect(() => {
+    hasAttemptedFetch.current = false;
+  }, [urlTenantId]);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -148,6 +181,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     { href: `/t/${tenantId}/finance`, label: "Finance", icon: Wallet },
     { href: `/t/${tenantId}/members`, label: "Community", icon: Users },
     { href: `/t/${tenantId}/settings`, label: "Settings", icon: Settings },
+    { href: "/guide", label: "User Guide", icon: HelpCircle },
   ];
 
   return (

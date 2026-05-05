@@ -90,17 +90,21 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
     """Test text message handler for linked user forwards to agent."""
     mock_update.message.text = "Tôi có bao nhiêu tiền?"
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get_member, \
+    # Mock link with no active session (will auto-resolve)
+    mock_link = MagicMock()
+    mock_link.active_session_id = None
+
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": mock_link,
+    }
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
-        # Mock linked member
-        mock_member = MagicMock()
-        mock_member.id = member_id
-        mock_member.tenant_id = tenant_id
-        mock_member.member_name = "Test User"
-        mock_get_member.return_value = mock_member
-
         # Mock agent
         mock_agent = MagicMock()
         mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
@@ -114,7 +118,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
         await handle_text_message(mock_update, mock_context)
 
         # Verify agent was called
-        mock_agent.arun.assert_called_once_with("Tôi có bao nhiêu tiền?")
+        mock_agent.arun.assert_called_once_with("Tôi có bao nhiêu tiền?", stream=True)
         # Verify response was sent
         mock_update.message.reply_text.assert_called()
 
@@ -140,15 +144,20 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
     mock_update.message.text = "Tạo chi tiêu mới 500k"
     mock_update.effective_user.id = 123456
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get_member, \
+    mock_link = MagicMock()
+    mock_link.active_session_id = None
+
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": mock_link,
+    }
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
-        mock_member = MagicMock()
-        mock_member.id = member_id
-        mock_member.tenant_id = tenant_id
-        mock_get_member.return_value = mock_member
-
         mock_agent = MagicMock()
         mock_agent.arun = AsyncMock(return_value="Đã tạo chi tiêu")
         mock_create_agent.return_value = mock_agent

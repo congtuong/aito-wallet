@@ -115,3 +115,58 @@ async def get_sessions_for_member(
 
     result = await db.execute(stmt)
     return list(result.scalars().all())
+
+
+async def create_new_session(
+    db: AsyncSession,
+    tenant_id: str,
+    member_id: str,
+    channel: str = "telegram",
+    name: str | None = None,
+) -> AgentSession:
+    """Create a brand new session (never reuses existing).
+
+    Args:
+        db: Database session
+        tenant_id: Tenant ID
+        member_id: Member ID
+        channel: Channel type ("web" or "telegram")
+        name: Optional user-facing session name
+
+    Returns:
+        New AgentSession instance
+    """
+    session = AgentSession(
+        tenant_id=uuid.UUID(tenant_id),
+        member_id=uuid.UUID(member_id),
+        channel=channel,
+        messages=[],
+    )
+    if name:
+        session.name = name
+    db.add(session)
+    await db.flush()
+    return session
+
+
+async def delete_session(
+    db: AsyncSession,
+    session_id: uuid.UUID,
+) -> bool:
+    """Delete a session by ID.
+
+    Args:
+        db: Database session
+        session_id: AgentSession ID to delete
+
+    Returns:
+        True if deleted, False if not found
+    """
+    stmt = select(AgentSession).where(AgentSession.id == session_id)
+    result = await db.execute(stmt)
+    session = result.scalar_one_or_none()
+    if session:
+        await db.delete(session)
+        await db.flush()
+        return True
+    return False

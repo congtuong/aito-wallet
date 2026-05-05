@@ -6,6 +6,7 @@ import Link from "next/link";
 import gsap from "gsap";
 import { useAuth } from "@/lib/auth";
 import { tenantApi } from "@/lib/api";
+import { getLastTenantId } from "@/lib/storage";
 import type { TenantResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +44,16 @@ export default function HomePage() {
       .catch(console.error)
       .finally(() => setIsLoadingTenants(false));
   }, [user]);
+
+  // Auto-redirect to last active tenant if available
+  useEffect(() => {
+    if (!user || isLoadingTenants || tenants.length === 0) return;
+
+    const lastId = getLastTenantId();
+    if (lastId && tenants.some((t) => t.id === lastId)) {
+      router.push(`/t/${lastId}/dashboard`);
+    }
+  }, [user, isLoadingTenants, tenants, router]);
 
   useEffect(() => {
     if (!heroRef.current) return;

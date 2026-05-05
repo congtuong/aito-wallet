@@ -131,8 +131,8 @@ class CashOutRepo(SQLAlchemyRepository):
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
 
-        # Verify tenant_id matches if provided
-        if tenant_id is not None and cash_out.tenant_id != tenant_id:
+        # Verify tenant_id matches
+        if cash_out.tenant_id != tenant_id:
             raise ValueError("Expense not found or access denied.")
 
         if cash_out.status != "open":
@@ -174,8 +174,8 @@ class CashOutRepo(SQLAlchemyRepository):
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
 
-        # Verify tenant_id matches if provided
-        if tenant_id is not None and cash_out.tenant_id != tenant_id:
+        # Verify tenant_id matches
+        if cash_out.tenant_id != tenant_id:
             raise ValueError("Expense not found or access denied.")
 
         if cash_out.status != "open":

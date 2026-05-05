@@ -20,6 +20,7 @@ dependencies = [
     "mcp>=1.27.0",
     "ag-ui-protocol>=0.1.0",
     "pyTelegramBotAPI>=4.26.0",
+    "qrcode[pil]>=8.0",
 ]
 
 [tool.uv]

@@ -1,39 +1,51 @@
 ---
 name: payment-processing
-description: Record cash payments, top-ups, and peer-to-peer settlements between members.
+description: Record cash payments and guide members through settlement of pending transfers.
 ---
 
 # Payment Processing Skill
 
-Use this skill when a member pays cash to settle debt or top up their balance.
+Use this skill when a member wants to settle a debt or record a cash payment.
 
 ## When to Use
-- "Bob paid 100k cash to Alice"
-- "I just gave the treasurer 500k"
-- "Alice topped up 200k"
+- "Bob paid Alice 100k cash"
+- "I already transferred the money"
+- "Tôi đã chuyển khoản rồi"
 
 ## Process
 
-### Step 1 — Identify Parties
-Call `list_members(search="name")` to find members. Use `search` for partial name matching.
-
-### Step 2 — Determine Recipient
-- If user names a specific person (e.g., "I gave the money to Alice") → use Alice.
-- If user says "to the group" or "to the fund" → ask: "Ai là người nhận tiền thay mặt nhóm?"
-
-### Step 3 — Execute Payment
+### Step 1 — Find the pending transfer
 ```
-create_transfer(
-    from_name="Bob",
-    to_name="Alice",
-    amount=100000,
-    description="Cash settlement for court booking"
-)
+list_transfers(status="pending", from_name="Bob", to_name="Alice")
 ```
-Note: `create_transfer` creates a COMPLETED transfer immediately (balances update right away).
+Find the matching pending transfer UUID in `data.transfers`.
 
-### Step 4 — Confirm
+### Step 2a — Bank transfer (QR settlement)
+Use the `debt-settlement` skill flow:
+1. `generate_bank_transfer_qr(transfer_id="<UUID>")` → get bank info + QR
+2. `send_bank_qr(...)` → send QR photo to Telegram
+3. After payment: `request_payment_review(payment_id="<UUID>")` → status: `progressing`
+4. Receiver confirms: `approve_payment_review(payment_id="<UUID>")` → status: `completed`
+
+### Step 2b — Cash settlement
+If the payer confirms they paid in cash:
+```
+request_payment_review(payment_id="<UUID>")
+```
+Then receiver confirms receipt:
+```
+approve_payment_review(payment_id="<UUID>")
+```
+This moves status: `pending` → `progressing` → `completed` and updates balances.
+
+### Step 3 — Confirm
 Optionally call `get_balance(name="Bob")` to show updated balance.
+
+## No Pending Transfer?
+If no pending transfer exists between the two members:
+- Check `get_debts()` for the debt overview.
+- Transfers are created automatically when closing expenses (`close_expense`).
+- Guide the user to close the relevant expense first, which generates pending transfers.
 
 ## Additional Tools
 
@@ -43,13 +55,13 @@ get_debt_summary()
 ```
 Returns pending transfers count, in-progress count, and total owed.
 
-### Delete a Transfer (admin, reverses balance)
+### Delete a Transfer
 ```
 delete_transfer(transfer_id="<UUID>")
 ```
-Use ONLY when the user explicitly asks to reverse a completed transfer.
+Use ONLY when the user explicitly asks to reverse a transfer.
 
 ## Best Practices
-- If multiple people could be the recipient, ask for clarification.
-- Ensure description clearly states it was cash.
-- If member doesn't exist → use `member-discovery` skill.
+- If multiple pending transfers exist, ask which one to settle.
+- For bank transfers, always use QR flow (`debt-settlement` skill).
+- For cash, both parties must confirm (request + approve).

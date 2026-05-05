@@ -1,154 +1,239 @@
-"""MCP tools that proxy backend payment workflows requiring auth context."""
+"""MCP tools for payment workflows using direct DB access.
 
-import asyncio
-import json
-import logging
-import urllib.error
-import urllib.request
+No backend HTTP proxy — all operations use repositories and the shared database.
+All mutation tools require requester_member_id for actor verification.
+"""
 
-from app.config import settings
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.cash_out import CashOut
+from app.models.tenant_member import TenantMember
+from app.models.transfer import Transfer
+from app.models.user import User
+from app.services.balance import recalculate
+from app.tools._bankqr import build_bank_qr_payload, get_bank_name
 from app.tools._response import ok, fail
-
-logger = logging.getLogger(__name__)
-
-
-def _build_backend_request(
-    method: str,
-    path: str,
-    auth_token: str,
-    body: dict | None = None,
-) -> urllib.request.Request:
-    payload = None if body is None else json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(
-        url=f"{settings.BACKEND_URL}{path}",
-        data=payload,
-        method=method,
-    )
-    request.add_header("Authorization", f"Bearer {auth_token}")
-    request.add_header("Content-Type", "application/json")
-    return request
-
-
-def _extract_error_detail(body: str) -> str:
-    """Extract human-readable error detail from backend JSON response."""
-    try:
-        data = json.loads(body)
-        return data.get("detail", body)
-    except (json.JSONDecodeError, TypeError):
-        return body
-
-
-def _read_json_response(request: urllib.request.Request) -> dict:
-    try:
-        with urllib.request.urlopen(request) as response:
-            content = response.read().decode("utf-8")
-            return json.loads(content) if content else {}
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8") or exc.reason
-        detail = _extract_error_detail(body)
-        return fail(detail)
-    except urllib.error.URLError as exc:
-        return fail(f"Backend request failed: {exc.reason}")
-
-
-async def _request_backend(
-    method: str,
-    path: str,
-    auth_token: str,
-    body: dict | None = None,
-) -> dict:
-    request = _build_backend_request(method, path, auth_token, body)
-    return await asyncio.to_thread(_read_json_response, request)
 
 
 async def generate_bank_transfer_qr(
+    db: AsyncSession,
     tenant_id: str,
-    auth_token: str,
     transfer_id: str,
 ) -> dict:
-    payload = {"transfer_id": transfer_id}
+    """Generate a VietQR URL for a pending transfer."""
+    tenant_uuid = uuid.UUID(tenant_id)
+    transfer_uuid = uuid.UUID(transfer_id)
 
-    result = await _request_backend(
-        "POST",
-        f"/api/tenants/{tenant_id}/payments/bank-transfer-requests",
-        auth_token,
-        payload,
+    # Fetch transfer
+    stmt = select(Transfer).where(
+        Transfer.id == transfer_uuid,
+        Transfer.tenant_id == tenant_uuid,
     )
+    result = await db.execute(stmt)
+    transfer = result.scalar_one_or_none()
 
-    if result.get("success") is False:
-        return result
+    if not transfer:
+        return fail(f"Transfer {transfer_id} not found")
+
+    if transfer.status not in ("pending", "progressing"):
+        return fail(f"Transfer is '{transfer.status}', expected 'pending' or 'progressing'")
+
+    if not transfer.from_member_id:
+        return fail("Transfer has no payer (from_member_id is null)")
+
+    # Resolve bank account via: Transfer → cash_out → paid_by member → user bank info
+    if not transfer.cash_out_id:
+        return fail("Transfer has no associated expense (cash_out_id is null)")
+
+    cash_out = await db.get(CashOut, transfer.cash_out_id)
+    if not cash_out:
+        return fail("Associated expense not found")
+
+    paid_member = await db.get(TenantMember, cash_out.paid_by)
+    if not paid_member or not paid_member.user_id:
+        return fail("Paid member has no linked user account")
+
+    paid_user = await db.get(User, paid_member.user_id)
+    if not paid_user or not all([
+        paid_user.bank_bin,
+        paid_user.bank_account_number,
+        paid_user.bank_account_name,
+    ]):
+        return fail(
+            f"Member '{paid_member.name}' has not configured their bank account. "
+            "Ask them to set up bank info first."
+        )
+
+    bank_bin = paid_user.bank_bin
+    bank_account_number = paid_user.bank_account_number
+    bank_account_name = paid_user.bank_account_name
+
+    # Build transfer content (BM prefix + transfer ID hex)
+    transfer_content = f"BM{transfer_uuid.hex}"
+
+    # Build QR payload
+    qr_payload = build_bank_qr_payload(
+        bank_bin=bank_bin,
+        bank_account_number=bank_account_number,
+        amount=transfer.amount,
+        transfer_content=transfer_content,
+        bank_account_name=bank_account_name,
+    )
 
     return ok(
         "Bank transfer QR generated",
         {
-            "transfer_id": result.get("transfer_id"),
-            "amount": result.get("amount"),
-            "description": result.get("description"),
-            "transfer_content": result.get("transfer_content"),
-            "status": result.get("status"),
-            "bank_bin": result.get("bank_bin"),
-            "bank_account_number": result.get("bank_account_number"),
-            "bank_account_name": result.get("bank_account_name"),
-            "qr_payload": result.get("qr_payload"),
+            "transfer_id": str(transfer.id),
+            "amount": transfer.amount,
+            "description": transfer.description,
+            "transfer_content": transfer_content,
+            "status": transfer.status,
+            "bank_name": get_bank_name(bank_bin),
+            "bank_bin": bank_bin,
+            "bank_account_number": bank_account_number,
+            "bank_account_name": bank_account_name,
+            "qr_payload": qr_payload,
         },
     )
 
 
-async def request_payment_review(tenant_id: str, auth_token: str, payment_id: str) -> dict:
-    result = await _request_backend(
-        "POST",
-        f"/api/tenants/{tenant_id}/payments/{payment_id}/request-review",
-        auth_token,
-    )
+async def request_payment_review(
+    db: AsyncSession,
+    tenant_id: str,
+    payment_id: str,
+    requester_member_id: str,
+) -> dict:
+    """Payer confirms money sent. Status: pending → progressing.
 
-    if result.get("success") is False:
-        return result
+    Only the payer (from_member) can request a payment review.
+    """
+    tenant_uuid = uuid.UUID(tenant_id)
+    payment_uuid = uuid.UUID(payment_id)
+    requester_uuid = uuid.UUID(requester_member_id)
+
+    stmt = select(Transfer).where(
+        Transfer.id == payment_uuid,
+        Transfer.tenant_id == tenant_uuid,
+    )
+    result = await db.execute(stmt)
+    transfer = result.scalar_one_or_none()
+
+    if not transfer:
+        return fail(f"Transfer {payment_id} not found")
+
+    if transfer.status != "pending":
+        return fail(f"Transfer is '{transfer.status}', expected 'pending'")
+
+    # Authorization: only the payer can request review
+    if transfer.from_member_id != requester_uuid:
+        return fail("Access denied: only the payer can request payment review.")
+
+    transfer.status = "progressing"
+    await db.flush()
 
     return ok(
         "Payment review requested",
         {
-            "id": result.get("id"),
-            "status": result.get("status"),
-            "amount": result.get("amount"),
+            "id": str(transfer.id),
+            "status": transfer.status,
+            "amount": transfer.amount,
         },
     )
 
 
-async def approve_payment_review(tenant_id: str, auth_token: str, payment_id: str) -> dict:
-    result = await _request_backend(
-        "POST",
-        f"/api/tenants/{tenant_id}/payments/{payment_id}/approve",
-        auth_token,
-    )
+async def approve_payment_review(
+    db: AsyncSession,
+    tenant_id: str,
+    payment_id: str,
+    requester_member_id: str,
+) -> dict:
+    """Receiver confirms money received. Status: progressing → completed.
 
-    if result.get("success") is False:
-        return result
+    Only the receiver (to_member) can approve payment.
+    """
+    tenant_uuid = uuid.UUID(tenant_id)
+    payment_uuid = uuid.UUID(payment_id)
+    requester_uuid = uuid.UUID(requester_member_id)
+
+    stmt = select(Transfer).where(
+        Transfer.id == payment_uuid,
+        Transfer.tenant_id == tenant_uuid,
+    )
+    result = await db.execute(stmt)
+    transfer = result.scalar_one_or_none()
+
+    if not transfer:
+        return fail(f"Transfer {payment_id} not found")
+
+    if transfer.status != "progressing":
+        return fail(f"Transfer is '{transfer.status}', expected 'progressing'")
+
+    # Authorization: only the receiver can approve
+    if transfer.to_member_id != requester_uuid:
+        return fail("Access denied: only the receiver can approve this payment.")
+
+    transfer.status = "completed"
+    transfer.completed_at = datetime.now(timezone.utc)
+    await db.flush()
+
+    # Recalculate balances for both members
+    if transfer.from_member_id:
+        await recalculate(db, transfer.from_member_id)
+    await recalculate(db, transfer.to_member_id)
 
     return ok(
         "Payment approved",
         {
-            "id": result.get("id"),
-            "status": result.get("status"),
-            "amount": result.get("amount"),
+            "id": str(transfer.id),
+            "status": transfer.status,
+            "amount": transfer.amount,
         },
     )
 
 
-async def reject_payment_review(tenant_id: str, auth_token: str, payment_id: str) -> dict:
-    result = await _request_backend(
-        "POST",
-        f"/api/tenants/{tenant_id}/payments/{payment_id}/reject",
-        auth_token,
-    )
+async def reject_payment_review(
+    db: AsyncSession,
+    tenant_id: str,
+    payment_id: str,
+    requester_member_id: str,
+) -> dict:
+    """Receiver rejects payment. Status: progressing → rejected.
 
-    if result.get("success") is False:
-        return result
+    Only the receiver (to_member) can reject payment.
+    """
+    tenant_uuid = uuid.UUID(tenant_id)
+    payment_uuid = uuid.UUID(payment_id)
+    requester_uuid = uuid.UUID(requester_member_id)
+
+    stmt = select(Transfer).where(
+        Transfer.id == payment_uuid,
+        Transfer.tenant_id == tenant_uuid,
+    )
+    result = await db.execute(stmt)
+    transfer = result.scalar_one_or_none()
+
+    if not transfer:
+        return fail(f"Transfer {payment_id} not found")
+
+    if transfer.status != "progressing":
+        return fail(f"Transfer is '{transfer.status}', expected 'progressing'")
+
+    # Authorization: only the receiver can reject
+    if transfer.to_member_id != requester_uuid:
+        return fail("Access denied: only the receiver can reject this payment.")
+
+    transfer.status = "rejected"
+    await db.flush()
 
     return ok(
         "Payment rejected",
         {
-            "id": result.get("id"),
-            "status": result.get("status"),
-            "amount": result.get("amount"),
+            "id": str(transfer.id),
+            "status": transfer.status,
+            "amount": transfer.amount,
         },
     )

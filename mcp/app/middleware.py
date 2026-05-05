@@ -79,9 +79,9 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         member_id = request.headers.get("X-Member-Id")
 
         if tenant_id and member_id:
-            validated = await self._validate_tenant(tenant_id)
-            if validated:
-                return validated, member_id
+            validated_tenant, validated_member = await self._validate_membership(tenant_id, member_id)
+            if validated_tenant and validated_member:
+                return validated_tenant, validated_member
             return None, None
 
         # Method 2: JWT token (from AGUI)
@@ -102,7 +102,7 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
         """
         try:
 
-            logger.info(f"Token: {token.split(",")[0]}")
+            logger.debug("Processing JWT token")
             payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
             user_id = payload.get("sub")
             if not user_id:
@@ -136,26 +136,33 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
             return None, None
 
     @staticmethod
-    async def _validate_tenant(tenant_id: str) -> str | None:
-        """Verify tenant exists in database."""
+    async def _validate_membership(tenant_id: str, member_id: str) -> tuple[str | None, str | None]:
+        """Verify that member_id exists and belongs to tenant_id."""
         try:
-            parsed = uuid.UUID(tenant_id)
+            tenant_uuid = uuid.UUID(tenant_id)
+            member_uuid = uuid.UUID(member_id)
         except ValueError:
-            logger.warning("Invalid tenant UUID format: %s", tenant_id)
-            return None
+            logger.warning("Invalid UUID format: tenant=%s, member=%s", tenant_id, member_id)
+            return None, None
 
         try:
             async with async_session() as db:
-                from app.models.tenant import Tenant
+                from app.models.tenant_member import TenantMember
 
-                result = await db.execute(
-                    select(Tenant).where(Tenant.id == parsed)
+                stmt = select(TenantMember).where(
+                    TenantMember.id == member_uuid,
+                    TenantMember.tenant_id == tenant_uuid,
                 )
-                tenant = result.scalar_one_or_none()
-                if tenant is None:
-                    logger.warning("Tenant not found: %s", tenant_id)
-                    return None
-                return str(tenant.id)
+                result = await db.execute(stmt)
+                member = result.scalar_one_or_none()
+                if member is None:
+                    logger.warning(
+                        "Membership validation failed: member %s not in tenant %s",
+                        member_id,
+                        tenant_id,
+                    )
+                    return None, None
+                return str(member.tenant_id), str(member.id)
         except Exception:
-            logger.exception("Error validating tenant %s", tenant_id)
-            return None
+            logger.exception("Error validating membership: tenant=%s, member=%s", tenant_id, member_id)
+            return None, None

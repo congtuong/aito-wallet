@@ -48,37 +48,43 @@ Always check `success` first. If `false`, show `message` to the user and stop.
 
 ## Bank QR Settlement Flow
 
-### Step 1 — List Bank Accounts
-```
-list_bank_configs()                          # all
-list_bank_configs(bank_name="Vietcombank")   # search by bank name
-```
-Returns `data.configs` with available bank accounts. Note the `config_id` of the target account.
-
-### Step 2 — Generate QR
+### Step 1 — Generate QR
 ```
 generate_bank_transfer_qr(transfer_id="<UUID of pending transfer>")
 ```
-Bank account is resolved automatically: tenant default config → receiver's personal bank info.
+Bank account is resolved automatically from the expense's paid-by user's bank config.
 Returns envelope with `data` containing:
 - `transfer_id`, `amount`, `description`, `transfer_content`, `status`
 - `bank_bin`, `bank_account_number`, `bank_account_name`
-- `qr_payload` — VietQR EMV string (frontend renders as QR image)
+- `qr_payload` — EMV QR string
 
-The frontend `BankTransferQrRenderer` displays the QR image, bank details, and action buttons automatically.
+### Step 1b — Send QR Photo (Telegram only, MANDATORY)
+After `generate_bank_transfer_qr` returns successfully, you MUST call `send_bank_qr` to send the QR image:
+```
+send_bank_qr(
+    emv_payload=data.qr_payload,
+    bank_name=data.bank_name,
+    account_number=data.bank_account_number,
+    account_name=data.bank_account_name,
+    amount=str(data.amount),
+    transfer_content=data.transfer_content,
+)
+```
+This generates a QR image from the EMV string and sends it as a Telegram photo with bank details caption.
+DO NOT display the raw EMV payload string to the user — always use `send_bank_qr` instead.
 
 **Error cases** (`success: false`):
 - Transfer is not `pending` or `progressing` — only these statuses can generate QR
 - Transfer not found or not owned by this tenant
 
-### Step 3 — Request Review (payer confirms they sent money)
+### Step 2 — Request Review (payer confirms they sent money)
 ```
 request_payment_review(payment_id="<transfer UUID>")
 ```
 Returns `{"success": true, "message": "Payment review requested", "data": {"id", "status", "amount"}}`.
 Changes transfer status: `pending` → `progressing`. Notifies the receiver.
 
-### Step 4 — Approve (receiver confirms money received)
+### Step 3 — Approve (receiver confirms money received)
 ```
 approve_payment_review(payment_id="<transfer UUID>")
 ```
@@ -95,9 +101,10 @@ Changes status: `progressing` → `rejected`.
 ## Full Settlement Process Example
 1. `get_debts()` → returns `data.debts: [{from_name, to_name, amount}]`
 2. `list_transfers(status="pending", from_name="Bob")` → find pending transfer UUID in `data.transfers`
-3. `generate_bank_transfer_qr(transfer_id="<UUID>")` → bank info auto-resolved, show QR + details to Bob
-4. Bob pays → `request_payment_review(payment_id="<UUID>")` → status becomes `progressing`
-5. Alice checks → `approve_payment_review(payment_id="<UUID>")` → status becomes `completed`, balances updated
+3. `generate_bank_transfer_qr(transfer_id="<UUID>")` → bank info auto-resolved
+4. `send_bank_qr(emv_payload=..., bank_name=..., account_number=..., account_name=..., amount=..., transfer_content=...)` → sends QR photo to Telegram
+5. Bob pays → `request_payment_review(payment_id="<UUID>")` → status becomes `progressing`
+6. Alice checks → `approve_payment_review(payment_id="<UUID>")` → status becomes `completed`, balances updated
 
 ## Notifications
 Check pending payment notifications:
@@ -124,7 +131,7 @@ get_activity_log(action="created", entity_type="cash_out")    # filter by action
 ## Best Practices
 - Always show the debt overview before generating QR.
 - Check `success` field on every tool response — if `false`, relay `message` to user and stop.
-- Guide the user through the full review flow (QR → request review → approve).
+- Guide the user through the full review flow (QR → send_bank_qr → request review → approve).
 - Use `get_balance` after approval to confirm balance update.
 - If a payment is disputed, use `reject_payment_review` and discuss via notes.
 - When listing transfers to find one for QR, filter by `status="pending"` — only pending/progressing transfers can generate QR.

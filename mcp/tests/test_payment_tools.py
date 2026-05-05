@@ -1,123 +1,321 @@
-import json
-from unittest.mock import patch
+import uuid
 
 import pytest
+import pytest_asyncio
 
+from app.models.cash_out import CashOut
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.models.transfer import Transfer
+from app.models.user import User
 from app.tools import payment_tools
 
 
+# ── Fixtures ─────────────────────────────────────────────────────────────────
+
+
+@pytest_asyncio.fixture
+async def tenant(db_session):
+    t = Tenant(name="Test Club", invite_code="PAYTEST")
+    db_session.add(t)
+    await db_session.flush()
+    return t
+
+
+@pytest_asyncio.fixture
+async def paid_user(db_session):
+    u = User(
+        email="receiver@example.com",
+        password_hash="hash",
+        name="Receiver",
+        bank_bin="970422",
+        bank_account_number="0123456789",
+        bank_account_name="RECEIVER",
+    )
+    db_session.add(u)
+    await db_session.flush()
+    return u
+
+
+@pytest_asyncio.fixture
+async def paid_member(db_session, tenant, paid_user):
+    m = TenantMember(
+        tenant_id=tenant.id,
+        user_id=paid_user.id,
+        name="Receiver",
+        phone="0999000001",
+        balance=0,
+        role="member",
+    )
+    db_session.add(m)
+    await db_session.flush()
+    return m
+
+
+@pytest_asyncio.fixture
+async def payer_member(db_session, tenant):
+    m = TenantMember(
+        tenant_id=tenant.id,
+        name="Payer",
+        phone="0999000002",
+        balance=0,
+        role="member",
+    )
+    db_session.add(m)
+    await db_session.flush()
+    return m
+
+
+@pytest_asyncio.fixture
+async def cash_out(db_session, tenant, paid_member):
+    co = CashOut(
+        tenant_id=tenant.id,
+        created_by=paid_member.id,
+        paid_by=paid_member.id,
+        title="Court fee",
+        category="court",
+        total_amount=240000,
+        status="open",
+    )
+    db_session.add(co)
+    await db_session.flush()
+    return co
+
+
+@pytest_asyncio.fixture
+async def pending_transfer(db_session, tenant, payer_member, paid_member, cash_out):
+    t = Transfer(
+        tenant_id=tenant.id,
+        cash_out_id=cash_out.id,
+        from_member_id=payer_member.id,
+        to_member_id=paid_member.id,
+        amount=120000,
+        description="Settlement",
+        created_by=payer_member.id,
+        status="pending",
+    )
+    db_session.add(t)
+    await db_session.flush()
+    return t
+
+
+# ── generate_bank_transfer_qr ────────────────────────────────────────────────
+
+
 @pytest.mark.asyncio
-async def test_generate_bank_transfer_qr_returns_structured():
-    backend_response = {
-        "transfer_id": "transfer-1",
-        "amount": 100000,
-        "qr_payload": "000201010212",
-        "status": "pending",
-        "description": "Settlement",
-        "transfer_content": "BMTRANSFER1",
-        "bank_bin": "970422",
-        "bank_account_number": "123456",
-        "bank_account_name": "RECEIVER",
-    }
-
-    with patch("app.tools.payment_tools._request_backend", return_value=backend_response) as mock_request:
-        result = await payment_tools.generate_bank_transfer_qr(
-            tenant_id="tenant-1",
-            auth_token="token-1",
-            transfer_id="transfer-1",
-        )
-
-    assert result["success"] is True
-    assert result["data"]["transfer_id"] == "transfer-1"
-    assert result["data"]["qr_payload"] == "000201010212"
-    mock_request.assert_awaited_once_with(
-        "POST",
-        "/api/tenants/tenant-1/payments/bank-transfer-requests",
-        "token-1",
-        {"transfer_id": "transfer-1"},
+async def test_generate_qr_returns_emv_string(db_session, tenant, pending_transfer):
+    result = await payment_tools.generate_bank_transfer_qr(
+        db_session, str(tenant.id), str(pending_transfer.id),
     )
 
+    assert result["success"] is True
+    data = result["data"]
+    assert data["transfer_id"] == str(pending_transfer.id)
+    assert data["amount"] == 120000
+    assert data["bank_bin"] == "970422"
+    assert data["bank_account_number"] == "0123456789"
+    assert data["bank_account_name"] == "RECEIVER"
+    assert data["bank_name"] == "MBBank"
+    assert data["transfer_content"].startswith("BM")
+    # EMV string, not URL
+    assert data["qr_payload"].startswith("000201")
+    assert "vietqr.io" not in data["qr_payload"]
+
 
 @pytest.mark.asyncio
-async def test_generate_bank_transfer_qr_returns_fail_on_error():
-    with patch("app.tools.payment_tools._request_backend", return_value={"success": False, "message": "No bank config"}):
-        result = await payment_tools.generate_bank_transfer_qr(
-            tenant_id="tenant-1",
-            auth_token="token-1",
-            transfer_id="transfer-1",
-        )
-
+async def test_generate_qr_fails_for_wrong_tenant(db_session, pending_transfer):
+    wrong_tenant_id = str(uuid.uuid4())
+    result = await payment_tools.generate_bank_transfer_qr(
+        db_session, wrong_tenant_id, str(pending_transfer.id),
+    )
     assert result["success"] is False
-    assert "No bank config" in result["message"]
+    assert "not found" in result["message"].lower()
 
 
 @pytest.mark.asyncio
-async def test_request_payment_review_returns_structured():
-    backend_response = {"id": "payment-1", "status": "progressing", "amount": 50000}
+async def test_generate_qr_fails_for_non_pending(db_session, tenant, pending_transfer):
+    pending_transfer.status = "completed"
+    await db_session.flush()
 
-    with patch("app.tools.payment_tools._request_backend", return_value=backend_response) as mock_request:
-        result = await payment_tools.request_payment_review("tenant-1", "token-1", "payment-1")
+    result = await payment_tools.generate_bank_transfer_qr(
+        db_session, str(tenant.id), str(pending_transfer.id),
+    )
+    assert result["success"] is False
+    assert "completed" in result["message"]
 
+
+@pytest.mark.asyncio
+async def test_generate_qr_fails_no_bank_config(db_session, tenant, cash_out, payer_member, paid_member):
+    paid_member.user_id = None
+    await db_session.flush()
+
+    t = Transfer(
+        tenant_id=tenant.id,
+        cash_out_id=cash_out.id,
+        from_member_id=payer_member.id,
+        to_member_id=paid_member.id,
+        amount=50000,
+        created_by=payer_member.id,
+        status="pending",
+    )
+    db_session.add(t)
+    await db_session.flush()
+
+    result = await payment_tools.generate_bank_transfer_qr(
+        db_session, str(tenant.id), str(t.id),
+    )
+    assert result["success"] is False
+    assert "user" in result["message"].lower()
+
+
+# ── request_payment_review ───────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_request_review_changes_to_progressing(db_session, tenant, pending_transfer, payer_member):
+    result = await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
+    )
     assert result["success"] is True
     assert result["data"]["status"] == "progressing"
-    mock_request.assert_awaited_once_with(
-        "POST",
-        "/api/tenants/tenant-1/payments/payment-1/request-review",
-        "token-1",
-    )
 
 
 @pytest.mark.asyncio
-async def test_approve_payment_review_returns_structured():
-    backend_response = {"id": "payment-1", "status": "completed", "amount": 50000}
+async def test_request_review_fails_for_non_pending(db_session, tenant, pending_transfer, payer_member):
+    pending_transfer.status = "completed"
+    await db_session.flush()
 
-    with patch("app.tools.payment_tools._request_backend", return_value=backend_response) as mock_request:
-        result = await payment_tools.approve_payment_review("tenant-1", "token-1", "payment-1")
+    result = await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
+    )
+    assert result["success"] is False
 
+
+@pytest.mark.asyncio
+async def test_request_review_fails_for_wrong_member(db_session, tenant, pending_transfer, paid_member):
+    """Only the payer can request review — receiver should be denied."""
+    result = await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(paid_member.id),
+    )
+    assert result["success"] is False
+    assert "access denied" in result["message"].lower()
+
+
+# ── approve_payment_review ───────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_approve_changes_to_completed(db_session, tenant, pending_transfer, payer_member, paid_member):
+    # First request review (as payer)
+    await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
+    )
+
+    # Then approve (as receiver)
+    result = await payment_tools.approve_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(paid_member.id),
+    )
     assert result["success"] is True
     assert result["data"]["status"] == "completed"
-    mock_request.assert_awaited_once_with(
-        "POST",
-        "/api/tenants/tenant-1/payments/payment-1/approve",
-        "token-1",
-    )
 
 
 @pytest.mark.asyncio
-async def test_reject_payment_review_returns_structured():
-    backend_response = {"id": "payment-1", "status": "rejected", "amount": 50000}
+async def test_approve_fails_for_pending(db_session, tenant, pending_transfer, paid_member):
+    # Skip review step — still pending
+    result = await payment_tools.approve_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(paid_member.id),
+    )
+    assert result["success"] is False
+    assert "progressing" in result["message"]
 
-    with patch("app.tools.payment_tools._request_backend", return_value=backend_response) as mock_request:
-        result = await payment_tools.reject_payment_review("tenant-1", "token-1", "payment-1")
 
+@pytest.mark.asyncio
+async def test_approve_fails_for_wrong_member(db_session, tenant, pending_transfer, payer_member):
+    """Only the receiver can approve — payer should be denied."""
+    # First move to progressing
+    await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
+    )
+
+    # Payer tries to approve own payment
+    result = await payment_tools.approve_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
+    )
+    assert result["success"] is False
+    assert "access denied" in result["message"].lower()
+
+
+# ── reject_payment_review ────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_reject_changes_to_rejected(db_session, tenant, pending_transfer, payer_member, paid_member):
+    await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
+    )
+
+    result = await payment_tools.reject_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(paid_member.id),
+    )
     assert result["success"] is True
     assert result["data"]["status"] == "rejected"
-    mock_request.assert_awaited_once_with(
-        "POST",
-        "/api/tenants/tenant-1/payments/payment-1/reject",
-        "token-1",
+
+
+@pytest.mark.asyncio
+async def test_reject_fails_for_pending(db_session, tenant, pending_transfer, paid_member):
+    result = await payment_tools.reject_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(paid_member.id),
+    )
+    assert result["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_reject_fails_for_wrong_member(db_session, tenant, pending_transfer, payer_member):
+    """Only the receiver can reject — payer should be denied."""
+    await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
     )
 
-
-def test_build_backend_request_includes_bearer_token_and_json_payload():
-    request = payment_tools._build_backend_request(
-        "POST",
-        "/api/tenants/tenant-1/payments/bank-transfer-requests",
-        "token-1",
-        {"transfer_id": "transfer-1"},
+    result = await payment_tools.reject_payment_review(
+        db_session, str(tenant.id), str(pending_transfer.id),
+        requester_member_id=str(payer_member.id),
     )
-
-    assert request.get_full_url().endswith("/api/tenants/tenant-1/payments/bank-transfer-requests")
-    assert request.get_method() == "POST"
-    assert request.headers["Authorization"] == "Bearer token-1"
-    assert json.loads(request.data.decode("utf-8")) == {"transfer_id": "transfer-1"}
+    assert result["success"] is False
+    assert "access denied" in result["message"].lower()
 
 
-def test_extract_error_detail_parses_json():
-    detail = payment_tools._extract_error_detail('{"detail": "No bank config found"}')
-    assert detail == "No bank config found"
+# ── _bankqr EMV builder ──────────────────────────────────────────────────────
 
 
-def test_extract_error_detail_falls_back_to_raw():
-    detail = payment_tools._extract_error_detail("plain error text")
-    assert detail == "plain error text"
+def test_build_bank_qr_payload_returns_emv_string():
+    from app.tools._bankqr import build_bank_qr_payload
+
+    payload = build_bank_qr_payload(
+        bank_bin="970422",
+        bank_account_number="0123456789",
+        amount=120000,
+        transfer_content="BMTEST123",
+    )
+    assert payload.startswith("000201")
+    assert "6304" in payload  # CRC tag present, followed by 4-char checksum
+    assert len(payload) > 50
+    assert "vietqr.io" not in payload
+
+
+def test_build_bank_qr_payload_rejects_zero_amount():
+    from app.tools._bankqr import build_bank_qr_payload
+
+    with pytest.raises(ValueError, match="greater than 0"):
+        build_bank_qr_payload("970422", "123", 0, "BMTEST")

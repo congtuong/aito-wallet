@@ -355,7 +355,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
       <div className="hidden xl:flex">
         <aside
           ref={desktopPanelRef}
-          className="relative flex h-screen shrink-0 flex-col border-l border-border/70 bg-[linear-gradient(180deg,rgba(248,250,252,0.92),rgba(241,245,249,0.8))] shadow-[-30px_0_80px_-65px_rgba(15,23,42,0.75)] backdrop-blur-xl dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.96),rgba(15,23,42,0.88))]"
+          className="relative flex h-screen shrink-0 flex-col border-l border-border/70 bg-[linear-gradient(180deg,rgba(248,250,252,0.92),rgba(241,245,249,0.8))] shadow-[-30px_0_80px_-65px_rgba(15,23,42,0.75)] backdrop-blur-md dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.96),rgba(15,23,42,0.88))]"
           style={{ width: 420 }}
         >
           <div className="flex items-center justify-between border-b border-border/70 px-4 py-4">

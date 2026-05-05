@@ -14,7 +14,11 @@ async def _resolve_member(repo: MemberRepo, tenant_uuid: uuid.UUID, identifier: 
     if member is not None:
         return member
     try:
-        return await repo.get_by_id(uuid.UUID(identifier))
+        member_uuid = uuid.UUID(identifier)
+        member = await repo.get_by_id(member_uuid)
+        if member and member.tenant_id == tenant_uuid:
+            return member
+        return None
     except ValueError:
         return None
 
@@ -22,21 +26,17 @@ async def _resolve_member(repo: MemberRepo, tenant_uuid: uuid.UUID, identifier: 
 async def list_notifications(
     db: AsyncSession,
     tenant_id: str,
-    member_identifier: str,
+    member_id: str,
     unread_only: bool = False,
     type: str | None = None,
 ) -> dict:
-    """List notifications for a member."""
+    """List notifications for the current authenticated member."""
     repo = NotificationRepo(db)
-    member_repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
-
-    member = await _resolve_member(member_repo, tenant_uuid, member_identifier)
-    if not member:
-        raise ValueError(f"Member '{member_identifier}' not found.")
+    member_uuid = uuid.UUID(member_id)
 
     notifications = await repo.list_by_member(
-        tenant_uuid, member.id, unread_only=unread_only, type=type,
+        tenant_uuid, member_uuid, unread_only=unread_only, type=type,
     )
 
     items = [
@@ -60,20 +60,15 @@ async def list_notifications(
 async def mark_notification_read(
     db: AsyncSession,
     tenant_id: str,
-    member_identifier: str,
+    member_id: str,
     notification_id: str,
 ) -> dict:
-    """Mark a notification as read."""
+    """Mark a notification as read for the authenticated member."""
     repo = NotificationRepo(db)
-    member_repo = MemberRepo(db)
-    tenant_uuid = uuid.UUID(tenant_id)
     notif_uuid = uuid.UUID(notification_id)
+    member_uuid = uuid.UUID(member_id)
 
-    member = await _resolve_member(member_repo, tenant_uuid, member_identifier)
-    if not member:
-        raise ValueError(f"Member '{member_identifier}' not found.")
-
-    notif = await repo.mark_read(notif_uuid, member.id)
+    notif = await repo.mark_read(notif_uuid, member_uuid)
     if not notif:
         raise ValueError("Notification not found.")
 
@@ -88,18 +83,14 @@ async def mark_notification_read(
 async def mark_all_notifications_read(
     db: AsyncSession,
     tenant_id: str,
-    member_identifier: str,
+    member_id: str,
 ) -> dict:
-    """Mark all notifications as read for a member."""
+    """Mark all notifications as read for the authenticated member."""
     repo = NotificationRepo(db)
-    member_repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
+    member_uuid = uuid.UUID(member_id)
 
-    member = await _resolve_member(member_repo, tenant_uuid, member_identifier)
-    if not member:
-        raise ValueError(f"Member '{member_identifier}' not found.")
-
-    count = await repo.mark_all_read(tenant_uuid, member.id)
+    count = await repo.mark_all_read(tenant_uuid, member_uuid)
     await db.commit()
 
     return ok(

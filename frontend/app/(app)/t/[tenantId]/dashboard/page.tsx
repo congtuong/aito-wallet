@@ -1,14 +1,8 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState, useCallback } from "react";
 import gsap from "gsap";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   tenantApi,
   memberApi,
@@ -41,10 +35,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import {
-  QuickActionProvider,
-  useQuickAction,
-} from "@/lib/quick-action-context";
+import { useQuickAction } from "@/lib/quick-action-context";
 
 export default function DashboardPage({
   params,
@@ -53,7 +44,6 @@ export default function DashboardPage({
 }) {
   const { tenantId } = use(params);
   const containerRef = useRef<HTMLDivElement>(null);
-  const cardsRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -68,8 +58,9 @@ export default function DashboardPage({
   );
   const { open: openQuickAction } = useQuickAction();
 
-  const refreshData = () => {
-    setIsLoading(true);
+  const refreshData = useCallback(() => {
+    // Note: We do not call setIsLoading(true) here synchronously to avoid cascading renders.
+    // It is handled by the render-phase sync below when tenantId changes.
     Promise.allSettled([
       tenantApi.get(tenantId),
       memberApi.list(tenantId),
@@ -102,41 +93,129 @@ export default function DashboardPage({
         setIsLoading(false);
       },
     );
-  };
+  }, [tenantId]);
+
+  const [prevTenantId, setPrevTenantId] = useState(tenantId);
+  if (tenantId !== prevTenantId) {
+    setPrevTenantId(tenantId);
+    setIsLoading(true);
+  }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshData();
-  }, [tenantId]);
+  }, [refreshData]);
 
   useEffect(() => {
     if (!isLoading) {
       const ctx = gsap.context(() => {
-        gsap.from(".animate-header", {
-          y: -20,
-          opacity: 0,
-          duration: 0.6,
-          ease: "power3.out",
-        });
+        // 1. Staged Header Entrance
+        gsap.fromTo(
+          ".animate-header",
+          { y: -30, opacity: 0 },
+          { y: 0, opacity: 1, duration: 1, ease: "expo.out" },
+        );
+
+        // 2. High-energy Stagger for Quick Actions
         gsap.fromTo(
           ".animate-action",
-          { scale: 0.9, opacity: 0 },
+          { scale: 0.4, opacity: 0, rotateY: 45 },
           {
             scale: 1,
             opacity: 1,
-            duration: 0.5,
-            stagger: 0.1,
-            ease: "back.out(1.7)",
+            rotateY: 0,
+            duration: 0.8,
+            stagger: {
+              amount: 0.4,
+              from: "start",
+            },
+            ease: "elastic.out(1, 0.75)",
+            delay: 0.1,
           },
         );
-        gsap.from(".animate-card", {
-          y: 30,
-          opacity: 0,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: "power2.out",
-          delay: 0.2,
+
+        // 3. Stats Cards Reveal
+        gsap.fromTo(
+          ".animate-card",
+          { y: 40, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.8,
+            stagger: 0.1,
+            ease: "power3.out",
+            delay: 0.4,
+          },
+        );
+
+        // 4. Subtle "Breathing" for Primary Action
+        gsap.to(".primary-action-glow", {
+          opacity: 0.4,
+          scale: 1.2,
+          duration: 2,
+          repeat: -1,
+          yoyo: true,
+          ease: "sine.inOut",
         });
+
+        // 5. Magnetic Hover Setup for Actions
+        const actions = document.querySelectorAll(".animate-action");
+        const mouseListeners: Array<{
+          target: Element;
+          move: (e: MouseEvent) => void;
+          leave: () => void;
+        }> = [];
+
+        actions.forEach((btn) => {
+          let rafId: number;
+
+          const handleMove = (e: MouseEvent) => {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+              const rect = btn.getBoundingClientRect();
+              const x = e.clientX - rect.left - rect.width / 2;
+              const y = e.clientY - rect.top - rect.height / 2;
+
+              gsap.to(btn, {
+                x: x * 0.15,
+                y: y * 0.15,
+                rotateX: -y * 0.1,
+                rotateY: x * 0.1,
+                duration: 0.4,
+                ease: "power2.out",
+                overwrite: "auto",
+              });
+            });
+          };
+
+          const handleLeave = () => {
+            if (rafId) cancelAnimationFrame(rafId);
+            gsap.to(btn, {
+              x: 0,
+              y: 0,
+              rotateX: 0,
+              rotateY: 0,
+              duration: 0.6,
+              ease: "elastic.out(1, 0.3)",
+              overwrite: "auto",
+            });
+          };
+
+          btn.addEventListener("mousemove", handleMove);
+          btn.addEventListener("mouseleave", handleLeave);
+          mouseListeners.push({
+            target: btn,
+            move: handleMove,
+            leave: handleLeave,
+          });
+        });
+
+        // Cleanup function for listeners
+        return () => {
+          mouseListeners.forEach(({ target, move, leave }) => {
+            target.removeEventListener("mousemove", move);
+            target.removeEventListener("mouseleave", leave);
+          });
+        };
       }, containerRef);
       return () => ctx.revert();
     }
@@ -197,16 +276,19 @@ export default function DashboardPage({
       {/* Premium Quick Action Bar */}
       <div
         ref={actionsRef}
-        className="flex md:grid md:grid-cols-4 gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0"
+        className="flex md:grid md:grid-cols-4 gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0 [perspective:1000px]"
       >
         <button
           onClick={() => openQuickAction("expense")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-gradient-to-br from-primary to-indigo-600 p-5 md:p-6 text-left shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          className="animate-action group relative h-32 rounded-[2rem] bg-gradient-to-br from-primary to-indigo-600 p-5 md:p-6 text-left shadow-xl shadow-primary/20 hover:shadow-primary/40 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
+          {/* Breathing Glow Element */}
+          <div className="primary-action-glow absolute inset-0 bg-white/20 blur-2xl opacity-0 rounded-full" />
+
           <div className="absolute -top-2 -right-2 p-0 opacity-15 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
             <PlusCircle className="h-20 w-20 text-white" />
           </div>
-          <div className="relative z-10">
+          <div className="relative z-10 pointer-events-none">
             <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center mb-3">
               <PlusCircle className="h-5 w-5 text-white" />
             </div>
@@ -226,7 +308,7 @@ export default function DashboardPage({
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
             <Wallet className="h-20 w-20 text-primary" />
           </div>
-          <div className="relative z-10">
+          <div className="relative z-10 pointer-events-none">
             <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <Wallet className="h-5 w-5 text-emerald-500" />
             </div>
@@ -246,7 +328,7 @@ export default function DashboardPage({
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
             <UserPlus className="h-20 w-20 text-primary" />
           </div>
-          <div className="relative z-10">
+          <div className="relative z-10 pointer-events-none">
             <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <UserPlus className="h-5 w-5 text-blue-500" />
             </div>
@@ -266,7 +348,7 @@ export default function DashboardPage({
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
             <TrendingUp className="h-20 w-20 text-primary" />
           </div>
-          <div className="relative z-10">
+          <div className="relative z-10 pointer-events-none">
             <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
               <TrendingUp className="h-5 w-5 text-amber-500" />
             </div>

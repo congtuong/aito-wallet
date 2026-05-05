@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/badminton"
 
     # LLM Provider
-    LLM_PROVIDER: str = "gemini"  # gemini | openai | anthropic | openrouter
+    LLM_PROVIDER: str = "gemini"  # gemini | openai | anthropic | openrouter | zai
     LLM_MODEL: str = "gemini-2.0-flash"
 
     # System API Keys (fallback when user has no own key)
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
     ANTHROPIC_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
+    ZAI_API_KEY: str | None = None
 
     # Encryption for user API keys
     SYSTEM_ENCRYPTION_KEY: str | None = None

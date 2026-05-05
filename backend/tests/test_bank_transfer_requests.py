@@ -178,14 +178,14 @@ async def test_get_transfer_status(async_client, db_session):
 
     # Get transfer status from transfers endpoint
     transfers_response = await async_client.get(
-        f"/transfers/{tenant['id']}",
+        f"/api/transfers/{tenant['id']}",
         headers={"Authorization": f"Bearer {sender_token}"},
     )
 
     assert transfers_response.status_code == 200
-    transfers = transfers_response.json()
-    assert len(transfers) == 1
-    transfer_data = transfers[0]
+    transfers_data = transfers_response.json()
+    assert len(transfers_data["items"]) == 1
+    transfer_data = transfers_data["items"][0]
     assert transfer_data["id"] == str(transfer.id)
     assert transfer_data["status"] == "pending"
 
@@ -289,7 +289,8 @@ async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, d
         f"/api/tenants/{tenant_b['id']}/members",
         headers={"Authorization": f"Bearer {receiver_token}"},
     )
-    owner_member_id = members_response.json()[0]["id"]
+    members_data = members_response.json()["items"]
+    owner_member_id = next(m["id"] for m in members_data if m["role"] == "owner")
 
     transfer = await _create_pending_bank_transfer(
         db_session,

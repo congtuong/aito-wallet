@@ -16,7 +16,7 @@ from app.services.transfers.service import TransferService
 
 
 @pytest.mark.asyncio
-async def test_list_bank_configs_empty(client: AsyncClient, auth_headers: dict, test_tenant: Tenant):
+async def test_list_bank_configs_empty(client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember):
     """List returns empty for tenant with no configs"""
     response = await client.get(
         f"/api/tenants/{test_tenant.id}/bank-configs",
@@ -353,7 +353,7 @@ async def test_tenant_isolation(
     await db_session.commit()
 
     # Get auth headers for tenant1
-    token = create_token({"sub": str(test_user.id)})
+    token = create_token(str(test_user.id))
     headers = {"Authorization": f"Bearer {token}"}
 
     # List configs for tenant1 - should only see config1
@@ -718,4 +718,4 @@ async def test_generate_bank_qr_no_config_no_user_bank_fails(
         json={"transfer_id": str(transfer.id)},
     )
     assert response.status_code == 400
-    assert "has not configured bank transfer" in response.json()["detail"]
+    assert "No bank transfer configuration found" in response.json()["detail"]

@@ -243,7 +243,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
         headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert members_response.status_code == 200
-    members = members_response.json()
+    members = members_response.json()["items"]
 
     # Ghost should still be unlinked (name unchanged)
     ghost_member = next((m for m in members if m["phone"] == "5555555555"), None)
@@ -270,7 +270,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
         headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert members_response2.status_code == 200
-    members2 = members_response2.json()
+    members2 = members_response2.json()["items"]
 
     linked_member = next((m for m in members2 if m["phone"] == "5555555555"), None)
     assert linked_member is not None

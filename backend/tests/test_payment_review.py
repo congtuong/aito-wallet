@@ -146,7 +146,7 @@ class TestPaymentReview:
         )
 
         # Member (sender) tries to approve
-        with pytest.raises(ValueError, match="Only the receiver can approve"):
+        with pytest.raises(ValueError, match="Only the receiver or an admin can approve"):
             await service.approve_payment(transfer.id, member.id)
 
     async def test_request_review_authorization(
@@ -170,7 +170,7 @@ class TestPaymentReview:
         )
 
         # receiver tries to request review
-        with pytest.raises(ValueError, match="Only the payer can request"):
+        with pytest.raises(ValueError, match="Only the payer or an admin can request"):
             await service.request_review(transfer.id, receive_member.id)
 
 # Fixtures

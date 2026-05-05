@@ -39,7 +39,7 @@ async def test_full_user_journey(async_client: AsyncClient):
         headers=headers,
     )
     assert members_response.status_code == 200
-    members = members_response.json()
+    members = members_response.json()["items"]
     owner_member = next((m for m in members if m["role"] == "owner"), None)
     assert owner_member is not None
 

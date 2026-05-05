@@ -251,8 +251,10 @@ async def test_list_recurring_by_tenant(db_session):
         created_by=member_tenant2.id,
     )
 
-    assert len(await service.list(tenant_id=tenant1.id)) == 2
-    assert len(await service.list(tenant_id=tenant2.id)) == 1
+    items1, total1 = await service.list(tenant_id=tenant1.id)
+    assert len(items1) == 2
+    items2, total2 = await service.list(tenant_id=tenant2.id)
+    assert len(items2) == 1
 
 
 @pytest.mark.asyncio
@@ -286,9 +288,12 @@ async def test_list_recurring_with_filters(db_session):
     )
     await service.toggle(paused.id)
 
-    assert len(await service.list(tenant_id=tenant.id, category="booking")) == 1
-    assert len(await service.list(tenant_id=tenant.id, is_active=True)) == 1
-    assert len(await service.list(tenant_id=tenant.id, is_active=False)) == 1
+    items_cat, total_cat = await service.list(tenant_id=tenant.id, category="booking")
+    assert len(items_cat) == 1
+    items_active, total_active = await service.list(tenant_id=tenant.id, is_active=True)
+    assert len(items_active) == 1
+    items_inactive, total_inactive = await service.list(tenant_id=tenant.id, is_active=False)
+    assert len(items_inactive) == 1
 
 
 @pytest.mark.asyncio

@@ -203,7 +203,7 @@ async def test_debt_report(db_session):
     )
     await db_session.commit()
 
-    debts = await ReportingService(db_session).debts(tenant_id)
+    debts, total_count = await ReportingService(db_session).debts(tenant_id)
 
     assert len(debts) >= 1
     for debt in debts:
@@ -286,5 +286,5 @@ async def test_debts_all_zero_balances(db_session):
     )
     await db_session.commit()
 
-    debts = await ReportingService(db_session).debts(tenant_id)
+    debts, total_count = await ReportingService(db_session).debts(tenant_id)
     assert len(debts) == 0

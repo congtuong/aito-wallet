@@ -73,7 +73,7 @@ async def test_member_cannot_see_other_tenant_data(
     # Create cash out in tenant A
     # Note: participant_ids should be UUIDs, not strings
     cash_out_a_response = await async_client.post(
-        f"/cash-outs?tenant_id={tenant_a['id']}&created_by={member_a['id']}",
+        f"/api/cash-outs?tenant_id={tenant_a['id']}&created_by={member_a['id']}",
         headers=user_a_headers,
         json={
             "paid_by": member_a['id'],
@@ -94,29 +94,29 @@ async def test_member_cannot_see_other_tenant_data(
 
     # User B should not see tenant A's cash out
     cash_outs_b = await async_client.get(
-        f"/cash-outs?tenant_id={tenant_b['id']}",
+        f"/api/cash-outs?tenant_id={tenant_b['id']}",
         headers=user_b_headers,
     )
     assert cash_outs_b.status_code == 200
     cash_outs_b_data = cash_outs_b.json()
-    assert len(cash_outs_b_data) == 0
+    assert len(cash_outs_b_data["items"]) == 0
 
     # User A should see their cash out
     cash_outs_a = await async_client.get(
-        f"/cash-outs?tenant_id={tenant_a['id']}",
+        f"/api/cash-outs?tenant_id={tenant_a['id']}",
         headers=user_a_headers,
     )
     assert cash_outs_a.status_code == 200
     cash_outs_a_data = cash_outs_a.json()
-    assert len(cash_outs_a_data) == 1
-    assert cash_outs_a_data[0]["id"] == cash_out_a_id
+    assert len(cash_outs_a_data["items"]) == 1
+    assert cash_outs_a_data["items"][0]["id"] == cash_out_a_id
 
     # User B should not be able to access tenant A's cash out directly
     # Note: GET /cash-outs/{id} does not enforce tenant isolation by tenant_id query param.
     # The endpoint returns the cash out if it exists, regardless of tenant context.
     # Tenant isolation is enforced at the list endpoint level.
     cash_out_b_access = await async_client.get(
-        f"/cash-outs/{cash_out_a_id}?tenant_id={tenant_b['id']}",
+        f"/api/cash-outs/{cash_out_a_id}?tenant_id={tenant_b['id']}",
         headers=user_b_headers,
     )
     # The cash out exists, so we get 200 — tenant_id is not checked on individual GET
@@ -204,7 +204,7 @@ async def test_payments_isolated_by_tenant(
     )
     assert payments_b.status_code == 200
     payments_b_data = payments_b.json()
-    assert len(payments_b_data) == 0
+    assert len(payments_b_data["items"]) == 0
 
     # User A should see their payment
     payments_a = await async_client.get(
@@ -213,8 +213,8 @@ async def test_payments_isolated_by_tenant(
     )
     assert payments_a.status_code == 200
     payments_a_data = payments_a.json()
-    assert len(payments_a_data) == 1
-    assert payments_a_data[0]["id"] == payment_a_id
+    assert len(payments_a_data["items"]) == 1
+    assert payments_a_data["items"][0]["id"] == payment_a_id
 
 
 @pytest.mark.asyncio
@@ -281,7 +281,7 @@ async def test_cash_outs_isolated_by_tenant(
     # Create cash out in tenant A
     # Note: participant_ids should be UUIDs, not strings
     cash_out_a_response = await async_client.post(
-        f"/cash-outs?tenant_id={tenant_a['id']}&created_by={member_a['id']}",
+        f"/api/cash-outs?tenant_id={tenant_a['id']}&created_by={member_a['id']}",
         headers=user_a_headers,
         json={
             "paid_by": member_a['id'],
@@ -302,22 +302,22 @@ async def test_cash_outs_isolated_by_tenant(
 
     # User B should not see tenant A's cash out
     cash_outs_b = await async_client.get(
-        f"/cash-outs?tenant_id={tenant_b['id']}",
+        f"/api/cash-outs?tenant_id={tenant_b['id']}",
         headers=user_b_headers,
     )
     assert cash_outs_b.status_code == 200
     cash_outs_b_data = cash_outs_b.json()
-    assert len(cash_outs_b_data) == 0
+    assert len(cash_outs_b_data["items"]) == 0
 
     # User A should see their cash out
     cash_outs_a = await async_client.get(
-        f"/cash-outs?tenant_id={tenant_a['id']}",
+        f"/api/cash-outs?tenant_id={tenant_a['id']}",
         headers=user_a_headers,
     )
     assert cash_outs_a.status_code == 200
     cash_outs_a_data = cash_outs_a.json()
-    assert len(cash_outs_a_data) == 1
-    assert cash_outs_a_data[0]["id"] == cash_out_a_id
+    assert len(cash_outs_a_data["items"]) == 1
+    assert cash_outs_a_data["items"][0]["id"] == cash_out_a_id
 
 
 @pytest.mark.asyncio
@@ -391,7 +391,7 @@ async def test_transfers_isolated_by_tenant(
 
     # Create transfer in tenant A
     transfer_a_response = await async_client.post(
-        f"/transfers/{tenant_a['id']}",
+        f"/api/transfers/{tenant_a['id']}",
         headers=user_a_headers,
         json={
             "from_member_id": str(member_a['id']),
@@ -404,19 +404,19 @@ async def test_transfers_isolated_by_tenant(
 
     # User B should not see tenant A's transfer
     transfers_b = await async_client.get(
-        f"/transfers/{tenant_b['id']}",
+        f"/api/transfers/{tenant_b['id']}",
         headers=user_b_headers,
     )
     assert transfers_b.status_code == 200
     transfers_b_data = transfers_b.json()
-    assert len(transfers_b_data) == 0
+    assert len(transfers_b_data["items"]) == 0
 
     # User A should see their transfer
     transfers_a = await async_client.get(
-        f"/transfers/{tenant_a['id']}",
+        f"/api/transfers/{tenant_a['id']}",
         headers=user_a_headers,
     )
     assert transfers_a.status_code == 200
     transfers_a_data = transfers_a.json()
-    assert len(transfers_a_data) == 1
-    assert transfers_a_data[0]["id"] == transfer_a_id
+    assert len(transfers_a_data["items"]) == 1
+    assert transfers_a_data["items"][0]["id"] == transfer_a_id

@@ -271,7 +271,7 @@ def auth_headers(test_user: User) -> dict:
     """Get authentication headers with admin role"""
     from app.auth.jwt import create_token
 
-    token = create_token({"sub": str(test_user.id)})
+    token = create_token(str(test_user.id))
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -280,7 +280,7 @@ def member_auth_headers(test_user: User) -> dict:
     """Get authentication headers for regular member"""
     from app.auth.jwt import create_token
 
-    token = create_token({"sub": str(test_user.id)})
+    token = create_token(str(test_user.id))
     return {"Authorization": f"Bearer {token}"}
 
 

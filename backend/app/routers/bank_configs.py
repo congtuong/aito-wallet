@@ -29,7 +29,7 @@ async def list_banks():
     return BANK_LIST
 
 
-@router.get("/", response_model=list[BankConfigResponse])
+@router.get("", response_model=list[BankConfigResponse])
 async def list_bank_configs(
     tenant_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],

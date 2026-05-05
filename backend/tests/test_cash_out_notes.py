@@ -144,7 +144,7 @@ async def test_list_notes_by_cash_out(db_session: AsyncSession):
     )
 
     # Test: List notes
-    notes = await service.list_notes(cash_out_id=cash_out.id)
+    notes, total = await service.list_notes(cash_out_id=cash_out.id)
 
     # Verify: All notes should be returned (ordered by created_at descending)
     assert len(notes) == 3
@@ -186,7 +186,7 @@ async def test_list_notes_empty(db_session: AsyncSession):
 
     # Test: List notes
     service = NotesService(db_session)
-    notes = await service.list_notes(cash_out_id=cash_out.id)
+    notes, total = await service.list_notes(cash_out_id=cash_out.id)
 
     # Verify
     assert len(notes) == 0
@@ -239,7 +239,7 @@ async def test_delete_note_as_author(db_session: AsyncSession):
     assert result is True
 
     # Check note is deleted
-    notes = await service.list_notes(cash_out_id=cash_out.id)
+    notes, total = await service.list_notes(cash_out_id=cash_out.id)
     assert len(notes) == 0
 
 
@@ -298,7 +298,7 @@ async def test_delete_note_as_admin(db_session: AsyncSession):
     assert result is True
 
     # Check note is deleted
-    notes = await service.list_notes(cash_out_id=cash_out.id)
+    notes, total = await service.list_notes(cash_out_id=cash_out.id)
     assert len(notes) == 0
 
 
@@ -355,7 +355,7 @@ async def test_delete_note_not_author_raises(db_session: AsyncSession):
         )
 
     # Verify note still exists
-    notes = await service.list_notes(cash_out_id=cash_out.id)
+    notes, total = await service.list_notes(cash_out_id=cash_out.id)
     assert len(notes) == 1
 
 

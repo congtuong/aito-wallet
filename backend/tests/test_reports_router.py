@@ -116,7 +116,7 @@ async def test_debts_service_integration(db_session):
 
     # Test the service directly
     service = ReportingService(db_session)
-    debts = await service.debts(tenant.id)
+    debts, total = await service.debts(tenant.id)
 
     # Verify response structure
     assert isinstance(debts, list)

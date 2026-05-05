@@ -160,12 +160,13 @@ export default function DashboardPage({
         // 5. Magnetic Hover Setup for Actions
         const actions = document.querySelectorAll(".animate-action");
         const mouseListeners: Array<{
-          target: Element;
+          target: HTMLElement;
           move: (e: MouseEvent) => void;
           leave: () => void;
         }> = [];
 
-        actions.forEach((btn) => {
+        actions.forEach((el) => {
+          const btn = el as HTMLElement;
           let rafId: number;
 
           const handleMove = (e: MouseEvent) => {
@@ -200,8 +201,8 @@ export default function DashboardPage({
             });
           };
 
-          btn.addEventListener("mousemove", handleMove);
-          btn.addEventListener("mouseleave", handleLeave);
+          btn.addEventListener("mousemove", handleMove as EventListener);
+          btn.addEventListener("mouseleave", handleLeave as EventListener);
           mouseListeners.push({
             target: btn,
             move: handleMove,
@@ -212,8 +213,8 @@ export default function DashboardPage({
         // Cleanup function for listeners
         return () => {
           mouseListeners.forEach(({ target, move, leave }) => {
-            target.removeEventListener("mousemove", move);
-            target.removeEventListener("mouseleave", leave);
+            target.removeEventListener("mousemove", move as EventListener);
+            target.removeEventListener("mouseleave", leave as EventListener);
           });
         };
       }, containerRef);

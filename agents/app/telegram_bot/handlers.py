@@ -1,6 +1,9 @@
+import asyncio
 import json
 import logging
+import mimetypes
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
@@ -10,13 +13,40 @@ from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ContextTypes
 
 from agno.run.agent import RunEvent
+from agno.media import Image
 from app.agent.factory import create_agent
 from app.agent.session import get_or_create_session, save_message
 from app.agent.agui.utils import extract_response_chunk_content
 from app.telegram_bot.auth import get_linked_member, get_user_tenants, set_active_tenant, set_active_session
 from app.agent.session import create_new_session, delete_session, get_sessions_for_member
+from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+# Per-user lock to prevent concurrent message processing.
+# When a user sends a message while a previous one is being processed,
+# the new message is rejected with a "please wait" notice.
+_user_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+
+def _infer_image_mime_type(file_path: str | None) -> str:
+    """Infer image MIME type from Telegram file path."""
+    if not file_path:
+        return "image/jpeg"
+
+    mime_type, _ = mimetypes.guess_type(file_path)
+    if mime_type and mime_type.startswith("image/"):
+        return mime_type
+    return "image/jpeg"
+
+
+async def _download_telegram_photo_as_image(message: TelegramMessage) -> Image:
+    """Download the largest Telegram photo and map it to Agno Image."""
+    largest_photo = message.photo[-1]
+    telegram_file = await largest_photo.get_file()
+    image_data = await telegram_file.download_as_bytearray()
+    mime_type = _infer_image_mime_type(getattr(telegram_file, "file_path", None))
+    return Image(content=bytes(image_data), mime_type=mime_type)
 
 
 class ToolCallTracker:
@@ -436,8 +466,109 @@ async def _handle_delete_session_confirm(query, session_id_str: str) -> None:
         break
 
 
+async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle messages from unregistered users or non-text messages (photos, voice, stickers, etc.).
+
+    This handler catches all non-command messages that are NOT plain text.
+    For text messages from unregistered users, handle_text_message already replies.
+
+    Args:
+        update: Telegram update
+        context: Bot context
+    """
+    if not update.message or not update.effective_user:
+        return
+
+    from app.database import get_db
+
+    async for db in get_db():
+        member = await get_linked_member(db, update.effective_user.id)
+
+        if not member:
+            # Unregistered user — send friendly onboarding message
+            bot_username = context.bot.username or "bot"
+            await update.message.reply_text(
+                "👋 Xin chào! Tôi là trợ lý quản lý chi phí cầu lông.\n\n"
+                "Để sử dụng bot, bạn cần liên kết tài khoản Telegram:\n\n"
+                f"1️⃣ Truy cập trang web {settings.WEB_URL}\n"
+                f"    - Nếu bạn chưa có tài khoản, đăng ký tài khoản tại {settings.WEB_URL}/login\n"
+                "2️⃣ Vào phần **Cài đặt** → **Kết nối Telegram**\n"
+                "3️⃣ Nhấn nút **Kết nối Telegram**\n\n"
+                "Sau khi liên kết, bạn có thể chat với tôi để:\n"
+                "• 💰 Kiểm tra số dư\n"
+                "• 📝 Tạo chi phí mới\n"
+                "• 💸 Ghi nhận chuyển tiền\n"
+                "• 📊 Xem báo cáo tổng kết\n\n"
+                f"Hoặc dùng /start để bắt đầu liên kết.",
+                parse_mode=ParseMode.MARKDOWN,
+            )
+        else:
+            # Registered user sent a non-text message (photo, sticker, voice, etc.)
+            await update.message.reply_text(
+                "📝 Hiện tại tôi chỉ hỗ trợ tin nhắn văn bản.\n"
+                "Vui lòng gửi tin nhắn bằng chữ để tôi có thể hỗ trợ bạn.",
+            )
+        break
+
+
+async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handle photo messages and pass image + caption to the agent."""
+    if not update.message or not update.effective_user or not update.message.photo:
+        return
+
+    message = update.message
+    chat = update.effective_chat
+    bot_username = context.bot.username
+    caption = (message.caption or "").strip()
+
+    if chat and chat.type in ["group", "supergroup", "channel"]:
+        if not caption or f"@{bot_username}" not in caption:
+            return
+        caption = caption.replace(f"@{bot_username}", "").strip()
+
+    user_text = caption or "Hãy phân tích ảnh này và hỗ trợ tôi dựa trên nội dung trong ảnh."
+
+    try:
+        image = await _download_telegram_photo_as_image(message)
+        images = [image]
+    except Exception as e:
+        logger.error("Failed to download Telegram photo: %s", e, exc_info=True)
+        await message.reply_text("❌ Không thể tải ảnh. Vui lòng thử gửi lại ảnh rõ hơn.")
+        return
+
+    user_id = update.effective_user.id
+    lock = _user_locks[user_id]
+
+    if lock.locked():
+        await message.reply_text("⏳ Đang xử lý tin nhắn trước đó, vui lòng chờ...")
+        return
+
+    async with lock:
+        try:
+            await _process_user_message(update, context, user_text, chat, images=images)
+        except Exception as e:
+            logger.error(
+                "Unhandled error in handle_photo_message for user %s: %s",
+                user_id,
+                e,
+                exc_info=True,
+            )
+            try:
+                await message.reply_text(
+                    "❌ Có lỗi xảy ra khi xử lý ảnh, vui lòng thử lại.",
+                    parse_mode=ParseMode.MARKDOWN,
+                )
+            except Exception:
+                pass
+
+
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle text messages from users.
+
+    Uses a per-user lock to prevent concurrent processing — if a message arrives
+    while a previous one is being handled, the user gets a "please wait" notice.
+    DB sessions are scoped tightly to avoid holding connections during the long
+    agent.arun() streaming call.
 
     Args:
         update: Telegram update
@@ -458,205 +589,289 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         # Strip the mention from the text
         user_text = user_text.replace(f"@{bot_username}", "").strip()
 
-    # Get linked member
+    # ── Concurrency guard: one message at a time per user ──
+    user_id = update.effective_user.id
+    lock = _user_locks[user_id]
+
+    if lock.locked():
+        await update.message.reply_text(
+            "⏳ Đang xử lý tin nhắn trước đó, vui lòng chờ..."
+        )
+        return
+
+    async with lock:
+        try:
+            await _process_user_message(update, context, user_text, chat)
+        except Exception as e:
+            logger.error(
+                "Unhandled error in handle_text_message for user %s: %s",
+                user_id, e, exc_info=True,
+            )
+            try:
+                await update.message.reply_text(
+                    "❌ Có lỗi xảy ra, vui lòng thử lại.",
+                    parse_mode=ParseMode.MARKDOWN,
+                )
+            except Exception:
+                pass
+
+
+async def _process_user_message(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    user_text: str,
+    chat,
+    images: list[Image] | None = None,
+) -> None:
+    """Inner logic for processing a text or photo message.
+
+    Separated from handle_text_message so the concurrency lock and top-level
+    error handling stay clean.
+    """
     from app.database import get_db
+    from app.models.agent_session import AgentSession
+
+    # ── Phase 1: DB read — get member, session, save user message ──
+    # Short-lived DB session; released before the long agent run.
+    member_info: dict | None = None
+    agno_session_id: str | None = None
+    tenant_id_str: str | None = None
+    member_id_str: str | None = None
+    chat_id_str = str(chat.id) if chat else str(update.effective_user.id)
 
     async for db in get_db():
-        member = await get_linked_member(db, update.effective_user.id)
+        member_info = await get_linked_member(db, update.effective_user.id)
 
-        if not member:
+        if not member_info:
             await update.message.reply_text(
                 "❌ Tài khoản chưa liên kết. Vui lòng dùng /start để liên kết."
             )
-            break
+            return
 
-        if member.get("requires_tenant_switch"):
+        if member_info.get("requires_tenant_switch"):
             await update.message.reply_text(
                 "⚠️ Bạn thuộc nhiều nhóm. Vui lòng dùng /switch để chọn nhóm trước khi chat."
             )
-            break
+            return
+
+        tenant_id_str = str(member_info["tenant_id"])
+        member_id_str = str(member_info["id"])
 
         # Get or create session
         # Group chats use shared session; DMs use per-tenant active session
         if chat and chat.type in ["group", "supergroup", "channel"]:
             session_id = f"tg_{chat.id}"
         else:
-            link = member.get("link")
+            link = member_info.get("link")
             active_session_id = str(link.active_session_id) if link and link.active_session_id else None
             session_id = active_session_id
 
         if session_id:
             session = await get_or_create_session(
                 db=db,
-                tenant_id=str(member.get("tenant_id", uuid.uuid4())),
-                member_id=str(member.get("id", uuid.uuid4())),
+                tenant_id=tenant_id_str,
+                member_id=member_id_str,
                 channel="telegram",
                 session_id=session_id,
             )
         else:
             session = await get_or_create_session(
                 db=db,
-                tenant_id=str(member.get("tenant_id", uuid.uuid4())),
-                member_id=str(member.get("id", uuid.uuid4())),
+                tenant_id=tenant_id_str,
+                member_id=member_id_str,
                 channel="telegram",
             )
             # Auto-set as active session
-            link = member.get("link")
+            link = member_info.get("link")
             if link:
                 link.active_session_id = session.id
                 await db.flush()
 
+        agno_session_id = str(session.id)
+
         # Save user message
+        user_content = user_text
+        if images:
+            user_content = f"{user_text}\n\n[Ảnh đính kèm: {len(images)} ảnh]"
+
         await save_message(
             db,
             session,
             {
                 "role": "user",
-                "content": user_text,
+                "content": user_content,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             },
         )
         await db.commit()
+        break  # exit async-for; session is committed
 
-        # Create agent and run
-        agno_session_id = str(session.id)
+    # Bail out if member lookup failed
+    if not member_info or not agno_session_id:
+        return
+
+    # ── Phase 2: Agent run — NO open DB session held ──
+    # Create a fresh, short-lived DB session just for agent factory (it may need
+    # to resolve API keys), then release it before streaming.
+    async for db in get_db():
         agent = await create_agent(
             session_id=agno_session_id,
-            tenant_id=str(member.get("tenant_id", uuid.uuid4())),
-            member_id=str(member.get("id", uuid.uuid4())),
+            tenant_id=tenant_id_str,
+            member_id=member_id_str,
             db=db,
-            telegram_chat_id=str(chat.id) if chat else str(update.effective_user.id),
+            telegram_chat_id=chat_id_str,
         )
-
-        # Pre-check: try to read the Agno session directly to verify DB access
-        from app.agent.db import get_agno_db
-        agno_db = get_agno_db()
-        try:
-            from agno.db.base import SessionType
-            existing = await agno_db.get_session(
-                session_id=agno_session_id, session_type=SessionType.AGENT
-            )
-            logger.info(
-                "Telegram pre-check: agno_session_id=%s existing_in_agno_db=%s",
-                agno_session_id,
-                "YES" if existing else "NO",
-            )
-        except Exception as e:
-            logger.error("Telegram pre-check FAILED: %s", e)
-
-        # Add reaction and send typing indicator
-        if update.message:
-            try:
-                # Add a "Thinking" reaction to the user's message
-                await update.message.set_reaction(reaction="🤔")
-            except Exception:
-                pass
-
-            await context.bot.send_chat_action(
-                chat_id=update.effective_chat.id,
-                action=ChatAction.TYPING
-            )
-
-        # Initial status message
-        status_msg = await update.message.reply_text(
-            "🤔 *Đang suy nghĩ...*",
-            parse_mode=ParseMode.MARKDOWN
-        )
-
-        tracker = ToolCallTracker()
-        full_response = ""
-        last_tracker_text = ""
-
-        try:
-            # Get response from agent with streaming to capture tool calls
-            async for chunk in agent.arun(user_text, stream=True):
-                # Handle tool calls
-                if chunk.event == RunEvent.tool_call_started:
-                    tool_call = chunk.tool
-                    if tool_call:
-                        tracker.add_call(
-                            tool_call.tool_call_id,
-                            tool_call.tool_name,
-                            tool_call.tool_args
-                        )
-                        current_text = tracker.format_for_telegram()
-                        if current_text != last_tracker_text:
-                            try:
-                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
-                                last_tracker_text = current_text
-                            except Exception:
-                                pass
-
-                elif chunk.event == RunEvent.tool_call_completed:
-                    tool_call = chunk.tool
-                    if tool_call:
-                        tracker.add_result(tool_call.tool_call_id, tool_call.result)
-                        current_text = tracker.format_for_telegram()
-                        if current_text != last_tracker_text:
-                            try:
-                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
-                                last_tracker_text = current_text
-                            except Exception:
-                                pass
-
-                # Handle text content
-                elif chunk.event == RunEvent.run_content:
-                    content = extract_response_chunk_content(chunk)
-                    if content:
-                        full_response += content
-
-        except Exception as e:
-            logger.error("Error during agent run: %s", e, exc_info=True)
-            await status_msg.edit_text(f"❌ *Có lỗi xảy ra:* {str(e)}", parse_mode=ParseMode.MARKDOWN)
-            return
-
-        # Log session state for history debugging
-        logger.info(
-            "Telegram agent run complete: session_id=%s runs_in_session=%s",
-            agent.session_id,
-            len(agent._cached_session.runs) if agent._cached_session else "no_cached_session",
-        )
-
-        # Save assistant response
-        response_text = full_response.strip() or "✅ Đã xử lý xong."
-        await save_message(
-            db,
-            session,
-            {
-                "role": "assistant",
-                "content": response_text,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            },
-        )
-        await db.commit()
-
-        # Update status message to final state
-        final_tracker_text = tracker.format_for_telegram()
-        if tracker.order:
-            await status_msg.edit_text(f"{final_tracker_text}\n\n✅ *Hoàn thành*", parse_mode=ParseMode.MARKDOWN)
-        else:
-            # If no tools were called, we can just delete the "Thinking" message to keep it clean
-            try:
-                await status_msg.delete()
-            except Exception:
-                pass
-
-        # Send final text response
-        if full_response:
-            await update.message.reply_text(
-                full_response,
-                parse_mode=ParseMode.MARKDOWN,
-                disable_web_page_preview=True,
-            )
-        elif not tracker.order:
-            # Fallback if no content and no tools
-            await update.message.reply_text("✅ Đã xử lý yêu cầu của bạn.", parse_mode=ParseMode.MARKDOWN)
-
-        # Update reaction to show completion
-        if update.message:
-            try:
-                await update.message.set_reaction(reaction="👍")
-            except Exception:
-                pass
-
         break
+
+    # Pre-check: try to read the Agno session directly to verify DB access
+    from app.agent.db import get_agno_db
+    agno_db = get_agno_db()
+    try:
+        from agno.db.base import SessionType
+        existing = await agno_db.get_session(
+            session_id=agno_session_id, session_type=SessionType.AGENT
+        )
+        logger.info(
+            "Telegram pre-check: agno_session_id=%s existing_in_agno_db=%s",
+            agno_session_id,
+            "YES" if existing else "NO",
+        )
+    except Exception as e:
+        logger.error("Telegram pre-check FAILED: %s", e)
+
+    # Add reaction and send typing indicator
+    if update.message:
+        try:
+            await update.message.set_reaction(reaction="🤔")
+        except Exception:
+            pass
+
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+    status_msg: TelegramMessage | None = None
+
+    tracker = ToolCallTracker()
+    full_response = ""
+    last_tracker_text = ""
+
+    try:
+        arun_kwargs = {"stream": True}
+        if images:
+            arun_kwargs["images"] = images
+
+        # Get response from agent with streaming to capture tool calls
+        async for chunk in agent.arun(user_text, **arun_kwargs):
+            # Handle tool calls
+            if chunk.event == RunEvent.tool_call_started:
+                tool_call = chunk.tool
+                if tool_call:
+                    tracker.add_call(
+                        tool_call.tool_call_id,
+                        tool_call.tool_name,
+                        tool_call.tool_args
+                    )
+                    current_text = tracker.format_for_telegram()
+                    if current_text != last_tracker_text:
+                        try:
+                            if status_msg is None:
+                                status_msg = await update.message.reply_text(
+                                    current_text,
+                                    parse_mode=ParseMode.MARKDOWN,
+                                )
+                            else:
+                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
+                            last_tracker_text = current_text
+                        except Exception:
+                            pass
+
+            elif chunk.event == RunEvent.tool_call_completed:
+                tool_call = chunk.tool
+                if tool_call:
+                    tracker.add_result(tool_call.tool_call_id, tool_call.result)
+                    current_text = tracker.format_for_telegram()
+                    if current_text != last_tracker_text:
+                        try:
+                            if status_msg is None:
+                                status_msg = await update.message.reply_text(
+                                    current_text,
+                                    parse_mode=ParseMode.MARKDOWN,
+                                )
+                            else:
+                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
+                            last_tracker_text = current_text
+                        except Exception:
+                            pass
+
+            # Handle text content
+            elif chunk.event == RunEvent.run_content:
+                content = extract_response_chunk_content(chunk)
+                if content:
+                    full_response += content
+
+    except Exception as e:
+        logger.error("Error during agent run: %s", e, exc_info=True)
+        try:
+            if status_msg is not None:
+                await status_msg.edit_text(f"❌ *Có lỗi xảy ra:* {str(e)}", parse_mode=ParseMode.MARKDOWN)
+            else:
+                await update.message.reply_text(f"❌ *Có lỗi xảy ra:* {str(e)}", parse_mode=ParseMode.MARKDOWN)
+        except Exception:
+            pass
+        return
+
+    # Log session state for history debugging
+    logger.info(
+        "Telegram agent run complete: session_id=%s runs_in_session=%s",
+        agent.session_id,
+        len(agent._cached_session.runs) if agent._cached_session else "no_cached_session",
+    )
+
+    # ── Phase 3: DB write — save assistant response ──
+    response_text = full_response.strip() or "✅ Đã xử lý xong."
+    async for db in get_db():
+        session = await db.get(AgentSession, uuid.UUID(agno_session_id))
+        if session:
+            await save_message(
+                db,
+                session,
+                {
+                    "role": "assistant",
+                    "content": response_text,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+        await db.commit()
+        break
+
+    # Update status message to final state
+    final_tracker_text = tracker.format_for_telegram()
+    if tracker.order:
+        try:
+            completion_text = f"{final_tracker_text}\n\n✅ *Hoàn thành*"
+            if status_msg is not None:
+                await status_msg.edit_text(completion_text, parse_mode=ParseMode.MARKDOWN)
+            else:
+                await update.message.reply_text(completion_text, parse_mode=ParseMode.MARKDOWN)
+        except Exception:
+            pass
+
+    # Send final text response
+    if full_response:
+        await update.message.reply_text(
+            full_response,
+            parse_mode=ParseMode.MARKDOWN,
+            disable_web_page_preview=True,
+        )
+    elif not tracker.order:
+        # Fallback if no content and no tools
+        await update.message.reply_text("✅ Đã xử lý yêu cầu của bạn.", parse_mode=ParseMode.MARKDOWN)
+
+    # Update reaction to show completion
+    if update.message:
+        try:
+            await update.message.set_reaction(reaction="👍")
+        except Exception:
+            pass

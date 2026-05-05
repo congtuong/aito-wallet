@@ -7,7 +7,12 @@ import pytest
 from telegram import Update, User, Chat, Message
 from telegram.ext import Application
 
-from app.telegram_bot.handlers import handle_start, handle_help, handle_text_message
+from app.telegram_bot.handlers import (
+    handle_start,
+    handle_help,
+    handle_text_message,
+    handle_photo_message,
+)
 from app.telegram_bot.auth import get_linked_member
 
 
@@ -173,3 +178,65 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
         call_kwargs = mock_create_agent.call_args[1]
         assert "tenant_id" in call_kwargs
         assert "member_id" in call_kwargs
+
+
+@pytest.mark.asyncio
+async def test_handle_photo_message_forwards_image(mock_update, mock_context):
+    """Test photo handler forwards image bytes to processing pipeline."""
+    mock_update.message.caption = "Phân tích hóa đơn này"
+    mock_update.message.photo = [MagicMock(), MagicMock()]
+
+    mock_file = MagicMock()
+    mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-image"))
+    mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
+
+    with patch("app.telegram_bot.handlers._process_user_message") as mock_process_message:
+        mock_process_message.return_value = AsyncMock()
+
+        await handle_photo_message(mock_update, mock_context)
+
+        mock_process_message.assert_called_once()
+        call_args = mock_process_message.call_args
+        assert call_args.args[2] == "Phân tích hóa đơn này"
+        assert len(call_args.kwargs["images"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_handle_photo_message_without_caption_uses_default_prompt(mock_update, mock_context):
+    """Test photo handler works even without caption."""
+    mock_update.message.caption = None
+    mock_update.message.photo = [MagicMock()]
+
+    mock_file = MagicMock()
+    mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-image"))
+    mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
+
+    with patch("app.telegram_bot.handlers._process_user_message") as mock_process_message:
+        mock_process_message.return_value = AsyncMock()
+
+        await handle_photo_message(mock_update, mock_context)
+
+        mock_process_message.assert_called_once()
+        call_args = mock_process_message.call_args
+        assert "phân tích ảnh" in call_args.args[2].lower()
+
+
+@pytest.mark.asyncio
+async def test_handle_photo_message_uses_png_mime_type(mock_update, mock_context):
+    """Test photo handler preserves PNG MIME type for model input."""
+    mock_update.message.caption = "Đọc nội dung ảnh"
+    mock_update.message.photo = [MagicMock()]
+
+    mock_file = MagicMock()
+    mock_file.file_path = "photos/receipt_001.png"
+    mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-png"))
+    mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
+
+    with patch("app.telegram_bot.handlers._process_user_message") as mock_process_message:
+        mock_process_message.return_value = AsyncMock()
+
+        await handle_photo_message(mock_update, mock_context)
+
+        call_args = mock_process_message.call_args
+        image_payload = call_args.kwargs["images"][0]
+        assert image_payload.mime_type == "image/png"

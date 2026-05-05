@@ -1,5 +1,7 @@
 """Logic used by the AG-UI router."""
 
+import base64
+import binascii
 import json
 import uuid
 from collections.abc import Iterator
@@ -22,6 +24,7 @@ from ag_ui.core import (
 )
 from ag_ui.core.types import Message as AGUIMessage
 
+from agno.media import Image
 from agno.models.message import Message
 from agno.run.agent import RunContentEvent, RunEvent, RunOutputEvent, RunPausedEvent
 from agno.run.team import RunContentEvent as TeamRunContentEvent
@@ -103,8 +106,93 @@ def convert_agui_messages_to_agno_messages(
                 )
             )
         elif msg.role == "user":
-            result.append(Message(role="user", content=msg.content))
+            user_content, user_images = _extract_user_content_and_images(msg)
+            message_kwargs = {"role": "user", "content": user_content}
+            if user_images:
+                message_kwargs["images"] = user_images
+            result.append(Message(**message_kwargs))
     return result
+
+
+def _extract_user_content_and_images(msg: AGUIMessage) -> tuple[str, list[Image]]:
+    """Extract normalized text and images from AGUI user message payload."""
+    text_parts: list[str] = []
+    images: list[Image] = []
+
+    content = getattr(msg, "content", "")
+    if isinstance(content, str):
+        if content.strip():
+            text_parts.append(content)
+    elif isinstance(content, list):
+        for part in content:
+            part_type = _get_value(part, "type")
+            if part_type == "text":
+                text = _get_value(part, "text")
+                if isinstance(text, str) and text.strip():
+                    text_parts.append(text)
+            elif part_type == "image":
+                source = _get_value(part, "source")
+                image = _image_from_source(source)
+                if image is not None:
+                    images.append(image)
+
+    # Backward-compatible shape used by CopilotKit conversion in some paths:
+    # {"role": "user", "content": "", "image": {"format": "png", "bytes": "..."}}
+    legacy_image = _get_value(msg, "image")
+    if legacy_image:
+        image = _image_from_legacy_payload(legacy_image)
+        if image is not None:
+            images.append(image)
+
+    return "\n".join(text_parts).strip(), images
+
+
+def _image_from_source(source: object) -> Image | None:
+    source_type = _get_value(source, "type")
+    value = _get_value(source, "value")
+    mime_type = _get_value(source, "mime_type") or _get_value(source, "mimeType")
+
+    if source_type == "url" and isinstance(value, str) and value.strip():
+        return Image(url=value, mime_type=mime_type)
+
+    if source_type == "data" and isinstance(value, str) and value.strip():
+        return Image(content=_decode_base64(value), mime_type=mime_type)
+
+    return None
+
+
+def _image_from_legacy_payload(payload: object) -> Image | None:
+    image_b64 = _get_value(payload, "bytes")
+    image_format = _get_value(payload, "format")
+
+    if not isinstance(image_b64, str) or not image_b64.strip():
+        return None
+
+    mime_type = _mime_type_from_format(image_format)
+    return Image(content=_decode_base64(image_b64), mime_type=mime_type)
+
+
+def _mime_type_from_format(image_format: object) -> str:
+    if not isinstance(image_format, str) or not image_format.strip():
+        return "image/jpeg"
+
+    normalized = image_format.strip().lower()
+    if normalized == "jpg":
+        normalized = "jpeg"
+    return f"image/{normalized}"
+
+
+def _decode_base64(value: str) -> bytes:
+    try:
+        return base64.b64decode(value)
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError("Invalid base64 image payload") from exc
+
+
+def _get_value(payload: object, key: str) -> object:
+    if isinstance(payload, dict):
+        return payload.get(key)
+    return getattr(payload, key, None)
 
 
 def extract_team_response_chunk_content(response: TeamRunContentEvent) -> str:

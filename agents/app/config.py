@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     APP_TITLE: str = "Badminton Agent Service"
     APP_VERSION: str = "0.1.0"
 
+    WEB_URL: str = "http://localhost"
+
 
 @lru_cache
 def get_settings() -> Settings:

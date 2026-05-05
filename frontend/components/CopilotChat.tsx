@@ -5,6 +5,7 @@ import { CopilotChat as CopilotConversation } from '@copilotkit/react-ui'
 import { useCoAgent, useCopilotAction, useDefaultTool } from '@copilotkit/react-core'
 import { Sparkles, Waves, WalletCards } from 'lucide-react'
 import { CentralizedCopilotAction, COPILOT_ACTIONS } from '@/lib/copilot-actions'
+import { getCopilotImageAttachmentsConfig } from '@/lib/copilot-chat-config'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
 import { Badge } from '@/components/ui/badge'
 import '@copilotkit/react-ui/styles.css'
@@ -107,6 +108,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
         <CopilotConversation
           instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. When a user asks for a bank transfer QR, generate it with the dedicated tool instead of describing it manually. Always respond in English."
           labels={LABELS}
+          attachments={getCopilotImageAttachmentsConfig()}
           className="h-full border-none bg-transparent"
         />
       </div>

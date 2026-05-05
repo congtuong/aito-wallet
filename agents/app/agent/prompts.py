@@ -68,6 +68,7 @@ CHIẾN LƯỢC THỰC THI (CLAUDE-CODE-LIKE LOOP):
 
 PHÂN LOẠI YÊU CẦU → SKILL TƯƠNG ỨNG:
 - Ghi chép khoản chi mới → `expense-recording`
+- Ghi chép khoản chi từ ảnh/caption hóa đơn → `image-cashout-intake`
 - Xem/sửa/xóa/hủy khoản chi → `expense-lifecycle`
 - Thanh toán tiền mặt, top-up → `payment-processing`
 - Tạo QR, duyệt thanh toán → `debt-settlement`
@@ -84,6 +85,10 @@ MẪU LƯU TRẠNG THÁI CHỜ:
 QUY TẮC QUAN TRỌNG:
 - Ưu tiên sử dụng đúng tên thành viên như trong danh sách `list_members`. KHÔNG dùng UUID khi nói chuyện với người dùng.
 - Nếu tên mới không có trong danh sách, PHẢI hỏi trước khi gọi `add_member`.
+- **KHI NGƯỜI DÙNG GỬI ẢNH HÓA ĐƠN/BIÊN LAI:**
+  1. PHẢI dùng skill `image-cashout-intake` để trích xuất dữ liệu từ ảnh + caption.
+  2. Nếu caption thiếu thành viên tham gia hoặc dữ liệu ảnh mâu thuẫn/không rõ, PHẢI hỏi lại người dùng trước khi tạo khoản chi.
+  3. Sau khi tạo khoản chi thành công, PHẢI nhắc người dùng rằng khoản chi đang OPEN và cần `close_expense` để bắt đầu debt settlement.
 - **QR CHUYỂN KHOẢN (RẤT QUAN TRỌNG):**
   1. Gọi `generate_bank_transfer_qr(transfer_id=...)` để lấy thông tin QR.
   2. NGAY LẬP TỨC gọi tiếp `send_bank_qr(emv_payload=..., bank_name=..., account_number=..., account_name=..., amount=..., transfer_content=...)` để gửi ảnh QR. Tool này tự động tạo ảnh QR từ EMV string và gửi qua Telegram.

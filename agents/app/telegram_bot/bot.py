@@ -1,4 +1,6 @@
 """Telegram bot initialization and setup."""
+import logging
+
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters
 
 from app.telegram_bot.handlers import (
@@ -10,8 +12,21 @@ from app.telegram_bot.handlers import (
     handle_delete_session,
     handle_callback,
     handle_text_message,
+    handle_photo_message,
+    handle_unregistered_or_non_text,
 )
 from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+async def _error_handler(update, context) -> None:
+    """Global error handler — prevents unhandled exceptions from crashing the polling loop."""
+    logger.error(
+        "Unhandled exception in Telegram handler: %s",
+        context.error,
+        exc_info=context.error,
+    )
 
 
 def create_telegram_bot() -> Application | None:
@@ -35,8 +50,15 @@ def create_telegram_bot() -> Application | None:
     application.add_handler(CommandHandler("delete", handle_delete_session))
     application.add_handler(CallbackQueryHandler(handle_callback))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
+    application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, handle_photo_message))
+    # Catch-all for non-text messages (photos, stickers, voice, documents, etc.)
+    application.add_handler(MessageHandler(~filters.COMMAND & ~filters.TEXT & ~filters.PHOTO, handle_unregistered_or_non_text))
+
+    # Global error handler — catch-all so unhandled exceptions never crash polling
+    application.add_error_handler(_error_handler)
 
     return application
+
 
 
 async def start_telegram_polling() -> None:

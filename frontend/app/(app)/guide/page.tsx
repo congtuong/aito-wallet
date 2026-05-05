@@ -130,16 +130,28 @@ export default function GuidePage() {
       };
 
       if (magneticBtn) {
-        magneticBtn.addEventListener("mousemove", handleMagneticMove);
-        magneticBtn.addEventListener("mouseleave", handleMagneticLeave);
+        magneticBtn.addEventListener(
+          "mousemove",
+          handleMagneticMove as EventListener,
+        );
+        magneticBtn.addEventListener(
+          "mouseleave",
+          handleMagneticLeave as EventListener,
+        );
       }
 
       // Cleanup function
       return () => {
         window.removeEventListener("mousemove", handleMouseMove);
         if (magneticBtn) {
-          magneticBtn.removeEventListener("mousemove", handleMagneticMove);
-          magneticBtn.removeEventListener("mouseleave", handleMagneticLeave);
+          magneticBtn.removeEventListener(
+            "mousemove",
+            handleMagneticMove as EventListener,
+          );
+          magneticBtn.removeEventListener(
+            "mouseleave",
+            handleMagneticLeave as EventListener,
+          );
         }
         if (rafId) cancelAnimationFrame(rafId);
       };

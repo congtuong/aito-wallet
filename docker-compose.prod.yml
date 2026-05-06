@@ -1,0 +1,115 @@
+networks:
+  internal:
+    internal: true
+
+services:
+  db:
+    image: postgres:17
+    restart: always
+    environment:
+      POSTGRES_DB: badminton
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: password
+    # No ports exposed in production
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d badminton"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  backend:
+    build: ./backend
+    restart: always
+    # No ports exposed, accessible via nginx
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # No local code volumes in production
+    networks:
+      - default
+      - internal
+
+  frontend:
+    build: ./frontend
+    restart: always
+    # No ports exposed, accessible via nginx
+    environment:
+      - NEXT_PUBLIC_API_URL=
+      - NEXT_PUBLIC_AGENTS_URL=
+      - AGENTS_URL=http://agents:8001
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - default
+
+  mcp:
+    build: ./mcp
+    restart: always
+    env_file: .env
+    environment:
+      - MCP_API_KEY=${MCP_API_KEY}
+      - JWT_SECRET=${JWT_SECRET}
+      - BACKEND_URL=http://backend:8000
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  agents:
+    build: ./agents
+    restart: always
+    # No ports exposed, accessible via nginx
+    env_file: .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://app:password@db:5432/badminton
+      - JWT_SECRET=${JWT_SECRET}
+      - MCP_URL=http://mcp:8002/mcp
+      - MCP_API_KEY=${MCP_API_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+      - default
+
+  nginx:
+    build: ./nginx
+    restart: always
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+      agents:
+        condition: service_healthy
+    networks:
+      - default
+
+volumes:
+  pgdata:

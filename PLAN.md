@@ -410,7 +410,9 @@ backend/
 ├── pyproject.toml
 └── .env.example
 
-docker-compose.yml                  # Root: PostgreSQL + backend + frontend
+docker-compose.yml                  # Root: Default (Dev) services
+docker-compose.dev.yml              # Dev specific (ports, hot-reload)
+docker-compose.prod.yml             # Prod specific (no ports, nginx only)
 frontend/
 ├── Dockerfile
 ```
@@ -589,7 +591,8 @@ Each step follows: **Write test → Confirm it fails (RED) → Implement minimum
 ### Step 1: Project Scaffold
 **What**: FastAPI app, SQLAlchemy async engine, Alembic config, Docker Compose, uv
 **No TDD needed** — infrastructure setup
-- `docker-compose.yml` — PostgreSQL + backend + frontend services
+- `docker-compose.yml` — Default development services
+- `docker-compose.prod.yml` — Production services behind Nginx
 - `backend/Dockerfile` — Python 3.13 image, uv installed
 - `frontend/Dockerfile` — Node 22 image
 - Create `backend/` directory with `pyproject.toml`, dependencies via `uv`

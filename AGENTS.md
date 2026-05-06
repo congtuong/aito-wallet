@@ -1,4 +1,4 @@
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-05-06 -->
 
 # Badminton Fee Management
 
@@ -9,7 +9,9 @@ SaaS-scale group expense management for badminton groups (and beyond). Multi-ten
 | File | Description |
 |------|-------------|
 | `PLAN.md` | Definitive project plan — database schema, API endpoints, architecture, implementation phases |
-| `docker-compose.yml` | PostgreSQL 17 + backend (FastAPI) + frontend (Next.js) services |
+| `docker-compose.yml` | Default development services (same as `docker-compose.dev.yml`) |
+| `docker-compose.dev.yml` | Explicit development services with ports and hot-reload |
+| `docker-compose.prod.yml` | Production-ready services, ports hidden behind Nginx |
 | `pyproject.toml` | Root Python project config (placeholder; actual deps in `backend/`) |
 | `main.py` | Root entry point (placeholder; actual app in `backend/app/`) |
 | `.env` | Environment variables (DATABASE_URL, JWT_SECRET, CORS_ORIGINS) |
@@ -27,9 +29,8 @@ SaaS-scale group expense management for badminton groups (and beyond). Multi-ten
 
 ### Working In This Directory
 - Read `PLAN.md` first — it is the authoritative source for database schema, API design, and architecture decisions
-- Backend runs on port 8000, frontend on port 3000
-- Use `uv` for Python package management (not pip)
-- Start services with `docker compose up` from this directory
+- Start services with `docker compose up` (dev) or `docker compose -f docker-compose.prod.yml up` (prod)
+- Configure the public listening port via `NGINX_PORT` in `.env` (defaults to 80)
 - Database: PostgreSQL 17, async via asyncpg + SQLAlchemy
 
 ### Testing Requirements
@@ -48,7 +49,7 @@ SaaS-scale group expense management for badminton groups (and beyond). Multi-ten
 
 ### Infrastructure
 - PostgreSQL 17 — primary database
-- Docker Compose — local development runtime
+- Docker Compose — local development runtime (`docker compose -f docker-compose.dev.yml up`)
 - uv — Python package manager
 
 ### External

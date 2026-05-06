@@ -7,6 +7,27 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/t/tenant-1',
 }))
 
+jest.mock('@/lib/locale-context', () => ({
+  useLocale: () => ({
+    t: (key: string) => {
+      const dictionary: Record<string, string> = {
+        'common.dashboard': 'Dashboard',
+        'common.finance': 'Finance',
+        'common.debts': 'Debts',
+        'common.community': 'Community',
+        'common.settings': 'Settings',
+        'common.userGuide': 'User Guide',
+        'app.nav.myGroups': 'My Groups',
+        'app.nav.joinGroup': 'Join New Group',
+        'app.nav.account': 'Account',
+        'app.nav.profile': 'Profile Settings',
+        'app.nav.signOut': 'Sign Out',
+      }
+      return dictionary[key] || key
+    },
+  }),
+}))
+
 // Mock next/link
 jest.mock('next/link', () => {
   function MockLink({ children, href }: { children: React.ReactNode; href: string }) {

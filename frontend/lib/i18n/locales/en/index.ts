@@ -1,0 +1,40 @@
+import { common } from "./common";
+import { auth } from "./auth";
+import { app } from "./app";
+import { dashboard } from "./dashboard";
+import { reports } from "./reports";
+import { finance } from "./finance";
+import { debts } from "./debts";
+import { members } from "./members";
+import { transactions } from "./transactions";
+import { notifications } from "./notifications";
+import { recurring } from "./recurring";
+import { settings } from "./settings";
+import { cashout } from "./cashout";
+import { copilot } from "./copilot";
+import { home } from "./home";
+import { landing } from "./landing";
+import { profile } from "./profile";
+import { transfer } from "./transfer";
+import { Dictionary } from "../../types";
+
+export const enMessages: Dictionary = {
+  ...common,
+  ...auth,
+  ...app,
+  ...dashboard,
+  ...reports,
+  ...finance,
+  ...debts,
+  ...members,
+  ...transactions,
+  ...notifications,
+  ...recurring,
+  ...settings,
+  ...cashout,
+  ...copilot,
+  ...home,
+  ...landing,
+  ...profile,
+  ...transfer,
+};

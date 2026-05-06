@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { userBankAccountApi, bankListApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useLocale } from "@/lib/locale-context";
 import { maskBankAccountNumber } from "@/lib/bank-transfer";
 import type { UserBankAccountResponse, BankOption } from "@/lib/types";
 import { BankSelector } from "@/components/bank-configs/BankSelector";
@@ -22,6 +23,7 @@ import gsap from "gsap";
 
 export default function ProfilePage() {
   const { user, accessToken } = useAuth();
+  const { t } = useLocale();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -56,7 +58,7 @@ export default function ProfilePage() {
         setBankAccountName(data.bank_account_name ?? "");
       } catch (error) {
         console.error("Failed to load bank account:", error);
-        toast.error("Failed to load bank transfer settings");
+        toast.error(t("profile.bank.toast.loadFailed"));
       } finally {
         setIsLoadingBankAccount(false);
       }
@@ -66,7 +68,7 @@ export default function ProfilePage() {
       loadBankAccount();
       bankListApi.list().then(setBankOptions).catch(console.error);
     }
-  }, [user]);
+  }, [user, t]);
 
   useEffect(() => {
     if (!cardRef.current) return;
@@ -81,12 +83,12 @@ export default function ProfilePage() {
 
   async function handleUpdateProfile() {
     if (!name.trim()) {
-      toast.error("Name cannot be empty");
+      toast.error(t("profile.accountInfo.toast.nameEmpty"));
       return;
     }
 
     if (!email.trim()) {
-      toast.error("Email cannot be empty");
+      toast.error(t("profile.accountInfo.toast.emailEmpty"));
       return;
     }
 
@@ -95,10 +97,10 @@ export default function ProfilePage() {
       // Note: The API doesn't have an update endpoint, but this is a UI placeholder
       // In a real implementation, you would call authApi.update() or similar
       await new Promise((resolve) => setTimeout(resolve, 500)); // Simulate API call
-      toast.success("Profile updated successfully");
+      toast.success(t("profile.accountInfo.toast.updated"));
     } catch (error) {
       console.error("Failed to update profile:", error);
-      toast.error("Failed to update profile");
+      toast.error(t("profile.accountInfo.toast.updateFailed"));
     } finally {
       setIsSaving(false);
     }
@@ -116,7 +118,7 @@ export default function ProfilePage() {
       hasAnyValue &&
       (!trimmedBankBin || !trimmedBankAccountNumber || !trimmedBankAccountName)
     ) {
-      toast.error("Please complete all bank account fields");
+      toast.error(t("profile.bank.toast.incomplete"));
       return;
     }
 
@@ -133,12 +135,12 @@ export default function ProfilePage() {
       setBankAccountName(updated.bank_account_name ?? "");
       toast.success(
         updated.is_configured
-          ? "Bank transfer settings saved"
-          : "Bank transfer settings cleared",
+          ? t("profile.bank.toast.saved")
+          : t("profile.bank.toast.cleared"),
       );
     } catch (error) {
       console.error("Failed to save bank account:", error);
-      toast.error("Failed to save bank transfer settings");
+      toast.error(t("profile.bank.toast.saveFailed"));
     } finally {
       setIsSavingBankAccount(false);
     }
@@ -155,82 +157,89 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Profile</h1>
-        <p className="text-muted-foreground mt-1">
-          Manage your account settings
-        </p>
+        <h1 className="text-3xl font-bold">{t("profile.title")}</h1>
+        <p className="text-muted-foreground mt-1">{t("profile.subtitle")}</p>
       </div>
 
       <div ref={cardRef} className="max-w-5xl">
-        <Card>
+        <Card className="bg-card">
           <CardHeader>
-            <CardTitle>Account Information</CardTitle>
-            <CardDescription>Update your personal details</CardDescription>
+            <CardTitle>{t("profile.accountInfo.title")}</CardTitle>
+            <CardDescription>{t("profile.accountInfo.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
+              <Label htmlFor="name">{t("profile.accountInfo.name")}</Label>
               <Input
                 id="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
+                placeholder={t("profile.accountInfo.namePlaceholder")}
+                className="bg-background"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{t("profile.accountInfo.email")}</Label>
               <Input
                 id="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="your.email@example.com"
+                placeholder={t("profile.accountInfo.emailPlaceholder")}
+                className="bg-background"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="phone">Phone</Label>
+              <Label htmlFor="phone">{t("profile.accountInfo.phone")}</Label>
               <Input
                 id="phone"
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+84 xxx xxx xxx"
+                placeholder={t("profile.accountInfo.phonePlaceholder")}
+                className="bg-background"
               />
             </div>
 
             <div className="pt-4">
               <Button onClick={handleUpdateProfile} disabled={isSaving}>
-                {isSaving ? "Saving..." : "Save Changes"}
+                {isSaving
+                  ? t("profile.accountInfo.saving")
+                  : t("profile.accountInfo.save")}
               </Button>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="mt-6">
+        <Card className="mt-6 bg-card">
           <CardHeader>
-            <CardTitle>Account Details</CardTitle>
-            <CardDescription>Read-only information</CardDescription>
+            <CardTitle>{t("profile.details.title")}</CardTitle>
+            <CardDescription>{t("profile.details.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center justify-between py-2 border-b">
-              <span className="text-sm text-muted-foreground">User ID</span>
-              <span className="text-sm font-mono">{user.id}</span>
+              <span className="text-sm text-muted-foreground">
+                {t("profile.details.userId")}
+              </span>
+              <span className="text-sm font-mono text-foreground">
+                {user.id}
+              </span>
             </div>
             <div className="flex items-center justify-between py-2 border-b">
               <span className="text-sm text-muted-foreground">
-                Member Since
+                {t("profile.details.memberSince")}
               </span>
-              <span className="text-sm">
-                {new Date(user.created_at).toLocaleDateString("en-US")}
+              <span className="text-sm text-foreground">
+                {new Date(user.created_at).toLocaleDateString()}
               </span>
             </div>
             <div className="flex items-center justify-between py-2">
               <span className="text-sm text-muted-foreground">
-                Authentication Token
+                {t("profile.details.authToken")}
               </span>
-              <span className="text-sm font-mono text-xs">
+              <span className="text-sm font-mono text-xs text-foreground">
                 {accessToken
                   ? `${accessToken.slice(0, 10)}...`
                   : "Not available"}
@@ -239,22 +248,19 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
 
-        <Card className="mt-6">
+        <Card className="mt-6 bg-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Landmark className="h-5 w-5" />
-              Bank QR
+              {t("profile.bank.title")}
             </CardTitle>
-            <CardDescription>
-              Save your receiving bank details so other members can generate
-              your Bank QR in tenant payment flows.
-            </CardDescription>
+            <CardDescription>{t("profile.bank.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoadingBankAccount ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Loading bank transfer settings...
+                {t("profile.bank.loading")}
               </div>
             ) : (
               <>
@@ -264,29 +270,33 @@ export default function ProfilePage() {
                     bankList={bankOptions}
                     onChange={(bank) => {
                       setBankBin(bank.bin);
-                      // Optionally auto-set account name if we can fetch it,
-                      // but for now just the BIN
                     }}
-                    label="Bank"
-                    placeholder="Select your bank..."
+                    label={t("profile.bank.bank")}
+                    placeholder={t("profile.bank.bankPlaceholder")}
                   />
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="bankAccountNumber">Account number</Label>
+                      <Label htmlFor="bankAccountNumber">
+                        {t("profile.bank.accountNumber")}
+                      </Label>
                       <Input
                         id="bankAccountNumber"
                         value={bankAccountNumber}
                         onChange={(e) => setBankAccountNumber(e.target.value)}
-                        placeholder="0123456789"
+                        placeholder={t("profile.bank.accountNumberPlaceholder")}
+                        className="bg-background"
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="bankAccountName">Account name</Label>
+                      <Label htmlFor="bankAccountName">
+                        {t("profile.bank.accountName")}
+                      </Label>
                       <Input
                         id="bankAccountName"
                         value={bankAccountName}
                         onChange={(e) => setBankAccountName(e.target.value)}
-                        placeholder="JOHN DOE"
+                        placeholder={t("profile.bank.accountNamePlaceholder")}
+                        className="bg-background"
                       />
                     </div>
                   </div>
@@ -295,19 +305,19 @@ export default function ProfilePage() {
                 <div className="rounded-lg border bg-muted/30 p-4 text-sm">
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-muted-foreground">
-                      Current status
+                      {t("profile.bank.status")}
                     </span>
-                    <span className="font-medium">
+                    <span className="font-medium text-foreground">
                       {bankAccount?.is_configured
-                        ? "Configured"
-                        : "Not configured"}
+                        ? t("profile.bank.configured")
+                        : t("profile.bank.notConfigured")}
                     </span>
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-4">
                     <span className="text-muted-foreground">
-                      Stored account
+                      {t("profile.bank.storedAccount")}
                     </span>
-                    <span className="font-mono">
+                    <span className="font-mono text-foreground">
                       {maskBankAccountNumber(bankAccount?.bank_account_number)}
                     </span>
                   </div>
@@ -318,7 +328,9 @@ export default function ProfilePage() {
                     onClick={handleSaveBankAccount}
                     disabled={isSavingBankAccount}
                   >
-                    {isSavingBankAccount ? "Saving..." : "Save Bank Settings"}
+                    {isSavingBankAccount
+                      ? t("profile.bank.saving")
+                      : t("profile.bank.save")}
                   </Button>
                   <Button
                     variant="outline"
@@ -329,7 +341,7 @@ export default function ProfilePage() {
                       setBankAccountName("");
                     }}
                   >
-                    Clear Form
+                    {t("profile.bank.clear")}
                   </Button>
                 </div>
               </>

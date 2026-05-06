@@ -17,6 +17,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { formatVnd } from '@/lib/api'
 import { calculateLineItemsTotal, createEmptyLineItem } from '@/lib/cash-out-helpers'
 import type { CashOutLineItemCreate, MemberResponse, SplitType } from '@/lib/types'
+import { useLocale } from '@/lib/locale-context'
 
 interface LineItemsFormProps {
   items: CashOutLineItemCreate[]
@@ -25,6 +26,7 @@ interface LineItemsFormProps {
 }
 
 export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) {
+  const { t } = useLocale()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const total = calculateLineItemsTotal(items)
   const defaultParticipantIds = members.map((member) => member.id)
@@ -120,9 +122,9 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
 
   return (
     <div ref={rootRef}>
-      <Card>
+      <Card className="bg-card">
         <CardHeader>
-          <CardTitle>Invoice Details</CardTitle>
+          <CardTitle className="text-foreground">{t('cashOut.form.lineItems.title')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
         {items.map((item, index) => {
@@ -130,38 +132,41 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
           const participantCount = item.participant_ids.length
 
           return (
-            <div key={index} className="space-y-4 rounded-xl border p-4" data-line-item-card>
+            <div key={index} className="space-y-4 rounded-xl border border-border p-4 bg-muted/10" data-line-item-card>
               <div className="grid gap-3 md:grid-cols-[1.4fr_100px_160px_120px_40px] md:items-end">
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Description</Label>}
+                  {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.description')}</Label>}
                   <Input
-                    placeholder="e.g. Court rental..."
+                    placeholder={t('cashOut.form.lineItems.descriptionPlaceholder')}
                     value={item.description}
                     onChange={(e) => updateItem(index, 'description', e.target.value)}
+                    className="bg-background"
                   />
                 </div>
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Quantity</Label>}
+                  {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.quantity')}</Label>}
                   <Input
                     type="number"
                     min={1}
                     value={item.quantity}
                     onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value, 10) || 1)}
+                    className="bg-background"
                   />
                 </div>
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Unit Price (VND)</Label>}
+                  {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.unitPrice')}</Label>}
                   <Input
                     type="number"
                     min={0}
                     step={1000}
                     value={item.unit_price || ''}
                     onChange={(e) => updateItem(index, 'unit_price', parseInt(e.target.value, 10) || 0)}
+                    className="bg-background"
                   />
                 </div>
                 <div className="space-y-1">
-                  {index === 0 && <Label className="text-xs">Amount</Label>}
-                  <div className="flex h-9 items-center text-sm font-medium">
+                  {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.amount')}</Label>}
+                  <div className="flex h-9 items-center text-sm font-medium text-foreground">
                     {formatVnd(lineAmount)}
                   </div>
                 </div>
@@ -173,7 +178,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                     size="icon"
                     onClick={() => removeItem(index)}
                     disabled={items.length <= 1}
-                    className="h-9 w-9"
+                    className="h-9 w-9 hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -182,54 +187,51 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
 
               <div className="grid gap-3 md:grid-cols-[220px_1fr] md:items-end">
                 <div className="space-y-1">
-                  <Label className="text-xs">Split Type</Label>
+                  <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.splitType')}</Label>
                   <Select
                     value={item.split_type}
                     onValueChange={(value) => updateSplitType(index, value as SplitType)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="bg-background">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="equal">Equal</SelectItem>
-                      <SelectItem value="custom">Custom Amount</SelectItem>
-                      <SelectItem value="percentage">Percentage</SelectItem>
+                      <SelectItem value="equal">{t('cashOut.split.equal')}</SelectItem>
+                      <SelectItem value="custom">{t('cashOut.split.custom')}</SelectItem>
+                      <SelectItem value="percentage">{t('cashOut.split.percentage')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
-                <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-                  {item.split_type === "equal" &&
-                    "Each person gets an equal share of this line item."}
-                  {item.split_type === "custom" &&
-                    "Enter specific amounts for each participant of this line item."}
-                  {item.split_type === "percentage" &&
-                    "Enter percentages for each person. Total must equal 100%."}
+                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                  {item.split_type === "equal" && t('cashOut.split.desc.equal')}
+                  {item.split_type === "custom" && t('cashOut.split.desc.custom')}
+                  {item.split_type === "percentage" && t('cashOut.split.desc.percentage')}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">Split this line among</Label>
+                  <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.splitAmong')}</Label>
                   <span className="text-xs text-muted-foreground">
                     {participantCount === 0
-                      ? 'No participants selected'
-                      : `${participantCount} members`}
+                      ? t('cashOut.form.lineItems.noParticipants')
+                      : t('cashOut.form.lineItems.membersCount', { count: participantCount })}
                   </span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {members.map((member) => (
                     <label
                       key={`${item.description}-${member.id}-${index}`}
-                      className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                      className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm bg-background/50 hover:bg-background transition-colors cursor-pointer"
                     >
                       <input
                         type="checkbox"
                         checked={item.participant_ids.includes(member.id)}
                         onChange={() => toggleParticipant(index, member.id)}
-                        className="h-4 w-4"
+                        className="h-4 w-4 rounded border-border bg-background text-primary focus:ring-primary"
                       />
-                      <span className="min-w-0 flex-1 truncate">{member.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-foreground">{member.name}</span>
                       {item.split_type === 'custom' && item.participant_ids.includes(member.id) && (
                         <Input
                           type="number"
@@ -245,7 +247,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                               parseInt(event.target.value, 10) || 0,
                             )
                           }
-                          className="w-28"
+                          className="w-28 bg-background h-8 text-xs"
                         />
                       )}
                       {item.split_type === 'percentage' && item.participant_ids.includes(member.id) && (
@@ -264,7 +266,7 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                               parseInt(event.target.value, 10) || 0,
                             )
                           }
-                          className="w-24"
+                          className="w-24 bg-background h-8 text-xs"
                         />
                       )}
                     </label>
@@ -272,12 +274,12 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                 </div>
                 {item.split_type === 'custom' && (
                   <p className="text-xs text-muted-foreground">
-                    Allocated: {formatVnd(item.participant_ids.reduce((sum, participantId) => sum + (item.custom_amounts?.[participantId] ?? 0), 0))}
+                    {t('cashOut.form.lineItems.allocated')}: {formatVnd(item.participant_ids.reduce((sum, participantId) => sum + (item.custom_amounts?.[participantId] ?? 0), 0))}
                   </p>
                 )}
                 {item.split_type === 'percentage' && (
                   <p className="text-xs text-muted-foreground">
-                    Total percentage: {item.participant_ids.reduce((sum, participantId) => sum + (item.percentages?.[participantId] ?? 0), 0)}%
+                    {t('cashOut.form.lineItems.totalPercentage')}: {item.participant_ids.reduce((sum, participantId) => sum + (item.percentages?.[participantId] ?? 0), 0)}%
                   </p>
                 )}
               </div>
@@ -285,13 +287,13 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
           )
         })}
 
-        <div className="flex items-center justify-between pt-4 border-t">
-          <Button type="button" variant="outline" size="sm" onClick={addItem}>
+        <div className="flex items-center justify-between pt-4 border-t border-border">
+          <Button type="button" variant="outline" size="sm" onClick={addItem} className="bg-background">
             <Plus className="mr-2 h-4 w-4" />
-            Add line
+            {t('cashOut.form.lineItems.addLine')}
           </Button>
-          <div className="text-sm font-semibold">
-            Total: <span className="text-primary">{formatVnd(total)}</span>
+          <div className="text-sm font-semibold text-foreground">
+            {t('cashOut.form.lineItems.total')}: <span className="text-primary">{formatVnd(total)}</span>
           </div>
         </div>
         </CardContent>

@@ -60,6 +60,7 @@ import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { useAuth } from "@/lib/auth";
 import { BankConfigCard } from "@/components/bank-configs/BankConfigCard";
 import { BankConfigForm } from "@/components/bank-configs/BankConfigForm";
+import { useLocale } from "@/lib/locale-context";
 import QRCode from "qrcode";
 import Image from "next/image";
 import gsap from "gsap";
@@ -68,6 +69,7 @@ export default function SettingsPage() {
   const params = useParams();
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLocale();
   const tenantId = params.tenantId as string;
   const webhookEndpoint = `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"}/api/webhooks/sepay/${tenantId}`;
 
@@ -119,14 +121,14 @@ export default function SettingsPage() {
         setName(data.name);
       } catch (error) {
         console.error("Failed to load tenant:", error);
-        toast.error("Failed to load group settings");
+        toast.error(t("settings.toast.loadFailed"));
       } finally {
         setIsLoading(false);
       }
     }
 
     loadTenant();
-  }, [tenantId]);
+  }, [tenantId, t]);
 
   useEffect(() => {
     async function loadAISettings() {
@@ -199,7 +201,7 @@ export default function SettingsPage() {
 
   async function handleUpdateName() {
     if (!name.trim()) {
-      toast.error("Group name cannot be empty");
+      toast.error(t("settings.toast.nameEmpty"));
       return;
     }
 
@@ -208,10 +210,10 @@ export default function SettingsPage() {
       const update: TenantUpdate = { name };
       const updated = await tenantApi.update(tenantId, update);
       setTenant(updated);
-      toast.success("Group name updated successfully");
+      toast.success(t("settings.toast.nameUpdated"));
     } catch (error) {
       console.error("Failed to update tenant:", error);
-      toast.error("Failed to update group name");
+      toast.error(t("settings.toast.nameUpdateFailed"));
     } finally {
       setIsSaving(false);
     }
@@ -222,72 +224,60 @@ export default function SettingsPage() {
 
     try {
       await navigator.clipboard.writeText(tenant.invite_code);
-      toast.success("Invite code copied to clipboard");
+      toast.success(t("settings.toast.inviteCopied"));
     } catch (error) {
       console.error("Failed to copy invite code:", error);
-      toast.error("Failed to copy invite code");
+      toast.error(t("settings.toast.inviteCopyFailed"));
     }
   }
 
   async function handleCopyWebhookEndpoint() {
     try {
       await navigator.clipboard.writeText(webhookEndpoint);
-      toast.success("Webhook endpoint copied to clipboard");
+      toast.success(t("settings.toast.webhookCopied"));
     } catch (error) {
       console.error("Failed to copy webhook endpoint:", error);
-      toast.error("Failed to copy webhook endpoint");
+      toast.error(t("settings.toast.webhookCopyFailed"));
     }
   }
 
   async function handleLeaveGroup() {
-    if (
-      !confirm(
-        "Are you sure you want to leave this group? This action cannot be undone.",
-      )
-    ) {
+    if (!confirm(t("settings.confirm.leave"))) {
       return;
     }
 
     try {
       await tenantApi.leave(tenantId);
-      toast.success("You have left the group");
+      toast.success(t("settings.toast.leftGroup"));
       router.push("/");
     } catch (error) {
       console.error("Failed to leave group:", error);
-      toast.error("Failed to leave group");
+      toast.error(t("settings.toast.leaveFailed"));
     }
   }
 
   async function handleDeleteGroup() {
-    if (
-      !confirm(
-        "Are you sure you want to delete this group? All data will be permanently lost. This action cannot be undone.",
-      )
-    ) {
+    if (!confirm(t("settings.confirm.deleteGroup"))) {
       return;
     }
 
-    if (
-      !confirm(
-        'This will delete ALL data including members, payments, and cash outs. Type "DELETE" to confirm.',
-      )
-    ) {
+    if (!confirm(t("settings.confirm.deleteGroup2"))) {
       return;
     }
 
     try {
       await tenantApi.delete(tenantId);
-      toast.success("Group deleted successfully");
+      toast.success(t("settings.toast.groupDeleted"));
       router.push("/");
     } catch (error) {
       console.error("Failed to delete group:", error);
-      toast.error("Failed to delete group");
+      toast.error(t("settings.toast.deleteGroupFailed"));
     }
   }
 
   async function handleSaveAISettings() {
     if (!apiKey.trim()) {
-      toast.error("Please enter an API key");
+      toast.error(t("settings.toast.aiKeyRequired"));
       return;
     }
 
@@ -300,10 +290,10 @@ export default function SettingsPage() {
       const updated = await aiSettingsApi.update(update);
       setAiSettings(updated);
       setApiKey("");
-      toast.success("AI settings saved successfully");
+      toast.success(t("settings.toast.aiSaved"));
     } catch (error) {
       console.error("Failed to save AI settings:", error);
-      toast.error("Failed to save AI settings");
+      toast.error(t("settings.toast.aiSaveFailed"));
     } finally {
       setIsSavingAi(false);
     }
@@ -315,10 +305,10 @@ export default function SettingsPage() {
       await aiSettingsApi.delete();
       setAiSettings(null);
       setApiKey("");
-      toast.success("API key deleted");
+      toast.success(t("settings.toast.aiDeleted"));
     } catch (error) {
       console.error("Failed to delete API key:", error);
-      toast.error("Failed to delete API key");
+      toast.error(t("settings.toast.aiDeleteFailed"));
     } finally {
       setIsSavingAi(false);
     }
@@ -330,10 +320,10 @@ export default function SettingsPage() {
       const newConfig = await bankConfigApi.create(tenantId, data);
       setBankConfigs((prev) => [...prev, newConfig]);
       setShowBankConfigForm(false);
-      toast.success("Bank account added successfully");
+      toast.success(t("settings.toast.bankAdded"));
     } catch (error) {
       console.error(error);
-      toast.error("Failed to add bank account");
+      toast.error(t("settings.toast.bankAddFailed"));
     }
   };
 
@@ -350,22 +340,22 @@ export default function SettingsPage() {
       );
       setEditingConfig(undefined);
       setShowBankConfigForm(false);
-      toast.success("Updated successfully");
+      toast.success(t("settings.toast.bankUpdated"));
     } catch (error) {
       console.error(error);
-      toast.error("Failed to update bank account");
+      toast.error(t("settings.toast.bankUpdateFailed"));
     }
   };
 
   const handleDeleteBankConfig = async (id: string) => {
-    if (!confirm("Are you sure you want to delete?")) return;
+    if (!confirm(t("settings.confirm.deleteBank"))) return;
     try {
       await bankConfigApi.delete(tenantId, id);
       setBankConfigs((prev) => prev.filter((c) => c.id !== id));
-      toast.success("Deleted successfully");
+      toast.success(t("settings.toast.bankDeleted"));
     } catch (error) {
       console.error(error);
-      toast.error("Failed to delete bank account");
+      toast.error(t("settings.toast.bankDeleteFailed"));
     }
   };
 
@@ -390,7 +380,7 @@ export default function SettingsPage() {
       setPreviewQrUrl(url);
     } catch (error) {
       console.error(error);
-      toast.error("Failed to create QR preview");
+      toast.error(t("settings.toast.qrPreviewFailed"));
     }
   };
 
@@ -405,7 +395,7 @@ export default function SettingsPage() {
       toast.info("Đang chuyển hướng đến Telegram...");
     } catch (error) {
       console.error("Failed to get telegram link token:", error);
-      toast.error("Không thể lấy mã liên kết Telegram");
+      toast.error(t("settings.toast.telegramLinkFailed"));
     } finally {
       setIsLinkingTelegram(false);
     }
@@ -414,7 +404,7 @@ export default function SettingsPage() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">Loading settings...</p>
+        <p className="text-muted-foreground">{t("settings.loading")}</p>
       </div>
     );
   }
@@ -422,17 +412,17 @@ export default function SettingsPage() {
   return (
     <div ref={containerRef} className="space-y-10 pb-12">
       {/* Premium Hero Card */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="flex items-center gap-6">
           <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
             <Settings className="h-8 w-8" />
           </div>
           <div className="space-y-1">
             <h1 className="text-4xl font-heading font-black tracking-tight text-foreground">
-              {"Group Settings"}
+              {t("settings.hero.title")}
             </h1>
             <p className="text-muted-foreground font-medium italic">
-              {"Manage your group\u0027s configuration"}
+              {t("settings.hero.subtitle")}
             </p>
           </div>
         </div>
@@ -441,23 +431,25 @@ export default function SettingsPage() {
       <div ref={cardsRef} className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Group Information</CardTitle>
-            <CardDescription>Update your group details</CardDescription>
+            <CardTitle>{t("settings.group.title")}</CardTitle>
+            <CardDescription>{t("settings.group.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <label htmlFor="name" className="text-sm font-medium">
-                Group Name
+                {t("settings.group.name")}
               </label>
               <div className="flex gap-2">
                 <Input
                   id="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter group name"
+                  placeholder={t("settings.group.namePlaceholder")}
                 />
                 <Button onClick={handleUpdateName} disabled={isSaving}>
-                  {isSaving ? "Saving..." : "Save"}
+                  {isSaving
+                    ? t("settings.common.saving")
+                    : t("settings.common.save")}
                 </Button>
               </div>
             </div>
@@ -465,7 +457,9 @@ export default function SettingsPage() {
             <Separator />
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Invite Code</label>
+              <label className="text-sm font-medium">
+                {t("settings.group.inviteCode")}
+              </label>
               <div className="flex gap-2">
                 <Input
                   value={tenant?.invite_code || ""}
@@ -477,7 +471,7 @@ export default function SettingsPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Share this code with others to let them join your group
+                {t("settings.group.inviteHelp")}
               </p>
             </div>
           </CardContent>
@@ -485,15 +479,13 @@ export default function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Webhook Configuration</CardTitle>
-            <CardDescription>
-              Use this endpoint when configuring SePay webhooks
-            </CardDescription>
+            <CardTitle>{t("settings.webhook.title")}</CardTitle>
+            <CardDescription>{t("settings.webhook.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <label htmlFor="webhook-endpoint" className="text-sm font-medium">
-                SePay Webhook Endpoint
+                {t("settings.webhook.endpoint")}
               </label>
               <div className="flex gap-2">
                 <Input
@@ -510,18 +502,17 @@ export default function SettingsPage() {
 
             <div className="space-y-2">
               <label htmlFor="webhook-secret" className="text-sm font-medium">
-                Webhook Secret
+                {t("settings.webhook.secret")}
               </label>
               <Input
                 id="webhook-secret"
-                value="Managed on the backend"
+                value={t("settings.webhook.secretValue")}
                 readOnly
                 disabled
                 className="bg-muted"
               />
               <p className="text-xs text-muted-foreground">
-                The current API does not expose webhook secret management yet.
-                Use the endpoint above with your configured backend secret.
+                {t("settings.webhook.secretHelp")}
               </p>
             </div>
           </CardContent>
@@ -531,20 +522,20 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Landmark className="h-5 w-5" />
-              Bank Account Configuration
+              {t("settings.bank.title")}
             </CardTitle>
-            <CardDescription>
-              Manage bank accounts used to receive transfers from members
-            </CardDescription>
+            <CardDescription>{t("settings.bank.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {canEditBankConfig && (
-              <Button onClick={handleOpenAddForm}>Add account</Button>
+              <Button onClick={handleOpenAddForm}>
+                {t("settings.bank.add")}
+              </Button>
             )}
 
             {bankConfigs.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No bank accounts configured yet.
+                {t("settings.bank.none")}
               </p>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -567,15 +558,13 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Key className="h-5 w-5" />
-              AI Settings
+              {t("settings.ai.title")}
             </CardTitle>
-            <CardDescription>
-              Configure AI provider and API key for virtual assistant
-            </CardDescription>
+            <CardDescription>{t("settings.ai.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="provider">AI Provider</Label>
+              <Label htmlFor="provider">{t("settings.ai.provider")}</Label>
               <Select
                 value={selectedProvider}
                 onValueChange={(value: AIProvider) =>
@@ -583,7 +572,9 @@ export default function SettingsPage() {
                 }
               >
                 <SelectTrigger id="provider">
-                  <SelectValue placeholder="Select provider" />
+                  <SelectValue
+                    placeholder={t("settings.ai.providerPlaceholder")}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="gemini">Google Gemini</SelectItem>
@@ -595,7 +586,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="apiKey">API Key</Label>
+              <Label htmlFor="apiKey">{t("settings.ai.apiKey")}</Label>
               <Input
                 id="apiKey"
                 type="password"
@@ -603,14 +594,14 @@ export default function SettingsPage() {
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder={
                   aiSettings?.has_custom_key
-                    ? "••••••••••••••••"
-                    : "Enter your API key"
+                    ? t("settings.ai.apiKeyMasked")
+                    : t("settings.ai.apiKeyPlaceholder")
                 }
               />
               <p className="text-xs text-muted-foreground">
                 {aiSettings?.has_custom_key
-                  ? "Using custom API key. Enter a new key to change."
-                  : "Using system API key. Enter a key to use your own key."}
+                  ? t("settings.ai.hasCustom")
+                  : t("settings.ai.usingSystem")}
               </p>
             </div>
 
@@ -619,7 +610,9 @@ export default function SettingsPage() {
                 onClick={handleSaveAISettings}
                 disabled={isSavingAi || !apiKey.trim()}
               >
-                {isSavingAi ? "Saving..." : "Save"}
+                {isSavingAi
+                  ? t("settings.common.saving")
+                  : t("settings.common.save")}
               </Button>
               {aiSettings?.has_custom_key && (
                 <Button
@@ -627,7 +620,7 @@ export default function SettingsPage() {
                   variant="outline"
                   disabled={isSavingAi}
                 >
-                  Delete API Key
+                  {t("settings.ai.deleteKey")}
                 </Button>
               )}
             </div>
@@ -636,9 +629,10 @@ export default function SettingsPage() {
 
             <div className="rounded-lg bg-muted p-3">
               <p className="text-xs text-muted-foreground">
-                <strong className="text-foreground">Note:</strong> Your API key
-                is stored securely and used only for your AI requests. Deleting
-                the API key will revert to using the system key.
+                <strong className="text-foreground">
+                  {t("settings.ai.noteTitle")}
+                </strong>{" "}
+                {t("settings.ai.noteBody")}
               </p>
             </div>
           </CardContent>
@@ -648,22 +642,24 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Send className="h-5 w-5" />
-              Telegram Integration
+              {t("settings.telegram.title")}
             </CardTitle>
-            <CardDescription>
-              Link your Telegram account to chat with the badminton assistant
-            </CardDescription>
+            <CardDescription>{t("settings.telegram.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium">Status</p>
+                <p className="text-sm font-medium">
+                  {t("settings.telegram.status")}
+                </p>
                 {telegramStatus?.is_linked ? (
                   <p className="text-sm text-green-600 font-medium">
-                    Linked ✅
+                    {t("settings.telegram.linked")} ✅
                   </p>
                 ) : (
-                  <p className="text-sm text-muted-foreground">Not linked ❌</p>
+                  <p className="text-sm text-muted-foreground">
+                    {t("settings.telegram.notLinked")} ❌
+                  </p>
                 )}
               </div>
               <Button
@@ -671,22 +667,26 @@ export default function SettingsPage() {
                 disabled={isLinkingTelegram}
                 variant={telegramStatus?.is_linked ? "outline" : "default"}
               >
-                {telegramStatus?.is_linked ? "Re-connect" : "Connect Telegram"}
+                {telegramStatus?.is_linked
+                  ? t("settings.telegram.reconnect")
+                  : t("settings.telegram.connect")}
               </Button>
             </div>
 
             {telegramStatus?.is_linked && (
               <div className="text-xs text-muted-foreground bg-muted p-2 rounded">
-                <p>Telegram User ID: {telegramStatus.telegram_user_id}</p>
+                <p>
+                  {t("settings.telegram.userId", {
+                    id: telegramStatus.telegram_user_id || "",
+                  })}
+                </p>
               </div>
             )}
 
             <div className="rounded-lg bg-blue-50 p-3 border border-blue-100">
               <p className="text-xs text-blue-800 leading-tight">
-                <strong>How it works:</strong> Clicking Connect will open
-                Telegram. Send the <code>/start</code> command to automatically
-                link your account. Once linked, the assistant will recognize you
-                in both private and group chats.
+                <strong>{t("settings.telegram.howTitle")}</strong>{" "}
+                {t("settings.telegram.howBody")}
               </p>
             </div>
           </CardContent>
@@ -694,22 +694,22 @@ export default function SettingsPage() {
 
         <Card className="border-destructive/50">
           <CardHeader>
-            <CardTitle className="text-destructive">Danger Zone</CardTitle>
-            <CardDescription>
-              Irreversible and destructive actions
-            </CardDescription>
+            <CardTitle className="text-destructive">
+              {t("settings.danger.title")}
+            </CardTitle>
+            <CardDescription>{t("settings.danger.desc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="font-medium">Leave Group</p>
+                <p className="font-medium">{t("settings.danger.leaveTitle")}</p>
                 <p className="text-sm text-muted-foreground">
-                  Remove yourself from this group
+                  {t("settings.danger.leaveDesc")}
                 </p>
               </div>
               <Button onClick={handleLeaveGroup} variant="outline">
                 <LogOut className="mr-2 h-4 w-4" />
-                Leave
+                {t("settings.danger.leaveAction")}
               </Button>
             </div>
 
@@ -717,14 +717,16 @@ export default function SettingsPage() {
 
             <div className="flex items-center justify-between">
               <div>
-                <p className="font-medium text-destructive">Delete Group</p>
+                <p className="font-medium text-destructive">
+                  {t("settings.danger.deleteTitle")}
+                </p>
                 <p className="text-sm text-muted-foreground">
-                  Permanently delete this group and all its data
+                  {t("settings.danger.deleteDesc")}
                 </p>
               </div>
               <Button onClick={handleDeleteGroup} variant="destructive">
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {t("settings.danger.deleteAction")}
               </Button>
             </div>
           </CardContent>
@@ -736,7 +738,9 @@ export default function SettingsPage() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {editingConfig ? "Update bank account" : "Add bank account"}
+              {editingConfig
+                ? t("settings.bank.dialogUpdate")
+                : t("settings.bank.dialogAdd")}
             </DialogTitle>
           </DialogHeader>
           <BankConfigForm
@@ -756,7 +760,7 @@ export default function SettingsPage() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Preview Bank QR</DialogTitle>
+            <DialogTitle>{t("settings.bank.previewTitle")}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col items-center justify-center space-y-4 py-4">
             {previewQrUrl && (
@@ -783,15 +787,14 @@ export default function SettingsPage() {
             </div>
             <div className="w-full rounded-lg bg-orange-50 p-3 border border-orange-100">
               <p className="text-[10px] text-orange-800 leading-tight">
-                <strong>Note:</strong> This is a preview of the Bank QR.
-                Transfer content and amount will be automatically generated when
-                a member performs a specific transaction.
+                <strong>{t("settings.bank.previewNoteTitle")}</strong>{" "}
+                {t("settings.bank.previewNoteBody")}
               </p>
             </div>
           </div>
           <div className="flex justify-center">
             <Button variant="outline" onClick={() => setPreviewConfig(null)}>
-              Close
+              {t("settings.common.close")}
             </Button>
           </div>
         </DialogContent>

@@ -8,6 +8,7 @@ import { formatVnd, paymentApi } from "@/lib/api";
 import type { BankTransferQRResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Loader2, Send, CheckCircle2 } from "lucide-react";
+import { useLocale } from "@/lib/locale-context";
 
 interface SimpleTransferQrModalProps {
   tenantId: string;
@@ -24,6 +25,7 @@ export function SimpleTransferQrModal({
   receiverName,
   onSuccess,
 }: SimpleTransferQrModalProps) {
+  const { t } = useLocale();
   const [isGenerating, setIsGenerating] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [qrResponse, setQrResponse] = useState<BankTransferQRResponse | null>(null);
@@ -53,24 +55,24 @@ export function SimpleTransferQrModal({
         }
       } catch (error) {
         console.error(error);
-        toast.error("Failed to generate QR code");
+        toast.error(t("transfer.qr.toast.generateFailed"));
       } finally {
         setIsGenerating(false);
       }
     }
     init();
-  }, [tenantId, transferId]);
+  }, [tenantId, transferId, t]);
 
   const handleRequestReview = async () => {
     setIsProcessing(true);
     try {
       await paymentApi.requestReview(tenantId, transferId);
-      toast.success("Approval request sent to " + receiverName);
+      toast.success(t("transfer.qr.toast.requestSent", { name: receiverName }));
       setStatus("progressing");
       onSuccess?.();
     } catch (error) {
       console.error(error);
-      toast.error("Failed to send approval request");
+      toast.error(t("transfer.qr.toast.requestFailed"));
     } finally {
       setIsProcessing(false);
     }
@@ -80,23 +82,23 @@ export function SimpleTransferQrModal({
     return (
       <div className="flex flex-col items-center justify-center p-12 space-y-4">
         <Loader2 className="h-12 w-12 animate-spin text-primary opacity-20" />
-        <p className="text-sm font-medium text-muted-foreground animate-pulse">Generating Secure VietQR...</p>
+        <p className="text-sm font-medium text-muted-foreground animate-pulse">{t("transfer.qr.generating")}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center p-8 space-y-8 bg-white rounded-[2.5rem]">
+    <div className="flex flex-col items-center p-8 space-y-8 bg-card rounded-[2.5rem]">
       <div className="text-center space-y-2">
-        <h2 className="text-2xl font-black tracking-tight">Scan to Pay</h2>
+        <h2 className="text-2xl font-black tracking-tight text-foreground">{t("transfer.qr.scanToPay")}</h2>
         <p className="text-sm text-muted-foreground font-medium">
-          Transfer <span className="text-foreground font-bold">{formatVnd(amount)}</span> to <span className="text-foreground font-bold">{receiverName}</span>
+          {t("transfer.qr.transferAmount", { amount: formatVnd(amount), name: receiverName })}
         </p>
       </div>
 
       <div className="relative group">
         <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
-        <div className="relative bg-white p-6 rounded-[2rem] shadow-2xl border border-slate-100">
+        <div className="relative bg-white p-6 rounded-[2rem] shadow-2xl border border-border">
           {qrDataUrl ? (
             <Image
               src={qrDataUrl}
@@ -107,8 +109,8 @@ export function SimpleTransferQrModal({
               unoptimized
             />
           ) : (
-            <div className="w-[300px] h-[300px] flex items-center justify-center bg-slate-50 rounded-xl">
-              <p className="text-xs text-muted-foreground">QR Payload Missing</p>
+            <div className="w-[300px] h-[300px] flex items-center justify-center bg-muted rounded-xl">
+              <p className="text-xs text-muted-foreground">{t("transfer.qr.missing")}</p>
             </div>
           )}
         </div>
@@ -126,17 +128,17 @@ export function SimpleTransferQrModal({
             ) : (
               <Send className="mr-2 h-5 w-5" />
             )}
-            Send Approval Request
+            {t("transfer.qr.sendRequest")}
           </Button>
         ) : (
-          <div className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-100">
+          <div className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
             <CheckCircle2 className="h-5 w-5" />
-            <span className="font-bold">Approval Request Sent</span>
+            <span className="font-bold">{t("transfer.qr.requestSent")}</span>
           </div>
         )}
 
         <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
-          The receiver will be notified to verify your payment.
+          {t("transfer.qr.footer")}
         </p>
       </div>
     </div>

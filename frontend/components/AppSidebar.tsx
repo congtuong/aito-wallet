@@ -16,16 +16,16 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  PanelLeftClose,
-  PanelLeftOpen,
   Receipt,
   Plus,
   HelpCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { NotificationPopover } from "@/components/NotificationPopover";
+import { LocaleToggle } from "@/components/LocaleToggle";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
+import { useLocale } from "@/lib/locale-context";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +34,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { TenantResponse, UserResponse } from "@/lib/types";
+import type { TenantResponse } from "@/lib/types";
 
 interface AppSidebarProps {
   tenantId?: string;
@@ -55,6 +55,7 @@ export function AppSidebar({
   isCollapsed,
   onToggleCollapse
 }: AppSidebarProps) {
+  const { t } = useLocale();
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
   const itemsRef = useRef<(HTMLDivElement | null)[]>([]);
@@ -62,12 +63,12 @@ export function AppSidebar({
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
   const navItems = [
-    { href: `/t/${tenantId}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
-    { href: `/t/${tenantId}/finance`, label: "Finance", icon: Wallet },
-    { href: `/t/${tenantId}/debts`, label: "Debts", icon: Receipt },
-    { href: `/t/${tenantId}/members`, label: "Community", icon: Users },
-    { href: `/t/${tenantId}/settings`, label: "Settings", icon: Settings },
-    { href: "/guide", label: "User Guide", icon: HelpCircle },
+    { href: `/t/${tenantId}/dashboard`, label: t('common.dashboard'), icon: LayoutDashboard },
+    { href: `/t/${tenantId}/finance`, label: t('common.finance'), icon: Wallet },
+    { href: `/t/${tenantId}/debts`, label: t('common.debts'), icon: Receipt },
+    { href: `/t/${tenantId}/members`, label: t('common.community'), icon: Users },
+    { href: `/t/${tenantId}/settings`, label: t('common.settings'), icon: Settings },
+    { href: "/guide", label: t('common.userGuide'), icon: HelpCircle },
   ];
 
   useEffect(() => {
@@ -107,7 +108,7 @@ export function AppSidebar({
     <aside
       ref={navRef}
       className={cn(
-        "hidden flex-col border-r border-slate-200/50 bg-white/60 backdrop-blur-md md:flex relative shrink-0 z-30",
+        "relative z-30 hidden shrink-0 flex-col border-r border-slate-200/50 bg-white/60 backdrop-blur-md dark:border-slate-700/40 dark:bg-slate-900/80 md:flex",
         isCollapsed ? 'w-20' : 'w-72'
       )}
     >
@@ -116,7 +117,7 @@ export function AppSidebar({
         variant="ghost"
         size="icon"
         onClick={onToggleCollapse}
-        className="absolute -right-3 top-24 h-6 w-6 rounded-full border border-slate-200 bg-white shadow-md z-50 hover:bg-slate-50 transition-all hover:scale-110"
+        className="absolute -right-3 top-24 z-50 h-6 w-6 rounded-full border border-slate-200 bg-white shadow-md transition-all hover:scale-110 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700"
       >
         {isCollapsed ? <ChevronRight className="h-3 w-3 text-slate-400" /> : <ChevronLeft className="h-3 w-3 text-slate-400" />}
       </Button>
@@ -133,7 +134,7 @@ export function AppSidebar({
           "transition-all duration-300 ease-in-out flex flex-col overflow-hidden",
           isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs"
         )}>
-          <span className="block text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap">CourtPay</span>
+          <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">CourtPay</span>
           <span className="block text-[10px] uppercase tracking-[0.2em] text-emerald-600 font-black whitespace-nowrap">Group Manager</span>
         </div>
       </div>
@@ -145,7 +146,7 @@ export function AppSidebar({
             <Button
               variant="outline"
               className={cn(
-                "w-full h-14 justify-start gap-3 rounded-[2rem] border-slate-200/50 bg-white/50 hover:bg-white hover:shadow-lg transition-all duration-300",
+                "h-14 w-full justify-start gap-3 rounded-[2rem] border-slate-200/50 bg-white/50 transition-all duration-300 hover:bg-white hover:shadow-lg dark:border-slate-700/40 dark:bg-slate-800/70 dark:hover:bg-slate-800",
                 isCollapsed ? 'h-12 justify-center gap-0 px-0' : 'px-4'
               )}
             >
@@ -156,10 +157,10 @@ export function AppSidebar({
                 "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
                 isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
               )}>
-                <span className="text-[10px] uppercase font-bold text-slate-400 leading-none mb-1 whitespace-nowrap tracking-wider">Active Group</span>
-                <span className="text-sm font-bold text-slate-900 truncate whitespace-nowrap">
-                  {tenant?.name ?? "Select Group"}
-                </span>
+                 <span className="text-[10px] uppercase font-bold text-slate-400 leading-none mb-1 whitespace-nowrap tracking-wider">{t('app.nav.myGroups')}</span>
+                 <span className="text-sm font-bold text-slate-900 truncate whitespace-nowrap">
+                   {tenant?.name ?? t('common.selectGroup')}
+                 </span>
               </div>
               <ChevronDown className={cn(
                 "ml-auto h-4 w-4 shrink-0 opacity-30 transition-all duration-300",
@@ -167,14 +168,14 @@ export function AppSidebar({
               )} />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align={isCollapsed ? "center" : "start"} className="w-64 rounded-[2rem] p-2 border-white/50 bg-white/95 backdrop-blur-xl shadow-2xl">
-            <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">My Groups</DropdownMenuLabel>
+           <DropdownMenuContent align={isCollapsed ? "center" : "start"} className="w-64 rounded-[2rem] border border-white/50 bg-white/95 p-2 shadow-2xl backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/95">
+            <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">{t('app.nav.myGroups')}</DropdownMenuLabel>
             <DropdownMenuSeparator className="opacity-50" />
             {tenants.map((t) => (
               <DropdownMenuItem
                 key={t.id}
                 asChild
-                className={`rounded-2xl mb-1 p-3 cursor-pointer transition-all ${t.id === tenantId ? "bg-emerald-50 text-emerald-600 border border-emerald-100" : "hover:bg-slate-50"}`}
+                className={`rounded-2xl mb-1 p-3 cursor-pointer transition-all ${t.id === tenantId ? "bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-900/30 dark:border-emerald-700/40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >
                 <Link href={`/t/${t.id}/dashboard`} className="flex items-center gap-3">
                   <Building2 className="h-4 w-4" />
@@ -188,11 +189,16 @@ export function AppSidebar({
                 <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Plus className="h-4 w-4 text-emerald-500" />
                 </div>
-                <span className="font-bold text-emerald-600">Join New Group</span>
+                <span className="font-bold text-emerald-600">{t('app.nav.joinGroup')}</span>
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
+
+      <div className={cn('px-4 pb-2 flex items-center gap-2', isCollapsed ? 'justify-center px-2' : 'justify-between px-6')}>
+        <LocaleToggle />
+        {!isCollapsed && <ThemeToggle />}
       </div>
 
       {/* Navigation */}
@@ -213,7 +219,7 @@ export function AppSidebar({
                     isCollapsed ? 'justify-center gap-0 px-0' : 'px-4',
                     active
                       ? "bg-slate-900 text-white shadow-xl shadow-slate-900/10"
-                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   )}
                 >
                   <Icon className={`h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110`} />
@@ -245,7 +251,7 @@ export function AppSidebar({
             <Button
               variant="ghost"
               className={cn(
-                "w-full h-16 justify-start gap-3 rounded-[2rem] hover:bg-white hover:shadow-lg transition-all",
+                "h-16 w-full justify-start gap-3 rounded-[2rem] transition-all hover:bg-white hover:shadow-lg dark:hover:bg-slate-800",
                 isCollapsed ? 'justify-center gap-0 px-0' : 'p-2'
               )}
             >
@@ -256,20 +262,20 @@ export function AppSidebar({
                 "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
                 isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
               )}>
-                <span className="text-sm font-black text-slate-900 truncate whitespace-nowrap">{user?.name}</span>
+                <span className="text-sm font-black text-slate-900 dark:text-slate-100 truncate whitespace-nowrap">{user?.name}</span>
                 <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider truncate whitespace-nowrap">
                   {user?.email}
                 </span>
               </div>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side={isCollapsed ? "right" : "top"} className="w-64 rounded-[2rem] p-2 border-white/50 bg-white/95 backdrop-blur-xl shadow-2xl">
-            <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">Account</DropdownMenuLabel>
+          <DropdownMenuContent align="end" side={isCollapsed ? "right" : "top"} className="w-64 rounded-[2rem] border border-white/50 bg-white/95 p-2 shadow-2xl backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/95">
+            <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">{t('app.nav.account')}</DropdownMenuLabel>
             <DropdownMenuSeparator className="opacity-50" />
             <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-slate-50">
               <Link href="/profile" className="flex items-center gap-3">
                 <UserIcon className="h-4 w-4" />
-                <span className="font-bold">Profile Settings</span>
+                <span className="font-bold">{t('app.nav.profile')}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -277,7 +283,7 @@ export function AppSidebar({
               className="rounded-2xl p-3 cursor-pointer text-rose-600 focus:bg-rose-50 focus:text-rose-600 font-bold"
             >
               <LogOut className="mr-2 h-4 w-4" />
-              <span>Sign Out</span>
+              <span>{t('app.nav.signOut')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

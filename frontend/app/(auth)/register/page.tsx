@@ -8,11 +8,13 @@ import { tenantApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 
 export default function RegisterPage() {
   const router = useRouter();
   const { register } = useAuth();
+  const { t } = useLocale();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,19 +25,19 @@ export default function RegisterPage() {
     e.preventDefault();
 
     if (!name || !email || !password) {
-      toast.error("Please fill in all required fields");
+      toast.error(t("auth.validation.requiredFields"));
       return;
     }
 
     if (password.length < 6) {
-      toast.error("Password must be at least 6 characters");
+      toast.error(t("auth.validation.passwordMin"));
       return;
     }
 
     setIsLoading(true);
     try {
       await register(email, password, name, phone || undefined);
-      toast.success("Registration successful!");
+      toast.success(t("auth.success.register"));
       router.refresh();
 
       try {
@@ -51,7 +53,7 @@ export default function RegisterPage() {
       }
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Registration failed";
+        error instanceof Error ? error.message : t("auth.error.registerFailed");
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -61,19 +63,19 @@ export default function RegisterPage() {
   return (
     <div className="p-6">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">Register</h1>
+        <h1 className="text-2xl font-bold">{t("auth.title.register")}</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Create a new account to get started
+          {t("auth.register.subtitle")}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="name">Full Name *</Label>
+          <Label htmlFor="name">{t("auth.field.fullName")} *</Label>
           <Input
             id="name"
             type="text"
-            placeholder="John Doe"
+            placeholder={t("auth.placeholder.fullName")}
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={isLoading}
@@ -82,11 +84,11 @@ export default function RegisterPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="email">Email *</Label>
+          <Label htmlFor="email">{t("auth.field.email")} *</Label>
           <Input
             id="email"
             type="email"
-            placeholder="your@email.com"
+            placeholder={t("auth.placeholder.email")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
@@ -95,11 +97,11 @@ export default function RegisterPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="phone">Phone Number</Label>
+          <Label htmlFor="phone">{t("auth.field.phoneNumber")}</Label>
           <Input
             id="phone"
             type="tel"
-            placeholder="0123456789"
+            placeholder={t("auth.placeholder.phone")}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             disabled={isLoading}
@@ -107,11 +109,11 @@ export default function RegisterPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Password *</Label>
+          <Label htmlFor="password">{t("auth.field.password")} *</Label>
           <Input
             id="password"
             type="password"
-            placeholder="••••••••"
+            placeholder={t("auth.placeholder.password")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
@@ -119,22 +121,24 @@ export default function RegisterPage() {
             minLength={6}
           />
           <p className="text-xs text-muted-foreground">
-            Password must be at least 6 characters
+            {t("auth.validation.passwordMin")}
           </p>
         </div>
 
         <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? "Registering..." : "Register"}
+          {isLoading ? t("auth.action.registering") : t("auth.action.register")}
         </Button>
       </form>
 
       <div className="mt-6 text-center text-sm">
-        <span className="text-muted-foreground">Already have an account? </span>
+        <span className="text-muted-foreground">
+          {t("auth.link.haveAccount")}{" "}
+        </span>
         <Link
           href="/login"
           className="text-primary hover:underline font-medium"
         >
-          Login
+          {t("auth.link.login")}
         </Link>
       </div>
     </div>

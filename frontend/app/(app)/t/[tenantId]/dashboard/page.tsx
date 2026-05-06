@@ -36,6 +36,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useQuickAction } from "@/lib/quick-action-context";
+import { useLocale } from "@/lib/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 
 export default function DashboardPage({
   params,
@@ -57,6 +59,8 @@ export default function DashboardPage({
     null,
   );
   const { open: openQuickAction } = useQuickAction();
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
 
   const refreshData = useCallback(() => {
     // Note: We do not call setIsLoading(true) here synchronously to avoid cascading renders.
@@ -241,19 +245,17 @@ export default function DashboardPage({
   return (
     <div ref={containerRef} className="space-y-10 pb-12">
       {/* Premium Hero Card */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="flex items-center gap-6">
           <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
             <TrendingUp className="h-8 w-8" />
           </div>
           <div className="space-y-1">
             <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
-              {tenant?.name || "Group Dashboard"}
+              {tenant?.name || t("dashboard.titleFallback")}
             </h1>
             <p className="text-muted-foreground font-medium italic">
-              {
-                "Welcome back! Here\u0027s a snapshot of your group\u0027s financial health."
-              }
+              {t("dashboard.heroSubtitle")}
             </p>
           </div>
         </div>
@@ -261,15 +263,15 @@ export default function DashboardPage({
         <div className="flex items-center gap-3 w-full md:w-auto">
           <Button
             variant="outline"
-            className="h-12 px-6 rounded-xl border-primary/10 font-bold bg-white hover:bg-slate-50 text-primary"
+            className="h-12 px-6 rounded-xl border-primary/10 font-bold bg-card hover:bg-muted text-primary"
             onClick={() => {
               const url = `${window.location.origin}/t/${tenantId}/share`;
               navigator.clipboard.writeText(url);
-              toast.success("Copied group share link!");
+              toast.success(t("dashboard.shareCopied"));
             }}
           >
             <Share2 className="mr-2 h-5 w-5" />
-            Share Group
+            {t("dashboard.shareGroup")}
           </Button>
         </div>
       </div>
@@ -294,17 +296,17 @@ export default function DashboardPage({
               <PlusCircle className="h-5 w-5 text-white" />
             </div>
             <p className="font-black text-white text-lg leading-tight mb-0.5">
-              Split Expense
+              {t("dashboard.actions.splitExpense")}
             </p>
             <p className="text-[10px] text-white/70 uppercase font-black tracking-widest">
-              Instant recording
+              {t("dashboard.actions.instantRecording")}
             </p>
           </div>
         </button>
 
         <button
           onClick={() => openQuickAction("topup")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
             <Wallet className="h-20 w-20 text-primary" />
@@ -314,17 +316,17 @@ export default function DashboardPage({
               <Wallet className="h-5 w-5 text-emerald-500" />
             </div>
             <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              Record Top-up
+              {t("dashboard.actions.recordTopup")}
             </p>
             <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              Payment received
+              {t("dashboard.actions.paymentReceived")}
             </p>
           </div>
         </button>
 
         <button
           onClick={() => openQuickAction("member")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
             <UserPlus className="h-20 w-20 text-primary" />
@@ -334,17 +336,17 @@ export default function DashboardPage({
               <UserPlus className="h-5 w-5 text-blue-500" />
             </div>
             <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              Add Member
+              {t("dashboard.actions.addMember")}
             </p>
             <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              New ghost/user
+              {t("dashboard.actions.newMember")}
             </p>
           </div>
         </button>
 
         <Link
           href={`/t/${tenantId}/reports`}
-          className="animate-action group relative h-32 rounded-[2rem] bg-white border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto block"
+          className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto block"
         >
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
             <TrendingUp className="h-20 w-20 text-primary" />
@@ -354,10 +356,10 @@ export default function DashboardPage({
               <TrendingUp className="h-5 w-5 text-amber-500" />
             </div>
             <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              Reports
+              {t("dashboard.actions.reports")}
             </p>
             <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              Financial overview
+              {t("dashboard.actions.financialOverview")}
             </p>
           </div>
         </Link>
@@ -371,7 +373,7 @@ export default function DashboardPage({
           </div>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] opacity-80 text-white">
-              Group Balance
+              {t("dashboard.stats.groupBalance")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -379,15 +381,15 @@ export default function DashboardPage({
               {formatVnd(totalFund)}
             </div>
             <p className="text-xs mt-2 opacity-60 font-medium">
-              Total available fund
+              {t("dashboard.stats.totalFund")}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="animate-card border-primary/5 bg-white rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group shrink-0 w-[280px] md:w-auto">
+        <Card className="animate-card border-primary/5 bg-card rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group shrink-0 w-[280px] md:w-auto">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
-              Active Members
+              {t("dashboard.stats.activeMembers")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -395,15 +397,15 @@ export default function DashboardPage({
               {members.length}
             </div>
             <p className="text-xs mt-2 text-muted-foreground font-medium">
-              Currently in the group
+              {t("dashboard.stats.inGroup")}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="animate-card border-primary/5 bg-white rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group">
+        <Card className="animate-card border-primary/5 bg-card rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
-              Total Expenses
+              {t("dashboard.stats.totalExpenses")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -411,7 +413,7 @@ export default function DashboardPage({
               {reportSummary?.total_cash_outs || 0}
             </div>
             <p className="text-xs mt-2 text-muted-foreground font-medium">
-              Recorded transactions
+              {t("dashboard.stats.recordedTransactions")}
             </p>
           </CardContent>
         </Card>
@@ -421,11 +423,11 @@ export default function DashboardPage({
       <div className="animate-card space-y-6">
         <h2 className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
           <AlertCircle className="h-4 w-4 text-amber-500" />
-          Needs Attention
+          {t("dashboard.attention.title")}
         </h2>
         <div className="grid gap-4 md:grid-cols-2">
           <Link href={`/t/${tenantId}/members`}>
-            <Card className="rounded-[2rem] border-primary/5 bg-amber-50/50 hover:bg-amber-50 transition-colors cursor-pointer">
+            <Card className="rounded-[2rem] border-primary/5 bg-amber-500/5 hover:bg-amber-500/10 transition-colors cursor-pointer">
               <CardContent className="p-6 flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="h-12 w-12 rounded-xl bg-amber-500/10 flex items-center justify-center">
@@ -433,10 +435,12 @@ export default function DashboardPage({
                   </div>
                   <div>
                     <p className="font-bold text-lg">
-                      {negativeMembers.length} Members in Debt
+                      {t("dashboard.attention.membersInDebt", {
+                        count: negativeMembers.length,
+                      })}
                     </p>
                     <p className="text-sm text-muted-foreground font-medium">
-                      Action recommended
+                      {t("dashboard.attention.actionRecommended")}
                     </p>
                   </div>
                 </div>
@@ -446,7 +450,7 @@ export default function DashboardPage({
           </Link>
 
           <Link href={`/t/${tenantId}/finance`}>
-            <Card className="rounded-[2rem] border-primary/5 bg-blue-50/50 hover:bg-blue-50 transition-colors cursor-pointer">
+            <Card className="rounded-[2rem] border-primary/5 bg-blue-500/5 hover:bg-blue-500/10 transition-colors cursor-pointer">
               <CardContent className="p-6 flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="h-12 w-12 rounded-xl bg-blue-500/10 flex items-center justify-center">
@@ -454,10 +458,12 @@ export default function DashboardPage({
                   </div>
                   <div>
                     <p className="font-bold text-lg">
-                      {pendingReviewsCount} Pending Reviews
+                      {t("dashboard.attention.pendingReviews", {
+                        count: pendingReviewsCount,
+                      })}
                     </p>
                     <p className="text-sm text-muted-foreground font-medium">
-                      Unconfirmed expenses & transfers
+                      {t("dashboard.attention.unconfirmed")}
                     </p>
                   </div>
                 </div>
@@ -472,27 +478,27 @@ export default function DashboardPage({
       <div className="animate-card space-y-6">
         <div className="flex justify-between items-center px-2">
           <h2 className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground">
-            Recent Activity
+            {t("dashboard.recent.title")}
           </h2>
           <Link
             href={`/t/${tenantId}/finance`}
             className="text-xs font-black uppercase tracking-widest text-primary flex items-center gap-1 hover:gap-2 transition-all"
           >
-            See All <ChevronRight className="h-3 w-3" />
+            {t("dashboard.recent.seeAll")} <ChevronRight className="h-3 w-3" />
           </Link>
         </div>
-        <Card className="rounded-[2rem] md:rounded-[2.5rem] border-primary/5 bg-white shadow-sm overflow-hidden">
+        <Card className="rounded-[2rem] md:rounded-[2.5rem] border-primary/5 bg-card shadow-sm overflow-hidden">
           <CardContent className="p-2 space-y-1">
             <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
               {recentCashOuts.length === 0 ? (
                 <p className="text-center py-12 text-muted-foreground italic">
-                  No recent activity.
+                  {t("dashboard.recent.empty")}
                 </p>
               ) : (
                 recentCashOuts.map((cashOut) => (
                   <div
                     key={cashOut.id}
-                    className="group flex items-center justify-between p-4 rounded-[1.5rem] hover:bg-slate-50 transition-colors"
+                    className="group flex items-center justify-between p-4 rounded-[1.5rem] hover:bg-muted transition-colors"
                   >
                     <div className="flex items-center gap-4">
                       <div className="h-10 w-10 rounded-xl bg-destructive/5 flex items-center justify-center text-destructive">
@@ -503,7 +509,9 @@ export default function DashboardPage({
                           {cashOut.title}
                         </p>
                         <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-                          {new Date(cashOut.created_at).toLocaleDateString()}
+                          {new Date(cashOut.created_at).toLocaleDateString(
+                            intlLocale,
+                          )}
                         </p>
                       </div>
                     </div>
@@ -511,7 +519,7 @@ export default function DashboardPage({
                       <p className="font-black text-sm text-destructive">
                         -{formatVnd(cashOut.total_amount)}
                       </p>
-                      <span className="text-[9px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground">
+                      <span className="text-[9px] font-black uppercase bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
                         {cashOut.status}
                       </span>
                     </div>

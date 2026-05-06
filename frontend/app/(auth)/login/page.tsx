@@ -7,11 +7,13 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
+  const { t } = useLocale();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -20,19 +22,20 @@ export default function LoginPage() {
     e.preventDefault();
 
     if (!email || !password) {
-      toast.error("Please enter email and password");
+      toast.error(t("auth.validation.emailPasswordRequired"));
       return;
     }
 
     setIsLoading(true);
     try {
       await login(email, password);
-      toast.success("Login successful!");
+      toast.success(t("auth.success.login"));
       router.refresh();
 
       router.push("/");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Login failed";
+      const message =
+        error instanceof Error ? error.message : t("auth.error.loginFailed");
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -42,19 +45,19 @@ export default function LoginPage() {
   return (
     <div className="p-6">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">Login</h1>
+        <h1 className="text-2xl font-bold">{t("auth.title.login")}</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Enter email and password to continue
+          {t("auth.login.subtitle")}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{t("auth.field.email")}</Label>
           <Input
             id="email"
             type="email"
-            placeholder="your@email.com"
+            placeholder={t("auth.placeholder.email")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
@@ -63,11 +66,11 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{t("auth.field.password")}</Label>
           <Input
             id="password"
             type="password"
-            placeholder="••••••••"
+            placeholder={t("auth.placeholder.password")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
@@ -76,19 +79,19 @@ export default function LoginPage() {
         </div>
 
         <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? "Logging in..." : "Login"}
+          {isLoading ? t("auth.action.loggingIn") : t("auth.action.login")}
         </Button>
       </form>
 
       <div className="mt-6 text-center text-sm">
         <span className="text-muted-foreground">
-          Don&apos;t have an account?{" "}
+          {t("auth.link.noAccount")}{" "}
         </span>
         <Link
           href="/register"
           className="text-primary hover:underline font-medium"
         >
-          Register now
+          {t("auth.link.registerNow")}
         </Link>
       </div>
     </div>

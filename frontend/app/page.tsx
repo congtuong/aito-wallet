@@ -20,10 +20,12 @@ import { Input } from "@/components/ui/input";
 import { Trophy, Users, ArrowRight, Loader2, Plus, LogIn } from "lucide-react";
 import { toast } from "sonner";
 import { LandingView } from "@/components/landing/LandingView";
+import { useLocale } from "@/lib/locale-context";
 
 export default function HomePage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
+  const { t } = useLocale();
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
   const [isLoadingTenants, setIsLoadingTenants] = useState(true);
   const [newTenantName, setNewTenantName] = useState("");
@@ -107,10 +109,10 @@ export default function HomePage() {
     setIsCreating(true);
     try {
       const tenant = await tenantApi.create({ name: newTenantName.trim() });
-      toast.success("Group created!");
+      toast.success(t("home.toast.groupCreated"));
       window.location.href = `/t/${tenant.id}`;
     } catch {
-      toast.error("Failed to create group");
+      toast.error(t("home.toast.createFailed"));
     } finally {
       setIsCreating(false);
     }
@@ -139,8 +141,12 @@ export default function HomePage() {
             <div className="flex items-center gap-3">
               <Trophy className="h-8 w-8 text-primary" />
               <div>
-                <h1 className="text-3xl font-bold tracking-tight">CourtPay</h1>
-                <p className="text-muted-foreground">Hello, {user.name}</p>
+                <h1 className="text-3xl font-bold tracking-tight">
+                  {t("home.title")}
+                </h1>
+                <p className="text-muted-foreground">
+                  {t("home.hello", { name: user.name })}
+                </p>
               </div>
             </div>
             <Button
@@ -148,7 +154,7 @@ export default function HomePage() {
               size="sm"
               onClick={() => router.push("/profile")}
             >
-              Profile
+              {t("common.profile")}
             </Button>
           </div>
         </div>
@@ -163,17 +169,15 @@ export default function HomePage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Plus className="h-5 w-5" /> Create new group
+                  <Plus className="h-5 w-5" /> {t("home.createNewGroup")}
                 </CardTitle>
-                <CardDescription>
-                  Create a new badminton group to start managing expenses
-                </CardDescription>
+                <CardDescription>{t("home.createDesc")}</CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleCreateTenant} className="flex gap-3">
                   <div className="flex-1">
                     <Input
-                      placeholder="Group name (e.g. Saturday Badminton)"
+                      placeholder={t("home.groupNamePlaceholder")}
                       value={newTenantName}
                       onChange={(e) => setNewTenantName(e.target.value)}
                       disabled={isCreating}
@@ -186,7 +190,7 @@ export default function HomePage() {
                     {isCreating ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      "Create"
+                      t("home.create")
                     )}
                   </Button>
                 </form>
@@ -197,16 +201,14 @@ export default function HomePage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <LogIn className="h-5 w-5" /> Join group
+                  <LogIn className="h-5 w-5" /> {t("home.joinGroup")}
                 </CardTitle>
-                <CardDescription>
-                  Enter invite code to join an existing group
-                </CardDescription>
+                <CardDescription>{t("home.joinDesc")}</CardDescription>
               </CardHeader>
               <CardContent>
                 <div onClick={() => (window.location.href = "/join")}>
                   <Button variant="outline" className="w-full">
-                    Enter invite code
+                    {t("home.enterInviteCode")}
                   </Button>
                 </div>
               </CardContent>
@@ -216,7 +218,7 @@ export default function HomePage() {
             {tenants.length > 0 && (
               <div>
                 <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                  <Users className="h-5 w-5" /> Your groups
+                  <Users className="h-5 w-5" /> {t("home.yourGroups")}
                 </h2>
                 <div className="grid gap-3">
                   {tenants.map((tenant) => (
@@ -233,7 +235,9 @@ export default function HomePage() {
                             <div>
                               <p className="font-medium">{tenant.name}</p>
                               <p className="text-sm text-muted-foreground">
-                                Invite code: {tenant.invite_code}
+                                {t("home.inviteCode", {
+                                  code: tenant.invite_code,
+                                })}
                               </p>
                             </div>
                           </div>
@@ -248,10 +252,8 @@ export default function HomePage() {
 
             {tenants.length === 0 && (
               <div className="text-center py-8 text-muted-foreground">
-                <p>You haven&apos;t joined any groups yet.</p>
-                <p className="text-sm mt-1">
-                  Create a new group or join using an invite code.
-                </p>
+                <p>{t("home.noGroups")}</p>
+                <p className="text-sm mt-1">{t("home.noGroupsDesc")}</p>
               </div>
             )}
           </div>

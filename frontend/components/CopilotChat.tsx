@@ -8,6 +8,7 @@ import { CentralizedCopilotAction, COPILOT_ACTIONS } from '@/lib/copilot-actions
 import { getCopilotImageAttachmentsConfig } from '@/lib/copilot-chat-config'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
 import { Badge } from '@/components/ui/badge'
+import { useLocale } from '@/lib/locale-context'
 import '@copilotkit/react-ui/styles.css'
 
 interface CopilotChatProps {
@@ -20,12 +21,6 @@ function ActionRegister({ action }: { action: CentralizedCopilotAction }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   useCopilotAction(action as any)
   return null
-}
-
-const LABELS = {
-  title: 'Badminton AI Assistant',
-  initial: 'I can help you split costs, check balances, and handle payments within the group.',
-  placeholder: 'Ask about costs, payments, or reports...',
 }
 
 const SUGGESTIONS = [
@@ -47,6 +42,8 @@ const SUGGESTIONS = [
 ]
 
 export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotChatProps) {
+  const { t } = useLocale()
+
   const agentState = useMemo(
     () => ({
       tenant_id: tenantId || '',
@@ -107,7 +104,11 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
       <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-border/70 bg-card/90 shadow-[0_30px_90px_-50px_rgba(15,23,42,0.75)]">
         <CopilotConversation
           instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. When a user asks for a bank transfer QR, generate it with the dedicated tool instead of describing it manually. Always respond in English."
-          labels={LABELS}
+          labels={{
+            title: t('copilot.title'),
+            initial: t('copilot.initial'),
+            placeholder: t('copilot.placeholder'),
+          }}
           attachments={getCopilotImageAttachmentsConfig()}
           className="h-full border-none bg-transparent"
         />

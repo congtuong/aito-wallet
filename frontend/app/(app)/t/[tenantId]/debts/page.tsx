@@ -31,13 +31,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
-
-const STATUS_TABS = [
-  { value: "", label: "All" },
-  { value: "pending", label: "Pending" },
-  { value: "progressing", label: "In Review" },
-  { value: "completed", label: "Completed" },
-] as const;
+import { useLocale } from "@/lib/locale-context";
 
 function getStatusBadge(status: string) {
   switch (status) {
@@ -59,6 +53,7 @@ export default function DebtsPage({
 }) {
   const { tenantId } = use(params);
   const { user } = useAuth();
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [members, setMembers] = useState<MemberResponse[]>([]);
@@ -78,6 +73,16 @@ export default function DebtsPage({
   );
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isApproving, setIsApproving] = useState<string | null>(null);
+
+  const statusTabs = useMemo(
+    () => [
+      { value: "", label: t("debts.tabs.all") },
+      { value: "pending", label: t("debts.tabs.pending") },
+      { value: "progressing", label: t("debts.tabs.progressing") },
+      { value: "completed", label: t("debts.tabs.completed") },
+    ],
+    [t],
+  );
 
   // Debounce search — update debounced value after 300ms of inactivity
   useEffect(() => {
@@ -162,19 +167,19 @@ export default function DebtsPage({
     setIsApproving(transferId);
     try {
       await paymentApi.approvePayment(tenantId, transferId);
-      toast.success("Transfer approved successfully");
+      toast.success(t("debts.toast.approved"));
       transfers.refresh();
       refreshSummary();
     } catch (error) {
       console.error(error);
-      toast.error("Failed to approve transfer");
+      toast.error(t("debts.toast.approveFailed"));
     } finally {
       setIsApproving(null);
     }
   };
 
   const getMemberName = (id: string) =>
-    members.find((m) => m.id === id)?.name || "Unknown";
+    members.find((m) => m.id === id)?.name || t("debts.unknown");
 
   if (transfers.loading && transfers.items.length === 0) {
     return (
@@ -187,22 +192,22 @@ export default function DebtsPage({
   return (
     <div ref={containerRef} className="space-y-8 pb-20">
       {/* Header */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="space-y-1">
           <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
             <Receipt className="h-8 w-8 text-primary" />
-            Debt Registry
+            {t("debts.title")}
           </h1>
           <p className="text-muted-foreground font-medium">
-            Overview of all peer-to-peer settlements in the group.
+            {t("debts.subtitle")}
           </p>
         </div>
 
         <div className="relative w-full md:w-96">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search by name or description..."
-            className="pl-12 h-12 rounded-xl border-primary/5 bg-white shadow-sm"
+            placeholder={t("debts.searchPlaceholder")}
+            className="pl-12 h-12 rounded-xl border-primary/5 bg-card shadow-sm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -211,13 +216,13 @@ export default function DebtsPage({
 
       {/* Summary Cards */}
       <div className="animate-summary grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="rounded-[2rem] border-primary/5 shadow-sm bg-white overflow-hidden relative group">
+        <Card className="rounded-[2rem] border-primary/5 shadow-sm bg-card overflow-hidden relative group">
           <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
             <TrendingDown className="h-12 w-12 text-primary" />
           </div>
           <CardHeader className="pb-2">
             <CardDescription className="text-[10px] uppercase font-black tracking-widest">
-              Pending Debt
+              {t("debts.summary.pendingDebt")}
             </CardDescription>
             <CardTitle className="text-3xl font-black text-primary">
               {formatVnd(summary?.total_pending_amount || 0)}
@@ -225,18 +230,20 @@ export default function DebtsPage({
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground font-medium">
-              Across {summary?.pending_count || 0} pending transfers
+              {t("debts.summary.pendingTransfers", {
+                count: summary?.pending_count || 0,
+              })}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-[2rem] border-primary/5 shadow-sm bg-white overflow-hidden relative group">
+        <Card className="rounded-[2rem] border-primary/5 shadow-sm bg-card overflow-hidden relative group">
           <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
             <User className="h-12 w-12 text-indigo-600" />
           </div>
           <CardHeader className="pb-2">
             <CardDescription className="text-[10px] uppercase font-black tracking-widest">
-              Your Outstanding Debt
+              {t("debts.summary.outstanding")}
             </CardDescription>
             <CardTitle className="text-3xl font-black text-indigo-600">
               {formatVnd(summary?.my_pending_amount || 0)}
@@ -245,8 +252,8 @@ export default function DebtsPage({
           <CardContent>
             <p className="text-xs text-muted-foreground font-medium">
               {(summary?.my_pending_amount || 0) > 0
-                ? "You have pending settlements to make."
-                : "You're all clear!"}
+                ? t("debts.summary.haveDebt")
+                : t("debts.summary.clear")}
             </p>
           </CardContent>
         </Card>
@@ -255,7 +262,7 @@ export default function DebtsPage({
           <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-10" />
           <CardHeader className="pb-2 relative z-10">
             <CardDescription className="text-[10px] uppercase font-black tracking-widest text-white/70">
-              Awaiting Verification
+              {t("debts.summary.awaitingVerification")}
             </CardDescription>
             <CardTitle className="text-3xl font-black">
               {summary?.progressing_count || 0}
@@ -263,16 +270,16 @@ export default function DebtsPage({
           </CardHeader>
           <CardContent className="relative z-10">
             <p className="text-xs text-white/70 font-medium">
-              Transfers currently being reviewed by recipients.
+              {t("debts.summary.reviewing")}
             </p>
           </CardContent>
         </Card>
       </div>
 
       {/* Transfer List */}
-      <div className="animate-list rounded-[2.5rem] border border-primary/5 bg-white shadow-sm overflow-hidden">
+      <div className="animate-list rounded-[2.5rem] border border-primary/5 bg-card shadow-sm overflow-hidden">
         <div className="flex items-center gap-2 p-6 pb-0">
-          {STATUS_TABS.map((tab) => (
+          {statusTabs.map((tab) => (
             <Button
               key={tab.value}
               variant={activeStatus === tab.value ? "default" : "outline"}
@@ -301,8 +308,8 @@ export default function DebtsPage({
               <CheckCircle2 className="h-12 w-12 text-emerald-500/20" />
               <p className="text-muted-foreground font-medium italic">
                 {activeStatus
-                  ? `No ${activeStatus} transfers found.`
-                  : "No transfers found."}
+                  ? t("debts.empty.byStatus", { status: activeStatus })
+                  : t("debts.empty.none")}
               </p>
             </div>
           ) : (
@@ -310,23 +317,23 @@ export default function DebtsPage({
               {transfers.items.map((debt) => (
                 <Card
                   key={debt.id}
-                  className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 overflow-hidden bg-white"
+                  className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 overflow-hidden bg-card"
                 >
                   <CardContent className="p-0">
                     <div className="flex items-center justify-between p-4 md:p-6 gap-8 overflow-x-auto scrollbar-none">
                       <div className="flex items-center justify-start gap-4 md:gap-6 shrink-0">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-muted flex items-center justify-center shrink-0">
                             <User className="h-5 w-5 md:h-6 md:w-6 text-slate-400" />
                           </div>
                           <div className="min-w-0">
                             <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
-                              Debtor
+                              {t("debts.labels.debtor")}
                             </p>
                             <p className="font-black text-base md:text-lg truncate">
                               {debt.from_member_id
                                 ? getMemberName(debt.from_member_id)
-                                : "System"}
+                                : t("debts.system")}
                             </p>
                           </div>
                         </div>
@@ -339,7 +346,7 @@ export default function DebtsPage({
                           </div>
                           <div className="min-w-0">
                             <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
-                              Creditor
+                              {t("debts.labels.creditor")}
                             </p>
                             <p className="font-black text-base md:text-lg truncate">
                               {getMemberName(debt.to_member_id)}
@@ -361,7 +368,8 @@ export default function DebtsPage({
                               {debt.status}
                             </Badge>
                             <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
-                              {debt.description || "Expense Share"}
+                              {debt.description ||
+                                t("debts.description.default")}
                             </span>
                           </div>
                         </div>
@@ -383,7 +391,7 @@ export default function DebtsPage({
                                   <CheckCircle2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
                                 )}
                                 <span className="hidden md:inline">
-                                  Approve
+                                  {t("debts.actions.approve")}
                                 </span>
                               </Button>
                             )}
@@ -409,8 +417,8 @@ export default function DebtsPage({
                               <span className="hidden md:inline">
                                 {debt.status === "progressing" &&
                                 currentMember?.id === debt.from_member_id
-                                  ? "Awaiting Review"
-                                  : "Settle"}
+                                  ? t("debts.actions.awaitingReview")
+                                  : t("debts.actions.settle")}
                               </span>
                               <span className="md:hidden">
                                 {debt.status === "progressing" &&

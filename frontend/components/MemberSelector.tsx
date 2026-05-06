@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/select'
 import { memberApi } from '@/lib/api'
 import type { MemberResponse } from '@/lib/types'
+import { useLocale } from '@/lib/locale-context'
 
 interface MemberSelectorProps {
   tenantId: string
@@ -24,6 +25,7 @@ export function MemberSelector({
   onChange,
   label,
 }: MemberSelectorProps) {
+  const { t } = useLocale()
   const [members, setMembers] = useState<MemberResponse[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -40,10 +42,10 @@ export function MemberSelector({
   if (isLoading) {
     return (
       <div className="space-y-2">
-        {label && <label className="text-sm font-medium">{label}</label>}
+        {label && <label className="text-sm font-medium text-foreground">{label}</label>}
         <Select disabled>
-          <SelectTrigger>
-            <SelectValue placeholder="Loading members..." />
+          <SelectTrigger className="bg-background">
+            <SelectValue placeholder={t('members.selector.loading')} />
           </SelectTrigger>
         </Select>
       </div>
@@ -52,10 +54,10 @@ export function MemberSelector({
 
   return (
     <div className="space-y-2">
-      {label && <label className="text-sm font-medium">{label}</label>}
+      {label && <label className="text-sm font-medium text-foreground">{label}</label>}
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger>
-          <SelectValue placeholder="Select a member" />
+        <SelectTrigger className="bg-background">
+          <SelectValue placeholder={t('members.selector.placeholder')} />
         </SelectTrigger>
         <SelectContent>
           {members.map((member) => (

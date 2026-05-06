@@ -31,22 +31,22 @@ import {
 import { Loader2, Plus, Trash2, Power, Pencil } from "lucide-react";
 import { RecurringCashOutForm } from "@/components/RecurringCashOutForm";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { useLocale } from "@/lib/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 
-const CRON_OPTIONS = [
-  { value: "weekly:mon", label: "Weekly on Monday" },
-  { value: "weekly:tue", label: "Weekly on Tuesday" },
-  { value: "weekly:wed", label: "Weekly on Wednesday" },
-  { value: "weekly:thu", label: "Weekly on Thursday" },
-  { value: "weekly:fri", label: "Weekly on Friday" },
-  { value: "weekly:sat", label: "Weekly on Saturday" },
-  { value: "weekly:sun", label: "Weekly on Sunday" },
-  { value: "monthly:1", label: "Monthly on 1st" },
-  { value: "monthly:15", label: "Monthly on 15th" },
-];
-
-function formatCronPattern(pattern: string): string {
-  const option = CRON_OPTIONS.find((o) => o.value === pattern);
-  return option?.label || pattern;
+function getCronLabel(pattern: string, t: (key: string) => string): string {
+  const labels: Record<string, string> = {
+    "weekly:mon": t("recurring.cron.weeklyMon"),
+    "weekly:tue": t("recurring.cron.weeklyTue"),
+    "weekly:wed": t("recurring.cron.weeklyWed"),
+    "weekly:thu": t("recurring.cron.weeklyThu"),
+    "weekly:fri": t("recurring.cron.weeklyFri"),
+    "weekly:sat": t("recurring.cron.weeklySat"),
+    "weekly:sun": t("recurring.cron.weeklySun"),
+    "monthly:1": t("recurring.cron.monthly1"),
+    "monthly:15": t("recurring.cron.monthly15"),
+  };
+  return labels[pattern] || pattern;
 }
 
 export default function RecurringPage({
@@ -56,6 +56,8 @@ export default function RecurringPage({
 }) {
   const { tenantId } = use(params);
   const router = useRouter();
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -70,11 +72,11 @@ export default function RecurringPage({
   const handleSubmit = async (data: RecurringCashOutCreate) => {
     try {
       await recurringApi.create(tenantId, data.paid_by, data);
-      toast.success("Recurring cash out created successfully");
+      toast.success(t("recurring.toast.createSuccess"));
       setIsDialogOpen(false);
       recurring.refresh();
     } catch (error) {
-      toast.error("Failed to create recurring cash out");
+      toast.error(t("recurring.toast.createFailed"));
       console.error(error);
     }
   };
@@ -84,26 +86,25 @@ export default function RecurringPage({
       const updated = await recurringApi.toggle(tenantId, id);
       toast.success(
         updated.is_active
-          ? "Recurring cash out resumed"
-          : "Recurring cash out paused",
+          ? t("recurring.toast.resumed")
+          : t("recurring.toast.paused"),
       );
       recurring.refresh();
     } catch (error) {
-      toast.error("Failed to toggle recurring cash out");
+      toast.error(t("recurring.toast.toggleFailed"));
       console.error(error);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this recurring cash out?"))
-      return;
+    if (!confirm(t("recurring.confirm.delete"))) return;
 
     try {
       await recurringApi.delete(tenantId, id);
-      toast.success("Recurring cash out deleted");
+      toast.success(t("recurring.toast.deleteSuccess"));
       recurring.refresh();
     } catch (error) {
-      toast.error("Failed to delete recurring cash out");
+      toast.error(t("recurring.toast.deleteFailed"));
       console.error(error);
     }
   };
@@ -122,11 +123,9 @@ export default function RecurringPage({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
-            Recurring Cash Outs
+            {t("recurring.title")}
           </h1>
-          <p className="text-muted-foreground">
-            Manage recurring group expenses
-          </p>
+          <p className="text-muted-foreground">{t("recurring.subtitle")}</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger
@@ -135,13 +134,13 @@ export default function RecurringPage({
           />
           <Button onClick={() => setIsDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            Add Recurring
+            {t("recurring.add")}
           </Button>
           <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Create Recurring Cash Out</DialogTitle>
+              <DialogTitle>{t("recurring.dialog.createTitle")}</DialogTitle>
               <DialogDescription>
-                Set up a recurring cash out that will be created automatically
+                {t("recurring.dialog.createSubtitle")}
               </DialogDescription>
             </DialogHeader>
             <RecurringCashOutForm
@@ -156,7 +155,7 @@ export default function RecurringPage({
       {/* Recurring Items Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Recurring Items</CardTitle>
+          <CardTitle>{t("recurring.table.title")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div
@@ -164,15 +163,19 @@ export default function RecurringPage({
             className="max-h-[60vh] overflow-y-auto custom-scrollbar animate-page-in"
           >
             <Table>
-              <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
+              <TableHeader className="bg-muted sticky top-0 z-10 shadow-sm">
                 <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Schedule</TableHead>
-                  <TableHead>Next Run</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t("recurring.table.header.title")}</TableHead>
+                  <TableHead>{t("recurring.table.header.category")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("recurring.table.header.amount")}
+                  </TableHead>
+                  <TableHead>{t("recurring.table.header.schedule")}</TableHead>
+                  <TableHead>{t("recurring.table.header.nextRun")}</TableHead>
+                  <TableHead>{t("recurring.table.header.status")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("recurring.table.header.actions")}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -182,7 +185,7 @@ export default function RecurringPage({
                       colSpan={7}
                       className="h-24 text-center text-muted-foreground"
                     >
-                      No recurring cash outs found
+                      {t("recurring.empty")}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -200,18 +203,22 @@ export default function RecurringPage({
                         {formatVnd(item.total_amount)}
                       </TableCell>
                       <TableCell>
-                        {formatCronPattern(item.cron_pattern)}
+                        {getCronLabel(item.cron_pattern, t)}
                       </TableCell>
                       <TableCell>
                         {item.next_run
-                          ? new Date(item.next_run).toLocaleDateString()
+                          ? new Date(item.next_run).toLocaleDateString(
+                              intlLocale,
+                            )
                           : "-"}
                       </TableCell>
                       <TableCell>
                         <Badge
                           variant={item.is_active ? "default" : "secondary"}
                         >
-                          {item.is_active ? "Active" : "Paused"}
+                          {item.is_active
+                            ? t("recurring.status.active")
+                            : t("recurring.status.paused")}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
@@ -231,7 +238,11 @@ export default function RecurringPage({
                             variant="ghost"
                             size="icon"
                             onClick={() => handleToggle(item.id)}
-                            title={item.is_active ? "Pause" : "Resume"}
+                            title={
+                              item.is_active
+                                ? t("recurring.action.pause")
+                                : t("recurring.action.resume")
+                            }
                           >
                             <Power
                               className={`h-4 w-4 ${item.is_active ? "text-orange-500" : "text-green-500"}`}

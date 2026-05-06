@@ -49,6 +49,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { useLocale } from "@/lib/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import gsap from "gsap";
 
 export default function FinancePage({
@@ -73,6 +75,8 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const { tenantId } = use(params);
   const { user } = useAuth();
   const { open: openQuickAction } = useQuickAction();
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") || "expenses";
@@ -185,10 +189,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     setIsProcessing(transferId);
     try {
       await paymentApi.approvePayment(tenantId, transferId);
-      toast.success("Transfer approved");
+      toast.success(t("finance.transfer.approved"));
       refreshTransfersAndActivity();
     } catch {
-      toast.error("Failed to approve");
+      toast.error(t("finance.transfer.approveFailed"));
     } finally {
       setIsProcessing(null);
     }
@@ -198,10 +202,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     setIsProcessing(transferId);
     try {
       await paymentApi.rejectPayment(tenantId, transferId);
-      toast.success("Transfer rejected");
+      toast.success(t("finance.transfer.rejected"));
       refreshTransfersAndActivity();
     } catch {
-      toast.error("Failed to reject");
+      toast.error(t("finance.transfer.rejectFailed"));
     } finally {
       setIsProcessing(null);
     }
@@ -211,10 +215,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     setIsProcessing(transferId);
     try {
       await paymentApi.requestReview(tenantId, transferId);
-      toast.success("Review request sent");
+      toast.success(t("finance.transfer.reviewSent"));
       refreshTransfersAndActivity();
     } catch {
-      toast.error("Failed to send request");
+      toast.error(t("finance.transfer.reviewFailed"));
     } finally {
       setIsProcessing(null);
     }
@@ -261,12 +265,6 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     }
   };
 
-  const pendingTransfers = useMemo(() => {
-    return (transfers.items || []).filter(
-      (t) => t && (t.status === "pending" || t.status === "progressing"),
-    );
-  }, [transfers.items]);
-
   if (isInitialLoad) {
     return (
       <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
@@ -280,14 +278,14 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       {/* Premium Header */}
       <div
         ref={headerRef}
-        className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm"
+        className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm"
       >
         <div className="space-y-1">
           <h1 className="text-4xl font-heading font-black tracking-tight text-foreground">
-            Finance Hub
+            {t("finance.title")}
           </h1>
           <p className="text-muted-foreground font-medium">
-            {"Manage your group\u0027s financial records and activity."}
+            {t("finance.subtitle")}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -296,11 +294,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
             className="h-14 px-6 rounded-2xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform"
           >
             <Plus className="mr-2 h-5 w-5" />
-            New Entry
+            {t("finance.newEntry")}
           </Button>
           <Button
             variant="outline"
-            className="h-14 w-14 rounded-2xl border-primary/10 bg-white"
+            className="h-14 w-14 rounded-2xl border-primary/10 bg-card"
           >
             <Download className="h-5 w-5 text-muted-foreground" />
           </Button>
@@ -319,20 +317,19 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               <div className="space-y-2 text-center md:text-left">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-[10px] font-black uppercase tracking-widest border border-white/10">
                   <QrCode className="h-3 w-3" />
-                  Action Required
+                  {t("finance.settlement.actionRequired")}
                 </div>
                 <h2 className="text-xl md:text-3xl font-black tracking-tight">
-                  Pending Settlements
+                  {t("finance.settlement.pendingTitle")}
                 </h2>
                 <p className="text-white/70 text-sm md:text-base font-medium max-w-md">
-                  You have pending transfers that need to be settled. Use the QR
-                  system for instant verification.
+                  {t("finance.settlement.pendingDescription")}
                 </p>
               </div>
 
               <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
                 <Button
-                  className="h-12 md:h-16 px-8 md:px-10 rounded-2xl bg-white text-primary font-black text-base md:text-lg hover:bg-slate-50 hover:scale-105 transition-all shadow-xl w-full md:w-auto"
+                  className="h-12 md:h-16 px-8 md:px-10 rounded-2xl bg-white text-primary font-black text-base md:text-lg hover:bg-muted hover:scale-105 transition-all shadow-xl w-full md:w-auto"
                   onClick={() => {
                     const firstDebt = transfers.items?.find(
                       (t) =>
@@ -343,7 +340,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                     setIsQrModalOpen(true);
                   }}
                 >
-                  Settle Now
+                  {t("finance.settlement.settleNow")}
                 </Button>
 
                 <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl bg-transparent">
@@ -362,7 +359,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                             transfers.items.find(
                               (t) => t.id === selectedTransferId,
                             )?.to_member_id,
-                        )?.name || "Receiver"
+                        )?.name || t("finance.receiver")
                       }
                       onSuccess={() => refreshTransfersAndActivity()}
                     />
@@ -378,38 +375,38 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         <Tabs value={activeTab} className="w-full" onValueChange={onTabChange}>
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-6 overflow-hidden">
             <div className="w-full overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">
-              <TabsList className="bg-slate-100/50 p-1.5 rounded-2xl h-auto flex w-max md:w-auto flex-nowrap">
+              <TabsList className="bg-muted/50 p-1.5 rounded-2xl h-auto flex w-max md:w-auto flex-nowrap">
                 <TabsTrigger
                   value="expenses"
-                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-card data-[state=active]:shadow-sm font-bold transition-all"
                 >
-                  Expenses
+                  {t("finance.tabs.expenses")}
                 </TabsTrigger>
                 <TabsTrigger
                   value="payments"
-                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-card data-[state=active]:shadow-sm font-bold transition-all"
                 >
-                  Payments
+                  {t("finance.tabs.payments")}
                 </TabsTrigger>
                 <TabsTrigger
                   value="transfers"
-                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-card data-[state=active]:shadow-sm font-bold transition-all"
                 >
-                  Transfers
+                  {t("finance.tabs.transfers")}
                 </TabsTrigger>
                 <TabsTrigger
                   value="history"
-                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-white data-[state=active]:shadow-sm font-bold transition-all"
+                  className="rounded-xl px-6 py-2.5 data-[state=active]:bg-card data-[state=active]:shadow-sm font-bold transition-all"
                 >
-                  Audit Log
+                  {t("finance.tabs.auditLog")}
                 </TabsTrigger>
               </TabsList>
 
               <div className="relative w-full md:w-64">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search records..."
-                  className="pl-10 h-12 rounded-xl border-primary/5 bg-white/50"
+                  placeholder={t("finance.searchPlaceholder")}
+                  className="pl-10 h-12 rounded-xl border-primary/5 bg-card/80"
                 />
               </div>
             </div>
@@ -430,7 +427,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               ) : expenses.items.length === 0 ? (
                 <Card className="border-dashed border-2 p-12 text-center rounded-[2rem]">
                   <p className="text-muted-foreground italic">
-                    No expense records found.
+                    {t("finance.empty.expenses")}
                   </p>
                 </Card>
               ) : (
@@ -454,7 +451,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 {expense?.created_at
                                   ? new Date(
                                       expense.created_at,
-                                    ).toLocaleDateString(undefined, {
+                                    ).toLocaleDateString(intlLocale, {
                                       day: "numeric",
                                       month: "short",
                                     })
@@ -466,7 +463,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                             <p className="text-lg md:text-xl font-black text-destructive leading-none">
                               -{formatVnd(expense?.total_amount || 0)}
                             </p>
-                            <span className="text-[9px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
+                            <span className="text-[9px] font-black uppercase bg-muted px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
                               {expense?.status}
                             </span>
                           </div>
@@ -501,7 +498,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               ) : payments.items.length === 0 ? (
                 <Card className="border-dashed border-2 p-12 text-center rounded-[2rem]">
                   <p className="text-muted-foreground italic">
-                    No payment records found.
+                    {t("finance.empty.payments")}
                   </p>
                 </Card>
               ) : (
@@ -522,13 +519,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 members.items.find(
                                   (m) => m.id === payment?.to_member_id,
                                 )?.name ||
-                                "Member"}
+                                t("finance.member")}
                             </p>
                             <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest">
                               {payment?.created_at
                                 ? new Date(
                                     payment.created_at,
-                                  ).toLocaleDateString(undefined, {
+                                  ).toLocaleDateString(intlLocale, {
                                     day: "numeric",
                                     month: "short",
                                   })
@@ -540,7 +537,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                           <p className="text-lg md:text-xl font-black text-emerald-600 leading-none">
                             +{formatVnd(payment?.amount || 0)}
                           </p>
-                          <span className="text-[9px] font-black uppercase bg-slate-100 px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
+                          <span className="text-[9px] font-black uppercase bg-muted px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
                             {payment?.status}
                           </span>
                         </div>
@@ -574,7 +571,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
               ) : transfers.items.length === 0 ? (
                 <Card className="border-dashed border-2 p-12 text-center rounded-[2rem]">
                   <p className="text-muted-foreground italic">
-                    No peer-to-peer transfers found.
+                    {t("finance.empty.transfers")}
                   </p>
                 </Card>
               ) : (
@@ -598,11 +595,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                               <p className="font-bold text-base md:text-lg group-hover:text-primary transition-colors truncate">
                                 {members.items.find(
                                   (m) => m.id === transfer?.from_member_id,
-                                )?.name || "Someone"}{" "}
+                                )?.name || t("finance.someone")}{" "}
                                 →{" "}
                                 {members.items.find(
                                   (m) => m.id === transfer?.to_member_id,
-                                )?.name || "Someone"}
+                                )?.name || t("finance.someone")}
                               </p>
                               <div className="flex items-center gap-2 mt-0.5">
                                 <Badge
@@ -613,7 +610,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 </Badge>
                                 <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest truncate max-w-[120px]">
                                   {transfer?.description ||
-                                    "Peer-to-peer transfer"}
+                                    t("finance.transfer.defaultDescription")}
                                 </p>
                               </div>
                             </div>
@@ -628,7 +625,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                               {transfer?.created_at
                                 ? new Date(
                                     transfer.created_at,
-                                  ).toLocaleDateString()
+                                  ).toLocaleDateString(intlLocale)
                                 : "-"}
                             </span>
                           </div>
@@ -646,7 +643,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                               }}
                             >
                               <QrCode className="h-3 w-3 mr-1" />
-                              QR
+                              {t("finance.actions.qr")}
                             </Button>
                           )}
 
@@ -658,7 +655,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 disabled={isProcessing === transfer?.id}
                                 onClick={() => handleRequestReview(transfer.id)}
                               >
-                                Review
+                                {t("finance.actions.review")}
                               </Button>
                             )}
 
@@ -670,7 +667,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 disabled={isProcessing === transfer?.id}
                                 onClick={() => handleApprove(transfer.id)}
                               >
-                                Approve
+                                {t("finance.actions.approve")}
                               </Button>
                               <Button
                                 size="sm"
@@ -679,7 +676,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 disabled={isProcessing === transfer?.id}
                                 onClick={() => handleReject(transfer.id)}
                               >
-                                Reject
+                                {t("finance.actions.reject")}
                               </Button>
                             </div>
                           )}
@@ -703,7 +700,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
             value="history"
             className="mt-0 focus-visible:outline-none"
           >
-            <Card className="rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-white">
+            <Card className="rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-card">
               <CardContent className="p-0">
                 {activities.loading && activities.items.length === 0 ? (
                   <div className="flex items-center justify-center py-12">
@@ -716,19 +713,27 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                   >
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm text-left">
-                        <thead className="text-[10px] uppercase font-black tracking-widest text-muted-foreground bg-slate-50 sticky top-0 z-10 shadow-sm">
+                        <thead className="text-[10px] uppercase font-black tracking-widest text-muted-foreground bg-muted sticky top-0 z-10 shadow-sm">
                           <tr>
-                            <th className="px-6 py-4">Action</th>
-                            <th className="px-6 py-4">Entity</th>
-                            <th className="px-6 py-4">Member</th>
-                            <th className="px-6 py-4">Date</th>
+                            <th className="px-6 py-4">
+                              {t("finance.audit.action")}
+                            </th>
+                            <th className="px-6 py-4">
+                              {t("finance.audit.entity")}
+                            </th>
+                            <th className="px-6 py-4">
+                              {t("finance.audit.member")}
+                            </th>
+                            <th className="px-6 py-4">
+                              {t("finance.audit.date")}
+                            </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-border/40">
                           {(activities.items || []).map((activity) => (
                             <tr
                               key={activity?.id}
-                              className="hover:bg-slate-50/50 transition-colors"
+                              className="hover:bg-muted/60 transition-colors"
                             >
                               <td className="px-6 py-4">
                                 <Badge
@@ -737,25 +742,26 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                   )}
                                 >
                                   {(
-                                    activity?.action || "unknown"
+                                    activity?.action ||
+                                    t("finance.audit.unknown")
                                   ).toUpperCase()}
                                 </Badge>
                               </td>
                               <td className="px-6 py-4 font-bold capitalize">
                                 {activity?.entity_type
                                   ? activity.entity_type.replace(/_/g, " ")
-                                  : "Unknown"}
+                                  : t("finance.audit.unknown")}
                               </td>
                               <td className="px-6 py-4 font-medium text-muted-foreground">
                                 {activity?.member_name ||
                                   activity?.member_id ||
-                                  "System"}
+                                  t("finance.audit.system")}
                               </td>
                               <td className="px-6 py-4 text-muted-foreground font-medium">
                                 {activity?.created_at
                                   ? new Date(
                                       activity.created_at,
-                                    ).toLocaleString()
+                                    ).toLocaleString(intlLocale)
                                   : "-"}
                               </td>
                             </tr>
@@ -767,7 +773,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 colSpan={4}
                                 className="px-6 py-12 text-center text-muted-foreground italic"
                               >
-                                No activity logs found.
+                                {t("finance.empty.audit")}
                               </td>
                             </tr>
                           )}
@@ -806,7 +812,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                     m.id ===
                     transfers.items.find((t) => t.id === selectedTransferId)
                       ?.to_member_id,
-                )?.name || "Receiver"
+                )?.name || t("finance.receiver")
               }
               onSuccess={() => refreshTransfersAndActivity()}
             />

@@ -7,6 +7,7 @@ import { recurringApi } from "@/lib/api";
 import { RecurringCashOutForm } from "@/components/RecurringCashOutForm";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Loader2 } from "lucide-react";
+import { useLocale } from "@/lib/locale-context";
 import type {
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
@@ -19,6 +20,7 @@ interface EditRecurringPageProps {
 export default function EditRecurringPage({ params }: EditRecurringPageProps) {
   const { tenantId, id } = use(params);
   const router = useRouter();
+  const { t } = useLocale();
   const [recurring, setRecurring] = useState<RecurringCashOutResponse | null>(
     null,
   );
@@ -28,13 +30,13 @@ export default function EditRecurringPage({ params }: EditRecurringPageProps) {
     recurringApi
       .get(tenantId, id)
       .then(setRecurring)
-      .catch(() => toast.error("Failed to load recurring cash out"))
+      .catch(() => toast.error(t("recurring.edit.loadFailed")))
       .finally(() => setIsLoading(false));
-  }, [id, tenantId]);
+  }, [id, tenantId, t]);
 
   const handleSubmit = async (data: RecurringCashOutUpdate) => {
     await recurringApi.update(tenantId, id, data);
-    toast.success("Recurring cash out updated successfully");
+    toast.success(t("recurring.edit.updateSuccess"));
     router.push(`/t/${tenantId}/recurring`);
   };
 
@@ -49,12 +51,12 @@ export default function EditRecurringPage({ params }: EditRecurringPageProps) {
   if (!recurring) {
     return (
       <div className="space-y-4 text-center">
-        <p className="text-muted-foreground">Recurring cash out not found</p>
+        <p className="text-muted-foreground">{t("recurring.edit.notFound")}</p>
         <Button
           variant="outline"
           onClick={() => router.push(`/t/${tenantId}/recurring`)}
         >
-          Back to Recurring
+          {t("recurring.edit.back")}
         </Button>
       </div>
     );
@@ -72,10 +74,10 @@ export default function EditRecurringPage({ params }: EditRecurringPageProps) {
         </Button>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
-            Edit Recurring Cash Out
+            {t("recurring.edit.title")}
           </h1>
           <p className="text-muted-foreground">
-            Update schedule, payer, and line-item split details
+            {t("recurring.edit.subtitle")}
           </p>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { MemberForm } from "@/components/MemberForm";
 import { memberApi } from "@/lib/api";
 import type { MemberCreate } from "@/lib/types";
+import { useLocale } from "@/lib/locale-context";
 
 export default function NewMemberPage({
   params,
@@ -17,6 +18,7 @@ export default function NewMemberPage({
 }) {
   const router = useRouter();
   const { tenantId } = use(params);
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [formData] = useState<MemberCreate>({
@@ -52,13 +54,13 @@ export default function NewMemberPage({
   return (
     <div ref={containerRef} className="max-w-4xl mx-auto space-y-8 pb-20">
       {/* Premium Header */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="flex items-center gap-6">
           <Link href={`/t/${tenantId}/members`}>
             <Button
               variant="ghost"
               size="icon"
-              className="h-12 w-12 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-all border border-slate-200"
+              className="h-12 w-12 rounded-2xl bg-muted hover:bg-muted/80 transition-all border border-border"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -66,10 +68,10 @@ export default function NewMemberPage({
           <div className="space-y-1">
             <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
               <UserPlus className="h-8 w-8 text-primary" />
-              New Member
+              {t("members.new.title")}
             </h1>
             <p className="text-muted-foreground font-medium italic">
-              Grow your community and manage collective expenses.
+              {t("members.new.subtitle")}
             </p>
           </div>
         </div>
@@ -78,8 +80,8 @@ export default function NewMemberPage({
       <div className="animate-form">
         <MemberForm
           initialData={formData}
-          title="Member Information"
-          submitLabel="Create Member"
+          title={t("members.form.info")}
+          submitLabel={t("members.form.create")}
           onSubmit={(data) => handleSubmit(data as MemberCreate)}
           onCancel={() => router.push(`/t/${tenantId}/members`)}
         />

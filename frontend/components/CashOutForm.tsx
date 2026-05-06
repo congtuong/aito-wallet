@@ -32,6 +32,7 @@ import {
 import { MemberSelector } from "@/components/MemberSelector";
 import { LineItemsForm } from "@/components/LineItemsForm";
 import { Loader2 } from "lucide-react";
+import { useLocale } from "@/lib/locale-context";
 
 const CATEGORIES: CashOutCategory[] = [
   "booking",
@@ -56,11 +57,14 @@ export function CashOutForm({
   members: initialMembers,
   onSubmit,
   onCancel,
-  submitLabel = initialData ? "Update Cash Out" : "Create Cash Out",
+  submitLabel,
 }: CashOutFormProps) {
+  const { t } = useLocale();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [members, setMembers] = useState<MemberResponse[]>(initialMembers || []);
   const [isLoading, setIsLoading] = useState(!initialMembers);
+
+  const effectiveSubmitLabel = submitLabel || (initialData ? t("cashOut.form.submitUpdate") : t("cashOut.form.submitCreate"));
 
   // Form state
   const [title, setTitle] = useState(initialData?.title || "");
@@ -106,7 +110,7 @@ export function CashOutForm({
     e.preventDefault();
 
     if (!paidById) {
-      toast.error("Please fill in all required fields");
+      toast.error(t("cashOut.form.toast.fillRequired"));
       return;
     }
 
@@ -116,9 +120,7 @@ export function CashOutForm({
     );
 
     if (validLineItems.length === 0) {
-      toast.error(
-        "Please add at least one line item with participants and a valid amount"
-      );
+      toast.error(t("cashOut.form.toast.addLineItem"));
       return;
     }
 
@@ -134,7 +136,7 @@ export function CashOutForm({
     const total = calculateLineItemsTotal(validLineItems);
 
     if (total <= 0) {
-      toast.error("Total amount must be greater than zero");
+      toast.error(t("cashOut.form.toast.totalPositive"));
       return;
     }
 
@@ -167,34 +169,35 @@ export function CashOutForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
-      <Card>
+      <Card className="bg-card">
         <CardHeader>
-          <CardTitle>Basic Information</CardTitle>
+          <CardTitle className="text-foreground">{t("cashOut.form.basicInfo")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="title">Title</Label>
+            <Label htmlFor="title" className="text-foreground">{t("cashOut.form.title")}</Label>
             <Input
               id="title"
-              placeholder="e.g., Saturday court booking"
+              placeholder={t("cashOut.form.titlePlaceholder")}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              className="bg-background"
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="category">Category *</Label>
+            <Label htmlFor="category" className="text-foreground">{t("cashOut.form.category")} *</Label>
             <Select
               value={category}
               onValueChange={(v) => setCategory(v as CashOutCategory)}
             >
-              <SelectTrigger id="category">
+              <SelectTrigger id="category" className="bg-background">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {CATEGORIES.map((cat) => (
                   <SelectItem key={cat} value={cat}>
-                    {cat.charAt(0).toUpperCase() + cat.slice(1)}
+                    {t(`cashOut.category.${cat}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -205,7 +208,7 @@ export function CashOutForm({
             tenantId={tenantId}
             value={paidById}
             onChange={setPaidById}
-            label="Paid By *"
+            label={t("cashOut.form.paidBy") + " *"}
           />
         </CardContent>
       </Card>
@@ -216,19 +219,20 @@ export function CashOutForm({
         onChange={setLineItems}
       />
 
-      <Card>
+      <Card className="bg-card">
         <CardHeader>
-          <CardTitle>Additional Notes</CardTitle>
+          <CardTitle className="text-foreground">{t("cashOut.form.notes")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-2">
-            <Label htmlFor="notes">Notes (Optional)</Label>
+            <Label htmlFor="notes" className="text-foreground">{t("cashOut.form.notesLabel")}</Label>
             <Textarea
               id="notes"
-              placeholder="Add any additional details..."
+              placeholder={t("cashOut.form.notesPlaceholder")}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
+              className="bg-background"
             />
           </div>
         </CardContent>
@@ -237,7 +241,7 @@ export function CashOutForm({
       <div className="flex gap-4">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {submitLabel}
+          {isSubmitting ? t("cashOut.form.saving") : effectiveSubmitLabel}
         </Button>
         <Button
           type="button"
@@ -245,7 +249,7 @@ export function CashOutForm({
           onClick={onCancel}
           disabled={isSubmitting}
         >
-          Cancel
+          {t("cashOut.form.cancel")}
         </Button>
       </div>
     </form>

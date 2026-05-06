@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Check, X, Trash2, Loader2 } from "lucide-react";
+import { useLocale } from "@/lib/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 
 type TypeFilter = "all" | "payments" | "transfers";
 type StatusFilter = "all" | "pending" | "completed" | "verified" | "rejected";
@@ -58,9 +60,10 @@ export interface TransactionHistoryTableProps {
 
 const getMemberName = (
   members: MemberResponse[],
-  memberId: string | null
+  memberId: string | null,
+  fallbackUnknown = "Unknown",
 ): string => {
-  if (!memberId) return "Unknown";
+  if (!memberId) return fallbackUnknown;
   return members.find((member) => member.id === memberId)?.name ?? memberId;
 };
 
@@ -158,6 +161,8 @@ export default function TransactionHistoryTable({
   currentTenantMember,
   onRefresh,
 }: TransactionHistoryTableProps) {
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [memberFilter, setMemberFilter] = useState<string>("all");
@@ -173,17 +178,17 @@ export default function TransactionHistoryTable({
 
   const handleVerifyPayment = async (paymentId: string) => {
     if (!currentTenantMember) {
-      toast.error("Your account is not linked to a tenant member");
+      toast.error(t("transactions.toast.unlinked"));
       return;
     }
 
     setIsUpdating(paymentId);
     try {
       await paymentApi.verify(tenantId, paymentId, currentTenantMember.id);
-      toast.success("Payment verified");
+      toast.success(t("transactions.toast.paymentVerified"));
       onRefresh();
     } catch (error) {
-      toast.error("Failed to verify payment");
+      toast.error(t("transactions.toast.verifyFailed"));
       console.error(error);
     } finally {
       setIsUpdating(null);
@@ -192,17 +197,17 @@ export default function TransactionHistoryTable({
 
   const handleRejectPayment = async (paymentId: string) => {
     if (!currentTenantMember) {
-      toast.error("Your account is not linked to a tenant member");
+      toast.error(t("transactions.toast.unlinked"));
       return;
     }
 
     setIsUpdating(paymentId);
     try {
       await paymentApi.reject(tenantId, paymentId, currentTenantMember.id);
-      toast.success("Payment rejected");
+      toast.success(t("transactions.toast.paymentRejected"));
       onRefresh();
     } catch (error) {
-      toast.error("Failed to reject payment");
+      toast.error(t("transactions.toast.rejectFailed"));
       console.error(error);
     } finally {
       setIsUpdating(null);
@@ -210,33 +215,33 @@ export default function TransactionHistoryTable({
   };
 
   const handleDeleteTransfer = async (transferId: string) => {
-    if (!confirm("Are you sure you want to delete this transfer?")) {
+    if (!confirm(t("transactions.confirmDelete"))) {
       return;
     }
 
     try {
       await transferApi.delete(tenantId, transferId);
-      toast.success("Transfer deleted");
+      toast.success(t("transactions.toast.transferDeleted"));
       onRefresh();
     } catch (error) {
-      toast.error("Failed to delete transfer");
+      toast.error(t("transactions.toast.deleteFailed"));
       console.error(error);
     }
   };
 
   const handleApproveTransfer = async (transferId: string) => {
     if (!currentTenantMember) {
-      toast.error("Your account is not linked to a tenant member");
+      toast.error(t("transactions.toast.unlinked"));
       return;
     }
 
     setIsUpdating(transferId);
     try {
       await paymentApi.approvePayment(tenantId, transferId);
-      toast.success("Payment approved");
+      toast.success(t("transactions.toast.paymentApproved"));
       onRefresh();
     } catch (error) {
-      toast.error("Failed to approve payment");
+      toast.error(t("transactions.toast.approveFailed"));
       console.error(error);
     } finally {
       setIsUpdating(null);
@@ -245,17 +250,17 @@ export default function TransactionHistoryTable({
 
   const handleRejectTransfer = async (transferId: string) => {
     if (!currentTenantMember) {
-      toast.error("Your account is not linked to a tenant member");
+      toast.error(t("transactions.toast.unlinked"));
       return;
     }
 
     setIsUpdating(transferId);
     try {
       await paymentApi.rejectPayment(tenantId, transferId);
-      toast.success("Payment rejected");
+      toast.success(t("transactions.toast.paymentRejected"));
       onRefresh();
     } catch (error) {
-      toast.error("Failed to reject payment");
+      toast.error(t("transactions.toast.rejectFailed"));
       console.error(error);
     } finally {
       setIsUpdating(null);
@@ -265,12 +270,12 @@ export default function TransactionHistoryTable({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Transaction History</CardTitle>
+        <CardTitle>{t("transactions.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 md:grid-cols-3">
           <div className="space-y-2">
-            <Label>Type</Label>
+            <Label>{t("transactions.filter.type")}</Label>
             <Select
               value={typeFilter}
               onValueChange={(value) => setTypeFilter(value as TypeFilter)}
@@ -279,14 +284,14 @@ export default function TransactionHistoryTable({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All types</SelectItem>
-                <SelectItem value="payments">Payments</SelectItem>
-                <SelectItem value="transfers">Transfers</SelectItem>
+                <SelectItem value="all">{t("transactions.filter.allTypes")}</SelectItem>
+                <SelectItem value="payments">{t("transactions.filter.payments")}</SelectItem>
+                <SelectItem value="transfers">{t("transactions.filter.transfers")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Status</Label>
+            <Label>{t("transactions.filter.status")}</Label>
             <Select
               value={statusFilter}
               onValueChange={(value) =>
@@ -297,22 +302,22 @@ export default function TransactionHistoryTable({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="verified">Verified</SelectItem>
-                <SelectItem value="rejected">Rejected</SelectItem>
+                <SelectItem value="all">{t("transactions.filter.allStatuses")}</SelectItem>
+                <SelectItem value="pending">{t("transactions.filter.pending")}</SelectItem>
+                <SelectItem value="completed">{t("transactions.filter.completed")}</SelectItem>
+                <SelectItem value="verified">{t("transactions.filter.verified")}</SelectItem>
+                <SelectItem value="rejected">{t("transactions.filter.rejected")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Member</Label>
+            <Label>{t("transactions.filter.member")}</Label>
             <Select value={memberFilter} onValueChange={setMemberFilter}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All members</SelectItem>
+                <SelectItem value="all">{t("transactions.filter.allMembers")}</SelectItem>
                 {members.map((member) => (
                   <SelectItem key={member.id} value={member.id}>
                     {member.name}
@@ -331,14 +336,14 @@ export default function TransactionHistoryTable({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Type</TableHead>
-                <TableHead>From</TableHead>
-                <TableHead>To</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Source/Method</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t("transactions.table.type")}</TableHead>
+                <TableHead>{t("transactions.table.from")}</TableHead>
+                <TableHead>{t("transactions.table.to")}</TableHead>
+                <TableHead>{t("transactions.table.amount")}</TableHead>
+                <TableHead>{t("transactions.table.status")}</TableHead>
+                <TableHead>{t("transactions.table.source")}</TableHead>
+                <TableHead>{t("transactions.table.date")}</TableHead>
+                <TableHead className="text-right">{t("transactions.table.actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -348,7 +353,7 @@ export default function TransactionHistoryTable({
                     colSpan={8}
                     className="h-24 text-center text-muted-foreground"
                   >
-                    No transactions found
+                    {t("transactions.empty")}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -358,9 +363,9 @@ export default function TransactionHistoryTable({
                       <Badge variant="outline">{transaction.type}</Badge>
                     </TableCell>
                     <TableCell>
-                      {transaction.type === "payment" ? "-" : getMemberName(members, transaction.from)}
+                      {transaction.type === "payment" ? "-" : getMemberName(members, transaction.from, t("transactions.unknown"))}
                     </TableCell>
-                    <TableCell>{getMemberName(members, transaction.to)}</TableCell>
+                    <TableCell>{getMemberName(members, transaction.to, t("transactions.unknown"))}</TableCell>
                     <TableCell>{formatVnd(transaction.amount)}</TableCell>
                     <TableCell>
                       <Badge variant={getStatusVariant(transaction.status)}>
@@ -373,7 +378,7 @@ export default function TransactionHistoryTable({
                         : "-"}
                     </TableCell>
                     <TableCell>
-                      {new Date(transaction.created_at).toLocaleString()}
+                      {new Date(transaction.created_at).toLocaleString(intlLocale)}
                     </TableCell>
                     <TableCell className="text-right">
                       {transaction.type === "payment" ? (
@@ -406,7 +411,7 @@ export default function TransactionHistoryTable({
                           </div>
                         ) : (
                           <span className="text-sm text-muted-foreground">
-                            No actions
+                            {t("transactions.noActions")}
                           </span>
                         )
                       ) : (

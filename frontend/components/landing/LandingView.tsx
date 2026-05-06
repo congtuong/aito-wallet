@@ -6,12 +6,16 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ChevronRight, ChevronDown, Zap, Shield, Smartphone, CheckCircle2 } from "lucide-react";
+import { useLocale } from "@/lib/locale-context";
+import { LocaleToggle } from "@/components/LocaleToggle";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
 }
 
 export function LandingView() {
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const heroTextRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
@@ -381,7 +385,7 @@ export function LandingView() {
   return (
     <div
       ref={containerRef}
-      className="relative min-h-screen w-full bg-white text-slate-900 overflow-hidden selection:bg-emerald-500/30 selection:text-emerald-900"
+      className="relative min-h-screen w-full bg-white text-slate-900 overflow-hidden selection:bg-emerald-500/30 selection:text-emerald-900 dark:bg-slate-950 dark:text-slate-100"
     >
       {/* Scroll Flow Indicator Line */}
       <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-slate-900/5 z-0 pointer-events-none hidden sm:block">
@@ -394,7 +398,7 @@ export function LandingView() {
       <div className="fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.8)_0%,rgba(250,250,250,1)_100%)] pointer-events-none" />
       <div
         ref={orbsRef}
-        className="fixed inset-0 z-0 overflow-hidden mix-blend-multiply opacity-[0.65] pointer-events-none"
+        className="fixed inset-0 z-0 overflow-hidden mix-blend-multiply dark:mix-blend-screen opacity-[0.65] pointer-events-none"
       >
         <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-[100%] bg-blue-300/40 blur-[120px]" />
         <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-[100%] bg-emerald-200/40 blur-[150px]" />
@@ -415,18 +419,21 @@ export function LandingView() {
 
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Floating Pill Navbar */}
-        <header className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-white/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-6 py-3 w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-white/90">
-          <div className="text-xl font-bold tracking-tighter flex items-center gap-2 text-slate-900">
+        <header className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-white/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-6 py-3 w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-white/90 dark:bg-slate-900/70 dark:border-white/10 dark:hover:bg-slate-900/90">
+          <div className="text-xl font-bold tracking-tighter flex items-center gap-2 text-slate-900 dark:text-white">
             <div className="w-7 h-7 rounded-full bg-gradient-to-br from-slate-800 to-black text-white flex items-center justify-center text-sm font-black shadow-md">C</div>
             CourtPay
           </div>
-          <div className="flex items-center gap-4 sm:gap-6">
-            <Link href="/login" className="text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors hidden sm:block">
-              Sign In
+          <div className="flex items-center gap-2 sm:gap-4">
+            <LocaleToggle />
+            <ThemeToggle />
+            <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-700 hidden sm:block mx-1" />
+            <Link href="/login" className="text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors hidden sm:block dark:text-slate-400 dark:hover:text-white">
+              {t("landing.nav.signIn")}
             </Link>
             <Link href="/register">
-              <Button className="rounded-full h-10 px-6 bg-slate-900 text-white hover:bg-slate-800 font-semibold text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95">
-                Get Started
+              <Button className="rounded-full h-10 px-6 bg-slate-900 text-white hover:bg-slate-800 font-semibold text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
+                {t("landing.nav.getStarted")}
               </Button>
             </Link>
           </div>
@@ -440,7 +447,7 @@ export function LandingView() {
             <div className="hero-3d-container relative w-full max-w-6xl h-full flex items-center justify-center" style={{ transformStyle: "preserve-3d" }}>
 
               {/* Element 1: Top Left Glass Card */}
-              <div className="absolute top-[10%] left-[5%] md:left-[15%] w-48 md:w-64 p-5 bg-white/30 backdrop-blur-3xl rounded-3xl border border-white/60 shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1)] floating-item-1" style={{ transform: "translateZ(-200px) rotateY(15deg) rotateX(-10deg)" }}>
+              <div className="absolute top-[10%] left-[5%] md:left-[15%] w-48 md:w-64 p-5 bg-white/30 backdrop-blur-3xl rounded-3xl border border-white/60 shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1)] floating-item-1 dark:bg-slate-900/30 dark:border-white/20" style={{ transform: "translateZ(-200px) rotateY(15deg) rotateX(-10deg)" }}>
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg" />
                   <div className="space-y-1">
@@ -452,10 +459,10 @@ export function LandingView() {
               </div>
 
               {/* Element 2: Bottom Right Receipt */}
-              <div className="absolute bottom-[10%] right-[5%] md:right-[15%] w-56 md:w-72 p-6 bg-white/40 backdrop-blur-2xl rounded-[2.5rem] border border-white/60 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.15)] floating-item-2" style={{ transform: "translateZ(150px) rotateY(-25deg) rotateX(15deg)" }}>
+              <div className="absolute bottom-[10%] right-[5%] md:right-[15%] w-56 md:w-72 p-6 bg-white/40 backdrop-blur-2xl rounded-[2.5rem] border border-white/60 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.15)] floating-item-2 dark:bg-slate-900/40 dark:border-white/20" style={{ transform: "translateZ(150px) rotateY(-25deg) rotateX(15deg)" }}>
                 <div className="text-left space-y-4">
                   <div className="h-4 w-24 bg-slate-800/30 rounded-full" />
-                  <div className="text-3xl font-black text-slate-900 tracking-tighter">-350k ₫</div>
+                  <div className="text-3xl font-black text-slate-900 tracking-tighter dark:text-white">-350k ₫</div>
                   <div className="flex gap-2">
                     <div className="h-8 w-8 rounded-full bg-rose-400 shadow-inner" />
                     <div className="h-8 w-8 rounded-full bg-blue-400 shadow-inner" />
@@ -479,11 +486,11 @@ export function LandingView() {
                 </svg>
               </div>
               {/* Element 5: Floating Verified Badge */}
-              <div className="absolute top-[50%] left-[10%] bg-white/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] p-3 pr-5 rounded-full flex items-center gap-3 floating-item-5" style={{ transform: "translateZ(400px) rotateY(-15deg)" }}>
+              <div className="absolute top-[50%] left-[10%] bg-white/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] p-3 pr-5 rounded-full flex items-center gap-3 floating-item-5 dark:bg-slate-900/90 dark:border-white/10" style={{ transform: "translateZ(400px) rotateY(-15deg)" }}>
                 <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-purple-500/30">
                   <CheckCircle2 className="w-5 h-5 text-white" />
                 </div>
-                <span className="text-slate-800 font-bold text-sm tracking-wide">Verified Identity</span>
+                <span className="text-slate-800 font-bold text-sm tracking-wide dark:text-slate-200">Verified Identity</span>
               </div>
 
               {/* Element 6: Frosted Glass Ring */}
@@ -519,36 +526,36 @@ export function LandingView() {
           {/* Main Hero Text (Z-index above 3D elements) */}
           <div ref={heroTextRef} className="relative z-10 max-w-5xl mx-auto space-y-8 flex flex-col items-center font-sans mt-10">
 
-            <div className="hero-badge inline-flex items-center gap-2 px-5 py-2 rounded-full border border-slate-900/10 bg-white/90 backdrop-blur-2xl shadow-[0_10px_30px_-10px_rgba(0,0,0,0.1)] text-xs font-bold text-slate-800 uppercase tracking-widest hover:scale-105 transition-transform cursor-pointer">
+            <div className="hero-badge inline-flex items-center gap-2 px-5 py-2 rounded-full border border-slate-900/10 bg-white/90 backdrop-blur-2xl shadow-[0_10px_30px_-10px_rgba(0,0,0,0.1)] text-xs font-bold text-slate-800 uppercase tracking-widest hover:scale-105 transition-transform cursor-pointer dark:bg-slate-900/80 dark:text-slate-200 dark:border-white/10">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.8)]" />
-              CourtPay 2.0 is live
+              {t("landing.hero.badge")}
               <ChevronRight className="w-3.5 h-3.5 ml-1 text-slate-400" />
             </div>
 
             <h1 className="text-[5rem] sm:text-[7rem] md:text-[9rem] font-black tracking-tighter leading-[0.85] flex flex-col items-center drop-shadow-xl">
-              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600 pb-4 mix-blend-multiply">
-                Manage groups.
+              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600 pb-4 mix-blend-multiply dark:from-white dark:via-slate-200 dark:to-slate-400 dark:mix-blend-normal">
+                {t("landing.hero.title1")}
               </span>
               <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 pb-4 filter drop-shadow-[0_10px_20px_rgba(16,185,129,0.2)]">
-                Zero friction.
+                {t("landing.hero.title2")}
               </span>
             </h1>
 
-            <p className="hero-desc text-xl md:text-3xl text-slate-600 max-w-3xl mx-auto font-medium tracking-tight leading-snug mt-8 bg-white/30 backdrop-blur-sm p-4 rounded-3xl border border-white/50 shadow-sm">
-              The financial standard for badminton groups. Split expenses, track debts, and collect payments <span className="text-slate-900 font-bold">automatically</span>.
+            <p className="hero-desc text-xl md:text-3xl text-slate-600 max-w-3xl mx-auto font-medium tracking-tight leading-snug mt-8 bg-white/30 backdrop-blur-sm p-4 rounded-3xl border border-white/50 shadow-sm dark:bg-slate-900/30 dark:text-slate-300 dark:border-white/10">
+              {t("landing.hero.desc")}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
               <Link href="/register" className="hero-cta w-full sm:w-auto relative group">
                 <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
-                <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-slate-900 text-white hover:bg-slate-800 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3">
-                  Start your group <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
+                <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-slate-900 text-white hover:bg-slate-800 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
+                  {t("landing.hero.ctaStart")} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
                 </Button>
               </Link>
               <Link href="/login" className="hero-cta w-full sm:w-auto relative group">
-                <div className="absolute inset-0 bg-white rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] group-hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] transition-shadow"></div>
-                <Button size="lg" variant="outline" className="relative w-full h-16 rounded-full px-10 text-lg font-bold bg-transparent border-slate-200 text-slate-900 hover:bg-slate-50 transition-all hover:-translate-y-1">
-                  Sign in to portal
+                <div className="absolute inset-0 bg-white rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] group-hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] transition-shadow dark:bg-slate-800"></div>
+                <Button size="lg" variant="outline" className="relative w-full h-16 rounded-full px-10 text-lg font-bold bg-transparent border-slate-200 text-slate-900 hover:bg-slate-50 transition-all hover:-translate-y-1 dark:text-white dark:border-slate-700 dark:hover:bg-slate-800">
+                  {t("landing.hero.ctaSignIn")}
                 </Button>
               </Link>
             </div>
@@ -556,27 +563,31 @@ export function LandingView() {
 
           {/* Scroll Down Indicator */}
           <div className="hero-scroll absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-slate-400 animate-bounce cursor-pointer hover:text-slate-600 transition-colors z-30">
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-60">Scroll</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-60">{t("landing.hero.scroll")}</span>
             <ChevronDown className="w-5 h-5" />
           </div>
         </main>
         {/* Mockup Showcase Section */}
-        <section ref={mockupSectionRef} className="w-full relative bg-slate-50 py-20 md:py-32 z-10 overflow-hidden min-h-screen flex flex-col items-center justify-center">
+        <section ref={mockupSectionRef} className="w-full relative bg-slate-50 py-20 md:py-32 z-10 overflow-hidden min-h-screen flex flex-col items-center justify-center dark:bg-slate-900/50">
 
           {/* Section Header */}
           <div className="text-center space-y-6 max-w-3xl px-4 mb-20 relative z-40">
-             <h2 className="text-4xl md:text-6xl font-black text-slate-900 tracking-tighter">
-               Command center for your <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-600">group.</span>
+             <h2 className="text-4xl md:text-6xl font-black text-slate-900 tracking-tighter dark:text-white">
+               {t("landing.mockup.title", { name: "@@@" }).split("@@@")[0]}
+               <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-600">
+                 {t("landing.mockup.group")}
+               </span>
+               {t("landing.mockup.title", { name: "@@@" }).split("@@@")[1]}
              </h2>
-             <p className="text-slate-500 text-xl font-medium">
-               A pristine, powerful dashboard to track every penny, every player, and every session with absolute clarity.
+             <p className="text-slate-500 text-xl font-medium dark:text-slate-400">
+               {t("landing.mockup.desc")}
              </p>
           </div>
 
           <div className="w-full max-w-6xl mx-auto px-4 relative h-[600px] md:h-[700px] flex justify-center items-start">
           {/* Left Floating Badge (Notification) */}
           <div ref={floatLeftRef} className="absolute left-0 lg:-left-12 top-20 z-30 hidden md:flex">
-            <div className="flex items-center gap-3 bg-white/95 backdrop-blur-xl p-4 pr-6 rounded-2xl shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] border border-white/50">
+            <div className="flex items-center gap-3 bg-white/95 backdrop-blur-xl p-4 pr-6 rounded-2xl shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] border border-white/50 dark:bg-slate-800/95 dark:border-white/10">
               <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                 </div>
@@ -590,7 +601,7 @@ export function LandingView() {
             {/* Desktop Mockup */}
             <div
               ref={mockupRef}
-              className="relative w-full max-w-5xl rounded-2xl md:rounded-[2rem] border border-slate-200/50 bg-white/80 backdrop-blur-3xl overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,0.02)] aspect-[16/10] sm:aspect-[16/9] flex flex-col transform-gpu z-10"
+              className="relative w-full max-w-5xl rounded-2xl md:rounded-[2rem] border border-slate-200/50 bg-white/80 backdrop-blur-3xl overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,0.02)] aspect-[16/10] sm:aspect-[16/9] flex flex-col transform-gpu z-10 dark:bg-slate-800/80 dark:border-white/10"
             >
               {/* Fake Browser Header */}
               <div className="h-12 border-b border-slate-100 bg-white/50 flex items-center px-4 gap-4 shrink-0">
@@ -605,10 +616,10 @@ export function LandingView() {
               </div>
 
               {/* Detailed Fake Desktop UI */}
-              <div className="flex-1 p-6 flex gap-6 bg-slate-50/50 overflow-hidden">
+              <div className="flex-1 p-6 flex gap-6 bg-slate-50/50 overflow-hidden dark:bg-slate-900/50">
                 {/* Sidebar */}
                 <div className="w-56 hidden lg:flex flex-col gap-6 shrink-0">
-                  <div className="text-sm font-black text-slate-800 px-4">Saturday Badminton</div>
+                  <div className="text-sm font-black text-slate-800 px-4 dark:text-slate-200">Saturday Badminton</div>
                   <div className="space-y-1">
                     <div className="h-10 w-full bg-white rounded-xl shadow-sm border border-slate-100 flex items-center px-4 gap-3 text-sm font-semibold text-emerald-600">
                       <div className="w-5 h-5 rounded bg-emerald-100 flex items-center justify-center"><Zap className="w-3 h-3" /></div>
@@ -704,23 +715,23 @@ export function LandingView() {
               ref={floatRightRef}
               className="absolute right-0 lg:-right-4 top-40 z-30 hidden md:flex w-64 h-[500px]"
             >
-              <div className="w-full h-full bg-white border-[6px] border-slate-900 rounded-[2.5rem] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col relative">
+              <div className="w-full h-full bg-white border-[6px] border-slate-900 rounded-[2.5rem] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col relative dark:bg-slate-900 dark:border-slate-800">
                 {/* Dynamic Island / Notch */}
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-6 bg-slate-900 rounded-b-xl z-50" />
 
                 {/* Mobile UI Content */}
-                <div className="flex-1 bg-slate-50 pt-10 px-4 flex flex-col gap-4">
+                <div className="flex-1 bg-slate-50 pt-10 px-4 flex flex-col gap-4 dark:bg-slate-900/50">
                   <div className="text-center space-y-1 mb-2">
-                    <h3 className="text-lg font-black text-slate-900">Member Portal</h3>
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">Member Portal</h3>
                     <p className="text-[10px] font-medium text-slate-500">Saturday Badminton</p>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                  <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 dark:bg-slate-800 dark:border-white/5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Money to Pay</p>
                     <div className="flex justify-between items-start mb-3">
                       <div>
-                        <p className="font-bold text-sm text-slate-800">Court Fee</p>
-                        <p className="text-[10px] text-slate-500">To: <span className="font-bold text-slate-700">Minh Host</span></p>
+                        <p className="font-bold text-sm text-slate-800 dark:text-slate-200">Court Fee</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">To: <span className="font-bold text-slate-700 dark:text-slate-300">Minh Host</span></p>
                       </div>
                       <p className="text-sm font-black text-rose-500">-350,000 ₫</p>
                     </div>
@@ -730,12 +741,12 @@ export function LandingView() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 opacity-60">
+                  <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 opacity-60 dark:bg-slate-800 dark:border-white/5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Money to Pay</p>
                     <div className="flex justify-between items-start">
                       <div>
-                        <p className="font-bold text-sm text-slate-800">Shuttlecocks</p>
-                        <p className="text-[10px] text-slate-500">To: <span className="font-bold text-slate-700">Minh Host</span></p>
+                        <p className="font-bold text-sm text-slate-800 dark:text-slate-200">Shuttlecocks</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">To: <span className="font-bold text-slate-700 dark:text-slate-300">Minh Host</span></p>
                       </div>
                       <p className="text-sm font-black text-rose-500">-120,000 ₫</p>
                     </div>
@@ -750,23 +761,28 @@ export function LandingView() {
         </section>
 
         {/* Bento Grid Section (Pinned & Themed) */}
-        <section ref={bentoSectionRef} className="py-12 md:py-20 px-4 relative z-10 min-h-screen border-t border-slate-200/50 overflow-hidden flex flex-col justify-center">
+        <section ref={bentoSectionRef} className="py-12 md:py-20 px-4 relative z-10 min-h-screen border-t border-slate-200/50 overflow-hidden flex flex-col justify-center dark:border-white/10">
           <div className="max-w-7xl mx-auto space-y-10 relative z-10 w-full">
             <div className="bento-header text-center space-y-4">
-              <h2 className="text-4xl md:text-5xl font-black tracking-tighter text-slate-900">Everything you need. <br/><span className="text-emerald-600 font-bold">Nothing you don&apos;t.</span></h2>
-              <p className="text-slate-500 text-lg max-w-2xl mx-auto font-medium">A radically simple approach to group finances, designed to keep players focused on the game.</p>
+              <h2 className="text-4xl md:text-5xl font-black tracking-tighter text-slate-900 dark:text-white">
+                {t("landing.bento.header.title")} <br/>
+                <span className="text-emerald-600 font-bold">{t("landing.bento.header.subtitle")}</span>
+              </h2>
+              <p className="text-slate-500 text-lg max-w-2xl mx-auto font-medium dark:text-slate-400">
+                {t("landing.bento.header.desc")}
+              </p>
             </div>
 
             <div ref={bentoRef} className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[20rem] md:auto-rows-[22rem]">
 
               {/* Card 1: Automated Splits (Large) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500 p-8 flex flex-col justify-between">
+              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500 p-8 flex flex-col justify-between dark:bg-slate-900/60 dark:border-white/10">
                 <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-bl from-emerald-500/5 to-transparent rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
-                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6 dark:bg-slate-800 dark:border-white/5">
                   <Zap className="w-6 h-6 text-emerald-600" />
                 </div>
                 <div className="relative z-10 space-y-2">
-                  <h3 className="text-3xl font-black tracking-tight text-slate-900">Automated Splits</h3>
+                  <h3 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">Automated Splits</h3>
                   <p className="text-slate-500 text-lg max-w-md font-medium leading-relaxed">
                     Drop a cash-out, select the players, and we instantly calculate exactly who owes what. Equal or custom splits, handled in milliseconds.
                   </p>
@@ -774,16 +790,16 @@ export function LandingView() {
               </div>
 
               {/* Card 2: AI Scanner (Small but featured) */}
-              <div className="group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-fuchsia-500/10 transition-all duration-500 p-8 flex flex-col justify-between">
+              <div className="group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-fuchsia-500/10 transition-all duration-500 p-8 flex flex-col justify-between dark:bg-slate-900/60 dark:border-white/10">
                 <div className="absolute inset-0 bg-gradient-to-br from-fuchsia-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6 dark:bg-slate-800 dark:border-white/5">
                   <div className="relative">
                     <Zap className="w-6 h-6 text-fuchsia-600 animate-pulse" />
                     <div className="absolute inset-0 bg-fuchsia-500 blur-md opacity-40" />
                   </div>
                 </div>
                 <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl font-black tracking-tight text-slate-900">AI Scanner</h3>
+                  <h3 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">AI Scanner</h3>
                   <p className="text-slate-500 text-base font-medium leading-relaxed">
                     Upload any receipt. Our AI extracts line items and players automatically. Just upload a photo, we do the rest.
                   </p>
@@ -791,13 +807,13 @@ export function LandingView() {
               </div>
 
               {/* Card 3: Bulletproof Audit (Small) */}
-              <div className="group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-blue-500/10 transition-all duration-500 p-8 flex flex-col justify-between">
+              <div className="group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-blue-500/10 transition-all duration-500 p-8 flex flex-col justify-between dark:bg-slate-900/60 dark:border-white/10">
                 <div className="absolute inset-0 bg-gradient-to-b from-blue-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
+                <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6 dark:bg-slate-800 dark:border-white/5">
                   <Shield className="w-6 h-6 text-blue-600" />
                 </div>
                 <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl font-black tracking-tight text-slate-900">Bulletproof Audit</h3>
+                  <h3 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">Bulletproof Audit</h3>
                   <p className="text-slate-500 text-base font-medium leading-relaxed">
                     Every transaction, every payment, permanently recorded for full transparency. No more disputes.
                   </p>
@@ -805,13 +821,13 @@ export function LandingView() {
               </div>
 
               {/* Card 4: Ghost Members (Large but shifted) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-purple-500/10 transition-all duration-500 p-8 flex flex-col justify-between items-end text-right">
+              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-slate-200 bg-white/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-purple-500/10 transition-all duration-500 p-8 flex flex-col justify-between items-end text-right dark:bg-slate-900/60 dark:border-white/10">
                 <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-gradient-to-tr from-purple-500/5 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
                 <div className="relative z-10 w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center mb-6">
                   <Smartphone className="w-6 h-6 text-purple-600" />
                 </div>
                 <div className="relative z-10 space-y-2">
-                  <h3 className="text-3xl font-black tracking-tight text-slate-900">Ghost Members</h3>
+                  <h3 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">Ghost Members</h3>
                   <p className="text-slate-500 text-lg max-w-md font-medium leading-relaxed">
                     No app? No problem. Generate secure web payment links for players without the app to pay you instantly via precise QR codes.
                   </p>
@@ -859,61 +875,61 @@ export function LandingView() {
         </section>
 
         {/* Let AI Handle It Section (Dedicated) */}
-        <section ref={aiSectionRef} className="relative w-full min-h-screen flex flex-col items-center justify-center py-32 px-4 overflow-hidden border-t border-slate-200/50 z-10 perspective-[1500px]">
+        <section ref={aiSectionRef} className="relative w-full min-h-screen flex flex-col items-center justify-center py-32 px-4 overflow-hidden border-t border-slate-200/50 z-10 perspective-[1500px] dark:border-white/10">
           <div className="ai-header relative z-10 text-center space-y-6 max-w-3xl mb-20">
              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-600 text-xs font-bold uppercase tracking-widest shadow-[0_0_20px_rgba(217,70,239,0.1)]">
                <Zap className="w-4 h-4" /> Powered by CourtPay AI
              </div>
-             <h2 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter">
+             <h2 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter dark:text-white">
                Let AI <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-500 to-indigo-600">read your receipts.</span>
              </h2>
-             <p className="text-slate-500 text-xl md:text-2xl font-medium">Just upload a photo of the bill. Our AI extracts line items, matches players, and calculates splits instantly.</p>
+             <p className="text-slate-500 text-xl md:text-2xl font-medium dark:text-slate-400">Just upload a photo of the bill. Our AI extracts line items, matches players, and calculates splits instantly.</p>
           </div>
 
           {/* Interactive 3D Receipt Scanner */}
-          <div className="ai-receipt relative w-full max-w-md bg-white rounded-xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.15)] p-8 transform-style-3d border border-slate-100">
+          <div className="ai-receipt relative w-full max-w-md bg-white rounded-xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.15)] p-8 transform-style-3d border border-slate-100 dark:bg-slate-800 dark:border-white/10">
             {/* The Laser */}
             <div className="absolute left-[-10%] right-[-10%] h-[3px] bg-fuchsia-500 shadow-[0_0_25px_6px_rgba(217,70,239,0.5)] z-50 animate-[scan_4s_infinite]"></div>
 
             {/* Receipt Header */}
-            <div className="text-center mb-8 border-b border-slate-200 pb-4">
-              <h3 className="font-black text-slate-900 text-2xl uppercase tracking-widest">Badminton Club</h3>
+            <div className="text-center mb-8 border-b border-slate-200 pb-4 dark:border-white/10">
+              <h3 className="font-black text-slate-900 text-2xl uppercase tracking-widest dark:text-white">Badminton Club</h3>
               <p className="text-slate-500 text-xs mt-1 uppercase font-bold tracking-tighter">Oct 14, 2026 • Receipt #7742</p>
             </div>
 
             {/* Line Items */}
             <div className="space-y-4 relative">
-              <div className="flex justify-between items-center text-slate-800 font-bold">
+              <div className="flex justify-between items-center text-slate-800 font-bold dark:text-slate-200">
                 <span>Court Rental (2h)</span>
                 <span>240,000 ₫</span>
               </div>
-              <div className="flex justify-between items-center text-slate-800 font-bold">
+              <div className="flex justify-between items-center text-slate-800 font-bold dark:text-slate-200">
                 <span>Shuttlecocks (x3)</span>
                 <span>120,000 ₫</span>
               </div>
-              <div className="flex justify-between items-center text-slate-800 font-bold">
+              <div className="flex justify-between items-center text-slate-800 font-bold dark:text-slate-200">
                 <span>Water (x4)</span>
                 <span>40,000 ₫</span>
               </div>
             </div>
 
             {/* Total */}
-            <div className="mt-8 border-t-2 border-slate-900 border-dashed pt-4 flex justify-between items-center">
-              <span className="text-xl font-black text-slate-900">TOTAL</span>
+            <div className="mt-8 border-t-2 border-slate-900 border-dashed pt-4 flex justify-between items-center dark:border-white/20">
+              <span className="text-xl font-black text-slate-900 dark:text-white">TOTAL</span>
               <span className="text-2xl font-black text-fuchsia-600">400,000 ₫</span>
             </div>
           </div>
         </section>
 
         {/* Footer */}
-        <footer className="relative py-32 border-t border-slate-200/50 overflow-hidden text-center z-30">
+        <footer className="relative py-32 border-t border-slate-200/50 overflow-hidden text-center z-30 dark:border-white/10">
           <div className="relative z-10 max-w-2xl mx-auto space-y-8 px-4">
-            <h2 className="text-6xl font-black tracking-tighter text-slate-900">Ready to play?</h2>
-            <p className="text-2xl text-slate-500 font-medium">
+            <h2 className="text-6xl font-black tracking-tighter text-slate-900 dark:text-white">Ready to play?</h2>
+            <p className="text-2xl text-slate-500 font-medium dark:text-slate-400">
               Join thousands of players automating their group finances.
             </p>
             <Link href="/register" className="inline-block pt-8">
-              <Button size="lg" className="h-16 rounded-full px-12 text-xl bg-slate-900 text-white hover:bg-slate-800 shadow-xl hover:shadow-2xl hover:-translate-y-1 transition-all font-bold">
+              <Button size="lg" className="h-16 rounded-full px-12 text-xl bg-slate-900 text-white hover:bg-slate-800 shadow-xl hover:shadow-2xl hover:-translate-y-1 transition-all font-bold dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
                 Create your group
               </Button>
             </Link>

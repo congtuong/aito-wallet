@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { MemberForm } from "@/components/MemberForm";
 import { memberApi } from "@/lib/api";
 import type { MemberResponse, MemberUpdate } from "@/lib/types";
+import { useLocale } from "@/lib/locale-context";
 
 interface EditMemberPageProps {
   params: Promise<{ tenantId: string; id: string }>;
@@ -17,6 +18,7 @@ interface EditMemberPageProps {
 export default function EditMemberPage({ params }: EditMemberPageProps) {
   const { tenantId, id } = use(params);
   const router = useRouter();
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const [member, setMember] = useState<MemberResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,16 +74,18 @@ export default function EditMemberPage({ params }: EditMemberPageProps) {
         <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-destructive/5 text-destructive mb-4">
           <ShieldCheck className="h-8 w-8" />
         </div>
-        <h2 className="text-2xl font-bold tracking-tight">Member not found</h2>
+        <h2 className="text-2xl font-bold tracking-tight text-foreground">
+          {t("members.edit.notFound")}
+        </h2>
         <p className="text-muted-foreground">
-          The member you are looking for does not exist or has been removed.
+          {t("members.edit.notFoundDesc")}
         </p>
         <Button
           variant="outline"
           className="rounded-xl border-primary/10"
           onClick={() => router.push(`/t/${tenantId}/members`)}
         >
-          Back to Members
+          {t("members.edit.backToMembers")}
         </Button>
       </div>
     );
@@ -90,13 +94,13 @@ export default function EditMemberPage({ params }: EditMemberPageProps) {
   return (
     <div ref={containerRef} className="max-w-4xl mx-auto space-y-8 pb-20">
       {/* Premium Header */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="flex items-center gap-6">
           <Link href={`/t/${tenantId}/members`}>
             <Button
               variant="ghost"
               size="icon"
-              className="h-12 w-12 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-all border border-slate-200"
+              className="h-12 w-12 rounded-2xl bg-muted hover:bg-muted/80 transition-all border border-border"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -104,11 +108,10 @@ export default function EditMemberPage({ params }: EditMemberPageProps) {
           <div className="space-y-1">
             <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
               <UserCog className="h-8 w-8 text-primary" />
-              Edit Profile
+              {t("members.edit.title")}
             </h1>
             <p className="text-muted-foreground font-medium italic">
-              Updating details for{" "}
-              <span className="text-primary font-bold">{member.name}</span>
+              {t("members.edit.subtitle")}
             </p>
           </div>
         </div>
@@ -122,8 +125,8 @@ export default function EditMemberPage({ params }: EditMemberPageProps) {
             phone: member.phone ?? "",
             role: member.role,
           }}
-          title="Member Information"
-          submitLabel="Update Member"
+          title={t("members.form.info")}
+          submitLabel={t("members.form.save")}
           onSubmit={(data) => handleSubmit(data as MemberUpdate)}
           onCancel={() => router.push(`/t/${tenantId}/members`)}
         />

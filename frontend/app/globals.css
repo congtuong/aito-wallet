@@ -68,17 +68,56 @@
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
     --radius: 1rem;
+
+    /* Luminous Background System Tokens */
+    --luminous-base: radial-gradient(
+      ellipse at top,
+      rgba(255, 255, 255, 0.8) 0%,
+      rgba(250, 250, 250, 1) 100%
+    );
+    --orb-blue: var(--color-blue-300);
+    --orb-emerald: var(--color-emerald-200);
+    --orb-purple: var(--color-purple-300);
+    --grid-color: rgba(0, 0, 0, 0.1);
   }
 
   .dark {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0 / 0.88);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
     --primary: oklch(0.985 0 0);
     --primary-foreground: oklch(0.145 0 0);
+    --secondary: oklch(0.26 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.26 0 0);
+    --muted-foreground: oklch(0.72 0 0);
+    --border: oklch(0.3 0 0 / 0.7);
+    --input: oklch(0.3 0 0 / 0.9);
+    --ring: oklch(0.7 0 0);
+
+    /* Luminous Background System Tokens - Dark Mode */
+    --luminous-base: radial-gradient(
+      ellipse at top,
+      rgba(15, 23, 42, 0.8) 0%,
+      rgba(2, 6, 23, 1) 100%
+    );
+    --orb-blue: var(--color-blue-900);
+    --orb-emerald: var(--color-emerald-900);
+    --orb-purple: var(--color-purple-900);
+    --grid-color: rgba(255, 255, 255, 0.05);
   }
 
   * {
     @apply border-border outline-ring/50;
+    transition:
+      background-color 0.3s ease,
+      border-color 0.3s ease,
+      color 0.3s ease,
+      fill 0.3s ease,
+      stroke 0.3s ease;
   }
   body {
     @apply bg-background text-foreground;

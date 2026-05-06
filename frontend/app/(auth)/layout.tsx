@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PreferenceDock } from "@/components/PreferenceDock";
 
 export default function AuthLayout({
   children,
@@ -7,6 +8,9 @@ export default function AuthLayout({
 }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4 bg-gradient-to-br from-background via-background to-muted/20">
+      <div className="absolute top-4 right-4">
+        <PreferenceDock />
+      </div>
       <div className="w-full max-w-md">
         {/* Logo */}
         <Link href="/" className="flex items-center justify-center mb-8">

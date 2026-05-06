@@ -20,6 +20,8 @@ import {
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { useLocale } from "@/lib/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 
 type NotificationFilter = "all" | "unread";
 
@@ -30,6 +32,8 @@ export default function NotificationsPage({
 }) {
   const { tenantId } = use(params);
   const { user } = useAuth();
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hasAnimated = useRef(false);
 
@@ -50,9 +54,9 @@ export default function NotificationsPage({
       .then((res) => setMembers(res.items))
       .catch((err: unknown) => {
         console.error(err);
-        toast.error("Failed to load members");
+        toast.error(t("notifications.toast.loadMembersFailed"));
       });
-  }, [tenantId]);
+  }, [tenantId, t]);
 
   // Paginated notifications — only fetches when currentMember is available
   const notifications = usePaginatedData<NotificationResponse>({
@@ -104,10 +108,10 @@ export default function NotificationsPage({
     try {
       await notificationApi.markRead(tenantId, notificationId);
       notifications.refresh();
-      toast.success("Notification marked as read");
+      toast.success(t("notifications.toast.markedRead"));
     } catch (error) {
       console.error(error);
-      toast.error("Failed to update notification");
+      toast.error(t("notifications.toast.updateFailed"));
     } finally {
       setIsUpdating(null);
     }
@@ -120,10 +124,10 @@ export default function NotificationsPage({
     try {
       await notificationApi.markAllRead(tenantId, currentMember.id);
       notifications.refresh();
-      toast.success("All notifications marked as read");
+      toast.success(t("notifications.toast.allMarked"));
     } catch (error) {
       console.error(error);
-      toast.error("Failed to mark notifications as read");
+      toast.error(t("notifications.toast.markAllFailed"));
     } finally {
       setIsMarkingAll(false);
     }
@@ -133,10 +137,10 @@ export default function NotificationsPage({
     <div ref={containerRef} className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Notifications</h1>
-          <p className="text-muted-foreground">
-            Stay on top of payment, transfer, and expense updates
-          </p>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {t("notifications.title")}
+          </h1>
+          <p className="text-muted-foreground">{t("notifications.subtitle")}</p>
         </div>
         <Button
           onClick={handleMarkAllRead}
@@ -149,13 +153,13 @@ export default function NotificationsPage({
           ) : (
             <CheckCheck className="mr-2 h-4 w-4" />
           )}
-          Mark All Read
+          {t("notifications.markAllRead")}
         </Button>
       </div>
 
       <Card data-notification-card>
         <CardHeader>
-          <CardTitle>Inbox</CardTitle>
+          <CardTitle>{t("notifications.inbox")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="w-full max-w-xs space-y-2">
@@ -167,8 +171,12 @@ export default function NotificationsPage({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All notifications</SelectItem>
-                <SelectItem value="unread">Unread only</SelectItem>
+                <SelectItem value="all">
+                  {t("notifications.filter.all")}
+                </SelectItem>
+                <SelectItem value="unread">
+                  {t("notifications.filter.unread")}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -181,9 +189,9 @@ export default function NotificationsPage({
             <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-12 text-center">
               <Bell className="h-10 w-10 text-muted-foreground" />
               <div>
-                <p className="font-medium">No notifications</p>
+                <p className="font-medium">{t("notifications.empty.title")}</p>
                 <p className="text-sm text-muted-foreground">
-                  You are all caught up for this tenant.
+                  {t("notifications.empty.subtitle")}
                 </p>
               </div>
             </div>
@@ -208,11 +216,13 @@ export default function NotificationsPage({
                               notification.is_read ? "outline" : "default"
                             }
                           >
-                            {notification.is_read ? "Read" : "Unread"}
+                            {notification.is_read
+                              ? t("notifications.status.read")
+                              : t("notifications.status.unread")}
                           </Badge>
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          {notification.message || "No message"}
+                          {notification.message || t("notifications.noMessage")}
                         </p>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <span className="capitalize">
@@ -220,7 +230,9 @@ export default function NotificationsPage({
                           </span>
                           <span>•</span>
                           <span>
-                            {new Date(notification.created_at).toLocaleString()}
+                            {new Date(notification.created_at).toLocaleString(
+                              intlLocale,
+                            )}
                           </span>
                         </div>
                       </div>
@@ -252,14 +264,21 @@ export default function NotificationsPage({
                                             action.payload,
                                           );
                                           toast.success(
-                                            `${action.label} thành công`,
+                                            t(
+                                              "notifications.toast.actionSuccess",
+                                              { label: action.label },
+                                            ),
                                           );
                                           handleMarkRead(notification.id);
                                         } catch (err: unknown) {
                                           toast.error(
                                             (err instanceof Error
                                               ? err.message
-                                              : "") || `Lỗi: ${action.label}`,
+                                              : "") ||
+                                              t(
+                                                "notifications.toast.actionError",
+                                                { label: action.label },
+                                              ),
                                           );
                                         }
                                       }}
@@ -280,7 +299,7 @@ export default function NotificationsPage({
                             {isUpdating === notification.id ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
-                              "Mark Read"
+                              t("notifications.markRead")
                             )}
                           </Button>
                         </div>

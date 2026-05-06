@@ -1,0 +1,17 @@
+import { Dictionary } from "../../types";
+
+export const common: Dictionary = {
+  'common.logout': 'Đăng xuất',
+  'common.login': 'Đăng nhập',
+  'common.register': 'Đăng ký',
+  'common.settings': 'Cài đặt',
+  'common.profile': 'Hồ sơ',
+  'common.dashboard': 'Bảng điều khiển',
+  'common.finance': 'Tài chính',
+  'common.community': 'Thành viên',
+  'common.debts': 'Công nợ',
+  'common.notifications': 'Thông báo',
+  'common.loading': 'Đang tải...',
+  'common.courtpay': 'CourtPay',
+  'common.selectGroup': 'Chọn nhóm',
+};

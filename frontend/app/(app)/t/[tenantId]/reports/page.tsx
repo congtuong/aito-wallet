@@ -18,6 +18,7 @@ import { DebtGraph } from "@/components/DebtGraph";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import type { ReportSummary, MonthlyBreakdown, DebtEntry } from "@/lib/types";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { useLocale } from "@/lib/locale-context";
 import gsap from "gsap";
 import {
   BarChart,
@@ -37,6 +38,7 @@ const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"];
 export default function ReportsPage() {
   const params = useParams();
   const tenantId = params.tenantId as string;
+  const { t } = useLocale();
 
   // Static report data — fetch once on mount
   const [summary, setSummary] = useState<ReportSummary | null>(null);
@@ -63,7 +65,7 @@ export default function ReportsPage() {
         }
       } catch (error) {
         console.error("Failed to load report data:", error);
-        toast.error("Failed to load reports");
+        toast.error(t("reports.loadError"));
       } finally {
         if (!cancelled) setStaticLoading(false);
       }
@@ -72,7 +74,7 @@ export default function ReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [tenantId]);
+  }, [tenantId, t]);
 
   // GSAP: chart cards animate once when summary data loads
   const chartCardsRef = useRef<HTMLDivElement>(null);
@@ -105,17 +107,17 @@ export default function ReportsPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast.success("Report exported successfully");
+      toast.success(t("reports.exportSuccess"));
     } catch (error) {
       console.error("Failed to export report:", error);
-      toast.error("Failed to export report");
+      toast.error(t("reports.exportError"));
     }
   }
 
   if (staticLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">Loading reports...</p>
+        <p className="text-muted-foreground">{t("reports.loading")}</p>
       </div>
     );
   }
@@ -131,29 +133,29 @@ export default function ReportsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Reports</h1>
-          <p className="text-muted-foreground mt-1">
-            View your group&apos;s financial summary and insights
-          </p>
+          <h1 className="text-3xl font-bold">{t("reports.title")}</h1>
+          <p className="text-muted-foreground mt-1">{t("reports.subtitle")}</p>
         </div>
         <Button onClick={handleExportCsv} variant="outline">
           <Download className="mr-2 h-4 w-4" />
-          Export CSV
+          {t("reports.exportCsv")}
         </Button>
       </div>
 
       <Tabs defaultValue="summary" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="summary">Summary</TabsTrigger>
-          <TabsTrigger value="monthly">Monthly</TabsTrigger>
-          <TabsTrigger value="debts">Debts</TabsTrigger>
+          <TabsTrigger value="summary">{t("reports.tabs.summary")}</TabsTrigger>
+          <TabsTrigger value="monthly">{t("reports.tabs.monthly")}</TabsTrigger>
+          <TabsTrigger value="debts">{t("reports.tabs.debts")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="summary" className="space-y-4">
           <div ref={chartCardsRef} className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardHeader className="pb-3">
-                <CardDescription>Total Payments</CardDescription>
+                <CardDescription>
+                  {t("reports.cards.totalPayments")}
+                </CardDescription>
                 <CardTitle className="text-2xl">
                   {formatVnd(summary?.total_payments || 0)}
                 </CardTitle>
@@ -162,7 +164,9 @@ export default function ReportsPage() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardDescription>Total Cash Outs</CardDescription>
+                <CardDescription>
+                  {t("reports.cards.totalCashOuts")}
+                </CardDescription>
                 <CardTitle className="text-2xl">
                   {formatVnd(summary?.total_cash_outs || 0)}
                 </CardTitle>
@@ -171,7 +175,9 @@ export default function ReportsPage() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardDescription>Total Transfers</CardDescription>
+                <CardDescription>
+                  {t("reports.cards.totalTransfers")}
+                </CardDescription>
                 <CardTitle className="text-2xl">
                   {formatVnd(summary?.total_transfers || 0)}
                 </CardTitle>
@@ -181,8 +187,10 @@ export default function ReportsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Category Breakdown</CardTitle>
-              <CardDescription>Expenses by category</CardDescription>
+              <CardTitle>{t("reports.category.title")}</CardTitle>
+              <CardDescription>
+                {t("reports.category.subtitle")}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {categoryData.length > 0 ? (
@@ -218,7 +226,7 @@ export default function ReportsPage() {
                 </div>
               ) : (
                 <div className="flex items-center justify-center h-64 text-muted-foreground">
-                  <p>No category data available</p>
+                  <p>{t("reports.category.empty")}</p>
                 </div>
               )}
             </CardContent>
@@ -228,10 +236,8 @@ export default function ReportsPage() {
         <TabsContent value="monthly" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Monthly Breakdown</CardTitle>
-              <CardDescription>
-                Payment and cash out trends over time
-              </CardDescription>
+              <CardTitle>{t("reports.monthly.title")}</CardTitle>
+              <CardDescription>{t("reports.monthly.subtitle")}</CardDescription>
             </CardHeader>
             <CardContent>
               {monthly.length > 0 ? (
@@ -249,24 +255,24 @@ export default function ReportsPage() {
                       <Bar
                         dataKey="total_payments"
                         fill="#0088FE"
-                        name="Payments"
+                        name={t("reports.chart.payments")}
                       />
                       <Bar
                         dataKey="total_cash_outs"
                         fill="#00C49F"
-                        name="Cash Outs"
+                        name={t("reports.chart.cashOuts")}
                       />
                       <Bar
                         dataKey="total_transfers"
                         fill="#FFBB28"
-                        name="Transfers"
+                        name={t("reports.chart.transfers")}
                       />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               ) : (
                 <div className="flex items-center justify-center h-64 text-muted-foreground">
-                  <p>No monthly data available</p>
+                  <p>{t("reports.monthly.empty")}</p>
                 </div>
               )}
             </CardContent>
@@ -276,14 +282,16 @@ export default function ReportsPage() {
         <TabsContent value="debts" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Debt Overview</CardTitle>
-              <CardDescription>Who owes whom within the group</CardDescription>
+              <CardTitle>{t("reports.debts.title")}</CardTitle>
+              <CardDescription>{t("reports.debts.subtitle")}</CardDescription>
             </CardHeader>
             <CardContent>
               <div key={debts.page} className="space-y-4 animate-page-in">
                 {debts.loading && debts.items.length === 0 ? (
                   <div className="flex items-center justify-center py-8">
-                    <p className="text-muted-foreground">Loading debts...</p>
+                    <p className="text-muted-foreground">
+                      {t("reports.debts.loading")}
+                    </p>
                   </div>
                 ) : (
                   <DebtGraph debts={debts.items} />

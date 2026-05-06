@@ -30,6 +30,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useLocale } from "@/lib/locale-context";
 import {
   Dialog,
   DialogContent,
@@ -66,6 +67,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const { tenantId, id } = use(params);
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLocale();
   const [cashOut, setCashOut] = useState<CashOutResponse | null>(null);
   const [members, setMembers] = useState<MemberResponse[]>([]);
   const [transfers, setTransfers] = useState<TransferResponse[]>([]);
@@ -140,7 +142,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   const getMemberName = (memberId: string) => {
     const member = members.find((m) => m.id === memberId);
-    return member?.name || "Unknown";
+    return member?.name || t("cashOut.detail.unknown");
   };
 
   const getStatusVariant = (status: string) => {
@@ -191,9 +193,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     try {
       const updated = await cashOutApi.close(id, currentTenantMember.id);
       setCashOut(updated);
-      toast.success("Cash out closed successfully");
+      toast.success(t("cashOut.detail.toast.closeSuccess"));
     } catch (error) {
-      toast.error("Failed to close cash out");
+      toast.error(t("cashOut.detail.toast.closeFailed"));
       console.error(error);
     } finally {
       setIsActionLoading(false);
@@ -207,9 +209,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     try {
       const updated = await cashOutApi.cancel(id, currentTenantMember.id);
       setCashOut(updated);
-      toast.success("Cash out cancelled successfully");
+      toast.success(t("cashOut.detail.toast.cancelSuccess"));
     } catch (error) {
-      toast.error("Failed to cancel cash out");
+      toast.error(t("cashOut.detail.toast.cancelFailed"));
       console.error(error);
     } finally {
       setIsActionLoading(false);
@@ -218,15 +220,15 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   const handleDelete = async () => {
     if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
-    if (!confirm("Delete this cash out?")) return;
+    if (!confirm(t("cashOut.detail.confirmDelete"))) return;
 
     setIsActionLoading(true);
     try {
       await cashOutApi.delete(id, currentTenantMember.id);
-      toast.success("Cash out deleted successfully");
+      toast.success(t("cashOut.detail.toast.deleteSuccess"));
       router.push(`/t/${tenantId}/cash-outs`);
     } catch (error) {
-      toast.error("Failed to delete cash out");
+      toast.error(t("cashOut.detail.toast.deleteFailed"));
       console.error(error);
     } finally {
       setIsActionLoading(false);
@@ -287,9 +289,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       setCashOut(updated);
       setIsTransferDialogOpen(false);
       setNewOwnerId("");
-      toast.success("Ownership transferred successfully");
+      toast.success(t("cashOut.detail.transfer.toast.success"));
     } catch (error) {
-      toast.error("Failed to transfer ownership");
+      toast.error(t("cashOut.detail.transfer.toast.failed"));
       console.error(error);
     } finally {
       setIsTransferring(false);
@@ -398,13 +400,14 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="min-w-0">
-            <h1 className="truncate text-3xl font-bold tracking-tight">
+            <h1 className="truncate text-3xl font-bold tracking-tight text-foreground">
               {cashOut.title}
             </h1>
             <p className="text-muted-foreground">
               {cashOut.category.charAt(0).toUpperCase() +
                 cashOut.category.slice(1)}{" "}
-              • Created on {new Date(cashOut.created_at).toLocaleDateString()}
+              • {t("cashOut.detail.createdOn")}{" "}
+              {new Date(cashOut.created_at).toLocaleDateString()}
             </p>
           </div>
         </div>
@@ -420,13 +423,13 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         {/* Main Column - Spans 2 */}
         <div className="lg:col-span-2 space-y-6">
           {/* Summary Stats Card */}
-          <Card className="animate-stats bg-background/60 backdrop-blur-md border-primary/10 shadow-lg overflow-hidden">
+          <Card className="animate-stats bg-card/60 backdrop-blur-md border-primary/10 shadow-lg overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none" />
             <CardContent className="p-6 relative">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Total Amount
+                    {t("cashOut.detail.totalAmount")}
                   </p>
                   <p className="text-2xl font-bold text-primary">
                     {formatVnd(cashOut.total_amount)}
@@ -434,15 +437,15 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Paid By
+                    {t("cashOut.detail.paidBy")}
                   </p>
-                  <p className="text-lg font-semibold">
+                  <p className="text-lg font-semibold text-foreground">
                     {getMemberName(cashOut.paid_by)}
                   </p>
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Category
+                    {t("cashOut.detail.category")}
                   </p>
                   <Badge
                     variant="outline"
@@ -453,9 +456,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Created
+                    {t("cashOut.detail.created")}
                   </p>
-                  <p className="text-sm font-medium">
+                  <p className="text-sm font-medium text-foreground">
                     {new Date(cashOut.created_at).toLocaleDateString()}
                   </p>
                 </div>
@@ -472,11 +475,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
           {/* Line Items Card */}
           {cashOut.line_items && cashOut.line_items.length > 0 && (
-            <Card className="animate-content-left bg-background/40 backdrop-blur-sm border-primary/5">
+            <Card className="animate-content-left bg-card/40 backdrop-blur-sm border-primary/5">
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <LinkIcon className="h-4 w-4 text-primary" />
-                  Invoice Details
+                  {t("cashOut.detail.invoiceDetails")}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -487,20 +490,20 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                   >
                     <div className="flex justify-between items-start gap-4">
                       <div className="min-w-0">
-                        <p className="font-medium text-sm group-hover:text-primary transition-colors">
+                        <p className="font-medium text-sm group-hover:text-primary transition-colors text-foreground">
                           {item.description}
                         </p>
                         <p className="text-xs text-muted-foreground mt-1">
                           {item.quantity} × {formatVnd(item.unit_price)}
                         </p>
                       </div>
-                      <p className="font-bold text-sm">
+                      <p className="font-bold text-sm text-foreground">
                         {formatVnd(item.amount)}
                       </p>
                     </div>
                     <div className="mt-3 pt-3 border-t border-border/30 flex flex-wrap gap-2">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground mr-1">
-                        Split among:
+                        {t("cashOut.detail.splitAmong")}
                       </span>
                       {getLineItemParticipantIds(item).map((pid) => (
                         <Badge
@@ -520,11 +523,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
           {/* Participants & Settlements Grid */}
           <div className="animate-content-left grid md:grid-cols-2 gap-6">
-            <Card className="bg-background/40 backdrop-blur-sm border-primary/5 h-full">
+            <Card className="bg-card/40 backdrop-blur-sm border-primary/5 h-full">
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Users className="h-4 w-4 text-primary" />
-                  Participants
+                  {t("cashOut.detail.participants")}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -536,10 +539,10 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                     return (
                       <div
                         key={share.member_id}
-                        className="flex items-center justify-between p-2 rounded-lg hover:bg-muted/50 transition-colors"
+                        className="flex items-center justify-between p-2 rounded-lg hover:bg-muted transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="font-medium text-sm truncate">
+                          <p className="font-medium text-sm truncate text-foreground">
                             {member?.name || "Unknown"}
                           </p>
                           {member?.phone && (
@@ -548,7 +551,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                             </p>
                           )}
                         </div>
-                        <p className="font-semibold text-sm">
+                        <p className="font-semibold text-sm text-foreground">
                           {formatVnd(share.share_amount)}
                         </p>
                       </div>
@@ -558,11 +561,11 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
               </CardContent>
             </Card>
 
-            <Card className="bg-background/40 backdrop-blur-sm border-primary/5 h-full">
+            <Card className="bg-card/40 backdrop-blur-sm border-primary/5 h-full">
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Send className="h-4 w-4 text-primary" />
-                  Settlements
+                  {t("cashOut.detail.settlements")}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -571,7 +574,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                     <div className="flex flex-col items-center justify-center py-8 text-center space-y-2">
                       <Loader2 className="h-8 w-8 text-muted-foreground/20" />
                       <p className="text-xs text-muted-foreground italic">
-                        Pending closure
+                        {t("cashOut.detail.pendingClosure")}
                       </p>
                     </div>
                   ) : (
@@ -588,7 +591,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                             <span className="mx-1 text-muted-foreground">
                               →
                             </span>
-                            <span className="font-bold">
+                            <span className="font-bold text-foreground">
                               {getMemberName(transfer.to_member_id)}
                             </span>
                           </div>
@@ -601,13 +604,13 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                         </div>
                         <div className="mt-3 flex items-center justify-between gap-4">
                           <div>
-                            <span className="font-semibold">
+                            <span className="font-semibold text-foreground">
                               {formatVnd(transfer.amount)}
                             </span>
                             <p className="mt-1 text-xs text-muted-foreground">
                               {transfer.completed_at
-                                ? `Completed ${new Date(transfer.completed_at).toLocaleString()}`
-                                : "Awaiting settlement"}
+                                ? `${t("cashOut.detail.completed")} ${new Date(transfer.completed_at).toLocaleString()}`
+                                : t("cashOut.detail.awaitingSettlement")}
                             </p>
                           </div>
                           {canPayThisTransfer(transfer) ? (
@@ -618,7 +621,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                                 setIsQrModalOpen(true);
                               }}
                             >
-                              QR Code
+                              {t("cashOut.detail.qrCode")}
                             </Button>
                           ) : transfer.status === "progressing" &&
                             currentTenantMember?.id ===
@@ -634,7 +637,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                                 {isActionLoading ? (
                                   <Loader2 className="h-4 w-4 animate-spin mr-1" />
                                 ) : null}
-                                Confirm
+                                {t("cashOut.detail.confirm")}
                               </Button>
                               <Button
                                 size="sm"
@@ -644,12 +647,15 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                                 }
                                 disabled={isActionLoading}
                               >
-                                Reject
+                                {t("cashOut.detail.reject")}
                               </Button>
                             </div>
                           ) : transfer.status === "progressing" ? (
-                            <Badge variant="outline" className="text-primary">
-                              Waiting for confirmation...
+                            <Badge
+                              variant="outline"
+                              className="text-primary border-primary/20"
+                            >
+                              {t("cashOut.detail.waitingConfirmation")}
                             </Badge>
                           ) : null}
                         </div>
@@ -667,17 +673,19 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
           {/* Quick Actions Card */}
           <Card className="bg-primary/5 border-primary/10 shadow-sm overflow-hidden">
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Management</CardTitle>
+              <CardTitle className="text-lg text-foreground">
+                {t("cashOut.detail.management")}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {canTransferOwnership && (
                 <Button
                   onClick={() => setIsTransferDialogOpen(true)}
                   variant="outline"
-                  className="w-full justify-start hover:bg-primary/10 hover:text-primary transition-all"
+                  className="w-full justify-start hover:bg-primary/10 hover:text-primary transition-all bg-card"
                 >
                   <Users className="mr-2 h-4 w-4" />
-                  Transfer Ownership
+                  {t("cashOut.detail.transferOwnership")}
                 </Button>
               )}
               {isOpen ? (
@@ -688,10 +696,10 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                         router.push(`/t/${tenantId}/cash-outs/${id}/edit`)
                       }
                       variant="outline"
-                      className="w-full justify-start hover:bg-primary/10 hover:text-primary transition-all"
+                      className="w-full justify-start hover:bg-primary/10 hover:text-primary transition-all bg-card"
                     >
                       <Pencil className="mr-2 h-4 w-4" />
-                      Edit Details
+                      {t("cashOut.detail.editDetails")}
                     </Button>
                   )}
                   {canEdit && (
@@ -705,7 +713,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                       ) : (
                         <CheckCircle className="mr-2 h-4 w-4" />
                       )}
-                      Close Cash Out
+                      {t("cashOut.detail.closeAction")}
                     </Button>
                   )}
                   {canEdit && (
@@ -720,7 +728,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                       ) : (
                         <Trash2 className="mr-2 h-4 w-4" />
                       )}
-                      Delete Cash Out
+                      {t("cashOut.detail.deleteAction")}
                     </Button>
                   )}
                 </>
@@ -738,23 +746,23 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                       ) : (
                         <XCircle className="mr-2 h-4 w-4" />
                       )}
-                      Cancel Cash Out
+                      {t("cashOut.detail.cancelAction")}
                     </Button>
                   )}
                 </>
               ) : (
                 <div className="p-3 rounded-lg bg-muted text-center italic text-xs text-muted-foreground">
-                  This cash out has been {cashOut.status}.
+                  {t("cashOut.detail.statusInfo", { status: cashOut.status })}
                 </div>
               )}
             </CardContent>
           </Card>
 
           {/* Notes Card */}
-          <Card className="bg-background/40 backdrop-blur-sm border-primary/5 flex flex-col max-h-[600px]">
+          <Card className="bg-card/40 backdrop-blur-sm border-primary/5 flex flex-col max-h-[600px]">
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg flex items-center justify-between">
-                Notes
+              <CardTitle className="text-lg flex items-center justify-between text-foreground">
+                {t("cashOut.detail.notes")}
                 <Badge variant="secondary" className="text-[10px] font-bold">
                   {notes.length}
                 </Badge>
@@ -763,7 +771,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
             <CardContent className="space-y-4 flex-1 overflow-hidden flex flex-col">
               <form onSubmit={handleAddNote} className="space-y-2">
                 <Input
-                  placeholder="Note content..."
+                  placeholder={t("cashOut.detail.notePlaceholder")}
                   value={newNoteContent}
                   onChange={(e) => setNewNoteContent(e.target.value)}
                   disabled={isSubmittingNote || !currentTenantMember}
@@ -771,7 +779,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                 />
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Attachment URL"
+                    placeholder={t("cashOut.detail.attachmentPlaceholder")}
                     value={newNoteAttachmentUrl}
                     onChange={(e) => setNewNoteAttachmentUrl(e.target.value)}
                     disabled={isSubmittingNote || !currentTenantMember}
@@ -795,7 +803,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
               <div className="space-y-4 overflow-y-auto pr-2 custom-scrollbar flex-1">
                 {notes.length === 0 ? (
                   <p className="text-center py-8 text-muted-foreground/50 text-xs italic">
-                    No discussion yet
+                    {t("cashOut.detail.noDiscussion")}
                   </p>
                 ) : (
                   notes.map((note) => (
@@ -811,7 +819,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                           {new Date(note.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-sm leading-relaxed">{note.content}</p>
+                      <p className="text-sm leading-relaxed text-foreground">
+                        {note.content}
+                      </p>
                       {note.attachment_url && (
                         <a
                           href={note.attachment_url}

@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { useLocale } from "@/lib/locale-context";
 
 export default function MembersPage({
   params,
@@ -40,6 +41,7 @@ export default function MembersPage({
 }) {
   const router = useRouter();
   const { tenantId } = use(params);
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
 
@@ -82,15 +84,15 @@ export default function MembersPage({
   }, [members.loading]);
 
   const handleDelete = async (memberId: string) => {
-    if (!confirm("Are you sure you want to delete this member?")) return;
+    if (!confirm(t("members.deleteConfirm"))) return;
 
     try {
       await memberApi.delete(tenantId, memberId);
       members.refresh();
-      toast.success("Member removed successfully");
+      toast.success(t("members.deleteSuccess"));
     } catch (error) {
       console.error("Failed to delete member:", error);
-      toast.error("Failed to remove member");
+      toast.error(t("members.deleteFailed"));
     }
   };
 
@@ -105,29 +107,29 @@ export default function MembersPage({
   return (
     <div ref={containerRef} className="space-y-8 pb-20">
       {/* Premium Header */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
         <div className="space-y-1">
           <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
             <UsersIcon className="h-8 w-8 text-primary" />
-            Community
+            {t("members.title")}
           </h1>
           <p className="text-muted-foreground font-medium">
-            Manage your team members, roles, and group balances.
+            {t("members.subtitle")}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
           <Button
             variant="outline"
-            className="h-14 px-6 rounded-2xl border-primary/10 font-bold bg-white hover:bg-slate-50 text-indigo-600"
+            className="h-14 px-6 rounded-2xl border-primary/10 font-bold bg-card hover:bg-muted text-indigo-600"
             onClick={() => {
               const url = `${window.location.origin}/t/${tenantId}/share`;
               navigator.clipboard.writeText(url);
-              toast.success("Copied group share link!");
+              toast.success(t("members.shareCopied"));
             }}
           >
             <Share2 className="mr-2 h-5 w-5" />
-            Share Link
+            {t("members.shareLink")}
           </Button>
 
           <Link
@@ -136,7 +138,7 @@ export default function MembersPage({
           >
             <Button className="h-14 px-6 rounded-2xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform w-full">
               <Plus className="mr-2 h-5 w-5" />
-              Add Member
+              {t("members.addMember")}
             </Button>
           </Link>
         </div>
@@ -147,48 +149,52 @@ export default function MembersPage({
         <div className="relative w-full md:w-96">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search members by name or phone..."
-            className="pl-12 h-12 rounded-xl border-primary/5 bg-white shadow-sm"
+            placeholder={t("members.searchPlaceholder")}
+            className="pl-12 h-12 rounded-xl border-primary/5 bg-card shadow-sm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
         <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground">
           <span className="bg-primary/10 text-primary px-3 py-1 rounded-full">
-            {members.items.length} Total
+            {t("members.total", { count: members.items.length })}
           </span>
           <span className="bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full">
-            {members.items.filter((m) => m.balance >= 0).length} Positive
+            {t("members.positive", {
+              count: members.items.filter((m) => m.balance >= 0).length,
+            })}
           </span>
           <span className="bg-destructive/10 text-destructive px-3 py-1 rounded-full">
-            {members.items.filter((m) => m.balance < 0).length} In Debt
+            {t("members.inDebt", {
+              count: members.items.filter((m) => m.balance < 0).length,
+            })}
           </span>
         </div>
       </div>
 
       {/* Members List Section */}
-      <Card className="animate-table rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-white">
+      <Card className="animate-table rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-card">
         <CardContent className="p-0">
           {/* Desktop Table View */}
           <div className="hidden md:block max-h-[60vh] overflow-y-auto custom-scrollbar">
             <div key={members.page} className="overflow-x-auto animate-page-in">
               <Table>
-                <TableHeader className="bg-slate-50 sticky top-0 z-10 shadow-sm">
+                <TableHeader className="bg-muted sticky top-0 z-10 shadow-sm">
                   <TableRow className="border-none">
                     <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
-                      Name
+                      {t("members.table.name")}
                     </TableHead>
                     <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
-                      Phone
+                      {t("members.table.phone")}
                     </TableHead>
                     <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
-                      Role
+                      {t("members.table.role")}
                     </TableHead>
                     <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground text-right">
-                      Balance
+                      {t("members.table.balance")}
                     </TableHead>
                     <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground text-right">
-                      Actions
+                      {t("members.table.actions")}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -199,7 +205,7 @@ export default function MembersPage({
                         <div className="flex flex-col items-center gap-4">
                           <UsersIcon className="h-12 w-12 text-muted-foreground/20" />
                           <p className="text-muted-foreground font-medium italic">
-                            No members found matching your search.
+                            {t("members.empty.search")}
                           </p>
                         </div>
                       </TableCell>
@@ -208,7 +214,7 @@ export default function MembersPage({
                     filteredMembers.map((member) => (
                       <TableRow
                         key={member.id}
-                        className="group hover:bg-slate-50/50 transition-colors border-slate-100"
+                        className="group hover:bg-muted/50 transition-colors border-border/40"
                       >
                         <TableCell className="px-8 py-4 font-bold text-base">
                           {member.name}
@@ -232,14 +238,20 @@ export default function MembersPage({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="rounded-xl hover:bg-amber-50 hover:text-amber-600 transition-colors"
-                              title="Reset PIN"
+                              className="rounded-xl hover:bg-amber-500/10 hover:text-amber-600 transition-colors"
+                              title={t("members.pin.resetTitle")}
                               onClick={async () => {
-                                if (confirm(`Reset PIN for ${member.name}?`)) {
+                                if (
+                                  confirm(
+                                    t("members.pin.resetConfirm", {
+                                      name: member.name,
+                                    }),
+                                  )
+                                ) {
                                   await memberApi.update(tenantId, member.id, {
                                     pin: null,
                                   });
-                                  toast.success("PIN reset successfully");
+                                  toast.success(t("members.pin.resetSuccess"));
                                   members.refresh();
                                 }
                               }}
@@ -277,19 +289,19 @@ export default function MembersPage({
           </div>
 
           {/* Mobile Card View */}
-          <div className="md:hidden divide-y divide-slate-100 max-h-[60vh] overflow-y-auto custom-scrollbar p-4 space-y-4">
+          <div className="md:hidden divide-y divide-border/40 max-h-[60vh] overflow-y-auto custom-scrollbar p-4 space-y-4">
             {filteredMembers.length === 0 ? (
               <div className="flex flex-col items-center gap-4 py-12">
                 <UsersIcon className="h-12 w-12 text-muted-foreground/20" />
                 <p className="text-muted-foreground font-medium italic text-center">
-                  No members found matching your search.
+                  {t("members.empty.search")}
                 </p>
               </div>
             ) : (
               filteredMembers.map((member) => (
                 <div
                   key={member.id}
-                  className="bg-slate-50/30 rounded-2xl p-5 space-y-4 animate-page-in border border-primary/5 shadow-sm"
+                  className="bg-muted/30 rounded-2xl p-5 space-y-4 animate-page-in border border-primary/5 shadow-sm"
                 >
                   <div className="flex justify-between items-start">
                     <div className="min-w-0">
@@ -297,13 +309,13 @@ export default function MembersPage({
                         {member.name}
                       </h3>
                       <p className="text-xs font-medium text-muted-foreground">
-                        {member.phone || "No phone recorded"}
+                        {member.phone || t("members.noPhone")}
                       </p>
                     </div>
                     <BalanceBadge balance={member.balance} />
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-primary/5">
+                  <div className="flex items-center justify-between pt-2 border-t border-border/40">
                     <Badge
                       variant="outline"
                       className="capitalize rounded-lg px-3 py-1 border-primary/10 bg-primary/5 text-primary font-bold text-[10px]"
@@ -315,13 +327,19 @@ export default function MembersPage({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 rounded-xl hover:bg-amber-50 hover:text-amber-600 transition-colors"
+                        className="h-9 w-9 rounded-xl hover:bg-amber-500/10 hover:text-amber-600 transition-colors"
                         onClick={async () => {
-                          if (confirm(`Reset PIN for ${member.name}?`)) {
+                          if (
+                            confirm(
+                              t("members.pin.resetConfirm", {
+                                name: member.name,
+                              }),
+                            )
+                          ) {
                             await memberApi.update(tenantId, member.id, {
                               pin: null,
                             });
-                            toast.success("PIN reset successfully");
+                            toast.success(t("members.pin.resetSuccess"));
                             members.refresh();
                           }
                         }}

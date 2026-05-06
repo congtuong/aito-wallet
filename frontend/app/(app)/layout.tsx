@@ -8,7 +8,6 @@ import { saveLastTenantId, getLastTenantId } from "@/lib/storage";
 import type { TenantResponse } from "@/lib/types";
 import { CopilotSidePanel } from "@/components/CopilotSidePanel";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { shouldShowCopilotPanel } from "@/lib/copilot-panel";
 import {
   DropdownMenu,
@@ -27,7 +26,6 @@ import {
   LogOut,
   User,
   Trophy,
-  ChevronDown,
   Building2,
   Plus,
   HelpCircle,
@@ -36,11 +34,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { DynamicIslandCopilot } from "@/components/DynamicIslandCopilot";
 import { AppSidebar } from "@/components/AppSidebar";
+import { LocaleToggle } from "@/components/LocaleToggle";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
-import {
-  QuickActionProvider,
-  useQuickAction,
-} from "@/lib/quick-action-context";
+import { QuickActionProvider } from "@/lib/quick-action-context";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 
 import { NotificationPopover } from "@/components/NotificationPopover";
@@ -49,6 +46,7 @@ import {
   useCopilotSession,
 } from "@/lib/copilot-session-context";
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
+import { useLocale } from "@/lib/locale-context";
 
 function CopilotWrapper({
   children,
@@ -70,6 +68,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
+  const { t } = useLocale();
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -154,15 +153,15 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
   if (!mounted || isLoading || !user || isWaitingForTenant) {
     return (
-      <div className="flex h-screen items-center justify-center bg-white">
+      <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-12 w-12 rounded-2xl bg-slate-900 flex items-center justify-center text-white shadow-xl animate-bounce">
             <Trophy className="h-6 w-6" />
           </div>
           <div className="text-lg font-bold text-slate-900 animate-pulse">
             {isWaitingForTenant
-              ? "Synchronizing Group..."
-              : "Initializing Luminous..."}
+              ? t("app.loading.syncGroup")
+              : t("app.loading.initializing")}
           </div>
         </div>
       </div>
@@ -175,13 +174,25 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const navItems = [
     {
       href: `/t/${tenantId}/dashboard`,
-      label: "Dashboard",
+      label: t("common.dashboard"),
       icon: LayoutDashboard,
     },
-    { href: `/t/${tenantId}/finance`, label: "Finance", icon: Wallet },
-    { href: `/t/${tenantId}/members`, label: "Community", icon: Users },
-    { href: `/t/${tenantId}/settings`, label: "Settings", icon: Settings },
-    { href: "/guide", label: "User Guide", icon: HelpCircle },
+    {
+      href: `/t/${tenantId}/finance`,
+      label: t("common.finance"),
+      icon: Wallet,
+    },
+    {
+      href: `/t/${tenantId}/members`,
+      label: t("common.community"),
+      icon: Users,
+    },
+    {
+      href: `/t/${tenantId}/settings`,
+      label: t("common.settings"),
+      icon: Settings,
+    },
+    { href: "/guide", label: t("common.userGuide"), icon: HelpCircle },
   ];
 
   return (
@@ -200,14 +211,14 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0 overflow-x-auto overflow-y-hidden relative z-10">
         {/* Mobile Header */}
-        <header className="flex h-16 items-center justify-between border-b border-slate-200/50 bg-white/40 backdrop-blur-xl px-4 md:hidden sticky top-0 z-50">
+        <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b border-slate-200/50 bg-white/40 px-4 backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/70 md:hidden">
           <div className="flex items-center gap-2 overflow-hidden mr-2">
             <div className="w-8 h-8 rounded-xl bg-slate-900 flex items-center justify-center shadow-lg">
               <Trophy className="h-5 w-5 text-white shrink-0" />
             </div>
             <div className="flex flex-col leading-none overflow-hidden">
               <span className="font-bold tracking-tight text-slate-900">
-                CourtPay
+                {t("common.courtpay")}
               </span>
               {tenants.find((t) => t.id === tenantId) && (
                 <span className="text-[10px] text-emerald-600 font-black uppercase truncate">
@@ -218,6 +229,8 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex items-center gap-1">
             {tenantId && <NotificationPopover tenantId={tenantId} />}
+            <LocaleToggle />
+            <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -230,10 +243,10 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-72 rounded-[2rem] p-2 shadow-2xl border-white/50 bg-white/90 backdrop-blur-xl"
+                className="w-72 rounded-[2rem] border border-white/50 bg-white/90 p-2 shadow-2xl backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/90"
               >
                 <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
-                  Navigation
+                  {t("app.mobile.navigation")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="opacity-50" />
                 {navItems.map((item) => {
@@ -258,7 +271,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
                 <DropdownMenuSeparator className="opacity-50" />
                 <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
-                  My Groups
+                  {t("app.nav.myGroups")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="opacity-50" />
                 <div className="max-h-48 overflow-y-auto px-1">
@@ -286,7 +299,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                         <Plus className="h-4 w-4 text-emerald-500" />
                       </div>
                       <span className="font-bold text-emerald-600">
-                        Join New Group
+                        {t("app.nav.joinGroup")}
                       </span>
                     </Link>
                   </DropdownMenuItem>
@@ -294,7 +307,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
                 <DropdownMenuSeparator className="opacity-50" />
                 <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
-                  My Account
+                  {t("app.nav.account")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="opacity-50" />
                 <DropdownMenuItem
@@ -303,7 +316,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                 >
                   <Link href="/profile" className="flex items-center gap-3">
                     <User className="h-4 w-4" />
-                    <span className="font-bold">Profile</span>
+                    <span className="font-bold">{t("app.nav.profile")}</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -311,7 +324,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                   className="rounded-2xl p-3 text-rose-600 focus:bg-rose-50 focus:text-rose-600 font-bold"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  <span>Logout</span>
+                  <span>{t("app.nav.signOut")}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

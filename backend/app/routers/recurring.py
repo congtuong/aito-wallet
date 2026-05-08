@@ -12,8 +12,11 @@ from app.schemas.recurring import (
 )
 from app.services.recurring.service import RecurringService
 from app.schemas.pagination import PaginatedData, PaginationParams
+from app.shared.dependencies import get_admin_member, get_tenant_member
+from app.models.tenant_member import TenantMember
+from typing import Annotated
 
-router = APIRouter(prefix="/api/recurring", tags=["recurring"])
+router = APIRouter(prefix="/api/tenants/{tenant_id}/recurring", tags=["recurring"])
 
 
 @router.post(
@@ -22,15 +25,20 @@ router = APIRouter(prefix="/api/recurring", tags=["recurring"])
 async def create_recurring(
     tenant_id: uuid.UUID,
     data: RecurringCashOutCreate,
-    created_by: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     session: AsyncSession = Depends(get_db),
 ):
-    """Create a new recurring cash out."""
+    """Create a new recurring cash out. Only admins/owners."""
+    if str(current_member.tenant_id) != str(tenant_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch"
+        )
+
     service = RecurringService(session)
     try:
         recurring = await service.create(
             tenant_id=tenant_id,
-            created_by=created_by,
+            created_by=current_member.id,
             paid_by=data.paid_by,
             title=data.title,
             category=data.category,
@@ -45,6 +53,7 @@ async def create_recurring(
 @router.get("", response_model=PaginatedData[RecurringCashOutResponse])
 async def list_recurring(
     tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     category: str | None = None,
     is_active: bool | None = None,
     params: PaginationParams = Depends(),
@@ -69,12 +78,14 @@ async def list_recurring(
 
 @router.get("/{recurring_id}", response_model=RecurringCashOutResponse)
 async def get_recurring(
+    tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Get a recurring cash out by ID."""
     service = RecurringService(session)
-    recurring = await service.get(recurring_id)
+    recurring = await service.get(tenant_id, recurring_id)
     if not recurring:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
@@ -84,15 +95,28 @@ async def get_recurring(
 
 @router.patch("/{recurring_id}", response_model=RecurringCashOutResponse)
 async def update_recurring(
+    tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
     data: RecurringCashOutUpdate,
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Update a recurring cash out."""
     service = RecurringService(session)
     try:
+        # First ensure it exists in this tenant
+        existing = await service.get(tenant_id, recurring_id)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Recurring cash out not found",
+            )
+
         recurring = await service.update(
-            recurring_id, **data.model_dump(exclude_unset=True)
+            tenant_id,
+            recurring_id,
+            current_member.id,
+            **data.model_dump(exclude_unset=True),
         )
         return _to_response(recurring)
     except ValueError as e:
@@ -101,12 +125,21 @@ async def update_recurring(
 
 @router.delete("/{recurring_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_recurring(
+    tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Delete a recurring cash out."""
     service = RecurringService(session)
-    result = await service.delete(recurring_id)
+    # Check if exists in tenant first
+    existing = await service.get(tenant_id, recurring_id)
+    if not existing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
+        )
+
+    result = await service.delete(tenant_id, recurring_id, current_member.id)
     if not result:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Recurring cash out not found"
@@ -115,13 +148,23 @@ async def delete_recurring(
 
 @router.post("/{recurring_id}/toggle", response_model=RecurringCashOutResponse)
 async def toggle_recurring(
+    tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Toggle pause/resume on a recurring cash out."""
     service = RecurringService(session)
     try:
-        recurring = await service.toggle(recurring_id)
+        # Check if exists in tenant first
+        existing = await service.get(tenant_id, recurring_id)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Recurring cash out not found",
+            )
+
+        recurring = await service.toggle(tenant_id, recurring_id, current_member.id)
         return _to_response(recurring)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -129,14 +172,24 @@ async def toggle_recurring(
 
 @router.post("/{recurring_id}/execute", response_model=CashOutFromRecurringResponse)
 async def execute_recurring(
+    tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Execute a recurring cash out to create a cash out."""
     service = RecurringService(session)
     try:
-        cash_out = await service.execute(recurring_id)
-        recurring = await service.get(recurring_id)
+        # Check if exists in tenant first
+        existing = await service.get(tenant_id, recurring_id)
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Recurring cash out not found",
+            )
+
+        cash_out = await service.execute(tenant_id, recurring_id, current_member.id)
+        recurring = await service.get(tenant_id, recurring_id)
         return CashOutFromRecurringResponse(
             cash_out_id=cash_out.id,
             recurring_id=recurring_id,

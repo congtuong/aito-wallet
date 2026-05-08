@@ -39,11 +39,11 @@ class TestPaymentReview:
         assert transfer.status == "pending"
 
         # 2. Payer requests review
-        await service.request_review(transfer.id, member.id)
+        await service.request_review(tenant.id, transfer.id, member.id)
         assert transfer.status == "progressing"
 
         # 3. Receiver approves
-        await service.approve_payment(transfer.id, receive_member.id)
+        await service.approve_payment(tenant.id, transfer.id, receive_member.id)
         assert transfer.status == "completed"
         assert transfer.verified_by == receive_member.id
 
@@ -70,7 +70,7 @@ class TestPaymentReview:
             status="pending"
         )
 
-        await service.request_review(transfer.id, member.id)
+        await service.request_review(tenant.id, transfer.id, member.id)
 
         # Verify notification
         stmt = select(Notification).where(Notification.member_id == receive_member.id)
@@ -147,7 +147,7 @@ class TestPaymentReview:
 
         # Member (sender) tries to approve
         with pytest.raises(ValueError, match="Only the receiver or an admin can approve"):
-            await service.approve_payment(transfer.id, member.id)
+            await service.approve_payment(tenant.id, transfer.id, member.id)
 
     async def test_request_review_authorization(
         self,
@@ -171,7 +171,7 @@ class TestPaymentReview:
 
         # receiver tries to request review
         with pytest.raises(ValueError, match="Only the payer or an admin can request"):
-            await service.request_review(transfer.id, receive_member.id)
+            await service.request_review(tenant.id, transfer.id, receive_member.id)
 
 # Fixtures
 @pytest_asyncio.fixture

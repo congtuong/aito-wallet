@@ -122,6 +122,27 @@ async def test_add_member_returns_structured(db_session):
 
 
 @pytest.mark.asyncio
+async def test_add_member_with_phone(db_session):
+    """add_member correctly stores the phone number."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from sqlalchemy import select
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await add_member(db_session, str(tenant.id), "Alice", phone="0123456789")
+
+    assert result["success"] is True
+
+    # Verify in DB
+    stmt = select(TenantMember).where(TenantMember.id == uuid.UUID(result["data"]["id"]))
+    member = (await db_session.execute(stmt)).scalar_one()
+    assert member.phone == "0123456789"
+
+
+@pytest.mark.asyncio
 async def test_add_member_duplicate(db_session):
     """add_member returns fail for duplicate name."""
     from app.models.tenant import Tenant
@@ -159,6 +180,29 @@ async def test_update_member_name(db_session):
     assert result["success"] is True
     assert result["data"]["name"] == "Alice2"
     assert result["data"]["id"] == str(member.id)
+
+
+@pytest.mark.asyncio
+async def test_update_member_phone(db_session):
+    """update_member correctly updates the phone number."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member = TenantMember(tenant_id=tenant.id, name="Alice", balance=0, phone="111")
+    db_session.add(member)
+    await db_session.flush()
+
+    result = await update_member(db_session, str(tenant.id), "Alice", phone="222")
+
+    assert result["success"] is True
+
+    # Refresh from DB
+    await db_session.refresh(member)
+    assert member.phone == "222"
 
 
 @pytest.mark.asyncio
@@ -247,3 +291,41 @@ async def test_list_members_search(db_session):
     # Search for non-existent
     result = await list_members(db_session, str(tenant.id), search="zzz")
     assert len(result["data"]["members"]) == 0
+
+@pytest.mark.asyncio
+async def test_add_member_unauthorized(db_session):
+    """add_member raises ValueError for non-admin requester."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    # Create a regular member
+    member = TenantMember(tenant_id=tenant.id, name="Regular", role="member")
+    db_session.add(member)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="Access denied"):
+        await add_member(db_session, str(tenant.id), "Alice", requester_member_id=str(member.id))
+
+
+@pytest.mark.asyncio
+async def test_update_member_unauthorized(db_session):
+    """update_member raises ValueError for non-admin requester."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    # Create a regular member and a target
+    requester = TenantMember(tenant_id=tenant.id, name="Regular", role="member")
+    target = TenantMember(tenant_id=tenant.id, name="Target", role="member")
+    db_session.add_all([requester, target])
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="Access denied"):
+        await update_member(db_session, str(tenant.id), "Target", name="NewName", requester_member_id=str(requester.id))

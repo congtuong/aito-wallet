@@ -17,6 +17,7 @@ from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.activity import log_activity
 
 if TYPE_CHECKING:
     from app.models.transfer import Transfer
@@ -101,6 +102,15 @@ class CashOutService:
         for member_id in self._get_affected_member_ids(cash_out):
             await recalculate(self.session, member_id)
 
+        await log_activity(
+            self.session,
+            tenant_id,
+            created_by,
+            "created",
+            "cash_out",
+            cash_out.id,
+            {"title": effective_title, "amount": total_amount},
+        )
         return cash_out
 
     async def close(self, cash_out_id: uuid.UUID) -> CashOut:
@@ -120,6 +130,14 @@ class CashOutService:
         for member_id in self._get_affected_member_ids(cash_out):
             await recalculate(self.session, member_id)
 
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            cash_out.paid_by,
+            "closed",
+            "cash_out",
+            cash_out.id,
+        )
         return cash_out
 
     async def cancel(self, cash_out_id: uuid.UUID) -> CashOut:
@@ -145,6 +163,14 @@ class CashOutService:
         for member_id in self._get_affected_member_ids(cash_out):
             await recalculate(self.session, member_id)
 
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            cash_out.paid_by,
+            "cancelled",
+            "cash_out",
+            cash_out.id,
+        )
         return cash_out
 
     async def update(self, cash_out_id: uuid.UUID, **kwargs) -> CashOut:
@@ -235,6 +261,15 @@ class CashOutService:
 
         await self.session.delete(cash_out)
         await self.session.flush()
+
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            cash_out.created_by,  # Fallback
+            "deleted",
+            "cash_out",
+            cash_out_id,
+        )
         return True
 
     async def get(self, cash_out_id: uuid.UUID) -> CashOut | None:

@@ -221,7 +221,7 @@ async def test_delete_tenant_owner_only(db_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_update_tenant_name(db_session: AsyncSession):
-    """Members can update the tenant name."""
+    """Owners can update the tenant name."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
@@ -233,9 +233,29 @@ async def test_update_tenant_name(db_session: AsyncSession):
     tenant_service = TenantService(db_session)
     tenant = await tenant_service.create(owner.id, "Old Club Name")
 
-    updated = await tenant_service.update(tenant.id, "New Club Name")
+    # Get the owner's member record
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    owner_members = await member_repo.get_all(tenant_id=tenant.id, user_id=owner.id)
+    owner_member_id = owner_members[0].id
+
+    updated = await tenant_service.update(tenant.id, "New Club Name", requester_member_id=owner_member_id)
 
     assert updated.name == "New Club Name"
+
+
+@pytest.mark.asyncio
+async def test_update_tenant_non_admin_fails(db_session: AsyncSession):
+    """Regular members cannot update the tenant name."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(id=uuid.uuid4(), email="owner@a.com", password_hash="h", name="O")
+    member = await user_repo.create(id=uuid.uuid4(), email="member@a.com", password_hash="h", name="M")
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "Old Club Name")
+    member_record = await tenant_service.join(member.id, tenant.invite_code)
+
+    with pytest.raises(ValueError, match="Only admins or owners"):
+        await tenant_service.update(tenant.id, "New Name", requester_member_id=member_record.id)
 
 
 @pytest.mark.asyncio

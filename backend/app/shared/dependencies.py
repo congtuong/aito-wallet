@@ -54,9 +54,7 @@ async def get_tenant_member(
     """Get the tenant member record for the current user or ghost user."""
     try:
         payload = verify_token(credentials.credentials)
-        print(f"DEBUG: Token verified. Payload: {payload}")
     except Exception as e:
-        print(f"DEBUG: Token verification failed: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token: {str(e)}"
         )
@@ -68,17 +66,12 @@ async def get_tenant_member(
     repo = SQLAlchemyRepository(TenantMember, db)
 
     if role == "ghost" and member_id:
-        print(f"DEBUG: Handling ghost member: {member_id}")
         member = await repo.get_by_id(uuid.UUID(member_id))
         if not member:
-            print(f"DEBUG: Ghost member not found: {member_id}")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Invalid ghost session"
             )
         if str(member.tenant_id) != str(tenant_id):
-            print(
-                f"DEBUG: Tenant mismatch for ghost: {member.tenant_id} != {tenant_id}"
-            )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Invalid ghost session"
             )

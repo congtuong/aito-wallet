@@ -52,16 +52,29 @@ async def get_balance(db: AsyncSession, tenant_id: str, member_id: str) -> dict:
     )
 
 
-async def add_member(db: AsyncSession, tenant_id: str, name: str) -> dict:
-    """Add a new member (ghost member) to the group."""
+async def add_member(
+    db: AsyncSession,
+    tenant_id: str,
+    name: str,
+    phone: str | None = None,
+    requester_member_id: str | None = None,
+) -> dict:
+    """Add a new member (ghost member) to the group. Requires admin/owner."""
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
+
+    # RBAC: only admin/owner can add members
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        requester = await repo.get_by_id(requester_uuid)
+        if not requester or requester.tenant_id != tenant_uuid or requester.role not in ("admin", "owner"):
+            raise ValueError("Access denied: only admins or owners can add members.")
 
     existing = await repo.get_by_name(tenant_uuid, name)
     if existing:
         return fail(f"Member '{name}' already exists.")
 
-    member = await repo.create(tenant_id=tenant_uuid, name=name, balance=0)
+    member = await repo.create(tenant_id=tenant_uuid, name=name, phone=phone, balance=0)
     await db.commit()
 
     return ok(
@@ -76,6 +89,7 @@ async def update_member(
     member_identifier: str,
     name: str | None = None,
     role: str | None = None,
+    phone: str | None = None,
     requester_member_id: str | None = None,
 ) -> dict:
     """Update a member's details. Role changes require admin/owner."""
@@ -86,16 +100,17 @@ async def update_member(
     if not member or member.tenant_id != tenant_uuid:
         raise ValueError(f"Member '{member_identifier}' not found.")
 
+    # RBAC: only admin/owner can update members
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        requester = await repo.get_by_id(requester_uuid)
+        if not requester or requester.tenant_id != tenant_uuid or requester.role not in ("admin", "owner"):
+            raise ValueError("Access denied: only admins or owners can update member details.")
+
     if role is not None:
         valid_roles = {"owner", "admin", "member", "guest"}
         if role not in valid_roles:
             raise ValueError(f"Invalid role '{role}'. Must be one of: {', '.join(valid_roles)}")
-        # RBAC: only admin/owner can change roles
-        if requester_member_id:
-            requester_uuid = uuid.UUID(requester_member_id)
-            requester = await repo.get_by_id(requester_uuid)
-            if not requester or requester.tenant_id != tenant_uuid or requester.role not in ("admin", "owner"):
-                raise ValueError("Access denied: only admins or owners can change member roles.")
         member.role = role
 
     if name is not None:
@@ -104,7 +119,10 @@ async def update_member(
             raise ValueError(f"Name '{name}' is already taken by another member.")
         member.name = name
 
-    if name is None and role is None:
+    if phone is not None:
+        member.phone = phone
+
+    if name is None and role is None and phone is None:
         return fail("No changes specified.")
 
     await db.commit()

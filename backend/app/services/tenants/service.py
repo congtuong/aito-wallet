@@ -112,8 +112,18 @@ class TenantService:
         """Leave a tenant."""
         await self.member_repo.delete(member_id)
 
-    async def update(self, tenant_id: uuid.UUID, name: str) -> Tenant:
-        """Update a tenant's editable fields."""
+    async def update(
+        self, tenant_id: uuid.UUID, name: str, requester_member_id: uuid.UUID
+    ) -> Tenant:
+        """Update a tenant's editable fields. Only admins/owners can update."""
+        member = await self.member_repo.get_by_id(requester_member_id)
+        if (
+            not member
+            or member.tenant_id != tenant_id
+            or member.role not in ("admin", "owner")
+        ):
+            raise ValueError("Only admins or owners can update tenant")
+
         tenant = await self.tenant_repo.update(tenant_id, name=name)
         if tenant is None:
             raise ValueError("Tenant not found")

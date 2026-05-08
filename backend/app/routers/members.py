@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.member import MemberCreate, MemberResponse, MemberUpdate
 from app.services.members.service import MemberService
-from app.shared.dependencies import get_tenant_member
+from app.shared.dependencies import get_tenant_member, get_admin_member
 from app.models.tenant_member import TenantMember
 from app.schemas.pagination import PaginationParams, PaginatedResponse
 
@@ -38,7 +38,7 @@ async def list_members(
 async def add_member(
     tenant_id: uuid.UUID,
     data: MemberCreate,
-    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Add a new member to a tenant. Creates a ghost member if no user exists."""
@@ -57,7 +57,7 @@ async def update_member(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
     data: MemberUpdate,
-    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Update a member's details."""
@@ -78,7 +78,7 @@ async def update_member(
 async def remove_member(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    current_member: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Remove a member from a tenant."""

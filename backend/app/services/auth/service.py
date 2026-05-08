@@ -1,16 +1,20 @@
 import uuid
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 from app.auth.jwt import create_token, verify_token
 from app.auth.password import hash_password, verify_password
 from app.config import settings
 from app.models.user import User
+from app.services.members.service import MemberService
 from app.shared.repository import RepositoryProtocol
 
 
 class AuthService:
-    def __init__(self, repository: RepositoryProtocol[User]):
+    def __init__(self, repository: RepositoryProtocol[User], db: AsyncSession):
         self._repository = repository
+        self._db = db
+        self._member_service = MemberService(db)
 
     async def register(
         self,
@@ -32,6 +36,11 @@ class AuthService:
             name=name,
             phone=phone,
         )
+
+        # Auto-link ghost members if phone is provided
+        if phone:
+            await self._member_service.auto_link_ghost(user.id, phone, name)
+
         return user
 
     async def login(self, email: str, password: str) -> dict[str, str]:

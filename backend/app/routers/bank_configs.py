@@ -15,7 +15,7 @@ from app.schemas.bank_config import (
     BankOption,
 )
 from app.services.payments.bankqr import BANK_LIST
-from app.shared.dependencies import get_tenant_member
+from app.shared.dependencies import get_tenant_member, get_admin_member
 
 router = APIRouter(
     prefix="/api/tenants/{tenant_id}/bank-configs", tags=["bank-configs"]
@@ -90,14 +90,10 @@ async def _ensure_single_default(
 async def create_bank_config(
     tenant_id: uuid.UUID,
     data: BankConfigCreate,
-    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Create a new bank config (admin/owner only)."""
-    if member.role not in {"owner", "admin"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
-        )
 
     bank_info = await _get_bank_info(data.bank_bin)
     if not bank_info:
@@ -130,14 +126,10 @@ async def update_bank_config(
     tenant_id: uuid.UUID,
     bank_config_id: uuid.UUID,
     data: BankConfigUpdate,
-    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Update a bank config (admin/owner only)."""
-    if member.role not in {"owner", "admin"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
-        )
 
     stmt = select(BankConfig).where(
         BankConfig.id == bank_config_id,
@@ -181,14 +173,10 @@ async def update_bank_config(
 async def delete_bank_config(
     tenant_id: uuid.UUID,
     bank_config_id: uuid.UUID,
-    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Delete a bank config (admin/owner only)."""
-    if member.role not in {"owner", "admin"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
-        )
 
     stmt = select(BankConfig).where(
         BankConfig.id == bank_config_id,

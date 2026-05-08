@@ -410,7 +410,7 @@ export default function DashboardPage({
           </CardHeader>
           <CardContent>
             <div className="text-4xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
-              {reportSummary?.total_cash_outs || 0}
+              {formatVnd(reportSummary?.total_cash_outs || 0)}
             </div>
             <p className="text-xs mt-2 text-muted-foreground font-medium">
               {t("dashboard.stats.recordedTransactions")}

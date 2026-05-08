@@ -76,15 +76,14 @@ async def update_payment_status(
     tenant_id: uuid.UUID,
     payment_id: uuid.UUID,
     status_data: PaymentVerify,
-    verifier_id: uuid.UUID,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
     try:
         if status_data.status == "verified":
-            transfer = await service.verify(payment_id, verifier_id)
+            transfer = await service.verify(tenant_id, payment_id, admin.id)
         elif status_data.status == "rejected":
-            transfer = await service.reject(payment_id, verifier_id)
+            transfer = await service.reject(tenant_id, payment_id, admin.id)
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -148,7 +147,9 @@ async def request_payment_review(
 ):
     """Payer requests receiver to review the payment."""
     try:
-        transfer = await service.request_review(payment_id, current_member.id)
+        transfer = await service.request_review(
+            tenant_id, payment_id, current_member.id
+        )
         return PaymentResponse.model_validate(transfer)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -163,7 +164,9 @@ async def approve_payment_review(
 ):
     """Receiver approves the payment review."""
     try:
-        transfer = await service.approve_payment(payment_id, current_member.id)
+        transfer = await service.approve_payment(
+            tenant_id, payment_id, current_member.id
+        )
         return PaymentResponse.model_validate(transfer)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -178,7 +181,9 @@ async def reject_payment_review(
 ):
     """Receiver rejects the payment review."""
     try:
-        transfer = await service.reject_payment(payment_id, current_member.id)
+        transfer = await service.reject_payment(
+            tenant_id, payment_id, current_member.id
+        )
         return PaymentResponse.model_validate(transfer)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

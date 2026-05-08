@@ -196,11 +196,6 @@ export function AppSidebar({
         </DropdownMenu>
       </div>
 
-      <div className={cn('px-4 pb-2 flex items-center gap-2', isCollapsed ? 'justify-center px-2' : 'justify-between px-6')}>
-        <LocaleToggle />
-        {!isCollapsed && <ThemeToggle />}
-      </div>
-
       {/* Navigation */}
       <nav className={cn("flex-1 space-y-2 p-4 transition-all duration-300 overflow-y-auto", isCollapsed ? 'p-2' : 'p-6')}>
         {navItems.map((item, idx) => {
@@ -287,6 +282,11 @@ export function AppSidebar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <div className={cn('mt-6 flex items-center gap-2', isCollapsed ? 'justify-center px-2' : 'justify-between px-2')}>
+          <LocaleToggle />
+          {!isCollapsed && <ThemeToggle />}
+        </div>
       </div>
     </aside>
   );

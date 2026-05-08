@@ -81,7 +81,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         user = await service.register(
             email="test@example.com",
@@ -102,7 +102,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         await service.register(
             email="test@example.com",
@@ -123,7 +123,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         user = await service.register(
             email="test@example.com",
@@ -141,7 +141,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         await service.register(
             email="test@example.com",
@@ -158,7 +158,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         with pytest.raises(ValueError, match="Invalid credentials"):
             await service.login("nonexistent@example.com", "password123")
@@ -169,7 +169,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         user = await service.register(
             email="test@example.com",
@@ -189,7 +189,7 @@ class TestAuthService:
         from app.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         with pytest.raises(ValueError, match="Invalid token"):
             await service.get_current_user("invalid.token")
@@ -239,7 +239,7 @@ class TestAuthRouter:
 
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
         await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
@@ -276,7 +276,7 @@ class TestAuthRouter:
 
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
         await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
@@ -309,7 +309,7 @@ class TestAuthRouter:
 
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
         await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret

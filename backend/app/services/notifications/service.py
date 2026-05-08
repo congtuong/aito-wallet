@@ -66,15 +66,11 @@ class NotificationService:
             is_read=False,
         )
 
-    async def mark_read(self, notification_id: uuid.UUID) -> bool:
+    async def mark_read(
+        self, notification_id: uuid.UUID, requester_member_id: uuid.UUID
+    ) -> bool:
         """
         Mark a notification as read.
-
-        Args:
-            notification_id: Notification UUID
-
-        Returns:
-            True if updated, False if not found
         """
         if not hasattr(self.channel, "session"):
             return False
@@ -82,6 +78,9 @@ class NotificationService:
         session: AsyncSession = self.channel.session  # type: ignore
         notification = await session.get(Notification, notification_id)
         if not notification:
+            return False
+
+        if notification.member_id != requester_member_id:
             return False
 
         notification.is_read = True

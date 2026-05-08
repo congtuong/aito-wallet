@@ -12,6 +12,8 @@ from app.schemas.cash_out import (
     CashOutUpdate,
 )
 from app.services.cash_outs.service import CashOutService
+from app.shared.dependencies import get_tenant_member
+from app.models.tenant_member import TenantMember
 from app.schemas.pagination import PaginationParams, PaginatedResponse
 from typing import Annotated
 
@@ -22,15 +24,20 @@ router = APIRouter(prefix="/api/cash-outs", tags=["cash-outs"])
 async def create_cash_out(
     tenant_id: uuid.UUID,
     data: CashOutCreate,
-    created_by: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Create a new cash out."""
+    if str(current_member.tenant_id) != str(tenant_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch"
+        )
+
     service = CashOutService(session)
     try:
         cash_out = await service.create(
             tenant_id=tenant_id,
-            created_by=created_by,
+            created_by=current_member.id,
             paid_by=data.paid_by,
             title=data.title,
             category=data.category,
@@ -85,7 +92,7 @@ async def get_cash_out(
 @router.patch("/{cash_out_id}", response_model=CashOutResponse)
 async def update_cash_out(
     cash_out_id: uuid.UUID,
-    member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     data: CashOutUpdate,
     session: AsyncSession = Depends(get_db),
 ):
@@ -98,7 +105,7 @@ async def update_cash_out(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
 
-        await service.check_can_edit(cash_out, member_id)
+        await service.check_can_edit(cash_out, current_member.id)
 
         kwargs = data.model_dump(exclude_unset=True)
         if "line_items" in kwargs and kwargs["line_items"] is not None:
@@ -118,7 +125,7 @@ async def update_cash_out(
 @router.delete("/{cash_out_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_cash_out(
     cash_out_id: uuid.UUID,
-    member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Delete a cash out (only if open and member is authorized)."""
@@ -130,7 +137,7 @@ async def delete_cash_out(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
 
-        await service.check_can_edit(cash_out, member_id)
+        await service.check_can_edit(cash_out, current_member.id)
 
         await service.delete(cash_out_id)
     except ValueError as e:
@@ -145,7 +152,7 @@ async def delete_cash_out(
 @router.post("/{cash_out_id}/close", response_model=CashOutResponse)
 async def close_cash_out(
     cash_out_id: uuid.UUID,
-    member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Close a cash out and update member balances."""
@@ -157,7 +164,7 @@ async def close_cash_out(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
 
-        await service.check_can_edit(cash_out, member_id)
+        await service.check_can_edit(cash_out, current_member.id)
 
         closed = await service.close(cash_out_id)
         return CashOutResponse.model_validate(closed)
@@ -173,7 +180,7 @@ async def close_cash_out(
 @router.post("/{cash_out_id}/cancel", response_model=CashOutResponse)
 async def cancel_cash_out(
     cash_out_id: uuid.UUID,
-    member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Cancel a closed cash out and reverse balance changes."""
@@ -185,7 +192,7 @@ async def cancel_cash_out(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
 
-        await service.check_can_edit(cash_out, member_id)
+        await service.check_can_edit(cash_out, current_member.id)
 
         cancelled = await service.cancel(cash_out_id)
         return CashOutResponse.model_validate(cancelled)
@@ -201,7 +208,7 @@ async def cancel_cash_out(
 @router.patch("/{cash_out_id}/transfer-ownership", response_model=CashOutResponse)
 async def transfer_ownership(
     cash_out_id: uuid.UUID,
-    member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     data: CashOutTransferOwnership,
     session: AsyncSession = Depends(get_db),
 ):
@@ -215,7 +222,7 @@ async def transfer_ownership(
             )
 
         transferred = await service.transfer_ownership(
-            cash_out_id, member_id, data.new_paid_by
+            cash_out_id, current_member.id, data.new_paid_by
         )
         return CashOutResponse.model_validate(transferred)
     except ValueError as e:

@@ -6,6 +6,7 @@ from app.main import app
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.models.cash_out import CashOut
+from app.shared.dependencies import get_tenant_member
 
 @pytest.mark.asyncio
 async def test_update_cash_out_with_line_items_router(db_session):
@@ -37,7 +38,12 @@ async def test_update_cash_out_with_line_items_router(db_session):
     # Dependency override
     async def override_get_db():
         yield db_session
+
+    async def override_get_tenant_member():
+        return member
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_tenant_member] = override_get_tenant_member
 
     # Test payload
     update_data = {
@@ -55,7 +61,7 @@ async def test_update_cash_out_with_line_items_router(db_session):
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.patch(
-            f"/api/cash-outs/{cash_out_id}?member_id={member_id}",
+            f"/api/cash-outs/{cash_out_id}",
             json=update_data
         )
 

@@ -27,4 +27,9 @@ export const debts: Dictionary = {
   'debts.toast.approveFailed': 'Failed to approve transfer',
   'debts.unknown': 'Unknown',
   'debts.system': 'System',
+  'debts.empty': 'No debts to display',
+  'debts.badge': 'Debt',
+  'debts.from': 'From',
+  'debts.to': 'To',
+  'debts.amount': 'Amount',
 };

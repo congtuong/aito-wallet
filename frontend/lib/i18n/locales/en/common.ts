@@ -15,4 +15,6 @@ export const common: Dictionary = {
   'common.loading': 'Loading...',
   'common.courtpay': 'CourtPay',
   'common.selectGroup': 'Select Group',
+  'common.goBack': 'Go Back',
+  'common.unknown': 'Unknown',
 };

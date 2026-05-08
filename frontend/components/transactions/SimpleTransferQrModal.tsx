@@ -98,7 +98,7 @@ export function SimpleTransferQrModal({
 
       <div className="relative group">
         <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
-        <div className="relative bg-white p-6 rounded-[2rem] shadow-2xl border border-border">
+        <div className="relative bg-white p-6 rounded-[2rem] shadow-2xl border border-primary/10">
           {qrDataUrl ? (
             <Image
               src={qrDataUrl}
@@ -131,7 +131,7 @@ export function SimpleTransferQrModal({
             {t("transfer.qr.sendRequest")}
           </Button>
         ) : (
-          <div className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+          <div className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
             <CheckCircle2 className="h-5 w-5" />
             <span className="font-bold">{t("transfer.qr.requestSent")}</span>
           </div>

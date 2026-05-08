@@ -7,9 +7,9 @@ interface BalanceBadgeProps {
 
 export function BalanceBadge({ balance }: BalanceBadgeProps) {
   const getColor = () => {
-    if (balance > 0) return 'bg-green-500/10 text-green-700 hover:bg-green-500/20'
-    if (balance < 0) return 'bg-red-500/10 text-red-700 hover:bg-red-500/20'
-    return 'bg-gray-500/10 text-gray-700 hover:bg-gray-500/20'
+    if (balance > 0) return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
+    if (balance < 0) return 'bg-destructive/10 text-destructive dark:text-rose-400 hover:bg-destructive/20'
+    return 'bg-muted text-muted-foreground hover:bg-muted/80'
   }
 
   return (

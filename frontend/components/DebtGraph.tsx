@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { ArrowRight } from 'lucide-react'
 import gsap from 'gsap'
+import { useLocale } from '@/lib/locale-context'
 import type { DebtEntry } from '@/lib/types'
 
 interface DebtGraphProps {
@@ -12,6 +13,7 @@ interface DebtGraphProps {
 }
 
 export function DebtGraph({ debts }: DebtGraphProps) {
+  const { t } = useLocale()
   const containerRef = useRef<HTMLDivElement>(null)
   const cardsRef = useRef<HTMLDivElement[]>([])
 
@@ -39,7 +41,7 @@ export function DebtGraph({ debts }: DebtGraphProps) {
   if (debts.length === 0) {
     return (
       <div className="text-center py-8 text-muted-foreground">
-        <p>No debts to display</p>
+        <p>{t('debts.empty')}</p>
       </div>
     )
   }
@@ -53,29 +55,29 @@ export function DebtGraph({ debts }: DebtGraphProps) {
             if (el) cardsRef.current[index] = el
           }}
         >
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden bg-card border-primary/5">
             <CardContent className="p-6">
               <div className="flex items-center justify-between mb-3">
-                <Badge variant="outline" className="text-sm font-medium">
-                  Debt
+                <Badge variant="outline" className="text-sm font-medium bg-primary/5 text-primary border-primary/10">
+                  {t('debts.badge')}
                 </Badge>
                 <ArrowRight className="h-4 w-4 text-muted-foreground" />
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">From</span>
-                  <span className="font-medium">{debt.from_name}</span>
+                  <span className="text-sm text-muted-foreground">{t('debts.from')}</span>
+                  <span className="font-medium text-foreground">{debt.from_name}</span>
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">To</span>
-                  <span className="font-medium">{debt.to_name}</span>
+                  <span className="text-sm text-muted-foreground">{t('debts.to')}</span>
+                  <span className="font-medium text-foreground">{debt.to_name}</span>
                 </div>
 
-                <div className="pt-2 border-t">
+                <div className="pt-2 border-t border-border">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">Amount</span>
+                    <span className="text-sm font-medium text-foreground">{t('debts.amount')}</span>
                     <span className="text-lg font-bold text-primary">
                       {new Intl.NumberFormat('vi-VN', {
                         style: 'currency',

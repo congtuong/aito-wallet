@@ -127,15 +127,15 @@ export function AppSidebar({
         "flex h-20 items-center border-b border-slate-200/50 transition-all duration-300",
         isCollapsed ? "justify-center px-2" : "gap-3 px-8"
       )}>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-lg">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
           <Trophy className="h-6 w-6" />
         </div>
         <div className={cn(
           "transition-all duration-300 ease-in-out flex flex-col overflow-hidden",
           isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs"
         )}>
-          <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">CourtPay</span>
-          <span className="block text-[10px] uppercase tracking-[0.2em] text-emerald-600 font-black whitespace-nowrap">Group Manager</span>
+          <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-foreground">CourtPay</span>
+          <span className="block text-[10px] uppercase tracking-[0.2em] text-primary font-black whitespace-nowrap">Group Manager</span>
         </div>
       </div>
 
@@ -150,15 +150,15 @@ export function AppSidebar({
                 isCollapsed ? 'h-12 justify-center gap-0 px-0' : 'px-4'
               )}
             >
-              <div className="h-8 w-8 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                <Building2 className="h-4 w-4 text-slate-600" />
+              <div className="h-8 w-8 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                <Building2 className="h-4 w-4 text-muted-foreground" />
               </div>
               <div className={cn(
                 "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
                 isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
               )}>
-                 <span className="text-[10px] uppercase font-bold text-slate-400 leading-none mb-1 whitespace-nowrap tracking-wider">{t('app.nav.myGroups')}</span>
-                 <span className="text-sm font-bold text-slate-900 truncate whitespace-nowrap">
+                 <span className="text-[10px] uppercase font-bold text-muted-foreground leading-none mb-1 whitespace-nowrap tracking-wider">{t('app.nav.myGroups')}</span>
+                 <span className="text-sm font-bold text-foreground truncate whitespace-nowrap">
                    {tenant?.name ?? t('common.selectGroup')}
                  </span>
               </div>
@@ -175,7 +175,7 @@ export function AppSidebar({
               <DropdownMenuItem
                 key={t.id}
                 asChild
-                className={`rounded-2xl mb-1 p-3 cursor-pointer transition-all ${t.id === tenantId ? "bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-900/30 dark:border-emerald-700/40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                className={`rounded-2xl mb-1 p-3 cursor-pointer transition-all ${t.id === tenantId ? "bg-primary/10 text-primary border border-primary/20" : "hover:bg-muted"}`}
               >
                 <Link href={`/t/${t.id}/dashboard`} className="flex items-center gap-3">
                   <Building2 className="h-4 w-4" />
@@ -213,8 +213,8 @@ export function AppSidebar({
                     "group w-full h-12 justify-start gap-4 rounded-2xl transition-all duration-300 relative overflow-hidden",
                     isCollapsed ? 'justify-center gap-0 px-0' : 'px-4',
                     active
-                      ? "bg-slate-900 text-white shadow-xl shadow-slate-900/10"
-                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      ? "bg-primary text-primary-foreground shadow-xl shadow-primary/10"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )}
                 >
                   <Icon className={`h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110`} />

@@ -253,9 +253,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       setNotes([newNote, ...notes]);
       setNewNoteContent("");
       setNewNoteAttachmentUrl("");
-      toast.success("Note added");
+      toast.success(t("cashOut.detail.toast.noteAdded"));
     } catch (error) {
-      toast.error("Failed to add note");
+      toast.error(t("cashOut.detail.toast.noteFailed"));
       console.error(error);
     } finally {
       setIsSubmittingNote(false);
@@ -268,9 +268,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
     try {
       await noteApi.delete(tenantId, id, noteId, currentTenantMember.id);
       setNotes(notes.filter((n) => n.id !== noteId));
-      toast.success("Note deleted");
+      toast.success(t("cashOut.detail.toast.noteDeleted"));
     } catch (error) {
-      toast.error("Failed to delete note");
+      toast.error(t("cashOut.detail.toast.noteDeleteFailed"));
       console.error(error);
     }
   };
@@ -306,9 +306,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       // Refresh transfers
       const res = await transferApi.list(tenantId);
       setTransfers(res.items);
-      toast.success("Payment approved");
+      toast.success(t("cashOut.detail.toast.approveSuccess"));
     } catch (error) {
-      toast.error("Failed to approve payment");
+      toast.error(t("cashOut.detail.toast.approveFailed"));
       console.error(error);
     } finally {
       setIsActionLoading(false);
@@ -323,9 +323,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
       // Refresh transfers
       const res = await transferApi.list(tenantId);
       setTransfers(res.items);
-      toast.success("Payment rejected");
+      toast.success(t("cashOut.detail.toast.rejectSuccess"));
     } catch (error) {
-      toast.error("Failed to reject payment");
+      toast.error(t("cashOut.detail.toast.rejectFailed"));
       console.error(error);
     } finally {
       setIsActionLoading(false);
@@ -343,13 +343,13 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   if (!cashOut) {
     return (
       <div className="w-full py-8 text-center">
-        <p className="text-muted-foreground">Cash out not found</p>
+        <p className="text-muted-foreground">{t("cashOut.detail.notFound")}</p>
         <Button
           variant="outline"
           className="mt-4"
           onClick={() => router.back()}
         >
-          Go Back
+          {t("common.goBack")}
         </Button>
       </div>
     );
@@ -543,7 +543,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                       >
                         <div className="min-w-0">
                           <p className="font-medium text-sm truncate text-foreground">
-                            {member?.name || "Unknown"}
+                            {member?.name || t("common.unknown")}
                           </p>
                           {member?.phone && (
                             <p className="text-[10px] text-muted-foreground">

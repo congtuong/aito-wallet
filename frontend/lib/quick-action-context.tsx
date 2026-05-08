@@ -23,7 +23,6 @@ export function QuickActionProvider({ children }: { children: React.ReactNode })
   };
   const close = () => {
     setIsOpen(false);
-    setActiveType("none");
   };
 
   return (

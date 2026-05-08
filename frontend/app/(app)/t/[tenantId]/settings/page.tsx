@@ -653,7 +653,7 @@ export default function SettingsPage() {
                   {t("settings.telegram.status")}
                 </p>
                 {telegramStatus?.is_linked ? (
-                  <p className="text-sm text-green-600 font-medium">
+                  <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">
                     {t("settings.telegram.linked")} ✅
                   </p>
                 ) : (
@@ -683,8 +683,8 @@ export default function SettingsPage() {
               </div>
             )}
 
-            <div className="rounded-lg bg-blue-50 p-3 border border-blue-100">
-              <p className="text-xs text-blue-800 leading-tight">
+            <div className="rounded-lg bg-primary/5 p-3 border border-primary/10">
+              <p className="text-xs text-primary leading-tight">
                 <strong>{t("settings.telegram.howTitle")}</strong>{" "}
                 {t("settings.telegram.howBody")}
               </p>
@@ -785,8 +785,8 @@ export default function SettingsPage() {
                 {previewConfig?.bank_account_name}
               </p>
             </div>
-            <div className="w-full rounded-lg bg-orange-50 p-3 border border-orange-100">
-              <p className="text-[10px] text-orange-800 leading-tight">
+            <div className="w-full rounded-lg bg-amber-500/10 p-3 border border-amber-500/20">
+              <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-tight">
                 <strong>{t("settings.bank.previewNoteTitle")}</strong>{" "}
                 {t("settings.bank.previewNoteBody")}
               </p>

@@ -2,6 +2,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Pencil, Trash2, Landmark, QrCode } from "lucide-react"
+import { useLocale } from "@/lib/locale-context"
 import type { BankConfigResponse } from "@/lib/types"
 
 interface BankConfigCardProps {
@@ -18,8 +19,10 @@ function maskAccountNumber(accountNumber: string): string {
 }
 
 export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR }: BankConfigCardProps) {
+  const { t } = useLocale()
+
   return (
-    <Card className="group overflow-hidden border-muted-foreground/10 bg-gradient-to-br from-card to-muted/30 transition-all hover:shadow-lg hover:border-primary/20">
+    <Card className="group overflow-hidden border-primary/5 bg-card transition-all hover:shadow-lg hover:border-primary/20">
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
@@ -28,10 +31,10 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-lg">{config.bank_short_name}</span>
+                <span className="font-bold text-lg text-foreground">{config.bank_short_name}</span>
                 {config.is_default && (
                   <Badge className="bg-primary/20 text-primary hover:bg-primary/30 border-none px-1.5 py-0 text-[10px] uppercase font-bold tracking-wider">
-                    Default
+                    {t("settings.bank.default")}
                   </Badge>
                 )}
               </div>
@@ -42,7 +45,7 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
           </div>
           <div className="flex gap-1">
             {onPreviewQR && (
-              <Button variant="ghost" size="icon" onClick={onPreviewQR} title="Preview QR">
+              <Button variant="ghost" size="icon" onClick={onPreviewQR} title={t("settings.bank.previewQR")}>
                 <QrCode className="h-4 w-4 text-muted-foreground" />
               </Button>
             )}
@@ -61,14 +64,14 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
 
         <div className="mt-6 space-y-3">
           <div className="flex flex-col">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Account number</span>
-            <span className="font-mono text-base font-medium tracking-tight">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("settings.bank.accountNumber")}</span>
+            <span className="font-mono text-base font-medium tracking-tight text-foreground">
               {maskAccountNumber(config.bank_account_number)}
             </span>
           </div>
           <div className="flex flex-col">
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Account name</span>
-            <span className="font-semibold uppercase text-sm tracking-wide">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{t("settings.bank.accountName")}</span>
+            <span className="font-semibold uppercase text-sm tracking-wide text-foreground">
               {config.bank_account_name}
             </span>
           </div>
@@ -76,7 +79,7 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
 
         {config.label && (
           <div className="mt-4">
-            <Badge variant="outline" className="text-[10px] font-medium border-muted-foreground/20 text-muted-foreground">
+            <Badge variant="outline" className="text-[10px] font-medium border-primary/10 bg-primary/5 text-primary">
               {config.label}
             </Badge>
           </div>

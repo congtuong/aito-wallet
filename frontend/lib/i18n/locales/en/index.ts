@@ -15,6 +15,7 @@ import { copilot } from "./copilot";
 import { home } from "./home";
 import { landing } from "./landing";
 import { profile } from "./profile";
+import { quickaction } from "./quickaction";
 import { transfer } from "./transfer";
 import { guide } from "./guide";
 import { Dictionary } from "../../types";
@@ -37,6 +38,7 @@ export const enMessages: Dictionary = {
   ...home,
   ...landing,
   ...profile,
+  ...quickaction,
   ...transfer,
   ...guide,
 };

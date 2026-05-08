@@ -14,4 +14,6 @@ export const common: Dictionary = {
   'common.loading': 'Đang tải...',
   'common.courtpay': 'CourtPay',
   'common.selectGroup': 'Chọn nhóm',
+  'common.goBack': 'Quay lại',
+  'common.unknown': 'Không xác định',
 };

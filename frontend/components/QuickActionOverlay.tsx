@@ -29,6 +29,7 @@ import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import type { MemberResponse } from "@/lib/types";
 import { useQuickAction, type ActionType } from "@/lib/quick-action-context";
+import { useLocale } from "@/lib/locale-context";
 
 
 interface QuickActionOverlayProps {
@@ -40,6 +41,7 @@ export function QuickActionOverlay({
   tenantId,
   onSuccess
 }: QuickActionOverlayProps) {
+  const { t } = useLocale();
   const { isOpen, close, activeType } = useQuickAction();
   const [activeAction, setActiveAction] = useState<ActionType>("none");
   const [members, setMembers] = useState<MemberResponse[]>([]);
@@ -47,25 +49,43 @@ export function QuickActionOverlay({
   const { user } = useAuth();
   const formsRef = useRef<HTMLDivElement>(null);
   const contentWrapperRef = useRef<HTMLDivElement>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
+  const [lastTenantId, setLastTenantId] = useState(tenantId);
+
+  // Sync state during render to avoid useEffect cascading renders
+  if (isOpen && !prevOpen) {
+    setPrevOpen(true);
+    setActiveAction(activeType);
+    setIsMembersLoading(true);
+  } else if (!isOpen && prevOpen) {
+    setPrevOpen(false);
+  }
+
+  if (tenantId !== lastTenantId) {
+    setLastTenantId(tenantId);
+    if (isOpen) {
+      setIsMembersLoading(true);
+    }
+  }
 
   useEffect(() => {
-    if (isOpen) {
-      if (!tenantId) return;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsMembersLoading(true);
+    if (isOpen && tenantId && isMembersLoading) {
       memberApi.list(tenantId)
         .then((data) => setMembers(data.items))
         .catch(console.error)
         .finally(() => setIsMembersLoading(false));
-
-      // Set initial action if provided via context
-      if (activeType !== "none") {
-        setActiveAction(activeType);
-      }
-    } else {
-      setActiveAction("none");
     }
-  }, [isOpen, tenantId, activeType]);
+  }, [isOpen, tenantId, isMembersLoading]);
+
+  // Reset local state when modal is closed
+  useEffect(() => {
+    if (!isOpen) {
+      const timer = setTimeout(() => {
+        setActiveAction("none");
+      }, 500); // Wait for Dialog exit animation
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
 
   const currentMember = findCurrentTenantMember(members, user?.id);
 
@@ -143,7 +163,7 @@ export function QuickActionOverlay({
   };
 
   const handleSuccess = () => {
-    toast.success("Record updated successfully");
+    toast.success(t("quickAction.toast.success"));
     if (onSuccess) onSuccess();
     resetAndClose();
   };
@@ -152,7 +172,7 @@ export function QuickActionOverlay({
     <Dialog open={isOpen} onOpenChange={(open) => !open && resetAndClose()}>
       <DialogContent
         className={cn(
-          "rounded-[3rem] border-none shadow-2xl p-0 overflow-hidden bg-slate-50/95 backdrop-blur-2xl transition-all duration-500 ease-in-out",
+          "rounded-[3rem] border-none shadow-2xl p-0 overflow-hidden bg-background/95 backdrop-blur-2xl transition-all duration-500 ease-in-out dark:bg-slate-900/95",
           activeAction === "none" ? "max-w-2xl" : "max-w-4xl"
         )}
       >
@@ -165,24 +185,24 @@ export function QuickActionOverlay({
                     variant="ghost"
                     size="sm"
                     onClick={handleBack}
-                    className="rounded-2xl h-12 w-12 p-0 bg-white/50 hover:bg-white border border-primary/5 hover:border-primary/20 transition-all"
+                    className="rounded-2xl h-12 w-12 p-0 bg-background/50 hover:bg-background border border-primary/5 hover:border-primary/20 transition-all dark:bg-slate-800/50 dark:hover:bg-slate-800"
                   >
                     <ChevronLeft className="h-6 w-6" />
                   </Button>
                 )}
               </div>
               <div className="flex-1 text-center">
-                <DialogTitle className="text-2xl md:text-3xl font-heading font-black tracking-tight bg-gradient-to-br from-slate-900 to-slate-600 bg-clip-text text-transparent">
-                  {activeAction === "none" && "Quick Actions"}
-                  {activeAction === "expense" && "New Expense"}
-                  {activeAction === "member" && "Add New Member"}
-                  {activeAction === "topup" && "Record Top-up"}
+                <DialogTitle className="text-2xl md:text-3xl font-heading font-black tracking-tight bg-gradient-to-br from-slate-900 to-slate-600 dark:from-slate-100 dark:to-slate-400 bg-clip-text text-transparent">
+                  {activeAction === "none" && t("quickAction.title")}
+                  {activeAction === "expense" && t("quickAction.expense.title")}
+                  {activeAction === "member" && t("quickAction.member.title")}
+                  {activeAction === "topup" && t("quickAction.topup.title")}
                 </DialogTitle>
-                <DialogDescription className="font-bold text-xs md:text-sm text-slate-500 mt-1">
-                  {activeAction === "none" && "What would you like to record today?"}
-                  {activeAction === "expense" && "Split an expense across group members."}
-                  {activeAction === "member" && "Add a new ghost or registered member."}
-                  {activeAction === "topup" && "Record money received from a member."}
+                <DialogDescription className="font-bold text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  {activeAction === "none" && t("quickAction.desc")}
+                  {activeAction === "expense" && t("quickAction.expense.desc")}
+                  {activeAction === "member" && t("quickAction.member.desc")}
+                  {activeAction === "topup" && t("quickAction.topup.desc")}
                 </DialogDescription>
               </div>
               <div className="w-12" />
@@ -194,37 +214,37 @@ export function QuickActionOverlay({
               <div className="grid gap-4 grid-cols-1 md:grid-cols-3 pb-2">
                 <button
                   onClick={() => handleActionSelect("expense")}
-                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-white border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300"
+                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
                 >
                   <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <PlusCircle className="h-5 w-5 text-primary" />
                   </div>
-                  <p className="font-black text-base leading-tight mb-1">Split Expense</p>
-                  <p className="text-[10px] text-muted-foreground font-medium">Courts, shuttles, etc.</p>
+                  <p className="font-black text-base leading-tight mb-1">{t("quickAction.expense.cardTitle")}</p>
+                  <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.expense.cardDesc")}</p>
                   <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
                 </button>
 
                 <button
                   onClick={() => handleActionSelect("topup")}
-                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-white border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300"
+                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
                 >
                   <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <Wallet className="h-5 w-5 text-emerald-500" />
                   </div>
-                  <p className="font-black text-base leading-tight mb-1">Record Top-up</p>
-                  <p className="text-[10px] text-muted-foreground font-medium">Payments from members.</p>
+                  <p className="font-black text-base leading-tight mb-1">{t("quickAction.topup.cardTitle")}</p>
+                  <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.topup.cardDesc")}</p>
                   <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
                 </button>
 
                 <button
                   onClick={() => handleActionSelect("member")}
-                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-white border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300"
+                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
                 >
                   <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <UserPlus className="h-5 w-5 text-blue-500" />
                   </div>
-                  <p className="font-black text-base leading-tight mb-1">Add Member</p>
-                  <p className="text-[10px] text-muted-foreground font-medium">Invite or ghost member.</p>
+                  <p className="font-black text-base leading-tight mb-1">{t("quickAction.member.cardTitle")}</p>
+                  <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.member.cardDesc")}</p>
                   <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
                 </button>
               </div>
@@ -247,13 +267,13 @@ export function QuickActionOverlay({
                         onSubmit={async (data) => {
                           if (!tenantId) return;
                           if (!currentMember) {
-                            toast.error("You must be a member of this group to split expenses");
+                            toast.error(t("quickAction.toast.notMember"));
                             return;
                           }
                           await cashOutApi.create(tenantId, currentMember.id, data as Parameters<typeof cashOutApi.create>[2]);
                           handleSuccess();
                         }}
-                        submitLabel="Confirm Split"
+                        submitLabel={t("quickAction.expense.submit")}
                       />
                     )}
                   </div>
@@ -281,8 +301,8 @@ export function QuickActionOverlay({
                   <div className="py-2 pb-6">
                     <MemberForm
                       initialData={{ name: "", role: "member" }}
-                      title="Add New Member"
-                      submitLabel="Add Member"
+                      title={t("quickAction.member.formTitle")}
+                      submitLabel={t("quickAction.member.submit")}
                       onCancel={handleBack}
                       onSubmit={async (data) => {
                         if (!tenantId) return;

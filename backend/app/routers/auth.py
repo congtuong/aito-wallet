@@ -32,8 +32,9 @@ async def get_auth_repository(
 
 async def get_auth_service(
     repository: Annotated[SQLAlchemyRepository, Depends(get_auth_repository)],
+    session: Annotated[AsyncSession, Depends(get_db)],
 ) -> AuthService:
-    return AuthService(repository)
+    return AuthService(repository, session)
 
 
 async def get_current_user(

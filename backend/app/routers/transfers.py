@@ -22,6 +22,16 @@ async def create_transfer(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new transfer between members."""
+    # RBAC: Non-admins can only create transfers from themselves
+    if (
+        current_member.role not in ("admin", "owner")
+        and data.from_member_id != current_member.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot create transfers on behalf of other members",
+        )
+
     service = TransferService(db)
     try:
         transfer = await service.create(
@@ -31,7 +41,7 @@ async def create_transfer(
             to_id=data.to_member_id,
             amount=data.amount,
             description=data.description,
-            created_by=data.from_member_id,  # Sender creates the transfer
+            created_by=current_member.id,
         )
         return transfer
     except ValueError as e:
@@ -98,7 +108,7 @@ async def delete_transfer(
 ):
     """Delete a transfer and reverse balance changes."""
     service = TransferService(db)
-    deleted = await service.delete(transfer_id)
+    deleted = await service.delete(tenant_id, transfer_id)
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Transfer not found"

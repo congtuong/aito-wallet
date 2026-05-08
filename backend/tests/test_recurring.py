@@ -195,9 +195,9 @@ async def test_toggle_pause_resume(db_session):
         created_by=member.id,
     )
 
-    paused = await service.toggle(recurring.id)
+    paused = await service.toggle(tenant.id, recurring.id, member.id)
     assert paused.is_active is False
-    resumed = await service.toggle(recurring.id)
+    resumed = await service.toggle(tenant.id, recurring.id, member.id)
     assert resumed.is_active is True
 
 
@@ -286,7 +286,7 @@ async def test_list_recurring_with_filters(db_session):
         paid_by=member.id,
         created_by=member.id,
     )
-    await service.toggle(paused.id)
+    await service.toggle(tenant.id, paused.id, member.id)
 
     items_cat, total_cat = await service.list(tenant_id=tenant.id, category="booking")
     assert len(items_cat) == 1
@@ -317,8 +317,8 @@ async def test_delete_recurring(db_session):
         created_by=member.id,
     )
 
-    assert await service.delete(recurring.id) is True
-    assert await service.get(recurring.id) is None
+    assert await service.delete(tenant.id, recurring.id, member.id) is True
+    assert await service.get(tenant.id, recurring.id) is None
 
 
 @pytest.mark.asyncio
@@ -350,14 +350,14 @@ async def test_execute_recurring_creates_cash_out(db_session):
         created_by=member1.id,
     )
 
-    cash_out = await service.execute(recurring.id)
+    cash_out = await service.execute(tenant.id, recurring.id, member1.id)
 
-    assert cash_out.title == "Weekly Court Booking"
+    assert "Weekly Court Booking" in cash_out.title
     assert cash_out.total_amount == 200000
     assert len(cash_out.line_items) == 1
     assert len(cash_out.line_items[0].splits) == 2
 
-    updated_recurring = await service.get(recurring.id)
+    updated_recurring = await service.get(tenant.id, recurring.id)
     assert updated_recurring.next_run > datetime.now(timezone.utc)
 
 
@@ -381,10 +381,10 @@ async def test_execute_inactive_recurring_fails(db_session):
         paid_by=member.id,
         created_by=member.id,
     )
-    await service.toggle(recurring.id)
+    await service.toggle(tenant.id, recurring.id, member.id)
 
     with pytest.raises(ValueError, match="Cannot execute inactive recurring cash out"):
-        await service.execute(recurring.id)
+        await service.execute(tenant.id, recurring.id, member.id)
 
 
 @pytest.mark.asyncio
@@ -408,10 +408,10 @@ async def test_get_recurring(db_session):
         created_by=member.id,
     )
 
-    found = await service.get(recurring.id)
+    found = await service.get(tenant.id, recurring.id)
     assert found is not None
     assert found.title == "Test Recurring"
-    assert await service.get(uuid.uuid4()) is None
+    assert await service.get(tenant.id, uuid.uuid4()) is None
 
 
 @pytest.mark.asyncio
@@ -436,7 +436,9 @@ async def test_update_recurring(db_session):
     )
 
     updated = await service.update(
+        tenant.id,
         recurring.id,
+        member.id,
         title="Updated Title",
         line_items=[_line_item(description="Court", quantity=1, unit_price=150000, participant_ids=[member.id])],
     )
@@ -468,7 +470,9 @@ async def test_update_recurring_can_change_category_and_paid_by(db_session):
     )
 
     updated = await service.update(
+        tenant.id,
         recurring.id,
+        member1.id,
         category="equipment",
         paid_by=member2.id,
     )
@@ -513,7 +517,7 @@ async def test_execute_recurring_preserves_custom_split_configuration(db_session
         created_by=member1.id,
     )
 
-    cash_out = await service.execute(recurring.id)
+    cash_out = await service.execute(tenant.id, recurring.id, member1.id)
     splits = {split.member_id: split.share_amount for split in cash_out.line_items[0].splits}
 
     assert splits == {

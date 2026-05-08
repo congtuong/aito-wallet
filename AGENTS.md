@@ -56,4 +56,20 @@ SaaS-scale group expense management for badminton groups (and beyond). Multi-ten
 - See `backend/pyproject.toml` for backend dependencies
 - See `frontend/package.json` for frontend dependencies
 
+## Deployment
+Automated CI/CD is configured via GitHub Actions in `.github/workflows/production.yml`.
+
+### CI/CD Workflow
+- **CI**: Runs on every PR to `main`. Executes backend tests (pytest) and frontend tests (bun test).
+- **CD**: Runs on every push to `main`. If tests pass, it deploys to the production server via SSH.
+
+### Required GitHub Secrets
+To enable automated deployment, configure the following secrets in GitHub:
+- `PROD_HOST`: Production server IP/hostname
+- `PROD_USERNAME`: SSH username
+- `PROD_SSH_KEY`: Private SSH key
+- `PROD_PATH`: Absolute path to the project on the server
+- `PROD_ENV_FILE`: Full content of the production `.env` file
+- `PROD_PORT` (Optional): SSH port (defaults to 22)
+
 <!-- MANUAL: Custom project notes can be added below -->

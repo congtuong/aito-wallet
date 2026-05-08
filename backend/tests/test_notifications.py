@@ -24,7 +24,7 @@ async def test_create_notification(db_session):
         joined_at=datetime.now(),
     )
     db_session.add(member)
-    await db_session.commit()
+    await db_session.flush()
 
     channel = InAppChannel(db_session)
     service = NotificationService(channel)
@@ -60,7 +60,7 @@ async def test_mark_notification_read(db_session):
         joined_at=datetime.now(),
     )
     db_session.add(member)
-    await db_session.commit()
+    await db_session.flush()
 
     channel = InAppChannel(db_session)
     service = NotificationService(channel)
@@ -75,7 +75,7 @@ async def test_mark_notification_read(db_session):
 
     assert notification.is_read is False
 
-    await service.mark_read(notification.id)
+    await service.mark_read(notification.id, member_id)
 
     await db_session.refresh(notification)
     assert notification.is_read is True
@@ -95,7 +95,7 @@ async def test_mark_all_read(db_session):
         joined_at=datetime.now(),
     )
     db_session.add(member)
-    await db_session.commit()
+    await db_session.flush()
 
     channel = InAppChannel(db_session)
     service = NotificationService(channel)
@@ -145,7 +145,7 @@ async def test_list_unread_notifications(db_session):
         joined_at=datetime.now(),
     )
     db_session.add(member)
-    await db_session.commit()
+    await db_session.flush()
 
     channel = InAppChannel(db_session)
     service = NotificationService(channel)
@@ -174,7 +174,7 @@ async def test_list_unread_notifications(db_session):
     )
 
     # Mark one as read
-    await service.mark_read(n2.id)
+    await service.mark_read(n2.id, member_id)
 
     # List unread
     unread = await service.list_unread(tenant_id, member_id)
@@ -199,7 +199,7 @@ async def test_list_notifications_includes_read_entries_when_requested(db_sessio
         joined_at=datetime.now(),
     )
     db_session.add(member)
-    await db_session.commit()
+    await db_session.flush()
 
     channel = InAppChannel(db_session)
     service = NotificationService(channel)
@@ -218,7 +218,7 @@ async def test_list_notifications_includes_read_entries_when_requested(db_sessio
         title="Unread",
         message="Still unread",
     )
-    await service.mark_read(read_notification.id)
+    await service.mark_read(read_notification.id, member_id)
 
     notifications, total = await service.list_notifications(tenant_id, member_id)
 
@@ -243,7 +243,7 @@ async def test_in_app_channel_send(db_session):
         joined_at=datetime.now(),
     )
     db_session.add(member)
-    await db_session.commit()
+    await db_session.flush()
 
     channel = InAppChannel(db_session)
     await channel.send(

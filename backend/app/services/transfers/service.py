@@ -10,6 +10,7 @@ from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.activity import log_activity
 
 
 class TransferService:
@@ -102,6 +103,19 @@ class TransferService:
                 await recalculate(self.session, from_id)
             await recalculate(self.session, to_id)
 
+        # Only log if it's a P2P transfer, not a settlement or topup (those are logged in Payment/CashOut)
+        # Actually, let's log all manual creations
+        if source == "manual":
+            await log_activity(
+                self.session,
+                tenant_id,
+                created_by or to_id,
+                "created",
+                "transfer",
+                transfer.id,
+                {"amount": amount, "description": description},
+            )
+
         return transfer
 
     async def list_for_cash_out(self, cash_out_id: uuid.UUID) -> list[Transfer]:
@@ -172,20 +186,23 @@ class TransferService:
             await recalculate(self.session, transfer.from_member_id)
         await recalculate(self.session, transfer.to_member_id)
 
+        await log_activity(
+            self.session,
+            transfer.tenant_id,
+            transfer.to_member_id,  # Receiver typically completes
+            "completed",
+            "transfer",
+            transfer.id,
+        )
+
         return transfer
 
-    async def delete(self, transfer_id: uuid.UUID) -> bool:
+    async def delete(self, tenant_id: uuid.UUID, transfer_id: uuid.UUID) -> bool:
         """
         Delete a transfer and reverse balance changes.
-
-        Args:
-            transfer_id: Transfer UUID
-
-        Returns:
-            True if deleted, False if not found
         """
         transfer = await self.session.get(Transfer, transfer_id)
-        if not transfer:
+        if not transfer or transfer.tenant_id != tenant_id:
             return False
 
         from_id = transfer.from_member_id
@@ -198,6 +215,15 @@ class TransferService:
         if from_id is not None:
             await recalculate(self.session, from_id)
         await recalculate(self.session, to_id)
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            to_id,  # Fallback
+            "deleted",
+            "transfer",
+            transfer_id,
+        )
 
         return True
 

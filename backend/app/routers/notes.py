@@ -8,7 +8,13 @@ from app.schemas.cash_out_note import NoteCreate, NoteResponse
 from app.services.cash_outs.notes_service import NotesService
 from app.schemas.pagination import PaginatedResponse, PaginationParams
 
-router = APIRouter(prefix="/api/notes", tags=["notes"])
+from app.shared.dependencies import get_tenant_member
+from app.models.tenant_member import TenantMember
+from typing import Annotated
+
+router = APIRouter(
+    prefix="/api/tenants/{tenant_id}/cash-outs/{cash_out_id}/notes", tags=["notes"]
+)
 
 
 @router.post("", response_model=NoteResponse, status_code=status.HTTP_201_CREATED)
@@ -16,7 +22,7 @@ async def add_note(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     data: NoteCreate,
-    author_member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Add a note to a cash out."""
@@ -24,7 +30,7 @@ async def add_note(
     try:
         note = await service.add_note(
             cash_out_id=cash_out_id,
-            author_member_id=author_member_id,
+            author_member_id=current_member.id,
             content=data.content,
             attachment_url=data.attachment_url,
         )
@@ -37,6 +43,7 @@ async def add_note(
 async def list_notes(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: PaginationParams = Depends(),
     session: AsyncSession = Depends(get_db),
 ):
@@ -58,8 +65,7 @@ async def delete_note(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     note_id: uuid.UUID,
-    requester_member_id: uuid.UUID,
-    is_admin: bool = False,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Delete a note. Only the author or an admin can delete."""
@@ -67,8 +73,8 @@ async def delete_note(
     try:
         await service.delete_note(
             note_id=note_id,
-            requester_member_id=requester_member_id,
-            is_admin=is_admin,
+            requester_member_id=current_member.id,
+            is_admin=current_member.role in ("admin", "owner"),
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

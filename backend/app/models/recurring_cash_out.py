@@ -1,7 +1,8 @@
 import uuid
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
+from datetime import datetime
 
 from app.models.base import Base, BaseMixin
 
@@ -19,5 +20,5 @@ class RecurringCashOut(Base, BaseMixin):
     total_amount: Mapped[int] = mapped_column(Integer)
     line_items: Mapped[str] = mapped_column(Text)  # JSON array of line item templates
     cron_pattern: Mapped[str] = mapped_column(String)  # e.g. "weekly:tue", "monthly:1"
-    next_run: Mapped[str | None] = mapped_column(nullable=True)
+    next_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

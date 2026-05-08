@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.activity_log import ActivityLog
 from app.schemas.pagination import PaginationParams, PaginatedResponse
+from app.shared.dependencies import get_tenant_member
+from app.models.tenant_member import TenantMember
 from typing import Annotated
 from sqlalchemy import func
 
@@ -31,6 +33,7 @@ class ActivityResponse(BaseModel):
 @router.get("/{tenant_id}", response_model=PaginatedResponse[ActivityResponse])
 async def list_activity(
     tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     member_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db),

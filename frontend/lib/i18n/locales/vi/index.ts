@@ -16,6 +16,7 @@ import { home } from "./home";
 import { landing } from "./landing";
 import { profile } from "./profile";
 import { transfer } from "./transfer";
+import { guide } from "./guide";
 import { Dictionary } from "../../types";
 
 export const viMessages: Dictionary = {
@@ -37,4 +38,5 @@ export const viMessages: Dictionary = {
   ...landing,
   ...profile,
   ...transfer,
+  ...guide,
 };

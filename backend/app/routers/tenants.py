@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.tenant import TenantCreate, TenantResponse, TenantJoin, TenantUpdate
 from app.services.tenants.service import TenantService
-from app.shared.dependencies import get_current_user
-from app.models.user import User
+from app.shared.dependencies import get_current_user, get_admin_member
+from app.models import User, TenantMember
 
 router = APIRouter(prefix="/api/tenants", tags=["tenants"])
 
@@ -75,20 +75,10 @@ async def get_tenant(
 async def update_tenant(
     tenant_id: uuid.UUID,
     data: TenantUpdate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Update a tenant that the current user belongs to."""
-    from app.shared.repository import SQLAlchemyRepository
-    from app.models.tenant_member import TenantMember
-
-    member_repo = SQLAlchemyRepository(TenantMember, db)
-    members = await member_repo.get_all(tenant_id=tenant_id, user_id=current_user.id)
-    if not members:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not a member of this tenant",
-        )
+    """Update a tenant's settings. Only admins/owners can update."""
     if data.name is None or not data.name.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -97,7 +87,9 @@ async def update_tenant(
 
     service = TenantService(db)
     try:
-        tenant = await service.update(tenant_id, data.name.strip())
+        tenant = await service.update(
+            tenant_id, data.name.strip(), requester_member_id=admin_member.id
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
@@ -119,7 +111,14 @@ async def join_tenant(
 ):
     """Join a tenant using an invite code."""
     service = TenantService(db)
-    member = await service.join(current_user.id, data.invite_code)
+    try:
+        member = await service.join(current_user.id, data.invite_code)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+
     tenant = await service.tenant_repo.get_by_id(member.tenant_id)
     return TenantResponse(
         id=tenant.id,
@@ -154,20 +153,12 @@ async def leave_tenant(
 @router.delete("/{tenant_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_tenant(
     tenant_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Delete a tenant. Only the owner can delete."""
-    from app.shared.repository import SQLAlchemyRepository
-    from app.models.tenant_member import TenantMember
-
-    member_repo = SQLAlchemyRepository(TenantMember, db)
-    members = await member_repo.get_all(tenant_id=tenant_id, user_id=current_user.id)
-    if not members:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not a member of this tenant",
-        )
-
+    """Delete a tenant. Only the owner can delete (enforced in service)."""
     service = TenantService(db)
-    await service.delete(tenant_id, members[0].id)
+    try:
+        await service.delete(tenant_id, admin_member.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))

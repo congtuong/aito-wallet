@@ -9,6 +9,8 @@ from app.schemas.notification import NotificationResponse
 from app.services.notifications.in_app import InAppChannel
 from app.services.notifications.service import NotificationService
 from app.schemas.pagination import PaginationParams, PaginatedResponse
+from app.shared.dependencies import get_tenant_member, get_admin_member
+from app.models.tenant_member import TenantMember
 from typing import Annotated
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
@@ -30,6 +32,7 @@ class MarkReadResponse(BaseModel):
 async def create_notification(
     tenant_id: uuid.UUID,
     data: NotificationCreate,
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new notification."""
@@ -48,11 +51,19 @@ async def create_notification(
 async def list_unread_notifications(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     unread_only: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """List notifications for a member."""
+    """List notifications for a member. Regular members can only see their own."""
+    if current_member.role not in ["admin", "owner"] and current_member.id != member_id:
+        from fastapi import HTTPException, status
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot view notifications for other members",
+        )
     channel = InAppChannel(db)
     service = NotificationService(channel)
     items, total = await service.list_notifications(
@@ -74,12 +85,13 @@ async def list_unread_notifications(
 async def mark_notification_read(
     tenant_id: uuid.UUID,
     notification_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
     """Mark a notification as read."""
     channel = InAppChannel(db)
     service = NotificationService(channel)
-    success = await service.mark_read(notification_id)
+    success = await service.mark_read(notification_id, current_member.id)
     return MarkReadResponse(success=success)
 
 
@@ -87,9 +99,17 @@ async def mark_notification_read(
 async def mark_all_read(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
     """Mark all notifications as read for a member."""
+    if current_member.role not in ["admin", "owner"] and current_member.id != member_id:
+        from fastapi import HTTPException, status
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot mark notifications read for other members",
+        )
     channel = InAppChannel(db)
     service = NotificationService(channel)
     count = await service.mark_all_read(tenant_id, member_id)

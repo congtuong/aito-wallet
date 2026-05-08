@@ -9,7 +9,7 @@ from app.shared.repository import SQLAlchemyRepository
 class TestAuthRefresh:
     async def test_login_returns_both_tokens(self, db_session):
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         await service.register(
             email="refresh@example.com", # pragma: allowlist secret
@@ -29,7 +29,7 @@ class TestAuthRefresh:
 
     async def test_refresh_token_rotation(self, db_session):
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         await service.register(
             email="rotate@example.com", # pragma: allowlist secret
@@ -53,14 +53,14 @@ class TestAuthRefresh:
 
     async def test_refresh_with_invalid_token_raises(self, db_session):
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         with pytest.raises(ValueError, match="Invalid refresh token"):
             await service.refresh("invalid.token.here")
 
     async def test_refresh_with_access_token_raises(self, db_session):
         repo = SQLAlchemyRepository(User, db_session)
-        service = AuthService(repo)
+        service = AuthService(repo, db_session)
 
         await service.register(
             email="wrongtype@example.com", # pragma: allowlist secret

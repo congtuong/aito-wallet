@@ -197,7 +197,7 @@ async def test_delete_transfer_reverses_balances(db_session):
     assert payer.balance == 0
     assert transfer.amount == 50_000
 
-    await service.delete(transfer.id)
+    await service.delete(tenant_id, transfer.id)
     await db_session.refresh(from_member)
     await db_session.refresh(to_member)
     await db_session.refresh(payer)

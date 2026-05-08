@@ -224,7 +224,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
     )
     assert ghost_response.status_code == 201
 
-    # Register a new user with matching phone — should NOT auto-link
+    # Register a new user with matching phone — should auto-link
     register_response = await async_client.post(
         "/api/auth/register",
         json={
@@ -237,7 +237,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
     assert register_response.status_code == 200
     new_token = register_response.json()["token"]
 
-    # Verify ghost was NOT linked during registration (security)
+    # Verify ghost WAS linked during registration
     members_response = await async_client.get(
         f"/api/tenants/{tenant_id}/members",
         headers={"Authorization": f"Bearer {owner_token}"},
@@ -245,34 +245,33 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
     assert members_response.status_code == 200
     members = members_response.json()["items"]
 
-    # Ghost should still be unlinked (name unchanged)
+    # Ghost should be linked (renamed to "Real User")
     ghost_member = next((m for m in members if m["phone"] == "5555555555"), None)
     assert ghost_member is not None
-    assert ghost_member["name"] == "Ghost Member"  # NOT renamed to "Real User"
+    assert ghost_member["name"] == "Real User"
+    assert ghost_member["user_id"] is not None
 
-    # Now the user joins the tenant via invite code — ghost SHOULD link
+    # Now the user checks their tenants — should already see the club
+    my_tenants_res = await async_client.get(
+        "/api/tenants",
+        headers={"Authorization": f"Bearer {new_token}"},
+    )
+    assert my_tenants_res.status_code == 200
+    my_tenants = my_tenants_res.json()
+    assert any(t["id"] == tenant_id for t in my_tenants)
+
+    # Get invite code to test join
     tenant_data = await async_client.get(
         f"/api/tenants/{tenant_id}",
         headers={"Authorization": f"Bearer {owner_token}"},
     )
     invite_code = tenant_data.json()["invite_code"]
 
+    # Joining should now return "Already a member"
     join_response = await async_client.post(
         "/api/tenants/join",
         headers={"Authorization": f"Bearer {new_token}"},
         json={"invite_code": invite_code},
     )
-    assert join_response.status_code in (200, 201)
-
-    # Verify ghost is now linked after join
-    members_response2 = await async_client.get(
-        f"/api/tenants/{tenant_id}/members",
-        headers={"Authorization": f"Bearer {owner_token}"},
-    )
-    assert members_response2.status_code == 200
-    members2 = members_response2.json()["items"]
-
-    linked_member = next((m for m in members2 if m["phone"] == "5555555555"), None)
-    assert linked_member is not None
-    assert linked_member["name"] == "Real User"  # Now renamed
-    assert linked_member["user_id"] is not None  # Now linked
+    assert join_response.status_code == 400
+    assert "already a member" in join_response.json()["detail"].lower()

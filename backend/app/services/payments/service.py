@@ -23,6 +23,7 @@ from app.services.notifications.in_app import InAppChannel
 from app.services.notifications.service import NotificationService
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.activity import log_activity
 
 
 class PaymentService:
@@ -119,7 +120,7 @@ class PaymentService:
         amount: int,
         description: str | None = None,
     ) -> Transfer:
-        return await TransferService(self.db).create(
+        transfer = await TransferService(self.db).create(
             tenant_id=tenant_id,
             cash_out_id=None,
             from_id=None,
@@ -131,14 +132,25 @@ class PaymentService:
             settlement_method="manual",
             source="manual",
         )
+        await log_activity(
+            self.db,
+            tenant_id,
+            member_id,
+            "created",
+            "payment",
+            transfer.id,
+            {"amount": amount, "description": description},
+        )
+        return transfer
 
     async def verify(
         self,
+        tenant_id: uuid.UUID,
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
     ) -> Transfer:
         transfer = await self.transfer_repo.get_by_id(payment_id)
-        if not transfer:
+        if not transfer or transfer.tenant_id != tenant_id:
             raise ValueError("Payment not found")
         if transfer.status != "pending":
             raise ValueError(f"Cannot verify payment with status: {transfer.status}")
@@ -150,17 +162,26 @@ class PaymentService:
         transfer.completed_at = datetime.now(UTC)
         await self.db.flush()
 
+        await log_activity(
+            self.db,
+            tenant_id,
+            verifier_member_id,
+            "verified",
+            "payment",
+            transfer.id,
+        )
         await recalculate(self.db, transfer.to_member_id)
         return transfer
 
     async def reject(
         self,
+        tenant_id: uuid.UUID,
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
     ) -> Transfer:
         transfer = await self.transfer_repo.get_by_id(payment_id)
-        if not transfer:
-            raise ValueError("Payment not found")
+        if not transfer or transfer.tenant_id != tenant_id:
+            raise ValueError(f"Payment {payment_id} not found")
         if transfer.status not in ["pending", "progressing"]:
             raise ValueError(f"Cannot reject payment with status: {transfer.status}")
 
@@ -179,16 +200,26 @@ class PaymentService:
         transfer.status = "rejected"
         transfer.verified_by = verifier_member_id
         await self.db.flush()
+
+        await log_activity(
+            self.db,
+            transfer.tenant_id,
+            verifier_member_id,
+            "rejected",
+            "payment",
+            transfer.id,
+        )
         return transfer
 
     async def request_review(
         self,
+        tenant_id: uuid.UUID,
         transfer_id: uuid.UUID,
         requester_id: uuid.UUID,
     ) -> Transfer:
         transfer = await self.transfer_repo.get_by_id(transfer_id)
-        if not transfer:
-            raise ValueError("Transfer not found")
+        if not transfer or transfer.tenant_id != tenant_id:
+            raise ValueError(f"Payment {transfer_id} not found")
         if transfer.status != "pending":
             raise ValueError(
                 f"Cannot request review for transfer with status: {transfer.status}"
@@ -253,12 +284,13 @@ class PaymentService:
 
     async def approve_payment(
         self,
+        tenant_id: uuid.UUID,
         transfer_id: uuid.UUID,
         approver_id: uuid.UUID,
     ) -> Transfer:
         transfer = await self.transfer_repo.get_by_id(transfer_id)
-        if not transfer:
-            raise ValueError("Transfer not found")
+        if not transfer or transfer.tenant_id != tenant_id:
+            raise ValueError(f"Payment {transfer_id} not found")
         if transfer.status != "progressing":
             raise ValueError(f"Cannot approve transfer with status: {transfer.status}")
         approver = await self.member_repo.get_by_id(approver_id)
@@ -278,6 +310,15 @@ class PaymentService:
         transfer.completed_at = datetime.now(UTC)
         await self.db.flush()
 
+        await log_activity(
+            self.db,
+            transfer.tenant_id,
+            approver_id,
+            "approved",
+            "payment",
+            transfer.id,
+        )
+
         await recalculate(self.db, transfer.to_member_id)
         if transfer.from_member_id:
             await recalculate(self.db, transfer.from_member_id)
@@ -286,10 +327,11 @@ class PaymentService:
 
     async def reject_payment(
         self,
+        tenant_id: uuid.UUID,
         transfer_id: uuid.UUID,
         rejecter_id: uuid.UUID,
     ) -> Transfer:
-        return await self.reject(transfer_id, rejecter_id)
+        return await self.reject(tenant_id, transfer_id, rejecter_id)
 
     async def list_payments(
         self,

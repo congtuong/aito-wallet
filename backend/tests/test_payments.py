@@ -180,7 +180,7 @@ class TestPaymentService:
         )
 
         # Verify payment
-        verified = await service.verify(transfer.id, admin_member.id)
+        verified = await service.verify(tenant.id, transfer.id, admin_member.id)
 
         assert verified.status == "completed"
         assert verified.verified_by == admin_member.id
@@ -209,7 +209,7 @@ class TestPaymentService:
         )
 
         # Reject payment
-        rejected = await service.reject(transfer.id, admin_member.id)
+        rejected = await service.reject(tenant.id, transfer.id, admin_member.id)
 
         assert rejected.status == "rejected"
         assert rejected.verified_by == admin_member.id
@@ -295,7 +295,7 @@ class TestPaymentService:
 
         pending = await service.record_manual(tenant.id, member.id, 100000, "Pending payment")
         verified = await service.record_manual(tenant.id, member.id, 150000, "Verified payment")
-        await service.verify(verified.id, admin_member.id)
+        await service.verify(tenant.id, verified.id, admin_member.id)
 
         pending_payments, total = await service.list_payments(tenant.id, status="pending")
         assert len(pending_payments) == 1

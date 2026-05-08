@@ -19,7 +19,7 @@ from app.schemas.report import (
 )
 from app.services.reporting.service import ReportingService
 from app.services.reporting.export import export_to_csv
-from app.shared.dependencies import get_tenant_member
+from app.shared.dependencies import get_tenant_member, get_admin_member
 from app.models.tenant_member import TenantMember
 from app.schemas.pagination import PaginatedData, PaginationParams
 
@@ -86,7 +86,7 @@ async def get_debts(
 @router.get("/export", response_model=ExportResponse)
 async def export_data(
     tenant_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
     format: str = Query(
         "csv", description="Export format (currently only csv supported)"

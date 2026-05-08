@@ -112,19 +112,13 @@ async def set_initial_pin(
     if member.pin:
         raise HTTPException(status_code=400, detail="PIN already set")
 
-    # Verify phone number
-    print(
-        f"DEBUG: Setting PIN for {member.name}. DB phone: '{member.phone}', Input phone: '{data.phone}'"
-    )
     if not member.phone or member.phone.strip() != data.phone.strip():
-        print(f"DEBUG: Phone mismatch. DB: '{member.phone}', Input: '{data.phone}'")
         raise HTTPException(
             status_code=401, detail="Phone number does not match registered member"
         )
 
     member.pin = data.pin
     await db.commit()
-    print(f"DEBUG: PIN set successfully for {member.name}")
     return {"message": "PIN set successfully"}
 
 

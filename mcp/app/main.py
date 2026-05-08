@@ -124,7 +124,7 @@ async def get_balance(name: str) -> dict:
 
 
 @mcp.tool()
-async def add_member(name: str) -> dict:
+async def add_member(name: str, phone: str | None = None) -> dict:
     """Add a new 'ghost member' to the group.
 
     A ghost member is a person tracked for balance purposes who doesn't have an individual
@@ -132,14 +132,16 @@ async def add_member(name: str) -> dict:
 
     Args:
         name: The display name of the new member.
+        phone: The phone number of the member (optional). Used for auto-linking to real accounts.
 
     Returns:
         Structured dict: {success, message, data: {id, name, balance, role}}.
         Returns fail envelope if name already exists.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await member_tools.add_member(db, tenant_id, name)
+        return await member_tools.add_member(db, tenant_id, name, phone, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -147,13 +149,15 @@ async def update_member(
     member_identifier: str,
     name: str | None = None,
     role: str | None = None,
+    phone: str | None = None,
 ) -> dict:
-    """Update a member's name or role.
+    """Update a member's name, role, or phone.
 
     Args:
         member_identifier: The member's current name or UUID.
         name: New display name (optional). Must be unique within the group.
         role: New role — one of 'owner', 'admin', 'member', 'guest' (optional).
+        phone: New phone number (optional).
 
     Returns:
         Structured dict: {success, message, data: {id, name, role}}.
@@ -165,7 +169,7 @@ async def update_member(
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with get_db() as db:
-        return await member_tools.update_member(db, tenant_id, member_identifier, name, role, requester_member_id=member_id)
+        return await member_tools.update_member(db, tenant_id, member_identifier, name, role, phone, requester_member_id=member_id)
 
 
 @mcp.tool()

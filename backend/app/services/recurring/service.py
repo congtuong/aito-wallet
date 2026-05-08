@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -14,6 +15,10 @@ from app.services.cash_outs.custom_split import CustomSplit
 from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.service import CashOutService
+from app.shared.activity import log_activity
+
+
+logger = logging.getLogger(__name__)
 
 
 class RecurringService:
@@ -62,11 +67,24 @@ class RecurringService:
         )
         self.session.add(recurring)
         await self.session.flush()
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            created_by,
+            "created",
+            "recurring_cash_out",
+            recurring.id,
+        )
         return recurring
 
-    async def get(self, recurring_id: uuid.UUID) -> RecurringCashOut | None:
+    async def get(
+        self, tenant_id: uuid.UUID, recurring_id: uuid.UUID
+    ) -> RecurringCashOut | None:
         """Get a recurring cash out by ID."""
-        stmt = select(RecurringCashOut).where(RecurringCashOut.id == recurring_id)
+        stmt = select(RecurringCashOut).where(
+            RecurringCashOut.id == recurring_id, RecurringCashOut.tenant_id == tenant_id
+        )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -98,23 +116,65 @@ class RecurringService:
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total_count
 
-    async def toggle(self, recurring_id: uuid.UUID) -> RecurringCashOut:
+    async def list_due(self) -> list[RecurringCashOut]:
+        """List all active recurring cash outs that are due for execution."""
+        now = datetime.now(timezone.utc)
+        # Handle SQLite naive datetimes by ensuring aware comparison
+        # In a real PostgreSQL app, this is handled by the DB driver.
+        stmt = select(RecurringCashOut).where(
+            RecurringCashOut.is_active, RecurringCashOut.next_run <= now
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def run_all_due(self) -> tuple[int, int]:
+        """Run all due recurring expenses. Returns (success_count, fail_count)."""
+        due_items = await self.list_due()
+        success = 0
+        failed = 0
+
+        for item in due_items:
+            try:
+                await self.execute(item.tenant_id, item.id)
+                success += 1
+            except Exception as e:
+                logger.error(f"Failed to execute recurring expense {item.id}: {str(e)}")
+                failed += 1
+
+        await self.session.commit()
+        return success, failed
+
+    async def toggle(
+        self, tenant_id: uuid.UUID, recurring_id: uuid.UUID, actor_id: uuid.UUID
+    ) -> RecurringCashOut:
         """Toggle pause/resume on a recurring cash out."""
-        recurring = await self.get(recurring_id)
+        recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
 
         recurring.is_active = not recurring.is_active
         await self.session.flush()
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            actor_id,
+            "updated",
+            "recurring_cash_out",
+            recurring.id,
+            changes={"is_active": recurring.is_active},
+        )
         return recurring
 
     async def update(
         self,
+        tenant_id: uuid.UUID,
         recurring_id: uuid.UUID,
+        actor_id: uuid.UUID,
         **kwargs,
     ) -> RecurringCashOut:
         """Update a recurring cash out."""
-        recurring = await self.get(recurring_id)
+        recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
 
@@ -139,38 +199,89 @@ class RecurringService:
             recurring.next_run = self._calculate_next_run(kwargs["cron_pattern"])
 
         await self.session.flush()
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            actor_id,
+            "updated",
+            "recurring_cash_out",
+            recurring.id,
+        )
         return recurring
 
-    async def delete(self, recurring_id: uuid.UUID) -> bool:
+    async def delete(
+        self, tenant_id: uuid.UUID, recurring_id: uuid.UUID, actor_id: uuid.UUID
+    ) -> bool:
         """Delete a recurring cash out."""
-        recurring = await self.get(recurring_id)
+        recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             return False
 
         await self.session.delete(recurring)
         await self.session.flush()
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            actor_id,
+            "deleted",
+            "recurring_cash_out",
+            recurring_id,
+        )
         return True
 
-    async def execute(self, recurring_id: uuid.UUID) -> CashOut:
-        """Execute a recurring cash out to create a cash out."""
-        recurring = await self.get(recurring_id)
+    async def execute(
+        self,
+        tenant_id: uuid.UUID,
+        recurring_id: uuid.UUID,
+        actor_id: uuid.UUID | None = None,
+    ) -> CashOut:
+        """Execute a recurring cash out now.
+
+        Args:
+            tenant_id: Tenant UUID
+            recurring_id: Recurring cash out UUID
+            actor_id: Optional member UUID who manually triggered this.
+                     None if triggered by system cron.
+        """
+        recurring = await self.get(tenant_id, recurring_id)
         if not recurring:
             raise ValueError(f"Recurring cash out {recurring_id} not found")
 
         if not recurring.is_active:
             raise ValueError("Cannot execute inactive recurring cash out")
 
-        cash_out = await CashOutService(self.session).create(
-            tenant_id=recurring.tenant_id,
+        line_items = json.loads(recurring.line_items)
+
+        # We need a CashOutService to perform the actual creation
+        service = CashOutService(self.session)
+
+        # Create the cash out
+        # Note: CashOutService.create will handle balance logic if we close it
+        cash_out = await service.create(
+            tenant_id=tenant_id,
             created_by=recurring.created_by,
             paid_by=recurring.paid_by,
-            title=recurring.title,
+            title=f"{recurring.title} (Recurring {datetime.now().strftime('%Y-%m-%d')})",
             category=recurring.category,
-            line_items_data=self._deserialize_line_items(recurring.line_items),
+            line_items_data=line_items,
         )
 
+        # Update next_run
         recurring.next_run = self._calculate_next_run(recurring.cron_pattern)
         await self.session.flush()
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            actor_id or recurring.created_by,  # Log system runs as created_by
+            "executed",
+            "recurring_cash_out",
+            recurring.id,
+            changes={"cash_out_id": str(cash_out.id)},
+        )
+
         return cash_out
 
     def _serialize_line_items(self, line_items: list[dict]) -> tuple[str, int]:

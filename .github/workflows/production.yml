@@ -77,7 +77,10 @@ jobs:
           command_timeout: 20m
           script: |
             set -e
+            # Ensure the deployment directory exists
+            mkdir -p ${{ secrets.PROD_PATH }}
             cd ${{ secrets.PROD_PATH }}
+            DEPLOY_DIR=$(pwd)
 
             # Clean up previous deployment to ensure a fresh start
             find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +

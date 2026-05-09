@@ -329,7 +329,7 @@ export default function TransactionHistoryTable({
         </div>
 
         {isLoading ? (
-          <div className="flex h-48 items-center justify-center">
+          <div className="flex h-48 items-center justify-center" role="status">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (

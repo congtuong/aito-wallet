@@ -119,33 +119,20 @@ export function TransactionForm({
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "topup" ? (
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="member">Member *</Label>
-                <Select value={memberId} onValueChange={setMemberId}>
-                  <SelectTrigger id="member">
-                    <SelectValue placeholder="Select member" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {members.map((member) => (
-                      <SelectItem key={member.id} value={member.id}>
-                        {member.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="amount">Amount (VND) *</Label>
-                <Input
-                  id="amount"
-                  type="number"
-                  min="0"
-                  step="1000"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="member">Member *</Label>
+              <Select value={memberId} onValueChange={setMemberId}>
+                <SelectTrigger id="member">
+                  <SelectValue placeholder="Select member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {members.map((member) => (
+                    <SelectItem key={member.id} value={member.id}>
+                      {member.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
@@ -182,13 +169,26 @@ export function TransactionForm({
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Input
-              id="description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="amount">Amount (VND) *</Label>
+              <Input
+                id="amount"
+                type="number"
+                min="0"
+                step="1000"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="description">Description</Label>
+              <Input
+                id="description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </div>
           </div>
 
           <Button type="submit" disabled={isSubmitting}>

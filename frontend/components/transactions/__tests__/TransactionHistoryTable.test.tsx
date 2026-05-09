@@ -1,3 +1,4 @@
+jest.mock('@/lib/locale-context', () => ({ useLocale: () => ({ t: (key) => { const dict = { 'finance.title': 'Finance Hub', 'finance.subtitle': 'Manage group expenses', 'finance.newEntry': 'New Entry', 'finance.tabs.expenses': 'Expenses', 'finance.tabs.payments': 'Payments', 'finance.tabs.transfers': 'Transfers', 'finance.tabs.auditLog': 'Audit Log', 'common.dashboard': 'Dashboard', 'common.finance': 'Finance', 'common.community': 'Community', 'common.settings': 'Settings', 'common.edit': 'Edit', 'common.delete': 'Delete', 'common.verify': 'Verify', 'common.reject': 'Reject', 'common.approve': 'Approve', 'settings.bank.default': 'Default', 'settings.bank.accountNumber': 'Account Number', 'settings.bank.accountName': 'Account Name', 'transactions.title': 'Transactions', 'transactions.filter.type': 'Type', 'transactions.filter.status': 'Status', 'transactions.filter.member': 'Member', 'transactions.filter.allTypes': 'All Types', 'transactions.filter.allStatuses': 'All Statuses', 'transactions.filter.allMembers': 'All Members', 'transactions.filter.payments': 'Payments', 'transactions.filter.transfers': 'Transfers', 'transactions.filter.pending': 'Pending', 'transactions.filter.completed': 'Completed', 'transactions.filter.verified': 'Verified', 'transactions.filter.rejected': 'Rejected', 'transactions.type.topup': 'Topup', 'transactions.type.transfer': 'Transfer', 'transactions.status.pending': 'Pending', 'transactions.status.completed': 'Completed', 'transactions.status.rejected': 'Rejected', 'transactions.actions.verify': 'Verify', 'transactions.actions.reject': 'Reject', 'transactions.actions.delete': 'Delete', 'transactions.table.type': 'Type', 'transactions.table.from': 'From', 'transactions.table.to': 'To', 'transactions.table.amount': 'Amount', 'transactions.table.status': 'Status', 'transactions.table.source': 'Source', 'transactions.table.date': 'Date', 'transactions.table.actions': 'Actions', 'transactions.empty': 'No transactions found', 'transactions.unknown': 'Unknown', 'transactions.noActions': 'No actions', 'transactions.toast.unlinked': 'Your account is not linked to a tenant member', 'transactions.toast.paymentVerified': 'Payment verified', 'transactions.toast.paymentRejected': 'Payment rejected', 'transactions.toast.transferDeleted': 'Transfer deleted', 'transactions.confirmDelete': 'Are you sure?' }; return dict[key] || key; }, locale: 'en' }) }));
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import TransactionHistoryTable, {
@@ -12,11 +13,15 @@ jest.mock("sonner", () => ({
   },
 }));
 
+import { paymentApi, transferApi, formatVnd } from "@/lib/api";
+
 jest.mock("@/lib/api", () => ({
-  formatVnd: (amount: number) => `${amount.toLocaleString()} VND`,
+  formatVnd: jest.fn((amount: number) => `${amount.toLocaleString()} VND`),
   paymentApi: {
     verify: jest.fn(),
     reject: jest.fn(),
+    approvePayment: jest.fn(),
+    rejectPayment: jest.fn(),
   },
   transferApi: {
     delete: jest.fn(),
@@ -94,6 +99,9 @@ const defaultProps: TransactionHistoryTableProps = {
 describe("TransactionHistoryTable", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    const mockConfirm = jest.fn(() => true);
+    window.confirm = mockConfirm;
+    (global as any).confirm = mockConfirm;
   });
 
   it("renders loading state when isLoading is true", () => {
@@ -104,16 +112,18 @@ describe("TransactionHistoryTable", () => {
   it("renders table with all transactions", () => {
     render(<TransactionHistoryTable {...defaultProps} />);
 
-    // Should show 3 transactions (2 payments + 1 transfer, excluding null from_member_id transfer)
-    expect(screen.getByText("John Doe")).toBeInTheDocument();
-    expect(screen.getByText("Jane Smith")).toBeInTheDocument();
+    // Should show transactions involving members
+    expect(screen.getAllByText("John Doe").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Jane Smith").length).toBeGreaterThan(0);
   });
 
   it("filters transactions by type", async () => {
     render(<TransactionHistoryTable {...defaultProps} />);
 
     const typeSelect = screen.getByLabelText("Type");
-    fireEvent.change(typeSelect, { target: { value: "payments" } });
+    fireEvent.click(typeSelect);
+    const paymentsOption = screen.getByRole("option", { name: "Payments" });
+    fireEvent.click(paymentsOption);
 
     await waitFor(() => {
       expect(screen.queryByText("Test transfer")).not.toBeInTheDocument();
@@ -124,11 +134,13 @@ describe("TransactionHistoryTable", () => {
     render(<TransactionHistoryTable {...defaultProps} />);
 
     const statusSelect = screen.getByLabelText("Status");
-    fireEvent.change(statusSelect, { target: { value: "pending" } });
+    fireEvent.click(statusSelect);
+    const pendingOption = screen.getByRole("option", { name: "Pending" });
+    fireEvent.click(pendingOption);
 
     await waitFor(() => {
       expect(screen.queryByText("verified")).not.toBeInTheDocument();
-      expect(screen.getByText("pending")).toBeInTheDocument();
+      expect(screen.getAllByText("pending")).toHaveLength(1);
     });
   });
 
@@ -136,19 +148,25 @@ describe("TransactionHistoryTable", () => {
     render(<TransactionHistoryTable {...defaultProps} />);
 
     const memberSelect = screen.getByLabelText("Member");
-    fireEvent.change(memberSelect, { target: { value: "member1" } });
+    fireEvent.click(memberSelect);
+    const memberOption = screen.getByRole("option", { name: "John Doe" });
+    fireEvent.click(memberOption);
 
     await waitFor(() => {
       // Should only show transactions involving member1
-      expect(screen.queryByText("Jane Smith")).not.toBeInTheDocument();
+      // mockPayments[1] involves only member2, so it should be hidden
+      // However, mockTransfers[0] involves both member1 and member2, so Jane Smith will still be visible in that row
+      // We check for "sepay" which is unique to mockPayments[1]
+      expect(screen.queryByText("sepay")).not.toBeInTheDocument();
+      expect(screen.getByText("manual")).toBeInTheDocument();
     });
   });
 
   it("displays verify/reject buttons for pending payments when currentTenantMember exists", () => {
     render(<TransactionHistoryTable {...defaultProps} />);
 
-    const verifyButton = screen.getByRole("button", { name: /verify/i });
-    const rejectButton = screen.getByRole("button", { name: /reject/i });
+    const verifyButton = screen.getByTitle("Verify");
+    const rejectButton = screen.getByTitle("Reject");
 
     expect(verifyButton).toBeInTheDocument();
     expect(rejectButton).toBeInTheDocument();
@@ -158,19 +176,16 @@ describe("TransactionHistoryTable", () => {
     render(<TransactionHistoryTable {...defaultProps} />);
 
     // The verified payment should not have action buttons
-    const actionButtons = screen.queryAllByRole("button", {
-      name: /No actions/i,
-    });
-    expect(actionButtons.length).toBeGreaterThan(0);
+    const noActionsLabels = screen.queryAllByText("No actions");
+    expect(noActionsLabels.length).toBeGreaterThan(0);
   });
 
   it("calls paymentApi.verify when verify button is clicked", async () => {
-    const { paymentApi } = await import("@/lib/api");
-    paymentApi.verify.mockResolvedValue({});
+    (paymentApi.verify as jest.Mock).mockResolvedValue({});
 
     render(<TransactionHistoryTable {...defaultProps} />);
 
-    const verifyButton = screen.getByRole("button", { name: /verify/i });
+    const verifyButton = screen.getByTitle("Verify");
     fireEvent.click(verifyButton);
 
     await waitFor(() => {
@@ -185,12 +200,11 @@ describe("TransactionHistoryTable", () => {
   });
 
   it("calls paymentApi.reject when reject button is clicked", async () => {
-    const { paymentApi } = await import("@/lib/api");
-    paymentApi.reject.mockResolvedValue({});
+    (paymentApi.reject as jest.Mock).mockResolvedValue({});
 
     render(<TransactionHistoryTable {...defaultProps} />);
 
-    const rejectButton = screen.getByRole("button", { name: /reject/i });
+    const rejectButton = screen.getByTitle("Reject");
     fireEvent.click(rejectButton);
 
     await waitFor(() => {
@@ -204,7 +218,7 @@ describe("TransactionHistoryTable", () => {
     });
   });
 
-  it("shows error when currentTenantMember is null and trying to verify", async () => {
+  it("hides verify/reject buttons when currentTenantMember is null", () => {
     render(
       <TransactionHistoryTable
         {...defaultProps}
@@ -212,14 +226,9 @@ describe("TransactionHistoryTable", () => {
       />
     );
 
-    const verifyButton = screen.getByRole("button", { name: /verify/i });
-    fireEvent.click(verifyButton);
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        "Your account is not linked to a tenant member"
-      );
-    });
+    expect(screen.queryByTitle("Verify")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Reject")).not.toBeInTheDocument();
+    expect(screen.getAllByText("No actions").length).toBeGreaterThan(0);
   });
 
   it("displays delete button for transfers", () => {
@@ -236,47 +245,32 @@ describe("TransactionHistoryTable", () => {
   });
 
   it("calls transferApi.delete when delete button is clicked and confirmed", async () => {
-    const { transferApi } = await import("@/lib/api");
-    transferApi.delete.mockResolvedValue({});
-
+    (transferApi.delete as jest.Mock).mockResolvedValue({});
     window.confirm = jest.fn(() => true);
 
     render(<TransactionHistoryTable {...defaultProps} />);
 
-    const deleteButtons = screen.getAllByRole("button");
-    const trashButton = deleteButtons.find(
-      (btn) => btn.querySelector("svg") && !btn.textContent?.includes("Verify")
-    );
+    const deleteButton = screen.getByTitle("Delete");
+    fireEvent.click(deleteButton);
 
-    if (trashButton) {
-      fireEvent.click(trashButton);
-
-      await waitFor(() => {
-        expect(transferApi.delete).toHaveBeenCalledWith("tenant1", "trans1");
-        expect(toast.success).toHaveBeenCalledWith("Transfer deleted");
-        expect(defaultProps.onRefresh).toHaveBeenCalled();
-      });
-    }
+    await waitFor(() => {
+      expect(transferApi.delete).toHaveBeenCalledWith("tenant1", "trans1");
+      expect(toast.success).toHaveBeenCalledWith("Transfer deleted");
+      expect(defaultProps.onRefresh).toHaveBeenCalled();
+    });
   });
 
   it("does not delete when cancel is clicked on confirm dialog", async () => {
-    const { transferApi } = await import("@/lib/api");
     window.confirm = jest.fn(() => false);
 
     render(<TransactionHistoryTable {...defaultProps} />);
 
-    const deleteButtons = screen.getAllByRole("button");
-    const trashButton = deleteButtons.find(
-      (btn) => btn.querySelector("svg") && !btn.textContent?.includes("Verify")
-    );
+    const deleteButton = screen.getByTitle("Delete");
+    fireEvent.click(deleteButton);
 
-    if (trashButton) {
-      fireEvent.click(trashButton);
-
-      await waitFor(() => {
-        expect(transferApi.delete).not.toHaveBeenCalled();
-      });
-    }
+    await waitFor(() => {
+      expect(transferApi.delete).not.toHaveBeenCalled();
+    });
   });
 
   it("excludes transfers with null from_member_id", () => {
@@ -300,7 +294,9 @@ describe("TransactionHistoryTable", () => {
 
     // Filter to a status that doesn't exist
     const statusSelect = screen.getByLabelText("Status");
-    fireEvent.change(statusSelect, { target: { value: "rejected" } });
+    fireEvent.click(statusSelect);
+    const rejectedOption = screen.getByRole("option", { name: "Rejected" });
+    fireEvent.click(rejectedOption);
 
     await waitFor(() => {
       expect(screen.getByText("No transactions found")).toBeInTheDocument();

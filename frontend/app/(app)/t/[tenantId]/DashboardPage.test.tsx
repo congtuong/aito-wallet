@@ -1,26 +1,54 @@
-import "@/test-env";
+jest.mock('@/lib/locale-context', () => ({ 
+  useLocale: () => ({ 
+    t: (key) => { 
+      const dict = { 
+        'dashboard.titleFallback': 'Dashboard',
+        'dashboard.heroSubtitle': 'Welcome back',
+        'dashboard.actions.splitExpense': 'Split Expense',
+        'dashboard.actions.recordTopup': 'Top-up Member',
+        'dashboard.actions.addMember': 'Add Member',
+        'dashboard.actions.settings': 'Settings',
+        'dashboard.attention.title': 'Needs Attention',
+        'dashboard.stats.groupBalance': 'Group Balance',
+        'dashboard.stats.activeMembers': 'Active Members',
+        'dashboard.stats.totalExpenses': 'Total Expenses',
+      }; 
+      return dict[key] || key; 
+    }, 
+    locale: 'en' 
+  }) 
+}));
 import { render, screen } from "@testing-library/react";
 
 // 1. Mocks first
 jest.mock("@/lib/api", () => ({
   tenantApi: { get: jest.fn().mockResolvedValue({ name: "Club" }) },
-  memberApi: { list: jest.fn().mockResolvedValue([]) },
-  cashOutApi: { list: jest.fn().mockResolvedValue([]) },
+  memberApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
+  cashOutApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
+  transferApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
+  reportApi: { summary: jest.fn().mockResolvedValue(null) },
   formatVnd: (val: number) => `${val} VND`,
+}));
+
+jest.mock("@/lib/quick-action-context", () => ({
+  useQuickAction: () => ({ open: jest.fn() }),
 }));
 
 jest.mock("react", () => {
   const actual = require("react");
   return {
     ...actual,
-    use: (_promise: Promise<{ tenantId: string }>) => ({
-      tenantId: "tenant-1",
-    }),
+    use: (promise: any) => {
+      if (promise && promise.then) {
+        return { tenantId: "tenant-1" };
+      }
+      return promise;
+    },
   };
 });
 
 // 2. Component import second
-import DashboardPage from "./page";
+import DashboardPage from "./dashboard/page";
 
 describe("DashboardPage", () => {
   it("renders quick action buttons", async () => {

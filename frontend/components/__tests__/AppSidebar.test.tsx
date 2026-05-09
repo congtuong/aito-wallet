@@ -1,11 +1,10 @@
-import { render, screen } from '@testing-library/react'
+const { render, screen } = require('@testing-library/react');
 
 // 1. Mocks must come before component imports in Bun
 jest.mock('next/navigation', () => ({
   usePathname: () => '/t/tenant-1/dashboard',
 }))
 
-jest.mock('@/lib/locale-context', () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dictionary: Record<string, string> = {

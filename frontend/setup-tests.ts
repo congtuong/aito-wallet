@@ -1,63 +1,130 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-require-imports */
-import './init-dom';
 
-// 1. SET UP MOCKS FIRST (before any other imports)
+// 1. Initialize JSDOM Singleton
+if (!(global as any).document) {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
+    url: 'http://localhost',
+    pretendToBeVisual: true,
+  });
+
+  const globals: any = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    Node: dom.window.Node,
+    Element: dom.window.Element,
+    HTMLElement: dom.window.HTMLElement,
+    Event: dom.window.Event,
+    DocumentFragment: dom.window.DocumentFragment,
+    HTMLCollection: dom.window.HTMLCollection,
+    NodeList: dom.window.NodeList,
+    CharacterData: dom.window.CharacterData,
+    Comment: dom.window.Comment,
+    MouseEvent: dom.window.MouseEvent,
+    KeyboardEvent: dom.window.KeyboardEvent,
+    CustomEvent: dom.window.CustomEvent,
+    getComputedStyle: dom.window.getComputedStyle,
+    requestAnimationFrame: (callback: any) => setTimeout(callback, 0),
+    cancelAnimationFrame: (id: any) => clearTimeout(id),
+    self: dom.window,
+    TextEncoder: require('util').TextEncoder,
+    TextDecoder: require('util').TextDecoder,
+    MutationObserver: class {
+      constructor() {}
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    },
+  };
+
+  Object.entries(globals).forEach(([key, value]) => {
+    Object.defineProperty(global, key, { value, writable: true, configurable: false });
+    Object.defineProperty(globalThis, key, { value, writable: true, configurable: false });
+  });
+
+  const storageMock = () => {
+    let storage: { [key: string]: string } = {};
+    return {
+      getItem: (key: string) => (key in storage ? storage[key] : null),
+      setItem: (key: string, value: string) => { storage[key] = value || ''; },
+      removeItem: (key: string) => { delete storage[key]; },
+      clear: () => { storage = {}; },
+      get length() { return Object.keys(storage).length; },
+      key: (i: number) => Object.keys(storage)[i] || null,
+    };
+  };
+
+  (global as any).localStorage = storageMock();
+  (global as any).sessionStorage = storageMock();
+  (globalThis as any).localStorage = (global as any).localStorage;
+  (globalThis as any).sessionStorage = (global as any).sessionStorage;
+}
+
+// 2. Import Libraries and Extend Expect
+import * as matchers from '@testing-library/jest-dom/matchers';
+const { expect: bunExpect, afterEach, beforeEach } = require('bun:test');
+const { cleanup } = require('@testing-library/react');
+
+if (!(bunExpect as any)._JEST_DOM_EXTENDED) {
+  (bunExpect as any).extend(matchers);
+  (bunExpect as any)._JEST_DOM_EXTENDED = true;
+}
+
+// 3. Set up Global Mocks
 const { mock } = require('bun:test');
 const React = require('react');
 
-// Mock locale context
 mock.module('@/lib/locale-context', () => ({
   useLocale: () => ({
-    t: (key: string) => key,
-    locale: 'en',
-    setLocale: () => {},
+    t: (key: string) => {
+      const dictionary: Record<string, string> = {
+        'finance.title': 'Finance Hub',
+        'finance.subtitle': 'Manage group expenses',
+        'finance.newEntry': 'New Entry',
+        'finance.tabs.expenses': 'Expenses',
+        'finance.tabs.payments': 'Payments',
+        'finance.tabs.transfers': 'Transfers',
+        'finance.tabs.auditLog': 'Audit Log',
+        'common.dashboard': 'Dashboard',
+        'common.finance': 'Finance',
+        'common.community': 'Community',
+        'common.settings': 'Settings',
+        'common.edit': 'Edit',
+        'common.delete': 'Delete',
+        'settings.bank.default': 'Default',
+        'settings.bank.accountNumber': 'Account Number',
+        'settings.bank.accountName': 'Account Name',
+      };
+      // For tabs, sometimes it uses capitalized keys
+      if (key === 'Expenses') return 'Expenses';
+      if (key === 'Payments') return 'Payments';
+      if (key === 'Transfers') return 'Transfers';
+      if (key === 'Audit Log') return 'Audit Log';
+      
+      return dictionary[key] || key;
+    },
+    locale: 'en'
   }),
 }));
 
-// Mock auth context
 mock.module('@/lib/auth', () => ({
   useAuth: () => ({
-    user: { id: 'test-user-id', name: 'John Doe', email: 'test@example.com' },
-    token: 'test-token',
+    user: { id: 'test-user-id', name: 'Test User' },
     isAuthenticated: true,
     isLoading: false,
-    login: async () => {},
-    logout: async () => {},
   }),
 }));
 
-// Mock theme context
 mock.module('@/lib/theme-context', () => ({
-  useTheme: () => ({
-    mode: 'dark',
-    theme: 'dark',
-    setMode: () => {},
-  }),
+  useTheme: () => ({ mode: 'dark', theme: 'dark', setMode: () => {} }),
   ThemeProvider: ({ children }: any) => children,
 }));
 
-// Mock next-themes
-mock.module('next-themes', () => ({
-  useTheme: () => ({
-    theme: 'dark',
-    setTheme: () => {},
-    resolvedTheme: 'dark',
-  }),
-  ThemeProvider: ({ children }: any) => children,
-}));
-
-// Mock next/navigation
 mock.module('next/navigation', () => ({
   usePathname: () => '/',
-  useRouter: () => ({
-    push: () => {},
-    replace: () => {},
-    prefetch: () => {},
-    back: () => {},
-    forward: () => {},
-    refresh: () => {},
-  }),
+  useRouter: () => ({ push: () => {}, replace: () => {}, prefetch: () => {}, back: () => {}, refresh: () => {}, forward: () => {} }),
   useSearchParams: () => new URLSearchParams(),
   useParams: () => ({}),
   redirect: (url: string) => url,
@@ -65,123 +132,43 @@ mock.module('next/navigation', () => ({
   permanentRedirect: (url: string) => url,
 }));
 
-// Mock next/link
-mock.module('next/link', () => {
-  const MockLink = ({ children, href }: any) => React.createElement('a', { href }, children);
-  MockLink.displayName = 'MockLink';
-  return {
-    __esModule: true,
-    default: MockLink,
+mock.module('gsap', () => {
+  const gsapMock = {
+    to: () => ({}),
+    from: () => ({}),
+    fromTo: () => ({}),
+    timeline: () => ({ to: () => ({}), from: () => ({}), fromTo: () => ({}) }),
+    context: (fn: any) => { fn(); return { revert: () => {} }; },
+    registerPlugin: () => {},
   };
+  return { default: gsapMock, gsap: gsapMock };
 });
 
-// Mock UI components
-mock.module('@/components/ui/select', () => {
-  const Select = ({ children, value, onValueChange, id }: any) => {
-    return React.createElement('select', { 
-      value, 
-      id,
-      onChange: (e: any) => onValueChange && onValueChange(e.target.value) 
-    }, children);
+// 4. Jest Polyfill Singleton
+if (!(globalThis as any).jest) {
+  const jestPolyfill = {
+    fn: (impl: any) => (Bun as any).jest.fn(impl),
+    mock: (path: string, factory: any) => mock.module(path, factory),
+    clearAllMocks: () => {},
+    resetAllMocks: () => {},
+    requireActual: (path: string) => (path === 'react' ? React : require(path)),
+    spyOn: () => ({ mockReturnValue: () => {} }),
   };
-  Select.displayName = 'MockSelect';
-  const SelectTrigger = ({ children }: any) => children;
-  SelectTrigger.displayName = 'MockSelectTrigger';
-  const SelectValue = ({ placeholder, value }: any) => React.createElement('span', {}, value || placeholder);
-  SelectValue.displayName = 'MockSelectValue';
-  const SelectContent = ({ children }: any) => children;
-  SelectContent.displayName = 'MockSelectContent';
-  const SelectItem = ({ children, value }: any) => React.createElement('option', { value }, children);
-  SelectItem.displayName = 'MockSelectItem';
-  return { Select, SelectTrigger, SelectValue, SelectContent, SelectItem };
+  (global as any).jest = jestPolyfill;
+  (globalThis as any).jest = jestPolyfill;
+}
+
+// 5. Lifecycle Management
+beforeEach(() => {
+  if (document.body) {
+    document.body.innerHTML = '';
+  }
 });
 
-mock.module('@/components/ui/card', () => {
-  const Card = ({ children, className }: any) => React.createElement('div', { className }, children);
-  Card.displayName = 'MockCard';
-  const CardHeader = ({ children }: any) => React.createElement('div', {}, children);
-  CardHeader.displayName = 'MockCardHeader';
-  const CardTitle = ({ children }: any) => React.createElement('h3', {}, children);
-  CardTitle.displayName = 'MockCardTitle';
-  const CardContent = ({ children, className }: any) => React.createElement('div', { className }, children);
-  CardContent.displayName = 'MockCardContent';
-  return { Card, CardHeader, CardTitle, CardContent };
-});
-
-mock.module('@/components/ui/badge', () => {
-  const Badge = ({ children, variant, className }: any) => 
-    React.createElement('span', { className: `${className} badge-${variant}` }, children);
-  Badge.displayName = 'MockBadge';
-  return { Badge };
-});
-
-// 2. NOW IMPORT LIBRARIES
-import '@testing-library/jest-dom';
-const { cleanup } = require('@testing-library/react');
-const { afterEach } = require('bun:test');
-
-// 3. JEST POLYFILL
-const jestPolyfill = {
-  requireActual: (path: string) => {
-    if (path === 'react') return React;
-    try {
-      return require(path);
-    } catch (e) {
-      return {};
-    }
-  },
-  mock: (path: string, factory?: any) => {
-    return mock.module(path, factory || (() => ({})));
-  },
-  fn: (implementation?: any) => {
-    // @ts-expect-error - Bun.jest
-    if (typeof Bun !== 'undefined' && (Bun as any).jest) return (Bun as any).jest.fn(implementation);
-    
-    const mockFn = (...args: any[]) => {
-      mockFn.mock.calls.push(args);
-      if (implementation) return implementation(...args);
-    };
-    mockFn.mock = { calls: [] as any[][] };
-    mockFn.mockReturnValue = (val: any) => {
-      implementation = () => val;
-      return mockFn;
-    };
-    mockFn.mockResolvedValue = (val: any) => {
-      implementation = () => Promise.resolve(val);
-      return mockFn;
-    };
-    mockFn.mockRejectedValue = (val: any) => {
-      implementation = () => Promise.reject(val);
-      return mockFn;
-    };
-    mockFn.mockImplementation = (fn: any) => {
-      implementation = fn;
-      return mockFn;
-    };
-    mockFn.mockReturnValueOnce = (val: any) => {
-      const prev = implementation;
-      implementation = (...args: any[]) => {
-        implementation = prev;
-        return val;
-      };
-      return mockFn;
-    };
-    return mockFn;
-  },
-  spyOn: () => ({ mockReturnValue: () => {} }),
-  clearAllMocks: () => {},
-  resetAllMocks: () => {},
-  requireMock: (path: string) => require(path),
-};
-
-Object.defineProperty(globalThis, 'jest', {
-  get() { return jestPolyfill; },
-  set() { /* prevent overwriting */ },
-  configurable: true,
-});
-(global as any).jest = jestPolyfill;
-
-// --- DOM CLEANUP ---
 afterEach(() => {
-  cleanup();
+  try {
+    cleanup();
+  } catch (e) {}
 });
+
+export {};

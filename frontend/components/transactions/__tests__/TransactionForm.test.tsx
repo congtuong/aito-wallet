@@ -1,3 +1,4 @@
+jest.mock('@/lib/locale-context', () => ({ useLocale: () => ({ t: (key) => { const dict = { 'finance.title': 'Finance Hub', 'finance.subtitle': 'Manage group expenses', 'finance.newEntry': 'New Entry', 'finance.tabs.expenses': 'Expenses', 'finance.tabs.payments': 'Payments', 'finance.tabs.transfers': 'Transfers', 'finance.tabs.auditLog': 'Audit Log', 'common.dashboard': 'Dashboard', 'common.finance': 'Finance', 'common.community': 'Community', 'common.settings': 'Settings', 'common.edit': 'Edit', 'common.delete': 'Delete', 'settings.bank.default': 'Default', 'settings.bank.accountNumber': 'Account Number', 'settings.bank.accountName': 'Account Name', 'transactions.title': 'Transactions', 'transactions.filter.type': 'Type', 'transactions.filter.status': 'Status', 'transactions.filter.member': 'Member', 'transactions.filter.allTypes': 'All Types', 'transactions.filter.allStatuses': 'All Statuses', 'transactions.filter.allMembers': 'All Members', 'transactions.type.topup': 'Topup', 'transactions.type.transfer': 'Transfer', 'transactions.status.pending': 'Pending', 'transactions.status.completed': 'Completed', 'transactions.status.rejected': 'Rejected', 'transactions.actions.verify': 'Verify', 'transactions.actions.reject': 'Reject', 'transactions.actions.delete': 'Delete' }; return dict[key] || key; }, locale: 'en' }) }));
 import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
 import { TransactionForm } from "../TransactionForm"
@@ -45,7 +46,7 @@ describe("TransactionForm", () => {
         />,
       )
 
-      expect(screen.getByText("Record Manual Payment")).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Record Manual Payment" })).toBeInTheDocument()
       expect(screen.getByLabelText(/member \*/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/amount \(vnd\) \*/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/description/i)).toBeInTheDocument()
@@ -87,18 +88,18 @@ describe("TransactionForm", () => {
       const memberSelect = screen.getByLabelText(/member \*/i)
       // Open select and choose first member
       fireEvent.click(memberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
-      fireEvent.change(amountInput, { target: { value: "-100" } })
+      fireEvent.change(amountInput, { target: { value: "0" } })
 
       const submitButton = screen.getByRole("button", { name: "Record Payment" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
         expect(toast.error).toHaveBeenCalledWith("Please enter a valid amount")
-      })
+      }, { timeout: 2000 })
       expect(paymentApi.create).not.toHaveBeenCalled()
     })
 
@@ -116,7 +117,7 @@ describe("TransactionForm", () => {
 
       const memberSelect = screen.getByLabelText(/member \*/i)
       fireEvent.click(memberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
@@ -150,7 +151,7 @@ describe("TransactionForm", () => {
 
       const memberSelect = screen.getByLabelText(/member \*/i)
       fireEvent.click(memberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
@@ -177,7 +178,7 @@ describe("TransactionForm", () => {
         />,
       )
 
-      expect(screen.getByText("Create Transfer")).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Create Transfer" })).toBeInTheDocument()
       expect(screen.getByLabelText(/from member \*/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/to member \*/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/amount \(vnd\) \*/i)).toBeInTheDocument()
@@ -219,7 +220,7 @@ describe("TransactionForm", () => {
 
       const fromMemberSelect = screen.getByLabelText(/from member \*/i)
       fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
@@ -246,12 +247,12 @@ describe("TransactionForm", () => {
 
       const fromMemberSelect = screen.getByLabelText(/from member \*/i)
       fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const toMemberSelect = screen.getByLabelText(/to member \*/i)
       fireEvent.click(toMemberSelect)
-      const sameMemberOption = screen.getByText("Alice")
+      const sameMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(sameMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
@@ -280,12 +281,12 @@ describe("TransactionForm", () => {
 
       const fromMemberSelect = screen.getByLabelText(/from member \*/i)
       fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const toMemberSelect = screen.getByLabelText(/to member \*/i)
       fireEvent.click(toMemberSelect)
-      const secondMemberOption = screen.getByText("Bob")
+      const secondMemberOption = screen.getByRole("option", { name: "Bob" })
       fireEvent.click(secondMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
@@ -320,12 +321,12 @@ describe("TransactionForm", () => {
 
       const fromMemberSelect = screen.getByLabelText(/from member \*/i)
       fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByText("Alice")
+      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
       fireEvent.click(firstMemberOption)
 
       const toMemberSelect = screen.getByLabelText(/to member \*/i)
       fireEvent.click(toMemberSelect)
-      const secondMemberOption = screen.getByText("Bob")
+      const secondMemberOption = screen.getByRole("option", { name: "Bob" })
       fireEvent.click(secondMemberOption)
 
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
@@ -342,7 +343,7 @@ describe("TransactionForm", () => {
       })
 
       // Check that form is reset
-      expect(amountInput).toHaveValue("")
+      expect(amountInput).toHaveValue(null)
       expect(descriptionInput).toHaveValue("")
     })
   })

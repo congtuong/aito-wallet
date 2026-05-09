@@ -15,6 +15,7 @@ interface BankSelectorProps {
   placeholder?: string
   required?: boolean
   className?: string
+  id?: string
 }
 
 export function BankSelector({
@@ -25,6 +26,7 @@ export function BankSelector({
   placeholder = "Select bank...",
   required = false,
   className,
+  id = "bank-selector",
 }: BankSelectorProps) {
   const [search, setSearch] = useState("")
   const [isOpen, setIsOpen] = useState(false)
@@ -51,9 +53,10 @@ export function BankSelector({
 
   return (
     <div className={cn("space-y-2 relative", className)} ref={dropdownRef}>
-      <Label>{label} {required && "*"}</Label>
+      <Label htmlFor={id}>{label} {required && "*"}</Label>
       <div className="relative">
         <Input
+          id={id}
           placeholder={selectedBank ? `${selectedBank.shortName} - ${selectedBank.name}` : placeholder}
           value={isOpen ? search : selectedBank ? selectedBank.shortName : search}
           onChange={(e) => {

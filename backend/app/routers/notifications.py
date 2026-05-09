@@ -33,6 +33,30 @@ class MarkReadResponse(BaseModel):
     count: int = 0
 
 
+@router.get("/me", response_model=PaginatedResponse[NotificationResponse])
+async def list_global_notifications(
+    params: Annotated[PaginationParams, Depends()],
+    current_user: Annotated[User, Depends(get_current_user)],
+    unread_only: bool = False,
+    db: AsyncSession = Depends(get_db),
+):
+    """List notifications for the current user across all tenants."""
+    channel = InAppChannel(db)
+    service = NotificationService(channel)
+    items, total = await service.list_global_notifications(
+        current_user.id,
+        unread_only=unread_only,
+        page=params.page,
+        page_size=params.page_size,
+    )
+    return PaginatedResponse.create(
+        items=[NotificationResponse.model_validate(n) for n in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
 @router.post("/{tenant_id}", response_model=NotificationResponse)
 async def create_notification(
     tenant_id: uuid.UUID,
@@ -119,27 +143,3 @@ async def mark_all_read(
     service = NotificationService(channel)
     count = await service.mark_all_read(tenant_id, member_id)
     return MarkReadResponse(success=True, count=count)
-
-
-@router.get("/me", response_model=PaginatedResponse[NotificationResponse])
-async def list_global_notifications(
-    params: Annotated[PaginationParams, Depends()],
-    current_user: Annotated[User, Depends(get_current_user)],
-    unread_only: bool = False,
-    db: AsyncSession = Depends(get_db),
-):
-    """List notifications for the current user across all tenants."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    items, total = await service.list_global_notifications(
-        current_user.id,
-        unread_only=unread_only,
-        page=params.page,
-        page_size=params.page_size,
-    )
-    return PaginatedResponse.create(
-        items=[NotificationResponse.model_validate(n) for n in items],
-        total=total,
-        page=params.page,
-        page_size=params.page_size,
-    )

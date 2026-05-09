@@ -113,9 +113,18 @@ class ReportingService:
             )
             .group_by(func.date_trunc("month", Transfer.created_at))
         )
+        from datetime import datetime
+
+        def to_date(val):
+            if hasattr(val, "date"):
+                return val.date()
+            if isinstance(val, str):
+                return datetime.fromisoformat(val.replace(" ", "T")).date()
+            return val
+
         result_payments = await self.db.execute(stmt_payments)
         payments_by_month = {
-            row.month.date(): row.total_amount for row in result_payments
+            to_date(row.month): row.total_amount for row in result_payments
         }
 
         # Monthly cash outs
@@ -132,7 +141,7 @@ class ReportingService:
         )
         result_cash_outs = await self.db.execute(stmt_cash_outs)
         cash_outs_by_month = {
-            row.month.date(): row.total_amount for row in result_cash_outs
+            to_date(row.month): row.total_amount for row in result_cash_outs
         }
 
         # Monthly transfers
@@ -150,7 +159,7 @@ class ReportingService:
         )
         result_transfers = await self.db.execute(stmt_transfers)
         transfers_by_month = {
-            row.month.date(): row.total_amount for row in result_transfers
+            to_date(row.month): row.total_amount for row in result_transfers
         }
 
         # Combine all months

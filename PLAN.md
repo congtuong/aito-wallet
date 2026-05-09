@@ -544,7 +544,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ./data/db:/var/lib/postgresql/data
 
   backend:
     build: ./backend
@@ -560,9 +560,6 @@ services:
       - "3000:3000"
     depends_on:
       - backend
-
-volumes:
-  pgdata:
 ```
 
 ### Commands (uv)

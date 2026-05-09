@@ -51,10 +51,10 @@ export function BankConfigCard({ config, onEdit, onDelete, canEdit, onPreviewQR 
             )}
             {canEdit && (
               <>
-                <Button variant="ghost" size="icon" onClick={onEdit}>
+                <Button variant="ghost" size="icon" onClick={onEdit} title={t("common.edit")}>
                   <Pencil className="h-4 w-4" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={onDelete}>
+                <Button variant="ghost" size="icon" onClick={onDelete} title={t("common.delete")}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </>

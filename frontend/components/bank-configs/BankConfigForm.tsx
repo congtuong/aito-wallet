@@ -70,12 +70,13 @@ export function BankConfigForm({
             bankList={bankList}
             onChange={handleBankSelect}
             required
-            label="Bank *"
+            label="Bank"
           />
 
           <div className="space-y-2">
-            <Label>Account number *</Label>
+            <Label htmlFor="accountNumber">Account number *</Label>
             <Input
+              id="accountNumber"
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
               placeholder="Enter account number"
@@ -84,8 +85,9 @@ export function BankConfigForm({
           </div>
 
           <div className="space-y-2">
-            <Label>Account name *</Label>
+            <Label htmlFor="accountName">Account name *</Label>
             <Input
+              id="accountName"
               value={accountName}
               onChange={(e) => setAccountName(e.target.value)}
               placeholder="Enter account name"
@@ -94,8 +96,9 @@ export function BankConfigForm({
           </div>
 
           <div className="space-y-2">
-            <Label>Label</Label>
+            <Label htmlFor="label">Label</Label>
             <Input
+              id="label"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="e.g. Primary account"

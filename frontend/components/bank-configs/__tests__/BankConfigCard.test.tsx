@@ -37,7 +37,7 @@ describe("BankConfigCard", () => {
     expect(screen.getByText("Ngan Hang Nong Nong Viet Nam")).toBeInTheDocument()
     expect(screen.getByText("123****7890")).toBeInTheDocument()
     expect(screen.getByText("NGUYEN VAN A")).toBeInTheDocument()
-    expect(screen.getByText("Default")).toBeInTheDocument()
+    expect(screen.getByText("settings.bank.default")).toBeInTheDocument()
     expect(screen.getByText("Primary account")).toBeInTheDocument()
   })
 
@@ -69,8 +69,8 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    const editButton = screen.getByRole("button", { name: /edit/i })
-    const deleteButton = screen.getByRole("button", { name: /delete/i })
+    const editButton = screen.getByTitle("common.edit")
+    const deleteButton = screen.getByTitle("common.delete")
 
     expect(editButton).toBeInTheDocument()
     expect(deleteButton).toBeInTheDocument()
@@ -86,8 +86,8 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    const editButton = screen.queryByRole("button", { name: /edit/i })
-    const deleteButton = screen.queryByRole("button", { name: /delete/i })
+    const editButton = screen.queryByTitle("common.edit")
+    const deleteButton = screen.queryByTitle("common.delete")
 
     expect(editButton).not.toBeInTheDocument()
     expect(deleteButton).not.toBeInTheDocument()
@@ -103,7 +103,7 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    const editButton = screen.getByRole("button", { name: /edit/i })
+    const editButton = screen.getByTitle("common.edit")
     fireEvent.click(editButton)
 
     expect(mockOnEdit).toHaveBeenCalledTimes(1)
@@ -119,7 +119,7 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    const deleteButton = screen.getByRole("button", { name: /delete/i })
+    const deleteButton = screen.getByTitle("common.delete")
     fireEvent.click(deleteButton)
 
     expect(mockOnDelete).toHaveBeenCalledTimes(1)
@@ -140,7 +140,7 @@ describe("BankConfigCard", () => {
       />,
     )
 
-    expect(screen.queryByText("Default")).not.toBeInTheDocument()
+    expect(screen.queryByText("settings.bank.default")).not.toBeInTheDocument()
   })
 
   it("does not show label badge when label is null", () => {

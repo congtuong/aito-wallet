@@ -53,8 +53,8 @@ describe("BankConfigForm", () => {
       const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
 
-      expect(screen.getByText("Agribank - Ngan Hang Nong Nong Viet Nam")).toBeInTheDocument()
-      expect(screen.getByText("TPBank - Tien Phong Commercial Joint Stock Bank")).toBeInTheDocument()
+      expect(screen.getByText("Agribank")).toBeInTheDocument()
+      expect(screen.getByText("TPBank")).toBeInTheDocument()
     })
 
     it("filters banks by search term", () => {
@@ -69,8 +69,8 @@ describe("BankConfigForm", () => {
       fireEvent.focus(bankInput)
       fireEvent.change(bankInput, { target: { value: "TP" } })
 
-      expect(screen.getByText("TPBank - Tien Phong Commercial Joint Stock Bank")).toBeInTheDocument()
-      expect(screen.queryByText("Agribank - Ngan Hang Nong Nong Viet Nam")).not.toBeInTheDocument()
+      expect(screen.getByText("TPBank")).toBeInTheDocument()
+      expect(screen.queryByText("Agribank")).not.toBeInTheDocument()
     })
 
     it("selects a bank and fills bank_bin", () => {
@@ -85,13 +85,13 @@ describe("BankConfigForm", () => {
       fireEvent.focus(bankInput)
       fireEvent.change(bankInput, { target: { value: "Techcom" } })
 
-      const techcombankOption = screen.getByText("Techcombank - Vietnam Technological and Commercial Joint Stock Bank")
+      const techcombankOption = screen.getByText("Techcombank")
       fireEvent.click(techcombankOption)
 
       expect(bankInput).toHaveValue("Techcombank")
     })
 
-    it("shows error when required fields are missing", async () => {
+    it("shows that submit button is disabled when required fields are missing", () => {
       render(
         <BankConfigForm
           onSubmit={mockOnSubmit}
@@ -100,12 +100,7 @@ describe("BankConfigForm", () => {
       )
 
       const submitButton = screen.getByRole("button", { name: "Add account" })
-      fireEvent.click(submitButton)
-
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("Please fill in all required fields")
-      })
-      expect(mockOnSubmit).not.toHaveBeenCalled()
+      expect(submitButton).toBeDisabled()
     })
 
     it("submits successfully with valid data", async () => {
@@ -121,7 +116,7 @@ describe("BankConfigForm", () => {
       // Select bank
       const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
-      const firstBankOption = screen.getByText("Agribank - Ngan Hang Nong Nong Viet Nam")
+      const firstBankOption = screen.getByText("Agribank")
       fireEvent.click(firstBankOption)
 
       // Fill account info
@@ -174,7 +169,7 @@ describe("BankConfigForm", () => {
       // Fill form
       const bankInput = screen.getByPlaceholderText("Select bank...")
       fireEvent.focus(bankInput)
-      const firstBankOption = screen.getByText("Agribank - Ngan Hang Nong Nong Viet Nam")
+      const firstBankOption = screen.getByText("Agribank")
       fireEvent.click(firstBankOption)
 
       const accountNumberInput = screen.getByLabelText(/account number \*/i)
@@ -216,7 +211,7 @@ describe("BankConfigForm", () => {
       )
 
       expect(screen.getByText("Update bank account")).toBeInTheDocument()
-      expect(screen.getByPlaceholderText("Agribank")).toBeInTheDocument()
+      expect(screen.getByPlaceholderText("Agribank - Ngan Hang Nong Nong Viet Nam")).toBeInTheDocument()
       expect(screen.getByDisplayValue("1234567890")).toBeInTheDocument()
       expect(screen.getByDisplayValue("NGUYEN VAN A")).toBeInTheDocument()
       expect(screen.getByDisplayValue("Primary account")).toBeInTheDocument()

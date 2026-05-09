@@ -10,20 +10,20 @@ async def test_list_global_notifications(
     client: AsyncClient,
     auth_headers: dict,
     test_user,
-    session
+    db_session
 ):
     """Test fetching notifications across multiple tenants."""
     # Create two tenants
     tenant1 = Tenant(id=uuid.uuid4(), name="Tenant 1", invite_code="CODE1")
     tenant2 = Tenant(id=uuid.uuid4(), name="Tenant 2", invite_code="CODE2")
-    session.add_all([tenant1, tenant2])
-    await session.flush()
+    db_session.add_all([tenant1, tenant2])
+    await db_session.flush()
 
     # Add user to both tenants
     member1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant1.id, user_id=test_user.id, name="Member 1", role="member")
     member2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant2.id, user_id=test_user.id, name="Member 2", role="member")
-    session.add_all([member1, member2])
-    await session.flush()
+    db_session.add_all([member1, member2])
+    await db_session.flush()
 
     # Add notifications to both
     n1 = Notification(
@@ -42,8 +42,8 @@ async def test_list_global_notifications(
         title="Notif 2",
         is_read=False
     )
-    session.add_all([n1, n2])
-    await session.commit()
+    db_session.add_all([n1, n2])
+    await db_session.commit()
 
     # Fetch global notifications
     response = await client.get("/api/notifications/me", headers=auth_headers)

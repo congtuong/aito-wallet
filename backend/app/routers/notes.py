@@ -12,7 +12,9 @@ from app.shared.dependencies import get_tenant_member
 from app.models.tenant_member import TenantMember
 from typing import Annotated
 
-router = APIRouter(prefix="/api/notes", tags=["notes"])
+router = APIRouter(
+    prefix="/api/tenants/{tenant_id}/cash-outs/{cash_out_id}/notes", tags=["notes"]
+)
 
 
 @router.post("", response_model=NoteResponse, status_code=status.HTTP_201_CREATED)

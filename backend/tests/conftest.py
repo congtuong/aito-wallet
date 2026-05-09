@@ -73,11 +73,49 @@ class UUID(UserDefinedType):
 # Use in-memory SQLite for faster tests
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
+from sqlalchemy import event
+
 engine = create_async_engine(
     TEST_DATABASE_URL,
     echo=False,
     connect_args={"check_same_thread": False},
 )
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _register_sqlite_functions(dbapi_connection, connection_record):
+    """Register custom functions for SQLite to match PostgreSQL behavior."""
+
+    def date_trunc(precision, dt_str):
+        if not dt_str:
+            return None
+        from datetime import datetime
+
+        try:
+            # Handle both ISO format and space format
+            # SQLite sometimes returns strings for datetimes
+            if isinstance(dt_str, bytes):
+                dt_str = dt_str.decode()
+            dt = datetime.fromisoformat(dt_str.replace(" ", "T"))
+            if precision == "month":
+                return dt.replace(
+                    day=1, hour=0, minute=0, second=0, microsecond=0
+                ).isoformat()
+            if precision == "year":
+                return dt.replace(
+                    month=1, day=1, hour=0, minute=0, second=0, microsecond=0
+                ).isoformat()
+            if precision == "day":
+                return dt.replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                ).isoformat()
+            return dt.isoformat()
+        except (ValueError, TypeError):
+            return dt_str
+
+    dbapi_connection.create_function("date_trunc", 2, date_trunc)
+
+
 TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

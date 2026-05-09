@@ -1,8 +1,7 @@
-/** @jest-environment jsdom */
+import "@/test-env";
 import { render, screen } from "@testing-library/react";
-import DashboardPage from "./page";
 
-// Mock dependencies
+// 1. Mocks first
 jest.mock("@/lib/api", () => ({
   tenantApi: { get: jest.fn().mockResolvedValue({ name: "Club" }) },
   memberApi: { list: jest.fn().mockResolvedValue([]) },
@@ -10,9 +9,8 @@ jest.mock("@/lib/api", () => ({
   formatVnd: (val: number) => `${val} VND`,
 }));
 
-// Mock Next.js hooks
 jest.mock("react", () => {
-  const actual = jest.requireActual("react");
+  const actual = require("react");
   return {
     ...actual,
     use: (_promise: Promise<{ tenantId: string }>) => ({
@@ -20,6 +18,9 @@ jest.mock("react", () => {
     }),
   };
 });
+
+// 2. Component import second
+import DashboardPage from "./page";
 
 describe("DashboardPage", () => {
   it("renders quick action buttons", async () => {

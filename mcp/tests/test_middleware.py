@@ -159,8 +159,8 @@ async def test_mcp_request_with_valid_tenant_succeeds():
     member_id = str(uuid.uuid4())
 
     transport = ASGITransport(app=app)
-    with patch("app.middleware.ApiKeyMiddleware._validate_tenant", new_callable=AsyncMock) as mock_validate:
-        mock_validate.return_value = tenant_id
+    with patch("app.middleware.ApiKeyMiddleware._validate_membership", new_callable=AsyncMock) as mock_validate:
+        mock_validate.return_value = (tenant_id, member_id)
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.get(
@@ -174,7 +174,7 @@ async def test_mcp_request_with_valid_tenant_succeeds():
 
             # Should NOT be 401, 400, or 403
             assert response.status_code not in (401, 400, 403)
-            mock_validate.assert_called_once_with(tenant_id)
+            mock_validate.assert_called_once_with(tenant_id, member_id)
 
     settings.MCP_API_KEY = original_key
 
@@ -211,8 +211,8 @@ async def test_tenant_context_vars_set_after_validation():
     member_id = str(uuid.uuid4())
 
     transport = ASGITransport(app=test_app)
-    with patch("app.middleware.ApiKeyMiddleware._validate_tenant", new_callable=AsyncMock) as mock_validate:
-        mock_validate.return_value = tenant_id
+    with patch("app.middleware.ApiKeyMiddleware._validate_membership", new_callable=AsyncMock) as mock_validate:
+        mock_validate.return_value = (tenant_id, member_id)
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.get(

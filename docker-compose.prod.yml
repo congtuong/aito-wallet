@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: password
     # No ports exposed in production
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ./data/db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d badminton"]
       interval: 5s
@@ -110,6 +110,3 @@ services:
         condition: service_healthy
     networks:
       - default
-
-volumes:
-  pgdata:

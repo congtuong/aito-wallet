@@ -1,10 +1,8 @@
-/** @jest-environment jsdom */
 import { render, screen } from '@testing-library/react'
-import { AppSidebar } from '../AppSidebar'
 
-// Mock next/navigation
+// 1. Mocks must come before component imports in Bun
 jest.mock('next/navigation', () => ({
-  usePathname: () => '/t/tenant-1',
+  usePathname: () => '/t/tenant-1/dashboard',
 }))
 
 jest.mock('@/lib/locale-context', () => ({
@@ -28,21 +26,39 @@ jest.mock('@/lib/locale-context', () => ({
   }),
 }))
 
-// Mock next/link
 jest.mock('next/link', () => {
+  // @ts-expect-error - React is global or provided by transformer
   function MockLink({ children, href }: { children: React.ReactNode; href: string }) {
+    // @ts-expect-error - React is global
     return <a href={href}>{children}</a>
   }
   MockLink.displayName = 'MockLink'
   return MockLink
 })
 
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'user-1', name: 'John Doe', email: 'john@example.com' },
+  }),
+}))
+
+// 2. Now import the component
+import { AppSidebar } from '../AppSidebar'
+
 describe('AppSidebar', () => {
   const mockTenant = { id: 'tenant-1', name: 'Badminton Club' }
   const mockUser = { id: 'user-1', name: 'John Doe', email: 'john@example.com' }
 
   it('renders core navigation items', () => {
-    render(<AppSidebar tenantId="tenant-1" tenant={mockTenant} user={mockUser} />)
+    render(
+      <AppSidebar
+        tenantId="tenant-1"
+        tenant={mockTenant}
+        user={mockUser}
+        isCollapsed={false}
+        onToggleCollapse={() => {}}
+      />
+    )
 
     expect(screen.getByText('Dashboard')).toBeInTheDocument()
     expect(screen.getByText('Finance')).toBeInTheDocument()
@@ -51,7 +67,15 @@ describe('AppSidebar', () => {
   })
 
   it('highlights the active item', () => {
-    render(<AppSidebar tenantId="tenant-1" tenant={mockTenant} user={mockUser} />)
+    render(
+      <AppSidebar
+        tenantId="tenant-1"
+        tenant={mockTenant}
+        user={mockUser}
+        isCollapsed={false}
+        onToggleCollapse={() => {}}
+      />
+    )
     const dashboardLink = screen.getByText('Dashboard').closest('button')
     // Check for active styles in the new premium design
     expect(dashboardLink).toHaveClass('bg-primary')

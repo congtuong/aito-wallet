@@ -1,8 +1,7 @@
-/** @jest-environment jsdom */
+import "@/test-env";
 import { render, screen, waitFor } from "@testing-library/react";
-import FinancePage from "./page";
 
-// Mock dependencies
+// 1. Mocks first
 jest.mock("@/lib/api", () => ({
   cashOutApi: {
     list: jest.fn().mockResolvedValue({
@@ -55,7 +54,6 @@ jest.mock("@/lib/api", () => ({
   formatVnd: (val: number) => `${val} VND`,
 }));
 
-// Mock hooks
 jest.mock("@/lib/hooks/use-paginated-data", () => ({
   usePaginatedData: jest.fn().mockReturnValue({
     items: [],
@@ -93,7 +91,6 @@ jest.mock("@/components/transactions/SimpleTransferQrModal", () => ({
   SimpleTransferQrModal: () => null,
 }));
 
-// Mock Next.js hooks
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => "/t/tenant-1/finance",
@@ -101,7 +98,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("react", () => {
-  const actual = jest.requireActual("react");
+  const actual = require("react");
   return {
     ...actual,
     use: (_promise: Promise<{ tenantId: string }>) => ({
@@ -118,6 +115,9 @@ jest.mock("gsap", () => ({
     context: jest.fn((fn) => ({ revert: jest.fn() })),
   },
 }));
+
+// 2. Component import second
+import FinancePage from "./page";
 
 describe("FinancePage", () => {
   it("renders tabs for Expenses, Payments, Transfers, and Audit Log", async () => {
@@ -138,7 +138,7 @@ describe("FinancePage", () => {
 
   it("shows per-tab inline loading indicators", async () => {
     // Override mock to simulate loading state for expenses only
-    const { usePaginatedData } = jest.requireMock(
+    const { usePaginatedData } = require(
       "@/lib/hooks/use-paginated-data",
     );
     usePaginatedData.mockReturnValueOnce({

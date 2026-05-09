@@ -275,12 +275,12 @@ export default function TransactionHistoryTable({
       <CardContent className="space-y-4">
         <div className="grid gap-4 md:grid-cols-3">
           <div className="space-y-2">
-            <Label>{t("transactions.filter.type")}</Label>
+            <Label htmlFor="type-filter">{t("transactions.filter.type")}</Label>
             <Select
               value={typeFilter}
               onValueChange={(value) => setTypeFilter(value as TypeFilter)}
             >
-              <SelectTrigger>
+              <SelectTrigger id="type-filter">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -291,14 +291,14 @@ export default function TransactionHistoryTable({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>{t("transactions.filter.status")}</Label>
+            <Label htmlFor="status-filter">{t("transactions.filter.status")}</Label>
             <Select
               value={statusFilter}
               onValueChange={(value) =>
                 setStatusFilter(value as StatusFilter)
               }
             >
-              <SelectTrigger>
+              <SelectTrigger id="status-filter">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -311,9 +311,9 @@ export default function TransactionHistoryTable({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>{t("transactions.filter.member")}</Label>
+            <Label htmlFor="member-filter">{t("transactions.filter.member")}</Label>
             <Select value={memberFilter} onValueChange={setMemberFilter}>
-              <SelectTrigger>
+              <SelectTrigger id="member-filter">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -389,6 +389,7 @@ export default function TransactionHistoryTable({
                               size="sm"
                               onClick={() => handleVerifyPayment(transaction.id)}
                               disabled={isUpdating === transaction.id}
+                              title={t("common.verify")}
                             >
                               {isUpdating === transaction.id ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -401,6 +402,7 @@ export default function TransactionHistoryTable({
                               size="sm"
                               onClick={() => handleRejectPayment(transaction.id)}
                               disabled={isUpdating === transaction.id}
+                              title={t("common.reject")}
                             >
                               {isUpdating === transaction.id ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -426,6 +428,7 @@ export default function TransactionHistoryTable({
                                     handleApproveTransfer(transaction.id)
                                   }
                                   disabled={isUpdating === transaction.id}
+                                  title={t("common.approve")}
                                 >
                                   {isUpdating === transaction.id ? (
                                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -440,6 +443,7 @@ export default function TransactionHistoryTable({
                                     handleRejectTransfer(transaction.id)
                                   }
                                   disabled={isUpdating === transaction.id}
+                                  title={t("common.reject")}
                                 >
                                   {isUpdating === transaction.id ? (
                                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -453,6 +457,7 @@ export default function TransactionHistoryTable({
                             variant="ghost"
                             size="icon"
                             onClick={() => handleDeleteTransfer(transaction.id)}
+                            title={t("common.delete")}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>

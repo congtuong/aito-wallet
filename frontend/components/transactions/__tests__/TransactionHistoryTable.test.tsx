@@ -292,7 +292,7 @@ describe("TransactionHistoryTable", () => {
     const rows = screen.getAllByRole("row");
     // First data row should be the most recent payment
     const firstDataRow = rows[1];
-    expect(firstDataRow).toHaveTextContent("pay1");
+    expect(firstDataRow).toHaveTextContent(/50,000 VND/);
   });
 
   it("displays no transactions message when filtered results are empty", async () => {

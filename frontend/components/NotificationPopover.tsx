@@ -18,29 +18,57 @@ import { findCurrentTenantMember } from "@/lib/tenant-member";
 import type { NotificationResponse } from "@/lib/types";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { gsap } from "gsap";
+import { useRef } from "react";
 
 interface NotificationPopoverProps {
-  tenantId: string;
+  tenantId?: string;
+  isCollapsed?: boolean;
 }
 
-export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
+export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopoverProps) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (notifications.length > 0 && listRef.current) {
+      gsap.fromTo(
+        ".notification-item",
+        { x: 20, opacity: 0 },
+        {
+          x: 0,
+          opacity: 1,
+          duration: 0.4,
+          stagger: 0.05,
+          ease: "back.out(1.7)",
+        }
+      );
+    }
+  }, [notifications]);
 
   const loadNotifications = useCallback(async () => {
-    if (!user || !tenantId) return;
+    if (!user) return;
 
     try {
-      const membersRes = await memberApi.list(tenantId, 1, 100);
-      const member = findCurrentTenantMember(membersRes.items, user.id);
-      if (!member) return;
+      if (tenantId) {
+        // Tenant-specific view
+        const membersRes = await memberApi.list(tenantId, 1, 100);
+        const member = findCurrentTenantMember(membersRes.items, user.id);
+        if (!member) return;
 
-      const res = await notificationApi.list(tenantId, member.id, true);
-      setNotifications(res.items.slice(0, 5)); // Show only latest 5
-      setUnreadCount(res.total);
+        const res = await notificationApi.list(tenantId, member.id, true);
+        setNotifications(res.items.slice(0, 10));
+        setUnreadCount(res.total);
+      } else {
+        // Global view
+        const res = await notificationApi.listGlobal(true);
+        setNotifications(res.items.slice(0, 10));
+        setUnreadCount(res.total);
+      }
     } catch (error) {
       console.error("Failed to load notifications:", error);
     }
@@ -48,13 +76,16 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
 
   useEffect(() => {
     loadNotifications();
-    // Refresh every 30 seconds
     const interval = setInterval(loadNotifications, 30000);
     return () => clearInterval(interval);
   }, [loadNotifications]);
 
   const handleMarkAllRead = async () => {
-    if (!user || !tenantId) return;
+    if (!user) return;
+    if (!tenantId) {
+      toast.info("Please mark notifications as read individually for now in global view");
+      return;
+    }
 
     setIsMarkingAll(true);
     try {
@@ -73,9 +104,9 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
     }
   };
 
-  const handleMarkRead = async (id: string) => {
+  const handleMarkRead = async (id: string, nTenantId: string) => {
     try {
-      await notificationApi.markRead(tenantId, id);
+      await notificationApi.markRead(nTenantId, id);
       setNotifications((prev) => prev.filter((n) => n.id !== id));
       setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch (error) {
@@ -89,11 +120,17 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="relative h-12 w-12 rounded-2xl bg-card/50 border border-primary/5 hover:bg-primary/5 transition-all group"
+          className={cn(
+            "relative rounded-xl bg-card/50 border border-primary/5 hover:bg-primary/5 transition-all group",
+            isCollapsed ? "h-9 w-9" : "h-12 w-12 rounded-2xl"
+          )}
         >
-          <Bell className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />
+          <Bell className={cn("text-muted-foreground group-hover:text-primary transition-colors", isCollapsed ? "h-4 w-4" : "h-5 w-5")} />
           {unreadCount > 0 && (
-            <span className="absolute top-3 right-3 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow-lg shadow-primary/20 animate-in zoom-in">
+            <span className={cn(
+              "absolute flex items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow-lg shadow-primary/20 animate-in zoom-in",
+              isCollapsed ? "top-0.5 right-0.5 h-3.5 w-3.5 text-[8px]" : "top-3 right-3 h-4 w-4"
+            )}>
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
@@ -135,22 +172,29 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
               <div className="space-y-1">
                 <p className="text-sm font-bold">All caught up!</p>
                 <p className="text-xs text-muted-foreground">
-                  You have no unread notifications for this group.
+                  You have no unread notifications{tenantId ? " for this group" : ""}.
                 </p>
               </div>
             </div>
           ) : (
-            <div className="space-y-1 px-1">
+            <div ref={listRef} className="space-y-1 px-1">
               {notifications.map((notification) => (
                 <div
                   key={notification.id}
-                  className="group relative flex flex-col gap-1 rounded-2xl p-4 hover:bg-primary/5 transition-all cursor-pointer"
-                  onClick={() => handleMarkRead(notification.id)}
+                  className="notification-item group relative flex flex-col gap-1 rounded-2xl p-4 hover:bg-primary/5 transition-all cursor-pointer border border-transparent hover:border-primary/10"
+                  onClick={() => handleMarkRead(notification.id, notification.tenant_id)}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-xs font-bold leading-none group-hover:text-primary transition-colors">
-                      {notification.title}
-                    </h4>
+                    <div className="space-y-0.5">
+                      {notification.tenant_name && (
+                        <p className="text-[9px] font-black uppercase tracking-wider text-primary/60">
+                          {notification.tenant_name}
+                        </p>
+                      )}
+                      <h4 className="text-xs font-bold leading-none group-hover:text-primary transition-colors">
+                        {notification.title}
+                      </h4>
+                    </div>
                     <span className="text-[10px] text-muted-foreground whitespace-nowrap">
                       {new Date(notification.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                     </span>
@@ -158,12 +202,13 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
                   <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
                     {notification.message}
                   </p>
+
                   {notification.notif_metadata?.actions && notification.notif_metadata.actions.length > 0 && (
                     <div className="flex flex-wrap gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
                       {notification.notif_metadata.actions.map((action) => (
                         <Button
                           key={action.id}
-                          variant={action.variant as "default" | "destructive" | "outline" | "secondary" | "ghost" | "link"}
+                          variant={action.variant}
                           size="sm"
                           className="h-7 px-3 text-[10px] font-bold rounded-lg"
                           onClick={async () => {
@@ -174,7 +219,7 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
                                 action.payload
                               );
                               toast.success(`${action.label} thành công`);
-                              handleMarkRead(notification.id);
+                              handleMarkRead(notification.id, notification.tenant_id);
                             } catch (err: unknown) {
                               toast.error(err instanceof Error ? err.message : `Lỗi: ${action.label}`);
                             }
@@ -194,7 +239,7 @@ export function NotificationPopover({ tenantId }: NotificationPopoverProps) {
         <DropdownMenuSeparator className="bg-primary/5" />
         <div className="p-2">
           <Link
-            href={`/t/${tenantId}/notifications`}
+            href={tenantId ? `/t/${tenantId}/notifications` : "/notifications"}
             className={cn(
               buttonVariants({ variant: "ghost" }),
               "w-full h-10 rounded-xl text-xs font-bold hover:bg-primary/5 flex items-center justify-center"

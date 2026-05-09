@@ -11,6 +11,7 @@ class NotificationResponse(BaseModel):
     type: str
     title: str
     message: str | None = None
+    tenant_name: str | None = None
     notif_metadata: dict | None = None
     is_read: bool
     created_at: datetime

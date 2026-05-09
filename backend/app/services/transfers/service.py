@@ -34,6 +34,7 @@ class TransferService:
         source: str = "manual",
         settled_by_webhook_id: uuid.UUID | None = None,
         split_id: uuid.UUID | None = None,
+        recalculate_balances: bool = True,
     ) -> Transfer:
         """
         Create a new transfer between members.
@@ -93,15 +94,16 @@ class TransferService:
         self.session.add(transfer)
         await self.session.flush()
 
-        if status == "pending":
-            if from_id is not None:
-                await recalculate(self.session, from_id)
-            await recalculate(self.session, to_id)
+        if recalculate_balances:
+            if status == "pending":
+                if from_id is not None:
+                    await recalculate(self.session, from_id)
+                await recalculate(self.session, to_id)
 
-        if status == "completed":
-            if from_id is not None:
-                await recalculate(self.session, from_id)
-            await recalculate(self.session, to_id)
+            if status == "completed":
+                if from_id is not None:
+                    await recalculate(self.session, from_id)
+                await recalculate(self.session, to_id)
 
         # Only log if it's a P2P transfer, not a settlement or topup (those are logged in Payment/CashOut)
         # Actually, let's log all manual creations
@@ -168,6 +170,7 @@ class TransferService:
         transfer_id: uuid.UUID,
         *,
         settled_by_webhook_id: uuid.UUID | None = None,
+        recalculate_balances: bool = True,
     ) -> Transfer:
         transfer = await self.session.get(Transfer, transfer_id)
         if not transfer:
@@ -182,9 +185,10 @@ class TransferService:
         transfer.settled_by_webhook_id = settled_by_webhook_id
         await self.session.flush()
 
-        if transfer.from_member_id is not None:
-            await recalculate(self.session, transfer.from_member_id)
-        await recalculate(self.session, transfer.to_member_id)
+        if recalculate_balances:
+            if transfer.from_member_id is not None:
+                await recalculate(self.session, transfer.from_member_id)
+            await recalculate(self.session, transfer.to_member_id)
 
         await log_activity(
             self.session,

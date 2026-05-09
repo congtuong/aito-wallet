@@ -309,7 +309,7 @@ export interface NotificationAction {
   label: string
   url: string
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
-  variant: 'default' | 'primary' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
+  variant: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
   payload?: Record<string, unknown>
 }
 
@@ -325,6 +325,7 @@ export interface NotificationResponse {
   type: string
   title: string
   message?: string | null
+  tenant_name?: string | null
   notif_metadata?: NotificationMetadata | null
   is_read: boolean
   created_at: string

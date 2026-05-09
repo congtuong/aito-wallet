@@ -31,6 +31,7 @@ import {
   ChevronRight,
   ArrowUpRight,
   Share2,
+  Settings,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -345,21 +346,21 @@ export default function DashboardPage({
         </button>
 
         <Link
-          href={`/t/${tenantId}/reports`}
+          href={`/t/${tenantId}/settings`}
           className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto block"
         >
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
-            <TrendingUp className="h-20 w-20 text-primary" />
+            <Settings className="h-20 w-20 text-primary" />
           </div>
           <div className="relative z-10 pointer-events-none">
             <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <TrendingUp className="h-5 w-5 text-amber-500" />
+              <Settings className="h-5 w-5 text-amber-500" />
             </div>
             <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              {t("dashboard.actions.reports")}
+              {t("dashboard.actions.settings")}
             </p>
             <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              {t("dashboard.actions.financialOverview")}
+              {t("dashboard.actions.manageGroup")}
             </p>
           </div>
         </Link>

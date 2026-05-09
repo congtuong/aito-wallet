@@ -228,7 +228,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-1">
-            {tenantId && <NotificationPopover tenantId={tenantId} />}
+            <NotificationPopover />
             <LocaleToggle />
             <ThemeToggle />
             <DropdownMenu>

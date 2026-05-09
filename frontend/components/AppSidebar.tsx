@@ -36,6 +36,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { TenantResponse } from "@/lib/types";
 
+import { NotificationPopover } from "@/components/NotificationPopover";
+
 interface AppSidebarProps {
   tenantId?: string;
   tenant?: TenantResponse | null;
@@ -124,7 +126,7 @@ export function AppSidebar({
 
       {/* Brand Header */}
       <div className={cn(
-        "flex h-20 items-center border-b border-slate-200/50 transition-all duration-300",
+        "relative flex h-20 items-center border-b border-slate-200/50 transition-all duration-300",
         isCollapsed ? "justify-center px-2" : "gap-3 px-8"
       )}>
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
@@ -136,6 +138,12 @@ export function AppSidebar({
         )}>
           <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-foreground">CourtPay</span>
           <span className="block text-[10px] uppercase tracking-[0.2em] text-primary font-black whitespace-nowrap">Group Manager</span>
+        </div>
+        <div className={cn(
+          "absolute transition-all duration-300",
+          isCollapsed ? "right-1 top-1" : "right-4 top-4"
+        )}>
+          <NotificationPopover isCollapsed={isCollapsed} />
         </div>
       </div>
 
@@ -283,9 +291,12 @@ export function AppSidebar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div className={cn('mt-6 flex items-center gap-2', isCollapsed ? 'justify-center px-2' : 'justify-between px-2')}>
-          <LocaleToggle />
-          {!isCollapsed && <ThemeToggle />}
+        <div className={cn(
+          'mt-6 flex items-center gap-2',
+          isCollapsed ? 'flex-col justify-center px-0' : 'justify-between px-2'
+        )}>
+          <LocaleToggle isCollapsed={isCollapsed} />
+          <ThemeToggle isCollapsed={isCollapsed} />
         </div>
       </div>
     </aside>

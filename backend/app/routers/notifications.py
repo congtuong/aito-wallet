@@ -5,11 +5,16 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.user import User
 from app.schemas.notification import NotificationResponse
 from app.services.notifications.in_app import InAppChannel
 from app.services.notifications.service import NotificationService
 from app.schemas.pagination import PaginationParams, PaginatedResponse
-from app.shared.dependencies import get_tenant_member, get_admin_member
+from app.shared.dependencies import (
+    get_tenant_member,
+    get_admin_member,
+    get_current_user,
+)
 from app.models.tenant_member import TenantMember
 from typing import Annotated
 
@@ -114,3 +119,27 @@ async def mark_all_read(
     service = NotificationService(channel)
     count = await service.mark_all_read(tenant_id, member_id)
     return MarkReadResponse(success=True, count=count)
+
+
+@router.get("/me", response_model=PaginatedResponse[NotificationResponse])
+async def list_global_notifications(
+    params: Annotated[PaginationParams, Depends()],
+    current_user: Annotated[User, Depends(get_current_user)],
+    unread_only: bool = False,
+    db: AsyncSession = Depends(get_db),
+):
+    """List notifications for the current user across all tenants."""
+    channel = InAppChannel(db)
+    service = NotificationService(channel)
+    items, total = await service.list_global_notifications(
+        current_user.id,
+        unread_only=unread_only,
+        page=params.page,
+        page_size=params.page_size,
+    )
+    return PaginatedResponse.create(
+        items=[NotificationResponse.model_validate(n) for n in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )

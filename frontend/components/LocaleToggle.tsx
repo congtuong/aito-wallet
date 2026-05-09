@@ -1,5 +1,7 @@
 'use client'
 
+import { Languages } from 'lucide-react'
+
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/lib/locale-context'
 
@@ -8,8 +10,30 @@ const LOCALES = [
   { code: 'en' as const, label: 'EN' },
 ]
 
-export function LocaleToggle() {
+interface LocaleToggleProps {
+  isCollapsed?: boolean
+}
+
+export function LocaleToggle({ isCollapsed }: LocaleToggleProps) {
   const { locale, setLocale } = useLocale()
+
+  if (isCollapsed) {
+    const nextLocale = locale === 'vi' ? 'en' : 'vi'
+
+    return (
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="h-9 w-9 rounded-xl"
+        onClick={() => setLocale(nextLocale)}
+        aria-label={`Language: ${locale.toUpperCase()}. Click to switch to ${nextLocale.toUpperCase()}`}
+        title={locale.toUpperCase()}
+      >
+        <Languages className="h-4 w-4" />
+      </Button>
+    )
+  }
 
   return (
     <div className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-background/80 p-1">

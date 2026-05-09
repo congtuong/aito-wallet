@@ -192,6 +192,18 @@
       "type": "file"
     },
     {
+      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
+      "accessCount": 4,
+      "lastAccessed": 1778237295081,
+      "type": "directory"
+    },
+    {
+      "path": "lib/types.ts",
+      "accessCount": 4,
+      "lastAccessed": 1778237825503,
+      "type": "directory"
+    },
+    {
       "path": "app/(app)/t/[tenantId]/members/page.tsx",
       "accessCount": 3,
       "lastAccessed": 1777405371661,
@@ -210,6 +222,12 @@
       "type": "file"
     },
     {
+      "path": "components/AppSidebar.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1778236932765,
+      "type": "file"
+    },
+    {
       "path": "components/ui/dialog.tsx",
       "accessCount": 2,
       "lastAccessed": 1777407005062,
@@ -222,10 +240,28 @@
       "type": "file"
     },
     {
-      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1777405201363,
+      "path": "lib",
+      "accessCount": 2,
+      "lastAccessed": 1778237345414,
       "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/vi/dashboard.ts",
+      "accessCount": 2,
+      "lastAccessed": 1778237380325,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/en/dashboard.ts",
+      "accessCount": 2,
+      "lastAccessed": 1778237393655,
+      "type": "file"
+    },
+    {
+      "path": "components/NotificationPopover.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1778237692404,
+      "type": "file"
     },
     {
       "path": "app/(app)/t/[tenantId]/reports/page.tsx",

@@ -531,6 +531,14 @@ export const notificationApi = {
     return request(`/api/notifications/${tenantId}?member_id=${memberId}&unread_only=${String(unreadOnly)}&page=${page}&page_size=${page_size}`)
   },
 
+  listGlobal(
+    unreadOnly: boolean = false,
+    page: number = 1,
+    page_size: number = 20,
+  ): Promise<PaginatedData<NotificationResponse>> {
+    return request(`/api/notifications/me?unread_only=${String(unreadOnly)}&page=${page}&page_size=${page_size}`)
+  },
+
   markRead(tenantId: string, notificationId: string): Promise<{ success: boolean; count: number }> {
     return request(`/api/notifications/${tenantId}/${notificationId}/read`, {
       method: 'PATCH',

@@ -165,3 +165,52 @@ class NotificationService:
 
         stmt = stmt.order_by(Notification.created_at.desc())
         return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
+
+    async def list_global_notifications(
+        self,
+        user_id: uuid.UUID,
+        *,
+        unread_only: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[Notification], int]:
+        """List notifications for a user across all tenants they belong to."""
+        if not hasattr(self.channel, "session"):
+            return [], 0
+
+        from sqlalchemy import func
+
+        from app.models.tenant import Tenant
+        from app.models.tenant_member import TenantMember
+
+        session: AsyncSession = self.channel.session  # type: ignore
+
+        # Base statement with joins
+        stmt = (
+            select(Notification, Tenant.name.label("tenant_name"))
+            .join(TenantMember, Notification.member_id == TenantMember.id)
+            .join(Tenant, Notification.tenant_id == Tenant.id)
+            .where(TenantMember.user_id == user_id)
+        )
+
+        if unread_only:
+            stmt = stmt.where(Notification.is_read.is_(False))
+
+        stmt = stmt.order_by(Notification.created_at.desc())
+
+        # Get total count
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = await session.execute(count_stmt)
+        total_count = total.scalar_one()
+
+        # Paginate
+        stmt = stmt.limit(page_size).offset((page - 1) * page_size)
+        result = await session.execute(stmt)
+
+        items = []
+        for row in result.all():
+            notif = row[0]
+            notif.tenant_name = row[1]
+            items.append(notif)
+
+        return items, total_count

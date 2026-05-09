@@ -5,7 +5,6 @@ using repository protocol for data access.
 """
 
 import uuid
-from collections import defaultdict
 
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,7 +92,7 @@ class ReportingService:
         )
 
     async def monthly_breakdown(self, tenant_id: uuid.UUID) -> list[MonthlyBreakdown]:
-        """Generate monthly breakdown of transactions.
+        """Generate monthly breakdown of transactions using database aggregation.
 
         Args:
             tenant_id: Tenant to generate report for
@@ -101,55 +100,58 @@ class ReportingService:
         Returns:
             List of monthly breakdowns sorted by month
         """
-        from datetime import date
-
-        # Get all payments (topups) and group by month in Python
-        stmt_payments = select(Transfer).where(
-            Transfer.tenant_id == tenant_id,
-            Transfer.from_member_id.is_(None),
-            Transfer.status == "completed",
+        # Monthly payments (topups)
+        stmt_payments = (
+            select(
+                func.date_trunc("month", Transfer.created_at).label("month"),
+                func.sum(Transfer.amount).label("total_amount"),
+            )
+            .where(
+                Transfer.tenant_id == tenant_id,
+                Transfer.from_member_id.is_(None),
+                Transfer.status == "completed",
+            )
+            .group_by(func.date_trunc("month", Transfer.created_at))
         )
         result_payments = await self.db.execute(stmt_payments)
-        payments = result_payments.scalars().all()
+        payments_by_month = {
+            row.month.date(): row.total_amount for row in result_payments
+        }
 
-        payments_by_month: dict[date, int] = defaultdict(int)
-        for payment in payments:
-            if payment.created_at:
-                month_date = date(payment.created_at.year, payment.created_at.month, 1)
-                payments_by_month[month_date] += payment.amount
-
-        # Get all cash outs and group by month
-        stmt_cash_outs = select(CashOut).where(
-            CashOut.tenant_id == tenant_id,
-            CashOut.status == "closed",
+        # Monthly cash outs
+        stmt_cash_outs = (
+            select(
+                func.date_trunc("month", CashOut.created_at).label("month"),
+                func.sum(CashOut.total_amount).label("total_amount"),
+            )
+            .where(
+                CashOut.tenant_id == tenant_id,
+                CashOut.status == "closed",
+            )
+            .group_by(func.date_trunc("month", CashOut.created_at))
         )
         result_cash_outs = await self.db.execute(stmt_cash_outs)
-        cash_outs = result_cash_outs.scalars().all()
+        cash_outs_by_month = {
+            row.month.date(): row.total_amount for row in result_cash_outs
+        }
 
-        cash_outs_by_month: dict[date, int] = defaultdict(int)
-        for cash_out in cash_outs:
-            if cash_out.created_at:
-                month_date = date(
-                    cash_out.created_at.year, cash_out.created_at.month, 1
-                )
-                cash_outs_by_month[month_date] += cash_out.total_amount
-
-        # Get all transfers (member-to-member only) and group by month
-        stmt_transfers = select(Transfer).where(
-            Transfer.tenant_id == tenant_id,
-            Transfer.from_member_id.is_not(None),
-            Transfer.status == "completed",
+        # Monthly transfers
+        stmt_transfers = (
+            select(
+                func.date_trunc("month", Transfer.created_at).label("month"),
+                func.sum(Transfer.amount).label("total_amount"),
+            )
+            .where(
+                Transfer.tenant_id == tenant_id,
+                Transfer.from_member_id.is_not(None),
+                Transfer.status == "completed",
+            )
+            .group_by(func.date_trunc("month", Transfer.created_at))
         )
         result_transfers = await self.db.execute(stmt_transfers)
-        transfers = result_transfers.scalars().all()
-
-        transfers_by_month: dict[date, int] = defaultdict(int)
-        for transfer in transfers:
-            if transfer.created_at:
-                month_date = date(
-                    transfer.created_at.year, transfer.created_at.month, 1
-                )
-                transfers_by_month[month_date] += transfer.amount
+        transfers_by_month = {
+            row.month.date(): row.total_amount for row in result_transfers
+        }
 
         # Combine all months
         all_months = (

@@ -578,6 +578,7 @@ class CashOutService:
                         settlement_method="bank_transfer",
                         source="manual",
                         split_id=split.id,
+                        recalculate_balances=False,
                     )
 
         await self.session.flush()

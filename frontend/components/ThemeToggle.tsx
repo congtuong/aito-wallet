@@ -5,6 +5,7 @@ import { Moon, Sun, Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/lib/theme-context'
 import { ThemeMode } from '@/lib/theme-mode'
+import { cn } from '@/lib/utils'
 
 const MODES: Array<{ mode: ThemeMode; icon: typeof Sun; label: string }> = [
   { mode: 'light', icon: Sun, label: 'Light' },
@@ -12,8 +13,32 @@ const MODES: Array<{ mode: ThemeMode; icon: typeof Sun; label: string }> = [
   { mode: 'system', icon: Monitor, label: 'System' },
 ]
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  isCollapsed?: boolean
+}
+
+export function ThemeToggle({ isCollapsed }: ThemeToggleProps) {
   const { mode, setMode } = useTheme()
+
+  if (isCollapsed) {
+    const current = MODES.find(m => m.mode === mode) ?? MODES[2]
+    const CurrentIcon = current.icon
+    const nextIndex = (MODES.findIndex(m => m.mode === mode) + 1) % MODES.length
+
+    return (
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="h-9 w-9 rounded-xl"
+        onClick={() => setMode(MODES[nextIndex].mode)}
+        aria-label={`Theme: ${current.label}. Click to switch to ${MODES[nextIndex].label}`}
+        title={current.label}
+      >
+        <CurrentIcon className="h-4 w-4" />
+      </Button>
+    )
+  }
 
   return (
     <div className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-background/80 p-1">

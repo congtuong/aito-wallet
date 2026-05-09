@@ -48,28 +48,39 @@ jobs:
     steps:
       - name: Deploy to Production
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         with:
           host: ${{ secrets.PROD_HOST }}
           username: ${{ secrets.PROD_USERNAME }}
           key: ${{ secrets.PROD_SSH_KEY }}
           port: ${{ secrets.PROD_PORT || 22 }}
+          envs: GITHUB_TOKEN,GITHUB_REPOSITORY
           script: |
+            set -e
             cd ${{ secrets.PROD_PATH }}
-            git pull origin main
+            
+            # Clean up previous deployment to ensure a fresh start
+            find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            
+            # Clone repository using temporary GitHub Token passed via environment
+            git clone --depth 1 https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git .
+            
+            # Configure environment and deploy
             echo "${{ secrets.PROD_ENV_FILE }}" > .env
             docker compose -f docker-compose.prod.yml up -d --build --wait
-            docker image prune -f
-
-      - name: Verify Deployment Health
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.PROD_HOST }}
-          username: ${{ secrets.PROD_USERNAME }}
-          key: ${{ secrets.PROD_SSH_KEY }}
-          port: ${{ secrets.PROD_PORT || 22 }}
-          script: |
-            cd ${{ secrets.PROD_PATH }}
+            
+            # Verify Deployment Health before removing secrets
             export $(grep -v '^#' .env | xargs)
             echo "Checking if application is responding on port ${NGINX_PORT:-80}..."
             curl -sSf http://localhost:${NGINX_PORT:-80} > /dev/null
             echo "Deployment verified successfully!"
+            
+            # Cleanup to prevent code and secret leaks - remove .git, .env and all source code
+            # Keep only the compose file to identify what's running
+            rm -rf .git .env
+            find . -maxdepth 1 ! -name 'docker-compose.prod.yml' ! -name '.' -exec rm -rf {} +
+            
+            # Cleanup Docker images
+            docker image prune -f

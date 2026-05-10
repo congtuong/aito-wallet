@@ -486,12 +486,12 @@ export interface PublicMemberResponse {
 // --- Agent Sessions ---
 
 export interface AgentSessionCreate {
-  title?: string
+  name?: string
   channel?: string
 }
 
 export interface AgentSessionUpdate {
-  title?: string
+  name?: string
   messages?: string
 }
 
@@ -499,7 +499,7 @@ export interface AgentSessionResponse {
   id: string
   tenant_id: string
   member_id: string
-  title?: string | null
+  name?: string | null
   channel: string
   messages?: string | null
   updated_at: string

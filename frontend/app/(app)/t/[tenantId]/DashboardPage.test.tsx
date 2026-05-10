@@ -1,22 +1,22 @@
-jest.mock('@/lib/locale-context', () => ({ 
-  useLocale: () => ({ 
-    t: (key) => { 
-      const dict = { 
-        'dashboard.titleFallback': 'Dashboard',
-        'dashboard.heroSubtitle': 'Welcome back',
-        'dashboard.actions.splitExpense': 'Split Expense',
-        'dashboard.actions.recordTopup': 'Top-up Member',
-        'dashboard.actions.addMember': 'Add Member',
-        'dashboard.actions.settings': 'Settings',
-        'dashboard.attention.title': 'Needs Attention',
-        'dashboard.stats.groupBalance': 'Group Balance',
-        'dashboard.stats.activeMembers': 'Active Members',
-        'dashboard.stats.totalExpenses': 'Total Expenses',
-      }; 
-      return dict[key] || key; 
-    }, 
-    locale: 'en' 
-  }) 
+jest.mock("@/lib/locale-context", () => ({
+  useLocale: () => ({
+    t: (key) => {
+      const dict = {
+        "dashboard.titleFallback": "Dashboard",
+        "dashboard.heroSubtitle": "Welcome back",
+        "dashboard.actions.splitExpense": "Split Expense",
+        "dashboard.actions.recordTopup": "Top-up Member",
+        "dashboard.actions.addMember": "Add Member",
+        "dashboard.actions.settings": "Settings",
+        "dashboard.attention.title": "Needs Attention",
+        "dashboard.stats.groupBalance": "Group Balance",
+        "dashboard.stats.activeMembers": "Active Members",
+        "dashboard.stats.totalExpenses": "Total Expenses",
+      };
+      return dict[key] || key;
+    },
+    locale: "en",
+  }),
 }));
 import { render, screen } from "@testing-library/react";
 
@@ -35,14 +35,14 @@ jest.mock("@/lib/quick-action-context", () => ({
 }));
 
 jest.mock("react", () => {
-  const actual = require("react");
+  const actual = jest.requireActual("react");
   return {
     ...actual,
-    use: (promise: any) => {
-      if (promise && promise.then) {
-        return { tenantId: "tenant-1" };
+    use: <T,>(promise: Promise<T> | T) => {
+      if (promise && typeof (promise as Promise<T>).then === "function") {
+        return { tenantId: "tenant-1" } as T;
       }
-      return promise;
+      return promise as T;
     },
   };
 });

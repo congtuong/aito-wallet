@@ -64,7 +64,7 @@ async def update_agent_session(
     db: Annotated[AsyncSession, Depends(get_db)],
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ):
-    """Update a chat session (messages or title)."""
+    """Update a chat session (messages or name)."""
     svc = AgentService(db)
     # Security check
     session = await svc.get_session(session_id)

@@ -71,7 +71,7 @@ export function CopilotSessionManager({ tenantId, onSelect }: CopilotSessionMana
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className={`text-sm font-bold truncate ${sessionId === session.id ? 'text-primary' : ''}`}>
-                      {session.title || 'Conversation'}
+                      {session.name || 'Conversation'}
                     </p>
                     <ChevronRight className={`h-3 w-3 shrink-0 transition-transform ${sessionId === session.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} />
                   </div>

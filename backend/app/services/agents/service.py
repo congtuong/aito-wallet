@@ -40,7 +40,7 @@ class AgentService:
             tenant_id=tenant_id,
             member_id=member_id,
             channel=data.channel,
-            title=data.title,
+            name=data.name,
         )
         self.db.add(session)
         await self.db.commit()
@@ -54,7 +54,7 @@ class AgentService:
     async def update_session(
         self, session_id: uuid.UUID, data: AgentSessionUpdate
     ) -> Optional[AgentSession]:
-        """Update session messages or title."""
+        """Update session messages or name."""
         session = await self.repo.get(session_id)
         if not session:
             return None
@@ -62,8 +62,8 @@ class AgentService:
         if data.messages is not None:
             session._messages = data.messages
 
-        if data.title is not None:
-            session.title = data.title
+        if data.name is not None:
+            session.name = data.name
 
         await self.db.commit()
         await self.db.refresh(session)

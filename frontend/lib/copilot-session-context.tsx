@@ -52,7 +52,7 @@ export function CopilotSessionProvider({ children, tenantId }: { children: React
 
   const createNewSession = useCallback(async (tId: string) => {
     try {
-      const newSession = await agentSessionApi.create(tId, { title: 'New Conversation' })
+      const newSession = await agentSessionApi.create(tId, { name: 'New Conversation' })
       setSessionId(newSession.id)
       await refreshSessions()
       return newSession.id

@@ -1,9 +1,100 @@
-jest.mock('@/lib/locale-context', () => ({ useLocale: () => ({ t: (key) => { const dict = { 'finance.title': 'Finance Hub', 'finance.subtitle': 'Manage group expenses', 'finance.newEntry': 'New Entry', 'finance.tabs.expenses': 'Expenses', 'finance.tabs.payments': 'Payments', 'finance.tabs.transfers': 'Transfers', 'finance.tabs.auditLog': 'Audit Log', 'common.dashboard': 'Dashboard', 'common.finance': 'Finance', 'common.community': 'Community', 'common.settings': 'Settings', 'common.edit': 'Edit', 'common.delete': 'Delete', 'settings.bank.default': 'Default', 'settings.bank.accountNumber': 'Account Number', 'settings.bank.accountName': 'Account Name', 'transactions.title': 'Transactions', 'transactions.filter.type': 'Type', 'transactions.filter.status': 'Status', 'transactions.filter.member': 'Member', 'transactions.filter.allTypes': 'All Types', 'transactions.filter.allStatuses': 'All Statuses', 'transactions.filter.allMembers': 'All Members', 'transactions.type.topup': 'Topup', 'transactions.type.transfer': 'Transfer', 'transactions.status.pending': 'Pending', 'transactions.status.completed': 'Completed', 'transactions.status.rejected': 'Rejected', 'transactions.actions.verify': 'Verify', 'transactions.actions.reject': 'Reject', 'transactions.actions.delete': 'Delete' }; return dict[key] || key; }, locale: 'en' }) }));
-jest.mock('@/lib/locale-context', () => ({ useLocale: () => ({ t: (key) => { const dict = { 'finance.title': 'Finance Hub', 'finance.subtitle': 'Manage group expenses', 'finance.newEntry': 'New Entry', 'finance.tabs.expenses': 'Expenses', 'finance.tabs.payments': 'Payments', 'finance.tabs.transfers': 'Transfers', 'finance.tabs.auditLog': 'Audit Log', 'common.dashboard': 'Dashboard', 'common.finance': 'Finance', 'common.community': 'Community', 'common.settings': 'Settings', 'common.edit': 'Edit', 'common.delete': 'Delete', 'settings.bank.default': 'Default', 'settings.bank.accountNumber': 'Account Number', 'settings.bank.accountName': 'Account Name' }; return dict[key] || key; }, locale: 'en' }) }));
+jest.mock("@/lib/locale-context", () => ({
+  useLocale: () => ({
+    t: (key) => {
+      const dict = {
+        "finance.title": "Finance Hub",
+        "finance.subtitle": "Manage group expenses",
+        "finance.newEntry": "New Entry",
+        "finance.tabs.expenses": "Expenses",
+        "finance.tabs.payments": "Payments",
+        "finance.tabs.transfers": "Transfers",
+        "finance.tabs.auditLog": "Audit Log",
+        "common.dashboard": "Dashboard",
+        "common.finance": "Finance",
+        "common.community": "Community",
+        "common.settings": "Settings",
+        "common.edit": "Edit",
+        "common.delete": "Delete",
+        "settings.bank.default": "Default",
+        "settings.bank.accountNumber": "Account Number",
+        "settings.bank.accountName": "Account Name",
+        "transactions.title": "Transactions",
+        "transactions.filter.type": "Type",
+        "transactions.filter.status": "Status",
+        "transactions.filter.member": "Member",
+        "transactions.filter.allTypes": "All Types",
+        "transactions.filter.allStatuses": "All Statuses",
+        "transactions.filter.allMembers": "All Members",
+        "transactions.type.topup": "Topup",
+        "transactions.type.transfer": "Transfer",
+        "transactions.status.pending": "Pending",
+        "transactions.status.completed": "Completed",
+        "transactions.status.rejected": "Rejected",
+        "transactions.actions.verify": "Verify",
+        "transactions.actions.reject": "Reject",
+        "transactions.actions.delete": "Delete",
+      };
+      return dict[key] || key;
+    },
+    locale: "en",
+  }),
+}));
+jest.mock("@/lib/locale-context", () => ({
+  useLocale: () => ({
+    t: (key) => {
+      const dict = {
+        "finance.title": "Finance Hub",
+        "finance.subtitle": "Manage group expenses",
+        "finance.newEntry": "New Entry",
+        "finance.tabs.expenses": "Expenses",
+        "finance.tabs.payments": "Payments",
+        "finance.tabs.transfers": "Transfers",
+        "finance.tabs.auditLog": "Audit Log",
+        "common.dashboard": "Dashboard",
+        "common.finance": "Finance",
+        "common.community": "Community",
+        "common.settings": "Settings",
+        "common.edit": "Edit",
+        "common.delete": "Delete",
+        "settings.bank.default": "Default",
+        "settings.bank.accountNumber": "Account Number",
+        "settings.bank.accountName": "Account Name",
+      };
+      return dict[key] || key;
+    },
+    locale: "en",
+  }),
+}));
 import { render, screen, waitFor } from "@testing-library/react";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 
 // 1. Mocks first
-jest.mock('@/lib/locale-context', () => ({ useLocale: () => ({ t: (key) => { const dict = { 'finance.title': 'Finance Hub', 'finance.subtitle': 'Manage group expenses', 'finance.newEntry': 'New Entry', 'finance.tabs.expenses': 'Expenses', 'finance.tabs.payments': 'Payments', 'finance.tabs.transfers': 'Transfers', 'finance.tabs.auditLog': 'Audit Log', 'common.dashboard': 'Dashboard', 'common.finance': 'Finance', 'common.community': 'Community', 'common.settings': 'Settings', 'common.edit': 'Edit', 'common.delete': 'Delete', 'settings.bank.default': 'Default', 'settings.bank.accountNumber': 'Account Number', 'settings.bank.accountName': 'Account Name' }; return dict[key] || key; }, locale: 'en' }) }));
+jest.mock("@/lib/locale-context", () => ({
+  useLocale: () => ({
+    t: (key) => {
+      const dict = {
+        "finance.title": "Finance Hub",
+        "finance.subtitle": "Manage group expenses",
+        "finance.newEntry": "New Entry",
+        "finance.tabs.expenses": "Expenses",
+        "finance.tabs.payments": "Payments",
+        "finance.tabs.transfers": "Transfers",
+        "finance.tabs.auditLog": "Audit Log",
+        "common.dashboard": "Dashboard",
+        "common.finance": "Finance",
+        "common.community": "Community",
+        "common.settings": "Settings",
+        "common.edit": "Edit",
+        "common.delete": "Delete",
+        "settings.bank.default": "Default",
+        "settings.bank.accountNumber": "Account Number",
+        "settings.bank.accountName": "Account Name",
+      };
+      return dict[key] || key;
+    },
+    locale: "en",
+  }),
+}));
 jest.mock("@/lib/api", () => ({
   cashOutApi: {
     list: jest.fn().mockResolvedValue({
@@ -100,10 +191,10 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("react", () => {
-  const actual = require("react");
+  const actual = jest.requireActual("react");
   return {
     ...actual,
-    use: (_promise: Promise<{ tenantId: string }>) => ({
+    use: <T,>(_promise: Promise<T> | T) => ({
       tenantId: "tenant-1",
     }),
   };
@@ -141,10 +232,11 @@ describe("FinancePage", () => {
   it("shows per-tab inline loading indicators", async () => {
     // 1. First call for members: not loading, has data
     // 2. Second call for expenses: loading
-    const { usePaginatedData } = require("@/lib/hooks/use-paginated-data");
-    
-    usePaginatedData
-      .mockReturnValueOnce({ // members
+    const mockedUsePaginatedData = usePaginatedData as jest.Mock;
+
+    mockedUsePaginatedData
+      .mockReturnValueOnce({
+        // members
         items: [{ id: "m1", name: "Member 1" }],
         totalPages: 1,
         loading: false,
@@ -154,7 +246,8 @@ describe("FinancePage", () => {
         setPageSize: jest.fn(),
         refresh: jest.fn(),
       })
-      .mockReturnValueOnce({ // expenses
+      .mockReturnValueOnce({
+        // expenses
         items: [],
         totalPages: 0,
         loading: true,
@@ -169,12 +262,14 @@ describe("FinancePage", () => {
 
     // Header should be visible now
     expect(await screen.findByText("Finance Hub")).toBeInTheDocument();
-    
+
     // Inline loader for expenses should be present
     // The loader is a Loader2 icon with animate-spin
     // Based on page.tsx line 425: <Loader2 className="h-6 w-6 animate-spin text-primary" />
     // We can't easily find by text, but we can look for the container or use a test-id if we had one.
     // For now, let's just check that it doesn't show the empty message
-    expect(screen.queryByText("finance.empty.expenses")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("finance.empty.expenses"),
+    ).not.toBeInTheDocument();
   });
 });

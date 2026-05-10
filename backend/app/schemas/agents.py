@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 
 class AgentSessionBase(BaseModel):
-    title: Optional[str] = None
+    name: Optional[str] = None
     channel: str = "web"
 
 
@@ -14,7 +14,7 @@ class AgentSessionCreate(AgentSessionBase):
 
 
 class AgentSessionUpdate(BaseModel):
-    title: Optional[str] = None
+    name: Optional[str] = None
     messages: Optional[str] = None
 
 

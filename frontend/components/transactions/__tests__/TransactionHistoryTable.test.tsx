@@ -101,7 +101,7 @@ describe("TransactionHistoryTable", () => {
     jest.clearAllMocks();
     const mockConfirm = jest.fn(() => true);
     window.confirm = mockConfirm;
-    (global as any).confirm = mockConfirm;
+    (global as unknown as typeof globalThis).confirm = mockConfirm;
   });
 
   it("renders loading state when isLoading is true", () => {

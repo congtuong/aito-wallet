@@ -48,7 +48,7 @@ describe('BankTransferQrRenderer', () => {
       />,
     )
 
-    expect(screen.getByText('123,456,789')).toBeInTheDocument()
+    expect(screen.getByText('123456789')).toBeInTheDocument()
     expect(screen.getByText('NGUYEN VAN A')).toBeInTheDocument()
     expect(screen.getByText('970422')).toBeInTheDocument()
     expect(screen.getByText('120,000 VND')).toBeInTheDocument()

@@ -14,4 +14,4 @@ RUN chmod +x scripts/entrypoint.sh
 EXPOSE 8000
 
 ENTRYPOINT ["scripts/entrypoint.sh"]
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD [".venv/bin/python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

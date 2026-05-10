@@ -1,3 +1,8 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import * as ReactActual from "react";
+
+// 1. Mocks first
 jest.mock("@/lib/locale-context", () => ({
   useLocale: () => ({
     t: (key) => {
@@ -39,62 +44,7 @@ jest.mock("@/lib/locale-context", () => ({
     locale: "en",
   }),
 }));
-jest.mock("@/lib/locale-context", () => ({
-  useLocale: () => ({
-    t: (key) => {
-      const dict = {
-        "finance.title": "Finance Hub",
-        "finance.subtitle": "Manage group expenses",
-        "finance.newEntry": "New Entry",
-        "finance.tabs.expenses": "Expenses",
-        "finance.tabs.payments": "Payments",
-        "finance.tabs.transfers": "Transfers",
-        "finance.tabs.auditLog": "Audit Log",
-        "common.dashboard": "Dashboard",
-        "common.finance": "Finance",
-        "common.community": "Community",
-        "common.settings": "Settings",
-        "common.edit": "Edit",
-        "common.delete": "Delete",
-        "settings.bank.default": "Default",
-        "settings.bank.accountNumber": "Account Number",
-        "settings.bank.accountName": "Account Name",
-      };
-      return dict[key] || key;
-    },
-    locale: "en",
-  }),
-}));
-import { render, screen, waitFor } from "@testing-library/react";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 
-// 1. Mocks first
-jest.mock("@/lib/locale-context", () => ({
-  useLocale: () => ({
-    t: (key) => {
-      const dict = {
-        "finance.title": "Finance Hub",
-        "finance.subtitle": "Manage group expenses",
-        "finance.newEntry": "New Entry",
-        "finance.tabs.expenses": "Expenses",
-        "finance.tabs.payments": "Payments",
-        "finance.tabs.transfers": "Transfers",
-        "finance.tabs.auditLog": "Audit Log",
-        "common.dashboard": "Dashboard",
-        "common.finance": "Finance",
-        "common.community": "Community",
-        "common.settings": "Settings",
-        "common.edit": "Edit",
-        "common.delete": "Delete",
-        "settings.bank.default": "Default",
-        "settings.bank.accountNumber": "Account Number",
-        "settings.bank.accountName": "Account Name",
-      };
-      return dict[key] || key;
-    },
-    locale: "en",
-  }),
-}));
 jest.mock("@/lib/api", () => ({
   cashOutApi: {
     list: jest.fn().mockResolvedValue({
@@ -191,9 +141,8 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("react", () => {
-  const actual = jest.requireActual("react");
   return {
-    ...actual,
+    ...ReactActual,
     use: <T,>(_promise: Promise<T> | T) => ({
       tenantId: "tenant-1",
     }),

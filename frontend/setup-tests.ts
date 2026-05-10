@@ -44,20 +44,8 @@ if (!(global as any).document) {
     Object.defineProperty(globalThis, key, { value, writable: true, configurable: false });
   });
 
-  const storageMock = () => {
-    let storage: { [key: string]: string } = {};
-    return {
-      getItem: (key: string) => (key in storage ? storage[key] : null),
-      setItem: (key: string, value: string) => { storage[key] = value || ''; },
-      removeItem: (key: string) => { delete storage[key]; },
-      clear: () => { storage = {}; },
-      get length() { return Object.keys(storage).length; },
-      key: (i: number) => Object.keys(storage)[i] || null,
-    };
-  };
-
-  (global as any).localStorage = storageMock();
-  (global as any).sessionStorage = storageMock();
+  (global as any).localStorage = dom.window.localStorage;
+  (global as any).sessionStorage = dom.window.sessionStorage;
   (globalThis as any).localStorage = (global as any).localStorage;
   (globalThis as any).sessionStorage = (global as any).sessionStorage;
 }

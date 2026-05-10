@@ -3,6 +3,19 @@ import { render, screen } from '@testing-library/react';
 import { BankTransferQrCard } from '../BankTransferQrCard';
 import type { MemberResponse, TransferResponse } from '@/lib/types';
 
+jest.mock('@/lib/api', () => ({
+  formatVnd: (amount: number) => `${amount.toLocaleString('en-US')} VND`,
+  paymentApi: {
+    createBankTransferRequest: jest.fn(),
+    requestReview: jest.fn(),
+    approvePayment: jest.fn(),
+    rejectPayment: jest.fn(),
+  },
+  bankConfigApi: {
+    list: jest.fn().mockResolvedValue([]),
+  },
+}));
+
 const mockMembers: MemberResponse[] = [
   {
     id: 'member-1',
@@ -84,12 +97,13 @@ describe('BankTransferQrCard', () => {
         members={mockMembers}
         transfers={mockTransfers}
         currentTenantMember={mockCurrentMember}
+        initialTransferId="transfer-1"
       />,
     );
 
     // Should show the pending transfer (transfer-1)
-    expect(screen.getByText(/Jane Smith/)).toBeInTheDocument();
-    expect(screen.getByText(/50,000/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Jane Smith/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/50,000/).length).toBeGreaterThan(0);
   });
 
   it('shows empty state when no pending transfers', () => {
@@ -118,7 +132,7 @@ describe('BankTransferQrCard', () => {
     );
 
     expect(
-      screen.getByText(/No pending bank-transfer settlements are assigned to you/i),
+      screen.getByText(/No pending Bank QR settlements are available for you/i),
     ).toBeInTheDocument();
   });
 

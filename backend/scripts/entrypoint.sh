@@ -1,9 +1,7 @@
 #!/bin/bash
 set -e
 
-# Ensure dependencies are synced (important when volume mounting overwrites build-time .venv)
-echo "Syncing dependencies..."
-uv sync
+# uv sync is handled by uv run or build-time sync
 
 # Run the database setup script
 echo "Starting database setup..."

@@ -261,7 +261,9 @@ describe("TransactionHistoryTable", () => {
   });
 
   it("does not delete when cancel is clicked on confirm dialog", async () => {
-    window.confirm = jest.fn(() => false);
+    const mockConfirm = jest.fn(() => false);
+    window.confirm = mockConfirm;
+    (globalThis as any).confirm = mockConfirm;
 
     render(<TransactionHistoryTable {...defaultProps} />);
 
@@ -269,8 +271,9 @@ describe("TransactionHistoryTable", () => {
     fireEvent.click(deleteButton);
 
     await waitFor(() => {
-      expect(transferApi.delete).not.toHaveBeenCalled();
+      expect(mockConfirm).toHaveBeenCalled();
     });
+    expect(transferApi.delete).not.toHaveBeenCalled();
   });
 
   it("excludes transfers with null from_member_id", () => {

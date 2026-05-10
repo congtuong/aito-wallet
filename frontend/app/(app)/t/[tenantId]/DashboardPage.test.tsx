@@ -34,10 +34,11 @@ jest.mock("@/lib/quick-action-context", () => ({
   useQuickAction: () => ({ open: jest.fn() }),
 }));
 
+import * as ReactActual from "react";
+
 jest.mock("react", () => {
-  const actual = jest.requireActual("react");
   return {
-    ...actual,
+    ...ReactActual,
     use: <T,>(promise: Promise<T> | T) => {
       if (promise && typeof (promise as Promise<T>).then === "function") {
         return { tenantId: "tenant-1" } as T;

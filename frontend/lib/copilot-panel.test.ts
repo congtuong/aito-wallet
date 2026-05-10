@@ -7,34 +7,6 @@ import {
   shouldShowCopilotPanel,
 } from './copilot-panel'
 
-class MemoryStorage {
-  private readonly store = new Map<string, string>()
-
-  clear() {
-    this.store.clear()
-  }
-
-  getItem(key: string) {
-    return this.store.get(key) ?? null
-  }
-
-  setItem(key: string, value: string) {
-    this.store.set(key, value)
-  }
-}
-
-const storage = new MemoryStorage()
-
-Object.defineProperty(globalThis, 'window', {
-  value: { localStorage: storage },
-  configurable: true,
-})
-
-Object.defineProperty(globalThis, 'localStorage', {
-  value: storage,
-  configurable: true,
-})
-
 describe('copilot panel helpers', () => {
   afterEach(() => {
     localStorage.clear()

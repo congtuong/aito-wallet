@@ -41,21 +41,35 @@ export function ThemeToggle({ isCollapsed }: ThemeToggleProps) {
   }
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-background/80 p-1">
-      {MODES.map(({ mode: optionMode, icon: Icon, label }) => (
+    <>
+      <div className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-border/70 bg-background/80 p-1">
+        {MODES.map(({ mode: optionMode, icon: Icon, label }) => (
+          <Button
+            key={optionMode}
+            type="button"
+            size="icon"
+            variant={mode === optionMode ? 'default' : 'ghost'}
+            className="h-8 w-8 rounded-lg"
+            onClick={() => setMode(optionMode)}
+            aria-label={`Set theme ${label}`}
+            title={label}
+          >
+            <Icon className="h-4 w-4" />
+          </Button>
+        ))}
+      </div>
+      <div className="sm:hidden">
         <Button
-          key={optionMode}
           type="button"
           size="icon"
-          variant={mode === optionMode ? 'default' : 'ghost'}
-          className="h-8 w-8 rounded-lg"
-          onClick={() => setMode(optionMode)}
-          aria-label={`Set theme ${label}`}
-          title={label}
+          variant="ghost"
+          className="h-9 w-9 rounded-xl border border-border/70 bg-background/80"
+          onClick={() => setMode(MODES[(MODES.findIndex(m => m.mode === mode) + 1) % MODES.length].mode)}
+          aria-label="Toggle theme"
         >
-          <Icon className="h-4 w-4" />
+          {mode === 'light' ? <Sun className="h-4 w-4" /> : mode === 'dark' ? <Moon className="h-4 w-4" /> : <Monitor className="h-4 w-4" />}
         </Button>
-      ))}
-    </div>
+      </div>
+    </>
   )
 }

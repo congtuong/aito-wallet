@@ -26,6 +26,7 @@ export default function HomePage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const { t } = useLocale();
+  const [mounted, setMounted] = useState(false);
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
   const [isLoadingTenants, setIsLoadingTenants] = useState(true);
   const [newTenantName, setNewTenantName] = useState("");
@@ -35,7 +36,11 @@ export default function HomePage() {
   const cardsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!user) {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted || !user) {
       setIsLoadingTenants(false);
       return;
     }
@@ -49,16 +54,16 @@ export default function HomePage() {
 
   // Auto-redirect to last active tenant if available
   useEffect(() => {
-    if (!user || isLoadingTenants || tenants.length === 0) return;
+    if (!mounted || !user || isLoadingTenants || tenants.length === 0) return;
 
     const lastId = getLastTenantId();
     if (lastId && tenants.some((t) => t.id === lastId)) {
       router.push(`/t/${lastId}/dashboard`);
     }
-  }, [user, isLoadingTenants, tenants, router]);
+  }, [user, isLoadingTenants, tenants, router, mounted]);
 
   useEffect(() => {
-    if (!heroRef.current) return;
+    if (!mounted || !heroRef.current) return;
 
     // Ensure initial state is ready for animation
     gsap.set(
@@ -118,8 +123,8 @@ export default function HomePage() {
     }
   };
 
-  // Auth loading
-  if (authLoading) {
+  // Auth loading or not mounted
+  if (!mounted || authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

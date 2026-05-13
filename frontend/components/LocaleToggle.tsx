@@ -36,20 +36,35 @@ export function LocaleToggle({ isCollapsed }: LocaleToggleProps) {
   }
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-background/80 p-1">
-      {LOCALES.map(({ code, label }) => (
+    <>
+      <div className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-border/70 bg-background/80 p-1">
+        {LOCALES.map(({ code, label }) => (
+          <Button
+            key={code}
+            type="button"
+            size="sm"
+            variant={locale === code ? 'default' : 'ghost'}
+            className="h-8 rounded-lg px-2 text-xs font-bold"
+            onClick={() => setLocale(code)}
+            aria-label={`Set locale ${label}`}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <div className="sm:hidden">
         <Button
-          key={code}
           type="button"
-          size="sm"
-          variant={locale === code ? 'default' : 'ghost'}
-          className="h-8 rounded-lg px-2 text-xs font-bold"
-          onClick={() => setLocale(code)}
-          aria-label={`Set locale ${label}`}
+          size="icon"
+          variant="ghost"
+          className="h-9 w-9 rounded-xl border border-border/70 bg-background/80"
+          onClick={() => setLocale(locale === 'vi' ? 'en' : 'vi')}
+          aria-label={`Language: ${locale.toUpperCase()}. Click to switch to ${locale === 'vi' ? 'EN' : 'VI'}`}
+          title={locale.toUpperCase()}
         >
-          {label}
+          <Languages className="h-4 w-4" />
         </Button>
-      ))}
-    </div>
+      </div>
+    </>
   )
 }

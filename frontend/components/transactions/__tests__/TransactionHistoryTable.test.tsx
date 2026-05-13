@@ -263,7 +263,7 @@ describe("TransactionHistoryTable", () => {
   it("does not delete when cancel is clicked on confirm dialog", async () => {
     const mockConfirm = jest.fn(() => false);
     window.confirm = mockConfirm;
-    (globalThis as any).confirm = mockConfirm;
+    (globalThis as unknown as typeof globalThis).confirm = mockConfirm;
 
     render(<TransactionHistoryTable {...defaultProps} />);
 

@@ -148,6 +148,7 @@ async def setup_db():
         user,
         recurring_cash_out,
         cash_out_note,
+        settlement,
     )
     from sqlalchemy.dialects.postgresql import JSONB
 

@@ -62,16 +62,10 @@ export default function NotificationsPage({
   const notifications = usePaginatedData<NotificationResponse>({
     fetcher: useCallback(
       (page, pageSize) =>
-        notificationApi.list(
-          tenantId,
-          currentMember?.id || "",
-          filter === "unread",
-          page,
-          pageSize,
-        ),
-      [tenantId, currentMember?.id, filter],
+        notificationApi.list(tenantId, filter === "unread", page, pageSize),
+      [tenantId, filter],
     ),
-    deps: [tenantId, currentMember?.id, filter],
+    deps: [tenantId, filter],
   });
 
   // Reset page to 1 when filter changes (avoid double-fetch race)
@@ -122,7 +116,7 @@ export default function NotificationsPage({
 
     setIsMarkingAll(true);
     try {
-      await notificationApi.markAllRead(tenantId, currentMember.id);
+      await notificationApi.markAllRead(tenantId);
       notifications.refresh();
       toast.success(t("notifications.toast.allMarked"));
     } catch (error) {

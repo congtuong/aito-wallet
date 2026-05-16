@@ -32,19 +32,19 @@ async def recalculate(session: AsyncSession, member_id: uuid.UUID) -> int:
     topup_result = await session.execute(topup_stmt)
     topup_total = topup_result.scalar() or 0
 
-    # Pending settlements received (from_member_id IS NOT NULL, status = pending)
+    # Pending/progressing settlements received (from_member_id IS NOT NULL)
     received_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
         Transfer.to_member_id == member_id,
         Transfer.from_member_id.isnot(None),
-        Transfer.status == "pending",
+        Transfer.status.in_(["pending", "progressing"]),
     )
     received_result = await session.execute(received_stmt)
     received_total = received_result.scalar() or 0
 
-    # Pending settlements sent
+    # Pending/progressing settlements sent
     sent_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
         Transfer.from_member_id == member_id,
-        Transfer.status == "pending",
+        Transfer.status.in_(["pending", "progressing"]),
     )
     sent_result = await session.execute(sent_stmt)
     sent_total = sent_result.scalar() or 0

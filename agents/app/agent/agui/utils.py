@@ -87,7 +87,11 @@ class EventBuffer:
 def convert_agui_messages_to_agno_messages(
     messages: List[AGUIMessage],
 ) -> List[Message]:
-    """Convert AG-UI messages to Agno messages."""
+    """Convert AG-UI messages to Agno messages.
+
+    Sanitizes the message list to ensure every assistant tool_call has a
+    corresponding tool result message, preventing OpenAI 400 errors.
+    """
     result = []
     for msg in messages:
         if msg.role == "tool":
@@ -111,7 +115,39 @@ def convert_agui_messages_to_agno_messages(
             if user_images:
                 message_kwargs["images"] = user_images
             result.append(Message(**message_kwargs))
+
+    _sanitize_tool_call_messages(result)
     return result
+
+
+def _sanitize_tool_call_messages(messages: List[Message]) -> None:
+    """Strip orphaned tool_calls from assistant messages that lack matching tool results.
+
+    OpenAI requires every assistant message with tool_calls to be followed by
+    tool messages for each tool_call_id.  If the frontend sends an incomplete
+    sequence (e.g. after a page refresh or interrupted run), this prevents the
+    400 error by removing the dangling tool_calls.
+    """
+    # Collect all tool_call_ids that have matching tool result messages
+    answered_ids: Set[str] = set()
+    for msg in messages:
+        if msg.role == "tool" and msg.tool_call_id:
+            answered_ids.add(msg.tool_call_id)
+
+    # Strip tool_calls from assistant messages whose ids have no results
+    for msg in messages:
+        if msg.role == "assistant" and msg.tool_calls:
+            remaining = [
+                tc for tc in msg.tool_calls
+                if tc.get("id") in answered_ids
+            ]
+            if len(remaining) == len(msg.tool_calls):
+                continue  # all answered, nothing to do
+            if remaining:
+                msg.tool_calls = remaining
+            else:
+                # No tool results exist for any of these tool_calls — drop them
+                msg.tool_calls = None
 
 
 def _extract_user_content_and_images(msg: AGUIMessage) -> tuple[str, list[Image]]:

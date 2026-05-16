@@ -270,7 +270,7 @@ export function QuickActionOverlay({
                             toast.error(t("quickAction.toast.notMember"));
                             return;
                           }
-                          await cashOutApi.create(tenantId, currentMember.id, data as Parameters<typeof cashOutApi.create>[2]);
+                          await cashOutApi.create(tenantId, data as Parameters<typeof cashOutApi.create>[1]);
                           handleSuccess();
                         }}
                         submitLabel={t("quickAction.expense.submit")}

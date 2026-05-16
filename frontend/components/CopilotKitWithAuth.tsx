@@ -28,6 +28,7 @@ export function CopilotKitWithAuth({ children, sessionId, tenantId }: CopilotKit
       agent={getAgentName()}
       headers={headers}
       threadId={sessionId}
+      showDevConsole={process.env.NODE_ENV === 'development'}
       properties={{
         tenant_id: tenantId
       }}

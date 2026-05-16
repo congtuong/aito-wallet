@@ -60,7 +60,7 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
         const member = findCurrentTenantMember(membersRes.items, user.id);
         if (!member) return;
 
-        const res = await notificationApi.list(tenantId, member.id, true);
+        const res = await notificationApi.list(tenantId, true);
         setNotifications(res.items.slice(0, 10));
         setUnreadCount(res.total);
       } else {
@@ -93,7 +93,7 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
       const member = findCurrentTenantMember(membersRes.items, user.id);
       if (!member) return;
 
-      await notificationApi.markAllRead(tenantId, member.id);
+      await notificationApi.markAllRead(tenantId);
       setNotifications([]);
       setUnreadCount(0);
       toast.success("All notifications marked as read");

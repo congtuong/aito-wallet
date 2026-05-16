@@ -61,7 +61,11 @@ def event_loop():
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
     # Import all models to ensure they're registered with Base
-    from app.models import tenant, tenant_member, cash_out, transfer, user
+    from app.models import (
+        tenant, tenant_member, cash_out, transfer, user,
+        bank_config, notification, activity_log, cash_out_note,
+        recurring_cash_out, settlement,
+    )
 
     # Replace Uuid with our custom UUID type for SQLite
     for model in Base.__subclasses__():

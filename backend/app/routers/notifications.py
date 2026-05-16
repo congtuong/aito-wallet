@@ -79,25 +79,17 @@ async def create_notification(
 @router.get("/{tenant_id}", response_model=PaginatedResponse[NotificationResponse])
 async def list_unread_notifications(
     tenant_id: uuid.UUID,
-    member_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     unread_only: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """List notifications for a member. Regular members can only see their own."""
-    if current_member.role not in ["admin", "owner"] and current_member.id != member_id:
-        from fastapi import HTTPException, status
-
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot view notifications for other members",
-        )
+    """List notifications for the current member."""
     channel = InAppChannel(db)
     service = NotificationService(channel)
     items, total = await service.list_notifications(
         tenant_id,
-        member_id,
+        current_member.id,
         unread_only=unread_only,
         page=params.page,
         page_size=params.page_size,
@@ -127,19 +119,11 @@ async def mark_notification_read(
 @router.post("/{tenant_id}/read-all", response_model=MarkReadResponse)
 async def mark_all_read(
     tenant_id: uuid.UUID,
-    member_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Mark all notifications as read for a member."""
-    if current_member.role not in ["admin", "owner"] and current_member.id != member_id:
-        from fastapi import HTTPException, status
-
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot mark notifications read for other members",
-        )
+    """Mark all notifications as read for the current member."""
     channel = InAppChannel(db)
     service = NotificationService(channel)
-    count = await service.mark_all_read(tenant_id, member_id)
+    count = await service.mark_all_read(tenant_id, current_member.id)
     return MarkReadResponse(success=True, count=count)

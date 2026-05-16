@@ -4,6 +4,7 @@ from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from app.models.transfer import Transfer
+from app.models.settlement import SettlementBatch
 
 __all__ = [
     "Base",
@@ -14,4 +15,5 @@ __all__ = [
     "CashOutLineItem",
     "CashOutLineSplit",
     "Transfer",
+    "SettlementBatch",
 ]

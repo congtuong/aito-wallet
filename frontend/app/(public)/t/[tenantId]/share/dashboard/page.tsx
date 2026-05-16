@@ -2,11 +2,18 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ghostApi, transferApi, paymentApi, formatVnd } from "@/lib/api";
+import {
+  ghostApi,
+  transferApi,
+  paymentApi,
+  settlementApi,
+  formatVnd,
+} from "@/lib/api";
 import {
   MemberResponse,
   TransferResponse,
   BankTransferQRResponse,
+  DebtPair,
 } from "@/lib/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,6 +37,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import gsap from "gsap";
 import QRCode from "qrcode";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -50,6 +58,12 @@ export default function GhostDashboard() {
   const [qrData, setQrData] = useState<BankTransferQRResponse | null>(null);
   const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
+
+  const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
+  const [settlementTarget, setSettlementTarget] = useState<DebtPair | null>(
+    null,
+  );
+  const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const statsRef = useRef<HTMLDivElement>(null);
@@ -95,6 +109,11 @@ export default function GhostDashboard() {
       const transfersData = await transferApi.list(tenantId, page, pageSize);
       setTransfers(transfersData.items);
       setTotalPages(transfersData.pages);
+
+      settlementApi
+        .debtPairs(tenantId)
+        .then(setDebtPairs)
+        .catch(() => {});
     } catch (err) {
       console.error(err);
       toast.error("Could not load data. Please log in again.");
@@ -344,6 +363,55 @@ export default function GhostDashboard() {
             </div>
           </div>
 
+          {/* Settle All Debts */}
+          {debtPairs.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between px-2">
+                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
+                  <Wallet className="h-4 w-4 mr-2" />
+                  Settle All ({debtPairs.length})
+                </h2>
+              </div>
+
+              <div className="space-y-3">
+                {debtPairs.map((pair) => (
+                  <Card
+                    key={pair.to_member_id}
+                    className="border-primary/5 shadow-lg shadow-primary/[0.02] bg-card rounded-3xl overflow-hidden group hover:border-primary/20 transition-all"
+                  >
+                    <CardContent className="p-5">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="font-heading font-bold text-lg truncate">
+                            {pair.to_member_name}
+                          </p>
+                          <p className="text-xs text-muted-foreground font-medium">
+                            {pair.transfer_count} transfer
+                            {pair.transfer_count > 1 ? "s" : ""}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <p className="text-xl font-black text-primary tracking-tight">
+                            {formatVnd(pair.total_amount)}
+                          </p>
+                          <Button
+                            className="h-10 px-4 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
+                            onClick={() => {
+                              setSettlementTarget(pair);
+                              setIsSettlementModalOpen(true);
+                            }}
+                          >
+                            <QrCode className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Money to Receive */}
           {pendingReceivables.length > 0 && (
             <div className="space-y-4">
@@ -527,6 +595,36 @@ export default function GhostDashboard() {
           >
             Close
           </Button>
+        </DialogContent>
+      </Dialog>
+
+      {/* Settlement QR Modal */}
+      <Dialog
+        open={isSettlementModalOpen}
+        onOpenChange={setIsSettlementModalOpen}
+      >
+        <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl bg-transparent">
+          {settlementTarget && (
+            <SettlementQrModal
+              tenantId={tenantId}
+              toMemberId={settlementTarget.to_member_id}
+              toMemberName={settlementTarget.to_member_name}
+              totalAmount={settlementTarget.total_amount}
+              transferCount={settlementTarget.transfer_count}
+              isCreditor={
+                member?.id === settlementTarget.to_member_id ||
+                member?.role === "admin" ||
+                member?.role === "owner"
+              }
+              onClose={() => {
+                setIsSettlementModalOpen(false);
+                setSettlementTarget(null);
+              }}
+              onSuccess={() => {
+                loadData();
+              }}
+            />
+          )}
         </DialogContent>
       </Dialog>
 

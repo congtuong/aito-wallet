@@ -141,7 +141,7 @@ export function AppSidebar({
         </div>
         <div className={cn(
           "absolute transition-all duration-300",
-          isCollapsed ? "right-1 top-1" : "right-4 top-4"
+          isCollapsed ? "right-1 bottom-1" : "right-4 top-4"
         )}>
           <NotificationPopover isCollapsed={isCollapsed} />
         </div>

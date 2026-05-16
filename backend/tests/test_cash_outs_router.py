@@ -39,7 +39,7 @@ async def test_update_cash_out_with_line_items_router(db_session):
     async def override_get_db():
         yield db_session
 
-    async def override_get_tenant_member():
+    async def override_get_tenant_member(tenant_id: uuid.UUID = None):
         return member
 
     app.dependency_overrides[get_db] = override_get_db
@@ -61,7 +61,7 @@ async def test_update_cash_out_with_line_items_router(db_session):
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.patch(
-            f"/api/cash-outs/{cash_out_id}",
+            f"/api/tenants/{tenant_id}/cash-outs/{cash_out_id}",
             json=update_data
         )
 

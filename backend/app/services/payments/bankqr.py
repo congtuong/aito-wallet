@@ -476,6 +476,9 @@ def get_bank_name(bin_code: str) -> str:
 TRANSFER_CONTENT_PREFIX = "BM"
 TRANSFER_CONTENT_PATTERN = re.compile(rf"{TRANSFER_CONTENT_PREFIX}[0-9A-F]{{32}}")
 
+SETTLEMENT_CONTENT_PREFIX = "STL"
+SETTLEMENT_CONTENT_PATTERN = re.compile(rf"{SETTLEMENT_CONTENT_PREFIX}[0-9A-F]{{32}}")
+
 
 def parse_transfer_content(content: str) -> uuid.UUID | None:
     if not content.startswith(TRANSFER_CONTENT_PREFIX):
@@ -496,6 +499,33 @@ def extract_transfer_content(text: str | None) -> str | None:
         return None
 
     match = TRANSFER_CONTENT_PATTERN.search(text.upper())
+    if not match:
+        return None
+
+    return match.group(0)
+
+
+def parse_settlement_content(content: str) -> uuid.UUID | None:
+    """Parse settlement batch ID from content with STL prefix."""
+    if not content.startswith(SETTLEMENT_CONTENT_PREFIX):
+        return None
+
+    raw_id = content[len(SETTLEMENT_CONTENT_PREFIX) :]
+    if len(raw_id) != 32:
+        return None
+
+    try:
+        return uuid.UUID(hex=raw_id)
+    except ValueError:
+        return None
+
+
+def extract_settlement_content(text: str | None) -> str | None:
+    """Extract STL-prefixed content from webhook text."""
+    if not text:
+        return None
+
+    match = SETTLEMENT_CONTENT_PATTERN.search(text.upper())
     if not match:
         return None
 

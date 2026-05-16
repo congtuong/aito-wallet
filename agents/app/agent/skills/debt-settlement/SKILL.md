@@ -1,11 +1,11 @@
 ---
 name: debt-settlement
-description: Generate QR codes, request payment reviews, approve/reject payments, and manage debt settlement.
+description: Generate QR codes, request payment reviews, approve/reject payments, batch settlement, and manage debt.
 ---
 
 # Debt Settlement Skill
 
-Use this skill for bank transfer settlement, payment verification, and QR generation.
+Use this skill for bank transfer settlement, payment verification, QR generation, and batch debt settlement.
 
 ## When to Use
 - "Tạo mã QR để chuyển khoản"
@@ -13,6 +13,8 @@ Use this skill for bank transfer settlement, payment verification, and QR genera
 - "Duyệt khoản thanh toán này"
 - "Xem ai đang nợ ai"
 - "Tổng hợp công nợ"
+- "Tất toán hết nợ cho X" (batch settlement)
+- "Thanh toán toàn bộ nợ" (batch settlement)
 
 ## Debt Overview
 
@@ -27,6 +29,13 @@ Returns minimized debt relationships (e.g., "Bob owes Alice: 100,000 VND").
 get_debt_summary()
 ```
 Returns pending transfers count, in-progress count, and total owed.
+
+### Get Debt Pairs (for Batch Settlement)
+```
+get_debt_pairs()
+```
+Returns aggregated debts grouped by creditor for the current member. Shows total amount and transfer count per creditor.
+Use this to show the user who they owe and how much before offering batch settlement.
 
 ### Get Full Financial Report
 ```
@@ -46,7 +55,68 @@ All payment tools return a structured envelope:
 ```
 Always check `success` first. If `false`, show `message` to the user and stop.
 
-## Bank QR Settlement Flow
+## Batch Settlement Flow (Settle All Debts)
+
+Use when the user wants to pay ALL debts to one person in a single QR/payment.
+
+### Step 1 — Show Debt Overview
+```
+get_debt_pairs()
+```
+Returns `data.debt_pairs: [{to_member_id, to_member_name, total_amount, transfer_count}]`.
+Show this to the user so they can choose which creditor to settle with.
+
+### Step 2 — Create Settlement Batch + QR
+```
+settle_all_debts(to_member_identifier="Alice")
+```
+Creates or reuses an idempotent batch. Returns `data` containing:
+- `batch_id`, `total_amount`, `transfer_count`, `to_member_name`
+- `bank_name`, `bank_account_number`, `bank_account_name`
+- `transfer_content` — STL prefix + batch hex
+- `qr_payload` — EMV QR string
+
+### Step 2b — Send QR Photo (Telegram only, MANDATORY)
+After `settle_all_debts` returns successfully, call `send_bank_qr`:
+```
+send_bank_qr(
+    emv_payload=data.qr_payload,
+    bank_name=data.bank_name,
+    account_number=data.bank_account_number,
+    account_name=data.bank_account_name,
+    amount=str(data.total_amount),
+    transfer_content=data.transfer_content,
+)
+```
+
+### Step 3 — Confirm Settlement (creditor/admin)
+After the payer has transferred money:
+```
+confirm_settlement(batch_id="<batch UUID>")
+```
+Marks ALL linked transfers as completed and recalculates both members' balances.
+
+### Cancel a Pending Batch
+```
+cancel_settlement(batch_id="<batch UUID>")
+```
+Only works on `pending` batches.
+
+### List Settlement Batches
+```
+list_settlements(status="pending")   # filter by status
+list_settlements()                    # all batches
+```
+
+## Full Batch Settlement Example
+1. User says "tất toán hết nợ cho Alice"
+2. `get_debt_pairs()` → shows Alice: 3 khoản, 500,000 VND
+3. `settle_all_debts(to_member_identifier="Alice")` → creates batch + QR
+4. `send_bank_qr(...)` → sends QR photo to Telegram
+5. User pays via bank app
+6. `confirm_settlement(batch_id=data.batch_id)` → all 3 transfers completed, balances updated
+
+## Individual Bank QR Settlement Flow
 
 ### Step 1 — Generate QR
 ```
@@ -98,7 +168,14 @@ reject_payment_review(payment_id="<transfer UUID>")
 Returns `{"success": true, "message": "Payment rejected", "data": {"id", "status", "amount"}}`.
 Changes status: `progressing` → `rejected`.
 
-## Full Settlement Process Example
+## Choosing Between Individual vs Batch
+
+- **Individual QR** (`generate_bank_transfer_qr`): User wants to settle one specific transfer.
+- **Batch Settlement** (`settle_all_debts`): User wants to settle ALL debts to one person at once.
+- When in doubt, prefer batch settlement — it's more convenient for the user.
+- If user says "tất toán hết", "thanh toán toàn bộ", "trả hết nợ" → use batch flow.
+
+## Full Individual Settlement Process Example
 1. `get_debts()` → returns `data.debts: [{from_name, to_name, amount}]`
 2. `list_transfers(status="pending", from_name="Bob")` → find pending transfer UUID in `data.transfers`
 3. `generate_bank_transfer_qr(transfer_id="<UUID>")` → bank info auto-resolved
@@ -130,8 +207,10 @@ get_activity_log(action="created", entity_type="cash_out")    # filter by action
 
 ## Best Practices
 - Always show the debt overview before generating QR.
+- Prefer batch settlement (`settle_all_debts`) when user has multiple debts to one person.
 - Check `success` field on every tool response — if `false`, relay `message` to user and stop.
 - Guide the user through the full review flow (QR → send_bank_qr → request review → approve).
 - Use `get_balance` after approval to confirm balance update.
 - If a payment is disputed, use `reject_payment_review` and discuss via notes.
 - When listing transfers to find one for QR, filter by `status="pending"` — only pending/progressing transfers can generate QR.
+- For batch settlement, remind the user that one payment settles all listed transfers.

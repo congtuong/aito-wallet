@@ -11,10 +11,17 @@ import {
   User,
   QrCode,
   CheckCircle2,
+  Wallet,
 } from "lucide-react";
-import { memberApi, transferApi, paymentApi, formatVnd } from "@/lib/api";
+import {
+  memberApi,
+  transferApi,
+  paymentApi,
+  settlementApi,
+  formatVnd,
+} from "@/lib/api";
 import { toast } from "sonner";
-import type { MemberResponse, TransferResponse } from "@/lib/types";
+import type { MemberResponse, TransferResponse, DebtPair } from "@/lib/types";
 import {
   Card,
   CardContent,
@@ -29,6 +36,7 @@ import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
+import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import { useLocale } from "@/lib/locale-context";
@@ -73,6 +81,12 @@ export default function DebtsPage({
   );
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isApproving, setIsApproving] = useState<string | null>(null);
+
+  const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
+  const [settlementTarget, setSettlementTarget] = useState<DebtPair | null>(
+    null,
+  );
+  const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
 
   const statusTabs = useMemo(
     () => [
@@ -132,6 +146,17 @@ export default function DebtsPage({
     () => findCurrentTenantMember(members, user?.id),
     [members, user?.id],
   );
+
+  const refreshDebtPairs = useCallback(() => {
+    settlementApi
+      .debtPairs(tenantId)
+      .then((data) => setDebtPairs(data))
+      .catch(() => {});
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (currentMember) refreshDebtPairs();
+  }, [currentMember, refreshDebtPairs]);
 
   const hasAnimated = useRef(false);
   useEffect(() => {
@@ -275,6 +300,68 @@ export default function DebtsPage({
           </CardContent>
         </Card>
       </div>
+
+      {/* Settle All Section */}
+      {debtPairs.length > 0 && (
+        <div className="animate-list rounded-[2.5rem] border border-primary/5 bg-card shadow-sm overflow-hidden">
+          <div className="p-6 pb-2">
+            <div className="flex items-center gap-3">
+              <Wallet className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-black tracking-tight">
+                {t("debts.settleAll.title")}
+              </h2>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              {t("debts.settleAll.subtitle")}
+            </p>
+          </div>
+          <div className="p-6 pt-2 space-y-3">
+            {debtPairs.map((pair) => (
+              <Card
+                key={pair.to_member_id}
+                className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 bg-card"
+              >
+                <CardContent className="p-4 md:p-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
+                        <User className="h-5 w-5 md:h-6 md:w-6 text-primary" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-black text-base md:text-lg truncate">
+                          {pair.to_member_name}
+                        </p>
+                        <p className="text-xs text-muted-foreground font-medium">
+                          {t("debts.settleAll.transfers", {
+                            count: pair.transfer_count,
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <p className="text-xl md:text-2xl font-black text-primary">
+                        {formatVnd(pair.total_amount)}
+                      </p>
+                      <Button
+                        className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
+                        onClick={() => {
+                          setSettlementTarget(pair);
+                          setIsSettlementModalOpen(true);
+                        }}
+                      >
+                        <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                        <span className="hidden md:inline">
+                          {t("debts.settleAll.settleBtn")}
+                        </span>
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Transfer List */}
       <div className="animate-list rounded-[2.5rem] border border-primary/5 bg-card shadow-sm overflow-hidden">
@@ -465,6 +552,38 @@ export default function DebtsPage({
               onSuccess={() => {
                 transfers.refresh();
                 refreshSummary();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Settlement QR Modal */}
+      <Dialog
+        open={isSettlementModalOpen}
+        onOpenChange={setIsSettlementModalOpen}
+      >
+        <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl bg-transparent">
+          {settlementTarget && (
+            <SettlementQrModal
+              tenantId={tenantId}
+              toMemberId={settlementTarget.to_member_id}
+              toMemberName={settlementTarget.to_member_name}
+              totalAmount={settlementTarget.total_amount}
+              transferCount={settlementTarget.transfer_count}
+              isCreditor={
+                currentMember?.id === settlementTarget.to_member_id ||
+                currentMember?.role === "admin" ||
+                currentMember?.role === "owner"
+              }
+              onClose={() => {
+                setIsSettlementModalOpen(false);
+                setSettlementTarget(null);
+              }}
+              onSuccess={() => {
+                transfers.refresh();
+                refreshSummary();
+                refreshDebtPairs();
               }}
             />
           )}

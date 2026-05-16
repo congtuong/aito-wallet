@@ -17,7 +17,7 @@ from app.models.tenant_member import TenantMember
 from app.schemas.pagination import PaginationParams, PaginatedResponse
 from typing import Annotated
 
-router = APIRouter(prefix="/api/cash-outs", tags=["cash-outs"])
+router = APIRouter(prefix="/api/tenants/{tenant_id}/cash-outs", tags=["cash-outs"])
 
 
 @router.post("", response_model=CashOutResponse, status_code=status.HTTP_201_CREATED)
@@ -28,11 +28,6 @@ async def create_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Create a new cash out."""
-    if str(current_member.tenant_id) != str(tenant_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch"
-        )
-
     service = CashOutService(session)
     try:
         cash_out = await service.create(
@@ -52,6 +47,7 @@ async def create_cash_out(
 @router.get("", response_model=PaginatedResponse[CashOutResponse])
 async def list_cash_outs(
     tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     status: str | None = None,
     category: str | None = None,
@@ -76,13 +72,15 @@ async def list_cash_outs(
 
 @router.get("/{cash_out_id}", response_model=CashOutResponse)
 async def get_cash_out(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Get a cash out by ID."""
     service = CashOutService(session)
     cash_out = await service.get_with_participants(cash_out_id)
-    if not cash_out:
+    if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
         )
@@ -91,6 +89,7 @@ async def get_cash_out(
 
 @router.patch("/{cash_out_id}", response_model=CashOutResponse)
 async def update_cash_out(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     data: CashOutUpdate,
@@ -100,7 +99,7 @@ async def update_cash_out(
     service = CashOutService(session)
     try:
         cash_out = await service.get_with_participants(cash_out_id)
-        if not cash_out:
+        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
@@ -124,6 +123,7 @@ async def update_cash_out(
 
 @router.delete("/{cash_out_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_cash_out(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
@@ -132,7 +132,7 @@ async def delete_cash_out(
     service = CashOutService(session)
     try:
         cash_out = await service.get(cash_out_id)
-        if not cash_out:
+        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
@@ -151,6 +151,7 @@ async def delete_cash_out(
 
 @router.post("/{cash_out_id}/close", response_model=CashOutResponse)
 async def close_cash_out(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
@@ -159,7 +160,7 @@ async def close_cash_out(
     service = CashOutService(session)
     try:
         cash_out = await service.get(cash_out_id)
-        if not cash_out:
+        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
@@ -179,6 +180,7 @@ async def close_cash_out(
 
 @router.post("/{cash_out_id}/cancel", response_model=CashOutResponse)
 async def cancel_cash_out(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
@@ -187,7 +189,7 @@ async def cancel_cash_out(
     service = CashOutService(session)
     try:
         cash_out = await service.get(cash_out_id)
-        if not cash_out:
+        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
@@ -207,6 +209,7 @@ async def cancel_cash_out(
 
 @router.patch("/{cash_out_id}/transfer-ownership", response_model=CashOutResponse)
 async def transfer_ownership(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     data: CashOutTransferOwnership,
@@ -216,7 +219,7 @@ async def transfer_ownership(
     service = CashOutService(session)
     try:
         cash_out = await service.get(cash_out_id)
-        if not cash_out:
+        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
             )
@@ -238,13 +241,15 @@ async def transfer_ownership(
     "/{cash_out_id}/participants", response_model=list[CashOutMemberShareResponse]
 )
 async def get_cash_out_participants(
+    tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
 ):
     """Get derived member shares for a cash out."""
     service = CashOutService(session)
     cash_out = await service.get_with_participants(cash_out_id)
-    if not cash_out:
+    if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
         )

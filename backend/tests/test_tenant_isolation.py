@@ -71,9 +71,8 @@ async def test_member_cannot_see_other_tenant_data(
     member_b = member_b_response.json()
 
     # Create cash out in tenant A
-    # Note: participant_ids should be UUIDs, not strings
     cash_out_a_response = await async_client.post(
-        f"/api/cash-outs?tenant_id={tenant_a['id']}&created_by={member_a['id']}",
+        f"/api/tenants/{tenant_a['id']}/cash-outs",
         headers=user_a_headers,
         json={
             "paid_by": member_a['id'],
@@ -94,7 +93,7 @@ async def test_member_cannot_see_other_tenant_data(
 
     # User B should not see tenant A's cash out
     cash_outs_b = await async_client.get(
-        f"/api/cash-outs?tenant_id={tenant_b['id']}",
+        f"/api/tenants/{tenant_b['id']}/cash-outs",
         headers=user_b_headers,
     )
     assert cash_outs_b.status_code == 200
@@ -103,7 +102,7 @@ async def test_member_cannot_see_other_tenant_data(
 
     # User A should see their cash out
     cash_outs_a = await async_client.get(
-        f"/api/cash-outs?tenant_id={tenant_a['id']}",
+        f"/api/tenants/{tenant_a['id']}/cash-outs",
         headers=user_a_headers,
     )
     assert cash_outs_a.status_code == 200
@@ -112,15 +111,12 @@ async def test_member_cannot_see_other_tenant_data(
     assert cash_outs_a_data["items"][0]["id"] == cash_out_a_id
 
     # User B should not be able to access tenant A's cash out directly
-    # Note: GET /cash-outs/{id} does not enforce tenant isolation by tenant_id query param.
-    # The endpoint returns the cash out if it exists, regardless of tenant context.
-    # Tenant isolation is enforced at the list endpoint level.
     cash_out_b_access = await async_client.get(
-        f"/api/cash-outs/{cash_out_a_id}?tenant_id={tenant_b['id']}",
+        f"/api/tenants/{tenant_b['id']}/cash-outs/{cash_out_a_id}",
         headers=user_b_headers,
     )
-    # The cash out exists, so we get 200 — tenant_id is not checked on individual GET
-    assert cash_out_b_access.status_code == 200
+    # Tenant isolation enforced: user B cannot see tenant A's cash out
+    assert cash_out_b_access.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -279,9 +275,8 @@ async def test_cash_outs_isolated_by_tenant(
     member_b = member_b_response.json()
 
     # Create cash out in tenant A
-    # Note: participant_ids should be UUIDs, not strings
     cash_out_a_response = await async_client.post(
-        f"/api/cash-outs?tenant_id={tenant_a['id']}&created_by={member_a['id']}",
+        f"/api/tenants/{tenant_a['id']}/cash-outs",
         headers=user_a_headers,
         json={
             "paid_by": member_a['id'],
@@ -302,7 +297,7 @@ async def test_cash_outs_isolated_by_tenant(
 
     # User B should not see tenant A's cash out
     cash_outs_b = await async_client.get(
-        f"/api/cash-outs?tenant_id={tenant_b['id']}",
+        f"/api/tenants/{tenant_b['id']}/cash-outs",
         headers=user_b_headers,
     )
     assert cash_outs_b.status_code == 200
@@ -311,7 +306,7 @@ async def test_cash_outs_isolated_by_tenant(
 
     # User A should see their cash out
     cash_outs_a = await async_client.get(
-        f"/api/cash-outs?tenant_id={tenant_a['id']}",
+        f"/api/tenants/{tenant_a['id']}/cash-outs",
         headers=user_a_headers,
     )
     assert cash_outs_a.status_code == 200

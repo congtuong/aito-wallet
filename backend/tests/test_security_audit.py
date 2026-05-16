@@ -82,7 +82,7 @@ async def test_notification_endpoints_require_auth(db_session, async_client):
 
 @pytest.mark.asyncio
 async def test_member_cannot_view_others_notifications(db_session, async_client):
-    """Member A should NOT be able to view Member B's notifications."""
+    """Member can only view their own notifications — member_id is derived from JWT."""
     tenant_id = uuid.uuid4()
     member_a = TenantMember(id=uuid.uuid4(), tenant_id=tenant_id, name="A", role="member")
     member_b = TenantMember(id=uuid.uuid4(), tenant_id=tenant_id, name="B", role="member")
@@ -101,12 +101,14 @@ async def test_member_cannot_view_others_notifications(db_session, async_client)
     with patch("app.shared.dependencies.verify_token") as mock_verify:
         mock_verify.return_value = {"role": "user", "sub": str(uuid.uuid4())}
 
+        # member_id query param is ignored — always uses current_member.id from JWT
         response = await async_client.get(
-            f"/api/notifications/{tenant_id}?member_id={member_b.id}"
+            f"/api/notifications/{tenant_id}"
         )
 
-        assert response.status_code == 403
-        assert response.json()["detail"] == "Cannot view notifications for other members"
+        assert response.status_code == 200
+        # Member A can only see their own notifications (empty list since none created)
+        assert response.json()["items"] == []
 
     app.dependency_overrides.clear()
 

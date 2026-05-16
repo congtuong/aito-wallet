@@ -18,6 +18,7 @@ from app.routers import (
     payments,
     recurring,
     reports,
+    settlements,
     tenants,
     transfers,
     webhooks,
@@ -55,6 +56,7 @@ app.include_router(cash_outs.router)
 app.include_router(bank_configs.router)
 app.include_router(bank_configs.bank_list_router)
 app.include_router(transfers.router)
+app.include_router(settlements.router)
 app.include_router(notifications.router)
 app.include_router(activity.router)
 app.include_router(notes.router)

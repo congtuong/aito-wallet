@@ -204,6 +204,9 @@ class TransferService:
     async def delete(self, tenant_id: uuid.UUID, transfer_id: uuid.UUID) -> bool:
         """
         Delete a transfer and reverse balance changes.
+
+        Cancels any pending settlement batches that contain this transfer
+        before proceeding with deletion.
         """
         transfer = await self.session.get(Transfer, transfer_id)
         if not transfer or transfer.tenant_id != tenant_id:
@@ -211,6 +214,9 @@ class TransferService:
 
         from_id = transfer.from_member_id
         to_id = transfer.to_member_id
+
+        # Cancel any pending settlement batches linked to this transfer
+        await self._cancel_linked_settlements(transfer_id)
 
         await self.session.delete(transfer)
         await self.session.flush()
@@ -230,6 +236,39 @@ class TransferService:
         )
 
         return True
+
+    async def _cancel_linked_settlements(self, transfer_id: uuid.UUID) -> None:
+        """Cancel any pending settlement batches containing this transfer."""
+        from app.models.settlement import SettlementBatch, settlement_batch_transfers
+
+        # Find pending batches that contain this transfer
+        stmt = (
+            select(SettlementBatch)
+            .join(
+                settlement_batch_transfers,
+                SettlementBatch.id == settlement_batch_transfers.c.settlement_batch_id,
+            )
+            .where(
+                settlement_batch_transfers.c.transfer_id == transfer_id,
+                SettlementBatch.status == "pending",
+            )
+        )
+        result = await self.session.execute(stmt)
+        affected_batches = list(result.scalars().all())
+
+        for batch in affected_batches:
+            batch.status = "cancelled"
+            await log_activity(
+                self.session,
+                batch.tenant_id,
+                batch.created_by,
+                "auto_cancelled",
+                "settlement_batch",
+                batch.id,
+                {"reason": "linked transfer deleted", "transfer_id": str(transfer_id)},
+            )
+        if affected_batches:
+            await self.session.flush()
 
     async def list(
         self,

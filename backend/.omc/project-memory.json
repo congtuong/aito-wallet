@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1777620161686,
+  "lastScanned": 1778831549676,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1777620161678,
+      "lastAccessed": 1778831549654,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -67,7 +67,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1777620161680,
+      "lastAccessed": 1778831549656,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -80,14 +80,14 @@
       "path": "backend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1777620161681,
+      "lastAccessed": 1778831549659,
       "keyFiles": []
     },
     "scripts": {
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1777620161681,
+      "lastAccessed": 1778831549660,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -97,8 +97,8 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 29,
-      "lastAccessed": 1777620161682,
+      "fileCount": 34,
+      "lastAccessed": 1778831549662,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -110,8 +110,8 @@
     "app/models": {
       "path": "app/models",
       "purpose": "Data models",
-      "fileCount": 15,
-      "lastAccessed": 1777620161684,
+      "fileCount": 16,
+      "lastAccessed": 1778831549665,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -121,19 +121,19 @@
     "app/schemas": {
       "path": "app/schemas",
       "purpose": "Schema definitions",
-      "fileCount": 14,
-      "lastAccessed": 1777620161685,
+      "fileCount": 15,
+      "lastAccessed": 1778831549667,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
-        "auth.py"
+        "agents.py"
       ]
     },
     "backend/scripts": {
       "path": "backend/scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 0,
-      "lastAccessed": 1777620161685,
+      "lastAccessed": 1778831549668,
       "keyFiles": []
     }
   },
@@ -148,6 +148,18 @@
       "path": "app/services/transfers/AGENTS.md",
       "accessCount": 7,
       "lastAccessed": 1777409727513,
+      "type": "file"
+    },
+    {
+      "path": "app/services/payments/service.py",
+      "accessCount": 7,
+      "lastAccessed": 1778831052290,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/notifications.py",
+      "accessCount": 7,
+      "lastAccessed": 1778921408865,
       "type": "file"
     },
     {
@@ -199,6 +211,18 @@
       "type": "file"
     },
     {
+      "path": "app/services/payments/bankqr.py",
+      "accessCount": 5,
+      "lastAccessed": 1778830999442,
+      "type": "file"
+    },
+    {
+      "path": "app/main.py",
+      "accessCount": 5,
+      "lastAccessed": 1778831148349,
+      "type": "file"
+    },
+    {
       "path": "tests/test_member_name_and_ghost_link.py",
       "accessCount": 4,
       "lastAccessed": 1776583090627,
@@ -238,12 +262,6 @@
       "path": "app/routers/auth.py",
       "accessCount": 4,
       "lastAccessed": 1777409919607,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/notifications.py",
-      "accessCount": 4,
-      "lastAccessed": 1777409919982,
       "type": "file"
     },
     {
@@ -307,9 +325,15 @@
       "type": "file"
     },
     {
-      "path": "app/services/payments/service.py",
+      "path": "app/services/payments/sepay.py",
       "accessCount": 3,
-      "lastAccessed": 1777619985048,
+      "lastAccessed": 1778830956175,
+      "type": "file"
+    },
+    {
+      "path": "app/shared/dependencies.py",
+      "accessCount": 3,
+      "lastAccessed": 1778831065161,
       "type": "file"
     },
     {
@@ -325,12 +349,6 @@
       "type": "file"
     },
     {
-      "path": "app/services/payments/sepay.py",
-      "accessCount": 2,
-      "lastAccessed": 1776583492423,
-      "type": "file"
-    },
-    {
       "path": "app/models/transfer.py",
       "accessCount": 2,
       "lastAccessed": 1777408881835,
@@ -340,12 +358,6 @@
       "path": "app/services/notifications/actions.py",
       "accessCount": 2,
       "lastAccessed": 1777409143019,
-      "type": "file"
-    },
-    {
-      "path": "app/main.py",
-      "accessCount": 2,
-      "lastAccessed": 1777409155398,
       "type": "file"
     },
     {
@@ -361,21 +373,9 @@
       "type": "file"
     },
     {
-      "path": "app/shared/dependencies.py",
-      "accessCount": 2,
-      "lastAccessed": 1777409938406,
-      "type": "file"
-    },
-    {
       "path": "app/models/agents.py",
       "accessCount": 2,
       "lastAccessed": 1777409959995,
-      "type": "file"
-    },
-    {
-      "path": "app/services/payments/bankqr.py",
-      "accessCount": 2,
-      "lastAccessed": 1777619984990,
       "type": "file"
     },
     {

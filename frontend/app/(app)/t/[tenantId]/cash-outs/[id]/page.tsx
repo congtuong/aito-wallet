@@ -125,7 +125,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   useEffect(() => {
     Promise.all([
-      cashOutApi.get(id),
+      cashOutApi.get(tenantId, id),
       memberApi.list(tenantId),
       transferApi.list(tenantId),
       noteApi.list(tenantId, id),
@@ -191,7 +191,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
     setIsActionLoading(true);
     try {
-      const updated = await cashOutApi.close(id, currentTenantMember.id);
+      const updated = await cashOutApi.close(tenantId, id);
       setCashOut(updated);
       toast.success(t("cashOut.detail.toast.closeSuccess"));
     } catch (error) {
@@ -207,7 +207,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
     setIsActionLoading(true);
     try {
-      const updated = await cashOutApi.cancel(id, currentTenantMember.id);
+      const updated = await cashOutApi.cancel(tenantId, id);
       setCashOut(updated);
       toast.success(t("cashOut.detail.toast.cancelSuccess"));
     } catch (error) {
@@ -224,7 +224,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
     setIsActionLoading(true);
     try {
-      await cashOutApi.delete(id, currentTenantMember.id);
+      await cashOutApi.delete(tenantId, id);
       toast.success(t("cashOut.detail.toast.deleteSuccess"));
       router.push(`/t/${tenantId}/cash-outs`);
     } catch (error) {
@@ -280,12 +280,9 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
     setIsTransferring(true);
     try {
-      const updated = await cashOutApi.transferOwnership(
-        tenantId,
-        id,
-        currentTenantMember.id,
-        { new_paid_by: newOwnerId },
-      );
+      const updated = await cashOutApi.transferOwnership(tenantId, id, {
+        new_paid_by: newOwnerId,
+      });
       setCashOut(updated);
       setIsTransferDialogOpen(false);
       setNewOwnerId("");

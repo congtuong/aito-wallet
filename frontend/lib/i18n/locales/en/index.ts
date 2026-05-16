@@ -18,6 +18,7 @@ import { profile } from "./profile";
 import { quickaction } from "./quickaction";
 import { transfer } from "./transfer";
 import { guide } from "./guide";
+import { settlement } from "./settlement";
 import { Dictionary } from "../../types";
 
 export const enMessages: Dictionary = {
@@ -41,4 +42,5 @@ export const enMessages: Dictionary = {
   ...quickaction,
   ...transfer,
   ...guide,
+  ...settlement,
 };

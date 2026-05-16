@@ -47,7 +47,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
 
   useEffect(() => {
     cashOutApi
-      .get(id)
+      .get(tenantId, id)
       .then((data) => {
         if (data.status !== "open") {
           toast.error(t("cashOut.edit.toast.onlyOpen"));
@@ -78,11 +78,7 @@ export default function EditCashOutPage({ params }: EditCashOutPageProps) {
     if (!currentTenantMember) return;
 
     try {
-      await cashOutApi.update(
-        id,
-        currentTenantMember.id,
-        data as CashOutUpdate,
-      );
+      await cashOutApi.update(tenantId, id, data as CashOutUpdate);
       toast.success(t("cashOut.edit.toast.updated"));
       router.push(`/t/${tenantId}/cash-outs/${id}`);
     } catch (error) {

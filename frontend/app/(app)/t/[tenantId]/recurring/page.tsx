@@ -71,7 +71,7 @@ export default function RecurringPage({
 
   const handleSubmit = async (data: RecurringCashOutCreate) => {
     try {
-      await recurringApi.create(tenantId, data.paid_by, data);
+      await recurringApi.create(tenantId, data);
       toast.success(t("recurring.toast.createSuccess"));
       setIsDialogOpen(false);
       recurring.refresh();

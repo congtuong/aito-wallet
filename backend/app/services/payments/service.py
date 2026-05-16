@@ -16,7 +16,9 @@ from app.services.members.balance import recalculate
 from app.services.payments.bankqr import (
     build_bank_qr_payload,
     extract_transfer_content,
+    extract_settlement_content,
     parse_transfer_content,
+    parse_settlement_content,
 )
 from app.services.payments.protocols import PaymentParser
 from app.services.notifications.in_app import InAppChannel
@@ -71,6 +73,24 @@ class PaymentService:
             parsed_payload=parsed.model_dump(mode="json"),
             raw_payload=payload,
         )
+
+        # Check for settlement batch match (STL prefix) before individual transfer (BM prefix)
+        settlement_batch = await self._find_matching_settlement_batch(tenant_id, parsed)
+        if settlement_batch is not None:
+            from app.services.settlements.service import SettlementService
+
+            try:
+                await SettlementService(self.db).complete_batch(
+                    batch_id=settlement_batch.id,
+                    paid_amount=parsed.amount,
+                )
+                webhook.status = "matched"
+                await self.db.flush()
+                return webhook
+            except ValueError:
+                webhook.status = "unmatched"
+                await self.db.flush()
+                return webhook
 
         transfer = await self._find_matching_transfer(tenant_id, parsed)
         if transfer is not None:
@@ -530,6 +550,33 @@ class PaymentService:
             return None
 
         return transfer
+
+    async def _find_matching_settlement_batch(
+        self,
+        tenant_id: uuid.UUID,
+        parsed_payment,
+    ):
+        """Find a pending settlement batch matching the STL content in webhook."""
+        from app.models.settlement import SettlementBatch
+
+        content = extract_settlement_content(parsed_payment.content)
+        if not content:
+            content = extract_settlement_content(parsed_payment.description)
+        if not content:
+            return None
+
+        batch_id = parse_settlement_content(content)
+        if batch_id is None:
+            return None
+
+        batch = await self.db.get(SettlementBatch, batch_id)
+        if not batch or batch.tenant_id != tenant_id:
+            return None
+
+        if batch.status != "pending":
+            return None
+
+        return batch
 
     async def _find_or_create_member(
         self,

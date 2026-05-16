@@ -1,0 +1,292 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.models.settlement import SettlementBatch
+from app.models.tenant_member import TenantMember
+from app.services.payments.bankqr import build_bank_qr_payload
+from app.services.settlements.service import SettlementService
+from app.shared.dependencies import get_tenant_member
+
+router = APIRouter(prefix="/api/tenants", tags=["settlements"])
+
+
+# --- Request/Response schemas ---
+
+
+class SettlementCreateRequest(BaseModel):
+    to_member_id: uuid.UUID
+    bank_config_id: uuid.UUID | None = None
+
+
+class SettlementConfirmRequest(BaseModel):
+    paid_amount: int
+
+
+class DebtPairResponse(BaseModel):
+    to_member_id: uuid.UUID
+    to_member_name: str
+    total_amount: int
+    transfer_count: int
+
+    model_config = {"from_attributes": True}
+
+
+class SettlementBatchResponse(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    from_member_id: uuid.UUID
+    to_member_id: uuid.UUID
+    total_amount: int
+    transfer_count: int
+    status: str
+    bank_config_id: uuid.UUID | None = None
+    paid_at: str | None = None
+    created_by: uuid.UUID
+    transfer_ids: list[uuid.UUID] = []
+
+    model_config = {"from_attributes": True}
+
+
+class SettlementQrResponse(BaseModel):
+    batch: SettlementBatchResponse
+    qr_payload: str | None = None
+    bank_details: dict | None = None
+
+
+# --- Endpoints ---
+
+
+@router.get(
+    "/{tenant_id}/settlements/debt-pairs", response_model=list[DebtPairResponse]
+)
+async def get_debt_pairs(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """List aggregated debt pairs for the current member."""
+    service = SettlementService(db)
+    return await service.get_debt_pairs(tenant_id, current_member.id)
+
+
+@router.post("/{tenant_id}/settlements", response_model=SettlementQrResponse)
+async def get_or_create_settlement(
+    tenant_id: uuid.UUID,
+    data: SettlementCreateRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Get or create a settlement batch (idempotent) and generate QR."""
+    service = SettlementService(db)
+
+    try:
+        batch = await service.get_or_create_batch(
+            tenant_id=tenant_id,
+            from_member_id=current_member.id,
+            to_member_id=data.to_member_id,
+            created_by=current_member.id,
+            bank_config_id=data.bank_config_id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+    # Generate QR
+    qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
+
+    return SettlementQrResponse(
+        batch=_batch_to_response(batch),
+        qr_payload=qr_payload,
+        bank_details=bank_details,
+    )
+
+
+@router.get(
+    "/{tenant_id}/settlements/{batch_id}", response_model=SettlementBatchResponse
+)
+async def get_settlement(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Get settlement batch details."""
+    batch = await db.get(SettlementBatch, batch_id)
+    if not batch or batch.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
+        )
+
+    return _batch_to_response(batch)
+
+
+@router.post(
+    "/{tenant_id}/settlements/{batch_id}/confirm",
+    response_model=SettlementBatchResponse,
+)
+async def confirm_settlement(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    data: SettlementConfirmRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Manual confirm settlement (creditor or admin only)."""
+    batch = await db.get(SettlementBatch, batch_id)
+    if not batch or batch.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
+        )
+
+    # Only creditor or admin can manually confirm
+    is_creditor = batch.to_member_id == current_member.id
+    is_admin = current_member.role in ("admin", "owner")
+    if not is_creditor and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the creditor or an admin can confirm settlement",
+        )
+
+    service = SettlementService(db)
+    try:
+        completed = await service.complete_batch(
+            batch_id=batch_id,
+            paid_amount=data.paid_amount,
+        )
+        return _batch_to_response(completed)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete(
+    "/{tenant_id}/settlements/{batch_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def cancel_settlement(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Cancel a pending settlement batch."""
+    batch = await db.get(SettlementBatch, batch_id)
+    if not batch or batch.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
+        )
+
+    service = SettlementService(db)
+    try:
+        await service.cancel_batch(batch_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+# --- Helpers ---
+
+
+async def _generate_qr_for_batch(
+    db: AsyncSession,
+    batch: SettlementBatch,
+) -> tuple[str | None, dict | None]:
+    """Generate VietQR EMV for a settlement batch.
+
+    Fallback chain: specific bank_config_id → tenant default → creditor's user bank → any tenant config.
+    """
+    from app.models.bank_config import BankConfig
+    from app.models.user import User
+    from app.models.tenant_member import TenantMember
+    from sqlalchemy import select
+
+    bank_bin = None
+    bank_account_number = None
+    bank_account_name = None
+
+    # 1. Specific bank config
+    if batch.bank_config_id:
+        config = await db.get(BankConfig, batch.bank_config_id)
+        if config:
+            bank_bin = config.bank_bin
+            bank_account_number = config.bank_account_number
+            bank_account_name = config.bank_account_name
+
+    # 2. Tenant default bank config
+    if not bank_bin:
+        stmt = select(BankConfig).where(
+            BankConfig.tenant_id == batch.tenant_id,
+            BankConfig.is_default.is_(True),
+        )
+        result = await db.execute(stmt)
+        config = result.scalar_one_or_none()
+        if config:
+            bank_bin = config.bank_bin
+            bank_account_number = config.bank_account_number
+            bank_account_name = config.bank_account_name
+
+    # 3. Creditor's (to_member) personal user bank fields
+    if not bank_bin:
+        member = await db.get(TenantMember, batch.to_member_id)
+        if member and member.user_id:
+            user = await db.get(User, member.user_id)
+            if user and all(
+                [user.bank_bin, user.bank_account_number, user.bank_account_name]
+            ):
+                bank_bin = user.bank_bin
+                bank_account_number = user.bank_account_number
+                bank_account_name = user.bank_account_name
+
+    # 4. Any tenant bank config
+    if not bank_bin:
+        stmt = (
+            select(BankConfig)
+            .where(
+                BankConfig.tenant_id == batch.tenant_id,
+            )
+            .limit(1)
+        )
+        result = await db.execute(stmt)
+        config = result.scalar_one_or_none()
+        if config:
+            bank_bin = config.bank_bin
+            bank_account_number = config.bank_account_number
+            bank_account_name = config.bank_account_name
+
+    if not bank_bin:
+        return None, None
+
+    transfer_content = f"STL{batch.id.hex.upper()}"
+    qr_payload = build_bank_qr_payload(
+        bank_bin,
+        bank_account_number,
+        batch.total_amount,
+        transfer_content,
+        bank_account_name=bank_account_name,
+    )
+
+    bank_details = {
+        "bank_bin": bank_bin,
+        "bank_account_number": bank_account_number,
+        "bank_account_name": bank_account_name,
+    }
+
+    return qr_payload, bank_details
+
+
+def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:
+    return SettlementBatchResponse(
+        id=batch.id,
+        tenant_id=batch.tenant_id,
+        from_member_id=batch.from_member_id,
+        to_member_id=batch.to_member_id,
+        total_amount=batch.total_amount,
+        transfer_count=batch.transfer_count,
+        status=batch.status,
+        bank_config_id=batch.bank_config_id,
+        paid_at=str(batch.paid_at) if batch.paid_at else None,
+        created_by=batch.created_by,
+        transfer_ids=[t.id for t in batch.transfers] if batch.transfers else [],
+    )

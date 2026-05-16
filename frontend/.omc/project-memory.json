@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1777405181479,
+  "lastScanned": 1778922336602,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/frontend",
   "techStack": {
     "languages": [
@@ -77,7 +77,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1777405181464,
+      "lastAccessed": 1778922336582,
       "keyFiles": [
         "AGENTS.md",
         "favicon.ico",
@@ -89,21 +89,28 @@
     "components": {
       "path": "components",
       "purpose": "UI components",
-      "fileCount": 16,
-      "lastAccessed": 1777405181471,
+      "fileCount": 22,
+      "lastAccessed": 1778922336589,
       "keyFiles": [
         "AGENTS.md",
+        "AppProviders.tsx",
         "AppSidebar.tsx",
         "BalanceBadge.tsx",
-        "CashOutForm.tsx",
-        "CopilotChat.tsx"
+        "CashOutForm.tsx"
       ]
+    },
+    "frontend": {
+      "path": "frontend",
+      "purpose": null,
+      "fileCount": 0,
+      "lastAccessed": 1778922336590,
+      "keyFiles": []
     },
     "lib": {
       "path": "lib",
       "purpose": "Library code",
-      "fileCount": 18,
-      "lastAccessed": 1777405181472,
+      "fileCount": 27,
+      "lastAccessed": 1778922336591,
       "keyFiles": [
         "AGENTS.md",
         "api.ts",
@@ -116,7 +123,7 @@
       "path": "public",
       "purpose": "Public files",
       "fileCount": 5,
-      "lastAccessed": 1777405181472,
+      "lastAccessed": 1778922336591,
       "keyFiles": [
         "file.svg",
         "globe.svg",
@@ -129,14 +136,21 @@
       "path": "app/api",
       "purpose": "API routes",
       "fileCount": 0,
-      "lastAccessed": 1777405181473,
+      "lastAccessed": 1778922336594,
+      "keyFiles": []
+    },
+    "frontend/lib": {
+      "path": "frontend/lib",
+      "purpose": "Library code",
+      "fileCount": 0,
+      "lastAccessed": 1778922336600,
       "keyFiles": []
     },
     "lib/__tests__": {
       "path": "lib/__tests__",
       "purpose": "Test files",
       "fileCount": 1,
-      "lastAccessed": 1777405181476,
+      "lastAccessed": 1778922336601,
       "keyFiles": [
         "copilot-actions.test.tsx"
       ]
@@ -144,147 +158,57 @@
   },
   "hotPaths": [
     {
-      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
-      "accessCount": 14,
-      "lastAccessed": 1777406475691,
-      "type": "file"
-    },
-    {
-      "path": "",
-      "accessCount": 12,
-      "lastAccessed": 1777406207120,
-      "type": "directory"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
-      "accessCount": 10,
-      "lastAccessed": 1777406035119,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/finance/page.tsx",
-      "accessCount": 8,
-      "lastAccessed": 1777406592847,
-      "type": "file"
-    },
-    {
-      "path": "lib/hooks/__tests__/use-paginated-data.test.ts",
-      "accessCount": 6,
-      "lastAccessed": 1777405822711,
-      "type": "file"
-    },
-    {
       "path": "lib/api.ts",
-      "accessCount": 6,
-      "lastAccessed": 1777406269238,
+      "accessCount": 7,
+      "lastAccessed": 1778922754617,
       "type": "directory"
     },
     {
-      "path": "app/(app)/t/[tenantId]/notifications/page.tsx",
+      "path": "app/(public)/t/[tenantId]/share/dashboard/page.tsx",
+      "accessCount": 7,
+      "lastAccessed": 1778923005343,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
       "accessCount": 5,
-      "lastAccessed": 1777405342470,
+      "lastAccessed": 1778922832909,
       "type": "file"
     },
     {
-      "path": "app/(app)/t/[tenantId]/recurring/page.tsx",
-      "accessCount": 4,
-      "lastAccessed": 1777405371820,
+      "path": "components/transactions/SettlementQrModal.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1778923911614,
       "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
-      "accessCount": 4,
-      "lastAccessed": 1778237295081,
-      "type": "directory"
     },
     {
       "path": "lib/types.ts",
-      "accessCount": 4,
-      "lastAccessed": 1778237825503,
+      "accessCount": 2,
+      "lastAccessed": 1778922404354,
       "type": "directory"
     },
     {
-      "path": "app/(app)/t/[tenantId]/members/page.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1777405371661,
-      "type": "file"
-    },
-    {
-      "path": "lib/hooks/use-paginated-data.ts",
-      "accessCount": 3,
-      "lastAccessed": 1777405742470,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/cash-outs/[id]/page.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1777406186105,
-      "type": "file"
-    },
-    {
-      "path": "components/AppSidebar.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1778236932765,
-      "type": "file"
-    },
-    {
-      "path": "components/ui/dialog.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1777407005062,
-      "type": "file"
-    },
-    {
-      "path": "lib/copilot-actions.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1777622718685,
-      "type": "file"
-    },
-    {
-      "path": "lib",
-      "accessCount": 2,
-      "lastAccessed": 1778237345414,
+      "path": "lib/i18n/locales/vi/settlement.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778922422108,
       "type": "directory"
     },
     {
-      "path": "lib/i18n/locales/vi/dashboard.ts",
-      "accessCount": 2,
-      "lastAccessed": 1778237380325,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/dashboard.ts",
-      "accessCount": 2,
-      "lastAccessed": 1778237393655,
-      "type": "file"
-    },
-    {
-      "path": "components/NotificationPopover.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1778237692404,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/reports/page.tsx",
+      "path": "lib/i18n/locales/en/settlement.ts",
       "accessCount": 1,
-      "lastAccessed": 1777405291791,
-      "type": "file"
+      "lastAccessed": 1778922422158,
+      "type": "directory"
     },
     {
-      "path": "components/ui/select.tsx",
+      "path": "app",
       "accessCount": 1,
-      "lastAccessed": 1777406060469,
-      "type": "file"
+      "lastAccessed": 1778922652699,
+      "type": "directory"
     },
     {
-      "path": "lib/quick-action-context.tsx",
+      "path": "app/(public)/t/[tenantId]/share/page.tsx",
       "accessCount": 1,
-      "lastAccessed": 1777406592928,
-      "type": "file"
-    },
-    {
-      "path": "components/copilot/BankTransferQrRenderer.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1777620405533,
+      "lastAccessed": 1778922666020,
       "type": "file"
     }
   ],

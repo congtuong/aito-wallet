@@ -265,6 +265,48 @@ export interface TransferResponse {
   to_member_name?: string
 }
 
+// --- Settlements ---
+
+export interface DebtPair {
+  to_member_id: string
+  to_member_name: string
+  total_amount: number
+  transfer_count: number
+}
+
+export interface SettlementBatchResponse {
+  id: string
+  tenant_id: string
+  from_member_id: string
+  to_member_id: string
+  total_amount: number
+  transfer_count: number
+  status: string
+  bank_config_id: string | null
+  paid_at: string | null
+  created_by: string
+  transfer_ids: string[]
+}
+
+export interface SettlementQrResponse {
+  batch: SettlementBatchResponse
+  qr_payload: string | null
+  bank_details: {
+    bank_bin: string
+    bank_account_number: string
+    bank_account_name: string
+  } | null
+}
+
+export interface SettlementCreateRequest {
+  to_member_id: string
+  bank_config_id?: string | null
+}
+
+export interface SettlementConfirmRequest {
+  paid_amount: number
+}
+
 // --- Recurring ---
 
 export type RecurringCashOutLineItemCreate = ParticipantScopedLineItemCreate

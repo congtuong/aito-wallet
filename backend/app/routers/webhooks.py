@@ -44,10 +44,10 @@ async def get_payment_service(
     return PaymentService(db, parser)
 
 
-@router.post("/{provider}/{tenant_id}")
+@router.post("/{provider}/{user_id}")
 async def receive_webhook(
     provider: str,
-    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
     payload: dict,
     service: Annotated[PaymentService, Depends(get_payment_service)],
     authorization: Annotated[str | None, Header()] = None,
@@ -56,7 +56,7 @@ async def receive_webhook(
 
     Args:
         provider: Payment provider name (e.g., "sepay")
-        tenant_id: Tenant ID
+        user_id: User ID whose webhook secret to validate against
         payload: Webhook payload from provider
         service: PaymentService with appropriate parser
         authorization: Authorization header content
@@ -66,7 +66,7 @@ async def receive_webhook(
     """
     try:
         await service.process_webhook(
-            tenant_id, provider, payload, auth_header=authorization
+            user_id, provider, payload, auth_header=authorization
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

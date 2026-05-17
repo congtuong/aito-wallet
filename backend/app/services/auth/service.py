@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +36,7 @@ class AuthService:
             password_hash=password_hash,
             name=name,
             phone=phone,
+            webhook_secret=secrets.token_urlsafe(24),
         )
 
         # Auto-link ghost members if phone is provided
@@ -121,3 +123,18 @@ class AuthService:
 
         normalized = value.strip()
         return normalized or None
+
+    async def get_webhook_secret(self, user_id: uuid.UUID) -> str | None:
+        """Get the webhook secret for a user."""
+        user = await self._repository.get_by_id(user_id)
+        if not user:
+            raise ValueError("User not found")
+        return user.webhook_secret
+
+    async def regenerate_webhook_secret(self, user_id: uuid.UUID) -> str:
+        """Regenerate the webhook secret for a user."""
+        new_secret = secrets.token_urlsafe(24)
+        user = await self._repository.update(user_id, webhook_secret=new_secret)
+        if user is None:
+            raise ValueError("User not found")
+        return new_secret

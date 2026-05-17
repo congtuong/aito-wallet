@@ -85,6 +85,27 @@ async def setup_base_tables(url: str):
     print("Base tables created.")
 
 
+async def _is_fresh_db(url: str) -> bool:
+    """Check if the database is fresh (no alembic_version table)."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(
+                text(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_name = 'alembic_version'"
+                )
+            )
+            return result.fetchone() is None
+    except Exception as e:
+        print(f"Could not check alembic_version: {e}")
+        return True
+    finally:
+        await engine.dispose()
+
+
 if __name__ == "__main__":
     import asyncio
 
@@ -100,9 +121,16 @@ if __name__ == "__main__":
         sys.exit(1)
 
     if wait_for_db(db_url):
-        # Run async setup
-        asyncio.run(setup_base_tables(db_url))
-        run_migrations("stamp")
+        # Check if alembic_version table exists (i.e. DB was previously initialized)
+        is_fresh = asyncio.run(_is_fresh_db(db_url))
+
+        if is_fresh:
+            print("Fresh database detected — creating tables and stamping...")
+            asyncio.run(setup_base_tables(db_url))
+            run_migrations("stamp")
+        else:
+            print("Existing database detected — running alembic upgrade head...")
+            run_migrations("upgrade")
     else:
         print("Database connection timed out.")
         sys.exit(1)

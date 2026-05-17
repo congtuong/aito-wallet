@@ -48,6 +48,10 @@ export interface UserBankAccountResponse {
   is_configured: boolean
 }
 
+export interface WebhookSecretResponse {
+  webhook_secret: string
+}
+
 // --- Tenants ---
 
 export interface TenantCreate {

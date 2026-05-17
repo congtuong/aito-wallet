@@ -12,12 +12,7 @@ export const settings: Dictionary = {
   'settings.common.saving': 'Đang lưu...',
   'settings.group.inviteCode': 'Mã mời',
   'settings.group.inviteHelp': 'Chia sẻ mã này để người khác tham gia nhóm',
-  'settings.webhook.title': 'Cấu hình webhook',
-  'settings.webhook.desc': 'Dùng endpoint này khi cấu hình webhook SePay',
-  'settings.webhook.endpoint': 'Endpoint webhook SePay',
-  'settings.webhook.secret': 'Webhook Secret',
-  'settings.webhook.secretValue': 'Quản lý ở backend',
-  'settings.webhook.secretHelp': 'API hiện tại chưa hỗ trợ quản lý webhook secret. Hãy dùng endpoint ở trên với secret đã cấu hình ở backend.',
+
   'settings.ai.title': 'Cài đặt AI',
   'settings.ai.desc': 'Cấu hình nhà cung cấp AI và API key cho trợ lý ảo',
   'settings.ai.provider': 'Nhà cung cấp AI',
@@ -55,8 +50,7 @@ export const settings: Dictionary = {
   'settings.toast.nameUpdateFailed': 'Không thể cập nhật tên nhóm',
   'settings.toast.inviteCopied': 'Đã sao chép mã mời',
   'settings.toast.inviteCopyFailed': 'Không thể sao chép mã mời',
-  'settings.toast.webhookCopied': 'Đã sao chép endpoint webhook',
-  'settings.toast.webhookCopyFailed': 'Không thể sao chép endpoint webhook',
+
   'settings.toast.leftGroup': 'Bạn đã rời nhóm',
   'settings.toast.leaveFailed': 'Không thể rời nhóm',
   'settings.toast.groupDeleted': 'Đã xóa nhóm thành công',

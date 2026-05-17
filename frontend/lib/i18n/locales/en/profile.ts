@@ -43,4 +43,22 @@ export const profile: Dictionary = {
   'profile.bank.toast.cleared': 'Bank transfer settings cleared',
   'profile.bank.toast.saveFailed': 'Failed to save bank transfer settings',
   'profile.bank.toast.incomplete': 'Please complete all bank account fields',
+
+  // Webhook config (user-scoped)
+  'profile.webhook.title': 'Webhook Configuration',
+  'profile.webhook.desc': 'Use this endpoint when configuring SePay webhooks',
+  'profile.webhook.endpoint': 'SePay Webhook Endpoint',
+  'profile.webhook.secret': 'Webhook Secret',
+  'profile.webhook.secretPlaceholder': 'Loading...',
+  'profile.webhook.secretReveal': 'Reveal',
+  'profile.webhook.secretHide': 'Hide',
+  'profile.webhook.regenerate': 'Regenerate Secret',
+  'profile.webhook.regenerateConfirm': 'Are you sure? Regenerating will invalidate your current webhook secret. You will need to update SePay with the new secret.',
+  'profile.webhook.secretHelp': 'Use this secret as the Authorization header: Apikey {your-secret}',
+  'profile.webhook.toast.endpointCopied': 'Webhook endpoint copied to clipboard',
+  'profile.webhook.toast.endpointCopyFailed': 'Failed to copy webhook endpoint',
+  'profile.webhook.toast.secretCopied': 'Webhook secret copied to clipboard',
+  'profile.webhook.toast.secretCopyFailed': 'Failed to copy webhook secret',
+  'profile.webhook.toast.secretRegenerated': 'Webhook secret regenerated successfully',
+  'profile.webhook.toast.secretRegenerateFailed': 'Failed to regenerate webhook secret',
 };

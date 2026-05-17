@@ -47,6 +47,7 @@ services:
       - "3000:3000"
     env_file: .env
     environment:
+      - NODE_ENV=production
       - NEXT_PUBLIC_API_URL=
       - NEXT_PUBLIC_AGENTS_URL=
       - AGENTS_URL=http://agents:8001

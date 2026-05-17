@@ -15,6 +15,7 @@ from app.schemas.auth import (
     UserBankAccountResponse,
     UserBankAccountUpdate,
     UserResponse,
+    UserWebhookSecretResponse,
 )
 from app.services.auth.service import AuthService
 from app.shared.repository import SQLAlchemyRepository
@@ -193,3 +194,28 @@ async def update_my_bank_account(
             ]
         ),
     )
+
+
+@router.get("/me/webhook-secret", response_model=UserWebhookSecretResponse)
+async def get_my_webhook_secret(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    """Get the current user's webhook secret."""
+    secret = await service.get_webhook_secret(current_user.id)
+    if secret is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No webhook secret configured",
+        )
+    return UserWebhookSecretResponse(webhook_secret=secret)
+
+
+@router.post("/me/webhook-secret/regenerate", response_model=UserWebhookSecretResponse)
+async def regenerate_my_webhook_secret(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    """Regenerate the current user's webhook secret."""
+    new_secret = await service.regenerate_webhook_secret(current_user.id)
+    return UserWebhookSecretResponse(webhook_secret=new_secret)

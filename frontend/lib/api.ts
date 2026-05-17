@@ -44,6 +44,7 @@ import type {
   UserResponse,
   UserBankAccountResponse,
   UserBankAccountUpdate,
+  WebhookSecretResponse,
   TelegramLinkTokenResponse,
   TelegramStatusResponse,
   GhostVerifyRequest,
@@ -238,6 +239,18 @@ export const userBankAccountApi = {
     return request('/api/auth/me/bank-account', {
       method: 'PATCH',
       body: JSON.stringify(data),
+    })
+  },
+}
+
+export const webhookSecretApi = {
+  get(): Promise<WebhookSecretResponse> {
+    return request('/api/auth/me/webhook-secret')
+  },
+
+  regenerate(): Promise<WebhookSecretResponse> {
+    return request('/api/auth/me/webhook-secret/regenerate', {
+      method: 'POST',
     })
   },
 }

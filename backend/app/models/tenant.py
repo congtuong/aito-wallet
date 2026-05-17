@@ -9,4 +9,3 @@ class Tenant(Base, BaseMixin):
 
     name: Mapped[str] = mapped_column(String)
     invite_code: Mapped[str] = mapped_column(String, unique=True, index=True)
-    webhook_secret: Mapped[str | None] = mapped_column(String, nullable=True)

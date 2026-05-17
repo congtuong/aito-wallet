@@ -10,7 +10,9 @@ from app.models.base import Base, BaseMixin
 class PaymentWebhook(Base, BaseMixin):
     __tablename__ = "payment_webhooks"
 
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenants.id"), nullable=True, index=True
+    )
     provider: Mapped[str] = mapped_column(String, index=True)
     parser_type: Mapped[str] = mapped_column(String)
     provider_transaction_id: Mapped[str | None] = mapped_column(

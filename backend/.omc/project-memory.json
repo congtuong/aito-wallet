@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1778831549676,
+  "lastScanned": 1779031085937,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1778831549654,
+      "lastAccessed": 1779031085930,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -67,7 +67,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1778831549656,
+      "lastAccessed": 1779031085932,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -80,14 +80,14 @@
       "path": "backend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1778831549659,
+      "lastAccessed": 1779031085932,
       "keyFiles": []
     },
     "scripts": {
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1778831549660,
+      "lastAccessed": 1779031085933,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -97,8 +97,8 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 34,
-      "lastAccessed": 1778831549662,
+      "fileCount": 35,
+      "lastAccessed": 1779031085934,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -111,7 +111,7 @@
       "path": "app/models",
       "purpose": "Data models",
       "fileCount": 16,
-      "lastAccessed": 1778831549665,
+      "lastAccessed": 1779031085935,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -122,7 +122,7 @@
       "path": "app/schemas",
       "purpose": "Schema definitions",
       "fileCount": 15,
-      "lastAccessed": 1778831549667,
+      "lastAccessed": 1779031085935,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -133,7 +133,7 @@
       "path": "backend/scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 0,
-      "lastAccessed": 1778831549668,
+      "lastAccessed": 1779031085936,
       "keyFiles": []
     }
   },

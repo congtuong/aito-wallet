@@ -50,3 +50,7 @@ class UserBankAccountResponse(BaseModel):
     bank_account_number: str | None = None
     bank_account_name: str | None = None
     is_configured: bool
+
+
+class UserWebhookSecretResponse(BaseModel):
+    webhook_secret: str

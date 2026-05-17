@@ -14,15 +14,16 @@ from app.services.payments.sepay import SePayParser
 
 @pytest.mark.asyncio
 class TestPaymentService:
-    """Test suite for Payment service with Transfer-based topups."""
+    """Test suite for Payment service with user-based webhooks."""
 
-    async def test_process_webhook_creates_topup_transfer(
+    async def test_process_webhook_unmatched_when_no_prefix(
         self,
         db_session,
+        user,
         tenant,
         member,
     ):
-        """Should create a completed topup transfer on webhook."""
+        """Should mark webhook as unmatched when content has no BM/STL prefix."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -34,68 +35,61 @@ class TestPaymentService:
             "description": "Top up",
         }
 
-        auth_header = f"Apikey {tenant.webhook_secret}"
+        auth_header = f"Apikey {user.webhook_secret}"
         webhook = await service.process_webhook(
-            tenant.id, "sepay", payload, auth_header=auth_header
+            user.id, "sepay", payload, auth_header=auth_header
         )
 
-        assert webhook.status == "applied"
+        assert webhook.status == "unmatched"
+        assert webhook.tenant_id is None
 
-        # Verify topup transfer was created
-        stmt = select(Transfer).where(
-            Transfer.tenant_id == tenant.id,
-            Transfer.to_member_id == member.id,
-            Transfer.from_member_id.is_(None),
-        )
-        result = await db_session.execute(stmt)
-        transfer = result.scalar_one()
-
-        assert transfer.amount == 100000
-        assert transfer.status == "completed"
-        assert transfer.source == "sepay"
-
-        # Check balance was updated via recalculate
-        await db_session.refresh(member)
-        assert member.balance == 100000
-
-    async def test_process_webhook_auto_registers_ghost_member(
+    async def test_process_webhook_matches_transfer(
         self,
         db_session,
+        user,
         tenant,
+        member,
+        receive_member,
     ):
-        """Should create ghost member when phone is not recognized."""
+        """Should match webhook to transfer via BM prefix content."""
+        from app.services.transfers.service import TransferService
+
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
+        # Create a pending transfer
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=member.id,
+            to_id=receive_member.id,
+            amount=100000,
+            description="Test transfer",
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+
         payload = {
-            "transferAmount": 50000,
-            "content": "0998765432",
-            "id": "txn_456",
+            "transferAmount": 100000,
+            "content": f"BM{transfer.id.hex.upper()}",
+            "id": "txn_match",
             "transferType": "in",
-            "description": "New member payment",
+            "description": "Payment",
         }
 
-        auth_header = f"Apikey {tenant.webhook_secret}"
+        auth_header = f"Apikey {user.webhook_secret}"
         webhook = await service.process_webhook(
-            tenant.id, "sepay", payload, auth_header=auth_header
+            user.id, "sepay", payload, auth_header=auth_header
         )
 
-        assert webhook.status == "applied"
-
-        # Verify ghost member was created
-        stmt = select(TenantMember).where(
-            TenantMember.tenant_id == tenant.id,
-            TenantMember.phone == "0998765432",
-        )
-        result = await db_session.execute(stmt)
-        ghost_member = result.scalar_one()
-
-        assert ghost_member.role == "guest"
-        assert ghost_member.balance == 50000
+        assert webhook.status == "matched"
+        assert webhook.matched_transfer_id == transfer.id
+        assert webhook.tenant_id == tenant.id
 
     async def test_process_webhook_duplicate_transaction_ignored(
         self,
         db_session,
+        user,
         tenant,
         member,
     ):
@@ -111,26 +105,41 @@ class TestPaymentService:
             "description": "First",
         }
 
-        auth_header = f"Apikey {tenant.webhook_secret}"
+        auth_header = f"Apikey {user.webhook_secret}"
         webhook1 = await service.process_webhook(
-            tenant.id, "sepay", payload, auth_header=auth_header
+            user.id, "sepay", payload, auth_header=auth_header
         )
-        assert webhook1.status == "applied"
-
-        await db_session.refresh(member)
-        first_balance = member.balance
+        assert webhook1.status == "unmatched"
 
         # Duplicate webhook (same transaction_id) returns the same webhook
         webhook2 = await service.process_webhook(
-            tenant.id, "sepay", payload, auth_header=auth_header
+            user.id, "sepay", payload, auth_header=auth_header
         )
 
         assert webhook2.id == webhook1.id
-        assert webhook2.status == "applied"
 
-        # Balance should not change
-        await db_session.refresh(member)
-        assert member.balance == first_balance
+    async def test_process_webhook_rejects_invalid_secret(
+        self,
+        db_session,
+        user,
+        tenant,
+    ):
+        """Should reject webhook with invalid secret."""
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        payload = {
+            "transferAmount": 100000,
+            "content": "test",
+            "id": "txn_bad",
+            "transferType": "in",
+        }
+
+        auth_header = "Apikey wrong_secret"
+        with pytest.raises(ValueError, match="Invalid authentication"):
+            await service.process_webhook(
+                user.id, "sepay", payload, auth_header=auth_header
+            )
 
     async def test_record_manual_payment(
         self,
@@ -221,6 +230,7 @@ class TestPaymentService:
     async def test_list_payments_filtered_by_source(
         self,
         db_session,
+        user,
         tenant,
         member,
     ):
@@ -232,9 +242,9 @@ class TestPaymentService:
         await service.record_manual(tenant.id, member.id, 100000, "Cash")
         await service.record_manual(tenant.id, member.id, 150000, "Bank")
 
-        # Webhook topup
+        # Webhook with unmatched content (no BM prefix)
         await service.process_webhook(
-            tenant.id,
+            user.id,
             "sepay",
             {
                 "transferAmount": 50000,
@@ -243,7 +253,7 @@ class TestPaymentService:
                 "transferType": "in",
                 "description": "SePay",
             },
-            auth_header=f"Apikey {tenant.webhook_secret}",
+            auth_header=f"Apikey {user.webhook_secret}",
         )
 
         # Filter by manual
@@ -251,12 +261,6 @@ class TestPaymentService:
         assert len(manual_payments) == 2
         assert total == 2
         assert all(p.source == "manual" for p in manual_payments)
-
-        # Filter by sepay
-        sepay_payments, total = await service.list_payments(tenant.id, source="sepay")
-        assert len(sepay_payments) == 1
-        assert sepay_payments[0].source == "sepay"
-        assert total == 1
 
     async def test_list_payments_filtered_by_member(
         self,
@@ -308,12 +312,29 @@ class TestPaymentService:
 
 # Fixtures
 @pytest_asyncio.fixture
+async def user(db_session):
+    """Create a test user with webhook_secret."""
+    from app.auth.password import hash_password
+
+    u = User(
+        email="test@example.com",
+        password_hash=hash_password("Pass123!"),
+        name="Test User",
+        phone="0123456789",
+        webhook_secret="test_secret",  # pragma: allowlist secret
+    )
+    db_session.add(u)
+    await db_session.flush()
+    return u
+
+
+@pytest_asyncio.fixture
 async def tenant(db_session):
     """Create a test tenant."""
     from app.models.tenant import Tenant
 
     tenant = Tenant(
-        name="Test Club", invite_code="TEST001", webhook_secret="test_secret"  # pragma: allowlist secret
+        name="Test Club", invite_code="TEST001"
     )
     db_session.add(tenant)
     await db_session.flush()
@@ -329,6 +350,23 @@ async def member(tenant, db_session):
         tenant_id=tenant.id,
         name="Test Member",
         phone="0123456789",
+        balance=0,
+        role="member",
+    )
+    db_session.add(member)
+    await db_session.flush()
+    return member
+
+
+@pytest_asyncio.fixture
+async def receive_member(tenant, db_session):
+    """Create a receiver member."""
+    from app.models.tenant_member import TenantMember
+
+    member = TenantMember(
+        tenant_id=tenant.id,
+        name="Receiver",
+        phone="0987654321",
         balance=0,
         role="member",
     )

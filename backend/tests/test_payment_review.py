@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
+from app.models.user import User
 from app.services.payments.service import PaymentService
 from app.services.payments.sepay import SePayParser
 from app.services.transfers.service import TransferService
@@ -47,7 +48,6 @@ class TestPaymentReview:
         assert transfer.status == "completed"
         assert transfer.verified_by == receive_member.id
 
-        # Verify balances
     async def test_notification_on_request_review(
         self,
         db_session,
@@ -86,6 +86,7 @@ class TestPaymentReview:
     async def test_webhook_matches_progressing_transfer(
         self,
         db_session,
+        user,
         tenant,
         member,
         receive_member,
@@ -114,9 +115,9 @@ class TestPaymentReview:
             "description": "Manual payment match",
         }
 
-        auth_header = f"Apikey {tenant.webhook_secret}"
+        auth_header = f"Apikey {user.webhook_secret}"
         webhook = await service.process_webhook(
-            tenant.id, "sepay", payload, auth_header=auth_header
+            user.id, "sepay", payload, auth_header=auth_header
         )
 
         assert webhook.status == "matched"
@@ -175,9 +176,24 @@ class TestPaymentReview:
 
 # Fixtures
 @pytest_asyncio.fixture
+async def user(db_session):
+    """Create a test user with webhook_secret."""
+    from app.auth.password import hash_password
+
+    u = User(
+        email="review@example.com",
+        password_hash=hash_password("Pass123!"),
+        name="Review User",
+        webhook_secret="secret",  # pragma: allowlist secret
+    )
+    db_session.add(u)
+    await db_session.flush()
+    return u
+
+@pytest_asyncio.fixture
 async def tenant(db_session):
     from app.models.tenant import Tenant
-    t = Tenant(name="Test Tenant", invite_code="REV001", webhook_secret="secret")
+    t = Tenant(name="Test Tenant", invite_code="REV001")
     db_session.add(t)
     await db_session.flush()
     return t

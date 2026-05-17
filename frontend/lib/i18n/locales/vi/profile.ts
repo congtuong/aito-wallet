@@ -43,4 +43,22 @@ export const profile: Dictionary = {
   'profile.bank.toast.cleared': 'Đã xóa cài đặt ngân hàng',
   'profile.bank.toast.saveFailed': 'Không thể lưu cài đặt ngân hàng',
   'profile.bank.toast.incomplete': 'Vui lòng điền đầy đủ thông tin ngân hàng',
+
+  // Webhook config (user-scoped)
+  'profile.webhook.title': 'Cấu hình webhook',
+  'profile.webhook.desc': 'Dùng endpoint này khi cấu hình webhook SePay',
+  'profile.webhook.endpoint': 'Endpoint webhook SePay',
+  'profile.webhook.secret': 'Webhook Secret',
+  'profile.webhook.secretPlaceholder': 'Đang tải...',
+  'profile.webhook.secretReveal': 'Hiện',
+  'profile.webhook.secretHide': 'Ẩn',
+  'profile.webhook.regenerate': 'Tạo mới Secret',
+  'profile.webhook.regenerateConfirm': 'Bạn có chắc? Tạo mới sẽ làm mất secret hiện tại. Bạn cần cập nhật SePay với secret mới.',
+  'profile.webhook.secretHelp': 'Dùng secret này làm header Authorization: Apikey {secret-của-bạn}',
+  'profile.webhook.toast.endpointCopied': 'Đã sao chép endpoint webhook',
+  'profile.webhook.toast.endpointCopyFailed': 'Không thể sao chép endpoint webhook',
+  'profile.webhook.toast.secretCopied': 'Đã sao chép webhook secret',
+  'profile.webhook.toast.secretCopyFailed': 'Không thể sao chép webhook secret',
+  'profile.webhook.toast.secretRegenerated': 'Đã tạo mới webhook secret thành công',
+  'profile.webhook.toast.secretRegenerateFailed': 'Không thể tạo mới webhook secret',
 };

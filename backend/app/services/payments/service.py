@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bank_config import BankConfig
 from app.models.payment import PaymentWebhook
-from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.models.user import User
@@ -23,6 +22,7 @@ from app.services.payments.bankqr import (
 from app.services.payments.protocols import PaymentParser
 from app.services.notifications.in_app import InAppChannel
 from app.services.notifications.service import NotificationService
+from app.services.settlements.service import SettlementService
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
@@ -41,29 +41,36 @@ class PaymentService:
 
     async def process_webhook(
         self,
-        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
         provider: str,
         payload: dict,
         auth_header: str | None = None,
     ) -> PaymentWebhook:
-        tenant = await self._get_tenant(tenant_id)
+        # 1. Validate against USER secret
+        user = await self.user_repo.get_by_id(user_id)
+        if not user:
+            raise ValueError("User not found")
 
         validate_payload = payload.copy()
         if auth_header:
             validate_payload["auth_header"] = auth_header
 
-        if not self.parser.validate(validate_payload, tenant.webhook_secret):
+        if not self.parser.validate(validate_payload, user.webhook_secret):
             raise ValueError("Invalid authentication")
 
         parsed = self.parser.parse(payload)
+
+        # 2. Check duplicate (transaction_id is unique per provider)
         existing = await self._find_webhook_by_transaction_id(
-            tenant_id,
-            provider,
-            parsed.transaction_id,
+            provider, parsed.transaction_id
         )
         if existing:
             return existing
 
+        # 3. Try to resolve tenant_id from content
+        tenant_id = await self._resolve_tenant_from_content(parsed)
+
+        # 4. Create webhook record
         webhook = await self.webhook_repo.create(
             tenant_id=tenant_id,
             provider=provider,
@@ -74,11 +81,15 @@ class PaymentService:
             raw_payload=payload,
         )
 
-        # Check for settlement batch match (STL prefix) before individual transfer (BM prefix)
-        settlement_batch = await self._find_matching_settlement_batch(tenant_id, parsed)
-        if settlement_batch is not None:
-            from app.services.settlements.service import SettlementService
+        # 5. No tenant resolved → unmatched
+        if tenant_id is None:
+            webhook.status = "unmatched"
+            await self.db.flush()
+            return webhook
 
+        # 6. Try settlement match
+        settlement_batch = await self._find_matching_settlement_batch(parsed)
+        if settlement_batch is not None:
             try:
                 await SettlementService(self.db).apply_payment(
                     batch_id=settlement_batch.id,
@@ -92,7 +103,8 @@ class PaymentService:
                 await self.db.flush()
                 return webhook
 
-        transfer = await self._find_matching_transfer(tenant_id, parsed)
+        # 7. Try transfer match
+        transfer = await self._find_matching_transfer(parsed)
         if transfer is not None:
             if transfer.amount != parsed.amount:
                 webhook.status = "unmatched"
@@ -114,22 +126,8 @@ class PaymentService:
             await self.db.flush()
             return webhook
 
-        # APPLIED path (no match): create Transfer instead of ManualPayment
-        member = await self._find_or_create_member(tenant_id, parsed.phone)
-        await TransferService(self.db).create(
-            tenant_id=tenant_id,
-            cash_out_id=None,
-            from_id=None,
-            to_id=member.id,
-            amount=parsed.amount,
-            description=parsed.description,
-            created_by=member.id,
-            status="completed",
-            settlement_method="manual",
-            source=provider,
-        )
-        await recalculate(self.db, member.id)
-        webhook.status = "applied"
+        # 8. No match → unmatched
+        webhook.status = "unmatched"
         await self.db.flush()
         return webhook
 
@@ -502,17 +500,18 @@ class PaymentService:
 
         return transfer, bank_details, qr_payload
 
-    async def _get_tenant(self, tenant_id: uuid.UUID) -> Tenant:
-        stmt = select(Tenant).where(Tenant.id == tenant_id)
-        result = await self.db.execute(stmt)
-        tenant = result.scalar_one_or_none()
-        if not tenant:
-            raise ValueError("Tenant not found")
-        return tenant
+    async def _resolve_tenant_from_content(self, parsed_payment) -> uuid.UUID | None:
+        """Try to determine tenant_id from transfer/settlement content."""
+        batch = await self._find_matching_settlement_batch(parsed_payment)
+        if batch:
+            return batch.tenant_id
+        transfer = await self._find_matching_transfer(parsed_payment)
+        if transfer:
+            return transfer.tenant_id
+        return None
 
     async def _find_webhook_by_transaction_id(
         self,
-        tenant_id: uuid.UUID,
         provider: str,
         transaction_id: str | None,
     ) -> PaymentWebhook | None:
@@ -520,7 +519,6 @@ class PaymentService:
             return None
 
         stmt = select(PaymentWebhook).where(
-            PaymentWebhook.tenant_id == tenant_id,
             PaymentWebhook.provider == provider,
             PaymentWebhook.provider_transaction_id == transaction_id,
         )
@@ -529,7 +527,6 @@ class PaymentService:
 
     async def _find_matching_transfer(
         self,
-        tenant_id: uuid.UUID,
         parsed_payment,
     ) -> Transfer | None:
         transfer_content = extract_transfer_content(parsed_payment.content)
@@ -543,7 +540,7 @@ class PaymentService:
             return None
 
         transfer = await self.transfer_repo.get_by_id(transfer_id)
-        if not transfer or transfer.tenant_id != tenant_id:
+        if not transfer:
             return None
 
         if transfer.status not in ["pending", "progressing"]:
@@ -553,7 +550,6 @@ class PaymentService:
 
     async def _find_matching_settlement_batch(
         self,
-        tenant_id: uuid.UUID,
         parsed_payment,
     ):
         """Find a pending settlement batch matching the STL content in webhook."""
@@ -570,35 +566,10 @@ class PaymentService:
             return None
 
         batch = await self.db.get(SettlementBatch, batch_id)
-        if not batch or batch.tenant_id != tenant_id:
+        if not batch:
             return None
 
         if batch.status != "pending":
             return None
 
         return batch
-
-    async def _find_or_create_member(
-        self,
-        tenant_id: uuid.UUID,
-        phone: str | None,
-    ) -> TenantMember:
-        if not phone:
-            raise ValueError("Phone number required to identify member")
-
-        stmt = select(TenantMember).where(
-            TenantMember.tenant_id == tenant_id,
-            TenantMember.phone == phone,
-        )
-        result = await self.db.execute(stmt)
-        member = result.scalar_one_or_none()
-        if member:
-            return member
-
-        return await self.member_repo.create(
-            tenant_id=tenant_id,
-            name=f"Guest ({phone})",
-            phone=phone,
-            balance=0,
-            role="guest",
-        )

@@ -36,7 +36,6 @@ class TenantService:
         tenant = await self.tenant_repo.create(
             name=name,
             invite_code=invite_code,
-            webhook_secret=secrets.token_urlsafe(24),
         )
 
         await self.member_repo.create(

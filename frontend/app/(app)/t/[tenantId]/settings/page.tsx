@@ -22,12 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+
 import { tenantApi, aiSettingsApi, telegramApi } from "@/lib/api";
 import type {
   TenantResponse,
@@ -45,8 +40,6 @@ export default function SettingsPage() {
   const router = useRouter();
   const { t } = useLocale();
   const tenantId = params.tenantId as string;
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || window.location.origin;
-  const webhookEndpoint = `${apiBase}/api/webhooks/sepay/${tenantId}`;
 
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
   const [name, setName] = useState("");
@@ -165,16 +158,6 @@ export default function SettingsPage() {
     } catch (error) {
       console.error("Failed to copy invite code:", error);
       toast.error(t("settings.toast.inviteCopyFailed"));
-    }
-  }
-
-  async function handleCopyWebhookEndpoint() {
-    try {
-      await navigator.clipboard.writeText(webhookEndpoint);
-      toast.success(t("settings.toast.webhookCopied"));
-    } catch (error) {
-      console.error("Failed to copy webhook endpoint:", error);
-      toast.error(t("settings.toast.webhookCopyFailed"));
     }
   }
 
@@ -339,47 +322,6 @@ export default function SettingsPage() {
               </div>
               <p className="text-xs text-muted-foreground">
                 {t("settings.group.inviteHelp")}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("settings.webhook.title")}</CardTitle>
-            <CardDescription>{t("settings.webhook.desc")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="webhook-endpoint" className="text-sm font-medium">
-                {t("settings.webhook.endpoint")}
-              </label>
-              <div className="flex gap-2">
-                <Input
-                  id="webhook-endpoint"
-                  value={webhookEndpoint}
-                  readOnly
-                  className="font-mono text-xs"
-                />
-                <Button onClick={handleCopyWebhookEndpoint} variant="outline">
-                  <Copy className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="webhook-secret" className="text-sm font-medium">
-                {t("settings.webhook.secret")}
-              </label>
-              <Input
-                id="webhook-secret"
-                value={t("settings.webhook.secretValue")}
-                readOnly
-                disabled
-                className="bg-muted"
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("settings.webhook.secretHelp")}
               </p>
             </div>
           </CardContent>

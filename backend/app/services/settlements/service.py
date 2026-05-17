@@ -326,6 +326,9 @@ class SettlementService:
                 f"Cannot apply payment to batch with status: {batch.status}"
             )
 
+        # Ensure fresh relationship data
+        await self.session.refresh(batch, ["transfers"])
+
         # Update paid amount (cumulative)
         batch.paid_amount += amount
         now = datetime.now(UTC)

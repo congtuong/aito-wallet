@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Landmark, Loader2 } from "lucide-react";
+import { Landmark, Loader2, Copy, Eye, EyeOff, RefreshCw, Webhook } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -13,7 +13,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { userBankAccountApi, bankListApi } from "@/lib/api";
+import { Separator } from "@/components/ui/separator";
+import { userBankAccountApi, bankListApi, webhookSecretApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/locale-context";
 import { maskBankAccountNumber } from "@/lib/bank-transfer";
@@ -36,6 +37,11 @@ export default function ProfilePage() {
   const [isLoadingBankAccount, setIsLoadingBankAccount] = useState(true);
   const [isSavingBankAccount, setIsSavingBankAccount] = useState(false);
   const [bankOptions, setBankOptions] = useState<BankOption[]>([]);
+
+  // Webhook state
+  const [webhookSecret, setWebhookSecret] = useState<string | null>(null);
+  const [showSecret, setShowSecret] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -71,14 +77,33 @@ export default function ProfilePage() {
   }, [user, t]);
 
   useEffect(() => {
+    async function loadWebhookSecret() {
+      try {
+        const data = await webhookSecretApi.get();
+        setWebhookSecret(data.webhook_secret);
+      } catch (error) {
+        console.error("Failed to load webhook secret:", error);
+      }
+    }
+
+    if (user) {
+      loadWebhookSecret();
+    }
+  }, [user]);
+
+  useEffect(() => {
     if (!cardRef.current) return;
 
-    gsap.from(cardRef.current, {
-      opacity: 0,
-      y: 20,
-      duration: 0.5,
-      ease: "power3.out",
-    });
+    const ctx = gsap.context(() => {
+      gsap.from(cardRef.current!.children, {
+        opacity: 0,
+        y: 20,
+        stagger: 0.1,
+        duration: 0.4,
+        ease: "power2.out",
+      });
+    }, cardRef);
+    return () => ctx.revert();
   }, []);
 
   async function handleUpdateProfile() {
@@ -143,6 +168,47 @@ export default function ProfilePage() {
       toast.error(t("profile.bank.toast.saveFailed"));
     } finally {
       setIsSavingBankAccount(false);
+    }
+  }
+
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || window.location.origin;
+  const webhookEndpoint = `${apiBase}/api/webhooks/sepay/${user?.id || ""}`;
+
+  async function handleCopyWebhookEndpoint() {
+    try {
+      await navigator.clipboard.writeText(webhookEndpoint);
+      toast.success(t("profile.webhook.toast.endpointCopied"));
+    } catch (error) {
+      console.error("Failed to copy webhook endpoint:", error);
+      toast.error(t("profile.webhook.toast.endpointCopyFailed"));
+    }
+  }
+
+  async function handleCopyWebhookSecret() {
+    if (!webhookSecret) return;
+    try {
+      await navigator.clipboard.writeText(webhookSecret);
+      toast.success(t("profile.webhook.toast.secretCopied"));
+    } catch (error) {
+      console.error("Failed to copy webhook secret:", error);
+      toast.error(t("profile.webhook.toast.secretCopyFailed"));
+    }
+  }
+
+  async function handleRegenerateWebhookSecret() {
+    if (!confirm(t("profile.webhook.regenerateConfirm"))) return;
+
+    try {
+      setIsRegenerating(true);
+      const data = await webhookSecretApi.regenerate();
+      setWebhookSecret(data.webhook_secret);
+      setShowSecret(true);
+      toast.success(t("profile.webhook.toast.secretRegenerated"));
+    } catch (error) {
+      console.error("Failed to regenerate webhook secret:", error);
+      toast.error(t("profile.webhook.toast.secretRegenerateFailed"));
+    } finally {
+      setIsRegenerating(false);
     }
   }
 
@@ -346,6 +412,79 @@ export default function ProfilePage() {
                 </div>
               </>
             )}
+          </CardContent>
+        </Card>
+
+        <Card className="mt-6 bg-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Webhook className="h-5 w-5" />
+              {t("profile.webhook.title")}
+            </CardTitle>
+            <CardDescription>{t("profile.webhook.desc")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="webhook-endpoint" className="text-sm font-medium">
+                {t("profile.webhook.endpoint")}
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="webhook-endpoint"
+                  value={webhookEndpoint}
+                  readOnly
+                  className="font-mono text-xs"
+                />
+                <Button onClick={handleCopyWebhookEndpoint} variant="outline">
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <label htmlFor="webhook-secret" className="text-sm font-medium">
+                {t("profile.webhook.secret")}
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="webhook-secret"
+                  type={showSecret ? "text" : "password"}
+                  value={webhookSecret || ""}
+                  readOnly
+                  className="font-mono text-xs"
+                  placeholder={t("profile.webhook.secretPlaceholder")}
+                />
+                <Button
+                  onClick={() => setShowSecret(!showSecret)}
+                  variant="outline"
+                  title={showSecret ? t("profile.webhook.secretHide") : t("profile.webhook.secretReveal")}
+                >
+                  {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+                <Button
+                  onClick={handleCopyWebhookSecret}
+                  variant="outline"
+                  disabled={!webhookSecret}
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="flex gap-2 mt-2">
+                <Button
+                  onClick={handleRegenerateWebhookSecret}
+                  variant="outline"
+                  disabled={isRegenerating}
+                >
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  {t("profile.webhook.regenerate")}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t("profile.webhook.secretHelp")}
+              </p>
+            </div>
           </CardContent>
         </Card>
       </div>

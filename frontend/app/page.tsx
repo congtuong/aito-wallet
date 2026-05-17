@@ -50,7 +50,7 @@ export default function HomePage() {
       .then(setTenants)
       .catch(console.error)
       .finally(() => setIsLoadingTenants(false));
-  }, [user]);
+  }, [user, mounted]);
 
   // Auto-redirect to last active tenant if available
   useEffect(() => {

@@ -158,21 +158,33 @@
   },
   "hotPaths": [
     {
+      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
+      "accessCount": 30,
+      "lastAccessed": 1779033430784,
+      "type": "file"
+    },
+    {
       "path": "lib/api.ts",
       "accessCount": 19,
       "lastAccessed": 1779023539552,
       "type": "directory"
     },
     {
-      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
-      "accessCount": 18,
-      "lastAccessed": 1778929023500,
-      "type": "file"
+      "path": "",
+      "accessCount": 17,
+      "lastAccessed": 1779032985577,
+      "type": "directory"
     },
     {
       "path": "lib/types.ts",
       "accessCount": 14,
       "lastAccessed": 1779023547906,
+      "type": "directory"
+    },
+    {
+      "path": "app/(app)/profile/page.tsx",
+      "accessCount": 12,
+      "lastAccessed": 1779033222761,
       "type": "directory"
     },
     {
@@ -188,9 +200,15 @@
       "type": "file"
     },
     {
-      "path": "",
+      "path": "lib/i18n/locales/en/settings.ts",
       "accessCount": 9,
-      "lastAccessed": 1779023530433,
+      "lastAccessed": 1779033444001,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/vi/settings.ts",
+      "accessCount": 9,
+      "lastAccessed": 1779033456908,
       "type": "directory"
     },
     {
@@ -212,39 +230,27 @@
       "type": "file"
     },
     {
-      "path": "lib/i18n/locales/en/settings.ts",
-      "accessCount": 6,
-      "lastAccessed": 1778928587147,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/vi/settings.ts",
-      "accessCount": 6,
-      "lastAccessed": 1778928622376,
-      "type": "directory"
-    },
-    {
       "path": "components/notifications/__tests__/SettlementConfirmAction.test.tsx",
       "accessCount": 6,
       "lastAccessed": 1779022370149,
       "type": "file"
     },
     {
-      "path": "lib/i18n/locales/en/index.ts",
-      "accessCount": 4,
-      "lastAccessed": 1778926922517,
+      "path": "lib/i18n/locales/vi/index.ts",
+      "accessCount": 5,
+      "lastAccessed": 1779032893993,
       "type": "directory"
     },
     {
-      "path": "lib/i18n/locales/vi/index.ts",
-      "accessCount": 4,
-      "lastAccessed": 1778926935519,
+      "path": "lib/i18n/locales/en/index.ts",
+      "accessCount": 5,
+      "lastAccessed": 1779032894064,
       "type": "directory"
     },
     {
       "path": "app/(app)/notifications/page.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779020024138,
+      "accessCount": 4,
+      "lastAccessed": 1779032803850,
       "type": "file"
     },
     {
@@ -278,16 +284,22 @@
       "type": "directory"
     },
     {
+      "path": "lib/i18n/locales/en/profile.ts",
+      "accessCount": 3,
+      "lastAccessed": 1779033088155,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/vi/profile.ts",
+      "accessCount": 3,
+      "lastAccessed": 1779033094421,
+      "type": "directory"
+    },
+    {
       "path": "app/(public)/t/[tenantId]/share/page.tsx",
       "accessCount": 2,
       "lastAccessed": 1778927076798,
       "type": "file"
-    },
-    {
-      "path": "app/(app)/profile/page.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1778928063403,
-      "type": "directory"
     },
     {
       "path": "lib/i18n/locales/en/notifications.ts",
@@ -302,6 +314,24 @@
       "type": "file"
     },
     {
+      "path": "app/layout.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1779032803421,
+      "type": "file"
+    },
+    {
+      "path": "app/(public)/layout.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1779032803620,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/layout.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1779032803719,
+      "type": "file"
+    },
+    {
       "path": "lib/i18n/locales/vi/settlement.ts",
       "accessCount": 1,
       "lastAccessed": 1778922422108,
@@ -312,18 +342,6 @@
       "accessCount": 1,
       "lastAccessed": 1778922422158,
       "type": "directory"
-    },
-    {
-      "path": "app/layout.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1778924745219,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/layout.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1778924745287,
-      "type": "file"
     },
     {
       "path": "components/AppProviders.tsx",
@@ -341,12 +359,6 @@
       "path": "components/LocaleToggle.tsx",
       "accessCount": 1,
       "lastAccessed": 1778924800007,
-      "type": "file"
-    },
-    {
-      "path": "app/(public)/layout.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1778924894103,
       "type": "file"
     },
     {
@@ -386,12 +398,6 @@
       "type": "directory"
     },
     {
-      "path": "lib/i18n/locales/vi/profile.ts",
-      "accessCount": 1,
-      "lastAccessed": 1778928052246,
-      "type": "directory"
-    },
-    {
       "path": "components/bank-configs/BankConfigCard.tsx",
       "accessCount": 1,
       "lastAccessed": 1778928052340,
@@ -402,12 +408,6 @@
       "accessCount": 1,
       "lastAccessed": 1778928052360,
       "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/profile.ts",
-      "accessCount": 1,
-      "lastAccessed": 1778928052478,
-      "type": "directory"
     },
     {
       "path": "components/bank-configs/BankSelector.tsx",

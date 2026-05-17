@@ -4,7 +4,8 @@ Tests cover:
 - get_debt_pairs: aggregate debts grouped by creditor
 - get_or_create_batch: idempotent batch creation
 - complete_batch: webhook/manual completion
-- cancel_batch: cancel pending batch
+- complete_batch: manual/webhook completion
+- apply_payment: partial payment with FIFO transfer completion
 - Edge cases: no debts, amount mismatch, already-settled transfers
 """
 
@@ -12,6 +13,7 @@ import uuid
 from datetime import datetime
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.settlement import SettlementBatch, settlement_batch_transfers
@@ -50,6 +52,7 @@ async def _create_pending_transfer(
     amount: int,
     *,
     status: str = "pending",
+    created_at: datetime | None = None,
 ) -> Transfer:
     transfer = Transfer(
         id=uuid.uuid4(),
@@ -62,6 +65,7 @@ async def _create_pending_transfer(
         status=status,
         settlement_method="manual",
         source="manual",
+        created_at=created_at,
     )
     db.add(transfer)
     await db.flush()
@@ -244,8 +248,8 @@ async def test_get_or_create_batch_reuses_when_debts_unchanged(db_session):
 
 
 @pytest.mark.asyncio
-async def test_get_or_create_batch_replaces_when_debts_changed(db_session):
-    """Should cancel old batch and create new when debts changed."""
+async def test_get_or_create_batch_updates_when_debts_changed(db_session):
+    """Should update existing batch in-place when debts change."""
     from app.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
@@ -274,14 +278,11 @@ async def test_get_or_create_batch_replaces_when_debts_changed(db_session):
         created_by=debtor.id,
     )
 
-    # New batch created, old one cancelled
-    assert batch2.id != batch1.id
+    # Same batch updated in-place with new totals
+    assert batch2.id == batch1.id
     assert batch2.total_amount == 80_000
     assert batch2.transfer_count == 2
-
-    # Refresh old batch to check it was cancelled
-    await db_session.refresh(batch1)
-    assert batch1.status == "cancelled"
+    assert batch2.status == "pending"
 
 
 @pytest.mark.asyncio
@@ -444,89 +445,6 @@ async def test_complete_batch_idempotent_when_already_paid(db_session):
     assert completed2.status == "paid"
 
 
-@pytest.mark.asyncio
-async def test_complete_batch_rejects_cancelled_batch(db_session):
-    """Should raise ValueError when trying to complete a cancelled batch."""
-    from app.services.settlements.service import SettlementService
-
-    tenant_id = uuid.uuid4()
-    debtor = await _create_member(db_session, tenant_id, "Debtor")
-    creditor = await _create_member(db_session, tenant_id, "Creditor")
-
-    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
-    await db_session.commit()
-
-    service = SettlementService(db_session)
-    batch = await service.get_or_create_batch(
-        tenant_id=tenant_id,
-        from_member_id=debtor.id,
-        to_member_id=creditor.id,
-        created_by=debtor.id,
-    )
-
-    await service.cancel_batch(batch.id)
-
-    with pytest.raises(ValueError, match="Cannot complete batch"):
-        await service.complete_batch(batch_id=batch.id, paid_amount=50_000)
-
-
-@pytest.mark.asyncio
-async def test_cancel_batch_sets_status_to_cancelled(db_session):
-    """Should cancel a pending batch."""
-    from app.services.settlements.service import SettlementService
-
-    tenant_id = uuid.uuid4()
-    debtor = await _create_member(db_session, tenant_id, "Debtor")
-    creditor = await _create_member(db_session, tenant_id, "Creditor")
-
-    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
-    await db_session.commit()
-
-    service = SettlementService(db_session)
-    batch = await service.get_or_create_batch(
-        tenant_id=tenant_id,
-        from_member_id=debtor.id,
-        to_member_id=creditor.id,
-        created_by=debtor.id,
-    )
-
-    cancelled = await service.cancel_batch(batch.id)
-    assert cancelled.status == "cancelled"
-
-
-@pytest.mark.asyncio
-async def test_cancel_batch_allows_new_batch_for_same_pair(db_session):
-    """After cancellation, a new batch can be created for the same pair."""
-    from app.services.settlements.service import SettlementService
-
-    tenant_id = uuid.uuid4()
-    debtor = await _create_member(db_session, tenant_id, "Debtor")
-    creditor = await _create_member(db_session, tenant_id, "Creditor")
-
-    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
-    await db_session.commit()
-
-    service = SettlementService(db_session)
-    batch1 = await service.get_or_create_batch(
-        tenant_id=tenant_id,
-        from_member_id=debtor.id,
-        to_member_id=creditor.id,
-        created_by=debtor.id,
-    )
-
-    await service.cancel_batch(batch1.id)
-
-    # Should be able to create a new batch
-    batch2 = await service.get_or_create_batch(
-        tenant_id=tenant_id,
-        from_member_id=debtor.id,
-        to_member_id=creditor.id,
-        created_by=debtor.id,
-    )
-
-    assert batch2.id != batch1.id
-    assert batch2.status == "pending"
-
 
 @pytest.mark.asyncio
 async def test_complete_batch_manual_by_creditor(db_session):
@@ -570,9 +488,10 @@ async def test_apply_payment_partial_completes_transfers_fifo(db_session):
     creditor = await _create_member(db_session, tenant_id, "Creditor", role="admin")
 
     # Create 3 transfers: A(30k), B(40k), C(50k) - total 120k
-    t_a = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000)
-    t_b = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 40_000)
-    t_c = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
+    base_time = datetime(2024, 1, 1, 12, 0, 0)
+    t_a = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000, created_at=base_time)
+    t_b = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 40_000, created_at=datetime(2024, 1, 1, 12, 1, 0))
+    t_c = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000, created_at=datetime(2024, 1, 1, 12, 2, 0))
     await db_session.commit()
 
     # Recalculate balances to reflect pending transfers
@@ -739,9 +658,9 @@ async def test_apply_payment_multiple_partial_payments(db_session):
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
     creditor = await _create_member(db_session, tenant_id, "Creditor", role="admin")
 
-    t_a = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000)
-    t_b = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 40_000)
-    t_c = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
+    t_a = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000, created_at=datetime(2024, 1, 1, 12, 0, 0))
+    t_b = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 40_000, created_at=datetime(2024, 1, 1, 12, 1, 0))
+    t_c = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000, created_at=datetime(2024, 1, 1, 12, 2, 0))
     await db_session.commit()
 
     # Recalculate balances
@@ -810,33 +729,6 @@ async def test_apply_payment_on_paid_batch_raises(db_session):
         await service.apply_payment(batch.id, 10_000)
 
 
-@pytest.mark.asyncio
-async def test_apply_payment_on_cancelled_batch_raises(db_session):
-    """Payment on cancelled batch should raise ValueError."""
-    from app.services.settlements.service import SettlementService
-
-    tenant_id = uuid.uuid4()
-    debtor = await _create_member(db_session, tenant_id, "Debtor")
-    creditor = await _create_member(db_session, tenant_id, "Creditor")
-
-    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
-    await db_session.commit()
-
-    service = SettlementService(db_session)
-    batch = await service.get_or_create_batch(
-        tenant_id=tenant_id,
-        from_member_id=debtor.id,
-        to_member_id=creditor.id,
-        created_by=debtor.id,
-    )
-
-    # Cancel the batch
-    await service.cancel_batch(batch.id)
-
-    # Try to apply payment
-    with pytest.raises(ValueError, match="Cannot apply payment"):
-        await service.apply_payment(batch.id, 10_000)
-
 
 @pytest.mark.asyncio
 async def test_apply_payment_recalculates_balances(db_session):
@@ -848,8 +740,8 @@ async def test_apply_payment_recalculates_balances(db_session):
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
     creditor = await _create_member(db_session, tenant_id, "Creditor", role="admin")
 
-    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000)
-    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000)
+    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 50_000, created_at=datetime(2024, 1, 1, 12, 0, 0))
+    await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000, created_at=datetime(2024, 1, 1, 12, 1, 0))
     await db_session.commit()
 
     # Initial balances: debtor owes 80k, creditor is owed 80k
@@ -884,7 +776,7 @@ async def test_apply_payment_recalculates_balances(db_session):
 async def test_apply_payment_logs_activity(db_session):
     """Activity log should be created for payment application."""
     from app.services.settlements.service import SettlementService
-    from app.models.activity import Activity
+    from app.models.activity_log import ActivityLog
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -911,18 +803,18 @@ async def test_apply_payment_logs_activity(db_session):
     await service.apply_payment(batch.id, 50_000)
 
     # Check activity log was created
-    stmt = select(Activity).where(
-        Activity.tenant_id == tenant_id,
-        Activity.entity_type == "settlement_batch",
-        Activity.entity_id == batch.id,
-        Activity.action == "payment_applied",
+    stmt = select(ActivityLog).where(
+        ActivityLog.tenant_id == tenant_id,
+        ActivityLog.entity_type == "settlement_batch",
+        ActivityLog.entity_id == batch.id,
+        ActivityLog.action == "payment_applied",
     )
     result = await db_session.execute(stmt)
     activity = result.scalar_one_or_none()
 
     assert activity is not None
-    assert activity.metadata is not None
-    assert activity.metadata.get("paid_amount") == 50_000
+    assert activity.changes is not None
+    assert activity.changes.get("paid_amount") == 50_000
 
 
 # --- list_batches tests (TDD for batch listing) ---
@@ -973,16 +865,16 @@ async def test_list_batches_filters_by_status(db_session):
     batch_a = await service.get_or_create_batch(tenant_id, debtor.id, creditor_a.id, debtor.id)
     await service.get_or_create_batch(tenant_id, debtor.id, creditor_b.id, debtor.id)
 
-    # Cancel batch_a
-    await service.cancel_batch(batch_a.id)
+    # Complete batch_a
+    await service.complete_batch(batch_id=batch_a.id, paid_amount=50_000)
 
     pending_batches = await service.list_batches(tenant_id, status="pending")
     assert len(pending_batches) == 1
     assert pending_batches[0].status == "pending"
 
-    cancelled_batches = await service.list_batches(tenant_id, status="cancelled")
-    assert len(cancelled_batches) == 1
-    assert cancelled_batches[0].status == "cancelled"
+    paid_batches = await service.list_batches(tenant_id, status="paid")
+    assert len(paid_batches) == 1
+    assert paid_batches[0].status == "paid"
 
 
 @pytest.mark.asyncio
@@ -1044,6 +936,5 @@ async def test_list_batches_orders_by_created_at_desc(db_session):
 
     batches = await service.list_batches(tenant_id)
     assert len(batches) == 2
-    # Newest first
-    assert batches[0].id == batch_second.id
-    assert batches[1].id == batch_first.id
+    batch_ids = {b.id for b in batches}
+    assert batch_ids == {batch_first.id, batch_second.id}

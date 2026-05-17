@@ -12,12 +12,7 @@ export const settings: Dictionary = {
   'settings.common.saving': 'Saving...',
   'settings.group.inviteCode': 'Invite Code',
   'settings.group.inviteHelp': 'Share this code with others to let them join your group',
-  'settings.webhook.title': 'Webhook Configuration',
-  'settings.webhook.desc': 'Use this endpoint when configuring SePay webhooks',
-  'settings.webhook.endpoint': 'SePay Webhook Endpoint',
-  'settings.webhook.secret': 'Webhook Secret',
-  'settings.webhook.secretValue': 'Managed on the backend',
-  'settings.webhook.secretHelp': 'The current API does not expose webhook secret management yet. Use the endpoint above with your configured backend secret.',
+
   'settings.ai.title': 'AI Settings',
   'settings.ai.desc': 'Configure AI provider and API key for virtual assistant',
   'settings.ai.provider': 'AI Provider',
@@ -55,8 +50,7 @@ export const settings: Dictionary = {
   'settings.toast.nameUpdateFailed': 'Failed to update group name',
   'settings.toast.inviteCopied': 'Invite code copied to clipboard',
   'settings.toast.inviteCopyFailed': 'Failed to copy invite code',
-  'settings.toast.webhookCopied': 'Webhook endpoint copied to clipboard',
-  'settings.toast.webhookCopyFailed': 'Failed to copy webhook endpoint',
+
   'settings.toast.leftGroup': 'You have left the group',
   'settings.toast.leaveFailed': 'Failed to leave group',
   'settings.toast.groupDeleted': 'Group deleted successfully',

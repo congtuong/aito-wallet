@@ -14,3 +14,4 @@ class User(Base, BaseMixin):
     bank_bin: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_account_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_account_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    webhook_secret: Mapped[str | None] = mapped_column(String, nullable=True)

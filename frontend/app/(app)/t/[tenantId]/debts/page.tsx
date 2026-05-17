@@ -21,7 +21,12 @@ import {
   formatVnd,
 } from "@/lib/api";
 import { toast } from "sonner";
-import type { MemberResponse, TransferResponse, DebtPair, SettlementBatchResponse } from "@/lib/types";
+import type {
+  MemberResponse,
+  TransferResponse,
+  DebtPair,
+  SettlementBatchResponse,
+} from "@/lib/types";
 import {
   Card,
   CardContent,
@@ -88,8 +93,12 @@ export default function DebtsPage({
   );
   const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
 
-  const [settlementBatches, setSettlementBatches] = useState<SettlementBatchResponse[]>([]);
-  const [viewBatch, setViewBatch] = useState<SettlementBatchResponse | null>(null);
+  const [settlementBatches, setSettlementBatches] = useState<
+    SettlementBatchResponse[]
+  >([]);
+  const [viewBatch, setViewBatch] = useState<SettlementBatchResponse | null>(
+    null,
+  );
   const [isViewBatchModalOpen, setIsViewBatchModalOpen] = useState(false);
 
   const statusTabs = useMemo(
@@ -429,7 +438,8 @@ export default function DebtsPage({
                               {t("settlement.tab.from")}
                             </p>
                             <p className="font-black text-base md:text-lg truncate">
-                              {batch.from_member_name || getMemberName(batch.from_member_id)}
+                              {batch.from_member_name ||
+                                getMemberName(batch.from_member_id)}
                             </p>
                           </div>
                           <ArrowRight className="h-4 w-4 text-muted-foreground/30 shrink-0" />
@@ -438,7 +448,8 @@ export default function DebtsPage({
                               {t("settlement.tab.to")}
                             </p>
                             <p className="font-black text-base md:text-lg truncate">
-                              {batch.to_member_name || getMemberName(batch.to_member_id)}
+                              {batch.to_member_name ||
+                                getMemberName(batch.to_member_id)}
                             </p>
                           </div>
                         </div>
@@ -464,7 +475,9 @@ export default function DebtsPage({
                               </p>
                               {batch.paid_amount > 0 && (
                                 <p className="text-[10px] text-muted-foreground font-medium">
-                                  {t("settlement.qr.alreadyPaid", { amount: formatVnd(batch.paid_amount) })}
+                                  {t("settlement.qr.alreadyPaid", {
+                                    amount: formatVnd(batch.paid_amount),
+                                  })}
                                 </p>
                               )}
                             </div>
@@ -493,158 +506,157 @@ export default function DebtsPage({
             )}
           </div>
         ) : (
-        <>
+          <>
+            <div
+              key={transfers.page}
+              className="animate-page-in max-h-[60vh] overflow-y-auto custom-scrollbar p-6"
+            >
+              {transfers.items.length === 0 ? (
+                <div className="flex flex-col items-center gap-4 py-12">
+                  <CheckCircle2 className="h-12 w-12 text-emerald-500/20" />
+                  <p className="text-muted-foreground font-medium italic">
+                    {activeStatus
+                      ? t("debts.empty.byStatus", { status: activeStatus })
+                      : t("debts.empty.none")}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {transfers.items.map((debt) => (
+                    <Card
+                      key={debt.id}
+                      className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 overflow-hidden bg-card"
+                    >
+                      <CardContent className="p-0">
+                        <div className="flex items-center justify-between p-4 md:p-6 gap-8 overflow-x-auto scrollbar-none">
+                          <div className="flex items-center justify-start gap-4 md:gap-6 shrink-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                                <User className="h-5 w-5 md:h-6 md:w-6 text-slate-400" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
+                                  {t("debts.labels.debtor")}
+                                </p>
+                                <p className="font-black text-base md:text-lg truncate">
+                                  {debt.from_member_id
+                                    ? getMemberName(debt.from_member_id)
+                                    : t("debts.system")}
+                                </p>
+                              </div>
+                            </div>
 
-        <div
-          key={transfers.page}
-          className="animate-page-in max-h-[60vh] overflow-y-auto custom-scrollbar p-6"
-        >
-          {transfers.items.length === 0 ? (
-            <div className="flex flex-col items-center gap-4 py-12">
-              <CheckCircle2 className="h-12 w-12 text-emerald-500/20" />
-              <p className="text-muted-foreground font-medium italic">
-                {activeStatus
-                  ? t("debts.empty.byStatus", { status: activeStatus })
-                  : t("debts.empty.none")}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {transfers.items.map((debt) => (
-                <Card
-                  key={debt.id}
-                  className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 overflow-hidden bg-card"
-                >
-                  <CardContent className="p-0">
-                    <div className="flex items-center justify-between p-4 md:p-6 gap-8 overflow-x-auto scrollbar-none">
-                      <div className="flex items-center justify-start gap-4 md:gap-6 shrink-0">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-muted flex items-center justify-center shrink-0">
-                            <User className="h-5 w-5 md:h-6 md:w-6 text-slate-400" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
-                              {t("debts.labels.debtor")}
-                            </p>
-                            <p className="font-black text-base md:text-lg truncate">
-                              {debt.from_member_id
-                                ? getMemberName(debt.from_member_id)
-                                : t("debts.system")}
-                            </p>
-                          </div>
-                        </div>
+                            <ArrowRight className="h-4 w-4 md:h-5 md:w-5 text-muted-foreground/30" />
 
-                        <ArrowRight className="h-4 w-4 md:h-5 md:w-5 text-muted-foreground/30" />
-
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
-                            <User className="h-5 w-5 md:h-6 md:w-6 text-primary" />
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="h-10 w-10 md:h-12 md:w-12 rounded-xl bg-primary/5 flex items-center justify-center shrink-0">
+                                <User className="h-5 w-5 md:h-6 md:w-6 text-primary" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
+                                  {t("debts.labels.creditor")}
+                                </p>
+                                <p className="font-black text-base md:text-lg truncate">
+                                  {getMemberName(debt.to_member_id)}
+                                </p>
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
-                              {t("debts.labels.creditor")}
-                            </p>
-                            <p className="font-black text-base md:text-lg truncate">
-                              {getMemberName(debt.to_member_id)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center justify-end gap-4 md:gap-8 shrink-0">
-                        <div className="text-left md:text-right">
-                          <p className="text-xl md:text-2xl font-black text-primary">
-                            {formatVnd(debt.amount)}
-                          </p>
-                          <div className="flex items-center md:justify-end gap-2 mt-1">
-                            <Badge
-                              variant="outline"
-                              className={`text-[9px] uppercase font-black px-2 py-0 h-5 shrink-0 ${getStatusBadge(debt.status)}`}
-                            >
-                              {debt.status}
-                            </Badge>
-                            <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
-                              {debt.description ||
-                                t("debts.description.default")}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 md:gap-3">
-                          {/* Approve Action */}
-                          {debt.status === "progressing" &&
-                            (currentMember?.id === debt.to_member_id ||
-                              currentMember?.role === "admin" ||
-                              currentMember?.role === "owner") && (
-                              <Button
-                                className="h-10 md:h-12 px-4 md:px-6 rounded-xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/20 hover:scale-105 transition-all shrink-0"
-                                onClick={() => handleApprove(debt.id)}
-                                disabled={isApproving === debt.id}
-                              >
-                                {isApproving === debt.id ? (
-                                  <Loader2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5 animate-spin" />
-                                ) : (
-                                  <CheckCircle2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
-                                )}
-                                <span className="hidden md:inline">
-                                  {t("debts.actions.approve")}
+                          <div className="flex items-center justify-end gap-4 md:gap-8 shrink-0">
+                            <div className="text-left md:text-right">
+                              <p className="text-xl md:text-2xl font-black text-primary">
+                                {formatVnd(debt.amount)}
+                              </p>
+                              <div className="flex items-center md:justify-end gap-2 mt-1">
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[9px] uppercase font-black px-2 py-0 h-5 shrink-0 ${getStatusBadge(debt.status)}`}
+                                >
+                                  {debt.status}
+                                </Badge>
+                                <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
+                                  {debt.description ||
+                                    t("debts.description.default")}
                                 </span>
-                              </Button>
-                            )}
+                              </div>
+                            </div>
 
-                          {debt.status !== "completed" && (
-                            <Button
-                              className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform shrink-0"
-                              onClick={() => {
-                                setSelectedTransferId(debt.id);
-                                setIsQrModalOpen(true);
-                              }}
-                              disabled={
-                                debt.status === "progressing" &&
-                                currentMember?.id === debt.from_member_id
-                              }
-                            >
+                            <div className="flex items-center gap-2 md:gap-3">
+                              {/* Approve Action */}
                               {debt.status === "progressing" &&
-                              currentMember?.id === debt.from_member_id ? (
-                                <Loader2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5 animate-spin" />
-                              ) : (
-                                <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
-                              )}
-                              <span className="hidden md:inline">
-                                {debt.status === "progressing" &&
-                                currentMember?.id === debt.from_member_id
-                                  ? t("debts.actions.awaitingReview")
-                                  : t("debts.actions.settle")}
-                              </span>
-                              <span className="md:hidden">
-                                {debt.status === "progressing" &&
-                                currentMember?.id === debt.from_member_id
-                                  ? ""
-                                  : ""}
-                              </span>
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
+                                (currentMember?.id === debt.to_member_id ||
+                                  currentMember?.role === "admin" ||
+                                  currentMember?.role === "owner") && (
+                                  <Button
+                                    className="h-10 md:h-12 px-4 md:px-6 rounded-xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/20 hover:scale-105 transition-all shrink-0"
+                                    onClick={() => handleApprove(debt.id)}
+                                    disabled={isApproving === debt.id}
+                                  >
+                                    {isApproving === debt.id ? (
+                                      <Loader2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5 animate-spin" />
+                                    ) : (
+                                      <CheckCircle2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                                    )}
+                                    <span className="hidden md:inline">
+                                      {t("debts.actions.approve")}
+                                    </span>
+                                  </Button>
+                                )}
 
-        {activeStatus !== "settlements" && (
-          <PaginationControls
-            currentPage={transfers.page}
-            totalPages={transfers.totalPages}
-            onPageChange={transfers.setPage}
-            pageSize={transfers.pageSize}
-            onPageSizeChange={transfers.setPageSize}
-          />
+                              {debt.status !== "completed" && (
+                                <Button
+                                  className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform shrink-0"
+                                  onClick={() => {
+                                    setSelectedTransferId(debt.id);
+                                    setIsQrModalOpen(true);
+                                  }}
+                                  disabled={
+                                    debt.status === "progressing" &&
+                                    currentMember?.id === debt.from_member_id
+                                  }
+                                >
+                                  {debt.status === "progressing" &&
+                                  currentMember?.id === debt.from_member_id ? (
+                                    <Loader2 className="md:mr-2 h-4 w-4 md:h-5 md:w-5 animate-spin" />
+                                  ) : (
+                                    <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                                  )}
+                                  <span className="hidden md:inline">
+                                    {debt.status === "progressing" &&
+                                    currentMember?.id === debt.from_member_id
+                                      ? t("debts.actions.awaitingReview")
+                                      : t("debts.actions.settle")}
+                                  </span>
+                                  <span className="md:hidden">
+                                    {debt.status === "progressing" &&
+                                    currentMember?.id === debt.from_member_id
+                                      ? ""
+                                      : ""}
+                                  </span>
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {activeStatus !== "settlements" && (
+              <PaginationControls
+                currentPage={transfers.page}
+                totalPages={transfers.totalPages}
+                onPageChange={transfers.setPage}
+                pageSize={transfers.pageSize}
+                onPageSizeChange={transfers.setPageSize}
+              />
+            )}
+          </>
         )}
-      </>
-      )}
       </div>
 
       {/* QR Modal */}
@@ -714,7 +726,10 @@ export default function DebtsPage({
             <SettlementQrModal
               tenantId={tenantId}
               toMemberId={viewBatch.to_member_id}
-              toMemberName={viewBatch.to_member_name || getMemberName(viewBatch.to_member_id)}
+              toMemberName={
+                viewBatch.to_member_name ||
+                getMemberName(viewBatch.to_member_id)
+              }
               totalAmount={viewBatch.remaining_amount}
               transferCount={viewBatch.transfer_count}
               isCreditor={

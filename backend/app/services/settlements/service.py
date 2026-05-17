@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -287,9 +287,7 @@ class SettlementService:
         Returns:
             List of batches ordered by created_at descending
         """
-        query = select(SettlementBatch).where(
-            SettlementBatch.tenant_id == tenant_id
-        )
+        query = select(SettlementBatch).where(SettlementBatch.tenant_id == tenant_id)
         if member_id:
             query = query.where(
                 or_(
@@ -324,7 +322,9 @@ class SettlementService:
             raise ValueError("Batch not found")
 
         if batch.status != "pending":
-            raise ValueError(f"Cannot apply payment to batch with status: {batch.status}")
+            raise ValueError(
+                f"Cannot apply payment to batch with status: {batch.status}"
+            )
 
         # Update paid amount (cumulative)
         batch.paid_amount += amount
@@ -372,7 +372,8 @@ class SettlementService:
                     transfer.completed_at = now
                     await self.session.execute(
                         settlement_batch_transfers.delete().where(
-                            settlement_batch_transfers.c.settlement_batch_id == batch.id,
+                            settlement_batch_transfers.c.settlement_batch_id
+                            == batch.id,
                             settlement_batch_transfers.c.transfer_id == transfer.id,
                         )
                     )

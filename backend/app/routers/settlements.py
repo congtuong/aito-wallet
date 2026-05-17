@@ -131,9 +131,7 @@ async def get_or_create_settlement(
     )
 
 
-@router.get(
-    "/{tenant_id}/settlements/{batch_id}", response_model=SettlementQrResponse
-)
+@router.get("/{tenant_id}/settlements/{batch_id}", response_model=SettlementQrResponse)
 async def get_settlement(
     tenant_id: uuid.UUID,
     batch_id: uuid.UUID,

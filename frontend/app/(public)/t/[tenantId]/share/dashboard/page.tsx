@@ -300,7 +300,8 @@ export default function GhostDashboard() {
                     <div className="flex justify-between items-start mb-6">
                       <div className="space-y-1">
                         <p className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
-                          {transfer.description || t("ghost.portal.newTransaction")}
+                          {transfer.description ||
+                            t("ghost.portal.newTransaction")}
                         </p>
                         <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
                           {t("ghost.portal.payTo")}{" "}
@@ -334,7 +335,9 @@ export default function GhostDashboard() {
                           isGeneratingQr || transfer.status === "progressing"
                         }
                       >
-                        {isGeneratingQr ? t("ghost.portal.creating") : t("ghost.portal.scanQr")}
+                        {isGeneratingQr
+                          ? t("ghost.portal.creating")
+                          : t("ghost.portal.scanQr")}
                       </Button>
                       <Button
                         variant="outline"
@@ -387,7 +390,9 @@ export default function GhostDashboard() {
                             {pair.to_member_name}
                           </p>
                           <p className="text-xs text-muted-foreground font-medium">
-                            {t("ghost.portal.transfers", { count: pair.transfer_count })}
+                            {t("ghost.portal.transfers", {
+                              count: pair.transfer_count,
+                            })}
                           </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
@@ -418,7 +423,8 @@ export default function GhostDashboard() {
               <div className="flex items-center justify-between px-2">
                 <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
                   <ArrowUpRight className="h-4 w-4 mr-2" />
-                  {t("ghost.portal.moneyToReceive")} ({pendingReceivables.length})
+                  {t("ghost.portal.moneyToReceive")} (
+                  {pendingReceivables.length})
                 </h2>
               </div>
 
@@ -580,11 +586,15 @@ export default function GhostDashboard() {
             </div>
             <div className="w-full pt-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">{t("ghost.portal.bank")}</span>
+                <span className="text-muted-foreground">
+                  {t("ghost.portal.bank")}
+                </span>
                 <span className="font-bold">{qrData?.bank_account_name}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">{t("ghost.portal.accountNumber")}</span>
+                <span className="text-muted-foreground">
+                  {t("ghost.portal.accountNumber")}
+                </span>
                 <span className="font-bold">{qrData?.bank_account_number}</span>
               </div>
             </div>

@@ -28,4 +28,11 @@ export const dashboard: Dictionary = {
   'dashboard.recent.title': 'Recent Activity',
   'dashboard.recent.seeAll': 'See All',
   'dashboard.recent.empty': 'No recent activity.',
+
+  // Portfolio Summary
+  'dashboard.portfolio.totalDebt': 'Total Debt',
+  'dashboard.portfolio.totalReceivable': 'Total Receivable',
+  'dashboard.portfolio.netPosition': 'Net Position',
+  'dashboard.portfolio.debtors': '{{count}} debtors',
+  'dashboard.portfolio.creditors': '{{count}} creditors',
 };

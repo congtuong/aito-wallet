@@ -9,7 +9,7 @@ const mockToastError = jest.fn();
 
 jest.mock('@/lib/api', () => ({
   notificationApi: {
-    callAction: (...args: any[]) => mockCallAction(...args),
+    callAction: (...args: unknown[]) => mockCallAction(...args),
   },
 }));
 

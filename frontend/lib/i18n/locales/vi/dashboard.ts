@@ -28,4 +28,11 @@ export const dashboard: Dictionary = {
   'dashboard.recent.title': 'Hoạt động gần đây',
   'dashboard.recent.seeAll': 'Xem tất cả',
   'dashboard.recent.empty': 'Chưa có hoạt động gần đây.',
+
+  // Portfolio Summary
+  'dashboard.portfolio.totalDebt': 'Tổng nợ',
+  'dashboard.portfolio.totalReceivable': 'Tổng phải thu',
+  'dashboard.portfolio.netPosition': 'Số dư ròng',
+  'dashboard.portfolio.debtors': '{{count}} người nợ',
+  'dashboard.portfolio.creditors': '{{count}} người cho vay',
 };

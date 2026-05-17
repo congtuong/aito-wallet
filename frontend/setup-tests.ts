@@ -90,7 +90,7 @@ mock.module('@/lib/locale-context', () => ({
       if (key === 'Payments') return 'Payments';
       if (key === 'Transfers') return 'Transfers';
       if (key === 'Audit Log') return 'Audit Log';
-      
+
       return dictionary[key] || key;
     },
     locale: 'en'

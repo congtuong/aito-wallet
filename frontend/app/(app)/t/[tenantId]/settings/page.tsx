@@ -3,14 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Copy,
-  Trash2,
-  LogOut,
-  Key,
-  Send,
-  Settings,
-} from "lucide-react";
+import { Copy, Trash2, LogOut, Key, Send, Settings } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -35,11 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  tenantApi,
-  aiSettingsApi,
-  telegramApi,
-} from "@/lib/api";
+import { tenantApi, aiSettingsApi, telegramApi } from "@/lib/api";
 import type {
   TenantResponse,
   TenantUpdate,
@@ -574,7 +563,6 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </div>
-
     </div>
   );
 }

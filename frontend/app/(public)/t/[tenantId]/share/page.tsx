@@ -233,7 +233,9 @@ export default function TenantSharePage() {
                 <div className="space-y-2">
                   <CardTitle className="text-3xl font-heading font-bold tracking-tight flex items-center">
                     <Lock className="h-8 w-8 mr-3 text-primary" />
-                    {isVerifyingPhone ? t("ghost.share.verification") : t("ghost.share.security")}
+                    {isVerifyingPhone
+                      ? t("ghost.share.verification")
+                      : t("ghost.share.security")}
                   </CardTitle>
                   <p className="text-muted-foreground">
                     {t("ghost.share.accessingAccount")}{" "}
@@ -267,7 +269,9 @@ export default function TenantSharePage() {
 
                   <div className="space-y-4">
                     <label className="text-sm font-semibold uppercase tracking-wider text-muted-foreground block text-center">
-                      {isVerifyingPhone ? t("ghost.share.createPin") : t("ghost.share.enterPin")}
+                      {isVerifyingPhone
+                        ? t("ghost.share.createPin")
+                        : t("ghost.share.enterPin")}
                     </label>
                     <div className="flex justify-center items-center">
                       <Input

@@ -132,9 +132,7 @@ export default function GlobalNotificationsPage() {
           <div className="w-full max-w-xs space-y-2">
             <Select
               value={filter}
-              onValueChange={(value) =>
-                setFilter(value as NotificationFilter)
-              }
+              onValueChange={(value) => setFilter(value as NotificationFilter)}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -158,9 +156,7 @@ export default function GlobalNotificationsPage() {
             <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-12 text-center">
               <Bell className="h-10 w-10 text-muted-foreground" />
               <div>
-                <p className="font-medium">
-                  {t("notifications.empty.title")}
-                </p>
+                <p className="font-medium">{t("notifications.empty.title")}</p>
                 <p className="text-sm text-muted-foreground">
                   {t("notifications.empty.subtitleGlobal")}
                 </p>
@@ -190,9 +186,7 @@ export default function GlobalNotificationsPage() {
                               {notification.tenant_name}
                             </Link>
                           )}
-                          <h3 className="font-medium">
-                            {notification.title}
-                          </h3>
+                          <h3 className="font-medium">{notification.title}</h3>
                           <Badge
                             variant={
                               notification.is_read ? "outline" : "default"
@@ -204,8 +198,7 @@ export default function GlobalNotificationsPage() {
                           </Badge>
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          {notification.message ||
-                            t("notifications.noMessage")}
+                          {notification.message || t("notifications.noMessage")}
                         </p>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <span className="capitalize">
@@ -213,9 +206,9 @@ export default function GlobalNotificationsPage() {
                           </span>
                           <span>&#x2022;</span>
                           <span>
-                            {new Date(
-                              notification.created_at,
-                            ).toLocaleString(intlLocale)}
+                            {new Date(notification.created_at).toLocaleString(
+                              intlLocale,
+                            )}
                           </span>
                         </div>
                       </div>

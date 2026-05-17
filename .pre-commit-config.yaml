@@ -62,7 +62,7 @@ repos:
         language: system
         types: [file]
         files: ^frontend/.*\.(js|jsx|ts|tsx)$
-        exclude: ^frontend/(node_modules|.*\.tsbuildinfo|.*\.(test|spec)\.(ts|tsx)|__tests__)/
+        exclude: ^frontend/(node_modules|.*\.tsbuildinfo|.*/__tests__/|.*\.(test|spec)\.(ts|tsx))/
 
   # ==================== FRONTEND: PRETTIER ====================
   - repo: https://github.com/pre-commit/mirrors-prettier

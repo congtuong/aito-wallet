@@ -23,6 +23,7 @@ jest.mock('@/lib/locale-context', () => ({
       }
       return dictionary[key] || key
     },
+    locale: 'en',
   }),
 }))
 

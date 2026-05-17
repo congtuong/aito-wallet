@@ -7,6 +7,7 @@ import { Sparkles, Waves, WalletCards } from 'lucide-react'
 import { CentralizedCopilotAction, COPILOT_ACTIONS } from '@/lib/copilot-actions'
 import { getCopilotImageAttachmentsConfig } from '@/lib/copilot-chat-config'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
+import { isDevEnv } from '@/lib/env'
 import { Badge } from '@/components/ui/badge'
 import { useLocale } from '@/lib/locale-context'
 import '@copilotkit/react-ui/styles.css'
@@ -57,8 +58,10 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
     initialState: agentState,
   })
 
+  const showDebugInfo = isDevEnv()
+
   useDefaultTool({
-    render: (props) => <BaseToolRenderer {...props} />,
+    render: (props) => <BaseToolRenderer {...props} showDebugInfo={showDebugInfo} />,
   })
 
   return (

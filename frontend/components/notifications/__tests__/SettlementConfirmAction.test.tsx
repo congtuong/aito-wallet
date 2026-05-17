@@ -10,8 +10,8 @@ const mockToastError = jest.fn();
 
 jest.mock('@/lib/api', () => ({
   settlementApi: {
-    get: (...args: any[]) => mockSettlementGet(...args),
-    confirm: (...args: any[]) => mockSettlementConfirm(...args),
+    get: (...args: unknown[]) => mockSettlementGet(...args),
+    confirm: (...args: unknown[]) => mockSettlementConfirm(...args),
   },
   formatVnd: (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + ' ₫',
 }));

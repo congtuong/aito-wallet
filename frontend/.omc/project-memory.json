@@ -182,6 +182,12 @@
       "type": "file"
     },
     {
+      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
+      "accessCount": 11,
+      "lastAccessed": 1779024598976,
+      "type": "file"
+    },
+    {
       "path": "",
       "accessCount": 9,
       "lastAccessed": 1779023530433,
@@ -293,12 +299,6 @@
       "path": "lib/i18n/locales/vi/notifications.ts",
       "accessCount": 2,
       "lastAccessed": 1779020122459,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1779023547847,
       "type": "file"
     },
     {

@@ -4,6 +4,7 @@ import React, { ReactNode } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CheckCircle2, AlertCircle, Loader2, LucideIcon, Wrench } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { isDevEnv } from '@/lib/env'
 
 export interface BaseToolRendererProps {
   status: 'executing' | 'inProgress' | 'complete' | 'error'
@@ -14,6 +15,7 @@ export interface BaseToolRendererProps {
   className?: string
   args?: unknown
   result?: unknown
+  showDebugInfo?: boolean
 }
 
 export function BaseToolRenderer({
@@ -25,6 +27,7 @@ export function BaseToolRenderer({
   className,
   args,
   result,
+  showDebugInfo = isDevEnv(),
 }: BaseToolRendererProps) {
   const displayTitle = title || (name ? `Tool: ${name}` : 'Tool Execution')
 
@@ -51,7 +54,7 @@ export function BaseToolRenderer({
       </CardHeader>
       <CardContent className="text-sm">
         <div className={cn((status === 'executing' || status === 'inProgress') && 'opacity-70 transition-opacity')}>
-          {children || (
+          {children || (showDebugInfo && (
             <div className="space-y-3">
               {!!args && (
                 <div>
@@ -70,7 +73,7 @@ export function BaseToolRenderer({
                 </div>
               )}
             </div>
-          )}
+          ))}
         </div>
       </CardContent>
     </Card>

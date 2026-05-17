@@ -2,7 +2,7 @@
 
 import { use, useEffect, useRef, useState, useCallback } from "react";
 import gsap from "gsap";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   tenantApi,
   memberApi,
@@ -19,7 +19,6 @@ import type {
   ReportSummary,
 } from "@/lib/types";
 import {
-  DollarSign,
   Users,
   TrendingUp,
   Clock,
@@ -39,6 +38,7 @@ import Link from "next/link";
 import { useQuickAction } from "@/lib/quick-action-context";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { PortfolioSummaryCards } from "@/components/dashboard/PortfolioSummaryCards";
 
 export default function DashboardPage({
   params,
@@ -235,9 +235,6 @@ export default function DashboardPage({
     );
   }
 
-  const totalFund = reportSummary
-    ? reportSummary.total_payments - reportSummary.total_cash_outs
-    : 0;
   const negativeMembers = members.filter((m) => m.balance < 0);
   const pendingReviewsCount =
     recentCashOuts.filter((m) => m.status === "open").length +
@@ -366,59 +363,8 @@ export default function DashboardPage({
         </Link>
       </div>
 
-      {/* Core Stats */}
-      <div className="flex md:grid gap-6 md:grid-cols-3 overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">
-        <Card className="animate-card border-primary/5 bg-gradient-to-br from-primary to-indigo-600 text-white rounded-[2rem] md:rounded-[2.5rem] shadow-2xl relative overflow-hidden shrink-0 w-[280px] md:w-auto">
-          <div className="absolute top-0 right-0 p-8 opacity-10">
-            <DollarSign className="h-24 w-24" />
-          </div>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] opacity-80 text-white">
-              {t("dashboard.stats.groupBalance")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-4xl font-black tracking-tighter">
-              {formatVnd(totalFund)}
-            </div>
-            <p className="text-xs mt-2 opacity-60 font-medium">
-              {t("dashboard.stats.totalFund")}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="animate-card border-primary/5 bg-card rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group shrink-0 w-[280px] md:w-auto">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
-              {t("dashboard.stats.activeMembers")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-4xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
-              {members.length}
-            </div>
-            <p className="text-xs mt-2 text-muted-foreground font-medium">
-              {t("dashboard.stats.inGroup")}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="animate-card border-primary/5 bg-card rounded-[2rem] md:rounded-[2.5rem] shadow-sm relative overflow-hidden group">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground">
-              {t("dashboard.stats.totalExpenses")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-4xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
-              {formatVnd(reportSummary?.total_cash_outs || 0)}
-            </div>
-            <p className="text-xs mt-2 text-muted-foreground font-medium">
-              {t("dashboard.stats.recordedTransactions")}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Portfolio Summary */}
+      <PortfolioSummaryCards members={members} reportSummary={reportSummary} />
 
       {/* Needs Attention Section */}
       <div className="animate-card space-y-6">

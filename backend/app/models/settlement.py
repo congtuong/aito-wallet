@@ -41,7 +41,9 @@ class SettlementBatch(Base, BaseMixin):
     )
     total_amount: Mapped[int] = mapped_column(Integer)
     transfer_count: Mapped[int] = mapped_column(Integer)
-    paid_amount: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    paid_amount: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
+    )
     status: Mapped[str] = mapped_column(String, default="pending", index=True)
     bank_config_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("bank_configs.id"), nullable=True

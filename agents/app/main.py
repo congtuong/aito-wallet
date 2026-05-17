@@ -21,7 +21,10 @@ from fastapi import FastAPI
 
 from app.auth_context import auth_token_var
 from app.config import settings
+from app.database import engine
 from app.middleware import AguiAuthMiddleware
+from app.models import *  # noqa: F401, F403 — ensure all models registered
+from app.models.base import Base
 from app.routers import api_keys, chat, telegram
 from app.telegram_bot.bot import create_telegram_bot
 from app.agent.db import verify_agno_db
@@ -40,6 +43,10 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
+    # Create all SQLAlchemy tables (idempotent — safe to run alongside backend)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
     # Verify Agno DB is healthy on startup
     await verify_agno_db()
 

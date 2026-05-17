@@ -8,7 +8,6 @@ import {
   Trash2,
   LogOut,
   Key,
-  Landmark,
   Send,
   Settings,
 } from "lucide-react";
@@ -39,9 +38,6 @@ import {
 import {
   tenantApi,
   aiSettingsApi,
-  bankConfigApi,
-  bankListApi,
-  memberApi,
   telegramApi,
 } from "@/lib/api";
 import type {
@@ -50,28 +46,18 @@ import type {
   AISettings,
   AIProvider,
   AISettingsUpdate,
-  BankConfigResponse,
-  BankOption,
-  BankConfigCreate,
-  MemberResponse,
   TelegramStatusResponse,
 } from "@/lib/types";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { useAuth } from "@/lib/auth";
-import { BankConfigCard } from "@/components/bank-configs/BankConfigCard";
-import { BankConfigForm } from "@/components/bank-configs/BankConfigForm";
 import { useLocale } from "@/lib/locale-context";
-import QRCode from "qrcode";
-import Image from "next/image";
 import gsap from "gsap";
 
 export default function SettingsPage() {
   const params = useParams();
   const router = useRouter();
-  const { user } = useAuth();
   const { t } = useLocale();
   const tenantId = params.tenantId as string;
-  const webhookEndpoint = `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"}/api/webhooks/sepay/${tenantId}`;
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || window.location.origin;
+  const webhookEndpoint = `${apiBase}/api/webhooks/sepay/${tenantId}`;
 
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
   const [name, setName] = useState("");
@@ -90,27 +76,8 @@ export default function SettingsPage() {
     useState<TelegramStatusResponse | null>(null);
   const [isLinkingTelegram, setIsLinkingTelegram] = useState(false);
 
-  // Bank Config state
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [bankConfigs, setBankConfigs] = useState<BankConfigResponse[]>([]);
-  const [bankOptions, setBankOptions] = useState<BankOption[]>([]);
-  const [showBankConfigForm, setShowBankConfigForm] = useState(false);
-  const [editingConfig, setEditingConfig] = useState<
-    BankConfigResponse | undefined
-  >();
-  const [previewConfig, setPreviewConfig] = useState<BankConfigResponse | null>(
-    null,
-  );
-  const [previewQrUrl, setPreviewQrUrl] = useState<string | null>(null);
-
   const cardsRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const currentTenantMember = findCurrentTenantMember(members, user?.id);
-  const canEditBankConfig =
-    currentTenantMember &&
-    (currentTenantMember.role === "owner" ||
-      currentTenantMember.role === "admin");
 
   useEffect(() => {
     async function loadTenant() {
@@ -146,25 +113,6 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    async function loadBankData() {
-      try {
-        const [membersData, bConfigs, bOptions] = await Promise.all([
-          memberApi.list(tenantId),
-          bankConfigApi.list(tenantId),
-          bankListApi.list(),
-        ]);
-        setMembers(membersData.items);
-        setBankConfigs(bConfigs);
-        setBankOptions(bOptions);
-      } catch (error) {
-        console.error("Failed to load bank config data:", error);
-      }
-    }
-
-    loadBankData();
-  }, [tenantId]);
-
-  useEffect(() => {
     async function loadTelegramStatus() {
       try {
         const status = await telegramApi.getStatus(tenantId);
@@ -197,7 +145,7 @@ export default function SettingsPage() {
       });
     }, containerRef);
     return () => ctx.revert();
-  }, [tenant, bankConfigs]);
+  }, [tenant]);
 
   async function handleUpdateName() {
     if (!name.trim()) {
@@ -313,76 +261,6 @@ export default function SettingsPage() {
       setIsSavingAi(false);
     }
   }
-
-  // Bank Config handlers
-  const handleCreateBankConfig = async (data: BankConfigCreate) => {
-    try {
-      const newConfig = await bankConfigApi.create(tenantId, data);
-      setBankConfigs((prev) => [...prev, newConfig]);
-      setShowBankConfigForm(false);
-      toast.success(t("settings.toast.bankAdded"));
-    } catch (error) {
-      console.error(error);
-      toast.error(t("settings.toast.bankAddFailed"));
-    }
-  };
-
-  const handleUpdateBankConfig = async (data: BankConfigCreate) => {
-    if (!editingConfig) return;
-    try {
-      const updated = await bankConfigApi.update(
-        tenantId,
-        editingConfig.id,
-        data,
-      );
-      setBankConfigs((prev) =>
-        prev.map((c) => (c.id === updated.id ? updated : c)),
-      );
-      setEditingConfig(undefined);
-      setShowBankConfigForm(false);
-      toast.success(t("settings.toast.bankUpdated"));
-    } catch (error) {
-      console.error(error);
-      toast.error(t("settings.toast.bankUpdateFailed"));
-    }
-  };
-
-  const handleDeleteBankConfig = async (id: string) => {
-    if (!confirm(t("settings.confirm.deleteBank"))) return;
-    try {
-      await bankConfigApi.delete(tenantId, id);
-      setBankConfigs((prev) => prev.filter((c) => c.id !== id));
-      toast.success(t("settings.toast.bankDeleted"));
-    } catch (error) {
-      console.error(error);
-      toast.error(t("settings.toast.bankDeleteFailed"));
-    }
-  };
-
-  const handleOpenAddForm = () => {
-    setEditingConfig(undefined);
-    setShowBankConfigForm(true);
-  };
-
-  const handleOpenEditForm = (config: BankConfigResponse) => {
-    setEditingConfig(config);
-    setShowBankConfigForm(true);
-  };
-
-  const handlePreviewQR = async (config: BankConfigResponse) => {
-    setPreviewConfig(config);
-    try {
-      // Create a simple mock Bank QR payload for preview
-      // Format: 00020101021138540010A00000072701200006970415010612345653037045405500005802VN62110007PREVIEW6304XXXX
-      // For preview, we just show the account info and a fixed amount
-      const qrPayload = `00020101021138540010A00000072701200006${config.bank_bin}0106${config.bank_account_number}53037045405500005802VN62110007PREVIEW6304`;
-      const url = await QRCode.toDataURL(qrPayload, { width: 400, margin: 1 });
-      setPreviewQrUrl(url);
-    } catch (error) {
-      console.error(error);
-      toast.error(t("settings.toast.qrPreviewFailed"));
-    }
-  };
 
   async function handleConnectTelegram() {
     try {
@@ -515,42 +393,6 @@ export default function SettingsPage() {
                 {t("settings.webhook.secretHelp")}
               </p>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Landmark className="h-5 w-5" />
-              {t("settings.bank.title")}
-            </CardTitle>
-            <CardDescription>{t("settings.bank.desc")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {canEditBankConfig && (
-              <Button onClick={handleOpenAddForm}>
-                {t("settings.bank.add")}
-              </Button>
-            )}
-
-            {bankConfigs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("settings.bank.none")}
-              </p>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {bankConfigs.map((config) => (
-                  <BankConfigCard
-                    key={config.id}
-                    config={config}
-                    canEdit={canEditBankConfig ?? false}
-                    onEdit={() => handleOpenEditForm(config)}
-                    onDelete={() => handleDeleteBankConfig(config.id)}
-                    onPreviewQR={() => handlePreviewQR(config)}
-                  />
-                ))}
-              </div>
-            )}
           </CardContent>
         </Card>
 
@@ -733,72 +575,6 @@ export default function SettingsPage() {
         </Card>
       </div>
 
-      {/* Bank Config Dialog */}
-      <Dialog open={showBankConfigForm} onOpenChange={setShowBankConfigForm}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {editingConfig
-                ? t("settings.bank.dialogUpdate")
-                : t("settings.bank.dialogAdd")}
-            </DialogTitle>
-          </DialogHeader>
-          <BankConfigForm
-            initialData={editingConfig}
-            bankList={bankOptions}
-            onSubmit={
-              editingConfig ? handleUpdateBankConfig : handleCreateBankConfig
-            }
-            onCancel={() => setShowBankConfigForm(false)}
-          />
-        </DialogContent>
-      </Dialog>
-      {/* Preview QR Dialog */}
-      <Dialog
-        open={!!previewConfig}
-        onOpenChange={(open) => !open && setPreviewConfig(null)}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("settings.bank.previewTitle")}</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col items-center justify-center space-y-4 py-4">
-            {previewQrUrl && (
-              <div className="rounded-xl border bg-white p-4 shadow-sm">
-                <Image
-                  src={previewQrUrl}
-                  alt="Bank QR Preview"
-                  width={300}
-                  height={300}
-                  className="mx-auto h-auto w-full max-w-[280px]"
-                />
-              </div>
-            )}
-            <div className="text-center space-y-1">
-              <p className="font-bold text-lg">
-                {previewConfig?.bank_short_name}
-              </p>
-              <p className="font-mono text-sm">
-                {previewConfig?.bank_account_number}
-              </p>
-              <p className="font-medium text-muted-foreground uppercase text-xs tracking-wider">
-                {previewConfig?.bank_account_name}
-              </p>
-            </div>
-            <div className="w-full rounded-lg bg-amber-500/10 p-3 border border-amber-500/20">
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-tight">
-                <strong>{t("settings.bank.previewNoteTitle")}</strong>{" "}
-                {t("settings.bank.previewNoteBody")}
-              </p>
-            </div>
-          </div>
-          <div className="flex justify-center">
-            <Button variant="outline" onClick={() => setPreviewConfig(null)}>
-              {t("settings.common.close")}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

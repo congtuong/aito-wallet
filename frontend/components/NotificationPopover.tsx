@@ -20,6 +20,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { gsap } from "gsap";
 import { useRef } from "react";
+import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
+import { notificationActionFactory } from "@/components/notifications/handlers";
 
 interface NotificationPopoverProps {
   tenantId?: string;
@@ -203,33 +205,17 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
                     {notification.message}
                   </p>
 
-                  {notification.notif_metadata?.actions && notification.notif_metadata.actions.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
-                      {notification.notif_metadata.actions.map((action) => (
-                        <Button
-                          key={action.id}
-                          variant={action.variant}
-                          size="sm"
-                          className="h-7 px-3 text-[10px] font-bold rounded-lg"
-                          onClick={async () => {
-                            try {
-                              await notificationApi.callAction(
-                                action.method,
-                                action.url,
-                                action.payload
-                              );
-                              toast.success(`${action.label} thành công`);
-                              handleMarkRead(notification.id, notification.tenant_id);
-                            } catch (err: unknown) {
-                              toast.error(err instanceof Error ? err.message : `Lỗi: ${action.label}`);
-                            }
-                          }}
-                        >
-                          {action.label}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <NotificationActionRenderer
+                      notification={notification}
+                      onActionComplete={(id) => {
+                        handleMarkRead(id, notification.tenant_id);
+                        loadNotifications();
+                      }}
+                      factory={notificationActionFactory}
+                      compact
+                    />
+                  </div>
                 </div>
               ))}
             </div>

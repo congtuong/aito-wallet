@@ -166,6 +166,80 @@ class NotificationService:
         stmt = stmt.order_by(Notification.created_at.desc())
         return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
 
+    async def mark_all_read_global(self, user_id: uuid.UUID) -> int:
+        """
+        Mark all notifications as read for a user across all tenants.
+
+        Args:
+            user_id: User UUID
+
+        Returns:
+            Number of notifications marked as read
+        """
+        if not hasattr(self.channel, "session"):
+            return 0
+
+        from app.models.tenant_member import TenantMember
+
+        session: AsyncSession = self.channel.session  # type: ignore
+
+        member_ids_stmt = select(TenantMember.id).where(
+            TenantMember.user_id == user_id,
+        )
+        member_result = await session.execute(member_ids_stmt)
+        member_ids = [row[0] for row in member_result.all()]
+
+        if not member_ids:
+            return 0
+
+        stmt = select(Notification).where(
+            Notification.member_id.in_(member_ids),
+            Notification.is_read.is_(False),
+        )
+        result = await session.execute(stmt)
+        notifications = list(result.scalars().all())
+
+        count = 0
+        for notification in notifications:
+            notification.is_read = True
+            count += 1
+
+        await session.flush()
+        return count
+
+    async def mark_read_global(
+        self, notification_id: uuid.UUID, user_id: uuid.UUID
+    ) -> bool:
+        """
+        Mark a notification as read (global, user-scoped).
+
+        Args:
+            notification_id: Notification UUID
+            user_id: User UUID (owner check via member)
+
+        Returns:
+            True if marked as read
+        """
+        if not hasattr(self.channel, "session"):
+            return False
+
+        from app.models.tenant_member import TenantMember
+
+        session: AsyncSession = self.channel.session  # type: ignore
+
+        notification = await session.get(Notification, notification_id)
+        if not notification:
+            return False
+
+        # Verify the notification belongs to a member of this user
+        member = await session.get(TenantMember, notification.member_id)
+        if not member or member.user_id != user_id:
+            return False
+
+        notification.is_read = True
+        await session.flush()
+        return True
+
     async def list_global_notifications(
         self,
         user_id: uuid.UUID,

@@ -80,9 +80,9 @@ class PaymentService:
             from app.services.settlements.service import SettlementService
 
             try:
-                await SettlementService(self.db).complete_batch(
+                await SettlementService(self.db).apply_payment(
                     batch_id=settlement_batch.id,
-                    paid_amount=parsed.amount,
+                    amount=parsed.amount,
                 )
                 webhook.status = "matched"
                 await self.db.flush()

@@ -86,8 +86,16 @@ function getCookie(name: string): string | null {
   return null
 }
 
+function isGhostPath(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.location.pathname.includes('/share/')
+}
+
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
+  if (isGhostPath()) {
+    return localStorage.getItem('ghostAccessToken') || localStorage.getItem('accessToken') || getCookie('token')
+  }
   return localStorage.getItem('accessToken') || getCookie('token')
 }
 
@@ -96,14 +104,20 @@ function getRefreshToken(): string | null {
   return localStorage.getItem('refreshToken')
 }
 
-export function setTokens(access: string, refresh?: string) {
-  localStorage.setItem('accessToken', access)
-  if (refresh) {
-    localStorage.setItem('refreshToken', refresh)
-  }
-  if (typeof document !== 'undefined') {
-    document.cookie = `token=${access}; path=/; SameSite=Lax`
-    window.dispatchEvent(new Event('auth-token-updated'))
+export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean, ghost?: boolean }) {
+  if (options?.ghost) {
+    localStorage.setItem('ghostAccessToken', access)
+  } else {
+    localStorage.setItem('accessToken', access)
+    if (refresh) {
+      localStorage.setItem('refreshToken', refresh)
+    }
+    if (typeof document !== 'undefined') {
+      document.cookie = `token=${access}; path=/; SameSite=Lax`
+      if (!options?.skipEvent) {
+        window.dispatchEvent(new Event('auth-token-updated'))
+      }
+    }
   }
 }
 
@@ -481,6 +495,11 @@ export const settlementApi = {
     return request(`/api/tenants/${tenantId}/settlements/debt-pairs`)
   },
 
+  list(tenantId: string, status?: string): Promise<SettlementBatchResponse[]> {
+    const query = status ? `?status=${status}` : ''
+    return request(`/api/tenants/${tenantId}/settlements${query}`)
+  },
+
   create(tenantId: string, data: SettlementCreateRequest): Promise<SettlementQrResponse> {
     return request(`/api/tenants/${tenantId}/settlements`, {
       method: 'POST',
@@ -488,7 +507,7 @@ export const settlementApi = {
     })
   },
 
-  get(tenantId: string, batchId: string): Promise<SettlementBatchResponse> {
+  get(tenantId: string, batchId: string): Promise<SettlementQrResponse> {
     return request(`/api/tenants/${tenantId}/settlements/${batchId}`)
   },
 
@@ -499,11 +518,6 @@ export const settlementApi = {
     })
   },
 
-  cancel(tenantId: string, batchId: string): Promise<void> {
-    return request(`/api/tenants/${tenantId}/settlements/${batchId}`, {
-      method: 'DELETE',
-    })
-  },
 }
 
 // --- Recurring ---
@@ -580,8 +594,20 @@ export const notificationApi = {
     })
   },
 
+  markReadGlobal(notificationId: string): Promise<{ success: boolean; count: number }> {
+    return request(`/api/notifications/me/${notificationId}/read`, {
+      method: 'PATCH',
+    })
+  },
+
   markAllRead(tenantId: string): Promise<{ success: boolean; count: number }> {
     return request(`/api/notifications/${tenantId}/read-all`, {
+      method: 'POST',
+    })
+  },
+
+  markAllReadGlobal(): Promise<{ success: boolean; count: number }> {
+    return request(`/api/notifications/me/read-all`, {
       method: 'POST',
     })
   },

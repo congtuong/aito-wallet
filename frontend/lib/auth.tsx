@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { authApi } from './api'
+import { authApi, ApiError } from './api'
 import type { AuthResponse, UserResponse } from './types'
 
 interface AuthContextValue {
@@ -59,9 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authApi
         .me()
         .then(setUser)
-        .catch(() => {
-          // Only clear if we're not in a ghost session
-          if (!isGhostPath) {
+        .catch((err) => {
+          // Only clear tokens on 401 (expired/invalid token)
+          // Don't clear on 403 (ghost token is valid but unauthorized for /me)
+          // or network errors (temporary issues shouldn't log user out)
+          const status = err instanceof ApiError ? err.status : 0
+          if (!isGhostPath && status === 401) {
             localStorage.removeItem('accessToken')
             localStorage.removeItem('refreshToken')
             setAccessToken(null)

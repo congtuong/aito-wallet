@@ -48,6 +48,10 @@ class SettlementBatchResponse(BaseModel):
     paid_at: str | None = None
     created_by: uuid.UUID
     transfer_ids: list[uuid.UUID] = []
+    paid_amount: int = 0
+    remaining_amount: int = 0
+    from_member_name: str = ""
+    to_member_name: str = ""
 
     model_config = {"from_attributes": True}
 
@@ -72,6 +76,28 @@ async def get_debt_pairs(
     """List aggregated debt pairs for the current member."""
     service = SettlementService(db)
     return await service.get_debt_pairs(tenant_id, current_member.id)
+
+
+@router.get("/{tenant_id}/settlements", response_model=list[SettlementBatchResponse])
+async def list_settlements(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+    status: str | None = None,
+):
+    """List settlement batches for a tenant, optionally filtered by status."""
+    service = SettlementService(db)
+    batches = await service.list_batches(tenant_id, status=status)
+
+    responses = []
+    for batch in batches:
+        resp = _batch_to_response(batch)
+        from_member = await db.get(TenantMember, batch.from_member_id)
+        to_member = await db.get(TenantMember, batch.to_member_id)
+        resp.from_member_name = from_member.name if from_member else ""
+        resp.to_member_name = to_member.name if to_member else ""
+        responses.append(resp)
+    return responses
 
 
 @router.post("/{tenant_id}/settlements", response_model=SettlementQrResponse)
@@ -106,7 +132,7 @@ async def get_or_create_settlement(
 
 
 @router.get(
-    "/{tenant_id}/settlements/{batch_id}", response_model=SettlementBatchResponse
+    "/{tenant_id}/settlements/{batch_id}", response_model=SettlementQrResponse
 )
 async def get_settlement(
     tenant_id: uuid.UUID,
@@ -114,14 +140,24 @@ async def get_settlement(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Get settlement batch details."""
+    """Get settlement batch details with QR data."""
     batch = await db.get(SettlementBatch, batch_id)
     if not batch or batch.tenant_id != tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
         )
 
-    return _batch_to_response(batch)
+    qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
+    batch_resp = _batch_to_response(batch)
+    from_member = await db.get(TenantMember, batch.from_member_id)
+    to_member = await db.get(TenantMember, batch.to_member_id)
+    batch_resp.from_member_name = from_member.name if from_member else ""
+    batch_resp.to_member_name = to_member.name if to_member else ""
+    return SettlementQrResponse(
+        batch=batch_resp,
+        qr_payload=qr_payload,
+        bank_details=bank_details,
+    )
 
 
 @router.post(
@@ -153,35 +189,11 @@ async def confirm_settlement(
 
     service = SettlementService(db)
     try:
-        completed = await service.complete_batch(
+        updated = await service.apply_payment(
             batch_id=batch_id,
-            paid_amount=data.paid_amount,
+            amount=data.paid_amount,
         )
-        return _batch_to_response(completed)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@router.delete(
-    "/{tenant_id}/settlements/{batch_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-async def cancel_settlement(
-    tenant_id: uuid.UUID,
-    batch_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
-):
-    """Cancel a pending settlement batch."""
-    batch = await db.get(SettlementBatch, batch_id)
-    if not batch or batch.tenant_id != tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
-        )
-
-    service = SettlementService(db)
-    try:
-        await service.cancel_batch(batch_id)
+        return _batch_to_response(updated)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -258,11 +270,16 @@ async def _generate_qr_for_batch(
     if not bank_bin:
         return None, None
 
+    # Use remaining amount for QR
+    remaining_amount = max(batch.total_amount - batch.paid_amount, 0)
+    if remaining_amount <= 0:
+        return None, None
+
     transfer_content = f"STL{batch.id.hex.upper()}"
     qr_payload = build_bank_qr_payload(
         bank_bin,
         bank_account_number,
-        batch.total_amount,
+        remaining_amount,
         transfer_content,
         bank_account_name=bank_account_name,
     )
@@ -289,4 +306,6 @@ def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:
         paid_at=str(batch.paid_at) if batch.paid_at else None,
         created_by=batch.created_by,
         transfer_ids=[t.id for t in batch.transfers] if batch.transfers else [],
+        paid_amount=batch.paid_amount,
+        remaining_amount=batch.total_amount - batch.paid_amount,
     )

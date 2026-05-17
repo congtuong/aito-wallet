@@ -17,11 +17,13 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import gsap from "gsap";
+import { useLocale } from "@/lib/locale-context";
 
 export default function TenantSharePage() {
   const params = useParams();
   const router = useRouter();
   const tenantId = params.tenantId as string;
+  const { t } = useLocale();
 
   const [members, setMembers] = useState<PublicMemberResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,7 +76,7 @@ export default function TenantSharePage() {
       const data = await ghostApi.listMembers(tenantId);
       setMembers(data);
     } catch (err) {
-      toast.error("Could not load member list");
+      toast.error(t("ghost.share.couldNotLoadMembers"));
     } finally {
       setLoading(false);
     }
@@ -104,7 +106,7 @@ export default function TenantSharePage() {
           phone,
           pin,
         });
-        toast.success("PIN set successfully!");
+        toast.success(t("ghost.share.pinSetSuccess"));
       }
 
       const res = await ghostApi.verify({
@@ -112,20 +114,17 @@ export default function TenantSharePage() {
         pin,
       });
 
-      setTokens(res.access_token);
+      setTokens(res.access_token, undefined, { skipEvent: true, ghost: true });
 
-      toast.success("Logged in successfully");
-      // Use window.location.href to ensure a clean state and proper token propagation
+      toast.success(t("ghost.share.loginSuccess"));
       window.location.href = `/t/${tenantId}/share/dashboard`;
     } catch (err: unknown) {
       const error = err as { status?: number; message?: string };
       if (error.status === 400 && error.message?.includes("PIN not set")) {
         setIsVerifyingPhone(true);
-        toast.info(
-          "PIN not set. Please verify your phone number to create a PIN.",
-        );
+        toast.info(t("ghost.share.pinNotSet"));
       } else {
-        toast.error("Invalid PIN or information");
+        toast.error(t("ghost.share.invalidInfo"));
       }
     } finally {
       setIsAuthLoading(false);
@@ -136,7 +135,9 @@ export default function TenantSharePage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-background">
         <div className="h-8 w-8 animate-spin border-4 border-primary border-t-transparent rounded-full mb-4" />
-        <p className="text-muted-foreground animate-pulse">Loading data...</p>
+        <p className="text-muted-foreground animate-pulse">
+          {t("ghost.share.loadingData")}
+        </p>
       </div>
     );
   }
@@ -157,13 +158,13 @@ export default function TenantSharePage() {
           <>
             <div ref={heroRef} className="text-center space-y-4">
               <div className="inline-block px-3 py-1 rounded-full bg-primary/5 border border-primary/10 text-xs font-medium tracking-wider uppercase mb-2">
-                Badminton Management
+                {t("ghost.share.badmintonManagement")}
               </div>
               <h1 className="text-4xl lg:text-6xl font-heading font-bold tracking-tight">
-                Welcome!
+                {t("ghost.share.title")}
               </h1>
               <p className="text-muted-foreground text-lg max-w-md mx-auto">
-                Select your identity to start managing your personal finances.
+                {t("ghost.share.subtitle")}
               </p>
             </div>
 
@@ -171,7 +172,7 @@ export default function TenantSharePage() {
               <div className="relative group">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground group-focus-within:text-primary transition-colors" />
                 <Input
-                  placeholder="Search member name..."
+                  placeholder={t("ghost.share.searchMember")}
                   className="pl-12 h-14 bg-card/50 backdrop-blur-sm border-primary/10 rounded-2xl text-lg focus:ring-primary/20 transition-all shadow-sm group-hover:border-primary/20"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -179,7 +180,7 @@ export default function TenantSharePage() {
               </div>
 
               <div className="grid gap-3">
-                {filteredMembers.map((member, idx) => (
+                {filteredMembers.map((member) => (
                   <button
                     key={member.id}
                     onClick={() => handleSelectMember(member)}
@@ -194,7 +195,7 @@ export default function TenantSharePage() {
                           {member.name}
                         </span>
                         <span className="text-xs text-muted-foreground uppercase tracking-widest">
-                          Member
+                          {t("ghost.share.member")}
                         </span>
                       </div>
                     </div>
@@ -207,7 +208,7 @@ export default function TenantSharePage() {
                       <Search className="h-8 w-8 text-muted-foreground" />
                     </div>
                     <p className="text-muted-foreground font-medium">
-                      No matching members found
+                      {t("ghost.share.noMatching")}
                     </p>
                   </div>
                 )}
@@ -232,10 +233,10 @@ export default function TenantSharePage() {
                 <div className="space-y-2">
                   <CardTitle className="text-3xl font-heading font-bold tracking-tight flex items-center">
                     <Lock className="h-8 w-8 mr-3 text-primary" />
-                    {isVerifyingPhone ? "Verification" : "Security"}
+                    {isVerifyingPhone ? t("ghost.share.verification") : t("ghost.share.security")}
                   </CardTitle>
                   <p className="text-muted-foreground">
-                    Accessing account:{" "}
+                    {t("ghost.share.accessingAccount")}{" "}
                     <span className="font-semibold text-foreground">
                       {selectedMember?.name}
                     </span>
@@ -248,26 +249,25 @@ export default function TenantSharePage() {
                     <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-500">
                       <label className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center">
                         <Phone className="h-4 w-4 mr-2" />
-                        Registered Phone Number
+                        {t("ghost.share.registeredPhone")}
                       </label>
                       <Input
                         type="tel"
-                        placeholder="Ex: 0912345678"
+                        placeholder={t("ghost.share.phonePlaceholder")}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         required
                         className="h-14 bg-primary/5 border-none rounded-xl text-lg focus:ring-primary/20"
                       />
                       <p className="text-xs text-muted-foreground/60 italic">
-                        Must match the phone number provided during
-                        registration.
+                        {t("ghost.share.phoneHint")}
                       </p>
                     </div>
                   )}
 
                   <div className="space-y-4">
                     <label className="text-sm font-semibold uppercase tracking-wider text-muted-foreground block text-center">
-                      {isVerifyingPhone ? "Create 4-digit PIN" : "Enter PIN"}
+                      {isVerifyingPhone ? t("ghost.share.createPin") : t("ghost.share.enterPin")}
                     </label>
                     <div className="flex justify-center items-center">
                       <Input
@@ -285,7 +285,7 @@ export default function TenantSharePage() {
                     </div>
                     {!isVerifyingPhone && (
                       <p className="text-center text-xs text-muted-foreground">
-                        Enter your personal PIN to continue
+                        {t("ghost.share.pinHint")}
                       </p>
                     )}
                   </div>
@@ -298,12 +298,12 @@ export default function TenantSharePage() {
                     {isAuthLoading ? (
                       <div className="flex items-center space-x-2">
                         <div className="h-4 w-4 animate-spin border-2 border-primary-foreground border-t-transparent rounded-full" />
-                        <span>Processing</span>
+                        <span>{t("ghost.share.processing")}</span>
                       </div>
                     ) : isVerifyingPhone ? (
-                      "Set up & Login"
+                      t("ghost.share.setUpAndLogin")
                     ) : (
-                      "Access Portal"
+                      t("ghost.share.accessPortal")
                     )}
                   </Button>
                 </form>

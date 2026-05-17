@@ -21,7 +21,7 @@ import {
   formatVnd,
 } from "@/lib/api";
 import { toast } from "sonner";
-import type { MemberResponse, TransferResponse, DebtPair } from "@/lib/types";
+import type { MemberResponse, TransferResponse, DebtPair, SettlementBatchResponse } from "@/lib/types";
 import {
   Card,
   CardContent,
@@ -88,12 +88,17 @@ export default function DebtsPage({
   );
   const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
 
+  const [settlementBatches, setSettlementBatches] = useState<SettlementBatchResponse[]>([]);
+  const [viewBatch, setViewBatch] = useState<SettlementBatchResponse | null>(null);
+  const [isViewBatchModalOpen, setIsViewBatchModalOpen] = useState(false);
+
   const statusTabs = useMemo(
     () => [
       { value: "", label: t("debts.tabs.all") },
       { value: "pending", label: t("debts.tabs.pending") },
       { value: "progressing", label: t("debts.tabs.progressing") },
       { value: "completed", label: t("debts.tabs.completed") },
+      { value: "settlements", label: t("settlement.tab.title") },
     ],
     [t],
   );
@@ -157,6 +162,19 @@ export default function DebtsPage({
   useEffect(() => {
     if (currentMember) refreshDebtPairs();
   }, [currentMember, refreshDebtPairs]);
+
+  const refreshSettlementBatches = useCallback(() => {
+    settlementApi
+      .list(tenantId)
+      .then((data) => setSettlementBatches(data))
+      .catch(() => {});
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (activeStatus === "settlements" && currentMember) {
+      refreshSettlementBatches();
+    }
+  }, [activeStatus, currentMember, refreshSettlementBatches]);
 
   const hasAnimated = useRef(false);
   useEffect(() => {
@@ -363,7 +381,7 @@ export default function DebtsPage({
         </div>
       )}
 
-      {/* Transfer List */}
+      {/* Transfer List / Settlement Batches */}
       <div className="animate-list rounded-[2.5rem] border border-primary/5 bg-card shadow-sm overflow-hidden">
         <div className="flex items-center gap-2 p-6 pb-0">
           {statusTabs.map((tab) => (
@@ -385,6 +403,97 @@ export default function DebtsPage({
             </Button>
           ))}
         </div>
+
+        {activeStatus === "settlements" ? (
+          /* Settlement Batches List */
+          <div className="p-6 space-y-4">
+            {settlementBatches.length === 0 ? (
+              <div className="flex flex-col items-center gap-4 py-12">
+                <Wallet className="h-12 w-12 text-primary/20" />
+                <p className="text-muted-foreground font-medium italic">
+                  {t("settlement.tab.empty")}
+                </p>
+              </div>
+            ) : (
+              settlementBatches.map((batch) => (
+                <Card
+                  key={batch.id}
+                  className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 bg-card"
+                >
+                  <CardContent className="p-4 md:p-6">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
+                              {t("settlement.tab.from")}
+                            </p>
+                            <p className="font-black text-base md:text-lg truncate">
+                              {batch.from_member_name || getMemberName(batch.from_member_id)}
+                            </p>
+                          </div>
+                          <ArrowRight className="h-4 w-4 text-muted-foreground/30 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
+                              {t("settlement.tab.to")}
+                            </p>
+                            <p className="font-black text-base md:text-lg truncate">
+                              {batch.to_member_name || getMemberName(batch.to_member_id)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <div className="text-right">
+                          <div className="flex items-center gap-2 justify-end">
+                            <Badge
+                              variant="outline"
+                              className={`text-[9px] uppercase font-black px-2 py-0 h-5 ${getStatusBadge(batch.status === "paid" ? "completed" : batch.status === "cancelled" ? "" : "pending")}`}
+                            >
+                              {batch.status === "paid"
+                                ? t("settlement.tab.statusPaid")
+                                : batch.status === "cancelled"
+                                  ? t("settlement.tab.statusCancelled")
+                                  : t("settlement.tab.statusPending")}
+                            </Badge>
+                          </div>
+                          {batch.status === "pending" ? (
+                            <div className="mt-1">
+                              <p className="text-lg md:text-xl font-black text-primary">
+                                {formatVnd(batch.remaining_amount)}
+                              </p>
+                              {batch.paid_amount > 0 && (
+                                <p className="text-[10px] text-muted-foreground font-medium">
+                                  {t("settlement.qr.alreadyPaid", { amount: formatVnd(batch.paid_amount) })}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-lg md:text-xl font-black text-primary mt-1">
+                              {formatVnd(batch.paid_amount)}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
+                            onClick={() => {
+                              setViewBatch(batch);
+                              setIsViewBatchModalOpen(true);
+                            }}
+                          >
+                            {t("settlement.tab.viewBatch")}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        ) : (
+        <>
 
         <div
           key={transfers.page}
@@ -525,13 +634,17 @@ export default function DebtsPage({
           )}
         </div>
 
-        <PaginationControls
-          currentPage={transfers.page}
-          totalPages={transfers.totalPages}
-          onPageChange={transfers.setPage}
-          pageSize={transfers.pageSize}
-          onPageSizeChange={transfers.setPageSize}
-        />
+        {activeStatus !== "settlements" && (
+          <PaginationControls
+            currentPage={transfers.page}
+            totalPages={transfers.totalPages}
+            onPageChange={transfers.setPage}
+            pageSize={transfers.pageSize}
+            onPageSizeChange={transfers.setPageSize}
+          />
+        )}
+      </>
+      )}
       </div>
 
       {/* QR Modal */}
@@ -584,6 +697,41 @@ export default function DebtsPage({
                 transfers.refresh();
                 refreshSummary();
                 refreshDebtPairs();
+                refreshSettlementBatches();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* View Batch Modal */}
+      <Dialog
+        open={isViewBatchModalOpen}
+        onOpenChange={setIsViewBatchModalOpen}
+      >
+        <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl bg-transparent">
+          {viewBatch && (
+            <SettlementQrModal
+              tenantId={tenantId}
+              toMemberId={viewBatch.to_member_id}
+              toMemberName={viewBatch.to_member_name || getMemberName(viewBatch.to_member_id)}
+              totalAmount={viewBatch.remaining_amount}
+              transferCount={viewBatch.transfer_count}
+              isCreditor={
+                currentMember?.id === viewBatch.to_member_id ||
+                currentMember?.role === "admin" ||
+                currentMember?.role === "owner"
+              }
+              batchId={viewBatch.id}
+              onClose={() => {
+                setIsViewBatchModalOpen(false);
+                setViewBatch(null);
+              }}
+              onSuccess={() => {
+                transfers.refresh();
+                refreshSummary();
+                refreshDebtPairs();
+                refreshSettlementBatches();
               }}
             />
           )}

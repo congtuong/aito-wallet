@@ -3,12 +3,14 @@ import { Dictionary } from "../../types";
 export const notifications: Dictionary = {
   'notifications.title': 'Notifications',
   'notifications.subtitle': 'Stay on top of payment, transfer, and expense updates',
+  'notifications.subtitleGlobal': 'All notifications from across your groups',
   'notifications.markAllRead': 'Mark All Read',
   'notifications.inbox': 'Inbox',
   'notifications.filter.all': 'All notifications',
   'notifications.filter.unread': 'Unread only',
   'notifications.empty.title': 'No notifications',
   'notifications.empty.subtitle': 'You are all caught up for this tenant.',
+  'notifications.empty.subtitleGlobal': 'You are all caught up across all groups.',
   'notifications.status.read': 'Read',
   'notifications.status.unread': 'Unread',
   'notifications.noMessage': 'No message',
@@ -20,4 +22,27 @@ export const notifications: Dictionary = {
   'notifications.toast.markAllFailed': 'Failed to mark notifications as read',
   'notifications.toast.actionSuccess': '{{label}} succeeded',
   'notifications.toast.actionError': 'Error: {{label}}',
+
+  // Action handler: Transfer Approval
+  'notifications.actions.approve': 'Approve',
+  'notifications.actions.reject': 'Reject',
+  'notifications.actions.confirm': 'Confirm',
+  'notifications.actions.cancel': 'Cancel',
+  'notifications.actions.confirmApprove': 'Confirm approval?',
+  'notifications.actions.confirmReject': 'Confirm rejection?',
+  'notifications.actions.approving': 'Approving...',
+  'notifications.actions.rejecting': 'Rejecting...',
+
+  // Action handler: Settlement Confirm
+  'notifications.actions.settlement.title': 'Settlement Request',
+  'notifications.actions.settlement.amount': 'Amount',
+  'notifications.actions.settlement.from': 'From',
+  'notifications.actions.settlement.transfers': 'transfers',
+  'notifications.actions.settlement.confirmPayment': 'Confirm Payment',
+  'notifications.actions.settlement.partialPayment': 'Partial Payment',
+  'notifications.actions.settlement.paidAmount': 'Paid amount',
+  'notifications.actions.settlement.confirming': 'Confirming...',
+  'notifications.actions.settlement.confirmed': 'Confirmed!',
+  'notifications.actions.settlement.alreadyPaid': 'Already paid',
+  'notifications.actions.settlement.loading': 'Loading...',
 };

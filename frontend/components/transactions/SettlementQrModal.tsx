@@ -7,8 +7,14 @@ import QRCode from "qrcode";
 import { formatVnd, settlementApi } from "@/lib/api";
 import type { SettlementQrResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Loader2, X, CheckCircle2, Landmark } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Loader2, X, CheckCircle2, Landmark, Banknote } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
+
+function parseAmountInput(value: string): number {
+  const cleaned = value.replace(/[,.]/g, "");
+  return parseInt(cleaned, 10) || 0;
+}
 
 interface SettlementQrModalProps {
   tenantId: string;
@@ -19,6 +25,7 @@ interface SettlementQrModalProps {
   isCreditor: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  batchId?: string;
 }
 
 export function SettlementQrModal({
@@ -30,21 +37,28 @@ export function SettlementQrModal({
   isCreditor,
   onClose,
   onSuccess,
+  batchId,
 }: SettlementQrModalProps) {
   const { t } = useLocale();
   const [isCreating, setIsCreating] = useState(true);
   const [isConfirming, setIsConfirming] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
   const [qrResponse, setQrResponse] = useState<SettlementQrResponse | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [customAmount, setCustomAmount] = useState("");
+  const [showCustomInput, setShowCustomInput] = useState(false);
 
   useEffect(() => {
     async function init() {
       setIsCreating(true);
       try {
-        const response = await settlementApi.create(tenantId, {
-          to_member_id: toMemberId,
-        });
+        let response: SettlementQrResponse;
+        if (batchId) {
+          response = await settlementApi.get(tenantId, batchId);
+        } else {
+          response = await settlementApi.create(tenantId, {
+            to_member_id: toMemberId,
+          });
+        }
         setQrResponse(response);
 
         if (response.qr_payload) {
@@ -66,13 +80,13 @@ export function SettlementQrModal({
       }
     }
     init();
-  }, [tenantId, toMemberId, t]);
+  }, [tenantId, toMemberId, batchId, t]);
 
-  const handleConfirm = async () => {
-    if (!qrResponse) return;
+  const handleConfirm = async (amount: number) => {
+    if (!qrResponse || amount <= 0) return;
     setIsConfirming(true);
     try {
-      await settlementApi.confirm(tenantId, qrResponse.batch.id, totalAmount);
+      await settlementApi.confirm(tenantId, qrResponse.batch.id, amount);
       toast.success(t("settlement.qr.toast.confirmed"));
       onSuccess();
       onClose();
@@ -81,22 +95,6 @@ export function SettlementQrModal({
       toast.error(t("settlement.qr.toast.confirmFailed"));
     } finally {
       setIsConfirming(false);
-    }
-  };
-
-  const handleCancel = async () => {
-    if (!qrResponse) return;
-    setIsCancelling(true);
-    try {
-      await settlementApi.cancel(tenantId, qrResponse.batch.id);
-      toast.success(t("settlement.qr.toast.cancelled"));
-      onSuccess();
-      onClose();
-    } catch (error) {
-      console.error(error);
-      toast.error(t("settlement.qr.toast.cancelFailed"));
-    } finally {
-      setIsCancelling(false);
     }
   };
 
@@ -113,7 +111,7 @@ export function SettlementQrModal({
 
   const batch = qrResponse?.batch;
   const bankDetails = qrResponse?.bank_details;
-  const isPaid = batch?.status === "paid";
+  const isPaid = batch?.status === "paid" || (batch?.remaining_amount !== undefined && batch.remaining_amount <= 0);
 
   return (
     <div className="flex flex-col items-center p-8 space-y-6 bg-card rounded-[2.5rem]">
@@ -138,7 +136,12 @@ export function SettlementQrModal({
             name: toMemberName,
           })}
         </p>
-        <p className="text-3xl font-black text-primary">{formatVnd(totalAmount)}</p>
+        {batch && batch.paid_amount > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {t("settlement.qr.alreadyPaid", { amount: formatVnd(batch.paid_amount) })}
+          </p>
+        )}
+        <p className="text-3xl font-black text-primary">{formatVnd(batch?.remaining_amount ?? totalAmount)}</p>
       </div>
 
       {isPaid ? (
@@ -195,33 +198,61 @@ export function SettlementQrModal({
           {/* Actions */}
           <div className="w-full space-y-3">
             {isCreditor && (
-              <Button
-                className="w-full h-14 rounded-2xl bg-emerald-600 text-white font-bold text-lg shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all"
-                onClick={handleConfirm}
-                disabled={isConfirming}
-              >
-                {isConfirming ? (
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="mr-2 h-5 w-5" />
-                )}
-                {t("settlement.qr.confirmPayment")}
-              </Button>
-            )}
+              <>
+                <Button
+                  className="w-full h-14 rounded-2xl bg-emerald-600 text-white font-bold text-lg shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all"
+                  onClick={() => handleConfirm(batch?.remaining_amount ?? totalAmount)}
+                  disabled={isConfirming}
+                >
+                  {isConfirming ? (
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="mr-2 h-5 w-5" />
+                  )}
+                  {t("settlement.qr.confirmFull")}
+                </Button>
 
-            <Button
-              variant="outline"
-              className="w-full h-12 rounded-2xl font-bold border-primary/10 hover:bg-destructive/5 hover:text-destructive hover:border-destructive/20"
-              onClick={handleCancel}
-              disabled={isCancelling}
-            >
-              {isCancelling ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <X className="mr-2 h-4 w-4" />
-              )}
-              {t("settlement.qr.cancel")}
-            </Button>
+                {!showCustomInput ? (
+                  <Button
+                    variant="outline"
+                    className="w-full h-12 rounded-2xl font-bold"
+                    onClick={() => setShowCustomInput(true)}
+                  >
+                    <Banknote className="mr-2 h-4 w-4" />
+                    {t("settlement.qr.partialPayment")}
+                  </Button>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder={t("settlement.qr.enterAmount")}
+                        value={customAmount}
+                        onChange={(e) => setCustomAmount(e.target.value.replace(/[^\d]/g, ""))}
+                        className="h-12 rounded-xl font-mono"
+                      />
+                      <Button
+                        className="h-12 rounded-xl px-6 font-bold shrink-0"
+                        onClick={() => handleConfirm(parseAmountInput(customAmount))}
+                        disabled={isConfirming || parseAmountInput(customAmount) <= 0}
+                      >
+                        {isConfirming ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          t("settlement.qr.apply")
+                        )}
+                      </Button>
+                    </div>
+                    {customAmount && parseAmountInput(customAmount) > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {formatVnd(parseAmountInput(customAmount))}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </>
       )}

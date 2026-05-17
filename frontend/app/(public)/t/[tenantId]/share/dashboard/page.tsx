@@ -41,11 +41,13 @@ import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import gsap from "gsap";
 import QRCode from "qrcode";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { useLocale } from "@/lib/locale-context";
 
 export default function GhostDashboard() {
   const params = useParams();
   const router = useRouter();
   const tenantId = params.tenantId as string;
+  const { t } = useLocale();
 
   const [member, setMember] = useState<MemberResponse | null>(null);
   const [transfers, setTransfers] = useState<TransferResponse[]>([]);
@@ -116,7 +118,7 @@ export default function GhostDashboard() {
         .catch(() => {});
     } catch (err) {
       console.error(err);
-      toast.error("Could not load data. Please log in again.");
+      toast.error(t("ghost.portal.couldNotLoad"));
       router.push(`/t/${tenantId}/share`);
     } finally {
       setLoading(false);
@@ -127,18 +129,17 @@ export default function GhostDashboard() {
   const handleRefresh = () => {
     setRefreshing(true);
     loadData();
-    toast.success("Data updated successfully");
+    toast.success(t("ghost.portal.dataUpdated"));
   };
 
   const handleGenerateQR = async (transferId: string) => {
     setIsGeneratingQr(true);
-    setQrData(null); // Clear previous state to avoid rendering raw payload
+    setQrData(null);
     try {
       const response = await paymentApi.createBankTransferRequest(tenantId, {
         transfer_id: transferId,
       });
 
-      // Use internal qrcode library to generate data URL from raw payload
       const qrImage = await QRCode.toDataURL(response.qr_payload, {
         width: 400,
         margin: 2,
@@ -155,7 +156,7 @@ export default function GhostDashboard() {
       setIsQrDialogOpen(true);
     } catch (err) {
       console.error("[Ghost] QR Generation Error:", err);
-      toast.error("Could not generate payment QR. Please contact Admin.");
+      toast.error(t("ghost.portal.couldNotGenerateQr"));
     } finally {
       setIsGeneratingQr(false);
     }
@@ -164,22 +165,22 @@ export default function GhostDashboard() {
   const handleMarkAsPaid = async (transferId: string) => {
     try {
       await paymentApi.requestReview(tenantId, transferId);
-      toast.success("Verification request sent to Admin");
+      toast.success(t("ghost.portal.verificationSent"));
       loadData();
     } catch (err) {
       console.error("[Ghost] Mark as paid error:", err);
-      toast.error("Could not send verification request. Please try again.");
+      toast.error(t("ghost.portal.couldNotSendVerification"));
     }
   };
 
   const handleApprove = async (transferId: string) => {
     try {
       await paymentApi.approvePayment(tenantId, transferId);
-      toast.success("Transfer confirmed and completed");
+      toast.success(t("ghost.portal.transferConfirmed"));
       loadData();
     } catch (err) {
       console.error("[Ghost] Approve error:", err);
-      toast.error("Could not confirm transfer. Please try again.");
+      toast.error(t("ghost.portal.couldNotConfirm"));
     }
   };
 
@@ -201,7 +202,7 @@ export default function GhostDashboard() {
       <div className="flex flex-col items-center justify-center min-h-screen bg-background">
         <div className="h-8 w-8 animate-spin border-4 border-primary border-t-transparent rounded-full mb-4" />
         <p className="text-muted-foreground animate-pulse">
-          Loading dashboard...
+          {t("ghost.portal.loadingDashboard")}
         </p>
       </div>
     );
@@ -217,7 +218,7 @@ export default function GhostDashboard() {
         <div className="max-w-2xl mx-auto px-6 h-20 flex justify-between items-center">
           <div>
             <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground font-bold">
-              Member Portal
+              {t("ghost.portal.memberPortal")}
             </p>
             <h1 className="text-xl font-heading font-bold flex items-center">
               {member?.name || "Member"}
@@ -249,7 +250,7 @@ export default function GhostDashboard() {
               <div className="flex justify-between items-start">
                 <div className="space-y-1">
                   <p className="text-primary-foreground/60 text-xs font-bold uppercase tracking-[0.2em]">
-                    Available Balance
+                    {t("ghost.portal.availableBalance")}
                   </p>
                   <h3 className="text-4xl lg:text-5xl font-heading font-bold text-primary-foreground tracking-tighter">
                     {formatVnd(member?.balance ?? 0)}
@@ -261,14 +262,14 @@ export default function GhostDashboard() {
               </div>
               <div className="pt-4 border-t border-white/10 flex justify-between items-center text-primary-foreground/80 text-sm italic">
                 <span>
-                  Updated at{" "}
+                  {t("ghost.portal.updatedAt")}{" "}
                   {new Date().toLocaleTimeString("en-US", {
                     hour: "2-digit",
                     minute: "2-digit",
                   })}
                 </span>
                 <span className="flex items-center">
-                  Live{" "}
+                  {t("ghost.portal.live")}{" "}
                   <div
                     className={`h-1.5 w-1.5 rounded-full bg-emerald-400 ml-2 ${refreshing ? "animate-ping" : "animate-pulse"}`}
                   />
@@ -285,7 +286,7 @@ export default function GhostDashboard() {
             <div className="flex items-center justify-between px-2">
               <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
                 <AlertCircle className="h-4 w-4 mr-2" />
-                Money to Pay ({pendingDebts.length})
+                {t("ghost.portal.moneyToPay")} ({pendingDebts.length})
               </h2>
             </div>
 
@@ -299,10 +300,10 @@ export default function GhostDashboard() {
                     <div className="flex justify-between items-start mb-6">
                       <div className="space-y-1">
                         <p className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
-                          {transfer.description || "New Transaction"}
+                          {transfer.description || t("ghost.portal.newTransaction")}
                         </p>
                         <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                          Pay to:{" "}
+                          {t("ghost.portal.payTo")}{" "}
                           <span className="text-foreground font-bold">
                             {transfer.to_member_name}
                           </span>
@@ -320,8 +321,8 @@ export default function GhostDashboard() {
                         </p>
                         <span className="text-[10px] font-black uppercase bg-destructive/10 text-destructive px-2 py-0.5 rounded-full">
                           {transfer.status === "progressing"
-                            ? "Verifying"
-                            : "Unmatched"}
+                            ? t("ghost.portal.verifying")
+                            : t("ghost.portal.unmatched")}
                         </span>
                       </div>
                     </div>
@@ -333,7 +334,7 @@ export default function GhostDashboard() {
                           isGeneratingQr || transfer.status === "progressing"
                         }
                       >
-                        {isGeneratingQr ? "Creating..." : "Scan QR"}
+                        {isGeneratingQr ? t("ghost.portal.creating") : t("ghost.portal.scanQr")}
                       </Button>
                       <Button
                         variant="outline"
@@ -342,8 +343,8 @@ export default function GhostDashboard() {
                         disabled={transfer.status === "progressing"}
                       >
                         {transfer.status === "progressing"
-                          ? "Awaiting Approval"
-                          : "I have paid"}
+                          ? t("ghost.portal.awaitingApproval")
+                          : t("ghost.portal.iHavePaid")}
                       </Button>
                     </div>
                   </CardContent>
@@ -356,7 +357,7 @@ export default function GhostDashboard() {
                     <CheckCircle2 className="h-8 w-8 text-emerald-500/40" />
                   </div>
                   <p className="text-muted-foreground font-medium text-sm">
-                    No debts to pay!
+                    {t("ghost.portal.noDebts")}
                   </p>
                 </div>
               )}
@@ -369,7 +370,7 @@ export default function GhostDashboard() {
               <div className="flex items-center justify-between px-2">
                 <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
                   <Wallet className="h-4 w-4 mr-2" />
-                  Settle All ({debtPairs.length})
+                  {t("ghost.portal.settleAll")} ({debtPairs.length})
                 </h2>
               </div>
 
@@ -386,8 +387,7 @@ export default function GhostDashboard() {
                             {pair.to_member_name}
                           </p>
                           <p className="text-xs text-muted-foreground font-medium">
-                            {pair.transfer_count} transfer
-                            {pair.transfer_count > 1 ? "s" : ""}
+                            {t("ghost.portal.transfers", { count: pair.transfer_count })}
                           </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
@@ -418,7 +418,7 @@ export default function GhostDashboard() {
               <div className="flex items-center justify-between px-2">
                 <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
                   <ArrowUpRight className="h-4 w-4 mr-2" />
-                  Money to Receive ({pendingReceivables.length})
+                  {t("ghost.portal.moneyToReceive")} ({pendingReceivables.length})
                 </h2>
               </div>
 
@@ -431,10 +431,10 @@ export default function GhostDashboard() {
                     <CardContent className="p-4 flex justify-between items-center group/card">
                       <div className="space-y-1">
                         <p className="font-bold text-sm">
-                          {transfer.description || "Receivable"}
+                          {transfer.description || t("ghost.portal.receivable")}
                         </p>
                         <p className="text-[10px] text-muted-foreground uppercase tracking-widest">
-                          From:{" "}
+                          {t("ghost.portal.from")}{" "}
                           <span className="text-foreground font-bold">
                             {transfer.from_member_name}
                           </span>
@@ -450,8 +450,8 @@ export default function GhostDashboard() {
                           </p>
                           <span className="text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full">
                             {transfer.status === "progressing"
-                              ? "Verifying"
-                              : "Pending"}
+                              ? t("ghost.portal.verifying")
+                              : t("ghost.portal.pending")}
                           </span>
                         </div>
                         <Button
@@ -460,7 +460,7 @@ export default function GhostDashboard() {
                           className="h-10 w-10 rounded-xl bg-emerald-500/5 text-emerald-600 hover:bg-emerald-500/10 transition-all opacity-0 group-hover/card:opacity-100"
                           onClick={() => handleGenerateQR(transfer.id)}
                           disabled={isGeneratingQr}
-                          title="Show QR for this transfer"
+                          title={t("ghost.portal.showQr")}
                         >
                           <QrCode className="h-4 w-4" />
                         </Button>
@@ -471,7 +471,7 @@ export default function GhostDashboard() {
                             className="h-10 px-4 rounded-xl border-emerald-500/20 text-emerald-600 hover:bg-emerald-500/5 font-bold animate-in fade-in slide-in-from-right-2"
                             onClick={() => handleApprove(transfer.id)}
                           >
-                            I have received
+                            {t("ghost.portal.iHaveReceived")}
                           </Button>
                         )}
                       </div>
@@ -487,42 +487,42 @@ export default function GhostDashboard() {
         <section ref={historyRef} className="space-y-4">
           <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground px-2 flex items-center">
             <History className="h-4 w-4 mr-2" />
-            Transaction History
+            {t("ghost.portal.transactionHistory")}
           </h2>
           <Card className="border-primary/5 bg-card/50 backdrop-blur-sm rounded-[2.5rem] overflow-hidden">
             <CardContent className="p-2 space-y-1">
               <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
-                {transfers.map((t, idx) => (
+                {transfers.map((tItem) => (
                   <div
-                    key={t.id}
+                    key={tItem.id}
                     className="group flex items-center justify-between p-4 rounded-2xl hover:bg-primary/[0.03] transition-all cursor-pointer"
                   >
                     <div className="flex items-center space-x-4">
                       <div
-                        className={`h-10 w-10 rounded-xl flex items-center justify-center ${t.status === "completed" ? "bg-emerald-500/5 text-emerald-500" : "bg-amber-500/5 text-amber-500"}`}
+                        className={`h-10 w-10 rounded-xl flex items-center justify-center ${tItem.status === "completed" ? "bg-emerald-500/5 text-emerald-500" : "bg-amber-500/5 text-amber-500"}`}
                       >
                         <ArrowUpRight className="h-5 w-5" />
                       </div>
                       <div>
                         <p className="font-bold text-sm leading-none mb-1 group-hover:text-primary transition-colors">
-                          {t.description || "Transaction"}
+                          {tItem.description || t("ghost.portal.transaction")}
                         </p>
                         <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">
-                          {t.from_member_id === member?.id
-                            ? `To: ${t.to_member_name}`
-                            : `From: ${t.from_member_name}`}
+                          {tItem.from_member_id === member?.id
+                            ? `${t("ghost.portal.to")}: ${tItem.to_member_name}`
+                            : `${t("ghost.portal.from")}: ${tItem.from_member_name}`}
                         </p>
                       </div>
                     </div>
                     <div className="text-right">
                       <p
-                        className={`font-bold text-sm ${t.status === "completed" ? "text-foreground" : "text-muted-foreground"}`}
+                        className={`font-bold text-sm ${tItem.status === "completed" ? "text-foreground" : "text-muted-foreground"}`}
                       >
-                        {t.from_member_id === member?.id ? "-" : "+"}
-                        {formatVnd(t.amount)}
+                        {tItem.from_member_id === member?.id ? "-" : "+"}
+                        {formatVnd(tItem.amount)}
                       </p>
                       <p className="text-[9px] text-muted-foreground">
-                        {new Date(t.created_at).toLocaleDateString()}
+                        {new Date(tItem.created_at).toLocaleDateString()}
                       </p>
                     </div>
                   </div>
@@ -530,7 +530,7 @@ export default function GhostDashboard() {
               </div>
               {transfers.length === 0 && (
                 <p className="text-center py-12 text-muted-foreground italic text-sm">
-                  No transaction history found
+                  {t("ghost.portal.noHistory")}
                 </p>
               )}
             </CardContent>
@@ -552,12 +552,12 @@ export default function GhostDashboard() {
         <DialogContent className="sm:max-w-md rounded-3xl border-none">
           <DialogHeader>
             <DialogTitle className="text-center text-2xl font-heading">
-              Bank Transfer
+              {t("ghost.portal.bankTransfer")}
             </DialogTitle>
             <DialogDescription className="text-center">
               {qrData?.receiver_member_id === member?.id
-                ? "Show this QR to the sender so they can transfer money to you."
-                : "Use your banking app to scan the QR code below."}
+                ? t("ghost.portal.qrSenderDesc")
+                : t("ghost.portal.qrReceiverDesc")}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col items-center justify-center p-6 space-y-6">
@@ -575,16 +575,16 @@ export default function GhostDashboard() {
                 {formatVnd(qrData?.amount ?? 0)}
               </p>
               <p className="text-sm font-medium text-muted-foreground italic">
-                Content: {qrData?.transfer_content}
+                {t("ghost.portal.content")}: {qrData?.transfer_content}
               </p>
             </div>
             <div className="w-full pt-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Bank</span>
+                <span className="text-muted-foreground">{t("ghost.portal.bank")}</span>
                 <span className="font-bold">{qrData?.bank_account_name}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Account Number</span>
+                <span className="text-muted-foreground">{t("ghost.portal.accountNumber")}</span>
                 <span className="font-bold">{qrData?.bank_account_number}</span>
               </div>
             </div>
@@ -593,7 +593,7 @@ export default function GhostDashboard() {
             onClick={() => setIsQrDialogOpen(false)}
             className="w-full h-12 rounded-xl"
           >
-            Close
+            {t("ghost.portal.close")}
           </Button>
         </DialogContent>
       </Dialog>
@@ -631,7 +631,7 @@ export default function GhostDashboard() {
       {/* Mobile Bottom Footer */}
       <div className="fixed bottom-6 inset-x-6 z-40 bg-foreground text-background h-16 rounded-3xl shadow-2xl flex items-center justify-between px-8 border border-white/10 lg:hidden">
         <span className="text-sm font-bold tracking-tight">
-          Your debt details
+          {t("ghost.portal.yourDebtDetails")}
         </span>
         <ArrowRight className="h-5 w-5 animate-bounce-x" />
       </div>

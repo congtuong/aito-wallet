@@ -3,12 +3,14 @@ import { Dictionary } from "../../types";
 export const notifications: Dictionary = {
   'notifications.title': 'Thông báo',
   'notifications.subtitle': 'Theo dõi cập nhật thanh toán, chuyển khoản và khoản chi',
+  'notifications.subtitleGlobal': 'Tất cả thông báo từ mọi nhóm của bạn',
   'notifications.markAllRead': 'Đánh dấu đã đọc tất cả',
   'notifications.inbox': 'Hộp thư',
   'notifications.filter.all': 'Tất cả thông báo',
   'notifications.filter.unread': 'Chỉ chưa đọc',
   'notifications.empty.title': 'Không có thông báo',
   'notifications.empty.subtitle': 'Bạn đã xem hết thông báo của nhóm này.',
+  'notifications.empty.subtitleGlobal': 'Bạn đã xem hết tất cả thông báo.',
   'notifications.status.read': 'Đã đọc',
   'notifications.status.unread': 'Chưa đọc',
   'notifications.noMessage': 'Không có nội dung',
@@ -20,4 +22,27 @@ export const notifications: Dictionary = {
   'notifications.toast.markAllFailed': 'Không thể đánh dấu đã đọc tất cả',
   'notifications.toast.actionSuccess': '{{label}} thành công',
   'notifications.toast.actionError': 'Lỗi: {{label}}',
+
+  // Action handler: Transfer Approval
+  'notifications.actions.approve': 'Đồng ý',
+  'notifications.actions.reject': 'Từ chối',
+  'notifications.actions.confirm': 'Xác nhận',
+  'notifications.actions.cancel': 'Hủy',
+  'notifications.actions.confirmApprove': 'Xác nhận đồng ý?',
+  'notifications.actions.confirmReject': 'Xác nhận từ chối?',
+  'notifications.actions.approving': 'Đang đồng ý...',
+  'notifications.actions.rejecting': 'Đang từ chối...',
+
+  // Action handler: Settlement Confirm
+  'notifications.actions.settlement.title': 'Yêu cầu thanh toán',
+  'notifications.actions.settlement.amount': 'Số tiền',
+  'notifications.actions.settlement.from': 'Từ',
+  'notifications.actions.settlement.transfers': 'giao dịch',
+  'notifications.actions.settlement.confirmPayment': 'Xác nhận thanh toán',
+  'notifications.actions.settlement.partialPayment': 'Thanh toán một phần',
+  'notifications.actions.settlement.paidAmount': 'Số tiền đã trả',
+  'notifications.actions.settlement.confirming': 'Đang xác nhận...',
+  'notifications.actions.settlement.confirmed': 'Đã xác nhận!',
+  'notifications.actions.settlement.alreadyPaid': 'Đã thanh toán',
+  'notifications.actions.settlement.loading': 'Đang tải...',
 };

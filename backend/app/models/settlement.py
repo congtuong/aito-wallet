@@ -41,6 +41,7 @@ class SettlementBatch(Base, BaseMixin):
     )
     total_amount: Mapped[int] = mapped_column(Integer)
     transfer_count: Mapped[int] = mapped_column(Integer)
+    paid_amount: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     status: Mapped[str] = mapped_column(String, default="pending", index=True)
     bank_config_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("bank_configs.id"), nullable=True
@@ -49,6 +50,10 @@ class SettlementBatch(Base, BaseMixin):
         DateTime(timezone=True), nullable=True
     )
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
+
+    @property
+    def remaining_amount(self) -> int:
+        return self.total_amount - self.paid_amount
 
     # Relationships
     from_member: Mapped[TenantMember] = relationship(

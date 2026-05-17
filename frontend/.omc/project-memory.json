@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1778922336602,
+  "lastScanned": 1779009347797,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/frontend",
   "techStack": {
     "languages": [
@@ -77,7 +77,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1778922336582,
+      "lastAccessed": 1779009347783,
       "keyFiles": [
         "AGENTS.md",
         "favicon.ico",
@@ -90,7 +90,7 @@
       "path": "components",
       "purpose": "UI components",
       "fileCount": 22,
-      "lastAccessed": 1778922336589,
+      "lastAccessed": 1779009347790,
       "keyFiles": [
         "AGENTS.md",
         "AppProviders.tsx",
@@ -103,14 +103,14 @@
       "path": "frontend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1778922336590,
+      "lastAccessed": 1779009347791,
       "keyFiles": []
     },
     "lib": {
       "path": "lib",
       "purpose": "Library code",
       "fileCount": 27,
-      "lastAccessed": 1778922336591,
+      "lastAccessed": 1779009347791,
       "keyFiles": [
         "AGENTS.md",
         "api.ts",
@@ -123,7 +123,7 @@
       "path": "public",
       "purpose": "Public files",
       "fileCount": 5,
-      "lastAccessed": 1778922336591,
+      "lastAccessed": 1779009347792,
       "keyFiles": [
         "file.svg",
         "globe.svg",
@@ -136,21 +136,21 @@
       "path": "app/api",
       "purpose": "API routes",
       "fileCount": 0,
-      "lastAccessed": 1778922336594,
+      "lastAccessed": 1779009347793,
       "keyFiles": []
     },
     "frontend/lib": {
       "path": "frontend/lib",
       "purpose": "Library code",
       "fileCount": 0,
-      "lastAccessed": 1778922336600,
+      "lastAccessed": 1779009347795,
       "keyFiles": []
     },
     "lib/__tests__": {
       "path": "lib/__tests__",
       "purpose": "Test files",
       "fileCount": 1,
-      "lastAccessed": 1778922336601,
+      "lastAccessed": 1779009347796,
       "keyFiles": [
         "copilot-actions.test.tsx"
       ]
@@ -159,33 +159,147 @@
   "hotPaths": [
     {
       "path": "lib/api.ts",
-      "accessCount": 7,
-      "lastAccessed": 1778922754617,
+      "accessCount": 19,
+      "lastAccessed": 1779023539552,
       "type": "directory"
     },
     {
-      "path": "app/(public)/t/[tenantId]/share/dashboard/page.tsx",
-      "accessCount": 7,
-      "lastAccessed": 1778923005343,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1778922832909,
-      "type": "file"
-    },
-    {
-      "path": "components/transactions/SettlementQrModal.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1778923911614,
+      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
+      "accessCount": 18,
+      "lastAccessed": 1778929023500,
       "type": "file"
     },
     {
       "path": "lib/types.ts",
-      "accessCount": 2,
-      "lastAccessed": 1778922404354,
+      "accessCount": 14,
+      "lastAccessed": 1779023547906,
       "type": "directory"
+    },
+    {
+      "path": "app/(public)/t/[tenantId]/share/dashboard/page.tsx",
+      "accessCount": 11,
+      "lastAccessed": 1779023438361,
+      "type": "file"
+    },
+    {
+      "path": "",
+      "accessCount": 9,
+      "lastAccessed": 1779023530433,
+      "type": "directory"
+    },
+    {
+      "path": "components/transactions/SettlementQrModal.tsx",
+      "accessCount": 8,
+      "lastAccessed": 1779012128624,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
+      "accessCount": 7,
+      "lastAccessed": 1779009582670,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/__tests__/TransferApprovalAction.test.tsx",
+      "accessCount": 7,
+      "lastAccessed": 1779019772489,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/en/settings.ts",
+      "accessCount": 6,
+      "lastAccessed": 1778928587147,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/vi/settings.ts",
+      "accessCount": 6,
+      "lastAccessed": 1778928622376,
+      "type": "directory"
+    },
+    {
+      "path": "components/notifications/__tests__/SettlementConfirmAction.test.tsx",
+      "accessCount": 6,
+      "lastAccessed": 1779022370149,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/en/index.ts",
+      "accessCount": 4,
+      "lastAccessed": 1778926922517,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/vi/index.ts",
+      "accessCount": 4,
+      "lastAccessed": 1778926935519,
+      "type": "directory"
+    },
+    {
+      "path": "app/(app)/notifications/page.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1779020024138,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/notifications/page.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1779020058975,
+      "type": "file"
+    },
+    {
+      "path": "components/NotificationPopover.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1779020089971,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/handlers/SettlementConfirmAction.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1779020213767,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/NotificationActionRenderer.tsx",
+      "accessCount": 3,
+      "lastAccessed": 1779022477396,
+      "type": "file"
+    },
+    {
+      "path": "app",
+      "accessCount": 3,
+      "lastAccessed": 1779023539604,
+      "type": "directory"
+    },
+    {
+      "path": "app/(public)/t/[tenantId]/share/page.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1778927076798,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/profile/page.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1778928063403,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/en/notifications.ts",
+      "accessCount": 2,
+      "lastAccessed": 1779020106732,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/vi/notifications.ts",
+      "accessCount": 2,
+      "lastAccessed": 1779020122459,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1779023547847,
+      "type": "file"
     },
     {
       "path": "lib/i18n/locales/vi/settlement.ts",
@@ -200,15 +314,147 @@
       "type": "directory"
     },
     {
-      "path": "app",
+      "path": "app/layout.tsx",
       "accessCount": 1,
-      "lastAccessed": 1778922652699,
+      "lastAccessed": 1778924745219,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/layout.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778924745287,
+      "type": "file"
+    },
+    {
+      "path": "components/AppProviders.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778924776408,
+      "type": "file"
+    },
+    {
+      "path": "components/ThemeToggle.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778924799961,
+      "type": "file"
+    },
+    {
+      "path": "components/LocaleToggle.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778924800007,
+      "type": "file"
+    },
+    {
+      "path": "app/(public)/layout.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778924894103,
+      "type": "file"
+    },
+    {
+      "path": "lib/locale-context.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778926815689,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/vi/ghost.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778926900704,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/en/ghost.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778926901160,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/settings",
+      "accessCount": 1,
+      "lastAccessed": 1778928006417,
       "type": "directory"
     },
     {
-      "path": "app/(public)/t/[tenantId]/share/page.tsx",
+      "path": "components/transactions/BankTransferQrCard.tsx",
       "accessCount": 1,
-      "lastAccessed": 1778922666020,
+      "lastAccessed": 1778928052025,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales",
+      "accessCount": 1,
+      "lastAccessed": 1778928052133,
+      "type": "directory"
+    },
+    {
+      "path": "lib/i18n/locales/vi/profile.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778928052246,
+      "type": "directory"
+    },
+    {
+      "path": "components/bank-configs/BankConfigCard.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778928052340,
+      "type": "file"
+    },
+    {
+      "path": "components/bank-configs/BankConfigForm.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778928052360,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/en/profile.ts",
+      "accessCount": 1,
+      "lastAccessed": 1778928052478,
+      "type": "directory"
+    },
+    {
+      "path": "components/bank-configs/BankSelector.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1778928052543,
+      "type": "file"
+    },
+    {
+      "path": ".env.local.example",
+      "accessCount": 1,
+      "lastAccessed": 1778928918734,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/types.ts",
+      "accessCount": 1,
+      "lastAccessed": 1779019524103,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/NotificationActionFactory.ts",
+      "accessCount": 1,
+      "lastAccessed": 1779019524457,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/__tests__/NotificationActionRenderer.test.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1779019564110,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/handlers/TransferApprovalAction.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1779019693466,
+      "type": "file"
+    },
+    {
+      "path": "components/notifications/handlers/index.ts",
+      "accessCount": 1,
+      "lastAccessed": 1779019962758,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/DashboardPage.test.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1779023378916,
       "type": "file"
     }
   ],

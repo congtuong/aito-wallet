@@ -57,6 +57,31 @@ async def list_global_notifications(
     )
 
 
+@router.patch("/me/{notification_id}/read", response_model=MarkReadResponse)
+async def mark_global_notification_read(
+    notification_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Mark a notification as read (global, user-scoped)."""
+    channel = InAppChannel(db)
+    service = NotificationService(channel)
+    success = await service.mark_read_global(notification_id, current_user.id)
+    return MarkReadResponse(success=success)
+
+
+@router.post("/me/read-all", response_model=MarkReadResponse)
+async def mark_all_global_read(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Mark all notifications as read for the current user across all tenants."""
+    channel = InAppChannel(db)
+    service = NotificationService(channel)
+    count = await service.mark_all_read_global(current_user.id)
+    return MarkReadResponse(success=True, count=count)
+
+
 @router.post("/{tenant_id}", response_model=NotificationResponse)
 async def create_notification(
     tenant_id: uuid.UUID,

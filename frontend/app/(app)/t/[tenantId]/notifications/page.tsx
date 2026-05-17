@@ -22,6 +22,8 @@ import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
+import { notificationActionFactory } from "@/components/notifications/handlers";
 
 type NotificationFilter = "all" | "unread";
 
@@ -232,57 +234,14 @@ export default function NotificationsPage({
                       </div>
                       {!notification.is_read && (
                         <div className="flex flex-col gap-2">
-                          {notification.notif_metadata?.actions &&
-                            notification.notif_metadata.actions.length > 0 && (
-                              <div className="flex flex-wrap gap-2 mb-1">
-                                {notification.notif_metadata.actions.map(
-                                  (action) => (
-                                    <Button
-                                      key={action.id}
-                                      variant={
-                                        action.variant as
-                                          | "default"
-                                          | "destructive"
-                                          | "outline"
-                                          | "secondary"
-                                          | "ghost"
-                                          | "link"
-                                      }
-                                      size="sm"
-                                      className="h-8 px-4 text-xs font-bold rounded-lg"
-                                      onClick={async () => {
-                                        try {
-                                          await notificationApi.callAction(
-                                            action.method,
-                                            action.url,
-                                            action.payload,
-                                          );
-                                          toast.success(
-                                            t(
-                                              "notifications.toast.actionSuccess",
-                                              { label: action.label },
-                                            ),
-                                          );
-                                          handleMarkRead(notification.id);
-                                        } catch (err: unknown) {
-                                          toast.error(
-                                            (err instanceof Error
-                                              ? err.message
-                                              : "") ||
-                                              t(
-                                                "notifications.toast.actionError",
-                                                { label: action.label },
-                                              ),
-                                          );
-                                        }
-                                      }}
-                                    >
-                                      {action.label}
-                                    </Button>
-                                  ),
-                                )}
-                              </div>
-                            )}
+                          <NotificationActionRenderer
+                            notification={notification}
+                            onActionComplete={(id) => {
+                              handleMarkRead(id);
+                              notifications.refresh();
+                            }}
+                            factory={notificationActionFactory}
+                          />
                           <Button
                             variant="outline"
                             size="sm"

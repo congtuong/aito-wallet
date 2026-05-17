@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,13 +75,12 @@ class SettlementService:
         created_by: uuid.UUID,
         bank_config_id: uuid.UUID | None = None,
     ) -> SettlementBatch:
-        """Get or create a pending settlement batch for a debt pair.
+        """Get or create/update a pending settlement batch for a debt pair.
 
-        Idempotent:
-        - No pending batch + same debts -> return existing
-        - No pending batch + debts changed -> cancel old, create new
-        - No pending batch -> create new
-        - No debts -> raise ValueError
+        Never cancels - always updates in place:
+        - Existing batch: add new transfers, unlink completed ones, recalculate totals
+        - No batch: create new
+        - No debts: raise ValueError
         """
         # Snapshot current debts
         current_transfers = await self._get_pending_transfers(
@@ -99,12 +98,43 @@ class SettlementService:
         )
 
         if existing is not None:
+            # Update existing batch in place - never cancel
+            # Get current linked transfer IDs
             linked_ids = {t.id for t in existing.transfers}
-            if linked_ids == current_ids and existing.total_amount == current_total:
-                return existing
-            # Debts changed: cancel old, create new
-            existing.status = "cancelled"
+
+            # Add new transfers (in snapshot but not linked)
+            new_transfer_ids = current_ids - linked_ids
+            for transfer_id in new_transfer_ids:
+                await self.session.execute(
+                    settlement_batch_transfers.insert().values(
+                        settlement_batch_id=existing.id, transfer_id=transfer_id
+                    )
+                )
+
+            # Unlink completed transfers (linked but status is now "completed" from FIFO)
+            # Filter to get only transfers that are still linked but have completed status
+            completed_transfer_ids = [
+                t.id for t in existing.transfers if t.status == "completed"
+            ]
+            for transfer_id in completed_transfer_ids:
+                await self.session.execute(
+                    settlement_batch_transfers.delete().where(
+                        settlement_batch_transfers.c.settlement_batch_id == existing.id,
+                        settlement_batch_transfers.c.transfer_id == transfer_id,
+                    )
+                )
+
+            # Re-sum remaining linked pending transfers
+            await self.session.refresh(existing)
+            remaining_transfers = [
+                t for t in existing.transfers if t.status in ("pending", "progressing")
+            ]
+            existing.total_amount = sum(t.amount for t in remaining_transfers)
+            existing.transfer_count = len(remaining_transfers)
+
             await self.session.flush()
+            await self.session.refresh(existing)
+            return existing
 
         # Create new batch with concurrent-create protection
         batch = SettlementBatch(
@@ -241,25 +271,147 @@ class SettlementService:
         await self.session.refresh(batch)
         return batch
 
-    async def cancel_batch(self, batch_id: uuid.UUID) -> SettlementBatch:
-        """Cancel a pending batch."""
+    async def list_batches(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID | None = None,
+        status: str | None = None,
+    ) -> list[SettlementBatch]:
+        """List settlement batches for a tenant with optional filters.
+
+        Args:
+            tenant_id: Tenant to list batches for
+            member_id: Optional filter — batches where member is from or to
+            status: Optional filter — batch status (pending, paid, cancelled)
+
+        Returns:
+            List of batches ordered by created_at descending
+        """
+        query = select(SettlementBatch).where(
+            SettlementBatch.tenant_id == tenant_id
+        )
+        if member_id:
+            query = query.where(
+                or_(
+                    SettlementBatch.from_member_id == member_id,
+                    SettlementBatch.to_member_id == member_id,
+                )
+            )
+        if status:
+            query = query.where(SettlementBatch.status == status)
+        query = query.order_by(SettlementBatch.created_at.desc())
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    async def apply_payment(self, batch_id: uuid.UUID, amount: int) -> SettlementBatch:
+        """Apply partial payment to a settlement batch using FIFO transfer completion.
+
+        Completes transfers in order of creation (FIFO). Updates paid_amount and remaining totals.
+        Marks batch as "paid" when all transfers are completed.
+
+        Args:
+            batch_id: The settlement batch ID
+            amount: Payment amount to apply (in VND)
+
+        Returns:
+            Updated settlement batch
+
+        Raises:
+            ValueError: If batch not found, not pending, already paid, or cancelled
+        """
         batch = await self.session.get(SettlementBatch, batch_id)
         if batch is None:
             raise ValueError("Batch not found")
 
         if batch.status != "pending":
-            raise ValueError(f"Cannot cancel batch with status: {batch.status}")
+            raise ValueError(f"Cannot apply payment to batch with status: {batch.status}")
 
-        batch.status = "cancelled"
+        # Update paid amount (cumulative)
+        batch.paid_amount += amount
+        now = datetime.now(UTC)
+
+        # Sort linked transfers by created_at (FIFO)
+        sorted_transfers = sorted(
+            [t for t in batch.transfers if t.status in ("pending", "progressing")],
+            key=lambda t: t.created_at or datetime.min,
+        )
+
+        # Determine which transfers are now fully covered by cumulative paid_amount
+        cumulative_threshold = batch.paid_amount
+        completed_transfer_ids = []
+        cumulative_sum = 0
+
+        for transfer in sorted_transfers:
+            cumulative_sum += transfer.amount
+            if cumulative_sum <= cumulative_threshold:
+                # This transfer is fully covered
+                transfer.status = "completed"
+                transfer.completed_at = now
+                completed_transfer_ids.append(transfer.id)
+            else:
+                # Not enough cumulative amount to cover this transfer
+                break
+
+        # Unlink completed transfers from batch
+        if completed_transfer_ids:
+            for transfer_id in completed_transfer_ids:
+                await self.session.execute(
+                    settlement_batch_transfers.delete().where(
+                        settlement_batch_transfers.c.settlement_batch_id == batch.id,
+                        settlement_batch_transfers.c.transfer_id == transfer_id,
+                    )
+                )
+
+        # Check if all original debts are fully covered
+        total_debt = sum(t.amount for t in sorted_transfers)
+        if batch.paid_amount >= total_debt:
+            # All transfers are covered - force complete any remaining pending ones
+            for transfer in batch.transfers:
+                if transfer.status in ("pending", "progressing"):
+                    transfer.status = "completed"
+                    transfer.completed_at = now
+                    await self.session.execute(
+                        settlement_batch_transfers.delete().where(
+                            settlement_batch_transfers.c.settlement_batch_id == batch.id,
+                            settlement_batch_transfers.c.transfer_id == transfer.id,
+                        )
+                    )
+
+            # Mark batch as paid
+            batch.status = "paid"
+            batch.paid_at = now
+            batch.total_amount = 0
+            batch.transfer_count = 0
+        else:
+            # Re-calculate remaining totals from transfers still in sorted_transfers but not completed
+            remaining_transfers = [
+                t for t in sorted_transfers if t.status in ("pending", "progressing")
+            ]
+            batch.total_amount = sum(t.amount for t in remaining_transfers)
+            batch.transfer_count = len(remaining_transfers)
+
         await self.session.flush()
 
+        # Recalculate balances for both members
+        await recalculate(self.session, batch.from_member_id)
+        await recalculate(self.session, batch.to_member_id)
+        await self.session.flush()
+
+        # Activity log
+        completed_count = len(completed_transfer_ids)
         await log_activity(
             self.session,
             batch.tenant_id,
             batch.created_by,
-            "cancelled",
+            "payment_applied",
             "settlement_batch",
             batch.id,
+            {
+                "paid_amount": amount,
+                "total_paid": batch.paid_amount,
+                "completed_count": completed_count,
+                "remaining_amount": batch.total_amount,
+            },
         )
 
         await self.session.refresh(batch)

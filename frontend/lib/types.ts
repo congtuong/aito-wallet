@@ -280,12 +280,16 @@ export interface SettlementBatchResponse {
   from_member_id: string
   to_member_id: string
   total_amount: number
+  paid_amount: number
+  remaining_amount: number
   transfer_count: number
   status: string
   bank_config_id: string | null
   paid_at: string | null
   created_by: string
   transfer_ids: string[]
+  from_member_name: string
+  to_member_name: string
 }
 
 export interface SettlementQrResponse {

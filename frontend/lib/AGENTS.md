@@ -1,76 +1,76 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-05-18 -->
 
 # Lib (Shared Utilities)
 
 ## Purpose
-Shared utilities, API client, authentication context, and TypeScript type definitions used across the entire frontend. This is the canonical source for all API communication, type safety, and authentication state.
+Shared frontend infrastructure: typed API access, auth/locale/theme/session contexts, domain helpers, i18n, storage, and reusable hooks. This directory is the canonical integration layer between UI code and backend/runtime state.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `api.ts` | Centralized API client with JWT auth. Defines `request<T>()` wrapper that injects Bearer token from localStorage, handles errors via `ApiError` class, and returns typed responses. Exports 16 domain API objects: `authApi`, `tenantApi`, `memberApi`, `paymentApi` (with `approvePayment()`, `rejectPayment()`, `createBankTransferRequest()`), `cashOutApi`, `noteApi`, `transferApi` (with `debtSummary()`), `recurringApi`, `reportApi`, `notificationApi` (with `callAction()`), `activityApi`, `userBankAccountApi` (bank account CRUD), `aiSettingsApi` (AI provider settings on port 8001), `telegramApi` (Telegram linking), `bankConfigApi` (tenant bank configs), `bankListApi` (available banks), `ghostApi` (ghost member PIN auth). Also exports `formatVnd()` helper |
-| `auth.tsx` | React Context for authentication. `AuthProvider` wraps the app, manages `user`/`token`/`isLoading` state, persists token in localStorage, auto-fetches user profile on mount. Exports `useAuth()` hook with `{ user, token, isLoading, login, register, logout }` |
-| `types.ts` | TypeScript type definitions matching backend API schemas. Covers Auth, Tenants, Members, Payments, Cash Outs (with Notes), Transfers, Recurring, Notifications, Reports, Activity Log, UserBankAccount, BankTransferQR, LineItems (CashOutLineItemCreate, CashOutLineItemResponse, CashOutLineSplitResponse), TransferOwnership, AI (AIProvider, AISettings, AISettingsUpdate), BankConfig, BankOption, Telegram, Ghost (GhostVerifyRequest, GhostSetPinRequest, GhostAuthResponse), TokenRefresh. Defines enums: `CashOutCategory`, `SplitType`, `CashOutStatus`, `MemberRole` |
-| `utils.ts` | Utility functions — currently only `cn()` (className merger using `clsx` + `tailwind-merge`) used by shadcn/ui components |
-| `bank-transfer.ts` | Bank transfer QR code generation and utilities |
-| `cash-out-helpers.ts` | Cash out calculation and formatting helpers |
-| `copilot-actions.tsx` | CopilotKit action definitions for AI assistant |
-| `copilot-panel.ts` | Copilot side panel state management and visibility logic |
-| `copilot.ts` | CopilotKit configuration and setup |
-| `quick-action-context.tsx` | React context for quick action overlay state |
-| `settlement-transfers.ts` | Debt settlement transfer calculation utilities |
-| `tenant-member.ts` | Tenant member helper (`findCurrentTenantMember`) |
+| `api.ts` | Central API client with token/cookie handling, `ApiError`, VND formatter, and domain APIs including auth, tenants, members, payments, cash-outs, notes, transfers, settlements, recurring expenses, notifications, reports, activities, user bank accounts, webhook secret, AI settings, Telegram, bank config/list, ghost portal, and agent sessions |
+| `auth.tsx` | Auth context — manages access/refresh tokens, user bootstrap, login/register/logout, and sync with token updates |
+| `types.ts` | Source of truth for frontend request/response types across auth, tenant, member, cash-out, transfer, settlement, notifications, AI, Telegram, ghost, and copilot session domains |
+| `locale-context.tsx` | Locale context and translator wiring |
+| `theme-context.tsx` | Theme mode context (`light` / `dark` / `system`) |
+| `copilot-session-context.tsx` | Copilot session lifecycle and current session state |
+| `storage.ts` | Last-tenant persistence helpers |
+| `cash-out-helpers.ts` | Cash-out line item building, validation, totals, share extraction, participant helpers |
+| `bank-transfer.ts` | Bank-account utilities and QR-transfer support helpers |
+| `settlement-transfers.ts` | Settlement transfer filtering/aggregation logic |
+| `tenant-member.ts` | Current tenant-member resolution helper |
+| `copilot-actions.tsx` | Centralized Copilot action registry |
+| `copilot-panel.ts` | Copilot panel visibility/storage helpers |
+| `copilot-chat-config.ts` | Copilot chat attachment configuration |
+| `copilot.ts` | Copilot runtime URL and auth-header helpers |
+| `env.ts` | Environment helpers |
+| `utils.ts` | Shared `cn()` utility |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `hooks/` | Custom React hooks — `use-paginated-data.ts` (generic pagination hook with refresh support), `use-list-animation.ts` (GSAP stagger animation for list items), `use-initial-animation.ts` (GSAP entrance animation for page chrome) |
+| `hooks/` | Custom hooks: `use-paginated-data`, `use-list-animation`, `use-initial-animation` |
+| `i18n/` | Locale engine, schema types, and per-locale dictionaries (`en`, `vi`) including app, dashboard, guide, ghost, settlement, quickaction, etc. |
+| `__tests__/` | Utility-level tests |
 
 ## For AI Agents
 
 ### Working In This Directory
-- **`api.ts`** is the single source of truth for all backend communication — never use raw `fetch()` in page/component files
-- Base URL: `process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'`
-- Auth token is stored in `localStorage` under key `'token'`; the `request()` function reads it on every call
-- `ApiError` has `status` (number) and `message` (string) — catch it in components for user-friendly error handling
-- All monetary amounts are VND integers — use `formatVnd()` for display, never convert to float
-- **`types.ts`** must stay in sync with the backend Pydantic schemas — when the backend adds/changes fields, update this file
-- **`auth.tsx`** must be used as a wrapper in the root layout — `useAuth()` throws if used outside `AuthProvider`
-- API objects follow a consistent pattern: methods accept typed parameters and return typed Promises
-- Some endpoints use query parameters for auth context (e.g., `tenant_id`, `created_by`, `verifier_id`) rather than request body — check the API method signatures carefully
-- `copilot-actions.tsx` defines AI assistant actions used by CopilotKit — add new actions here when extending copilot capabilities
-- `quick-action-context.tsx` provides overlay state management for the quick action feature
+- `api.ts` is the only supported place for frontend HTTP access; avoid ad-hoc fetch logic in pages/components
+- Auth uses separate normal and ghost-token flows; share pages rely on `ghostAccessToken`
+- `auth.tsx` and `api.ts` coordinate token refresh/storage through events and cookies
+- `types.ts` must stay aligned with backend schemas and route behavior
+- `lib/i18n/types.ts` currently understates the runtime namespaces; keep docs/schema expectations aligned when i18n domains expand
+- Copilot session state, panel visibility, and runtime URL logic are intentionally split across dedicated modules
 
 ### Testing Requirements
-- Test `formatVnd()` with positive, negative, and zero values
-- Test `request()` error handling: network errors, 401, 403, 404, 500
-- Test `AuthProvider` login/register/logout flow
-- Test `useAuth()` throws when used outside provider
-- Test type definitions compile against sample API responses
-- Test `bank-transfer.ts` QR code generation utilities
-- Test `settlement-transfers.ts` debt calculation logic
-- Test `use-paginated-data.ts` hook with pagination and refresh
+- Test API helpers and domain utilities with Bun
+- Test auth/locale/theme/session contexts when their public behavior changes
+- Test pagination and animation hooks in isolation
+- Test ghost-token behavior and settlement helpers when modifying share/public flows
+- Test i18n utilities and schema coverage when adding namespaces or dictionaries
 
 ### Common Patterns
-- **API object pattern**: Each domain has its own object (e.g., `cashOutApi`) with typed CRUD methods
-- **Token injection**: `request()` automatically adds `Authorization: Bearer <token>` header when token exists
-- **Error handling**: `ApiError(status, message)` is thrown on non-ok responses; `204 No Content` returns `undefined`
-- **Type naming**: `*Request` for API inputs, `*Response` for API outputs, `*Create`/`*Update` for mutation payloads
-- **Enum types**: Use string literal unions (`type SplitType = 'equal' | 'custom' | 'percentage'`) not TypeScript enums
-- **Hook pattern**: Custom hooks in `hooks/` follow `use-*.ts` naming convention
+- **API object pattern**: one object per domain with typed Promise-returning methods
+- **Error normalization**: non-OK responses become `ApiError(status, message)`
+- **Token-aware requests**: request helpers read from localStorage/cookies and support refresh flow
+- **Context hooks**: each provider exports a narrow `use*()` hook for consumption
+- **Type naming**: `*Request`, `*Response`, `*Create`, `*Update`, plus string-literal unions for enums
+- **Hook naming**: hooks live under `hooks/` and follow `use-*.ts` conventions
 
 ## Dependencies
 
 ### Internal
-- `../components/` — Components consume API functions and types from this directory
-- `../app/` — Pages call API functions and use `useAuth()` hook
+- `../app/` — route components consume APIs, contexts, hooks, and dictionaries from here
+- `../components/` — UI components consume helpers/types from here
 
 ### External
 | Package | Purpose |
 |---------|---------|
-| `react` | Context, hooks for `auth.tsx`, `quick-action-context.tsx`, `copilot-actions.tsx` |
-| `clsx` + `tailwind-merge` | `cn()` utility in `utils.ts` |
-| `@copilotkit/react-core` | CopilotKit integration in `copilot.ts`, `copilot-actions.tsx` |
+| `react` | contexts and hooks |
+| `clsx` + `tailwind-merge` | `cn()` utility |
+| `gsap` | animation hooks |
+| `@copilotkit/react-core` | copilot action/runtime integration |
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

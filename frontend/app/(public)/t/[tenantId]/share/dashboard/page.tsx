@@ -41,6 +41,7 @@ import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import gsap from "gsap";
 import QRCode from "qrcode";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import QuickSignUpCard from "@/components/ghost/QuickSignUpCard";
 import { useLocale } from "@/lib/locale-context";
 
 export default function GhostDashboard() {
@@ -69,6 +70,7 @@ export default function GhostDashboard() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const statsRef = useRef<HTMLDivElement>(null);
+  const signupRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<HTMLDivElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
 
@@ -88,6 +90,12 @@ export default function GhostDashboard() {
         { opacity: 0, y: 20 },
         { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
       )
+        .fromTo(
+          signupRef.current,
+          { opacity: 0, y: 20 },
+          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
+          "-=0.4",
+        )
         .fromTo(
           pendingRef.current,
           { opacity: 0, y: 20 },
@@ -277,6 +285,16 @@ export default function GhostDashboard() {
               </div>
             </CardContent>
           </Card>
+        </div>
+
+        {/* Quick Sign Up */}
+        <div ref={signupRef}>
+          <QuickSignUpCard
+            memberName={member?.name ?? ""}
+            memberPhone={member?.phone}
+            memberUserId={member?.user_id}
+            tenantId={tenantId}
+          />
         </div>
 
         {/* Actionable Transfers */}

@@ -1,19 +1,19 @@
 <!-- Parent: ../../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-05-18 -->
 
 # (auth) Route Group — Authentication Pages
 
 ## Purpose
 
-Route group for unauthenticated pages (login and registration). Uses a centered card layout with the CourtPay logo, providing a clean auth experience separate from the main app layout.
+Route group for login and registration flows. Uses a centered card layout with CourtPay branding and a `PreferenceDock` in the corner for locale/theme controls, keeping auth separate from the main application shell.
 
 ## Key Files
 
-| File                | Description                                                                                                                                                                                                          |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout.tsx`        | Auth layout — Server Component that renders a centered layout with gradient background, CourtPay logo linking to `/`, and a card container for child content. No sidebar or navigation. Max width 448px (`max-w-md`) |
-| `login/page.tsx`    | Login page — email/password form, calls `useAuth().login()`, shows error toast on failure, redirects to `/` on success. Link to register page                                                                        |
-| `register/page.tsx` | Registration page — name/email/phone(optional)/password form, calls `useAuth().register()`, shows error toast on failure, redirects to `/` on success. Link to login page                                            |
+| File | Description |
+|------|-------------|
+| `layout.tsx` | Auth layout — centered gradient layout with CourtPay logo linking to `/`, `PreferenceDock` in the top-right, and a card container for child content |
+| `login/page.tsx` | Login page — email/password form using `useAuth().login()`, localized copy, toast errors, redirects to `/` on success |
+| `register/page.tsx` | Registration page — name/email/phone/password form using `useAuth().register()`, then fetches tenants and redirects to first tenant dashboard or `/` |
 
 ## Subdirectories
 
@@ -23,43 +23,41 @@ _None_
 
 ### Working In This Directory
 
-- `layout.tsx` is a Server Component (no `'use client'`) — it only renders static layout markup
-- Login and register pages are Client Components because they use `useAuth()` and form state
-- The auth layout does NOT include the `AuthProvider` — it is provided by the root `app/layout.tsx`
-- Both auth pages follow the same pattern: form with loading state, try/catch API call, toast for feedback, router.push on success
-- Error messages from the backend are displayed via `toast.error()` — the backend returns error text in the response body
-- Auth pages should NOT have sidebar or navigation — they use the minimal centered layout
+- `layout.tsx` is a lightweight layout component with branding and `PreferenceDock`
+- Auth pages are Client Components because they use `useAuth()`, local form state, `useRouter()`, and `toast`
+- The auth layout does not own providers; it relies on root `AppProviders`
+- Registration supports optional phone capture, which is important for ghost-member auto-linking after signup
+- Auth pages intentionally avoid sidebar/navigation chrome from `(app)`
 
 ### Testing Requirements
 
-- Test login form submission with valid credentials redirects to `/`
-- Test login form shows error toast with invalid credentials
-- Test register form submission creates account and redirects to `/`
-- Test register form validates required fields (name, email, password)
-- Test that layout renders logo link back to home page
+- Test login success redirect and error-toast behavior
+- Test register validation for required fields and password length
+- Test register success path that loads tenants and redirects correctly
+- Test layout renders logo link and preference controls
 
 ### Common Patterns
 
-- **Auth form pattern**: `useState` for form fields and loading, `useAuth()` for `login`/`register`, `toast` for feedback, `router.push('/')` on success
-- **Error display**: `catch` block calls `toast.error()` with user-friendly message
-- **Layout isolation**: Auth pages use a different visual layout than the main app — no sidebar, centered card
+- **Auth form pattern**: `useState` for fields/loading, `useAuth()` for login/register, toast feedback, redirect on success
+- **Localized UI**: use `useLocale()` for labels, validation, and helper text
+- **Post-register routing**: register page fetches tenant list and prefers first tenant dashboard when available
 
 ## Dependencies
 
 ### Internal
 
-- `../../lib/auth.tsx` — `useAuth()` hook providing `login()` and `register()` methods
-- `../../components/ui/button.tsx` — Submit buttons
-- `../../components/ui/input.tsx` — Form inputs
-- `../../components/ui/label.tsx` — Form labels
-- `../../components/ui/card.tsx` — Card container (potential future use)
+- `../../lib/auth.tsx` — auth actions and auth state
+- `../../lib/api.ts` — `tenantApi.list()` used after registration
+- `../../lib/locale-context.tsx` — translation hook
+- `../../components/PreferenceDock.tsx` — locale/theme dock in layout
+- `../../components/ui/button.tsx`, `input.tsx`, `label.tsx` — form primitives
 
 ### External
 
-| Package           | Purpose                                 |
-| ----------------- | --------------------------------------- |
-| `next/link`       | Navigation links between login/register |
-| `next/navigation` | `useRouter()` for post-auth redirect    |
-| `sonner`          | Toast notifications                     |
+| Package | Purpose |
+|---------|---------|
+| `next/link` | login/register/home links |
+| `next/navigation` | `useRouter()` redirects |
+| `sonner` | auth feedback toasts |
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

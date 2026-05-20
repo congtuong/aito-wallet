@@ -63,11 +63,23 @@ jobs:
     timeout-minutes: 20
     environment: production
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy docker-compose.prod.yml to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USERNAME }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          port: ${{ secrets.PROD_PORT || 22 }}
+          source: "docker-compose.prod.yml"
+          target: "${{ secrets.PROD_PATH }}"
+          overwrite: true
+
       - name: Deploy to Production
         uses: appleboy/ssh-action@v1.0.3
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         with:
@@ -75,20 +87,13 @@ jobs:
           username: ${{ secrets.PROD_USERNAME }}
           key: ${{ secrets.PROD_SSH_KEY }}
           port: ${{ secrets.PROD_PORT || 22 }}
-          envs: GITHUB_TOKEN,GITHUB_REPOSITORY,DOCKERHUB_USERNAME,DOCKERHUB_TOKEN
+          envs: DOCKERHUB_USERNAME,DOCKERHUB_TOKEN
           command_timeout: 20m
           script: |
             set -e
             # Ensure the deployment directory exists
             mkdir -p ${{ secrets.PROD_PATH }}
             cd ${{ secrets.PROD_PATH }}
-            DEPLOY_DIR=$(pwd)
-
-            # Clean up previous deployment to ensure a fresh start
-            find . -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-
-            # Clone repository using temporary GitHub Token passed via environment
-            git clone --depth 1 https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git .
 
             # Configure environment
             echo "${{ secrets.PROD_ENV_FILE }}" > .env
@@ -117,10 +122,8 @@ jobs:
             curl -sSf http://localhost:${NGINX_PORT:-80} > /dev/null
             echo "Deployment verified successfully!"
 
-            # Cleanup to prevent code and secret leaks - remove .git, .env and all source code
-            # Keep only the compose file to identify what's running
-            rm -rf .git .env
-            find . -maxdepth 1 ! -name 'docker-compose.prod.yml' ! -name '.' -exec rm -rf {} +
+            # Cleanup secrets to prevent leaks
+            rm -f .env
 
             # Cleanup Docker images
             docker image prune -f

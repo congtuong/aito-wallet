@@ -51,7 +51,7 @@ log_info "Make sure you are logged into Docker Hub (run 'docker login' if you ha
 
 # Run the build
 log_info "Building all services defined in ${COMPOSE_FILE}..."
-docker compose -f "$COMPOSE_FILE" build --pull
+docker compose -f "$COMPOSE_FILE" build --pull backend frontend mcp agents nginx
 
 # Run the push
 log_info "Pushing all built images to Docker Hub..."

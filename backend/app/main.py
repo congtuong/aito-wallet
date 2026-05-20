@@ -29,10 +29,9 @@ from app.routers import (
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    # Create all tables on startup if auto-create is enabled
-    if settings.AUTO_CREATE_TABLES:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+    # Create all tables on startup
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
     yield
 
 

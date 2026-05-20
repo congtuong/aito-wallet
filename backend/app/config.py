@@ -13,7 +13,6 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
-    AUTO_CREATE_TABLES: bool = True
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 

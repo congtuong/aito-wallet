@@ -1,38 +1,54 @@
 # CourtPay: Badminton Fee Management
 
-SaaS-scale group expense management for badminton groups (and beyond). Multi-tenant architecture with ghost members, multiple payment sources, flexible expense splitting, peer-to-peer transfers, and AI-powered assistance.
+CourtPay is a multi-tenant badminton group finance app for tracking expenses, member balances, payments, transfers, settlements, recurring costs, ghost-member share access, notifications, and AI-assisted workflows.
 
-## 📖 Documentation & Tutorials
+## Documentation
+- [DEVELOPMENT.md](./DEVELOPMENT.md) — local setup and developer workflow
+- [PLAN.md](./PLAN.md) — current architecture and service topology
+- [AGENTS.md](./AGENTS.md) — repo guidance for AI coding agents
+- [TUTORIAL.md](./TUTORIAL.md) — end-user guide
 
-- **[TUTORIAL.md](./TUTORIAL.md)**: Official User Guide — How to use CourtPay to manage your group.
-- **[DEVELOPMENT.md](./DEVELOPMENT.md)**: Developer Guide — How to run, test, and contribute to the project.
-- **[PLAN.md](./PLAN.md)**: Technical architecture, database schema, and API documentation.
-- **[AGENTS.md](./AGENTS.md)**: Instructions for AI coding assistants working on this repo.
+## Key Features
+- Multi-tenant groups with invite-code join flow
+- Ghost members with PIN-based share portal access
+- Quick sign-up path from the ghost dashboard to a full account
+- Cash outs with equal/custom/percentage splits
+- Manual payments, payment review, and webhook-driven payment ingestion
+- Transfers and settlement flows for balancing debts between members
+- Recurring cash outs and recurring runner coverage
+- Tenant and global notifications with action handling
+- Bank configuration, bank-list support, and QR/bank transfer flows
+- AI/copilot integration via dedicated `agents` and `mcp` services
 
-## 🚀 Quick Start
-
-### 1. Requirements
+## Local Quick Start
+### Prerequisites
 - Docker & Docker Compose
-- Python 3.13 (`uv`)
-- Node.js 22+ (`bun`)
+- Python 3.13 with `uv`
+- Bun / Node.js 22+
 
-### 2. Setup
+### Start the full stack
 ```bash
 cp .env.example .env
 docker compose up -d
 ```
 
-- **Frontend**: [http://localhost:3000](http://localhost:3000)
-- **Backend**: [http://localhost:8000/docs](http://localhost:8000/docs)
+### Local URLs
+- Frontend: [http://localhost:3000](http://localhost:3000)
+- Backend API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
+- Agent service: `http://localhost:8001`
+- MCP service: `http://localhost:8002`
+- Nginx entrypoint: [http://localhost](http://localhost)
 
-## ✨ Key Features
-- **Multi-tenancy**: Isolated groups with unique invite codes.
-- **Flexible Splitting**: Equal, custom, or percentage-based.
-- **Ghost Members**: Track debts for players without accounts.
-- **AI Copilot**: Natural language expense logging and receipt scanning.
-- **Automated Payments**: SePay integration for bank transfer auto-matching.
-- **Audit Trail**: Every change is logged and reversible.
+## Project Layout
+- `frontend/` — Next.js 16 app
+- `backend/` — FastAPI API and backend tests
+- `agents/` — agent runtime service
+- `mcp/` — MCP integration service
+- `nginx/` — reverse proxy config
 
----
+## Validation
+- Backend tests: `cd backend && uv run pytest`
+- Frontend tests: `cd frontend && bun test`
+- Frontend lint: `cd frontend && bun run lint`
 
-Built with **FastAPI**, **Next.js**, and **PostgreSQL**.
+Built with FastAPI, Next.js, PostgreSQL, and Docker Compose.

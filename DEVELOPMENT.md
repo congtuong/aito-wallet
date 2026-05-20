@@ -1,55 +1,83 @@
 # CourtPay Development Guide
 
-This document is for developers who want to contribute to CourtPay or run it locally.
+## Prerequisites
+- Docker & Docker Compose
+- Python 3.13 with [uv](https://github.com/astral-sh/uv)
+- Bun / Node.js 22+
 
-## 🛠️ Prerequisites
-- **Docker & Docker Compose**: For PostgreSQL and running services in containers.
-- **Python 3.13**: Managed via [uv](https://github.com/astral-sh/uv).
-- **Node.js 22+**: Managed via [bun](https://bun.sh/).
-
-## 🚀 Running the System Locally
-
-### 1. Environment Setup
+## Environment Setup
 ```bash
 cp .env.example .env
-# Update DATABASE_URL, JWT_SECRET, and SePay credentials if needed
 ```
+Update the env file with any required secrets or overrides such as database, JWT, and MCP-related settings.
 
-### 2. Start Services
-The easiest way to start everything is via Docker Compose:
+## Run the Full Local Stack
 ```bash
 docker compose up -d
 ```
-- **Frontend**: [http://localhost:3000](http://localhost:3000)
-- **Backend API**: [http://localhost:8000/docs](http://localhost:8000/docs)
+This starts:
+- PostgreSQL
+- FastAPI backend
+- Next.js frontend
+- MCP service
+- Agent service
+- Nginx reverse proxy
 
-### 3. Manual Development (No Docker)
-If you prefer to run services individually:
+### Default local endpoints
+- Frontend: `http://localhost:3000`
+- Backend docs: `http://localhost:8000/docs`
+- Agents: `http://localhost:8001`
+- MCP: `http://localhost:8002`
+- Nginx: `http://localhost`
 
-**Backend:**
+## Service-by-Service Development
+
+### Backend
 ```bash
 cd backend
 uv sync
 uv run uvicorn app.main:app --reload
 ```
 
-**Frontend:**
+### Frontend
 ```bash
 cd frontend
 bun install
 bun run dev
 ```
 
-## 🧪 Testing
-- **Backend**: `cd backend && uv run pytest`
-- **Frontend**: `cd frontend && bun test`
+## Common Commands
 
-## 🏗️ Architecture
-- **DDD (Domain-Driven Design)**: Logic is organized by domain in `backend/app/services/`.
-- **FastAPI**: Modern, high-performance web framework for the backend.
-- **Next.js 16**: App Router, TailwindCSS 4, and GSAP for a premium UI.
-- **Multi-tenancy**: All data is scoped by `tenant_id`.
+### Backend
+```bash
+cd backend
+uv run pytest
+uv run pytest --cov=app --cov-report=term-missing
+uv run alembic upgrade head
+```
 
-## 📜 Documentation
-- [PLAN.md](./PLAN.md): Definitive architecture and schema.
-- [AGENTS.md](./AGENTS.md): Instructions for AI assistants.
+### Frontend
+```bash
+cd frontend
+bun test
+bun run lint
+bun run build
+```
+
+## Architecture Notes
+- `backend/` is the primary API and business-logic service.
+- `frontend/` contains authenticated product flows and the public ghost-member share portal.
+- `agents/` and `mcp/` support the app's AI/agent runtime integration.
+- `nginx/` is the public-facing reverse proxy in compose-based environments.
+- Ghost-member registration works by creating a full user account and auto-linking memberships by phone when possible.
+
+## Testing Guidance
+- Prefer targeted tests for the area you changed before running broad suites.
+- Backend tests are pytest-based and use SQLite-compatible overrides in `backend/tests/conftest.py`.
+- Frontend tests use Bun + Testing Library.
+- For UI changes, run `bun run lint` in addition to relevant tests.
+
+## Documentation Map
+- [README.md](./README.md) — overview and quick start
+- [PLAN.md](./PLAN.md) — architecture snapshot
+- [AGENTS.md](./AGENTS.md) — repo guidance for AI agents

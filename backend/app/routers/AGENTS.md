@@ -1,57 +1,61 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-05-18 -->
 
 # Routers
 
 ## Purpose
-FastAPI route modules that expose REST API endpoints. Each router handles a specific domain and delegates business logic to the corresponding service. Routers use dependency injection for database sessions (`get_db`), authentication (`get_current_user`), and tenant membership validation (`get_tenant_member`). All routes are included in `main.py` via `app.include_router()`.
+FastAPI route modules that expose CourtPay's HTTP API. Routers handle auth, ghost access, tenants, members, cash outs, notes, payments, bank configs, settlements, transfers, notifications, activity, reports, recurring flows, webhooks, and agent-facing endpoints.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `auth.py` | POST `/api/auth/register`, POST `/api/auth/login`, GET `/api/auth/me`, POST `/api/auth/refresh`, GET `/api/auth/me/bank-account`, PATCH `/api/auth/me/bank-account` |
-| `tenants.py` | CRUD for tenants, POST join/leave by invite code, invite code management |
-| `members.py` | CRUD for tenant members (ghost creation, link to user, edit profile) |
-| `webhooks.py` | POST `/api/webhooks/{provider}/{tenant_id}` — receives external payment webhooks |
-| `payments.py` | Manual payment CRUD, POST verify/reject endpoints |
-| `cash_outs.py` | POST create, close, cancel, edit, delete cash outs with participant management |
-| `notes.py` | Cash out notes CRUD (create, list, delete) |
-| `transfers.py` | Peer-to-peer transfer CRUD, GET debt-summary endpoint, search query param, DELETE endpoint (admin only) |
-| `recurring.py` | Recurring cash out CRUD, toggle active/inactive |
-| `reports.py` | GET summary, monthly breakdown, debts, CSV export |
-| `notifications.py` | GET list notifications (PaginatedResponse), PATCH mark single read, POST mark-all-read |
-| `activity.py` | GET paginated audit trail with entity/action filters |
-| `bank_configs.py` | CRUD for tenant bank configs: GET list, GET by id, POST create, PATCH update, DELETE. Also exports `bank_list_router` for GET /api/bank-list |
-| `ghost.py` | Ghost member PIN auth: GET public members (no auth), POST verify PIN (returns restricted JWT), POST set PIN (phone verification), GET /me |
+| `auth.py` | Authentication, current-user, refresh, and user bank-account endpoints |
+| `ghost.py` | Public/ghost member routes including PIN verification and ghost `me` lookups |
+| `tenants.py` | Tenant creation, listing, join/leave, and management |
+| `members.py` | Tenant member CRUD and ghost-member-related management |
+| `cash_outs.py` | Cash-out creation, detail, editing, status changes, and related actions |
+| `notes.py` | Cash-out note CRUD |
+| `payments.py` | Manual payment creation, review, and listing |
+| `webhooks.py` | External payment webhook ingestion |
+| `bank_configs.py` | Tenant bank-config CRUD plus exported bank-list router |
+| `settlements.py` | Settlement-related endpoints |
+| `transfers.py` | Transfer CRUD and debt-related helpers |
+| `notifications.py` | Tenant/global notification listing and read actions |
+| `activity.py` | Audit/activity feed endpoints |
+| `reports.py` | Summary, debt, and export/report endpoints |
+| `recurring.py` | Recurring cash-out CRUD and activation toggles |
+| `agents.py` | Agent-session and AI-related API endpoints |
 
 ## For AI Agents
 
 ### Working In This Directory
-- Each router file defines an `APIRouter` with a `prefix` and `tags` for OpenAPI grouping.
-- Use `Depends(get_db)` for async DB session, `Depends(get_current_user)` for authenticated routes, `Depends(get_tenant_member)` for tenant-scoped routes.
-- Routers should be thin: extract parameters, call service, return response. Business logic lives in `services/`.
-- All new routers must be imported and included in `main.py`.
-- Path parameters typically include `tenant_id: uuid.UUID` for multi-tenant scoping.
+- Import and register every new router in `app/main.py`.
+- Keep HTTP parsing, dependency wiring, and response shaping here; keep domain rules in services.
+- Tenant- and member-aware routes should reuse shared dependencies.
+- Public ghost routes and authenticated routes have different access assumptions; do not mix them.
+- If a router's contract changes, update the corresponding schemas and tests together.
 
 ### Testing Requirements
-- Test each router via the `async_client` fixture from `tests/conftest.py`.
-- Include auth headers: `headers={"Authorization": f"Bearer {token}"}`.
-- Test both success and error cases (404, 403, 422).
+- Use `async_client` for router-level verification.
+- Cover auth, permission, and tenant-boundary failures, not just happy paths.
+- Add/update tests when route registration, response shape, or error semantics change.
 
 ### Common Patterns
-- **Route signature**: `async def create_cash_out(tenant_id: uuid.UUID, body: CashOutCreate, db: Annotated[AsyncSession, Depends(get_db)], member: Annotated[TenantMember, Depends(get_tenant_member)]):`
-- **Service instantiation**: Create service instance per request: `svc = CashOutService(db)`.
-- **Response wrapping**: Return Pydantic response models directly; FastAPI handles serialization.
+- **`APIRouter` per domain**
+- **`Depends(get_db)` for async DB sessions**
+- **`Depends(get_current_user)` / tenant-member dependencies for access control**
+- **Per-request service instantiation**
 
 ## Dependencies
 
 ### Internal
-- `../services/` — Domain services that routers delegate to
-- `../schemas/` — Pydantic request/response models for validation
-- `../shared/dependencies.py` — `get_current_user`, `get_tenant_member`
-- `../database.py` — `get_db` session dependency
+- `../schemas/` — request/response contracts
+- `../services/` — business logic
+- `../shared/dependencies.py` — auth and tenant-scoping helpers
+- `../database.py` — DB session dependency
 
 ### External
-- fastapi (APIRouter, Depends, HTTPException)
+- FastAPI
+- SQLAlchemy async session types
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

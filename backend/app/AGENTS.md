@@ -1,52 +1,63 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-05-18 -->
 
 # App (Application Core)
 
 ## Purpose
-Core application package containing the FastAPI application factory, configuration, database setup, and all domain modules. The app is structured using DDD principles: models define the data layer, schemas handle request/response validation, routers expose HTTP endpoints, services contain business logic, and shared provides cross-cutting infrastructure.
+Core FastAPI application package for CourtPay. It contains configuration, database wiring, auth helpers, ORM models, Pydantic schemas, routers, domain services, and shared infrastructure for tenant, finance, ghost-member, notification, settlement, and agent-session flows.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `main.py` | FastAPI app with lifespan (auto-creates tables), CORS middleware, all 15 routers included, `/health` endpoint |
-| `config.py` | `Settings` via pydantic-settings: `DATABASE_URL`, `JWT_SECRET`, `JWT_ALGORITHM` (HS256), `JWT_EXPIRE_MINUTES` (1440), `CORS_ORIGINS` |
-| `database.py` | Async SQLAlchemy engine + `async_sessionmaker` with auto-commit/rollback in `get_db()` generator |
+| `main.py` | FastAPI app, lifespan table creation, CORS middleware, router inclusion, and `/health` endpoint |
+| `config.py` | Environment-backed settings such as database, JWT, and CORS configuration |
+| `database.py` | Async engine, session factory, and request-scoped DB dependency |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `models/` | SQLAlchemy ORM models (16 models across 12 files (including agents.py with AI/Telegram models, bank_config.py)) with UUID PKs and `BaseMixin` |
-| `routers/` | FastAPI route modules (15 modules — added bank_configs, ghost) exposing REST endpoints under `/api/` |
-| `schemas/` | Pydantic v2 models for request/response validation (13 modules — added pagination, bank_config) |
-| `services/` | Domain services organized by bounded context (9 domains) — internal additions: notifications/actions.py, payments/bankqr.py |
-| `auth/` | JWT token creation/verification and password hashing with bcrypt |
-| `shared/` | Cross-cutting: generic repository, FastAPI dependencies, activity logging |
+| `auth/` | Password hashing and JWT helpers |
+| `models/` | SQLAlchemy models including tenant finance, bank config, settlement, and agent entities |
+| `routers/` | FastAPI route modules for the current API surface |
+| `schemas/` | Pydantic request/response contracts |
+| `services/` | Domain-oriented business logic |
+| `shared/` | Shared repository, dependencies, and activity helpers |
+| `tasks/` | Background/backend task modules such as the recurring runner |
 
 ## For AI Agents
 
 ### Working In This Directory
-- Import order: `app.config` -> `app.database` -> `app.models` -> `app.shared` -> `app.auth` -> `app.services` -> `app.routers`.
-- `main.py` imports all models with `from app.models import *` to ensure they register with `Base.metadata` for table creation.
-- `database.py` provides `get_db()` as an async generator dependency — routers use `Depends(get_db)`.
-- The lifespan handler calls `Base.metadata.create_all` on startup (suitable for dev; Alembic handles production migrations).
+- `main.py` is the quickest way to see what the live backend exposes today.
+- `from app.models import *` exists so all tables register with `Base.metadata`.
+- Keep routers thin and move business rules into `services/`.
+- Tenant-scoped access control should go through shared dependencies rather than ad-hoc checks.
+- Be aware that this app serves both public ghost routes and authenticated app routes.
 
 ### Testing Requirements
-- Tests override `get_db` dependency with test session from `conftest.py`.
-- All new routers should be included in `main.py` and tested via the `async_client` fixture.
+- New app-surface changes should usually touch both a router/schema test path and a service/domain test path.
+- When changing dependencies or auth behavior, verify the relevant backend tests still cover token, tenant, and ghost access.
 
 ### Common Patterns
-- **Router registration**: Create router in `routers/`, import in `main.py`, include with `app.include_router()`.
-- **Dependency injection**: Use `Depends(get_db)` for DB sessions, `Depends(get_current_user)` for auth, `Depends(get_tenant_member)` for tenant-scoped operations.
-- **Schema naming**: `*Create`, `*Update`, `*Response` suffixes for Pydantic models.
-- **Multi-tenancy**: All routers receive `tenant_id` via path parameter; `get_tenant_member` dependency validates membership.
+- **Router registration in `main.py`**
+- **Async dependency injection with `Depends`**
+- **Schema naming with `*Create`, `*Update`, `*Response`**
+- **Domain services per bounded context**
+- **Multi-tenant enforcement through dependency helpers**
 
 ## Dependencies
 
 ### Internal
-- `../` (backend root) — `pyproject.toml` for dependencies, `alembic.ini` for migrations
+- `../pyproject.toml` — runtime and test dependencies
+- `./routers/AGENTS.md` — router-specific guidance
+- `./services/AGENTS.md` — service-layer guidance
+- `./models/AGENTS.md` — model-layer guidance
+- `./schemas/AGENTS.md` — schema guidance
+- `./shared/AGENTS.md` — shared infrastructure guidance
 
 ### External
-- fastapi, sqlalchemy[asyncio], pydantic-settings, PyJWT, bcrypt
+- FastAPI
+- SQLAlchemy
+- pydantic-settings
+- PyJWT
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

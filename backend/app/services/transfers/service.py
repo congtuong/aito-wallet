@@ -118,7 +118,81 @@ class TransferService:
                 {"amount": amount, "description": description},
             )
 
+        if from_id is not None and status in ("pending", "progressing"):
+            await self._notify_debtor_batch_settlement(
+                tenant_id=tenant_id,
+                from_id=from_id,
+                to_id=to_id,
+                transfer_amount=amount,
+                transfer_desc=description,
+                created_by=created_by,
+            )
+
         return transfer
+
+    async def _notify_debtor_batch_settlement(
+        self,
+        tenant_id: uuid.UUID,
+        from_id: uuid.UUID,
+        to_id: uuid.UUID,
+        transfer_amount: int,
+        transfer_desc: str | None,
+        created_by: uuid.UUID | None = None,
+    ) -> None:
+        """Helper to group the transfer into a SettlementBatch and notify the debtor via active channels."""
+        # Fetch debtor and creditor names
+        debtor = await self.session.get(TenantMember, from_id)
+        creditor = await self.session.get(TenantMember, to_id)
+        if not debtor or not creditor:
+            return
+
+        # Get/Create the batch settlement
+        from app.services.settlements.service import SettlementService
+
+        settlement_service = SettlementService(self.session)
+        try:
+            batch = await settlement_service.get_or_create_batch(
+                tenant_id=tenant_id,
+                from_member_id=from_id,
+                to_member_id=to_id,
+                created_by=created_by or to_id,
+            )
+        except Exception:
+            # If no pending debts found (should not happen as we just inserted one), skip
+            return
+
+        # Create the notification message
+        title = "Khoản nợ mới cần tất toán"
+        desc_str = (
+            f"Nội dung: {transfer_desc}" if transfer_desc else "Không có nội dung"
+        )
+        message = (
+            f"Bạn có khoản nợ mới {transfer_amount:,} VND từ {creditor.name}. "
+            f"{desc_str}. "
+            f"Tổng dư nợ cần tất toán hiện tại: {batch.total_amount:,} VND."
+        )
+
+        # Construct composite notification channel
+        from app.services.notifications.in_app import InAppChannel
+        from app.services.notifications.telegram import TelegramChannel
+        from app.services.notifications.composite import CompositeNotificationChannel
+        from app.services.notifications.service import NotificationService
+
+        in_app = InAppChannel(self.session)
+        telegram = TelegramChannel(self.session)
+
+        composite = CompositeNotificationChannel([in_app, telegram])
+        notif_service = NotificationService(composite)
+
+        # Dispatch notification
+        await notif_service.create(
+            tenant_id=tenant_id,
+            member_id=from_id,
+            type="debt_transfer_created",
+            title=title,
+            message=message,
+            notif_metadata={"batch_id": str(batch.id)},
+        )
 
     async def list_for_cash_out(self, cash_out_id: uuid.UUID) -> list[Transfer]:
         stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_id)

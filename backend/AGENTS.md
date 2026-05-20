@@ -1,61 +1,62 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-04-13 | Updated: 2026-05-18 -->
 
 # Backend
 
 ## Purpose
-FastAPI (Python 3.13) backend for the Badminton Fee Management application. Provides a REST API for managing badminton group expenses, payments, cash outs, transfers, and member balances. Uses async SQLAlchemy with PostgreSQL, Alembic migrations, JWT authentication, and a DDD (Domain-Driven Design) architecture organized by bounded contexts. Multi-tenant: all data is scoped by `tenant_id`. All monetary values are VND integers.
+FastAPI backend for CourtPay. It owns authentication, tenant and member management, ghost-member access, expenses, payments, settlements, recurring flows, notifications, reports, bank configuration, and agent-related API surfaces. The backend uses async SQLAlchemy, JWT auth, Alembic migrations, and a domain-oriented service layout.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `pyproject.toml` | Project metadata and dependencies (fastapi, sqlalchemy[asyncio], asyncpg, alembic, PyJWT, passlib[bcrypt], pydantic-settings, httpx, bcrypt) |
-| `Dockerfile` | Python 3.13 image with uv package manager |
-| `alembic.ini` | Alembic configuration pointing to `app.database` |
-| `.env.example` | Environment template: DATABASE_URL, JWT_SECRET, CORS_ORIGINS |
-| `uv.lock` | Lockfile for uv dependency manager |
+| `pyproject.toml` | Backend Python dependencies and pytest/dev tooling |
+| `Dockerfile` | Container image for the API service |
+| `alembic.ini` | Alembic configuration |
+| `uv.lock` | Locked Python dependency graph for uv |
+| `app/main.py` | FastAPI app setup, CORS, router registration, and `/health` |
+| `tests/conftest.py` | Shared backend test fixtures and SQLite compatibility setup |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `app/` | Application source code (FastAPI app, models, routers, schemas, services, auth, shared utilities) |
-| `tests/` | Test suite (pytest-asyncio with SQLite in-memory, 26 test files) |
-| `alembic/` | Database migration scripts (standard Alembic, no AGENTS.md needed) |
+| `app/` | Application code: models, schemas, routers, services, auth, and shared infrastructure |
+| `tests/` | Backend pytest suite covering services, routers, security, and integration behavior |
+| `alembic/` | Database migration scripts |
 
 ## For AI Agents
 
 ### Working In This Directory
-- Run `uv sync` to install dependencies (uv is the package manager, not pip).
-- Run `uv run pytest` to execute the full test suite.
-- Run `uv run uvicorn app.main:app --reload` to start the dev server.
-- Migrations: `alembic revision --autogenerate -m "desc"` and `alembic upgrade head`.
-- All monetary values are VND integers (no float/Decimal). Keep this convention.
-- The app uses `lifespan` context manager to auto-create tables on startup (dev mode).
+- Run `uv sync` to install dependencies.
+- Run the API with `uv run uvicorn app.main:app --reload`.
+- `app/main.py` is the source of truth for the currently active router surface.
+- This backend supports both full-account and ghost-member flows.
+- Table creation happens in the lifespan handler for local/dev startup; production migrations still belong to Alembic.
 
 ### Testing Requirements
-- Tests use `pytest-asyncio` with in-memory SQLite (via aiosqlite).
-- `conftest.py` monkey-patches settings and replaces PostgreSQL-specific types (UUID, JSONB) for SQLite compatibility.
-- Run full suite: `uv run pytest` from this directory.
-- Run with coverage: `uv run pytest --cov=app --cov-report=term-missing`.
+- Full backend suite: `uv run pytest`
+- Coverage run: `uv run pytest --cov=app --cov-report=term-missing`
+- Prefer router tests for API contract changes and service tests for domain-logic changes.
+- Keep multi-tenant and auth/ghost boundaries covered when changing access rules.
 
 ### Common Patterns
-- **DDD by domain**: Services are organized into domain folders under `app/services/{domain}/`, each containing `service.py` and optional `protocols.py` with `typing.Protocol` interfaces.
-- **Strategy pattern**: Used for split calculations (`SplitStrategy`), payment parsing (`PaymentParser`), and notification channels (`NotificationChannel`).
-- **Repository pattern**: `SQLAlchemyRepository` in `app/shared/repository.py` provides generic CRUD; services compose it for domain operations.
-- **Multi-tenancy**: Every model has `tenant_id`; every router extracts it via path or dependency. Use `get_tenant_member` dependency to enforce membership.
-- **Activity logging**: All mutating service operations call `log_activity()` from `app/shared/activity.py`.
+- **Thin routers, rich services**
+- **Async SQLAlchemy sessions** via shared DB dependency
+- **Repository + activity logging** for common persistence and audit behavior
+- **Domain folders under `app/services/`** for business logic organization
+- **Ghost + authenticated auth paths** living side by side
 
 ## Dependencies
 
 ### Internal
-- `app/` — All application source code
-- `tests/` — Test suite
+- `app/AGENTS.md` — app-core guidance
+- `tests/AGENTS.md` — backend testing guidance
 
 ### External
-- fastapi, uvicorn[standard]
-- sqlalchemy[asyncio], asyncpg, alembic
-- pydantic-settings, python-dotenv
-- PyJWT, passlib[bcrypt], bcrypt
-- python-multipart, email-validator, httpx
+- FastAPI
+- SQLAlchemy asyncio + asyncpg
+- Alembic
+- PyJWT
+- passlib/bcrypt
+- pytest / pytest-asyncio / httpx / aiosqlite
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

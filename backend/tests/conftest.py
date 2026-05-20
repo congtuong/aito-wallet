@@ -29,6 +29,8 @@ class _TestSettings:
         self.REFRESH_TOKEN_EXPIRE_MINUTES = int(os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080"))
         self.JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
         self.CORS_ORIGINS = "http://localhost:3000"
+        self.TELEGRAM_BOT_TOKEN = None
+        self.FRONTEND_URL = "http://localhost:3000"
 
         # Add the properties that the code expects
         self.jwt_expiration_minutes = self.JWT_EXPIRE_MINUTES

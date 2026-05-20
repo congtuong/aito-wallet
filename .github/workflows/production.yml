@@ -114,7 +114,7 @@ jobs:
 
             # Run database migrations
             echo "Running database migrations..."
-            docker compose -f docker-compose.prod.yml exec -T backend python scripts/setup_db.py
+            docker compose -f docker-compose.prod.yml exec -T backend uv run python scripts/setup_db.py
 
             # Verify Deployment Health before removing secrets
             set -a && source .env && set +a

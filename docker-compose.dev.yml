@@ -57,7 +57,7 @@ services:
 
   worker:
     build: ./backend
-    command: python -m arq app.tasks.worker.WorkerSettings
+    command: uv run python -m arq app.tasks.worker.WorkerSettings
     env_file: .env
     depends_on:
       db:

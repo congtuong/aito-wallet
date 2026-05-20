@@ -42,6 +42,8 @@ services:
     restart: always
     # No ports exposed, accessible via nginx
     env_file: .env
+    environment:
+      - AUTO_CREATE_TABLES=false
     depends_on:
       db:
         condition: service_healthy
@@ -62,6 +64,8 @@ services:
     command: python -m arq app.tasks.worker.WorkerSettings
     restart: always
     env_file: .env
+    environment:
+      - AUTO_CREATE_TABLES=false
     depends_on:
       db:
         condition: service_healthy

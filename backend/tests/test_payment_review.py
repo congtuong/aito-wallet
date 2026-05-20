@@ -73,7 +73,10 @@ class TestPaymentReview:
         await service.request_review(tenant.id, transfer.id, member.id)
 
         # Verify notification
-        stmt = select(Notification).where(Notification.member_id == receive_member.id)
+        stmt = select(Notification).where(
+            Notification.member_id == receive_member.id,
+            Notification.type == "transfer_approval",
+        )
         result = await db_session.execute(stmt)
         notifications = list(result.scalars().all())
 

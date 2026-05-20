@@ -31,6 +31,8 @@ class _TestSettings:
         self.CORS_ORIGINS = "http://localhost:3000"
         self.TELEGRAM_BOT_TOKEN = None
         self.FRONTEND_URL = "http://localhost:3000"
+        self.REDIS_HOST = "localhost"
+        self.REDIS_PORT = 6379
 
         # Add the properties that the code expects
         self.jwt_expiration_minutes = self.JWT_EXPIRE_MINUTES

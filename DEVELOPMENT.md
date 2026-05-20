@@ -64,6 +64,47 @@ bun run lint
 bun run build
 ```
 
+## Production Deployment
+
+### 1. Build and Push Images (CI/CD or Locally)
+Since the production server has limited capacity and cannot compile the Next.js frontend locally, all production Docker images must be pre-built and pushed to Docker Hub.
+
+**Option A: GitHub Actions (Automated)**
+Pushes or merges to the release/main branch trigger the `.github/workflows/production.yml` workflow, which:
+1. Logs into Docker Hub.
+2. Builds optimized Docker images for all services.
+3. Pushes them to Docker Hub.
+4. SSHs into the production server, runs `docker compose pull`, and restarts the containers.
+
+**Option B: Local Script (Manual)**
+To build and push all production images manually from your local machine:
+```bash
+# Make sure you are logged in to Docker Hub: docker login
+./scripts/build_and_push.sh
+```
+
+### 2. Configure Server Environment Variables
+Ensure the remote production server has its `.env` configured with the correct runtime environment variables:
+```env
+NEXT_PUBLIC_API_URL=https://courtpay.yourdomain.com
+NEXT_PUBLIC_AGENTS_URL=https://courtpay.yourdomain.com
+JWT_SECRET=your-production-jwt-secret
+# ... other required production variables
+```
+> [!NOTE]
+> The pre-built frontend image utilizes **Runtime Environment Substitution**. When the container starts, `/entrypoint.sh` automatically scans the Next.js bundle and replaces baked-in placeholders with these actual runtime values. If left blank, they safely default to relative paths routed automatically via Nginx.
+
+### 3. Apply Deployment on the Server
+To update the server to the latest pushed images, run the following on the remote server:
+```bash
+# 1. Pull the latest pre-built images from Docker Hub
+docker compose -f docker-compose.prod.yml pull
+
+# 2. Restart the stack using the new images without locally compiling
+docker compose -f docker-compose.prod.yml up -d --no-build
+```
+
+
 ## Architecture Notes
 - `backend/` is the primary API and business-logic service.
 - `frontend/` contains authenticated product flows and the public ghost-member share portal.

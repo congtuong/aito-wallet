@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000"
     TELEGRAM_BOT_TOKEN: str | None = None
     FRONTEND_URL: str = "http://localhost:3000"
+    REDIS_HOST: str = "redis"
+    REDIS_PORT: int = 6379
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 

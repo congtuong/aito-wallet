@@ -32,7 +32,10 @@ async def create_transfer(
             detail="Cannot create transfers on behalf of other members",
         )
 
-    service = TransferService(db)
+    from app.tasks.queue import ArqQueue
+    from app.services.cache.service import RedisCacheService
+
+    service = TransferService(db, queue=ArqQueue(), cache=RedisCacheService())
     try:
         transfer = await service.create(
             tenant_id=tenant_id,
@@ -55,7 +58,9 @@ async def get_debt_summary(
     db: AsyncSession = Depends(get_db),
 ):
     """Get aggregated debt summary for a tenant."""
-    service = TransferService(db)
+    from app.services.cache.service import RedisCacheService
+
+    service = TransferService(db, cache=RedisCacheService())
     return await service.get_debt_summary(tenant_id, member_id=current_member.id)
 
 
@@ -107,7 +112,9 @@ async def delete_transfer(
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a transfer and reverse balance changes."""
-    service = TransferService(db)
+    from app.services.cache.service import RedisCacheService
+
+    service = TransferService(db, cache=RedisCacheService())
     deleted = await service.delete(tenant_id, transfer_id)
     if not deleted:
         raise HTTPException(

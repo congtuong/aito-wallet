@@ -26,18 +26,25 @@ from app.services.settlements.service import SettlementService
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
+from app.services.cache.service import CacheService
 
 
 class PaymentService:
     """Service for manual payment workflows and payment webhooks."""
 
-    def __init__(self, db: AsyncSession, parser: PaymentParser) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        parser: PaymentParser,
+        cache: CacheService | None = None,
+    ) -> None:
         self.db = db
         self.parser = parser
         self.webhook_repo = SQLAlchemyRepository(PaymentWebhook, db)
         self.member_repo = SQLAlchemyRepository(TenantMember, db)
         self.user_repo = SQLAlchemyRepository(User, db)
         self.transfer_repo = SQLAlchemyRepository(Transfer, db)
+        self.cache = cache
 
     async def process_webhook(
         self,
@@ -112,7 +119,9 @@ class PaymentService:
                 return webhook
 
             if transfer.status in ["pending", "progressing"]:
-                completed_transfer = await TransferService(self.db).complete(
+                completed_transfer = await TransferService(
+                    self.db, cache=self.cache
+                ).complete(
                     transfer.id,
                     settled_by_webhook_id=webhook.id,
                 )
@@ -189,6 +198,8 @@ class PaymentService:
             transfer.id,
         )
         await recalculate(self.db, transfer.to_member_id)
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
         return transfer
 
     async def reject(
@@ -227,6 +238,8 @@ class PaymentService:
             "payment",
             transfer.id,
         )
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
         return transfer
 
     async def request_review(
@@ -298,6 +311,8 @@ class PaymentService:
             notif_metadata=actions.to_dict(),
         )
 
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{transfer.tenant_id}:*")
         return transfer
 
     async def approve_payment(
@@ -341,6 +356,8 @@ class PaymentService:
         if transfer.from_member_id:
             await recalculate(self.db, transfer.from_member_id)
 
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{transfer.tenant_id}:*")
         return transfer
 
     async def reject_payment(

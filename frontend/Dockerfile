@@ -11,7 +11,9 @@ RUN bun install --frozen-lockfile
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Set environment variables for build
+# Set environment variables for build to placeholders for runtime substitution
+ENV NEXT_PUBLIC_API_URL=APP_NEXT_PUBLIC_API_URL_PLACEHOLDER
+ENV NEXT_PUBLIC_AGENTS_URL=APP_NEXT_PUBLIC_AGENTS_URL_PLACEHOLDER
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 
@@ -32,6 +34,10 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# Copy entrypoint script and make it executable
+COPY --chown=nextjs:nodejs entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
 USER nextjs
 
 EXPOSE 3000
@@ -39,4 +45,5 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
+ENTRYPOINT ["/entrypoint.sh"]
 CMD ["node", "server.js"]

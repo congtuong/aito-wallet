@@ -37,6 +37,7 @@ services:
       - default
 
   backend:
+    image: congtuong/courtpay-backend:latest
     build: ./backend
     restart: always
     # No ports exposed, accessible via nginx
@@ -56,6 +57,7 @@ services:
       - internal
 
   worker:
+    image: congtuong/courtpay-backend:latest
     build: ./backend
     command: python -m arq app.tasks.worker.WorkerSettings
     restart: always
@@ -70,12 +72,13 @@ services:
       - internal
 
   frontend:
+    image: congtuong/courtpay-frontend:latest
     build: ./frontend
     restart: always
     # No ports exposed, accessible via nginx
     environment:
-      - NEXT_PUBLIC_API_URL=
-      - NEXT_PUBLIC_AGENTS_URL=
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+      - NEXT_PUBLIC_AGENTS_URL=${NEXT_PUBLIC_AGENTS_URL}
       - AGENTS_URL=http://agents:8001
     depends_on:
       backend:
@@ -84,6 +87,7 @@ services:
       - default
 
   mcp:
+    image: congtuong/courtpay-mcp:latest
     build: ./mcp
     restart: always
     env_file: .env
@@ -104,6 +108,7 @@ services:
       - internal
 
   agents:
+    image: congtuong/courtpay-agents:latest
     build: ./agents
     restart: always
     # No ports exposed, accessible via nginx
@@ -129,6 +134,7 @@ services:
       - default
 
   nginx:
+    image: congtuong/courtpay-nginx:latest
     build: ./nginx
     restart: always
     ports:

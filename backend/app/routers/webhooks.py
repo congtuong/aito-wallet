@@ -41,7 +41,9 @@ async def get_payment_service(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported payment provider: {provider}",
         )
-    return PaymentService(db, parser)
+    from app.services.cache.service import RedisCacheService
+
+    return PaymentService(db, parser, cache=RedisCacheService())
 
 
 @router.post("/{provider}/{user_id}")

@@ -26,7 +26,9 @@ router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"]
 async def get_payment_service(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PaymentService:
-    return PaymentService(db, SePayParser())
+    from app.services.cache.service import RedisCacheService
+
+    return PaymentService(db, SePayParser(), cache=RedisCacheService())
 
 
 @router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)

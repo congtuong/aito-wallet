@@ -12,15 +12,22 @@ from app.services.members.balance import recalculate
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
 from app.tasks.queue import TaskQueue
+from app.services.cache.service import CacheService
 
 
 class TransferService:
     """Service for managing money transfers between members."""
 
-    def __init__(self, session: AsyncSession, queue: TaskQueue | None = None):
+    def __init__(
+        self,
+        session: AsyncSession,
+        queue: TaskQueue | None = None,
+        cache: CacheService | None = None,
+    ):
         self.session = session
         self.repo = SQLAlchemyRepository(Transfer, session)
         self.queue = queue
+        self.cache = cache
 
     async def create(
         self,
@@ -141,6 +148,9 @@ class TransferService:
                     created_by=created_by,
                 )
 
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
+
         return transfer
 
     async def _notify_debtor_batch_settlement(
@@ -218,6 +228,12 @@ class TransferService:
         member_id: uuid.UUID | None = None,
     ) -> dict:
         """Get aggregated debt summary across all transfers."""
+        cache_key = f"tenant:{tenant_id}:member:{member_id or 'none'}:summary"
+        if self.cache:
+            cached_val = await self.cache.get(cache_key)
+            if cached_val is not None:
+                return cached_val
+
         # Total pending amount + count
         pending_stmt = select(
             func.coalesce(func.sum(Transfer.amount), 0),
@@ -245,12 +261,17 @@ class TransferService:
             )
             my_pending = (await self.session.execute(my_stmt)).scalar()
 
-        return {
+        summary = {
             "total_pending_amount": total_pending,
             "pending_count": pending_count,
             "progressing_count": progressing_count,
             "my_pending_amount": my_pending,
         }
+
+        if self.cache:
+            await self.cache.set(cache_key, summary, expire=600)
+
+        return summary
 
     async def complete(
         self,
@@ -285,6 +306,9 @@ class TransferService:
             "transfer",
             transfer.id,
         )
+
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{transfer.tenant_id}:*")
 
         return transfer
 
@@ -321,6 +345,9 @@ class TransferService:
             "transfer",
             transfer_id,
         )
+
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
 
         return True
 

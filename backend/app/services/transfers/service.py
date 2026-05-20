@@ -11,14 +11,16 @@ from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
+from app.tasks.queue import TaskQueue
 
 
 class TransferService:
     """Service for managing money transfers between members."""
 
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, queue: TaskQueue | None = None):
         self.session = session
         self.repo = SQLAlchemyRepository(Transfer, session)
+        self.queue = queue
 
     async def create(
         self,
@@ -119,14 +121,25 @@ class TransferService:
             )
 
         if from_id is not None and status in ("pending", "progressing"):
-            await self._notify_debtor_batch_settlement(
-                tenant_id=tenant_id,
-                from_id=from_id,
-                to_id=to_id,
-                transfer_amount=amount,
-                transfer_desc=description,
-                created_by=created_by,
-            )
+            if self.queue:
+                await self.queue.enqueue(
+                    "send_debt_notification_job",
+                    str(tenant_id),
+                    str(from_id),
+                    str(to_id),
+                    amount,
+                    description,
+                    str(created_by) if created_by else None,
+                )
+            else:
+                await self._notify_debtor_batch_settlement(
+                    tenant_id=tenant_id,
+                    from_id=from_id,
+                    to_id=to_id,
+                    transfer_amount=amount,
+                    transfer_desc=description,
+                    created_by=created_by,
+                )
 
         return transfer
 

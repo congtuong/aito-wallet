@@ -22,6 +22,20 @@ services:
     networks:
       - internal
 
+  redis:
+    image: redis:7-alpine
+    restart: always
+    # Broker is isolated within the internal network for security
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - internal
+      - default
+
   backend:
     build: ./backend
     restart: always
@@ -37,6 +51,20 @@ services:
       retries: 5
       start_period: 30s
     # No local code volumes in production
+    networks:
+      - default
+      - internal
+
+  worker:
+    build: ./backend
+    command: python -m arq app.tasks.worker.WorkerSettings
+    restart: always
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - default
       - internal

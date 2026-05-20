@@ -24,6 +24,20 @@ services:
       - internal
       - default
 
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+      - default
+
   backend:
     build: ./backend
     restart: always
@@ -39,6 +53,22 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    volumes:
+      - ./backend:/app
+    networks:
+      - default
+      - internal
+
+  worker:
+    build: ./backend
+    command: python -m arq app.tasks.worker.WorkerSettings
+    restart: always
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./backend:/app
     networks:

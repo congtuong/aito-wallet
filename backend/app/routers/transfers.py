@@ -32,7 +32,9 @@ async def create_transfer(
             detail="Cannot create transfers on behalf of other members",
         )
 
-    service = TransferService(db)
+    from app.tasks.queue import ArqQueue
+
+    service = TransferService(db, queue=ArqQueue())
     try:
         transfer = await service.create(
             tenant_id=tenant_id,

@@ -515,7 +515,9 @@ class CashOutService:
         return await self._get_with_details(cash_out.id)
 
     async def _sync_settlement_transfers(self, cash_out: CashOut) -> None:
-        transfer_service = TransferService(self.session)
+        from app.tasks.queue import ArqQueue
+
+        transfer_service = TransferService(self.session, queue=ArqQueue())
         existing_transfers = await transfer_service.list_for_cash_out(cash_out.id)
 
         # Get current split IDs

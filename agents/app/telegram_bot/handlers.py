@@ -485,9 +485,36 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
 
     chat = update.effective_chat
     bot_username = context.bot.username
+    if not bot_username:
+        try:
+            bot_info = await context.bot.get_me()
+            bot_username = bot_info.username
+        except Exception:
+            bot_username = "bot"
 
-    # In groups/channels, only respond if the bot is mentioned or replied to
+    # In groups/channels, only respond if the bot is mentioned, replied to, or has been added to the group
     if chat and chat.type in ["group", "supergroup", "channel"]:
+        # Check if the bot itself was added to the group
+        is_bot_added = False
+        if update.message.new_chat_members:
+            for m in update.message.new_chat_members:
+                if m.username == bot_username:
+                    is_bot_added = True
+                    break
+
+        if is_bot_added:
+            bot_username_or_default = bot_username or "bot"
+            await update.message.reply_text(
+                "👋 Xin chào cả nhóm! Tôi là <b>CourtPay</b> - Trợ lý quản lý chi phí cầu lông.\n\n"
+                "Tôi có thể giúp nhóm tự động quản lý thành viên, theo dõi chi phí sân, và tính toán số tiền đóng/nợ của mỗi người một cách minh bạch.\n\n"
+                "💡 <b>Cách sử dụng trong nhóm:</b>\n"
+                f"• Tag tôi kèm yêu cầu của bạn (Ví dụ: <code>@{bot_username_or_default} kiểm tra số dư</code>)\n"
+                "• Trả lời (Reply) trực tiếp tin nhắn của tôi để chat tiếp.\n\n"
+                f"⚠️ <b>Lưu ý:</b> Để tôi có thể nhận diện và lưu lịch sử, các thành viên vui lòng nhấn vào tên tôi @{bot_username_or_default} để chat riêng và gửi lệnh <code>/start</code> để liên kết tài khoản của mình trước nhé!",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
         has_mention = False
         message_text = (update.message.text or update.message.caption or "")
         if bot_username and f"@{bot_username}" in message_text:
@@ -509,21 +536,27 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
         if not member:
             # Unregistered user — send friendly onboarding message
             bot_username_or_default = bot_username or "bot"
-            await update.message.reply_text(
-                "👋 Xin chào! Tôi là trợ lý quản lý chi phí cầu lông.\n\n"
-                "Để sử dụng bot, bạn cần liên kết tài khoản Telegram:\n\n"
-                f"1️⃣ Truy cập trang web {settings.WEB_URL}\n"
-                f"    - Nếu bạn chưa có tài khoản, đăng ký tài khoản tại {settings.WEB_URL}/login\n"
-                "2️⃣ Vào phần **Cài đặt** → **Kết nối Telegram**\n"
-                "3️⃣ Nhấn nút **Kết nối Telegram**\n\n"
-                "Sau khi liên kết, bạn có thể chat với tôi để:\n"
-                "• 💰 Kiểm tra số dư\n"
-                "• 📝 Tạo chi phí mới\n"
-                "• 💸 Ghi nhận chuyển tiền\n"
-                "• 📊 Xem báo cáo tổng kết\n\n"
-                f"Hoặc dùng /start để bắt đầu liên kết.",
-                parse_mode=ParseMode.MARKDOWN,
-            )
+            if chat and chat.type in ["group", "supergroup", "channel"]:
+                await update.message.reply_text(
+                    "❌ Tài khoản của bạn chưa được liên kết với hệ thống.\n"
+                    f"Vui lòng chat riêng với tôi qua @{bot_username_or_default} và gửi lệnh /start để liên kết tài khoản.",
+                )
+            else:
+                await update.message.reply_text(
+                    "👋 Xin chào! Tôi là trợ lý quản lý chi phí cầu lông.\n\n"
+                    "Để sử dụng bot, bạn cần liên kết tài khoản Telegram:\n\n"
+                    f"1️⃣ Truy cập trang web {settings.WEB_URL}\n"
+                    f"    - Nếu bạn chưa có tài khoản, đăng ký tài khoản tại {settings.WEB_URL}/login\n"
+                    "2️⃣ Vào phần **Cài đặt** → **Kết nối Telegram**\n"
+                    "3️⃣ Nhấn nút **Kết nối Telegram**\n\n"
+                    "Sau khi liên kết, bạn có thể chat với tôi để:\n"
+                    "• 💰 Kiểm tra số dư\n"
+                    "• 📝 Tạo chi phí mới\n"
+                    "• 💸 Ghi nhận chuyển tiền\n"
+                    "• 📊 Xem báo cáo tổng kết\n\n"
+                    f"Hoặc dùng /start để bắt đầu liên kết.",
+                    parse_mode=ParseMode.MARKDOWN,
+                )
         else:
             # Registered user sent a non-text message (photo, sticker, voice, etc.)
             await update.message.reply_text(
@@ -541,6 +574,12 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
     message = update.message
     chat = update.effective_chat
     bot_username = context.bot.username
+    if not bot_username:
+        try:
+            bot_info = await context.bot.get_me()
+            bot_username = bot_info.username
+        except Exception:
+            bot_username = "bot"
     caption = (message.caption or "").strip()
 
     if chat and chat.type in ["group", "supergroup", "channel"]:
@@ -611,6 +650,12 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     user_text = update.message.text
     chat = update.effective_chat
     bot_username = context.bot.username
+    if not bot_username:
+        try:
+            bot_info = await context.bot.get_me()
+            bot_username = bot_info.username
+        except Exception:
+            bot_username = "bot"
 
     # Check if we should respond
     if chat and chat.type in ["group", "supergroup", "channel"]:
@@ -681,9 +726,16 @@ async def _process_user_message(
         member_info = await get_linked_member(db, update.effective_user.id)
 
         if not member_info:
-            await update.message.reply_text(
-                "❌ Tài khoản chưa liên kết. Vui lòng dùng /start để liên kết."
-            )
+            bot_username = context.bot.username or "bot"
+            if chat and chat.type in ["group", "supergroup", "channel"]:
+                await update.message.reply_text(
+                    "❌ Tài khoản của bạn chưa được liên kết với hệ thống.\n"
+                    f"Vui lòng chat riêng với tôi qua @{bot_username} và gửi lệnh /start để liên kết tài khoản."
+                )
+            else:
+                await update.message.reply_text(
+                    "❌ Tài khoản chưa liên kết. Vui lòng dùng /start để liên kết."
+                )
             return
 
         if member_info.get("requires_tenant_switch"):

@@ -70,5 +70,10 @@ async def start_telegram_polling() -> None:
 
     if application:
         await application.initialize()
+        try:
+            bot_info = await application.bot.get_me()
+            logger.info("Telegram bot initialized: @%s", bot_info.username)
+        except Exception as e:
+            logger.error("Failed to fetch Telegram bot info: %s", e)
         await application.start()
         await application.updater.start_polling()

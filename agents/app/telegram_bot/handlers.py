@@ -483,6 +483,24 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
     if not update.message or not update.effective_user:
         return
 
+    chat = update.effective_chat
+    bot_username = context.bot.username
+
+    # In groups/channels, only respond if the bot is mentioned or replied to
+    if chat and chat.type in ["group", "supergroup", "channel"]:
+        has_mention = False
+        message_text = (update.message.text or update.message.caption or "")
+        if bot_username and f"@{bot_username}" in message_text:
+            has_mention = True
+
+        is_reply_to_bot = False
+        if update.message.reply_to_message and update.message.reply_to_message.from_user:
+            if update.message.reply_to_message.from_user.username == bot_username:
+                is_reply_to_bot = True
+
+        if not has_mention and not is_reply_to_bot:
+            return
+
     from app.database import get_db
 
     async for db in get_db():
@@ -490,7 +508,7 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
 
         if not member:
             # Unregistered user — send friendly onboarding message
-            bot_username = context.bot.username or "bot"
+            bot_username_or_default = bot_username or "bot"
             await update.message.reply_text(
                 "👋 Xin chào! Tôi là trợ lý quản lý chi phí cầu lông.\n\n"
                 "Để sử dụng bot, bạn cần liên kết tài khoản Telegram:\n\n"
@@ -526,9 +544,18 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
     caption = (message.caption or "").strip()
 
     if chat and chat.type in ["group", "supergroup", "channel"]:
-        if not caption or f"@{bot_username}" not in caption:
+        has_mention = bot_username and caption and f"@{bot_username}" in caption
+        is_reply_to_bot = False
+        if update.message.reply_to_message and update.message.reply_to_message.from_user:
+            if update.message.reply_to_message.from_user.username == bot_username:
+                is_reply_to_bot = True
+
+        if not has_mention and not is_reply_to_bot:
             return
-        caption = caption.replace(f"@{bot_username}", "").strip()
+
+        # Strip the mention from the caption if present
+        if has_mention and caption:
+            caption = caption.replace(f"@{bot_username}", "").strip()
 
     user_text = caption or "Hãy phân tích ảnh này và hỗ trợ tôi dựa trên nội dung trong ảnh."
 
@@ -587,11 +614,18 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     # Check if we should respond
     if chat and chat.type in ["group", "supergroup", "channel"]:
-        # In groups/channels, only respond if mentioned
-        if f"@{bot_username}" not in user_text:
+        has_mention = bot_username and f"@{bot_username}" in user_text
+        is_reply_to_bot = False
+        if update.message.reply_to_message and update.message.reply_to_message.from_user:
+            if update.message.reply_to_message.from_user.username == bot_username:
+                is_reply_to_bot = True
+
+        if not has_mention and not is_reply_to_bot:
             return
-        # Strip the mention from the text
-        user_text = user_text.replace(f"@{bot_username}", "").strip()
+
+        # Strip the mention from the text if present
+        if has_mention:
+            user_text = user_text.replace(f"@{bot_username}", "").strip()
 
     # ── Concurrency guard: one message at a time per user ──
     user_id = update.effective_user.id

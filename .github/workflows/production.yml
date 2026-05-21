@@ -92,9 +92,9 @@ jobs:
             echo "${{ secrets.PROD_ENV_FILE }}" > .env
             docker compose -f docker-compose.prod.yml up -d --build --wait
 
-            # Run database migrations
-            echo "Running database migrations..."
-            docker compose -f docker-compose.prod.yml exec -T backend alembic upgrade head
+            # Run database setup/migrations inside the uv environment
+            echo "Running database setup..."
+            docker compose -f docker-compose.prod.yml exec -T backend uv run python scripts/setup_db.py
 
             # Verify Deployment Health before removing secrets
             set -a && source .env && set +a

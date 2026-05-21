@@ -23,7 +23,6 @@ export function LandingView() {
   const floatRightRef = useRef<HTMLDivElement>(null);
   const bentoRef = useRef<HTMLDivElement>(null);
   const scrollLineRef = useRef<HTMLDivElement>(null);
-  const orbsRef = useRef<HTMLDivElement>(null);
   const hero3DRef = useRef<HTMLDivElement>(null);
   const horizontalSectionRef = useRef<HTMLDivElement>(null);
   const horizontalWrapperRef = useRef<HTMLDivElement>(null);
@@ -53,25 +52,7 @@ export function LandingView() {
     window.addEventListener("mousemove", handleMouseMove);
 
     const ctx = gsap.context(() => {
-      // 1. Colorful Glowing Orbs Animation (Smoother & Slower)
-      const orbs = orbsRef.current?.children;
-      if (orbs) {
-        Array.from(orbs).forEach((orb, i) => {
-          gsap.to(orb, {
-            x: "random(-300, 300)",
-            y: "random(-300, 300)",
-            scale: "random(0.8, 1.5)",
-            rotation: "random(-45, 45)",
-            duration: "random(20, 30)",
-            ease: "sine.inOut",
-            repeat: -1,
-            yoyo: true,
-            delay: i * -5,
-          });
-        });
-      }
-
-      // Bento Orbs Animation
+      // 1. Bento Orbs Animation
       const bOrbs = bentoOrbsRef.current?.children;
       if (bOrbs) {
         Array.from(bOrbs).forEach((orb, i) => {
@@ -405,7 +386,7 @@ export function LandingView() {
   return (
     <div
       ref={containerRef}
-      className="relative min-h-screen w-full bg-white text-slate-900 overflow-hidden selection:bg-emerald-500/30 selection:text-emerald-900 dark:bg-slate-950 dark:text-slate-100"
+      className="relative min-h-screen w-full overflow-hidden text-foreground selection:bg-emerald-500/30 selection:text-emerald-900"
     >
       {/* Scroll Flow Indicator Line */}
       <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-slate-900/5 z-0 pointer-events-none hidden sm:block">
@@ -414,28 +395,6 @@ export function LandingView() {
         </div>
       </div>
 
-      {/* --- Luminous White Background Orbs --- */}
-      <div className="fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.8)_0%,rgba(250,250,250,1)_100%)] pointer-events-none" />
-      <div
-        ref={orbsRef}
-        className="fixed inset-0 z-0 overflow-hidden mix-blend-multiply dark:mix-blend-screen opacity-[0.65] pointer-events-none"
-      >
-        <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-[100%] bg-blue-300/40 blur-[120px]" />
-        <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-[100%] bg-emerald-200/40 blur-[150px]" />
-        <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-[100%] bg-purple-300/40 blur-[130px]" />
-      </div>
-
-      {/* Grid Pattern */}
-      <div className="fixed inset-0 z-0 opacity-[0.03] pointer-events-none bg-[url('https://grainy-gradients.vercel.app/noise.svg')]" />
-      <div
-        className="fixed inset-0 z-0 opacity-20 pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.1) 1px, transparent 1px)`,
-          backgroundSize: "60px 60px",
-          maskImage: "linear-gradient(to bottom, black 0%, transparent 80%)",
-          WebkitMaskImage: "linear-gradient(to bottom, black 0%, transparent 80%)"
-        }}
-      />
 
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Floating Pill Navbar */}

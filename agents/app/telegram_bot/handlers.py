@@ -1,4 +1,5 @@
 import asyncio
+import html
 import json
 import logging
 import mimetypes
@@ -50,7 +51,7 @@ async def _download_telegram_photo_as_image(message: TelegramMessage) -> Image:
 
 
 class ToolCallTracker:
-    """Tracks and formats tool calls for Telegram feedback."""
+    """Tracks and formats tool calls for Telegram feedback using robust HTML formatting."""
 
     def __init__(self):
         self.tool_calls: Dict[str, Dict[str, Any]] = {}
@@ -73,26 +74,29 @@ class ToolCallTracker:
 
     def format_for_telegram(self) -> str:
         if not self.order:
-            return "🤔 *Đang suy nghĩ...*"
+            return "🤔 <b>Đang suy nghĩ...</b>"
 
-        text = "🛠 **TIẾN TRÌNH XỬ LÝ**\n\n"
+        text = "🛠 <b>TIẾN TRÌNH XỬ LÝ</b>\n\n"
         for call_id in self.order:
             call = self.tool_calls[call_id]
+            name_esc = html.escape(call["name"])
             if call["status"] == "running":
-                text += f"⏳ **Đang gọi:** `{call['name']}`\n"
+                text += f"⏳ <b>Đang gọi:</b> <code>{name_esc}</code>\n"
                 try:
                     args_str = json.dumps(call["args"], ensure_ascii=False)
                     if len(args_str) < 100:
-                        text += f"   └ 📥 `{args_str}`\n"
+                        args_esc = html.escape(args_str)
+                        text += f"   └ 📥 <code>{args_esc}</code>\n"
                 except Exception:
                     pass
             else:
-                text += f"✅ **Hoàn thành:** `{call['name']}`\n"
+                text += f"✅ <b>Hoàn thành:</b> <code>{name_esc}</code>\n"
                 if call["result"] is not None:
                     res_str = str(call["result"])
                     if len(res_str) > 200:
                         res_str = res_str[:197] + "..."
-                    text += f"   └ 📤 `{res_str}`\n"
+                    res_esc = html.escape(res_str)
+                    text += f"   └ 📤 <code>{res_esc}</code>\n"
             text += "\n"
         return text.strip()
 
@@ -758,7 +762,7 @@ async def _process_user_message(
     last_tracker_text = ""
 
     try:
-        arun_kwargs = {"stream": True}
+        arun_kwargs = {"stream": True, "stream_events": True}
         if images:
             arun_kwargs["images"] = images
 
@@ -779,10 +783,10 @@ async def _process_user_message(
                             if status_msg is None:
                                 status_msg = await update.message.reply_text(
                                     current_text,
-                                    parse_mode=ParseMode.MARKDOWN,
+                                    parse_mode=ParseMode.HTML,
                                 )
                             else:
-                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
+                                await status_msg.edit_text(current_text, parse_mode=ParseMode.HTML)
                             last_tracker_text = current_text
                         except Exception:
                             pass
@@ -797,10 +801,10 @@ async def _process_user_message(
                             if status_msg is None:
                                 status_msg = await update.message.reply_text(
                                     current_text,
-                                    parse_mode=ParseMode.MARKDOWN,
+                                    parse_mode=ParseMode.HTML,
                                 )
                             else:
-                                await status_msg.edit_text(current_text, parse_mode=ParseMode.MARKDOWN)
+                                await status_msg.edit_text(current_text, parse_mode=ParseMode.HTML)
                             last_tracker_text = current_text
                         except Exception:
                             pass
@@ -850,11 +854,11 @@ async def _process_user_message(
     final_tracker_text = tracker.format_for_telegram()
     if tracker.order:
         try:
-            completion_text = f"{final_tracker_text}\n\n✅ *Hoàn thành*"
+            completion_text = f"{final_tracker_text}\n\n✅ <b>Hoàn thành</b>"
             if status_msg is not None:
-                await status_msg.edit_text(completion_text, parse_mode=ParseMode.MARKDOWN)
+                await status_msg.edit_text(completion_text, parse_mode=ParseMode.HTML)
             else:
-                await update.message.reply_text(completion_text, parse_mode=ParseMode.MARKDOWN)
+                await update.message.reply_text(completion_text, parse_mode=ParseMode.HTML)
         except Exception:
             pass
 

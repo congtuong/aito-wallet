@@ -123,7 +123,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
         await handle_text_message(mock_update, mock_context)
 
         # Verify agent was called
-        mock_agent.arun.assert_called_once_with("Tôi có bao nhiêu tiền?", stream=True)
+        mock_agent.arun.assert_called_once_with("Tôi có bao nhiêu tiền?", stream=True, stream_events=True)
         # Verify response was sent
         mock_update.message.reply_text.assert_called()
 

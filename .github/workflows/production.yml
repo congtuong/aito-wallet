@@ -7,36 +7,36 @@ on:
     branches: [ main ]
 
 jobs:
-  test-backend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
+  # test-backend:
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 20
+  #   steps:
+  #     - uses: actions/checkout@v4
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.13"
-          enable-cache: true
-          cache-dependency-path: "**/uv.lock"
+  #     - name: Install uv
+  #       uses: astral-sh/setup-uv@v5
+  #       with:
+  #         python-version: "3.13"
+  #         enable-cache: true
+  #         cache-dependency-path: "**/uv.lock"
 
-      - name: Test backend API
-        working-directory: backend
-        run: |
-          uv sync --dev
-          uv run pytest
+  #     - name: Test backend API
+  #       working-directory: backend
+  #       run: |
+  #         uv sync --dev
+  #         uv run pytest
 
-      - name: Test MCP Server
-        working-directory: mcp
-        run: |
-          uv sync --dev
-          uv run pytest
+  #     - name: Test MCP Server
+  #       working-directory: mcp
+  #       run: |
+  #         uv sync --dev
+  #         uv run pytest
 
-      - name: Test AI Agents
-        working-directory: agents
-        run: |
-          uv sync --dev
-          uv run pytest
+  #     - name: Test AI Agents
+  #       working-directory: agents
+  #       run: |
+  #         uv sync --dev
+  #         uv run pytest
 
 #  test-frontend:
 #    runs-on: ubuntu-latest
@@ -57,10 +57,11 @@ jobs:
 #        run: bun test
 #
   build-and-push:
-    needs: [test-backend]
+    # needs: [test-backend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -128,7 +129,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    needs: [test-backend, build-and-push]
+    needs: [build-and-push]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20

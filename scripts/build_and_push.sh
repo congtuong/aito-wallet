@@ -42,19 +42,32 @@ if ! docker compose version &> /dev/null; then
 fi
 
 # Configuration
-COMPOSE_FILE="docker-compose.prod.yml"
+REGISTRY="congtuong"
+PLATFORMS="linux/amd64,linux/arm64"
 
-log_info "Starting Docker build process using ${COMPOSE_FILE}..."
+log_info "Setting up Docker Buildx for multi-platform builds..."
+# Create a new builder that supports multi-platform builds if it doesn't exist, and switch to it
+if ! docker buildx inspect courtpay-builder &>/dev/null; then
+    docker buildx create --name courtpay-builder --use
+else
+    docker buildx use courtpay-builder
+fi
+docker buildx inspect --bootstrap
 
 # Check if user is logged into Docker Hub
 log_info "Make sure you are logged into Docker Hub (run 'docker login' if you haven't already)."
 
-# Run the build
-log_info "Building all services defined in ${COMPOSE_FILE}..."
-docker compose -f "$COMPOSE_FILE" build --pull backend frontend mcp agents nginx
+log_info "Building and pushing multi-platform images (AMD64 & ARM64) to Docker Hub..."
 
-# Run the push
-log_info "Pushing all built images to Docker Hub..."
-docker compose -f "$COMPOSE_FILE" push
+services=("backend" "mcp" "agents" "nginx" "frontend")
 
-log_success "All production images have been successfully built and pushed!"
+for service in "${services[@]}"; do
+    log_info "Building and pushing service: $service..."
+    docker buildx build \
+        --platform "$PLATFORMS" \
+        -t "$REGISTRY/courtpay-$service:latest" \
+        --push \
+        "./$service"
+done
+
+log_success "All production multi-platform images have been successfully built and pushed!"

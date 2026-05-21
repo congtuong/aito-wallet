@@ -90,13 +90,16 @@ class ToolCallTracker:
                 except Exception:
                     pass
             else:
-                text += f"✅ <b>Hoàn thành:</b> <code>{name_esc}</code>\n"
+                is_error = False
                 if call["result"] is not None:
-                    res_str = str(call["result"])
-                    if len(res_str) > 200:
-                        res_str = res_str[:197] + "..."
-                    res_esc = html.escape(res_str)
-                    text += f"   └ 📤 <code>{res_esc}</code>\n"
+                    res_str = str(call["result"]).strip()
+                    if res_str.lower().startswith("error") or res_str.lower().startswith("exception"):
+                        is_error = True
+
+                if is_error:
+                    text += f"❌ <b>Thất bại:</b> <code>{name_esc}</code>\n"
+                else:
+                    text += f"✅ <b>Thành công:</b> <code>{name_esc}</code>\n"
             text += "\n"
         return text.strip()
 
@@ -517,12 +520,13 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
 
         has_mention = False
         message_text = (update.message.text or update.message.caption or "")
-        if bot_username and f"@{bot_username}" in message_text:
+        if bot_username and f"@{bot_username}".lower() in message_text.lower():
             has_mention = True
 
         is_reply_to_bot = False
         if update.message.reply_to_message and update.message.reply_to_message.from_user:
-            if update.message.reply_to_message.from_user.username == bot_username:
+            replied_username = update.message.reply_to_message.from_user.username
+            if replied_username and replied_username.lower() == bot_username.lower():
                 is_reply_to_bot = True
 
         if not has_mention and not is_reply_to_bot:
@@ -583,18 +587,23 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
     caption = (message.caption or "").strip()
 
     if chat and chat.type in ["group", "supergroup", "channel"]:
-        has_mention = bot_username and caption and f"@{bot_username}" in caption
+        has_mention = False
+        if bot_username and caption and f"@{bot_username}".lower() in caption.lower():
+            has_mention = True
+
         is_reply_to_bot = False
         if update.message.reply_to_message and update.message.reply_to_message.from_user:
-            if update.message.reply_to_message.from_user.username == bot_username:
+            replied_username = update.message.reply_to_message.from_user.username
+            if replied_username and replied_username.lower() == bot_username.lower():
                 is_reply_to_bot = True
 
         if not has_mention and not is_reply_to_bot:
             return
 
-        # Strip the mention from the caption if present
-        if has_mention and caption:
-            caption = caption.replace(f"@{bot_username}", "").strip()
+        # Strip the mention from the caption if present (case-insensitive)
+        if has_mention and caption and bot_username:
+            import re
+            caption = re.sub(rf"@{re.escape(bot_username)}", "", caption, flags=re.IGNORECASE).strip()
 
     user_text = caption or "Hãy phân tích ảnh này và hỗ trợ tôi dựa trên nội dung trong ảnh."
 
@@ -659,18 +668,23 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     # Check if we should respond
     if chat and chat.type in ["group", "supergroup", "channel"]:
-        has_mention = bot_username and f"@{bot_username}" in user_text
+        has_mention = False
+        if bot_username and f"@{bot_username}".lower() in user_text.lower():
+            has_mention = True
+
         is_reply_to_bot = False
         if update.message.reply_to_message and update.message.reply_to_message.from_user:
-            if update.message.reply_to_message.from_user.username == bot_username:
+            replied_username = update.message.reply_to_message.from_user.username
+            if replied_username and replied_username.lower() == bot_username.lower():
                 is_reply_to_bot = True
 
         if not has_mention and not is_reply_to_bot:
             return
 
-        # Strip the mention from the text if present
-        if has_mention:
-            user_text = user_text.replace(f"@{bot_username}", "").strip()
+        # Strip the mention from the text if present (case-insensitive)
+        if has_mention and bot_username:
+            import re
+            user_text = re.sub(rf"@{re.escape(bot_username)}", "", user_text, flags=re.IGNORECASE).strip()
 
     # ── Concurrency guard: one message at a time per user ──
     user_id = update.effective_user.id

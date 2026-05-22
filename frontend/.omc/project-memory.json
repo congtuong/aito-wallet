@@ -170,21 +170,21 @@
   "hotPaths": [
     {
       "path": "",
-      "accessCount": 94,
-      "lastAccessed": 1779478794900,
+      "accessCount": 102,
+      "lastAccessed": 1779483075599,
       "type": "directory"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
+      "accessCount": 68,
+      "lastAccessed": 1779483053583,
+      "type": "file"
     },
     {
       "path": "lib/api.ts",
       "accessCount": 48,
       "lastAccessed": 1779480550173,
       "type": "directory"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
-      "accessCount": 46,
-      "lastAccessed": 1779480550242,
-      "type": "file"
     },
     {
       "path": "app/(public)/t/[tenantId]/share/dashboard/page.tsx",
@@ -212,14 +212,20 @@
     },
     {
       "path": "app/(app)/profile/page.tsx",
-      "accessCount": 16,
-      "lastAccessed": 1779464844001,
+      "accessCount": 18,
+      "lastAccessed": 1779481886508,
       "type": "directory"
     },
     {
       "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
+      "accessCount": 15,
+      "lastAccessed": 1779481773657,
+      "type": "file"
+    },
+    {
+      "path": "app/(app)/layout.tsx",
       "accessCount": 14,
-      "lastAccessed": 1779478791907,
+      "lastAccessed": 1779482132013,
       "type": "file"
     },
     {
@@ -235,16 +241,16 @@
       "type": "file"
     },
     {
-      "path": "app/(app)/layout.tsx",
-      "accessCount": 12,
-      "lastAccessed": 1779429423695,
-      "type": "file"
-    },
-    {
       "path": "app/(app)/t/[tenantId]/debts/page.tsx",
       "accessCount": 10,
       "lastAccessed": 1779466000375,
       "type": "file"
+    },
+    {
+      "path": "app",
+      "accessCount": 10,
+      "lastAccessed": 1779482738192,
+      "type": "directory"
     },
     {
       "path": "lib/i18n/locales/en/settings.ts",
@@ -277,6 +283,12 @@
       "type": "file"
     },
     {
+      "path": "app/(public)/t/[tenantId]/share/page.tsx",
+      "accessCount": 8,
+      "lastAccessed": 1779483067889,
+      "type": "file"
+    },
+    {
       "path": "components/notifications/NotificationActionRenderer.tsx",
       "accessCount": 7,
       "lastAccessed": 1779426955355,
@@ -298,12 +310,6 @@
       "path": "lib/i18n/locales/vi/settlement.ts",
       "accessCount": 7,
       "lastAccessed": 1779465946662,
-      "type": "directory"
-    },
-    {
-      "path": "app",
-      "accessCount": 7,
-      "lastAccessed": 1779478753974,
       "type": "directory"
     },
     {
@@ -355,15 +361,9 @@
       "type": "file"
     },
     {
-      "path": "app/(public)/t/[tenantId]/share/page.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1779429346892,
-      "type": "file"
-    },
-    {
       "path": "app/(app)/t/[tenantId]/notifications/page.tsx",
-      "accessCount": 4,
-      "lastAccessed": 1779074306845,
+      "accessCount": 5,
+      "lastAccessed": 1779481832507,
       "type": "file"
     },
     {

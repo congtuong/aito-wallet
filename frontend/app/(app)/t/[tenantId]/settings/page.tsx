@@ -43,7 +43,7 @@ export default function SettingsPage() {
   const params = useParams();
   const router = useRouter();
   const { t } = useLocale();
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const tenantId = params.tenantId as string;
 
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
@@ -76,6 +76,7 @@ export default function SettingsPage() {
   const canManageTenantPin =
     currentTenantMember?.role === "owner" ||
     currentTenantMember?.role === "admin";
+  const isCardAnimationReady = !isLoading && !isAuthLoading;
 
   useEffect(() => {
     async function loadTenant() {
@@ -128,27 +129,52 @@ export default function SettingsPage() {
   }, [tenantId]);
 
   useEffect(() => {
-    if (!containerRef.current || !tenant || hasAnimated.current) return;
+    if (
+      !containerRef.current ||
+      !tenant ||
+      !isCardAnimationReady ||
+      hasAnimated.current
+    ) {
+      return;
+    }
+
+    const cardElements = Array.from(cardsRef.current?.children ?? []);
 
     hasAnimated.current = true;
     const ctx = gsap.context(() => {
-      gsap.from(".animate-header", {
-        y: -20,
-        opacity: 0,
-        duration: 0.6,
-        ease: "power3.out",
-      });
-      gsap.from(cardsRef.current?.children || [], {
-        opacity: 0,
-        y: 20,
-        stagger: 0.1,
-        duration: 0.4,
-        ease: "power2.out",
-        delay: 0.2,
-      });
+      gsap.fromTo(
+        ".animate-header",
+        {
+          y: -20,
+          opacity: 0,
+        },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.6,
+          ease: "power3.out",
+          clearProps: "opacity,transform",
+        },
+      );
+      gsap.fromTo(
+        cardElements,
+        {
+          opacity: 0,
+          y: 20,
+        },
+        {
+          opacity: 1,
+          y: 0,
+          stagger: 0.1,
+          duration: 0.4,
+          ease: "power2.out",
+          delay: 0.2,
+          clearProps: "opacity,transform",
+        },
+      );
     }, containerRef);
     return () => ctx.revert();
-  }, [tenant]);
+  }, [isCardAnimationReady, tenant]);
 
   async function handleUpdateName() {
     if (!name.trim()) {
@@ -455,28 +481,31 @@ export default function SettingsPage() {
                 )}
               </div>
 
-              <div className="space-y-2">
-                <label htmlFor="invitePin" className="text-sm font-medium">
+              <div className="space-y-4">
+                <label
+                  htmlFor="invitePin"
+                  className="block text-center text-sm font-semibold uppercase tracking-wider text-muted-foreground"
+                >
                   {t("settings.pin.label")}
                 </label>
-                <div className="flex gap-2">
+                <div className="flex justify-center items-center">
                   <PinInput
                     id="invitePin"
                     value={invitePin}
                     onValueChange={setInvitePin}
-                    placeholder={t("settings.pin.placeholder")}
-                    className="font-mono text-center tracking-[0.5em] text-lg max-w-[200px]"
+                    placeholder="••••"
+                    className="h-24 w-full max-w-[320px] border-none bg-transparent pl-[0.75em] text-center font-mono text-5xl tracking-[0.75em] transition-all focus:placeholder-transparent focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/30"
                   />
-                  <Button
-                    onClick={handleSetPin}
-                    disabled={isSavingPin || invitePin.length !== 4}
-                    className="flex-1 md:flex-initial"
-                  >
-                    {isSavingPin
-                      ? t("settings.common.saving")
-                      : t("settings.pin.save")}
-                  </Button>
                 </div>
+                <Button
+                  onClick={handleSetPin}
+                  disabled={isSavingPin || invitePin.length !== 4}
+                  className="h-14 w-full rounded-2xl text-base font-bold md:mx-auto md:max-w-[320px]"
+                >
+                  {isSavingPin
+                    ? t("settings.common.saving")
+                    : t("settings.pin.save")}
+                </Button>
               </div>
             </CardContent>
           </Card>

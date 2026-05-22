@@ -11,6 +11,36 @@ cp .env.example .env
 ```
 Update the env file with any required secrets or overrides such as database, JWT, and MCP-related settings.
 
+## Pre-commit Hooks
+This codebase is equipped with `pre-commit` to enforce linting (Ruff, ESLint), formatting (Prettier, ruff-format), and security checks (Bandit, detect-secrets) automatically.
+
+### 1. Install pre-commit
+You can install `pre-commit` globally or locally in your environment:
+```bash
+# Using uv (recommended)
+uv tool install pre-commit
+
+# Or using pip
+pip install pre-commit
+```
+
+### 2. Register Git Hooks
+Install the hooks to run automatically before every git commit:
+```bash
+pre-commit install
+```
+
+### 3. Run Checks Manually
+You can run the checks manually at any time on staged files or across the entire codebase:
+```bash
+# Run only on staged files
+pre-commit run
+
+# Run on all files in the repository
+pre-commit run --all-files
+```
+Always make sure all checks pass before pushing your code.
+
 ## Run the Full Local Stack
 ```bash
 docker compose up -d

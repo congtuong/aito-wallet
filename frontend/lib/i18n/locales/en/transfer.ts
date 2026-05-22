@@ -9,6 +9,8 @@ export const transfer: Dictionary = {
   'transfer.qr.requestSent': 'Approval Request Sent',
   'transfer.qr.footer': 'The receiver will be notified to verify your payment.',
   'transfer.qr.toast.generateFailed': 'Failed to generate QR code',
+  'transfer.qr.toast.bankNotConfigured': 'This receiver has not configured bank details yet. Ask them to update their Profile bank settings.',
+  'transfer.qr.toast.settlementGenerateFailed': 'Failed to generate Bank QR for this settlement',
   'transfer.qr.toast.requestSent': 'Approval request sent to {{name}}',
   'transfer.qr.toast.requestFailed': 'Failed to send approval request',
 };

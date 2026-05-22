@@ -38,6 +38,7 @@ export const ghost: Dictionary = {
   'ghost.portal.couldNotLoad': 'Không thể tải dữ liệu. Vui lòng đăng nhập lại.',
   'ghost.portal.dataUpdated': 'Cập nhật dữ liệu thành công',
   'ghost.portal.couldNotGenerateQr': 'Không thể tạo mã QR thanh toán. Vui lòng liên hệ Quản trị viên.',
+  'ghost.portal.bankNotConfigured': 'Thành viên này chưa cấu hình thông tin ngân hàng.',
   'ghost.portal.verificationSent': 'Đã gửi yêu cầu xác minh đến Quản trị viên',
   'ghost.portal.couldNotSendVerification': 'Không thể gửi yêu cầu xác minh. Vui lòng thử lại.',
   'ghost.portal.transferConfirmed': 'Đã xác nhận và hoàn tất giao dịch',

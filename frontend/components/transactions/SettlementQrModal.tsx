@@ -111,6 +111,7 @@ export function SettlementQrModal({
 
   const batch = qrResponse?.batch;
   const bankDetails = qrResponse?.bank_details;
+  const isMissingBankConfig = !qrDataUrl && !bankDetails;
   const isPaid = batch?.status === "paid" || (batch?.remaining_amount !== undefined && batch.remaining_amount <= 0);
 
   return (
@@ -167,6 +168,16 @@ export function SettlementQrModal({
                   className="rounded-xl"
                   unoptimized
                 />
+              ) : isMissingBankConfig ? (
+                <div className="flex h-[300px] w-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-muted-foreground/30 bg-muted px-6 text-center">
+                  <Landmark className="mb-3 h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm font-semibold text-foreground">
+                    {t("settlement.qr.bankNotConfigured")}
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {t("settlement.qr.bankNotConfiguredHelp")}
+                  </p>
+                </div>
               ) : (
                 <div className="w-[300px] h-[300px] flex items-center justify-center bg-muted rounded-xl">
                   <p className="text-xs text-muted-foreground">
@@ -258,7 +269,9 @@ export function SettlementQrModal({
       )}
 
       <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
-        {t("settlement.qr.footer")}
+        {isMissingBankConfig
+          ? t("settlement.qr.bankNotConfiguredHelp")
+          : t("settlement.qr.footer")}
       </p>
     </div>
   );

@@ -198,14 +198,14 @@ export function QuickActionOverlay({
                   {activeAction === "expense" && t("quickAction.expense.title")}
                   {activeAction === "member" && t("quickAction.member.title")}
                   {activeAction === "topup" && t("quickAction.topup.title")}
-                  {activeAction === "transfer" && "Send P2P Payment"}
+                  {activeAction === "transfer" && t("quickAction.transfer.title")}
                 </DialogTitle>
                 <DialogDescription className="font-bold text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
                   {activeAction === "none" && t("quickAction.desc")}
                   {activeAction === "expense" && t("quickAction.expense.desc")}
                   {activeAction === "member" && t("quickAction.member.desc")}
                   {activeAction === "topup" && t("quickAction.topup.desc")}
-                  {activeAction === "transfer" && "Transfer or send money directly to another member."}
+                  {activeAction === "transfer" && t("quickAction.transfer.desc")}
                 </DialogDescription>
               </div>
               <div className="w-12" />
@@ -237,8 +237,8 @@ export function QuickActionOverlay({
                   <div className="h-10 w-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <Send className="h-5 w-5 text-sky-500" />
                   </div>
-                  <p className="font-black text-base leading-tight mb-1">Send P2P Payment</p>
-                  <p className="text-[10px] text-muted-foreground font-medium">Direct payment/transfer to another member.</p>
+                  <p className="font-black text-base leading-tight mb-1">{t("quickAction.transfer.cardTitle")}</p>
+                  <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.transfer.cardDesc")}</p>
                   <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
                 </button>
 

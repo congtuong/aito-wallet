@@ -18,6 +18,10 @@ export const quickaction: Dictionary = {
   'quickAction.topup.desc': 'Record physical cash or manual funds received from a member.',
   'quickAction.topup.cardTitle': 'Record Top-up',
   'quickAction.topup.cardDesc': 'Physical cash/external funds top-up.',
+  'quickAction.transfer.title': 'Send P2P Payment',
+  'quickAction.transfer.desc': 'Direct payment or transfer directly to another member.',
+  'quickAction.transfer.cardTitle': 'Send P2P Payment',
+  'quickAction.transfer.cardDesc': 'Direct payment/transfer to another member.',
   'quickAction.toast.success': 'Record updated successfully',
   'quickAction.toast.notMember': 'You must be a member of this group to split expenses',
 };

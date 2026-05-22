@@ -18,6 +18,10 @@ export const quickaction: Dictionary = {
   'quickAction.topup.desc': 'Ghi lại tiền mặt vật lý hoặc quỹ ngoài nhận được từ thành viên.',
   'quickAction.topup.cardTitle': 'Nạp tiền mặt',
   'quickAction.topup.cardDesc': 'Tiền mặt/Quỹ ngoài đóng thủ công.',
+  'quickAction.transfer.title': 'Chuyển khoản P2P',
+  'quickAction.transfer.desc': 'Ghi nhận chuyển khoản trực tiếp cho thành viên khác.',
+  'quickAction.transfer.cardTitle': 'Chuyển khoản P2P',
+  'quickAction.transfer.cardDesc': 'Chuyển khoản/thanh toán cho thành viên.',
   'quickAction.toast.success': 'Đã cập nhật bản ghi thành công',
   'quickAction.toast.notMember': 'Bạn phải là thành viên của nhóm này để chia chi phí',
 };

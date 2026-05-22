@@ -363,3 +363,61 @@ async def test_join_rate_limiter():
     allowed, remaining = await limiter.check_and_increment(user_id)
     assert allowed is True
     assert remaining == 9
+
+
+@pytest.mark.asyncio
+async def test_create_tenant_with_pin(db_session: AsyncSession):
+    """Creating a tenant with a PIN should save the hashed invite PIN."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner_pin_direct@example.com",
+        password_hash="hash",
+        name="Owner Direct",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(user.id, "Direct PIN Club", invite_pin="4321")
+
+    assert tenant.id is not None
+    assert tenant.invite_pin is not None
+    assert tenant.invite_pin != "4321"  # must be hashed
+
+    # Verify join requires this PIN
+    new_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="new_joiner_direct@example.com",
+        password_hash="hash",
+        name="Joiner",
+    )
+    with pytest.raises(ValueError, match="PIN is required"):
+        await tenant_service.join(new_user.id, tenant.invite_code)
+
+    member = await tenant_service.join(new_user.id, tenant.invite_code, pin="4321")
+    assert member.user_id == new_user.id
+
+
+@pytest.mark.asyncio
+async def test_create_tenant_with_pin_endpoint(async_client: AsyncClient):
+    """POST /api/tenants creates a tenant with an optional PIN."""
+    register_response = await async_client.post(
+        "/api/auth/register",
+        json={
+            "email": "owner_api_pin@example.com",
+            "password": "SecurePass123!",  # pragma: allowlist secret
+            "name": "Owner API",
+        },
+    )
+    assert register_response.status_code == 200
+    token = register_response.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    tenant_response = await async_client.post(
+        "/api/tenants",
+        headers=headers,
+        json={"name": "API PIN Club", "pin": "9999"},
+    )
+    assert tenant_response.status_code == 201
+    data = tenant_response.json()
+    assert data["name"] == "API PIN Club"
+    assert data["has_pin"] is True

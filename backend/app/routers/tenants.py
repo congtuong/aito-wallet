@@ -27,7 +27,7 @@ async def create_tenant(
 ):
     """Create a new tenant. The creator becomes the owner."""
     service = TenantService(db)
-    tenant = await service.create(current_user.id, data.name)
+    tenant = await service.create(current_user.id, data.name, data.pin)
     return TenantResponse(
         id=tenant.id,
         name=tenant.name,

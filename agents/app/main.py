@@ -54,16 +54,40 @@ async def lifespan(app: FastAPI):
 
     if telegram_bot:
         async def run_telegram():
-            await telegram_bot.initialize()
-            await telegram_bot.start()
-            await telegram_bot.updater.start_polling()
+            try:
+                await telegram_bot.initialize()
+                await telegram_bot.start()
+
+                if settings.TELEGRAM_MODE == "polling":
+                    logger.info("Starting Telegram bot in POLLING mode")
+                    await telegram_bot.updater.start_polling()
+                elif settings.TELEGRAM_MODE == "webhook":
+                    logger.info("Starting Telegram bot in WEBHOOK mode")
+                    if settings.TELEGRAM_WEBHOOK_URL:
+                        await telegram_bot.bot.set_webhook(
+                            url=settings.TELEGRAM_WEBHOOK_URL,
+                            secret_token=settings.TELEGRAM_WEBHOOK_SECRET
+                        )
+                        logger.info("Telegram webhook set to: %s", settings.TELEGRAM_WEBHOOK_URL)
+                    else:
+                        logger.warning("Telegram mode set to WEBHOOK but TELEGRAM_WEBHOOK_URL is not configured!")
+            except Exception as e:
+                logger.error("Failed to initialize or start Telegram bot: %s", e)
 
         asyncio.create_task(run_telegram())
 
     yield
 
     if telegram_bot:
-        await telegram_bot.updater.stop()
+        try:
+            if settings.TELEGRAM_MODE == "polling" and telegram_bot.updater:
+                await telegram_bot.updater.stop()
+            elif settings.TELEGRAM_MODE == "webhook":
+                await telegram_bot.bot.delete_webhook()
+                logger.info("Telegram webhook deleted successfully")
+        except Exception as e:
+            logger.error("Error during Telegram bot shutdown sequence: %s", e)
+
         await telegram_bot.stop()
         await telegram_bot.shutdown()
 

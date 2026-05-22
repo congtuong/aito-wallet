@@ -56,6 +56,7 @@ export interface WebhookSecretResponse {
 
 export interface TenantCreate {
   name: string
+  pin?: string
 }
 
 export interface TenantJoin {

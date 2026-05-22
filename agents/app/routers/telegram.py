@@ -1,14 +1,20 @@
-"""Telegram router for account linking."""
+"""Telegram router for account linking and webhooks."""
+import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Header, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
+from telegram import Update
 
 from app.auth import get_current_user, verify_tenant_member
+from app.config import settings
 from app.database import get_db
 from app.telegram_bot.auth import create_link_token, get_linked_member
+from app.telegram_bot.bot import get_telegram_application
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
 
@@ -79,3 +85,44 @@ async def get_telegram_status(
         telegram_user_id=link.telegram_user_id,
         telegram_chat_id=link.telegram_chat_id,
     )
+
+
+@router.post("/webhook")
+async def telegram_webhook(
+    request: Request,
+    x_telegram_bot_api_secret_token: str | None = Header(None, alias="X-Telegram-Bot-Api-Secret-Token")
+):
+    """Receive and process incoming Telegram webhook updates securely."""
+    if settings.TELEGRAM_MODE != "webhook":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Telegram bot is not configured in webhook mode"
+        )
+
+    # Validate secret token if configured
+    if settings.TELEGRAM_WEBHOOK_SECRET and x_telegram_bot_api_secret_token != settings.TELEGRAM_WEBHOOK_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid webhook secret token"
+        )
+
+    application = get_telegram_application()
+    if not application:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Telegram bot application is not initialized"
+        )
+
+    try:
+        update_json = await request.json()
+        update = Update.de_json(data=update_json, bot=application.bot)
+        # Put the update in python-telegram-bot's internal queue
+        await application.update_queue.put(update)
+    except Exception as e:
+        logger.error("Failed to enqueue Telegram update: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Telegram update payload"
+        )
+
+    return {"status": "ok"}

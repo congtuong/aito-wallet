@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 class TenantCreate(BaseModel):
     name: str
+    pin: str | None = None
 
 
 class TenantJoin(BaseModel):

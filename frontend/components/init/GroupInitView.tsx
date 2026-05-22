@@ -27,6 +27,7 @@ export function GroupInitView() {
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
   const [isLoadingTenants, setIsLoadingTenants] = useState(true);
   const [newTenantName, setNewTenantName] = useState("");
+  const [groupPin, setGroupPin] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
   const heroRef = useRef<HTMLDivElement>(null);
@@ -110,10 +111,17 @@ export function GroupInitView() {
   async function handleCreateTenant(e: React.FormEvent) {
     e.preventDefault();
     if (!newTenantName.trim()) return;
+    if (groupPin.length > 0 && groupPin.length !== 4) {
+      toast.error(t("home.pinHelp") || "PIN must be exactly 4 digits");
+      return;
+    }
 
     try {
       setIsCreating(true);
-      const tenant = await tenantApi.create({ name: newTenantName.trim() });
+      const tenant = await tenantApi.create({
+        name: newTenantName.trim(),
+        pin: groupPin.trim() || undefined,
+      });
       toast.success(t("home.toast.groupCreated"));
       window.location.href = `/t/${tenant.id}`;
     } catch {
@@ -159,17 +167,64 @@ export function GroupInitView() {
             <CardDescription>{t("home.createDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreateTenant} className="flex gap-3">
-              <div className="flex-1">
+            <form onSubmit={handleCreateTenant} className="space-y-4">
+              <div className="space-y-2">
+                <label htmlFor="groupName" className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t("settings.group.name") || "Group Name"}
+                </label>
                 <Input
+                  id="groupName"
                   placeholder={t("home.groupNamePlaceholder")}
                   value={newTenantName}
                   onChange={(e) => setNewTenantName(e.target.value)}
                   disabled={isCreating}
+                  className="h-11"
+                  required
                 />
               </div>
-              <Button type="submit" disabled={isCreating || !newTenantName.trim()}>
-                {isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("home.create")}
+
+              <div className="space-y-2">
+                <label htmlFor="groupPin" className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                  <span>{t("home.pinLabel")} ({t("settings.pin.placeholder") ? "Optional" : "Tùy chọn"})</span>
+                  {groupPin.length > 0 && (
+                    <span className="text-xs text-muted-foreground font-mono">
+                      {groupPin.length}/4
+                    </span>
+                  )}
+                </label>
+                <Input
+                  id="groupPin"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  placeholder={t("home.pinPlaceholder") || "4-digit PIN (e.g. 1234)"}
+                  value={groupPin}
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/\D/g, "").slice(0, 4);
+                    setGroupPin(value);
+                  }}
+                  disabled={isCreating}
+                  className="font-mono text-center tracking-[0.5em] text-lg h-11 max-w-[200px]"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t("settings.pin.desc") || "Add an extra layer of security by requiring a 4-digit PIN for new members joining the group."}
+                </p>
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full h-11 font-bold"
+                disabled={isCreating || !newTenantName.trim() || (groupPin.length > 0 && groupPin.length !== 4)}
+              >
+                {isCreating ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t("settings.common.saving") || "Creating..."}
+                  </>
+                ) : (
+                  t("home.create")
+                )}
               </Button>
             </form>
           </CardContent>

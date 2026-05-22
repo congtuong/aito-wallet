@@ -289,3 +289,77 @@ async def test_update_tenant_endpoint(async_client: AsyncClient):
 
     assert update_response.status_code == 200
     assert update_response.json()["name"] == "New Club Name"
+
+
+@pytest.mark.asyncio
+async def test_join_tenant_with_pin(db_session: AsyncSession):
+    """Users must supply correct PIN if required by tenant."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(), email="owner_pin@example.com", password_hash="h", name="O"
+    )
+    new_user = await user_repo.create(
+        id=uuid.uuid4(), email="new_pin@example.com", password_hash="h", name="N"
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "PIN Club")
+
+    # Get owner's member record
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    owner_members = await member_repo.get_all(tenant_id=tenant.id, user_id=owner.id)
+    owner_member_id = owner_members[0].id
+
+    # Set PIN to 1234
+    await tenant_service.set_pin(tenant.id, "1234", requester_member_id=owner_member_id)
+
+    # Try to join without PIN - should raise ValueError
+    with pytest.raises(ValueError, match="PIN is required"):
+        await tenant_service.join(new_user.id, tenant.invite_code)
+
+    # Try to join with wrong PIN - should raise ValueError
+    with pytest.raises(ValueError, match="Invalid PIN"):
+        await tenant_service.join(new_user.id, tenant.invite_code, pin="4321")
+
+    # Join with correct PIN - should succeed
+    member = await tenant_service.join(new_user.id, tenant.invite_code, pin="1234")
+    assert member.user_id == new_user.id
+    assert member.role == "member"
+
+    # Remove PIN
+    await tenant_service.remove_pin(tenant.id, requester_member_id=owner_member_id)
+
+    # Now join without PIN for another user should succeed
+    other_user = await user_repo.create(
+        id=uuid.uuid4(), email="other_pin@example.com", password_hash="h", name="Other"
+    )
+    member2 = await tenant_service.join(other_user.id, tenant.invite_code)
+    assert member2.user_id == other_user.id
+
+
+@pytest.mark.asyncio
+async def test_join_rate_limiter():
+    """Test the JoinRateLimiter class functionality."""
+    from app.services.cache.service import InMemoryCacheService
+    from app.services.tenants.rate_limit import JoinRateLimiter
+
+    cache = InMemoryCacheService()
+    limiter = JoinRateLimiter(cache)
+    user_id = uuid.uuid4()
+
+    # Make 10 failed attempts
+    for i in range(10):
+        allowed, remaining = await limiter.check_and_increment(user_id)
+        assert allowed is True
+        assert remaining == 10 - (i + 1)
+
+    # 11th attempt should be blocked
+    allowed, remaining = await limiter.check_and_increment(user_id)
+    assert allowed is False
+    assert remaining == 0
+
+    # Resetting should allow attempts again
+    await limiter.reset(user_id)
+    allowed, remaining = await limiter.check_and_increment(user_id)
+    assert allowed is True
+    assert remaining == 9

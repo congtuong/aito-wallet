@@ -49,7 +49,9 @@ class TenantService:
 
         return tenant
 
-    async def join(self, user_id: uuid.UUID, invite_code: str) -> TenantMember:
+    async def join(
+        self, user_id: uuid.UUID, invite_code: str, pin: str | None = None
+    ) -> TenantMember:
         """Join a tenant using an invite code."""
         from app.models.user import User
 
@@ -59,6 +61,15 @@ class TenantService:
 
         if not tenant:
             raise ValueError("Invalid invite code")
+
+        # Verify PIN if required
+        if tenant.invite_pin is not None:
+            if not pin:
+                raise ValueError("PIN is required for this group")
+            from app.auth.password import verify_password
+
+            if not verify_password(pin, tenant.invite_pin):
+                raise ValueError("Invalid PIN")
 
         existing = await self.member_repo.get_all(
             tenant_id=tenant.id,
@@ -100,6 +111,46 @@ class TenantService:
             balance=0,
             role="member",
         )
+
+    async def set_pin(
+        self, tenant_id: uuid.UUID, pin: str, requester_member_id: uuid.UUID
+    ) -> Tenant:
+        """Set or update a tenant's invite PIN. Only admins/owners can update."""
+        member = await self.member_repo.get_by_id(requester_member_id)
+        if (
+            not member
+            or member.tenant_id != tenant_id
+            or member.role not in ("admin", "owner")
+        ):
+            raise ValueError("Only admins or owners can update tenant")
+
+        if not pin.isdigit() or len(pin) != 4:
+            raise ValueError("PIN must be exactly 4 digits")
+
+        from app.auth.password import hash_password
+
+        hashed = hash_password(pin)
+        tenant = await self.tenant_repo.update(tenant_id, invite_pin=hashed)
+        if tenant is None:
+            raise ValueError("Tenant not found")
+        return tenant
+
+    async def remove_pin(
+        self, tenant_id: uuid.UUID, requester_member_id: uuid.UUID
+    ) -> Tenant:
+        """Remove a tenant's invite PIN. Only admins/owners can update."""
+        member = await self.member_repo.get_by_id(requester_member_id)
+        if (
+            not member
+            or member.tenant_id != tenant_id
+            or member.role not in ("admin", "owner")
+        ):
+            raise ValueError("Only admins or owners can update tenant")
+
+        tenant = await self.tenant_repo.update(tenant_id, invite_pin=None)
+        if tenant is None:
+            raise ValueError("Tenant not found")
+        return tenant
 
     async def list_for_user(self, user_id: uuid.UUID) -> list[Tenant]:
         """List all tenants the user is a member of."""

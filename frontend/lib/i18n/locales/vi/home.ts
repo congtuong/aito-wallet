@@ -23,4 +23,11 @@ export const home: Dictionary = {
   'home.toast.groupJoined': 'Đã tham gia nhóm thành công!',
   'home.toast.invalidInviteCode': 'Mã mời không hợp lệ hoặc đã hết hạn',
   'home.toast.createFailed': 'Không thể tạo nhóm',
+  'home.pinLabel': 'Mã PIN nhóm',
+  'home.pinHelp': 'Nhập mã PIN 4 chữ số bắt buộc để tham gia nhóm này',
+  'home.pinPlaceholder': 'Mã PIN 4 chữ số (v.d. 1234)',
+  'home.toast.invalidPin': 'Mã PIN hoặc mã mời không đúng',
+  'home.toast.lockout': 'Quá nhiều lần thử thất bại. Bạn bị khóa trong 1 giờ.',
+  'home.verifyAndJoin': 'Xác minh & Tham gia',
+  'home.pinStepTitle': 'Yêu cầu xác minh mã PIN',
 };

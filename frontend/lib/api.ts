@@ -337,6 +337,19 @@ export const tenantApi = {
   leave(id: string): Promise<void> {
     return request(`/api/tenants/${id}/leave`, { method: 'DELETE' })
   },
+
+  setPin(id: string, pin: string): Promise<TenantResponse> {
+    return request(`/api/tenants/${id}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ pin }),
+    })
+  },
+
+  removePin(id: string): Promise<TenantResponse> {
+    return request(`/api/tenants/${id}/pin`, {
+      method: 'DELETE',
+    })
+  },
 }
 
 // --- Members ---

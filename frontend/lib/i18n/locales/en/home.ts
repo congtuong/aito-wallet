@@ -23,4 +23,11 @@ export const home: Dictionary = {
   'home.toast.groupJoined': 'Successfully joined the group!',
   'home.toast.invalidInviteCode': 'Invalid or expired invite code',
   'home.toast.createFailed': 'Failed to create group',
+  'home.pinLabel': 'Group PIN',
+  'home.pinHelp': 'Enter the 4-digit PIN required to join this group',
+  'home.pinPlaceholder': '4-digit PIN (e.g. 1234)',
+  'home.toast.invalidPin': 'Incorrect invite PIN or code',
+  'home.toast.lockout': 'Too many failed attempts. You are locked out for 1 hour.',
+  'home.verifyAndJoin': 'Verify & Join',
+  'home.pinStepTitle': 'PIN Verification Required',
 };

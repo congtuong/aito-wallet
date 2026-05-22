@@ -144,7 +144,7 @@ export function TransactionForm({
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground bg-slate-500/5 p-3 rounded-xl border border-primary/5 mt-1 leading-relaxed">
-                ℹ️ <strong>Note:</strong> This records <strong>external cash / manual payments</strong> (e.g. physical cash in hand) directly to this member's group balance.
+                ℹ️ <strong>Note:</strong> This records <strong>external cash / manual payments</strong> (e.g. physical cash in hand) directly to this member&apos;s group balance.
               </p>
             </div>
           ) : (

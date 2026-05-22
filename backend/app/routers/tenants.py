@@ -5,7 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.schemas.tenant import TenantCreate, TenantResponse, TenantJoin, TenantUpdate
+from app.schemas.tenant import (
+    TenantCreate,
+    TenantResponse,
+    TenantJoin,
+    TenantUpdate,
+    TenantSetPin,
+)
 from app.services.tenants.service import TenantService
 from app.shared.dependencies import get_current_user, get_admin_member
 from app.models import User, TenantMember
@@ -26,6 +32,7 @@ async def create_tenant(
         id=tenant.id,
         name=tenant.name,
         invite_code=tenant.invite_code,
+        has_pin=tenant.invite_pin is not None,
         created_at=tenant.created_at.isoformat(),
     )
 
@@ -43,6 +50,7 @@ async def list_my_tenants(
             id=t.id,
             name=t.name,
             invite_code=t.invite_code,
+            has_pin=t.invite_pin is not None,
             created_at=t.created_at.isoformat(),
         )
         for t in tenants
@@ -67,6 +75,7 @@ async def get_tenant(
         id=tenant.id,
         name=tenant.name,
         invite_code=tenant.invite_code,
+        has_pin=tenant.invite_pin is not None,
         created_at=tenant.created_at.isoformat(),
     )
 
@@ -97,6 +106,7 @@ async def update_tenant(
         id=tenant.id,
         name=tenant.name,
         invite_code=tenant.invite_code,
+        has_pin=tenant.invite_pin is not None,
         created_at=tenant.created_at.isoformat(),
     )
 
@@ -109,21 +119,91 @@ async def join_tenant(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Join a tenant using an invite code."""
+    """Join a tenant using an invite code and optional PIN with 10-attempt rate limiting."""
+    from app.services.cache.service import RedisCacheService
+    from app.services.tenants.rate_limit import JoinRateLimiter
+
+    cache = RedisCacheService()
+    limiter = JoinRateLimiter(cache)
+
+    is_allowed, remaining = await limiter.check_and_increment(current_user.id)
+    if not is_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many join attempts. Please try again in 1 hour.",
+        )
+
     service = TenantService(db)
     try:
-        member = await service.join(current_user.id, data.invite_code)
+        member = await service.join(current_user.id, data.invite_code, data.pin)
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
 
+    # Success - reset rate limit counter
+    await limiter.reset(current_user.id)
+
     tenant = await service.tenant_repo.get_by_id(member.tenant_id)
     return TenantResponse(
         id=tenant.id,
         name=tenant.name,
         invite_code=tenant.invite_code,
+        has_pin=tenant.invite_pin is not None,
+        created_at=tenant.created_at.isoformat(),
+    )
+
+
+@router.post("/{tenant_id}/pin", response_model=TenantResponse)
+async def set_tenant_pin(
+    tenant_id: uuid.UUID,
+    data: TenantSetPin,
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set or update the invite PIN for a tenant. Only admins/owners can perform this."""
+    service = TenantService(db)
+    try:
+        tenant = await service.set_pin(
+            tenant_id, data.pin, requester_member_id=admin_member.id
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    return TenantResponse(
+        id=tenant.id,
+        name=tenant.name,
+        invite_code=tenant.invite_code,
+        has_pin=tenant.invite_pin is not None,
+        created_at=tenant.created_at.isoformat(),
+    )
+
+
+@router.delete("/{tenant_id}/pin", response_model=TenantResponse)
+async def remove_tenant_pin(
+    tenant_id: uuid.UUID,
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Remove the invite PIN for a tenant. Only admins/owners can perform this."""
+    service = TenantService(db)
+    try:
+        tenant = await service.remove_pin(
+            tenant_id, requester_member_id=admin_member.id
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    return TenantResponse(
+        id=tenant.id,
+        name=tenant.name,
+        invite_code=tenant.invite_code,
+        has_pin=tenant.invite_pin is not None,
         created_at=tenant.created_at.isoformat(),
     )
 

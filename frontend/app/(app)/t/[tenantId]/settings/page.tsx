@@ -46,6 +46,10 @@ export default function SettingsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Invite PIN state
+  const [invitePin, setInvitePin] = useState("");
+  const [isSavingPin, setIsSavingPin] = useState(false);
+
   // AI Settings state
   const [aiSettings, setAiSettings] = useState<AISettings | null>(null);
   const [selectedProvider, setSelectedProvider] =
@@ -60,6 +64,7 @@ export default function SettingsPage() {
 
   const cardsRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const hasAnimated = useRef(false);
 
   useEffect(() => {
     async function loadTenant() {
@@ -108,8 +113,9 @@ export default function SettingsPage() {
   }, [tenantId]);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !tenant || hasAnimated.current) return;
 
+    hasAnimated.current = true;
     const ctx = gsap.context(() => {
       gsap.from(".animate-header", {
         y: -20,
@@ -146,6 +152,64 @@ export default function SettingsPage() {
       toast.error(t("settings.toast.nameUpdateFailed"));
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleSetPin() {
+    if (
+      !invitePin.trim() ||
+      invitePin.length !== 4 ||
+      !/^\d+$/.test(invitePin)
+    ) {
+      toast.error(t("home.pinHelp"));
+      return;
+    }
+
+    try {
+      setIsSavingPin(true);
+      const updated = await tenantApi.setPin(tenantId, invitePin);
+      setTenant(updated);
+      setInvitePin("");
+      toast.success(t("settings.toast.pinSaved"));
+    } catch (error) {
+      console.error("Failed to set invite PIN:", error);
+      toast.error(t("settings.toast.pinSaveFailed"));
+    } finally {
+      setIsSavingPin(false);
+    }
+  }
+
+  async function handleRemovePin() {
+    try {
+      setIsSavingPin(true);
+      const updated = await tenantApi.removePin(tenantId);
+      setTenant(updated);
+      toast.success(t("settings.toast.pinRemoved"));
+    } catch (error) {
+      console.error("Failed to remove invite PIN:", error);
+      toast.error(t("settings.toast.pinRemoveFailed"));
+    } finally {
+      setIsSavingPin(false);
+    }
+  }
+
+  async function handleResetPin() {
+    const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
+    try {
+      setIsSavingPin(true);
+      const updated = await tenantApi.setPin(tenantId, randomPin);
+      setTenant(updated);
+      toast.success(
+        t("settings.toast.pinResetSuccess", { pin: randomPin }) ||
+          `Invite PIN reset successfully to: ${randomPin}`,
+      );
+    } catch (error) {
+      console.error("Failed to reset invite PIN:", error);
+      toast.error(
+        t("settings.toast.pinResetFailed") || "Failed to reset invite PIN",
+      );
+    } finally {
+      setIsSavingPin(false);
     }
   }
 
@@ -323,6 +387,87 @@ export default function SettingsPage() {
               <p className="text-xs text-muted-foreground">
                 {t("settings.group.inviteHelp")}
               </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="hover:shadow-md transition-all duration-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Key className="h-5 w-5 text-primary" />
+              {t("settings.pin.title")}
+            </CardTitle>
+            <CardDescription>{t("settings.pin.desc")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-muted/40 border border-muted/50">
+              <div className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t("settings.pin.status")}
+                </span>
+                <p className="text-sm font-medium">
+                  {tenant?.has_pin ? (
+                    <span className="text-emerald-500 font-semibold flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                      {t("settings.pin.enabled")}
+                    </span>
+                  ) : (
+                    <span className="text-amber-500 font-semibold flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-amber-500" />
+                      {t("settings.pin.disabled")}
+                    </span>
+                  )}
+                </p>
+              </div>
+              {tenant?.has_pin && (
+                <div className="flex gap-2 shrink-0">
+                  <Button
+                    onClick={handleResetPin}
+                    variant="outline"
+                    disabled={isSavingPin}
+                  >
+                    {t("settings.pin.reset")}
+                  </Button>
+                  <Button
+                    onClick={handleRemovePin}
+                    variant="destructive"
+                    disabled={isSavingPin}
+                  >
+                    {t("settings.pin.remove")}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="invitePin" className="text-sm font-medium">
+                {t("settings.pin.label")}
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="invitePin"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  value={invitePin}
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/\D/g, "").slice(0, 4);
+                    setInvitePin(value);
+                  }}
+                  placeholder={t("settings.pin.placeholder")}
+                  className="font-mono text-center tracking-[0.5em] text-lg max-w-[200px]"
+                />
+                <Button
+                  onClick={handleSetPin}
+                  disabled={isSavingPin || invitePin.length !== 4}
+                  className="flex-1 md:flex-initial"
+                >
+                  {isSavingPin
+                    ? t("settings.common.saving")
+                    : t("settings.pin.save")}
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>

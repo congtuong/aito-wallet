@@ -60,6 +60,7 @@ export interface TenantCreate {
 
 export interface TenantJoin {
   invite_code: string
+  pin?: string
 }
 
 export interface TenantUpdate {
@@ -70,6 +71,7 @@ export interface TenantResponse {
   id: string
   name: string
   invite_code: string
+  has_pin: boolean
   created_at: string
 }
 

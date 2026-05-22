@@ -117,7 +117,7 @@ async def test_mark_global_notification_read_other_user(
         id=uuid.uuid4(),
         name="Other User",
         email="other@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
     )
     db_session.add(other_user)
     await db_session.commit()

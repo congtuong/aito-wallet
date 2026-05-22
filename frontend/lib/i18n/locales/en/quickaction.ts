@@ -14,10 +14,10 @@ export const quickaction: Dictionary = {
   'quickAction.member.cardDesc': 'Invite or ghost member.',
   'quickAction.member.formTitle': 'Add New Member',
   'quickAction.member.submit': 'Add Member',
-  'quickAction.topup.title': 'Record Top-up',
-  'quickAction.topup.desc': 'Record money received from a member.',
+  'quickAction.topup.title': 'Record External Cash Top-up',
+  'quickAction.topup.desc': 'Record physical cash or manual funds received from a member.',
   'quickAction.topup.cardTitle': 'Record Top-up',
-  'quickAction.topup.cardDesc': 'Payments from members.',
+  'quickAction.topup.cardDesc': 'Physical cash/external funds top-up.',
   'quickAction.toast.success': 'Record updated successfully',
   'quickAction.toast.notMember': 'You must be a member of this group to split expenses',
 };

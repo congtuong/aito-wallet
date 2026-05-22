@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PinInput } from "@/components/ui/pin-input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
@@ -444,17 +445,10 @@ export default function SettingsPage() {
                 {t("settings.pin.label")}
               </label>
               <div className="flex gap-2">
-                <Input
+                <PinInput
                   id="invitePin"
-                  type="password"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={4}
                   value={invitePin}
-                  onChange={(e) => {
-                    const value = e.target.value.replace(/\D/g, "").slice(0, 4);
-                    setInvitePin(value);
-                  }}
+                  onValueChange={setInvitePin}
                   placeholder={t("settings.pin.placeholder")}
                   className="font-mono text-center tracking-[0.5em] text-lg max-w-[200px]"
                 />

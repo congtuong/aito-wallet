@@ -38,6 +38,7 @@ export const ghost: Dictionary = {
   'ghost.portal.couldNotLoad': 'Could not load data. Please log in again.',
   'ghost.portal.dataUpdated': 'Data updated successfully',
   'ghost.portal.couldNotGenerateQr': 'Could not generate payment QR. Please contact Admin.',
+  'ghost.portal.bankNotConfigured': 'This member has not configured bank details yet.',
   'ghost.portal.verificationSent': 'Verification request sent to Admin',
   'ghost.portal.couldNotSendVerification': 'Could not send verification request. Please try again.',
   'ghost.portal.transferConfirmed': 'Transfer confirmed and completed',

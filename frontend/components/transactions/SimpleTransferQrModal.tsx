@@ -5,7 +5,7 @@ import Image from "next/image";
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import { formatVnd, paymentApi } from "@/lib/api";
-import type { BankTransferQRResponse } from "@/lib/types";
+import { isMissingBankConfigError } from "@/lib/qr-bank-config";
 import { Button } from "@/components/ui/button";
 import { Loader2, Send, CheckCircle2 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
@@ -28,7 +28,6 @@ export function SimpleTransferQrModal({
   const { t } = useLocale();
   const [isGenerating, setIsGenerating] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [qrResponse, setQrResponse] = useState<BankTransferQRResponse | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("pending");
 
@@ -39,7 +38,6 @@ export function SimpleTransferQrModal({
         const response = await paymentApi.createBankTransferRequest(tenantId, {
           transfer_id: transferId,
         });
-        setQrResponse(response);
         setStatus(response.status);
 
         if (response.qr_payload) {
@@ -55,7 +53,11 @@ export function SimpleTransferQrModal({
         }
       } catch (error) {
         console.error(error);
-        toast.error(t("transfer.qr.toast.generateFailed"));
+        toast.error(
+          isMissingBankConfigError(error)
+            ? t("transfer.qr.toast.bankNotConfigured")
+            : t("transfer.qr.toast.generateFailed"),
+        );
       } finally {
         setIsGenerating(false);
       }

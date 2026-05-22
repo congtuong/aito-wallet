@@ -5,6 +5,8 @@ export const settlement: Dictionary = {
   'settlement.qr.creating': 'Đang tạo lô tất toán...',
   'settlement.qr.summary': 'Tất toán {{count}} khoản nợ cho {{name}}',
   'settlement.qr.missingQr': 'Thiếu dữ liệu QR',
+  'settlement.qr.bankNotConfigured': 'Người nhận chưa cấu hình thông tin ngân hàng.',
+  'settlement.qr.bankNotConfiguredHelp': 'Hãy nhờ họ cập nhật trong phần Hồ sơ trước khi tạo lại mã QR này.',
   'settlement.qr.bankInfo': 'Thông tin ngân hàng',
   'settlement.qr.confirmPayment': 'Xác nhận đã thanh toán',
   'settlement.qr.confirmFull': 'Xác nhận thanh toán toàn bộ',

@@ -6,6 +6,7 @@ import { ghostApi, formatVnd, setTokens } from "@/lib/api";
 import { PublicMemberResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PinInput } from "@/components/ui/pin-input";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 import {
@@ -274,16 +275,12 @@ export default function TenantSharePage() {
                         : t("ghost.share.enterPin")}
                     </label>
                     <div className="flex justify-center items-center">
-                      <Input
-                        type="password"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        maxLength={4}
+                      <PinInput
                         placeholder="••••"
                         className="text-center text-5xl tracking-[0.75em] font-mono h-24 bg-transparent border-none focus-visible:ring-0 w-full max-w-[320px] mx-auto pl-[0.75em] focus:placeholder-transparent transition-all"
                         value={pin}
                         autoFocus
-                        onChange={(e) => setPin(e.target.value)}
+                        onValueChange={setPin}
                         required
                       />
                     </div>

@@ -38,6 +38,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
+import { isMissingBankConfigError } from "@/lib/qr-bank-config";
 import gsap from "gsap";
 import QRCode from "qrcode";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -164,7 +165,11 @@ export default function GhostDashboard() {
       setIsQrDialogOpen(true);
     } catch (err) {
       console.error("[Ghost] QR Generation Error:", err);
-      toast.error(t("ghost.portal.couldNotGenerateQr"));
+      toast.error(
+        isMissingBankConfigError(err)
+          ? t("ghost.portal.bankNotConfigured")
+          : t("ghost.portal.couldNotGenerateQr"),
+      );
     } finally {
       setIsGeneratingQr(false);
     }

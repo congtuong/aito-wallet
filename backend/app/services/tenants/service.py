@@ -20,7 +20,9 @@ class TenantService:
         self.tenant_repo = tenant_repo or SQLAlchemyRepository(Tenant, db)
         self.member_repo = member_repo or SQLAlchemyRepository(TenantMember, db)
 
-    async def create(self, user_id: uuid.UUID, name: str) -> Tenant:
+    async def create(
+        self, user_id: uuid.UUID, name: str, invite_pin: str | None = None
+    ) -> Tenant:
         """Create a new tenant and make the creator an owner member."""
         invite_code = secrets.token_urlsafe(8)
 
@@ -33,9 +35,18 @@ class TenantService:
         if user is None:
             raise ValueError("User not found")
 
+        hashed_pin = None
+        if invite_pin:
+            if not invite_pin.isdigit() or len(invite_pin) != 4:
+                raise ValueError("PIN must be exactly 4 digits")
+            from app.auth.password import hash_password
+
+            hashed_pin = hash_password(invite_pin)
+
         tenant = await self.tenant_repo.create(
             name=name,
             invite_code=invite_code,
+            invite_pin=hashed_pin,
         )
 
         await self.member_repo.create(

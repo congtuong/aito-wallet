@@ -36,6 +36,9 @@ class Settings(BaseSettings):
 
     # Telegram
     TELEGRAM_BOT_TOKEN: str | None = None
+    TELEGRAM_MODE: str = "polling"  # "polling" or "webhook"
+    TELEGRAM_WEBHOOK_URL: str | None = None
+    TELEGRAM_WEBHOOK_SECRET: str | None = None
 
     # JWT Authentication
     JWT_SECRET: str = "dev-secret-change-in-production"

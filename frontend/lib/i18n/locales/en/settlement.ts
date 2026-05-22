@@ -5,6 +5,8 @@ export const settlement: Dictionary = {
   'settlement.qr.creating': 'Creating settlement batch...',
   'settlement.qr.summary': 'Settle {{count}} debts for {{name}}',
   'settlement.qr.missingQr': 'Missing QR data',
+  'settlement.qr.bankNotConfigured': 'This receiver has not configured bank details yet.',
+  'settlement.qr.bankNotConfiguredHelp': 'Ask them to update their Profile bank settings before generating this QR again.',
   'settlement.qr.bankInfo': 'Bank Details',
   'settlement.qr.confirmPayment': 'Confirm Payment Received',
   'settlement.qr.confirmFull': 'Confirm Full Payment',

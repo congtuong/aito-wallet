@@ -29,17 +29,33 @@ async def _error_handler(update, context) -> None:
     )
 
 
+# Global reference to initialized bot application
+_bot_application: Application | None = None
+
+
+def get_telegram_application() -> Application | None:
+    """Get the active Telegram bot application instance."""
+    return _bot_application
+
+
 def create_telegram_bot() -> Application | None:
     """Create and configure Telegram bot application.
 
     Returns:
         Application instance or None if no token configured
     """
+    global _bot_application
     if not settings.TELEGRAM_BOT_TOKEN:
         return None
 
-    # Create application
-    application = Application.builder().token(settings.TELEGRAM_BOT_TOKEN).build()
+    # Create application builder
+    builder = Application.builder().token(settings.TELEGRAM_BOT_TOKEN)
+
+    # In webhook mode, we don't need the local updater threads to save resources
+    if settings.TELEGRAM_MODE == "webhook":
+        builder.updater(None)
+
+    application = builder.build()
 
     # Register handlers
     application.add_handler(CommandHandler("start", handle_start))
@@ -57,6 +73,7 @@ def create_telegram_bot() -> Application | None:
     # Global error handler — catch-all so unhandled exceptions never crash polling
     application.add_error_handler(_error_handler)
 
+    _bot_application = application
     return application
 
 

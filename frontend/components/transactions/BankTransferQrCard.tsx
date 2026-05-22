@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import QRCode from "qrcode";
 import { getPendingBankSettlementTransfers } from "@/lib/settlement-transfers";
 import { formatVnd, paymentApi, bankConfigApi } from "@/lib/api";
+import { isMissingBankConfigError } from "@/lib/qr-bank-config";
 import type { BankTransferQRResponse, MemberResponse, TransferResponse, BankConfigResponse } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Copy, Landmark, Send, CheckCircle2, XCircle } from "lucide-react";
+import { useLocale } from "@/lib/locale-context";
 
 interface BankTransferQrCardProps {
   tenantId: string;
@@ -38,6 +40,7 @@ export function BankTransferQrCard({
   initialTransferId,
   onSuccess,
 }: BankTransferQrCardProps) {
+  const { t } = useLocale();
   const [selectedTransferId, setSelectedTransferId] = useState("");
   const [isGeneratingTransferQr, setIsGeneratingTransferQr] = useState(false);
   const [isProcessingAction, setIsProcessingAction] = useState(false);
@@ -127,9 +130,7 @@ export function BankTransferQrCard({
     }
   }, []);
 
-  const handleGenerateTransferQr = async (event: React.FormEvent) => {
-    event.preventDefault();
-
+  const handleGenerateTransferQr = async () => {
     if (!selectedTransferId) {
       toast.error("Please choose a pending settlement transfer");
       return;
@@ -145,7 +146,11 @@ export function BankTransferQrCard({
       toast.success("Bank QR generated successfully");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to generate Bank QR for this settlement");
+      toast.error(
+        isMissingBankConfigError(error)
+          ? t("transfer.qr.toast.bankNotConfigured")
+          : t("transfer.qr.toast.settlementGenerateFailed"),
+      );
     } finally {
       setIsGeneratingTransferQr(false);
     }
@@ -296,7 +301,8 @@ export function BankTransferQrCard({
             </p>
 
             <Button
-              type="submit"
+              type="button"
+              onClick={handleGenerateTransferQr}
               disabled={
                 isGeneratingTransferQr ||
                 pendingSettlementTransfers.length === 0 ||

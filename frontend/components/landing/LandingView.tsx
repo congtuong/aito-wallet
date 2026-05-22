@@ -5,16 +5,40 @@ import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, ChevronRight, ChevronDown, Zap, Shield, Smartphone, CheckCircle2 } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  ChevronDown,
+  Zap,
+  Shield,
+  Smartphone,
+  CheckCircle2,
+  User as UserIcon,
+  LogOut,
+} from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { UserResponse } from "@/lib/types";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
 }
 
-export function LandingView() {
+interface LandingViewProps {
+  user?: UserResponse | null;
+  onLogout?: () => void;
+}
+
+export function LandingView({ user, onLogout }: LandingViewProps) {
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const heroTextRef = useRef<HTMLDivElement>(null);
@@ -405,14 +429,61 @@ export function LandingView() {
             <LocaleToggle />
             <ThemeToggle />
             <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-700 hidden sm:block mx-1" />
-            <Link href="/login" className="text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors hidden sm:block dark:text-slate-400 dark:hover:text-white">
-              {t("landing.nav.signIn")}
-            </Link>
-            <Link href="/register">
-              <Button className="rounded-full h-9 sm:h-10 px-4 sm:px-6 bg-slate-900 text-white hover:bg-slate-800 font-semibold text-xs sm:text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
-                {t("landing.nav.getStarted")}
-              </Button>
-            </Link>
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="h-9 rounded-full px-2 sm:h-10 sm:px-4 gap-2 bg-white/70 hover:bg-white dark:bg-slate-800/80 dark:hover:bg-slate-800"
+                  >
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                      <UserIcon className="h-4 w-4" />
+                    </div>
+                    <div className="hidden sm:flex flex-col items-start leading-none">
+                      <span className="max-w-32 truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {user.name}
+                      </span>
+                      <span className="max-w-32 truncate text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        {user.email}
+                      </span>
+                    </div>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="w-64 rounded-[2rem] border border-white/50 bg-white/95 p-2 shadow-2xl backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/95"
+                >
+                  <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
+                    {t("app.nav.account")}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator className="opacity-50" />
+                  <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <Link href="/profile" className="flex items-center gap-3">
+                      <UserIcon className="h-4 w-4" />
+                      <span className="font-bold">{t("app.nav.profile")}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={onLogout}
+                    className="rounded-2xl p-3 cursor-pointer text-rose-600 focus:bg-rose-50 focus:text-rose-600 font-bold"
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    <span>{t("app.nav.signOut")}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <>
+                <Link href="/login" className="text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors hidden sm:block dark:text-slate-400 dark:hover:text-white">
+                  {t("landing.nav.signIn")}
+                </Link>
+                <Link href="/register">
+                  <Button className="rounded-full h-9 sm:h-10 px-4 sm:px-6 bg-slate-900 text-white hover:bg-slate-800 font-semibold text-xs sm:text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
+                    {t("landing.nav.getStarted")}
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         </header>
 
@@ -523,16 +594,16 @@ export function LandingView() {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
-              <Link href="/register" className="hero-cta w-full sm:w-auto relative group">
+              <Link href={user ? "/init" : "/register"} className="hero-cta w-full sm:w-auto relative group">
                 <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
                 <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-slate-900 text-white hover:bg-slate-800 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
                   {t("landing.hero.ctaStart")} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
                 </Button>
               </Link>
-              <Link href="/login" className="hero-cta w-full sm:w-auto relative group">
+              <Link href={user ? "/profile" : "/login"} className="hero-cta w-full sm:w-auto relative group">
                 <div className="absolute inset-0 bg-white rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] group-hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] transition-shadow dark:bg-slate-800"></div>
                 <Button size="lg" variant="outline" className="relative w-full h-16 rounded-full px-10 text-lg font-bold bg-transparent border-slate-200 text-slate-900 hover:bg-slate-50 transition-all hover:-translate-y-1 dark:text-white dark:border-slate-700 dark:hover:bg-slate-800">
-                  {t("landing.hero.ctaSignIn")}
+                  {user ? t("common.profile") : t("landing.hero.ctaSignIn")}
                 </Button>
               </Link>
             </div>
@@ -912,7 +983,7 @@ export function LandingView() {
             <p className="text-slate-500 text-base sm:text-lg md:text-xl font-medium mb-10 max-w-xl mx-auto dark:text-slate-400">
               {t("landing.footer.desc")}
             </p>
-            <Link href="/register">
+            <Link href={user ? "/init" : "/register"}>
               <Button size="lg" className="h-16 px-10 rounded-full text-lg font-black bg-slate-900 text-white hover:bg-slate-800 shadow-xl shadow-slate-900/20 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
                 {t("landing.footer.cta")}
               </Button>

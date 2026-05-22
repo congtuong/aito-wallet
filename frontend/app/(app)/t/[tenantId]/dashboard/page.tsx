@@ -31,6 +31,7 @@ import {
   ArrowUpRight,
   Share2,
   Settings,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,9 @@ import { useQuickAction } from "@/lib/quick-action-context";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { PortfolioSummaryCards } from "@/components/dashboard/PortfolioSummaryCards";
+import { useAuth } from "@/lib/auth";
+import { findCurrentTenantMember } from "@/lib/tenant-member";
+import { cn } from "@/lib/utils";
 
 export default function DashboardPage({
   params,
@@ -49,6 +53,7 @@ export default function DashboardPage({
   const containerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
 
+  const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
   const [members, setMembers] = useState<MemberResponse[]>([]);
@@ -62,6 +67,9 @@ export default function DashboardPage({
   const { open: openQuickAction } = useQuickAction();
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
+
+  const currentMember = findCurrentTenantMember(members, user?.id);
+  const isAdmin = currentMember?.role === "admin" || currentMember?.role === "owner";
 
   const refreshData = useCallback(() => {
     // Note: We do not call setIsLoading(true) here synchronously to avoid cascading renders.
@@ -277,7 +285,10 @@ export default function DashboardPage({
       {/* Premium Quick Action Bar */}
       <div
         ref={actionsRef}
-        className="flex md:grid md:grid-cols-4 gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0 [perspective:1000px]"
+        className={cn(
+          "flex md:grid gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0 [perspective:1000px]",
+          isAdmin ? "md:grid-cols-5" : "md:grid-cols-3"
+        )}
       >
         <button
           onClick={() => openQuickAction("expense")}
@@ -303,44 +314,68 @@ export default function DashboardPage({
         </button>
 
         <button
-          onClick={() => openQuickAction("topup")}
+          onClick={() => openQuickAction("transfer")}
           className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
         >
           <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
-            <Wallet className="h-20 w-20 text-primary" />
+            <Send className="h-20 w-20 text-primary" />
           </div>
           <div className="relative z-10 pointer-events-none">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <Wallet className="h-5 w-5 text-emerald-500" />
+            <div className="h-10 w-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <Send className="h-5 w-5 text-sky-500" />
             </div>
             <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              {t("dashboard.actions.recordTopup")}
+              Send P2P Payment
             </p>
             <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              {t("dashboard.actions.paymentReceived")}
+              Direct transfer
             </p>
           </div>
         </button>
 
-        <button
-          onClick={() => openQuickAction("member")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
-        >
-          <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
-            <UserPlus className="h-20 w-20 text-primary" />
-          </div>
-          <div className="relative z-10 pointer-events-none">
-            <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <UserPlus className="h-5 w-5 text-blue-500" />
+        {isAdmin && (
+          <button
+            onClick={() => openQuickAction("topup")}
+            className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          >
+            <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
+              <Wallet className="h-20 w-20 text-primary" />
             </div>
-            <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              {t("dashboard.actions.addMember")}
-            </p>
-            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              {t("dashboard.actions.newMember")}
-            </p>
-          </div>
-        </button>
+            <div className="relative z-10 pointer-events-none">
+              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <Wallet className="h-5 w-5 text-emerald-500" />
+              </div>
+              <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+                {t("dashboard.actions.recordTopup")}
+              </p>
+              <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+                {t("dashboard.actions.paymentReceived")}
+              </p>
+            </div>
+          </button>
+        )}
+
+        {isAdmin && (
+          <button
+            onClick={() => openQuickAction("member")}
+            className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
+          >
+            <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
+              <UserPlus className="h-20 w-20 text-primary" />
+            </div>
+            <div className="relative z-10 pointer-events-none">
+              <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <UserPlus className="h-5 w-5 text-blue-500" />
+              </div>
+              <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
+                {t("dashboard.actions.addMember")}
+              </p>
+              <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+                {t("dashboard.actions.newMember")}
+              </p>
+            </div>
+          </button>
+        )}
 
         <Link
           href={`/t/${tenantId}/settings`}

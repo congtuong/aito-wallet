@@ -169,7 +169,7 @@ export default function SettingsPage() {
     try {
       await tenantApi.leave(tenantId);
       toast.success(t("settings.toast.leftGroup"));
-      router.push("/");
+      router.push("/init");
     } catch (error) {
       console.error("Failed to leave group:", error);
       toast.error(t("settings.toast.leaveFailed"));
@@ -188,7 +188,7 @@ export default function SettingsPage() {
     try {
       await tenantApi.delete(tenantId);
       toast.success(t("settings.toast.groupDeleted"));
-      router.push("/");
+      router.push("/init");
     } catch (error) {
       console.error("Failed to delete group:", error);
       toast.error(t("settings.toast.deleteGroupFailed"));

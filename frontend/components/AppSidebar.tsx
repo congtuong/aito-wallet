@@ -65,11 +65,15 @@ export function AppSidebar({
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
   const navItems = [
-    { href: `/t/${tenantId}/dashboard`, label: t('common.dashboard'), icon: LayoutDashboard },
-    { href: `/t/${tenantId}/finance`, label: t('common.finance'), icon: Wallet },
-    { href: `/t/${tenantId}/debts`, label: t('common.debts'), icon: Receipt },
-    { href: `/t/${tenantId}/members`, label: t('common.community'), icon: Users },
-    { href: `/t/${tenantId}/settings`, label: t('common.settings'), icon: Settings },
+    ...(tenantId
+      ? [
+          { href: `/t/${tenantId}/dashboard`, label: t('common.dashboard'), icon: LayoutDashboard },
+          { href: `/t/${tenantId}/finance`, label: t('common.finance'), icon: Wallet },
+          { href: `/t/${tenantId}/debts`, label: t('common.debts'), icon: Receipt },
+          { href: `/t/${tenantId}/members`, label: t('common.community'), icon: Users },
+          { href: `/t/${tenantId}/settings`, label: t('common.settings'), icon: Settings },
+        ]
+      : []),
     { href: "/guide", label: t('common.userGuide'), icon: HelpCircle },
   ];
 
@@ -193,7 +197,7 @@ export function AppSidebar({
             ))}
             <DropdownMenuSeparator className="opacity-50" />
             <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-emerald-50 group">
-              <Link href="/join" className="flex items-center gap-3">
+              <Link href="/init" className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Plus className="h-4 w-4 text-emerald-500" />
                 </div>

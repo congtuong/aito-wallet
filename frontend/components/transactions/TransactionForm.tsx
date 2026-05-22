@@ -22,6 +22,7 @@ export interface TransactionFormProps {
   members: MemberResponse[]
   mode: "topup" | "transfer"
   onSuccess: () => void
+  currentMember?: MemberResponse | null
 }
 
 export function TransactionForm({
@@ -29,9 +30,18 @@ export function TransactionForm({
   members,
   mode,
   onSuccess,
+  currentMember,
 }: TransactionFormProps) {
   const [memberId, setMemberId] = useState("")
-  const [fromMemberId, setFromMemberId] = useState("")
+  const [fromMemberId, setFromMemberId] = useState(() => {
+    if (mode === "transfer" && currentMember) {
+      const isAdmin = currentMember.role === "admin" || currentMember.role === "owner"
+      if (!isAdmin) {
+        return currentMember.id
+      }
+    }
+    return ""
+  })
   const [toMemberId, setToMemberId] = useState("")
   const [amount, setAmount] = useState("")
   const [description, setDescription] = useState("")
@@ -138,7 +148,11 @@ export function TransactionForm({
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="from">From Member *</Label>
-                <Select value={fromMemberId} onValueChange={setFromMemberId}>
+                <Select
+                  value={fromMemberId}
+                  onValueChange={setFromMemberId}
+                  disabled={!!currentMember && currentMember.role !== "admin" && currentMember.role !== "owner"}
+                >
                   <SelectTrigger id="from">
                     <SelectValue placeholder="Select member" />
                   </SelectTrigger>

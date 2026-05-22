@@ -43,6 +43,10 @@ jest.mock('@/lib/auth', () => ({
   }),
 }))
 
+jest.mock('@/components/NotificationPopover', () => ({
+  NotificationPopover: () => <div data-testid="notification-popover" />,
+}))
+
 // 2. Now import the component
 import { AppSidebar } from '../AppSidebar'
 

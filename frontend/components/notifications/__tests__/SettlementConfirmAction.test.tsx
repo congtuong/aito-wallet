@@ -1,4 +1,23 @@
 import { describe, test, expect, beforeEach, jest } from 'bun:test';
+
+jest.mock('gsap', () => {
+  const gsapMock = {
+    context: (fn: () => void) => {
+      fn();
+      return { revert: () => {} };
+    },
+    fromTo: jest.fn(),
+    to: jest.fn(),
+    from: jest.fn(),
+  };
+
+  return {
+    __esModule: true,
+    default: gsapMock,
+    gsap: gsapMock,
+  };
+});
+
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { SettlementConfirmAction } from '../handlers/SettlementConfirmAction';
 import type { NotificationResponse } from '@/lib/types';

@@ -23,7 +23,7 @@ import { render, screen } from "@testing-library/react";
 // 1. Mocks first
 jest.mock("@/lib/api", () => ({
   tenantApi: { get: jest.fn().mockResolvedValue({ name: "Club" }) },
-  memberApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
+  memberApi: { list: jest.fn().mockResolvedValue({ items: [{ id: "member-1", user_id: "user-1", tenant_id: "tenant-1", name: "Alice", role: "admin", balance: 1000, joined_at: "2024-01-01" }] }) },
   cashOutApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
   transferApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
   reportApi: { summary: jest.fn().mockResolvedValue(null) },
@@ -32,6 +32,10 @@ jest.mock("@/lib/api", () => ({
 
 jest.mock("@/lib/quick-action-context", () => ({
   useQuickAction: () => ({ open: jest.fn() }),
+}));
+
+jest.mock("@/lib/auth", () => ({
+  useAuth: () => ({ user: { id: "user-1" } }),
 }));
 
 import * as ReactActual from "react";

@@ -129,7 +129,7 @@ mock.module('gsap', () => {
     context: (fn: any) => { fn(); return { revert: () => {} }; },
     registerPlugin: () => {},
   };
-  return { default: gsapMock, gsap: gsapMock };
+  return { __esModule: true, default: gsapMock, gsap: gsapMock };
 });
 
 // 4. Jest Polyfill Singleton

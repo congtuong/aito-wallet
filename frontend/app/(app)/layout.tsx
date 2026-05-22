@@ -68,6 +68,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
   const [tenants, setTenants] = useState<TenantResponse[]>([]);
+  const [hasLoadedTenants, setHasLoadedTenants] = useState(false);
   const { t } = useLocale();
 
   useEffect(() => {
@@ -81,12 +82,14 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     tenantApi
       .list()
       .then(setTenants)
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setHasLoadedTenants(true));
   }, [user]);
 
   // Extract tenantId from pathname if it exists
   const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
   const urlTenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
+  const isTenantScopedRoute = Boolean(urlTenantId);
 
   const [storedTenantId, setStoredTenantId] = useState<string | undefined>(
     () => {
@@ -99,7 +102,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     setStoredTenantId(urlTenantId);
   }
 
-  const tenantId = urlTenantId || storedTenantId;
+  const requestedTenantId = urlTenantId || storedTenantId;
 
   // Persist URL tenant to storage
   useEffect(() => {
@@ -111,8 +114,8 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const hasAttemptedFetch = useRef(false);
   useEffect(() => {
     if (
-      tenantId &&
-      !tenants.some((t) => t.id === tenantId) &&
+      requestedTenantId &&
+      !tenants.some((t) => t.id === requestedTenantId) &&
       !hasAttemptedFetch.current
     ) {
       hasAttemptedFetch.current = true;
@@ -120,12 +123,9 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         .list()
         .then(setTenants)
         .catch(() => {})
-        .finally(() => {
-          // Reset after a delay or under certain conditions if needed
-          // but for now, once per mount/tenant change is enough
-        });
+        .finally(() => setHasLoadedTenants(true));
     }
-  }, [tenantId, tenants]);
+  }, [requestedTenantId, tenants]);
 
   // Reset fetch flag when tenantId changes from URL
   useEffect(() => {
@@ -139,17 +139,26 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     requestAnimationFrame(() => setMounted(true));
   }, []);
 
-  // Only show copilot if we have a valid tenant that is loaded in our list
-  const currentTenant = tenants.find((t) => t.id === tenantId);
+  // Only use a tenant when it exists in the fetched list.
+  const currentTenant = tenants.find((t) => t.id === requestedTenantId);
+  const tenantId = currentTenant?.id;
   const showCopilotPanel =
     mounted &&
     shouldShowCopilotPanel(pathname) &&
-    !!tenantId &&
-    !!currentTenant;
+    !!tenantId;
 
-  // If we are on a tenant-specific page, we MUST wait for the tenant metadata to load
-  // to avoid crashes in child components that expect a valid group context.
-  const isWaitingForTenant = tenantId && !currentTenant;
+  // Only block rendering for tenant-scoped routes while tenant metadata is still loading.
+  const isWaitingForTenant = isTenantScopedRoute && !hasLoadedTenants;
+
+  useEffect(() => {
+    if (!mounted || !user || !isTenantScopedRoute || isWaitingForTenant) {
+      return;
+    }
+
+    if (!currentTenant) {
+      router.push("/init");
+    }
+  }, [currentTenant, isTenantScopedRoute, isWaitingForTenant, mounted, router, user]);
 
   if (!mounted || isLoading || !user || isWaitingForTenant) {
     return (
@@ -172,26 +181,30 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     pathname === href || pathname.startsWith(href + "/");
 
   const navItems = [
-    {
-      href: `/t/${tenantId}/dashboard`,
-      label: t("common.dashboard"),
-      icon: LayoutDashboard,
-    },
-    {
-      href: `/t/${tenantId}/finance`,
-      label: t("common.finance"),
-      icon: Wallet,
-    },
-    {
-      href: `/t/${tenantId}/members`,
-      label: t("common.community"),
-      icon: Users,
-    },
-    {
-      href: `/t/${tenantId}/settings`,
-      label: t("common.settings"),
-      icon: Settings,
-    },
+    ...(tenantId
+      ? [
+          {
+            href: `/t/${tenantId}/dashboard`,
+            label: t("common.dashboard"),
+            icon: LayoutDashboard,
+          },
+          {
+            href: `/t/${tenantId}/finance`,
+            label: t("common.finance"),
+            icon: Wallet,
+          },
+          {
+            href: `/t/${tenantId}/members`,
+            label: t("common.community"),
+            icon: Users,
+          },
+          {
+            href: `/t/${tenantId}/settings`,
+            label: t("common.settings"),
+            icon: Settings,
+          },
+        ]
+      : []),
     { href: "/guide", label: t("common.userGuide"), icon: HelpCircle },
   ];
 
@@ -220,9 +233,9 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
               <span className="font-bold tracking-tight text-slate-900">
                 {t("common.courtpay")}
               </span>
-              {tenants.find((t) => t.id === tenantId) && (
+              {currentTenant && (
                 <span className="text-[10px] text-emerald-600 font-black uppercase truncate">
-                  {tenants.find((t) => t.id === tenantId)?.name}
+                  {currentTenant.name}
                 </span>
               )}
             </div>
@@ -294,7 +307,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                     asChild
                     className="rounded-2xl mb-1 p-3 hover:bg-emerald-50 group"
                   >
-                    <Link href="/join" className="flex items-center gap-3">
+                    <Link href="/init" className="flex items-center gap-3">
                       <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
                         <Plus className="h-4 w-4 text-emerald-500" />
                       </div>

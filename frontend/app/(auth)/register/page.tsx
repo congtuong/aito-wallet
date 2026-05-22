@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
-import { tenantApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,17 +39,7 @@ export default function RegisterPage() {
       toast.success(t("auth.success.register"));
       router.refresh();
 
-      try {
-        const tenants = await tenantApi.list();
-        if (tenants.length > 0) {
-          router.push(`/t/${tenants[0].id}`);
-        } else {
-          router.push("/");
-        }
-      } catch (e) {
-        console.error("Failed to fetch tenants after register", e);
-        router.push("/");
-      }
+      router.push("/init");
     } catch (error) {
       const message =
         error instanceof Error ? error.message : t("auth.error.registerFailed");

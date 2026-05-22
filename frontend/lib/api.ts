@@ -79,6 +79,49 @@ class ApiError extends Error {
   }
 }
 
+function getApiErrorMessage(body: string, fallback: string): string {
+  if (!body) return fallback
+
+  try {
+    const parsed: unknown = JSON.parse(body)
+
+    if (typeof parsed === 'string' && parsed) {
+      return parsed
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      if ('message' in parsed && typeof parsed.message === 'string' && parsed.message) {
+        return parsed.message
+      }
+
+      if ('detail' in parsed) {
+        if (typeof parsed.detail === 'string' && parsed.detail) {
+          return parsed.detail
+        }
+
+        if (Array.isArray(parsed.detail)) {
+          const messages = parsed.detail
+            .map((item) => {
+              if (!item || typeof item !== 'object') return null
+              if ('msg' in item && typeof item.msg === 'string' && item.msg) return item.msg
+              if ('message' in item && typeof item.message === 'string' && item.message) return item.message
+              return null
+            })
+            .filter((message): message is string => Boolean(message))
+
+          if (messages.length > 0) {
+            return messages.join(', ')
+          }
+        }
+      }
+    }
+  } catch {
+    return body
+  }
+
+  return body || fallback
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
   const value = `; ${document.cookie}`
@@ -193,7 +236,7 @@ async function request<T>(
 
   if (!response.ok) {
     const body = await response.text()
-    throw new ApiError(response.status, body || response.statusText)
+    throw new ApiError(response.status, getApiErrorMessage(body, response.statusText))
   }
 
   if (response.status === 204) return undefined as T
@@ -725,7 +768,7 @@ async function agentsRequest<T>(
 
   if (!response.ok) {
     const body = await response.text()
-    throw new ApiError(response.status, body || response.statusText)
+    throw new ApiError(response.status, getApiErrorMessage(body, response.statusText))
   }
 
   if (response.status === 204) return undefined as T

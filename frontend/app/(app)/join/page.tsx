@@ -13,10 +13,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { tenantApi } from "@/lib/api";
+import { useLocale } from "@/lib/locale-context";
 import gsap from "gsap";
 
 export default function JoinPage() {
   const router = useRouter();
+  const { t } = useLocale();
   const [inviteCode, setInviteCode] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -56,18 +58,18 @@ export default function JoinPage() {
     e.preventDefault();
 
     if (!inviteCode.trim()) {
-      toast.error("Please enter an invite code");
+      toast.error(t("home.enterInviteCode"));
       return;
     }
 
     try {
       setIsLoading(true);
       const tenant = await tenantApi.join({ invite_code: inviteCode.trim() });
-      toast.success("Successfully joined the group!");
+      toast.success(t("home.toast.groupJoined"));
       window.location.href = `/t/${tenant.id}`;
     } catch (error) {
       console.error("Failed to join group:", error);
-      toast.error("Invalid or expired invite code");
+      toast.error(t("home.toast.invalidInviteCode"));
     } finally {
       setIsLoading(false);
     }
@@ -80,34 +82,34 @@ export default function JoinPage() {
           <CardHeader className="space-y-1">
             <div ref={titleRef}>
               <CardTitle className="text-2xl font-bold text-center">
-                Join a Group
+                {t("home.joinGroup")}
               </CardTitle>
             </div>
             <CardDescription className="text-center">
-              Enter the invite code to join an existing badminton group
+              {t("home.joinDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <label htmlFor="inviteCode" className="text-sm font-medium">
-                  Invite Code
+                  {t("home.inviteCodeLabel")}
                 </label>
                 <Input
                   id="inviteCode"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="Enter invite code"
+                  placeholder={t("home.enterInviteCode")}
                   className="font-mono"
                   autoFocus
                 />
                 <p className="text-xs text-muted-foreground">
-                  Ask your group administrator for the invite code
+                  {t("home.inviteCodeHelp")}
                 </p>
               </div>
 
               <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Joining..." : "Join Group"}
+                {isLoading ? t("home.joining") : t("home.joinGroup")}
               </Button>
 
               <div className="text-center">
@@ -115,9 +117,9 @@ export default function JoinPage() {
                   type="button"
                   variant="link"
                   className="text-sm"
-                  onClick={() => (window.location.href = "/")}
+                  onClick={() => (window.location.href = "/init")}
                 >
-                  Back to Home
+                  {t("home.backToHome")}
                 </Button>
               </div>
             </form>

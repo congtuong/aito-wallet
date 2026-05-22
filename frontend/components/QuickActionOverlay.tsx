@@ -88,6 +88,7 @@ export function QuickActionOverlay({
   }, [isOpen]);
 
   const currentMember = findCurrentTenantMember(members, user?.id);
+  const isAdmin = currentMember?.role === "admin" || currentMember?.role === "owner";
 
   // Initial cards animation
   useEffect(() => {
@@ -197,12 +198,14 @@ export function QuickActionOverlay({
                   {activeAction === "expense" && t("quickAction.expense.title")}
                   {activeAction === "member" && t("quickAction.member.title")}
                   {activeAction === "topup" && t("quickAction.topup.title")}
+                  {activeAction === "transfer" && "Send P2P Payment"}
                 </DialogTitle>
                 <DialogDescription className="font-bold text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
                   {activeAction === "none" && t("quickAction.desc")}
                   {activeAction === "expense" && t("quickAction.expense.desc")}
                   {activeAction === "member" && t("quickAction.member.desc")}
                   {activeAction === "topup" && t("quickAction.topup.desc")}
+                  {activeAction === "transfer" && "Transfer or send money directly to another member."}
                 </DialogDescription>
               </div>
               <div className="w-12" />
@@ -211,7 +214,10 @@ export function QuickActionOverlay({
 
           <div ref={contentWrapperRef} className="relative overflow-hidden">
             {activeAction === "none" && (
-              <div className="grid gap-4 grid-cols-1 md:grid-cols-3 pb-2">
+              <div className={cn(
+                "grid gap-4 pb-2",
+                isAdmin ? "grid-cols-1 md:grid-cols-4" : "grid-cols-1 md:grid-cols-2"
+              )}>
                 <button
                   onClick={() => handleActionSelect("expense")}
                   className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
@@ -225,28 +231,44 @@ export function QuickActionOverlay({
                 </button>
 
                 <button
-                  onClick={() => handleActionSelect("topup")}
+                  onClick={() => handleActionSelect("transfer")}
                   className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
                 >
-                  <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                    <Wallet className="h-5 w-5 text-emerald-500" />
+                  <div className="h-10 w-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                    <Send className="h-5 w-5 text-sky-500" />
                   </div>
-                  <p className="font-black text-base leading-tight mb-1">{t("quickAction.topup.cardTitle")}</p>
-                  <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.topup.cardDesc")}</p>
+                  <p className="font-black text-base leading-tight mb-1">Send P2P Payment</p>
+                  <p className="text-[10px] text-muted-foreground font-medium">Direct payment/transfer to another member.</p>
                   <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
                 </button>
 
-                <button
-                  onClick={() => handleActionSelect("member")}
-                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
-                >
-                  <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                    <UserPlus className="h-5 w-5 text-blue-500" />
-                  </div>
-                  <p className="font-black text-base leading-tight mb-1">{t("quickAction.member.cardTitle")}</p>
-                  <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.member.cardDesc")}</p>
-                  <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-                </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => handleActionSelect("topup")}
+                    className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
+                  >
+                    <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                      <Wallet className="h-5 w-5 text-emerald-500" />
+                    </div>
+                    <p className="font-black text-base leading-tight mb-1">{t("quickAction.topup.cardTitle")}</p>
+                    <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.topup.cardDesc")}</p>
+                    <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+                  </button>
+                )}
+
+                {isAdmin && (
+                  <button
+                    onClick={() => handleActionSelect("member")}
+                    className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
+                  >
+                    <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                      <UserPlus className="h-5 w-5 text-blue-500" />
+                    </div>
+                    <p className="font-black text-base leading-tight mb-1">{t("quickAction.member.cardTitle")}</p>
+                    <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.member.cardDesc")}</p>
+                    <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -292,6 +314,26 @@ export function QuickActionOverlay({
                         mode="topup"
                         onSuccess={handleSuccess}
                         members={members}
+                        currentMember={currentMember}
+                      />
+                    )}
+                  </div>
+                )}
+
+                {activeAction === "transfer" && (
+                  <div className="py-2 pb-6">
+                    {isMembersLoading ? (
+                      <div className="flex flex-col items-center justify-center py-16 space-y-4">
+                        <Loader2 className="h-8 w-8 animate-spin text-emerald-500 opacity-50" />
+                        <p className="text-xs font-bold text-muted-foreground animate-pulse">Fetching members...</p>
+                      </div>
+                    ) : (
+                      <TransactionForm
+                        tenantId={tenantId || ""}
+                        mode="transfer"
+                        onSuccess={handleSuccess}
+                        members={members}
+                        currentMember={currentMember}
                       />
                     )}
                   </div>

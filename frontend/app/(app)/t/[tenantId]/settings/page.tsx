@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { tenantApi, aiSettingsApi, telegramApi, memberApi } from "@/lib/api";
+import { tenantApi, aiSettingsApi, telegramApi } from "@/lib/api";
 import type {
   TenantResponse,
   TenantUpdate,
@@ -32,22 +32,17 @@ import type {
   AIProvider,
   AISettingsUpdate,
   TelegramStatusResponse,
-  MemberResponse,
 } from "@/lib/types";
 import { useLocale } from "@/lib/locale-context";
-import { useAuth } from "@/lib/auth";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
 import gsap from "gsap";
 
 export default function SettingsPage() {
   const params = useParams();
   const router = useRouter();
   const { t } = useLocale();
-  const { user } = useAuth();
   const tenantId = params.tenantId as string;
 
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
-  const [members, setMembers] = useState<MemberResponse[]>([]);
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -72,22 +67,13 @@ export default function SettingsPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
 
-  const currentTenantMember = findCurrentTenantMember(members, user?.id);
-  const canManageTenantPin =
-    currentTenantMember?.role === "owner" ||
-    currentTenantMember?.role === "admin";
-
   useEffect(() => {
     async function loadTenant() {
       try {
         setIsLoading(true);
-        const [tenantData, membersData] = await Promise.all([
-          tenantApi.get(tenantId),
-          memberApi.list(tenantId),
-        ]);
-        setTenant(tenantData);
-        setName(tenantData.name);
-        setMembers(membersData.items);
+        const data = await tenantApi.get(tenantId);
+        setTenant(data);
+        setName(data.name);
       } catch (error) {
         console.error("Failed to load tenant:", error);
         toast.error(t("settings.toast.loadFailed"));
@@ -406,81 +392,79 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        {canManageTenantPin && (
-          <Card className="hover:shadow-md transition-all duration-200">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Key className="h-5 w-5 text-primary" />
-                {t("settings.pin.title")}
-              </CardTitle>
-              <CardDescription>{t("settings.pin.desc")}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-muted/40 border border-muted/50">
-                <div className="space-y-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {t("settings.pin.status")}
-                  </span>
-                  <p className="text-sm font-medium">
-                    {tenant?.has_pin ? (
-                      <span className="text-emerald-500 font-semibold flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                        {t("settings.pin.enabled")}
-                      </span>
-                    ) : (
-                      <span className="text-amber-500 font-semibold flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-amber-500" />
-                        {t("settings.pin.disabled")}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                {tenant?.has_pin && (
-                  <div className="flex gap-2 shrink-0">
-                    <Button
-                      onClick={handleResetPin}
-                      variant="outline"
-                      disabled={isSavingPin}
-                    >
-                      {t("settings.pin.reset")}
-                    </Button>
-                    <Button
-                      onClick={handleRemovePin}
-                      variant="destructive"
-                      disabled={isSavingPin}
-                    >
-                      {t("settings.pin.remove")}
-                    </Button>
-                  </div>
-                )}
+        <Card className="hover:shadow-md transition-all duration-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Key className="h-5 w-5 text-primary" />
+              {t("settings.pin.title")}
+            </CardTitle>
+            <CardDescription>{t("settings.pin.desc")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-muted/40 border border-muted/50">
+              <div className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t("settings.pin.status")}
+                </span>
+                <p className="text-sm font-medium">
+                  {tenant?.has_pin ? (
+                    <span className="text-emerald-500 font-semibold flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                      {t("settings.pin.enabled")}
+                    </span>
+                  ) : (
+                    <span className="text-amber-500 font-semibold flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-amber-500" />
+                      {t("settings.pin.disabled")}
+                    </span>
+                  )}
+                </p>
               </div>
-
-              <div className="space-y-2">
-                <label htmlFor="invitePin" className="text-sm font-medium">
-                  {t("settings.pin.label")}
-                </label>
-                <div className="flex gap-2">
-                  <PinInput
-                    id="invitePin"
-                    value={invitePin}
-                    onValueChange={setInvitePin}
-                    placeholder={t("settings.pin.placeholder")}
-                    className="font-mono text-center tracking-[0.5em] text-lg max-w-[200px]"
-                  />
+              {tenant?.has_pin && (
+                <div className="flex gap-2 shrink-0">
                   <Button
-                    onClick={handleSetPin}
-                    disabled={isSavingPin || invitePin.length !== 4}
-                    className="flex-1 md:flex-initial"
+                    onClick={handleResetPin}
+                    variant="outline"
+                    disabled={isSavingPin}
                   >
-                    {isSavingPin
-                      ? t("settings.common.saving")
-                      : t("settings.pin.save")}
+                    {t("settings.pin.reset")}
+                  </Button>
+                  <Button
+                    onClick={handleRemovePin}
+                    variant="destructive"
+                    disabled={isSavingPin}
+                  >
+                    {t("settings.pin.remove")}
                   </Button>
                 </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="invitePin" className="text-sm font-medium">
+                {t("settings.pin.label")}
+              </label>
+              <div className="flex gap-2">
+                <PinInput
+                  id="invitePin"
+                  value={invitePin}
+                  onValueChange={setInvitePin}
+                  placeholder={t("settings.pin.placeholder")}
+                  className="font-mono text-center tracking-[0.5em] text-lg max-w-[200px]"
+                />
+                <Button
+                  onClick={handleSetPin}
+                  disabled={isSavingPin || invitePin.length !== 4}
+                  className="flex-1 md:flex-initial"
+                >
+                  {isSavingPin
+                    ? t("settings.common.saving")
+                    : t("settings.pin.save")}
+                </Button>
               </div>
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>

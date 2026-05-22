@@ -301,7 +301,7 @@ export default function SettingsPage() {
   async function handleDeleteApiKey() {
     try {
       setIsSavingAi(true);
-      await aiSettingsApi.delete();
+      await aiSettingsApi.delete(selectedProvider);
       setAiSettings(null);
       setApiKey("");
       toast.success(t("settings.toast.aiDeleted"));

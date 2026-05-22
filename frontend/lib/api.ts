@@ -1,5 +1,6 @@
 import type {
   ActivityLogResponse,
+  AIProvider,
   AISettings,
   AISettingsUpdate,
   AuthResponse,
@@ -789,20 +790,38 @@ async function agentsRequest<T>(
   return response.json() as Promise<T>
 }
 
+type AgentKeyResponse = {
+  provider: AIProvider
+  masked_key: string
+}
+
 export const aiSettingsApi = {
-  get(): Promise<AISettings> {
-    return agentsRequest('/api/settings')
+  async get(): Promise<AISettings> {
+    const keys = await agentsRequest<AgentKeyResponse[]>('/api/keys')
+    const activeKey = keys[0]
+
+    return {
+      provider: activeKey?.provider ?? 'gemini',
+      api_key: null,
+      has_custom_key: Boolean(activeKey),
+    }
   },
 
-  update(data: AISettingsUpdate): Promise<AISettings> {
-    return agentsRequest('/api/settings', {
-      method: 'PATCH',
+  async update(data: AISettingsUpdate): Promise<AISettings> {
+    await agentsRequest<AgentKeyResponse>('/api/keys', {
+      method: 'POST',
       body: JSON.stringify(data),
     })
+
+    return {
+      provider: data.provider,
+      api_key: null,
+      has_custom_key: true,
+    }
   },
 
-  delete(): Promise<void> {
-    return agentsRequest('/api/settings', { method: 'DELETE' })
+  delete(provider: AIProvider): Promise<void> {
+    return agentsRequest(`/api/keys/${provider}`, { method: 'DELETE' })
   },
 }
 

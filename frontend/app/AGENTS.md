@@ -9,20 +9,20 @@ Next.js App Router directory containing all pages, layouts, and one API route. U
 
 ## Key Files
 
-| File | Description |
-|------|-------------|
-| `layout.tsx` | Root layout — `Outfit` font via `next/font/google`, Vietnamese lang, luminous shared background, `AppProviders` wrapper, Sonner `<Toaster>` with `richColors` and `position="top-right"` |
-| `page.tsx` | Home page — renders `LandingView` for guests, tenant picker/create/join for authenticated users, persists last selected tenant, supports copilot panel helpers |
-| `globals.css` | Global styles — TailwindCSS 4 imports, oklch light/dark tokens, luminous background variables, animation utilities |
-| `api/copilotkit/route.ts` | CopilotKit runtime route backed by `@ag-ui/agno` agent integration |
+| File                      | Description                                                                                                                                                                              |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`              | Root layout — `Outfit` font via `next/font/google`, Vietnamese lang, luminous shared background, `AppProviders` wrapper, Sonner `<Toaster>` with `richColors` and `position="top-right"` |
+| `page.tsx`                | Home page — renders `LandingView` for guests, tenant picker/create/join for authenticated users, persists last selected tenant, supports copilot panel helpers                           |
+| `globals.css`             | Global styles — TailwindCSS 4 imports, oklch light/dark tokens, luminous background variables, animation utilities                                                                       |
+| `api/copilotkit/route.ts` | CopilotKit runtime route backed by `@ag-ui/agno` agent integration                                                                                                                       |
 
 ## Subdirectories
 
-| Directory | Purpose |
-|-----------|---------|
-| `(app)/` | Authenticated route group with sidebar layout, tenant-scoped pages, guide, join, global notifications, and profile (see `(app)/AGENTS.md`) |
-| `(auth)/` | Authentication route group with centered card layout for login/register (see `(auth)/AGENTS.md`) |
-| `(public)/` | Public route group for ghost member portal — share login (`/t/{id}/share`) and ghost dashboard (`/t/{id}/share/dashboard`) |
+| Directory   | Purpose                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `(app)/`    | Authenticated route group with sidebar layout, tenant-scoped pages, guide, join, global notifications, and profile (see `(app)/AGENTS.md`) |
+| `(auth)/`   | Authentication route group with centered card layout for login/register (see `(auth)/AGENTS.md`)                                           |
+| `(public)/` | Public route group for ghost member portal — share login (`/t/{id}/share`) and ghost dashboard (`/t/{id}/share/dashboard`)                 |
 
 ## For AI Agents
 

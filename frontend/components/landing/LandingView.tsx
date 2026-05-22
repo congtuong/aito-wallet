@@ -388,15 +388,13 @@ export function LandingView() {
       ref={containerRef}
       className="relative min-h-screen w-full overflow-hidden text-foreground selection:bg-emerald-500/30 selection:text-emerald-900"
     >
-      {/* Scroll Flow Indicator Line */}
-      <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-slate-900/5 z-0 pointer-events-none hidden sm:block">
-        <div ref={scrollLineRef} className="w-full bg-gradient-to-b from-blue-400 via-emerald-400 to-purple-400 rounded-full relative shadow-[0_0_10px_rgba(52,211,153,0.5)]" style={{ height: "0%" }}>
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-white border border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
-        </div>
-      </div>
-
-
       <div className="relative z-10 flex flex-col min-h-screen">
+        {/* Scroll Flow Indicator Line */}
+        <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-slate-900/5 z-20 pointer-events-none hidden sm:block">
+          <div ref={scrollLineRef} className="w-full bg-gradient-to-b from-blue-400 via-emerald-400 to-purple-400 rounded-full relative shadow-[0_0_10px_rgba(52,211,153,0.5)]" style={{ height: "0%" }}>
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-white border border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
+          </div>
+        </div>
         {/* Floating Pill Navbar */}
         <header className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 bg-white/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-3 py-2 sm:px-6 sm:py-3 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-white/90 dark:bg-slate-900/70 dark:border-white/10 dark:hover:bg-slate-900/90">
           <div className="text-lg sm:text-xl font-bold tracking-tighter flex items-center gap-1.5 sm:gap-2 text-slate-900 dark:text-white">

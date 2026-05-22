@@ -9,38 +9,38 @@ Route group for authenticated application flows. The layout provides auth guardi
 
 ## Key Files
 
-| File | Description |
-|------|-------------|
-| `layout.tsx` | Authenticated shell — wraps children with `QuickActionProvider` and `CopilotSessionProvider`, guards unauthenticated users, loads tenants, persists last tenant, renders `AppSidebar`, mobile header, `QuickActionOverlay`, `NotificationPopover`, `LocaleToggle`, `ThemeToggle`, `CopilotSidePanel`, and `DynamicIslandCopilot` |
-| `guide/page.tsx` | Product guide page — animated onboarding/education page using GSAP and Mermaid diagrams |
-| `join/page.tsx` | Join-group page — invite-code workflow using `tenantApi.join()` |
-| `notifications/page.tsx` | Global notifications center — paginated notifications with action rendering and unread filtering |
-| `profile/page.tsx` | Profile page — user details, bank account configuration, and webhook secret management |
+| File                     | Description                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`             | Authenticated shell — wraps children with `QuickActionProvider` and `CopilotSessionProvider`, guards unauthenticated users, loads tenants, persists last tenant, renders `AppSidebar`, mobile header, `QuickActionOverlay`, `NotificationPopover`, `LocaleToggle`, `ThemeToggle`, `CopilotSidePanel`, and `DynamicIslandCopilot` |
+| `guide/page.tsx`         | Product guide page — animated onboarding/education page using GSAP and Mermaid diagrams                                                                                                                                                                                                                                          |
+| `join/page.tsx`          | Join-group page — invite-code workflow using `tenantApi.join()`                                                                                                                                                                                                                                                                  |
+| `notifications/page.tsx` | Global notifications center — paginated notifications with action rendering and unread filtering                                                                                                                                                                                                                                 |
+| `profile/page.tsx`       | Profile page — user details, bank account configuration, and webhook secret management                                                                                                                                                                                                                                           |
 
 ## Subdirectories
 
-| Directory | Purpose |
-|-----------|---------|
+| Directory       | Purpose                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `t/[tenantId]/` | Tenant-scoped routes for dashboard, finance, debts, members, recurring flows, notifications, settings, chat, and cash-out detail/edit pages |
 
 ### Tenant-Scoped Pages (`t/[tenantId]/`)
 
-| File | Description |
-|------|-------------|
-| `page.tsx` | Redirect shim to `/t/[tenantId]/dashboard` |
-| `dashboard/page.tsx` | Main tenant dashboard — hero, quick actions, summary cards, attention state, and recent cash-outs |
-| `finance/page.tsx` | Finance hub — tabbed expenses/payments/transfers/audit log with settlement QR support |
-| `debts/page.tsx` | Debt registry — summary cards, filters, debt pairs, settlement-batch flows, and QR settlement actions |
-| `members/page.tsx` | Member directory — searchable members list with balances and PIN reset actions |
-| `members/new/page.tsx` | Member creation page — supports linked and ghost-member creation via `MemberForm` |
-| `members/[id]/edit/page.tsx` | Member edit page |
-| `cash-outs/[id]/page.tsx` | Cash-out detail — line items, shares, notes, transfer/payment actions, approvals, and status management |
-| `cash-outs/[id]/edit/page.tsx` | Cash-out edit page with authorization checks and `CashOutForm` |
-| `recurring/page.tsx` | Recurring expense management — list, create dialog, toggle, delete, pagination |
-| `recurring/[id]/edit/page.tsx` | Recurring expense edit page |
-| `notifications/page.tsx` | Tenant-scoped notifications center with action handlers |
-| `settings/page.tsx` | Tenant settings — group metadata, invite code, AI provider configuration, Telegram integration, and danger zone actions |
-| `chat/page.tsx` | Tenant copilot chat page with session manager |
+| File                           | Description                                                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `page.tsx`                     | Redirect shim to `/t/[tenantId]/dashboard`                                                                              |
+| `dashboard/page.tsx`           | Main tenant dashboard — hero, quick actions, summary cards, attention state, and recent cash-outs                       |
+| `finance/page.tsx`             | Finance hub — tabbed expenses/payments/transfers/audit log with settlement QR support                                   |
+| `debts/page.tsx`               | Debt registry — summary cards, filters, debt pairs, settlement-batch flows, and QR settlement actions                   |
+| `members/page.tsx`             | Member directory — searchable members list with balances and PIN reset actions                                          |
+| `members/new/page.tsx`         | Member creation page — supports linked and ghost-member creation via `MemberForm`                                       |
+| `members/[id]/edit/page.tsx`   | Member edit page                                                                                                        |
+| `cash-outs/[id]/page.tsx`      | Cash-out detail — line items, shares, notes, transfer/payment actions, approvals, and status management                 |
+| `cash-outs/[id]/edit/page.tsx` | Cash-out edit page with authorization checks and `CashOutForm`                                                          |
+| `recurring/page.tsx`           | Recurring expense management — list, create dialog, toggle, delete, pagination                                          |
+| `recurring/[id]/edit/page.tsx` | Recurring expense edit page                                                                                             |
+| `notifications/page.tsx`       | Tenant-scoped notifications center with action handlers                                                                 |
+| `settings/page.tsx`            | Tenant settings — group metadata, invite code, AI provider configuration, Telegram integration, and danger zone actions |
+| `chat/page.tsx`                | Tenant copilot chat page with session manager                                                                           |
 
 ## For AI Agents
 
@@ -83,13 +83,13 @@ Route group for authenticated application flows. The layout provides auth guardi
 
 ### External
 
-| Package | Purpose |
-|---------|---------|
-| `next/navigation` | routing, redirects, pathname, params |
-| `sonner` | toast feedback |
-| `gsap` | page and component animations |
-| `mermaid` | guide diagram rendering |
-| `qrcode` | payment QR generation on share/settlement-related flows |
-| `lucide-react` | UI icons |
+| Package           | Purpose                                                 |
+| ----------------- | ------------------------------------------------------- |
+| `next/navigation` | routing, redirects, pathname, params                    |
+| `sonner`          | toast feedback                                          |
+| `gsap`            | page and component animations                           |
+| `mermaid`         | guide diagram rendering                                 |
+| `qrcode`          | payment QR generation on share/settlement-related flows |
+| `lucide-react`    | UI icons                                                |
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

@@ -9,10 +9,10 @@ Route group for login and registration flows. Uses a centered card layout with C
 
 ## Key Files
 
-| File | Description |
-|------|-------------|
-| `layout.tsx` | Auth layout — centered gradient layout with CourtPay logo linking to `/`, `PreferenceDock` in the top-right, and a card container for child content |
-| `login/page.tsx` | Login page — email/password form using `useAuth().login()`, localized copy, toast errors, redirects to `/` on success |
+| File                | Description                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`        | Auth layout — centered gradient layout with CourtPay logo linking to `/`, `PreferenceDock` in the top-right, and a card container for child content  |
+| `login/page.tsx`    | Login page — email/password form using `useAuth().login()`, localized copy, toast errors, redirects to `/` on success                                |
 | `register/page.tsx` | Registration page — name/email/phone/password form using `useAuth().register()`, then fetches tenants and redirects to first tenant dashboard or `/` |
 
 ## Subdirectories
@@ -54,10 +54,10 @@ _None_
 
 ### External
 
-| Package | Purpose |
-|---------|---------|
-| `next/link` | login/register/home links |
-| `next/navigation` | `useRouter()` redirects |
-| `sonner` | auth feedback toasts |
+| Package           | Purpose                   |
+| ----------------- | ------------------------- |
+| `next/link`       | login/register/home links |
+| `next/navigation` | `useRouter()` redirects   |
+| `sonner`          | auth feedback toasts      |
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

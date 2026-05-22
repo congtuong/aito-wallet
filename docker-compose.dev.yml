@@ -36,6 +36,7 @@ services:
       - default
 
   backend:
+    image: congtuong/courtpay-backend:latest
     build: ./backend
     ports:
       - "8000:8000"
@@ -56,6 +57,7 @@ services:
       - internal
 
   worker:
+    image: congtuong/courtpay-backend:latest
     build: ./backend
     command: uv run python -m arq app.tasks.worker.WorkerSettings
     env_file: .env
@@ -72,6 +74,7 @@ services:
       - internal
 
   frontend:
+    image: congtuong/courtpay-frontend:latest
     build: ./frontend
     ports:
       - "3000:3000"
@@ -88,6 +91,7 @@ services:
       - default
 
   mcp:
+    image: congtuong/courtpay-mcp:latest
     build: ./mcp
     env_file: .env
     environment:
@@ -106,6 +110,7 @@ services:
       - internal
 
   agents:
+    image: congtuong/courtpay-agents:latest
     build: ./agents
     ports:
       - "8001:8001"
@@ -130,6 +135,7 @@ services:
       - default
 
   nginx:
+    image: congtuong/courtpay-nginx:latest
     build: ./nginx
     ports:
       - "${NGINX_PORT:-80}:80"

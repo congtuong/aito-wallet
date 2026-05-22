@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Landmark, Loader2, Copy, Eye, EyeOff, RefreshCw, Webhook } from "lucide-react";
+import {
+  Landmark,
+  Loader2,
+  Copy,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Webhook,
+} from "lucide-react";
 import {
   Card,
   CardContent,
@@ -459,9 +467,17 @@ export default function ProfilePage() {
                 <Button
                   onClick={() => setShowSecret(!showSecret)}
                   variant="outline"
-                  title={showSecret ? t("profile.webhook.secretHide") : t("profile.webhook.secretReveal")}
+                  title={
+                    showSecret
+                      ? t("profile.webhook.secretHide")
+                      : t("profile.webhook.secretReveal")
+                  }
                 >
-                  {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showSecret ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
                 </Button>
                 <Button
                   onClick={handleCopyWebhookSecret}

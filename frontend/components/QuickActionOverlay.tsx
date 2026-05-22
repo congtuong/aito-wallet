@@ -17,7 +17,8 @@ import {
   X,
   ArrowRight,
   ChevronLeft,
-  Loader2
+  Loader2,
+  Send
 } from "lucide-react";
 import gsap from "gsap";
 import { CashOutForm } from "@/components/CashOutForm";

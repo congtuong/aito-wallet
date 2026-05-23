@@ -11,6 +11,7 @@ from app.models.cash_out_note import CashOutNote
 from app.models.bank_config import BankConfig
 from app.models.settlement import SettlementBatch
 from app.models.agents import UserApiKey, AgentSession, TelegramLink, TelegramLinkToken
+from app.models.password_reset_token import PasswordResetToken
 
 __all__ = [
     "User",
@@ -31,4 +32,5 @@ __all__ = [
     "AgentSession",
     "TelegramLink",
     "TelegramLinkToken",
+    "PasswordResetToken",
 ]

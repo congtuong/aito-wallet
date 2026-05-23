@@ -10,6 +10,16 @@ from app.database import get_db
 from app.models import TenantMember, User
 from app.shared.repository import SQLAlchemyRepository
 
+
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
+def _password_version_from_payload(payload: dict) -> int:
+    version = payload.get("password_version")
+    return version if isinstance(version, int) else 0
+
+
 security = HTTPBearer()
 
 
@@ -21,9 +31,7 @@ async def get_current_user(
     try:
         payload = verify_token(credentials.credentials)
     except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
-        )
+        raise _unauthorized("Invalid token")
 
     if payload.get("role") == "ghost":
         raise HTTPException(
@@ -33,16 +41,14 @@ async def get_current_user(
 
     user_id = payload.get("sub")
     if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
-        )
+        raise _unauthorized("Invalid token payload")
 
     repo = SQLAlchemyRepository(User, db)
     user = await repo.get_by_id(uuid.UUID(user_id))
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
-        )
+        raise _unauthorized("User not found")
+    if _password_version_from_payload(payload) != user.password_version:
+        raise _unauthorized("Invalid token")
     return user
 
 
@@ -54,10 +60,8 @@ async def get_tenant_member(
     """Get the tenant member record for the current user or ghost user."""
     try:
         payload = verify_token(credentials.credentials)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token: {str(e)}"
-        )
+    except Exception:
+        raise _unauthorized("Invalid token")
 
     role = payload.get("role")
     member_id = payload.get("member_id")
@@ -78,13 +82,16 @@ async def get_tenant_member(
         return member
 
     if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
-        )
+        raise _unauthorized("Invalid token payload")
 
-    # For regular users, find their member record in this tenant
-    members = await repo.get_all(tenant_id=tenant_id, user_id=uuid.UUID(user_id))
+    user_repo = SQLAlchemyRepository(User, db)
+    user = await user_repo.get_by_id(uuid.UUID(user_id))
+    if user is None:
+        raise _unauthorized("User not found")
+    if _password_version_from_payload(payload) != user.password_version:
+        raise _unauthorized("Invalid token")
 
+    members = await repo.get_all(tenant_id=tenant_id, user_id=user.id)
     if not members:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this tenant"

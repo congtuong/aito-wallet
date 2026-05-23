@@ -73,3 +73,25 @@ class TestAuthRefresh:
 
         with pytest.raises(ValueError, match="Invalid refresh token"):
             await service.refresh(access_token)
+
+    async def test_refresh_accepts_legacy_refresh_token_when_password_version_is_zero(self, db_session):
+        from app.auth.jwt import create_token
+
+        repo = SQLAlchemyRepository(User, db_session)
+        service = AuthService(repo, db_session)
+
+        user = await service.register(
+            email="legacy-refresh@example.com", # pragma: allowlist secret
+            password="password123", # pragma: allowlist secret
+            name="Legacy Refresh User"
+        )
+
+        legacy_refresh_token = create_token(
+            str(user.id),
+            token_type="refresh",
+        )
+
+        refreshed = await service.refresh(legacy_refresh_token)
+
+        assert "access_token" in refreshed
+        assert "refresh_token" in refreshed

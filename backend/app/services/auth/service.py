@@ -1,21 +1,54 @@
+import hashlib
 import secrets
 import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import create_token, verify_token
 from app.auth.password import hash_password, verify_password
 from app.config import settings
+from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
+from app.services.auth.email_service import (
+    PasswordResetEmailSender,
+    SmtpPasswordResetEmailSender,
+)
 from app.services.members.service import MemberService
-from app.shared.repository import RepositoryProtocol
+from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
+
+
+def _password_version_from_payload(payload: dict) -> int:
+    version = payload.get("password_version")
+    return version if isinstance(version, int) else 0
+
+
+@dataclass(frozen=True)
+class PasswordResetDispatch:
+    email: str
+    name: str
+    reset_url: str
+    token_id: uuid.UUID
+    user_id: uuid.UUID
+    previous_token_id: uuid.UUID | None = None
+    previous_token_invalidated_at: datetime | None = None
 
 
 class AuthService:
-    def __init__(self, repository: RepositoryProtocol[User], db: AsyncSession):
+    def __init__(
+        self,
+        repository: RepositoryProtocol[User],
+        db: AsyncSession,
+        email_sender: PasswordResetEmailSender | None = None,
+    ):
         self._repository = repository
         self._db = db
         self._member_service = MemberService(db)
+        self._email_sender = email_sender or SmtpPasswordResetEmailSender()
+        self._password_reset_repository = SQLAlchemyRepository(PasswordResetToken, db)
 
     async def register(
         self,
@@ -55,28 +88,43 @@ class AuthService:
         if not verify_password(password, user.password_hash):
             raise ValueError("Invalid credentials")
 
+        extra_payload = {"password_version": user.password_version}
         return {
-            "access_token": create_token(str(user.id), token_type="access"),
+            "access_token": create_token(
+                str(user.id), token_type="access", extra_payload=extra_payload
+            ),
             "refresh_token": create_token(
                 str(user.id),
                 minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
                 token_type="refresh",
+                extra_payload=extra_payload,
             ),
         }
 
     async def refresh(self, refresh_token: str) -> dict[str, str]:
         try:
             payload = verify_token(refresh_token, expected_type="refresh")
-            user_id = payload["sub"]
+            user_id = uuid.UUID(payload["sub"])
         except Exception:
             raise ValueError("Invalid refresh token")
 
+        user = await self._repository.get_by_id(user_id)
+        if (
+            user is None
+            or _password_version_from_payload(payload) != user.password_version
+        ):
+            raise ValueError("Invalid refresh token")
+
+        extra_payload = {"password_version": user.password_version}
         return {
-            "access_token": create_token(user_id, token_type="access"),
+            "access_token": create_token(
+                str(user.id), token_type="access", extra_payload=extra_payload
+            ),
             "refresh_token": create_token(
-                user_id,
+                str(user.id),
                 minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
                 token_type="refresh",
+                extra_payload=extra_payload,
             ),
         }
 
@@ -90,6 +138,8 @@ class AuthService:
         user = await self._repository.get_by_id(user_id)
         if user is None:
             raise ValueError("User not found")
+        if _password_version_from_payload(payload) != user.password_version:
+            raise ValueError("Invalid token")
 
         return user
 
@@ -138,3 +188,203 @@ class AuthService:
         if user is None:
             raise ValueError("User not found")
         return new_secret
+
+    async def request_password_reset(self, email: str) -> PasswordResetDispatch | None:
+        users = await self._repository.get_all(email=email)
+        if not users:
+            return None
+
+        user = users[0]
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = self._hash_reset_token(raw_token)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        expires_at = now + timedelta(
+            minutes=settings.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES
+        )
+
+        previous_active_token = None
+        try:
+            async with self._db.begin_nested():
+                result = await self._db.execute(
+                    select(PasswordResetToken).where(
+                        PasswordResetToken.user_id == user.id,
+                        PasswordResetToken.used_at.is_(None),
+                    )
+                )
+                previous_active_token = result.scalar_one_or_none()
+
+                current_password_version = await self._db.scalar(
+                    select(User.password_version).where(User.id == user.id)
+                )
+                if current_password_version is None:
+                    return None
+
+                await self._db.execute(
+                    update(PasswordResetToken)
+                    .where(
+                        PasswordResetToken.user_id == user.id,
+                        PasswordResetToken.used_at.is_(None),
+                    )
+                    .values(used_at=now)
+                )
+
+                created_token = await self._password_reset_repository.create(
+                    user_id=user.id,
+                    token_hash=token_hash,
+                    password_version=current_password_version,
+                    expires_at=expires_at,
+                    used_at=None,
+                )
+        except IntegrityError as exc:
+            if self._is_active_reset_token_conflict(exc):
+                return None
+            raise
+
+        reset_url = f"{settings.FRONTEND_URL}/reset-password?token={raw_token}"
+        return PasswordResetDispatch(
+            email=user.email,
+            name=user.name,
+            reset_url=reset_url,
+            token_id=created_token.id,
+            user_id=user.id,
+            previous_token_id=(
+                previous_active_token.id if previous_active_token is not None else None
+            ),
+            previous_token_invalidated_at=(
+                now if previous_active_token is not None else None
+            ),
+        )
+
+    async def send_password_reset_email(self, dispatch: PasswordResetDispatch) -> None:
+        await self._email_sender.send_password_reset_email(
+            email=dispatch.email,
+            name=dispatch.name,
+            reset_url=dispatch.reset_url,
+        )
+
+    async def restore_password_reset_after_failed_delivery(
+        self, dispatch: PasswordResetDispatch
+    ) -> None:
+        restored_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        async with self._db.begin_nested():
+            await self._db.execute(
+                update(PasswordResetToken)
+                .where(
+                    PasswordResetToken.id == dispatch.token_id,
+                    PasswordResetToken.used_at.is_(None),
+                )
+                .values(used_at=restored_at)
+            )
+            if (
+                dispatch.previous_token_id is not None
+                and dispatch.previous_token_invalidated_at is not None
+            ):
+                await self._db.execute(
+                    update(PasswordResetToken)
+                    .where(
+                        PasswordResetToken.id == dispatch.previous_token_id,
+                        PasswordResetToken.used_at
+                        == dispatch.previous_token_invalidated_at,
+                    )
+                    .values(used_at=None)
+                )
+
+    async def reset_password(self, token: str, new_password: str) -> None:
+        token_hash = self._hash_reset_token(token)
+        consumed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        claim_result = await self._db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.token_hash == token_hash,
+                PasswordResetToken.used_at.is_(None),
+                PasswordResetToken.expires_at > consumed_at,
+            )
+            .values(used_at=consumed_at)
+        )
+        if claim_result.rowcount != 1:
+            raise ValueError("Invalid or expired reset token")
+
+        result = await self._db.execute(
+            select(PasswordResetToken).where(
+                PasswordResetToken.token_hash == token_hash
+            )
+        )
+        reset_token = result.scalar_one_or_none()
+        if reset_token is None:
+            raise ValueError("Invalid or expired reset token")
+
+        user = await self._repository.get_by_id(reset_token.user_id)
+        if user is None:
+            raise ValueError("Invalid or expired reset token")
+
+        new_password_hash = hash_password(new_password)
+        update_result = await self._db.execute(
+            update(User)
+            .where(
+                User.id == user.id,
+                User.password_version == reset_token.password_version,
+            )
+            .values(
+                password_hash=new_password_hash,
+                password_version=User.password_version + 1,
+            )
+        )
+        if update_result.rowcount != 1:
+            raise ValueError("Invalid or expired reset token")
+        await self._db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user.id,
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=consumed_at)
+        )
+        await self._db.flush()
+
+    async def change_password(
+        self, user_id: uuid.UUID, current_password: str, new_password: str
+    ) -> None:
+        user = await self._repository.get_by_id(user_id)
+        if user is None or not verify_password(current_password, user.password_hash):
+            raise ValueError("Invalid current password")
+        if verify_password(new_password, user.password_hash):
+            raise ValueError("New password must be different from current password")
+
+        changed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        new_password_hash = hash_password(new_password)
+
+        update_result = await self._db.execute(
+            update(User)
+            .where(
+                User.id == user.id,
+                User.password_hash == user.password_hash,
+            )
+            .values(
+                password_hash=new_password_hash,
+                password_version=User.password_version + 1,
+            )
+        )
+        if update_result.rowcount != 1:
+            raise ValueError("Invalid current password")
+        await self._db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user.id,
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=changed_at)
+        )
+
+    @staticmethod
+    def _hash_reset_token(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _is_active_reset_token_conflict(exc: IntegrityError) -> bool:
+        message = str(exc).lower()
+        return (
+            "uq_password_reset_tokens_one_active_per_user" in message
+            or "duplicate active token" in message
+            or "unique constraint failed: password_reset_tokens.user_id" in message
+        )

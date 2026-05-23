@@ -33,6 +33,14 @@ class _TestSettings:
         self.FRONTEND_URL = "http://localhost:3000"
         self.REDIS_HOST = "localhost"
         self.REDIS_PORT = 6379
+        self.EMAIL_ENABLED = False
+        self.EMAIL_FROM = "noreply@example.com"
+        self.SMTP_HOST = None
+        self.SMTP_PORT = 587
+        self.SMTP_USERNAME = None
+        self.SMTP_PASSWORD = None
+        self.SMTP_USE_TLS = True
+        self.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES = 30
 
         # Add the properties that the code expects
         self.jwt_expiration_minutes = self.JWT_EXPIRE_MINUTES
@@ -153,6 +161,7 @@ async def setup_db():
         recurring_cash_out,
         cash_out_note,
         settlement,
+        password_reset_token,
     )
     from sqlalchemy.dialects.postgresql import JSONB
 

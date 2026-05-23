@@ -1,0 +1,97 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { LogOut, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { tenantApi } from "@/lib/api";
+import { useLocale } from "@/lib/locale-context";
+import type { MemberResponse } from "@/lib/types";
+
+interface DangerZoneFormProps {
+  tenantId: string;
+  currentTenantMember?: MemberResponse | null;
+}
+
+export function DangerZoneForm({
+  tenantId,
+  currentTenantMember,
+}: DangerZoneFormProps) {
+  const { t } = useLocale();
+  const router = useRouter();
+
+  async function handleLeaveGroup() {
+    if (!confirm(t("settings.confirm.leave"))) {
+      return;
+    }
+
+    try {
+      await tenantApi.leave(tenantId);
+      toast.success(t("settings.toast.leftGroup"));
+      router.push("/init");
+    } catch (error) {
+      console.error("Failed to leave group:", error);
+      toast.error(t("settings.toast.leaveFailed"));
+    }
+  }
+
+  async function handleDeleteGroup() {
+    if (!confirm(t("settings.confirm.deleteGroup"))) {
+      return;
+    }
+
+    if (!confirm(t("settings.confirm.deleteGroup2"))) {
+      return;
+    }
+
+    try {
+      await tenantApi.delete(tenantId);
+      toast.success(t("settings.toast.groupDeleted"));
+      router.push("/init");
+    } catch (error) {
+      console.error("Failed to delete group:", error);
+      toast.error(t("settings.toast.deleteGroupFailed"));
+    }
+  }
+
+  const isOwner = currentTenantMember?.role === "owner";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="font-medium">{t("settings.danger.leaveTitle")}</p>
+          <p className="text-sm text-muted-foreground">
+            {t("settings.danger.leaveDesc")}
+          </p>
+        </div>
+        <Button onClick={handleLeaveGroup} variant="outline">
+          <LogOut className="mr-2 h-4 w-4" />
+          {t("settings.danger.leaveAction")}
+        </Button>
+      </div>
+
+      {isOwner && (
+        <>
+          <Separator />
+
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-destructive">
+                {t("settings.danger.deleteTitle")}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {t("settings.danger.deleteDesc")}
+              </p>
+            </div>
+            <Button onClick={handleDeleteGroup} variant="destructive">
+              <Trash2 className="mr-2 h-4 w-4" />
+              {t("settings.danger.deleteAction")}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

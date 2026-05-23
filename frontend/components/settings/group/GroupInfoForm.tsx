@@ -1,0 +1,93 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { Copy } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { tenantApi } from "@/lib/api";
+import { useLocale } from "@/lib/locale-context";
+import type { TenantResponse } from "@/lib/types";
+
+interface GroupInfoFormProps {
+  tenant: TenantResponse;
+  tenantId: string;
+  onNameUpdate: (newName: string) => void;
+}
+
+export function GroupInfoForm({
+  tenant,
+  tenantId,
+  onNameUpdate,
+}: GroupInfoFormProps) {
+  const { t } = useLocale();
+  const [name, setName] = useState(tenant.name);
+  const [isSaving, setIsSaving] = useState(false);
+
+  async function handleUpdateName() {
+    if (!name.trim()) {
+      toast.error(t("settings.toast.nameEmpty"));
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      await tenantApi.update(tenantId, { name });
+      onNameUpdate(name);
+      toast.success(t("settings.toast.nameUpdated"));
+    } catch (error) {
+      console.error("Failed to update tenant name:", error);
+      toast.error(t("settings.toast.nameUpdateFailed"));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handleCopyInviteCode() {
+    if (!tenant.invite_code) return;
+
+    try {
+      await navigator.clipboard.writeText(tenant.invite_code);
+      toast.success(t("settings.toast.inviteCopied"));
+    } catch (error) {
+      console.error("Failed to copy invite code:", error);
+      toast.error(t("settings.toast.inviteCopyFailed"));
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="name">{t("settings.group.name")}</Label>
+        <div className="flex gap-2">
+          <Input
+            id="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("settings.group.namePlaceholder")}
+          />
+          <Button onClick={handleUpdateName} disabled={isSaving}>
+            {isSaving ? t("settings.common.saving") : t("settings.common.save")}
+          </Button>
+        </div>
+      </div>
+
+      <Separator />
+
+      <div className="space-y-2">
+        <Label>{t("settings.group.inviteCode")}</Label>
+        <div className="flex gap-2">
+          <Input value={tenant.invite_code || ""} readOnly className="font-mono" />
+          <Button onClick={handleCopyInviteCode} variant="outline">
+            <Copy className="h-4 w-4" />
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t("settings.group.inviteHelp")}
+        </p>
+      </div>
+    </div>
+  );
+}

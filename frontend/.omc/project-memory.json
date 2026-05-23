@@ -170,14 +170,14 @@
   "hotPaths": [
     {
       "path": "",
-      "accessCount": 102,
-      "lastAccessed": 1779483075599,
+      "accessCount": 119,
+      "lastAccessed": 1779484232587,
       "type": "directory"
     },
     {
       "path": "app/(app)/t/[tenantId]/settings/page.tsx",
-      "accessCount": 68,
-      "lastAccessed": 1779483053583,
+      "accessCount": 70,
+      "lastAccessed": 1779484232387,
       "type": "file"
     },
     {
@@ -217,15 +217,15 @@
       "type": "directory"
     },
     {
-      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
-      "accessCount": 15,
-      "lastAccessed": 1779481773657,
+      "path": "app/(app)/layout.tsx",
+      "accessCount": 18,
+      "lastAccessed": 1779483692130,
       "type": "file"
     },
     {
-      "path": "app/(app)/layout.tsx",
-      "accessCount": 14,
-      "lastAccessed": 1779482132013,
+      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
+      "accessCount": 15,
+      "lastAccessed": 1779481773657,
       "type": "file"
     },
     {
@@ -233,6 +233,12 @@
       "accessCount": 13,
       "lastAccessed": 1779427153534,
       "type": "file"
+    },
+    {
+      "path": "app",
+      "accessCount": 13,
+      "lastAccessed": 1779483434733,
+      "type": "directory"
     },
     {
       "path": "components/notifications/__tests__/SettlementConfirmAction.test.tsx",
@@ -247,12 +253,6 @@
       "type": "file"
     },
     {
-      "path": "app",
-      "accessCount": 10,
-      "lastAccessed": 1779482738192,
-      "type": "directory"
-    },
-    {
       "path": "lib/i18n/locales/en/settings.ts",
       "accessCount": 9,
       "lastAccessed": 1779033444001,
@@ -263,6 +263,12 @@
       "accessCount": 9,
       "lastAccessed": 1779033456908,
       "type": "directory"
+    },
+    {
+      "path": "app/(public)/t/[tenantId]/share/page.tsx",
+      "accessCount": 9,
+      "lastAccessed": 1779484243241,
+      "type": "file"
     },
     {
       "path": "components/NotificationPopover.tsx",
@@ -280,12 +286,6 @@
       "path": "components/notifications/handlers/SettlementConfirmAction.tsx",
       "accessCount": 8,
       "lastAccessed": 1779466000409,
-      "type": "file"
-    },
-    {
-      "path": "app/(public)/t/[tenantId]/share/page.tsx",
-      "accessCount": 8,
-      "lastAccessed": 1779483067889,
       "type": "file"
     },
     {

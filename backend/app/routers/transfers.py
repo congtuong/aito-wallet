@@ -115,8 +115,11 @@ async def delete_transfer(
     from app.services.cache.service import RedisCacheService
 
     service = TransferService(db, cache=RedisCacheService())
-    deleted = await service.delete(tenant_id, transfer_id)
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Transfer not found"
-        )
+    try:
+        deleted = await service.delete(tenant_id, transfer_id)
+        if not deleted:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Transfer not found"
+            )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

@@ -316,12 +316,30 @@ class TransferService:
         """
         Delete a transfer and reverse balance changes.
 
-        Cancels any pending settlement batches that contain this transfer
-        before proceeding with deletion.
+        Only manual (non-webhook settled) transfers can be deleted. Webhook-settled
+        transfers are immutable sources of truth and must never be deleted.
         """
         transfer = await self.session.get(Transfer, transfer_id)
         if not transfer or transfer.tenant_id != tenant_id:
             return False
+
+        # Webhook-settled or non-manual transfers are immutable sources of truth and cannot be deleted
+        if transfer.settled_by_webhook_id is not None or transfer.source != "manual":
+            raise ValueError(
+                "Cannot delete a transfer settled via webhook or automatic source of truth"
+            )
+
+        # Double check if any linked payment webhook exists to make absolutely sure
+        from app.models.payment import PaymentWebhook
+        from sqlalchemy import select
+
+        stmt = select(PaymentWebhook).where(
+            PaymentWebhook.matched_transfer_id == transfer_id
+        )
+        result = await self.session.execute(stmt)
+        webhook_exists = result.first()
+        if webhook_exists:
+            raise ValueError("Cannot delete a transfer linked to a payment webhook")
 
         from_id = transfer.from_member_id
         to_id = transfer.to_member_id

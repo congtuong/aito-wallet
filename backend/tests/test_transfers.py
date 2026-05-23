@@ -261,3 +261,138 @@ async def test_list_transfers(db_session):
     assert transfers[0].status == "completed"
     assert transfers[1].amount == 30_000
     assert transfers[1].status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_delete_manual_transfer_success(db_session):
+    tenant_id = uuid.uuid4()
+    from_member_id = uuid.uuid4()
+    to_member_id = uuid.uuid4()
+    created_by = uuid.uuid4()
+    from_member = TenantMember(
+        id=from_member_id,
+        tenant_id=tenant_id,
+        name="From",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    to_member = TenantMember(
+        id=to_member_id,
+        tenant_id=tenant_id,
+        name="To",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add_all([from_member, to_member])
+    await db_session.commit()
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=from_member_id,
+        to_id=to_member_id,
+        amount=50_000,
+        created_by=created_by,
+        status="completed",
+    )
+
+    # Deleting a manual transfer succeeds
+    success = await service.delete(tenant_id, transfer.id)
+    assert success is True
+
+
+@pytest.mark.asyncio
+async def test_delete_webhook_settled_transfer_fails(db_session):
+    tenant_id = uuid.uuid4()
+    from_member_id = uuid.uuid4()
+    to_member_id = uuid.uuid4()
+    created_by = uuid.uuid4()
+    from_member = TenantMember(
+        id=from_member_id,
+        tenant_id=tenant_id,
+        name="From",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    to_member = TenantMember(
+        id=to_member_id,
+        tenant_id=tenant_id,
+        name="To",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add_all([from_member, to_member])
+    await db_session.commit()
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=from_member_id,
+        to_id=to_member_id,
+        amount=50_000,
+        created_by=created_by,
+        status="completed",
+    )
+
+    # Set settled_by_webhook_id
+    transfer.settled_by_webhook_id = uuid.uuid4()
+    await db_session.commit()
+
+    # Deleting a webhook settled transfer raises ValueError
+    with pytest.raises(ValueError, match="Cannot delete a transfer settled via webhook"):
+        await service.delete(tenant_id, transfer.id)
+
+
+@pytest.mark.asyncio
+async def test_delete_webhook_linked_transfer_fails(db_session):
+    from app.models.payment import PaymentWebhook
+    tenant_id = uuid.uuid4()
+    from_member_id = uuid.uuid4()
+    to_member_id = uuid.uuid4()
+    created_by = uuid.uuid4()
+    from_member = TenantMember(
+        id=from_member_id,
+        tenant_id=tenant_id,
+        name="From",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    to_member = TenantMember(
+        id=to_member_id,
+        tenant_id=tenant_id,
+        name="To",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add_all([from_member, to_member])
+    await db_session.commit()
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=from_member_id,
+        to_id=to_member_id,
+        amount=50_000,
+        created_by=created_by,
+        status="completed",
+    )
+
+    webhook = PaymentWebhook(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        provider="sepay",
+        parser_type="sepay",
+        provider_transaction_id="TX123",
+        status="completed",
+        matched_transfer_id=transfer.id,
+        parsed_payload={},
+    )
+    db_session.add(webhook)
+    await db_session.commit()
+
+    # Deleting a transfer linked to a payment webhook raises ValueError
+    with pytest.raises(ValueError, match="Cannot delete a transfer linked to a payment webhook"):
+        await service.delete(tenant_id, transfer.id)

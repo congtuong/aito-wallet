@@ -46,6 +46,7 @@ interface UnifiedTransaction {
   method: string | null;
   settlementDate: string | null;
   description: string | null;
+  cash_out_id?: string | null;
 }
 
 export interface TransactionHistoryTableProps {
@@ -111,6 +112,7 @@ const mergeTransactions = (
       method: null,
       settlementDate: transfer.completed_at ?? null,
       description: transfer.description ?? null,
+      cash_out_id: transfer.cash_out_id ?? null,
     }));
 
   const merged = [...paymentTransactions, ...transferTransactions];
@@ -215,7 +217,13 @@ export default function TransactionHistoryTable({
   };
 
   const handleDeleteTransfer = async (transferId: string) => {
-    if (!confirm(t("transactions.confirmDelete"))) {
+    const txn = allTransactions.find((t) => t.id === transferId);
+    const hasCashOut = txn && txn.cash_out_id;
+    const confirmMsg = hasCashOut
+      ? t("transactions.confirmDeleteCashOutTransfer")
+      : t("transactions.confirmDelete");
+
+    if (!confirm(confirmMsg)) {
       return;
     }
 
@@ -224,7 +232,7 @@ export default function TransactionHistoryTable({
       toast.success(t("transactions.toast.transferDeleted"));
       onRefresh();
     } catch (error) {
-      toast.error(t("transactions.toast.deleteFailed"));
+      toast.error(error instanceof Error ? error.message : t("transactions.toast.deleteFailed"));
       console.error(error);
     }
   };

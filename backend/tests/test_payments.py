@@ -147,7 +147,7 @@ class TestPaymentService:
         tenant,
         member,
     ):
-        """Should record manual payment as a pending topup transfer."""
+        """Should record manual payment as a completed topup transfer."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -159,15 +159,15 @@ class TestPaymentService:
         )
 
         assert transfer.amount == 150000
-        assert transfer.status == "pending"
+        assert transfer.status == "completed"
         assert transfer.source == "manual"
         assert transfer.to_member_id == member.id
         assert transfer.from_member_id is None
         assert transfer.description == "Cash payment"
 
-        # Balance should NOT be updated yet (pending topup)
+        # Balance should be updated immediately
         await db_session.refresh(member)
-        assert member.balance == 0
+        assert member.balance == 150000
 
     async def test_verify_manual_payment(
         self,
@@ -177,15 +177,20 @@ class TestPaymentService:
         admin_member,
     ):
         """Should verify payment, complete transfer, and update member balance."""
+        from app.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
         # Create pending payment
-        transfer = await service.record_manual(
-            tenant.id,
-            member.id,
-            200000,
-            "Bank transfer",
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member.id,
+            amount=200000,
+            description="Bank transfer",
+            status="pending",
+            created_by=member.id,
         )
 
         # Verify payment
@@ -206,15 +211,20 @@ class TestPaymentService:
         admin_member,
     ):
         """Should reject payment without updating balance."""
+        from app.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
         # Create pending payment
-        transfer = await service.record_manual(
-            tenant.id,
-            member.id,
-            200000,
-            "Suspicious payment",
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member.id,
+            amount=200000,
+            description="Suspicious payment",
+            status="pending",
+            created_by=member.id,
         )
 
         # Reject payment
@@ -294,12 +304,29 @@ class TestPaymentService:
         admin_member,
     ):
         """Should list topup transfers filtered by status."""
+        from app.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        pending = await service.record_manual(tenant.id, member.id, 100000, "Pending payment")
+        pending = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member.id,
+            amount=100000,
+            description="Pending payment",
+            status="pending",
+            created_by=member.id,
+        )
         verified = await service.record_manual(tenant.id, member.id, 150000, "Verified payment")
-        await service.verify(tenant.id, verified.id, admin_member.id)
+
+        pending_payments, total = await service.list_payments(tenant.id, status="pending")
+        assert len(pending_payments) == 1
+        assert pending_payments[0].id == pending.id
+
+        completed_payments, total = await service.list_payments(tenant.id, status="completed")
+        assert len(completed_payments) == 1
+        assert completed_payments[0].id == verified.id
 
         pending_payments, total = await service.list_payments(tenant.id, status="pending")
         assert len(pending_payments) == 1

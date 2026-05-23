@@ -155,10 +155,13 @@ class PaymentService:
             amount=amount,
             description=description,
             created_by=member_id,
-            status="pending",
+            status="completed",
             settlement_method="manual",
             source="manual",
         )
+        transfer.completed_at = datetime.now(UTC)
+        await self.db.flush()
+
         await log_activity(
             self.db,
             tenant_id,
@@ -168,6 +171,12 @@ class PaymentService:
             transfer.id,
             {"amount": amount, "description": description},
         )
+
+        await recalculate(self.db, member_id)
+
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
+
         return transfer
 
     async def verify(

@@ -40,13 +40,12 @@ create_expense(
 )
 ```
 Returns: `{success: true, data: {cash_out_id: "<UUID>", title, category, total_amount, status: "open", paid_by_name, shares: [...]}}`
-Use `data.cash_out_id` for the next step.
 
-**Step 3 — Close** (updates balances, creates pending settlement transfers):
-```
-close_expense(cash_out_id=data.cash_out_id)
-```
-Returns: `{success: true, data: {cash_out_id, status: "closed", transfers: [{id, from_name, to_name, amount}]}}`
+**DO NOT CLOSE AUTOMATICALLY**:
+- The newly created expense is in the `OPEN` state.
+- **Stop here** and ask the user to review the details. DO NOT call `close_expense` in the same execution turn.
+- Give the user time to inspect or edit the cash-out.
+- Only close the expense (`close_expense(cash_out_id=...)`) when the user explicitly requests to "close", "finalize", or "chốt" the expense.
 
 ## 2. Advanced Flow (Multi-line, Per-line Splits)
 Use when items have different participants or different split rules per line.

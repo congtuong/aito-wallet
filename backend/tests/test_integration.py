@@ -52,5 +52,5 @@ async def test_full_user_journey(async_client: AsyncClient):
     assert transfer_response.status_code == 201
     transfer_data = transfer_response.json()
     assert transfer_data["amount"] == 50000
-    assert transfer_data["status"] == "pending"
+    assert transfer_data["status"] == "completed"
     assert transfer_data["from_member_id"] is None  # Topup has no sender

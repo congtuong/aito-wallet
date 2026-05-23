@@ -26,6 +26,7 @@ export const transactions: Dictionary = {
   'transactions.noActions': 'Không có thao tác',
   'transactions.unknown': 'Không rõ',
   'transactions.confirmDelete': 'Bạn có chắc muốn xóa khoản chuyển này?',
+  'transactions.confirmDeleteCashOutTransfer': 'Khoản chuyển này được tạo tự động bởi một chi phí đã đóng (chia hóa đơn). Việc xóa nó sẽ chỉ gỡ bỏ giao dịch riêng lẻ này. Để hủy bỏ toàn bộ và đảo ngược số dư đúng cách, hãy hủy chi phí gốc.\n\nBạn có chắc chắn muốn tiếp tục xóa khoản chuyển này?',
   'transactions.toast.unlinked': 'Tài khoản của bạn chưa liên kết với thành viên trong nhóm',
   'transactions.toast.paymentVerified': 'Đã xác minh thanh toán',
   'transactions.toast.verifyFailed': 'Không thể xác minh thanh toán',

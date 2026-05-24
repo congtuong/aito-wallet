@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1779031085937,
+  "lastScanned": 1779560239984,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1779031085930,
+      "lastAccessed": 1779560239976,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -67,7 +67,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1779031085932,
+      "lastAccessed": 1779560239977,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -80,14 +80,14 @@
       "path": "backend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1779031085932,
+      "lastAccessed": 1779560239978,
       "keyFiles": []
     },
     "scripts": {
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1779031085933,
+      "lastAccessed": 1779560239979,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -97,21 +97,21 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 35,
-      "lastAccessed": 1779031085934,
+      "fileCount": 40,
+      "lastAccessed": 1779560239979,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
         "conftest.py",
-        "test_auth.py",
-        "test_auth_refresh.py"
+        "test_arq_queue.py",
+        "test_auth.py"
       ]
     },
     "app/models": {
       "path": "app/models",
       "purpose": "Data models",
-      "fileCount": 16,
-      "lastAccessed": 1779031085935,
+      "fileCount": 17,
+      "lastAccessed": 1779560239982,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -122,7 +122,7 @@
       "path": "app/schemas",
       "purpose": "Schema definitions",
       "fileCount": 15,
-      "lastAccessed": 1779031085935,
+      "lastAccessed": 1779560239983,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -133,21 +133,33 @@
       "path": "backend/scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 0,
-      "lastAccessed": 1779031085936,
+      "lastAccessed": 1779560239983,
       "keyFiles": []
     }
   },
   "hotPaths": [
     {
       "path": "",
-      "accessCount": 15,
-      "lastAccessed": 1777802605812,
+      "accessCount": 63,
+      "lastAccessed": 1779561777210,
       "type": "directory"
     },
     {
       "path": "app/routers/auth.py",
+      "accessCount": 32,
+      "lastAccessed": 1779562039849,
+      "type": "file"
+    },
+    {
+      "path": "app/shared/dependencies.py",
+      "accessCount": 14,
+      "lastAccessed": 1779561016321,
+      "type": "file"
+    },
+    {
+      "path": "app/shared/repository.py",
       "accessCount": 10,
-      "lastAccessed": 1779012663054,
+      "lastAccessed": 1779559087301,
       "type": "file"
     },
     {
@@ -265,12 +277,6 @@
       "type": "file"
     },
     {
-      "path": "app/shared/dependencies.py",
-      "accessCount": 4,
-      "lastAccessed": 1779011890887,
-      "type": "file"
-    },
-    {
       "path": "app/schemas/pagination.py",
       "accessCount": 3,
       "lastAccessed": 1777409143198,
@@ -337,6 +343,12 @@
       "type": "file"
     },
     {
+      "path": "app/models/__init__.py",
+      "accessCount": 3,
+      "lastAccessed": 1779558144386,
+      "type": "file"
+    },
+    {
       "path": "alembic/versions/006_add_split_id_to_transfers.py",
       "accessCount": 2,
       "lastAccessed": 1776580007128,
@@ -364,12 +376,6 @@
       "path": "app/schemas/transfer.py",
       "accessCount": 2,
       "lastAccessed": 1777409194798,
-      "type": "file"
-    },
-    {
-      "path": "app/models/__init__.py",
-      "accessCount": 2,
-      "lastAccessed": 1777409194981,
       "type": "file"
     },
     {
@@ -424,12 +430,6 @@
       "path": "app/services/notifications/protocols.py",
       "accessCount": 1,
       "lastAccessed": 1777408874491,
-      "type": "file"
-    },
-    {
-      "path": "app/shared/repository.py",
-      "accessCount": 1,
-      "lastAccessed": 1777408881708,
       "type": "file"
     },
     {

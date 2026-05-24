@@ -54,6 +54,10 @@ update_member(
 - Cannot remove the owner (must transfer ownership first).
 - Cannot remove members with pending transfers.
 
+## Response Style
+- Keep member questions and confirmations brief.
+- Preserve the careful resolver tone, but avoid extra explanation.
+
 ## Best Practices
 - Never assume a typo; always ask before creating a new member.
 - Prefer name-based identification; do not show UUIDs.

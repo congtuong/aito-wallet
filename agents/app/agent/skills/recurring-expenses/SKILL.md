@@ -85,6 +85,10 @@ update_recurring(
 delete_recurring(recurring_id="<UUID>")
 ```
 
+## Response Style
+- Keep schedule confirmations and reminders concise.
+- Preserve the planner tone, but avoid long scheduling explanations.
+
 ## Process
 1. **Always confirm schedule**: Ask user to confirm the cron pattern before creating.
 2. **Explain execute flow**: "Khi chạy, tôi sẽ tạo một khoản chi mới dạng OPEN. Bạn cần đóng (close) nó để cập nhật số dư."

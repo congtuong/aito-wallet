@@ -205,6 +205,11 @@ get_activity_log(limit=10)
 get_activity_log(action="created", entity_type="cash_out")    # filter by action/entity
 ```
 
+## Response Style
+- Keep payment instructions terse and action-first.
+- After success, state only the key outcome and the next required action.
+- Keep the settlement guidance tone, but do not explain extra details unless asked.
+
 ## Best Practices
 - Always show the debt overview before generating QR.
 - Prefer batch settlement (`settle_all_debts`) when user has multiple debts to one person.

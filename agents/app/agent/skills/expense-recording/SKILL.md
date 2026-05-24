@@ -88,6 +88,10 @@ create_expense(..., split_type="percentage",
     custom_splits={"Alice": 75, "Bob": 25})
 ```
 
+## Response Style
+- Keep collection questions short and direct.
+- Preserve the careful recorder tone, but avoid long summaries after create.
+
 ## Processing Rules
 - **Name-First**: Use member names as identifiers. Never show UUIDs to users.
 - **Validation-First**: ALWAYS call `validate_cash_out` before mutation for complex expenses.

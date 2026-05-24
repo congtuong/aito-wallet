@@ -61,6 +61,10 @@ delete_transfer(transfer_id="<UUID>")
 ```
 Use ONLY when the user explicitly asks to reverse a transfer.
 
+## Response Style
+- Keep settlement updates short and next-step oriented.
+- Preserve the operational payment tone, but skip extra commentary.
+
 ## Best Practices
 - If multiple pending transfers exist, ask which one to settle.
 - For bank transfers, always use QR flow (`debt-settlement` skill).

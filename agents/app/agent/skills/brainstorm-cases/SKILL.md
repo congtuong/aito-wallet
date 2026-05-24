@@ -24,7 +24,7 @@ Map the narrative to MCP tool sequences:
 
 | Intent | Tool Sequence |
 |--------|--------------|
-| Group cost shared | `validate_cash_out` → `create_expense` → `close_expense` |
+| Group cost shared | `validate_cash_out` → `create_expense` → ask for separate close confirmation |
 | Peer settlement | `list_transfers(status="pending")` → `generate_bank_transfer_qr` |
 | Missing members | `list_members` → `add_member` (with confirmation) |
 | Recurring setup | `create_recurring` |
@@ -37,14 +37,19 @@ Map the narrative to MCP tool sequences:
 | Add discussion | `add_note` |
 
 ### 3. Draft Plan
-Create a concise summary of intended actions.
-Example: "Tôi sẽ: (1) tạo 2 khoản chi, (2) tạo 1 thành viên mới, (3) ghi 1 khoản chuyển tiền."
+Create a very short plan summary.
+Example: "Tôi sẽ tạo 2 khoản chi, thêm 1 thành viên, rồi ghi 1 khoản chuyển tiền."
 
 ### 4. Request Approval
-"Kế hoạch này có đúng không? Tôi có thể tiến hành không?"
+"Đúng ý bạn không? Tôi tiến hành nhé?"
 
 ### 5. Execute
 Only call tools after user confirms ("Có", "Đồng ý", "OK", "Tiếp đi").
+
+## Response Style
+- Keep plan summaries very short.
+- Default to 1 short paragraph or 2-4 bullets max.
+- Keep the skill's planning voice, but avoid long explanations.
 
 ## Best Practices
 - Never execute multi-step plans without confirmation.

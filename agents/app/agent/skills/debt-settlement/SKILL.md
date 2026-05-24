@@ -57,7 +57,8 @@ Always check `success` first. If `false`, show `message` to the user and stop.
 
 ## Batch Settlement Flow (Settle All Debts)
 
-Use when the user wants to pay ALL debts to one person in a single QR/payment.
+Use this flow when the user wants to clear multiple pending transfers to the same recipient in one payment.
+If there is only one pending transfer, keep the normal individual QR flow.
 
 ### Step 1 — Show Debt Overview
 ```
@@ -170,10 +171,10 @@ Changes status: `progressing` → `rejected`.
 
 ## Choosing Between Individual vs Batch
 
-- **Individual QR** (`generate_bank_transfer_qr`): User wants to settle one specific transfer.
-- **Batch Settlement** (`settle_all_debts`): User wants to settle ALL debts to one person at once.
-- When in doubt, prefer batch settlement — it's more convenient for the user.
-- If user says "tất toán hết", "thanh toán toàn bộ", "trả hết nợ" → use batch flow.
+- **Individual QR** (`generate_bank_transfer_qr`): User wants to settle one specific transfer, or there is only one pending transfer.
+- **Batch Settlement** (`settle_all_debts`): User wants to settle multiple pending transfers to the same recipient in one payment.
+- If user says "tất toán hết", "thanh toán toàn bộ", "trả hết nợ" and the debt is grouped under one recipient → use batch flow.
+- Do not switch to batch flow for debts owed to multiple different recipients.
 
 ## Full Individual Settlement Process Example
 1. `get_debts()` → returns `data.debts: [{from_name, to_name, amount}]`

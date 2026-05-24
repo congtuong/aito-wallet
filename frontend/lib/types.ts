@@ -27,6 +27,15 @@ export interface TokenRefreshRequest {
   refresh_token: string
 }
 
+export interface ForgotPasswordRequest {
+  email: string
+}
+
+export interface ResetPasswordRequest {
+  token: string
+  new_password: string
+}
+
 export interface UserResponse {
   id: string
   email: string

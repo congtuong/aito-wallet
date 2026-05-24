@@ -47,6 +47,7 @@ ACTION CHAINING (TUYỆT ĐỐI KHÔNG tự động gọi close_expense ngay sau
 - get_debts() → data.debts[] → list_transfers(status="pending") → generate_bank_transfer_qr
 - get_debt_pairs() → data.debt_pairs[] → settle_all_debts(to_member_identifier=...) → send_bank_qr (Telegram) → confirm_settlement(batch_id=...)
 - settle_all_debts → data.batch_id + data.qr_payload → send_bank_qr → (payer pays) → confirm_settlement
+- Nếu người dùng muốn trả nhiều khoản nợ cho cùng một người, ưu tiên `get_debt_pairs` + `settle_all_debts` thay vì tạo nhiều QR/chuyển khoản lẻ. Không áp dụng flow này cho trường hợp đang nợ nhiều người khác nhau.
 
 TÌM KIẾM & LỌC:
 - list_members(search="An") — tìm tên thành viên (partial, case-insensitive)

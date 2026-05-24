@@ -111,8 +111,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const payments = usePaginatedData<PaymentResponse>({
     fetcher: useCallback(
-      (page, pageSize) =>
-        paymentApi.list(tenantId, { page, page_size: pageSize }),
+      async (page, pageSize) => {
+        const res = await paymentApi.list(tenantId, { page, page_size: pageSize });
+        return {
+          ...res,
+          items: res.items.filter((p) => p.status !== "cancelled" && p.status !== "rejected"),
+        };
+      },
       [tenantId],
     ),
     deps: [tenantId],
@@ -120,7 +125,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const transfers = usePaginatedData<TransferResponse>({
     fetcher: useCallback(
-      (page, pageSize) => transferApi.list(tenantId, page, pageSize),
+      async (page, pageSize) => {
+        const res = await transferApi.list(tenantId, page, pageSize);
+        return {
+          ...res,
+          items: res.items.filter((t) => t.status !== "cancelled" && t.status !== "rejected"),
+        };
+      },
       [tenantId],
     ),
     deps: [tenantId],

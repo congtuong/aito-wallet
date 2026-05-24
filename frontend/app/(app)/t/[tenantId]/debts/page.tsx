@@ -122,14 +122,19 @@ export default function DebtsPage({
 
   const transfers = usePaginatedData<TransferResponse>({
     fetcher: useCallback(
-      (page, pageSize) =>
-        transferApi.list(
+      async (page, pageSize) => {
+        const res = await transferApi.list(
           tenantId,
           page,
           pageSize,
           activeStatus || undefined,
           debouncedSearch || undefined,
-        ),
+        );
+        return {
+          ...res,
+          items: res.items.filter((t) => t.status !== "cancelled" && t.status !== "rejected"),
+        };
+      },
       [tenantId, activeStatus, debouncedSearch],
     ),
     deps: [tenantId, activeStatus, debouncedSearch],

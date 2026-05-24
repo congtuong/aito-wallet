@@ -25,7 +25,7 @@ Map the narrative to MCP tool sequences:
 | Intent | Tool Sequence |
 |--------|--------------|
 | Group cost shared | `validate_cash_out` → `create_expense` → ask for separate close confirmation |
-| Peer settlement | `list_transfers(status="pending")` → `generate_bank_transfer_qr` |
+| Peer settlement | Prefer `get_debt_pairs()` → `settle_all_debts()` → `send_bank_qr` → `confirm_settlement` for multiple pending transfers to the same recipient; use individual transfer QR only for one specific transfer |
 | Missing members | `list_members` → `add_member` (with confirmation) |
 | Recurring setup | `create_recurring` |
 | Check balances | `list_members` / `get_balance` / `get_debts` |

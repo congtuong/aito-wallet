@@ -29,6 +29,8 @@ import type {
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
   RegisterRequest,
+  ResetPasswordRequest,
+  ForgotPasswordRequest,
   DebtPair,
   SettlementBatchResponse,
   SettlementConfirmRequest,
@@ -203,6 +205,8 @@ async function request<T>(
     path.includes('/api/auth/login') ||
     path.includes('/api/auth/register') ||
     path.includes('/api/auth/refresh') ||
+    path.includes('/api/auth/forgot-password') ||
+    path.includes('/api/auth/reset-password') ||
     path.includes('/api/ghost/verify') ||
     path.includes('/api/ghost/set-pin')
   if (response.status === 401 && !isAuthPath) {
@@ -271,6 +275,20 @@ export const authApi = {
 
   me(): Promise<UserResponse> {
     return request('/api/auth/me')
+  },
+
+  forgotPassword(email: string): Promise<{ message: string }> {
+    return request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  resetPassword(data: ResetPasswordRequest): Promise<{ message: string }> {
+    return request('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
   },
 }
 
@@ -748,6 +766,8 @@ async function agentsRequest<T>(
     path.includes('/api/auth/login') ||
     path.includes('/api/auth/register') ||
     path.includes('/api/auth/refresh') ||
+    path.includes('/api/auth/forgot-password') ||
+    path.includes('/api/auth/reset-password') ||
     path.includes('/api/ghost/verify') ||
     path.includes('/api/ghost/set-pin')
   if (response.status === 401 && !isAuthPath) {

@@ -356,7 +356,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const isClosed = cashOut.status === "closed";
   const memberShares = getCashOutMemberShares(cashOut);
   const settlementTransfers = transfers
-    .filter((transfer) => transfer.cash_out_id === cashOut.id)
+    .filter((transfer) => transfer.cash_out_id === cashOut.id && transfer.status !== "cancelled" && transfer.status !== "rejected")
     .sort((left, right) => {
       if (left.status === right.status) {
         return (

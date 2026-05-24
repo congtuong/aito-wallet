@@ -23,6 +23,7 @@ import {
   Loader2,
   QrCode,
   ArrowRightLeft,
+  Trash2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -182,8 +183,9 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   const refreshTransfersAndActivity = useCallback(() => {
     transfers.refresh();
+    payments.refresh();
     activities.refresh();
-  }, [transfers, activities]);
+  }, [transfers, payments, activities]);
 
   const handleApprove = async (transferId: string) => {
     setIsProcessing(transferId);
@@ -219,6 +221,30 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       refreshTransfersAndActivity();
     } catch {
       toast.error(t("finance.transfer.reviewFailed"));
+    } finally {
+      setIsProcessing(null);
+    }
+  };
+
+  const handleDeleteTransfer = async (transferId: string) => {
+    const transfer = transfers.items.find((t) => t.id === transferId) || payments.items.find((p) => p.id === transferId);
+    const hasCashOut = transfer && 'cash_out_id' in transfer && transfer.cash_out_id;
+    const confirmMsg = hasCashOut
+      ? t("transactions.confirmDeleteCashOutTransfer")
+      : t("transactions.confirmDelete");
+
+    if (!confirm(confirmMsg)) {
+      return;
+    }
+
+    setIsProcessing(transferId);
+    try {
+      await transferApi.delete(tenantId, transferId);
+      toast.success(t("transactions.toast.transferDeleted"));
+      refreshTransfersAndActivity();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("transactions.toast.deleteFailed"));
+      console.error(error);
     } finally {
       setIsProcessing(null);
     }
@@ -533,13 +559,31 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                             </p>
                           </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-lg md:text-xl font-black text-emerald-600 leading-none">
-                            +{formatVnd(payment?.amount || 0)}
-                          </p>
-                          <span className="text-[9px] font-black uppercase bg-muted px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
-                            {payment?.status}
-                          </span>
+                        <div className="flex items-center gap-2 md:gap-4 shrink-0">
+                          <div className="text-right shrink-0">
+                            <p className="text-lg md:text-xl font-black text-emerald-600 leading-none">
+                              +{formatVnd(payment?.amount || 0)}
+                            </p>
+                            <span className="text-[9px] font-black uppercase bg-muted px-2 py-0.5 rounded-full text-muted-foreground mt-1 inline-block">
+                              {payment?.status}
+                            </span>
+                          </div>
+                          {currentMember?.role && ["admin", "owner"].includes(currentMember.role) && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDeleteTransfer(payment.id)}
+                              disabled={isProcessing === payment.id}
+                              className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-full h-10 w-10 shrink-0"
+                              title={t("transactions.delete")}
+                            >
+                              {isProcessing === payment.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                              ) : (
+                                <Trash2 className="h-5 w-5" />
+                              )}
+                            </Button>
+                          )}
                         </div>
                       </div>
                     </CardContent>
@@ -679,6 +723,24 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                                 {t("finance.actions.reject")}
                               </Button>
                             </div>
+                          )}
+
+                          {(currentMember?.role === "admin" ||
+                            currentMember?.role === "owner") && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="rounded-full h-8 w-8 p-0 text-destructive hover:bg-destructive/10 shrink-0"
+                              disabled={isProcessing === transfer?.id}
+                              onClick={() => handleDeleteTransfer(transfer.id)}
+                              title={t("common.delete")}
+                            >
+                              {isProcessing === transfer?.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-destructive" />
+                              ) : (
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              )}
+                            </Button>
                           )}
                         </div>
                       </div>

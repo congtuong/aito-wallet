@@ -5,7 +5,12 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.agent.execution.state import build_session_state, load_execution_state
+from app.agent.execution.state import (
+    build_clear_pending_action_update,
+    build_session_state,
+    load_execution_state,
+    merge_session_state_update,
+)
 from app.agent.execution.types import PendingAction, PendingActionType
 
 
@@ -110,8 +115,31 @@ def test_build_pending_action_update_payload() -> None:
 
 
 def test_build_clear_pending_action_update_payload() -> None:
-    from app.agent.execution.state import build_clear_pending_action_update
-
     assert build_clear_pending_action_update() == {
         "execution_state": {"pending_action": None}
     }
+
+
+def test_merge_session_state_update_clears_pending_action_without_losing_other_state() -> None:
+    session_state = {
+        "tenant_id": "tenant-123",
+        "member_id": "member-123",
+        "execution_state": {
+            "pending_action": {
+                "type": "confirmation",
+                "reason": "missing_members",
+                "payload": {"members": ["Gina"]},
+            }
+        },
+        "preferences": {"language": "vi"},
+    }
+
+    merged = merge_session_state_update(
+        session_state,
+        build_clear_pending_action_update(),
+    )
+
+    assert merged["tenant_id"] == "tenant-123"
+    assert merged["member_id"] == "member-123"
+    assert merged["preferences"] == {"language": "vi"}
+    assert merged["execution_state"]["pending_action"] is None

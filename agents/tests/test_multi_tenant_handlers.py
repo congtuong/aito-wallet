@@ -402,6 +402,34 @@ async def test_handle_callback_delete_session(mock_callback_update, mock_context
 
 
 @pytest.mark.asyncio
+async def test_handle_callback_delete_session_keeps_other_active_session(
+    mock_callback_update,
+    mock_context,
+):
+    """Deleting a non-active session does not clear the current active session."""
+    from app.telegram_bot.handlers import handle_callback
+
+    active_session_id = uuid.uuid4()
+    deleted_session_id = uuid.uuid4()
+    mock_callback_update.callback_query.data = f"delete_session:{deleted_session_id}"
+
+    link_mock = MagicMock()
+    link_mock.active_session_id = active_session_id
+
+    async def fake_db():
+        yield _mock_db_gen()
+
+    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("app.telegram_bot.handlers.delete_session", return_value=True) as mock_del, \
+         patch("app.database.get_db", fake_db):
+        mock_get.return_value = _make_member_info(link=link_mock)
+        await handle_callback(mock_callback_update, mock_context)
+
+        mock_del.assert_called_once()
+        assert link_mock.active_session_id == active_session_id
+
+
+@pytest.mark.asyncio
 async def test_handle_callback_cancel(mock_callback_update, mock_context):
     """Callback handler cancels with message."""
     from app.telegram_bot.handlers import handle_callback

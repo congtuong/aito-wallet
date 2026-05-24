@@ -22,7 +22,7 @@ Use this skill whenever member names must be checked, created, updated, or remov
    {"execution_state": {"pending_action": {"type": "confirmation", "reason": "missing_members", "payload": {"members": ["Gina", "Kevin"], "draft": {...}}}}}
    ```
 4. **Ask User**: "Tôi không tìm thấy Gina và Kevin. Bạn có muốn tạo 2 thành viên mới rồi tiếp tục không?"
-5. **If Confirmed**: Call `add_member(name="Gina")` for each. Resume from saved draft. Clear pending action.
+5. **If Confirmed**: Call `add_member(name="Gina")` for each immediately in the same turn. Resume from saved draft. Do not ask the same confirmation again. Clear pending action.
 6. **If Rejected**: Cancel plan. Clear pending action.
 
 ## Part B: Update Member

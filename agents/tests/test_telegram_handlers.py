@@ -1,9 +1,11 @@
 """Tests for Telegram bot handlers (TDD - RED phase)."""
 import uuid
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from agno.run.agent import RunEvent
 from telegram import Update, User, Chat, Message
 from telegram.ext import Application
 
@@ -42,6 +44,24 @@ def mock_context():
     context.args = []
     context.bot.send_chat_action = AsyncMock()
     return context
+
+
+def _make_stream_chunk(*, event, tool=None, content=None):
+    chunk = SimpleNamespace(event=event, tool=tool)
+    if content is not None:
+        chunk.content = content
+    return chunk
+
+
+async def _stream_chunks(*items):
+    for item in items:
+        yield item
+
+
+async def _stream_then_raise(exception, *items):
+    for item in items:
+        yield item
+    raise exception
 
 
 @pytest.mark.asyncio
@@ -240,3 +260,231 @@ async def test_handle_photo_message_uses_png_mime_type(mock_update, mock_context
         call_args = mock_process_message.call_args
         image_payload = call_args.kwargs["images"][0]
         assert image_payload.mime_type == "image/png"
+
+
+@pytest.mark.asyncio
+async def test_handle_text_message_uses_link_active_session_id_for_dm(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    """DM chats should reuse the linked active session id."""
+    mock_update.message.text = "Tôi có bao nhiêu tiền?"
+    active_session_id = uuid.uuid4()
+
+    mock_link = MagicMock()
+    mock_link.active_session_id = active_session_id
+
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": mock_link,
+    }
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("app.telegram_bot.handlers.save_message"):
+        mock_agent = MagicMock()
+        mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
+        mock_create_agent.return_value = mock_agent
+
+        mock_session = MagicMock()
+        mock_session.id = active_session_id
+        mock_get_session.return_value = mock_session
+
+        await handle_text_message(mock_update, mock_context)
+
+        assert mock_get_session.call_args.kwargs["session_id"] == str(active_session_id)
+
+
+@pytest.mark.asyncio
+async def test_handle_text_message_group_uses_shared_group_session_id(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    """Group chats should use a stable shared Telegram session id."""
+    mock_update.effective_chat.type = "group"
+    mock_update.message.text = "@testbot kiểm tra số dư"
+    mock_context.bot.username = "testbot"
+
+    mock_link = MagicMock()
+    mock_link.active_session_id = uuid.uuid4()
+
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": mock_link,
+    }
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("app.telegram_bot.handlers.save_message"):
+        mock_agent = MagicMock()
+        mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
+        mock_create_agent.return_value = mock_agent
+
+        mock_session = MagicMock()
+        mock_session.id = uuid.uuid4()
+        mock_get_session.return_value = mock_session
+
+        await handle_text_message(mock_update, mock_context)
+
+        assert mock_get_session.call_args.kwargs["session_id"] is None
+        assert (
+            mock_get_session.call_args.kwargs["external_session_key"]
+            == f"telegram_group:{mock_update.effective_chat.id}"
+        )
+        mock_agent.arun.assert_called_once_with("kiểm tra số dư", stream=True, stream_events=True)
+
+
+@pytest.mark.asyncio
+async def test_handle_text_message_recoverable_stream_failure_returns_clean_error_and_releases_lock(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    mock_update.message.text = "Tạo thành viên mới"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    active_session_id = uuid.uuid4()
+    mock_link = MagicMock()
+    mock_link.active_session_id = active_session_id
+
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": mock_link,
+    }
+
+    tool_call = SimpleNamespace(
+        tool_call_id="call-1",
+        tool_name="add_member",
+        tool_args={"name": "Phan Minh Quân"},
+        result=None,
+    )
+    started_chunk = _make_stream_chunk(event=RunEvent.tool_call_started, tool=tool_call)
+    status_message = MagicMock()
+    status_message.edit_text = AsyncMock()
+    mock_update.message.reply_text.side_effect = [status_message]
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("app.database.get_db") as mock_get_db, \
+         patch("app.agent.db.get_agno_db") as mock_get_agno_db:
+        phase1_db = AsyncMock()
+        phase2_db = AsyncMock()
+        mock_get_db.side_effect = [
+            _stream_chunks(phase1_db),
+            _stream_chunks(phase2_db),
+        ]
+
+        mock_session = MagicMock()
+        mock_session.id = active_session_id
+        mock_get_session.return_value = mock_session
+
+        mock_agent = MagicMock()
+        mock_agent.session_id = str(active_session_id)
+        mock_agent._cached_session = None
+        mock_agent.arun = MagicMock(
+            return_value=_stream_then_raise(RuntimeError("HTTP 404 from MCP"), started_chunk)
+        )
+        mock_create_agent.return_value = mock_agent
+
+        mock_get_agno_db.return_value = AsyncMock(get_session=AsyncMock(return_value=None))
+
+        await handle_text_message(mock_update, mock_context)
+
+        assert mock_get_session.call_args.kwargs["session_id"] == str(active_session_id)
+        mock_agent.arun.assert_called_once_with("Tạo thành viên mới", stream=True, stream_events=True)
+        assert mock_update.message.reply_text.await_count >= 1
+        tracker_messages = [call.args[0] for call in mock_update.message.reply_text.await_args_list]
+        assert any("add_member" in text for text in tracker_messages)
+        assert status_message.edit_text.await_count >= 1
+        final_error_text = status_message.edit_text.await_args_list[-1].args[0]
+        assert "404" not in final_error_text
+        assert "có lỗi xảy ra" in final_error_text.lower()
+        assert mock_save_message.await_count == 1
+
+    mock_update.message.text = "Tạo thành viên mới lần nữa"
+    mock_update.message.reply_text.reset_mock()
+    mock_update.message.reply_text = AsyncMock()
+    with patch("app.telegram_bot.handlers._process_user_message", new=AsyncMock()) as mock_process_message:
+        await handle_text_message(mock_update, mock_context)
+        mock_process_message.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_handle_text_message_group_retry_reuses_same_external_session_key_after_failure(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    mock_update.effective_chat.type = "group"
+    mock_update.message.text = "@testbot tạo thành viên"
+    mock_context.bot.username = "testbot"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": MagicMock(active_session_id=uuid.uuid4()),
+    }
+
+    mock_session = MagicMock()
+    mock_session.id = uuid.uuid4()
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.save_message"), \
+         patch("app.database.get_db") as mock_get_db, \
+         patch("app.agent.db.get_agno_db") as mock_get_agno_db:
+        phase1_db_first = AsyncMock()
+        phase2_db_first = AsyncMock()
+        phase1_db_second = AsyncMock()
+        phase2_db_second = AsyncMock()
+        mock_get_db.side_effect = [
+            _stream_chunks(phase1_db_first),
+            _stream_chunks(phase2_db_first),
+            _stream_chunks(phase1_db_second),
+            _stream_chunks(phase2_db_second),
+        ]
+
+        failing_agent = MagicMock()
+        failing_agent.session_id = str(mock_session.id)
+        failing_agent._cached_session = None
+        failing_agent.arun = MagicMock(return_value=_stream_then_raise(RuntimeError("HTTP 404")))
+
+        success_agent = MagicMock()
+        success_agent.session_id = str(mock_session.id)
+        success_agent._cached_session = None
+        success_agent.arun = MagicMock(return_value=_stream_chunks())
+
+        mock_create_agent.side_effect = [failing_agent, success_agent]
+        mock_get_agno_db.return_value = AsyncMock(get_session=AsyncMock(return_value=None))
+
+        await handle_text_message(mock_update, mock_context)
+        await handle_text_message(mock_update, mock_context)
+
+        assert mock_get_session.call_count == 2
+        first_call = mock_get_session.call_args_list[0].kwargs
+        second_call = mock_get_session.call_args_list[1].kwargs
+        assert first_call["external_session_key"] == f"telegram_group:{mock_update.effective_chat.id}"
+        assert second_call["external_session_key"] == f"telegram_group:{mock_update.effective_chat.id}"
+        assert first_call["session_id"] is None
+        assert second_call["session_id"] is None

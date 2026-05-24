@@ -12,6 +12,7 @@ import {
   QrCode,
   CheckCircle2,
   Wallet,
+  Trash2,
 } from "lucide-react";
 import {
   memberApi,
@@ -86,6 +87,7 @@ export default function DebtsPage({
   );
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isApproving, setIsApproving] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState<string | null>(null);
 
   const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
   const [settlementTarget, setSettlementTarget] = useState<DebtPair | null>(
@@ -227,6 +229,31 @@ export default function DebtsPage({
       toast.error(t("debts.toast.approveFailed"));
     } finally {
       setIsApproving(null);
+    }
+  };
+
+  const handleDeleteTransfer = async (transferId: string) => {
+    const transfer = transfers.items.find((t) => t.id === transferId);
+    const hasCashOut = transfer && transfer.cash_out_id;
+    const confirmMsg = hasCashOut
+      ? t("transactions.confirmDeleteCashOutTransfer")
+      : t("transactions.confirmDelete");
+
+    if (!confirm(confirmMsg)) {
+      return;
+    }
+
+    setIsDeleting(transferId);
+    try {
+      await transferApi.delete(tenantId, transferId);
+      toast.success(t("transactions.toast.transferDeleted"));
+      transfers.refresh();
+      refreshSummary();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("transactions.toast.deleteFailed"));
+      console.error(error);
+    } finally {
+      setIsDeleting(null);
     }
   };
 
@@ -634,6 +661,24 @@ export default function DebtsPage({
                                       ? ""
                                       : ""}
                                   </span>
+                                </Button>
+                              )}
+
+                              {(currentMember?.role === "admin" ||
+                                currentMember?.role === "owner") && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-10 w-10 md:h-12 md:w-12 rounded-xl text-destructive hover:bg-destructive/10 shrink-0"
+                                  disabled={isDeleting === debt.id}
+                                  onClick={() => handleDeleteTransfer(debt.id)}
+                                  title={t("common.delete")}
+                                >
+                                  {isDeleting === debt.id ? (
+                                    <Loader2 className="h-5 w-5 animate-spin text-destructive" />
+                                  ) : (
+                                    <Trash2 className="h-5 w-5 text-destructive" />
+                                  )}
                                 </Button>
                               )}
                             </div>

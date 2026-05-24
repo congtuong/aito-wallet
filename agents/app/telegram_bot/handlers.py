@@ -15,6 +15,10 @@ from telegram.ext import ContextTypes
 
 from agno.run.agent import RunEvent
 from agno.media import Image
+from app.agent.execution.state import (
+    build_clear_pending_action_update,
+    merge_session_state_update,
+)
 from app.agent.factory import create_agent
 from app.agent.session import get_or_create_session, save_message
 from app.agent.agui.utils import extract_response_chunk_content
@@ -48,6 +52,43 @@ async def _download_telegram_photo_as_image(message: TelegramMessage) -> Image:
     image_data = await telegram_file.download_as_bytearray()
     mime_type = _infer_image_mime_type(getattr(telegram_file, "file_path", None))
     return Image(content=bytes(image_data), mime_type=mime_type)
+
+
+def _is_recoverable_agent_error(error: Exception) -> bool:
+    """Classify explicit MCP/client 4xx failures that should surface as a short retryable error."""
+    error_text = str(error).lower()
+    recoverable_markers = (
+        "http 400",
+        "http 404",
+        "400 bad request",
+        "404 not found",
+        "mcp 400",
+        "mcp 404",
+    )
+    return any(marker in error_text for marker in recoverable_markers)
+
+
+async def _clear_agno_pending_action(session_id: str) -> None:
+    """Clear persisted pending action for a failed Telegram run when possible."""
+    from agno.db.base import SessionType
+    from app.agent.db import get_agno_db
+
+    agno_db = get_agno_db()
+    session = await agno_db.get_session(session_id=session_id, session_type=SessionType.AGENT)
+    if not session:
+        return
+
+    session_data = getattr(session, "session_data", None) or {}
+    session_state = session_data.get("session_state") if isinstance(session_data, dict) else None
+    merged_state = merge_session_state_update(
+        session_state if isinstance(session_state, dict) else {},
+        build_clear_pending_action_update(),
+    )
+    session.session_data = {
+        **session_data,
+        "session_state": merged_state,
+    }
+    await agno_db.upsert_session(session)
 
 
 class ToolCallTracker:
@@ -762,29 +803,25 @@ async def _process_user_message(
         member_id_str = str(member_info["id"])
 
         # Get or create session
-        # Group chats use shared session; DMs use per-tenant active session
+        # Group chats use a stable shared external key; DMs use per-tenant active session
+        external_session_key = None
         if chat and chat.type in ["group", "supergroup", "channel"]:
-            session_id = f"tg_{chat.id}"
+            session_id = None
+            external_session_key = f"telegram_group:{chat.id}"
         else:
             link = member_info.get("link")
             active_session_id = str(link.active_session_id) if link and link.active_session_id else None
             session_id = active_session_id
 
-        if session_id:
-            session = await get_or_create_session(
-                db=db,
-                tenant_id=tenant_id_str,
-                member_id=member_id_str,
-                channel="telegram",
-                session_id=session_id,
-            )
-        else:
-            session = await get_or_create_session(
-                db=db,
-                tenant_id=tenant_id_str,
-                member_id=member_id_str,
-                channel="telegram",
-            )
+        session = await get_or_create_session(
+            db=db,
+            tenant_id=tenant_id_str,
+            member_id=member_id_str,
+            channel="telegram",
+            session_id=session_id,
+            external_session_key=external_session_key,
+        )
+        if not external_session_key and not session_id:
             # Auto-set as active session
             link = member_info.get("link")
             if link:
@@ -917,11 +954,22 @@ async def _process_user_message(
 
     except Exception as e:
         logger.error("Error during agent run: %s", e, exc_info=True)
+        if agno_session_id and _is_recoverable_agent_error(e):
+            try:
+                await _clear_agno_pending_action(agno_session_id)
+            except Exception as cleanup_error:
+                logger.warning(
+                    "Failed to clear pending action for telegram session %s: %s",
+                    agno_session_id,
+                    cleanup_error,
+                    exc_info=True,
+                )
+        error_text = "❌ Có lỗi xảy ra khi xử lý yêu cầu. Vui lòng thử lại."
         try:
             if status_msg is not None:
-                await status_msg.edit_text(f"❌ *Có lỗi xảy ra:* {str(e)}", parse_mode=ParseMode.MARKDOWN)
+                await status_msg.edit_text(error_text)
             else:
-                await update.message.reply_text(f"❌ *Có lỗi xảy ra:* {str(e)}", parse_mode=ParseMode.MARKDOWN)
+                await update.message.reply_text(error_text)
         except Exception:
             pass
         return

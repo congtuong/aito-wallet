@@ -3,7 +3,7 @@
 import json
 import uuid
 
-from sqlalchemy import Text, DateTime, func
+from sqlalchemy import Text, DateTime, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.models.base import Base, BaseMixin
@@ -13,11 +13,20 @@ class AgentSession(Base, BaseMixin):
     """Agent session for storing conversation history."""
 
     __tablename__ = "agent_sessions"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "channel",
+            "external_session_key",
+            name="uq_agent_sessions_external_session_scope",
+        ),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
     member_id: Mapped[uuid.UUID] = mapped_column(index=True)
     channel: Mapped[str] = mapped_column(default="web")  # "web" or "telegram"
     name: Mapped[str | None] = mapped_column(default=None, nullable=True)
+    external_session_key: Mapped[str | None] = mapped_column(default=None, nullable=True, index=True)
     _messages: Mapped[str] = mapped_column(Text, name="messages", default="")
     updated_at: Mapped[str] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 

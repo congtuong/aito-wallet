@@ -55,8 +55,36 @@ async def test_prepare_agent_run_appends_pending_action_context() -> None:
     assert "Pending execution state" in prepared.messages[-1].content
     assert '"members":["Gina"]' in prepared.messages[-1].content
     assert "Latest user reply signal: confirmed" in prepared.messages[-1].content
-    assert "continue the saved plan" in prepared.messages[-1].content.lower()
+    assert "execute the saved plan now" in prepared.messages[-1].content.lower()
     assert "clear execution_state" in prepared.messages[-1].content.lower()
+
+
+@pytest.mark.asyncio
+async def test_prepare_agent_run_treats_standalone_co_as_confirmation() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "confirmation",
+                            "reason": "missing_members",
+                            "payload": {"members": ["Gina"]},
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}, content="có"),
+    )
+
+    assert "Latest user reply signal: confirmed" in prepared.messages[-1].content
+    assert "execute the saved plan now" in prepared.messages[-1].content.lower()
 
 
 @pytest.mark.asyncio
@@ -115,3 +143,30 @@ async def test_prepare_agent_run_keeps_pending_state_for_ambiguous_reply() -> No
     assert "Latest user reply signal: unclear" in prepared.messages[-1].content
     assert "keep the pending execution_state unchanged" in prepared.messages[-1].content.lower()
     assert prepared.session_state["execution_state"]["pending_action"]["reason"] == "missing_members"
+
+
+@pytest.mark.asyncio
+async def test_prepare_agent_run_does_not_treat_phrase_with_co_as_confirmation() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "confirmation",
+                            "reason": "missing_members",
+                            "payload": {"members": ["Gina"]},
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}, content="tôi có câu hỏi khác"),
+    )
+
+    assert "Latest user reply signal: unclear" in prepared.messages[-1].content

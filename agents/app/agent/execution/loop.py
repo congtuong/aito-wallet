@@ -62,6 +62,10 @@ def _append_execution_state_to_messages(
     if execution_state.is_empty or not messages:
         return messages
 
+    pending_action = execution_state.pending_action
+    if pending_action is None:
+        return messages
+
     reply_signal = _detect_reply_signal(messages)
     if reply_signal is None:
         return messages
@@ -69,7 +73,7 @@ def _append_execution_state_to_messages(
     result_messages = []
     state_summary = execution_state.model_dump_json()
     appended = False
-    action_hint = _build_action_hint(reply_signal)
+    action_hint = _build_action_hint(reply_signal, pending_action.type.value)
 
     for index in range(len(messages) - 1, -1, -1):
         message = messages[index]
@@ -116,7 +120,8 @@ def _detect_reply_signal(messages: list[AGUIMessage]) -> str | None:
 
 
 def _contains_any(content: str, phrases: list[str]) -> bool:
-    normalized_words = set(content.replace(",", " ").replace(".", " ").split())
+    normalized_words = content.replace(",", " ").replace(".", " ").split()
+    normalized_word_set = set(normalized_words)
 
     for phrase in phrases:
         if " " in phrase:
@@ -124,26 +129,39 @@ def _contains_any(content: str, phrases: list[str]) -> bool:
                 return True
             continue
 
-        if phrase in normalized_words:
+        if phrase in {"co", "có"}:
+            if len(normalized_words) == 1 and normalized_words[0] == phrase:
+                return True
+            continue
+
+        if phrase in normalized_word_set:
             return True
 
     return False
 
 
-def _build_action_hint(reply_signal: str) -> str:
-    if reply_signal == "confirmed":
-        return (
-            "The user confirmed the pending action. Continue the saved plan using the "
-            "persisted execution_state, then clear execution_state when the plan is complete."
-        )
+def _build_action_hint(reply_signal: str, pending_action_type: str) -> str:
+    if pending_action_type == "confirmation":
+        if reply_signal == "confirmed":
+            return (
+                "The user confirmed the pending action in this turn. Execute the saved plan now. "
+                "Do not ask for the same confirmation again. Clear execution_state as soon as the "
+                "confirmed step is finished."
+            )
 
-    if reply_signal == "rejected":
+        if reply_signal == "rejected":
+            return (
+                "The user rejected the pending action. Cancel the pending plan, explain the "
+                "cancellation briefly, and clear execution_state."
+            )
+
         return (
-            "The user rejected the pending action. Cancel the pending plan, explain the "
-            "cancellation briefly, and clear execution_state."
+            "The latest reply is ambiguous. Ask a short clarification question, keep the pending "
+            "execution_state unchanged, and do not execute mutations yet."
         )
 
     return (
-        "The latest reply is ambiguous. Ask a short clarification question, keep the pending "
-        "execution_state unchanged, and do not execute mutations yet."
+        "A non-confirmation pending action is active. Use the saved execution_state for context, "
+        "but do not reinterpret this turn as a fresh yes/no confirmation unless the pending action "
+        "explicitly requires that flow."
     )

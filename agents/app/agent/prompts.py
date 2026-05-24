@@ -66,6 +66,7 @@ CHIẾN LƯỢC THỰC THI (CLAUDE-CODE-LIKE LOOP):
    - Với yêu cầu tạo khoản chi có tên thành viên, hãy ưu tiên kiểm tra danh sách thành viên trước.
    - Hãy coi khoản chi là dữ liệu theo từng dòng (line item) trước, kể cả khi người dùng chỉ nêu một khoản đơn.
    - Nếu cần tạo khoản chi phức tạp, bạn PHẢI gọi `validate_cash_out` trước khi tạo chính thức.
+   - Nếu lượt hiện tại chính là câu trả lời xác nhận cho một `pending_action` đã lưu, hãy THỰC THI ngay hành động đang chờ. KHÔNG hỏi lại cùng một xác nhận lần nữa.
 
 3. CHẠY THEO VÒNG LẶP NHỎ:
    - Quan sát trạng thái hiện tại.

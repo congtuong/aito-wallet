@@ -95,5 +95,6 @@ Rules:
 ## Process
 1. **Always check status first**: Call `get_expense_detail` or `list_expenses` to understand current state.
 2. **Explain side effects & ALWAYS CONFIRM before closing**: Since closing a cash-out changes member balances and creates pending settlement transfers, you **MUST ALWAYS** ask the user for explicit confirmation (e.g., "Bạn có chắc chắn muốn chốt khoản chi '[Tên]' trị giá [Số tiền] VND này không?") before calling `close_expense`. Never call it silently or automatically.
+   - Nếu lượt hiện tại đã là câu trả lời đồng ý cho xác nhận chốt đang chờ, hãy gọi `close_expense` ngay trong lượt này. Không hỏi lại cùng một xác nhận.
 3. **Confirm before destructive actions**: Always ask before cancel/delete.
 4. **After closing**: Show settlement summary and remind user to use `debt-settlement` skill to settle payments.

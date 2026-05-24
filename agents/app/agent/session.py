@@ -15,6 +15,7 @@ async def get_or_create_session(
     member_id: str,
     channel: str = "web",
     session_id: str | None = None,
+    external_session_key: str | None = None,
 ) -> AgentSession:
     """Get existing session or create new one for member.
 
@@ -24,51 +25,82 @@ async def get_or_create_session(
         member_id: Member ID
         channel: Channel type ("web" or "telegram")
         session_id: Optional specific session ID string
+        external_session_key: Optional stable non-UUID session key for shared channels
 
     Returns:
         AgentSession instance
     """
-    # If session_id is provided, try to find by ID first (for shared group context)
+    tenant_uuid = uuid.UUID(tenant_id)
+    member_uuid = uuid.UUID(member_id)
+
+    # If session_id is provided, only reuse it when it belongs to the same scope.
     if session_id:
-        # Check if we can parse it as UUID
         try:
             session_uuid = uuid.UUID(session_id)
-            stmt = select(AgentSession).where(AgentSession.id == session_uuid)
+            stmt = select(AgentSession).where(
+                AgentSession.id == session_uuid,
+                AgentSession.tenant_id == tenant_uuid,
+                AgentSession.member_id == member_uuid,
+                AgentSession.channel == channel,
+            )
             result = await db.execute(stmt)
             session = result.scalar_one_or_none()
             if session:
                 return session
         except (ValueError, TypeError):
-            # Not a valid UUID or special string ID, continue with standard lookup
             pass
+
+    if external_session_key:
+        stmt = (
+            select(AgentSession)
+            .where(
+                AgentSession.tenant_id == tenant_uuid,
+                AgentSession.channel == channel,
+                AgentSession.external_session_key == external_session_key,
+            )
+            .order_by(AgentSession.updated_at.desc())
+        )
+        result = await db.execute(stmt)
+        session = result.scalars().first()
+        if session:
+            return session
+
+        session = AgentSession(
+            tenant_id=tenant_uuid,
+            member_id=member_uuid,
+            channel=channel,
+            external_session_key=external_session_key,
+            messages=[],
+        )
+        db.add(session)
+        await db.flush()
+        return session
 
     # Try to find existing session by tenant/member/channel
     stmt = (
         select(AgentSession)
         .where(
-            AgentSession.tenant_id == uuid.UUID(tenant_id),
-            AgentSession.member_id == uuid.UUID(member_id),
+            AgentSession.tenant_id == tenant_uuid,
+            AgentSession.member_id == member_uuid,
             AgentSession.channel == channel,
+            AgentSession.external_session_key.is_(None),
         )
         .order_by(AgentSession.updated_at.desc())
     )
 
     result = await db.execute(stmt)
-    session = result.scalar_one_or_none()
+    session = result.scalars().first()
 
     # Create new session if none exists
     if not session:
         session_kwargs = {
-            "tenant_id": uuid.UUID(tenant_id),
-            "member_id": uuid.UUID(member_id),
+            "tenant_id": tenant_uuid,
+            "member_id": member_uuid,
             "channel": channel,
+            "external_session_key": external_session_key,
             "messages": [],
         }
-        if session_id:
-            try:
-                session_kwargs["id"] = uuid.UUID(session_id)
-            except (ValueError, TypeError):
-                pass
+        # Never reuse a caller-provided session UUID unless it matched the same scope above.
 
         session = AgentSession(**session_kwargs)
         db.add(session)

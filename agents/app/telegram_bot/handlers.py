@@ -179,7 +179,7 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
             await update.message.reply_text(
                 "✅ Tài khoản đã được liên kết thành công!\n\n"
-                "Chào mừng bạn đến với hệ thống quản lý cầu lông. Bạn có thể bắt đầu chat với trợ lý ảo ngay bây giờ."
+                "Chào mừng bạn đến với hệ thống quản lý chi phí chung của nhóm. Bạn có thể bắt đầu chat với trợ lý ảo ngay bây giờ."
             )
             return
         else:
@@ -193,9 +193,9 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         # User is linked
         welcome_msg = (
             f"Xin chào {member.get('member_name', 'bạn')}! 👋\n\n"
-            "Tôi là trợ lý quản lý chi phí cầu lông. Tôi có thể giúp bạn:\n"
+            "Tôi là trợ lý quản lý chi phí nhóm. Tôi có thể giúp bạn:\n"
             "• Kiểm tra số dư\n"
-            "• Tạo chi phí mới\n"
+            "• Tạo chi phí mới (ăn uống, đi chơi, liên hoan, du lịch, thể thao,...)\n"
             "• Ghi nhận chuyển tiền\n"
             "• Báo cáo tổng kết\n\n"
             "Hãy đặt câu hỏi để bắt đầu!"
@@ -225,10 +225,10 @@ async def handle_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     help_msg = (
-        "🏸 *Trợ lý Cầu Lông*\n\n"
+        "📊 *Trợ lý Chi Tiêu Nhóm*\n\n"
         "Các câu hỏi ví dụ:\n"
         "• Tôi có bao nhiêu tiền?\n"
-        "• Tạo chi tiêu đặt sân 500k\n"
+        "• Tạo chi tiêu ăn uống 500k\n"
         "• Chuyển 200k cho Tuấn\n"
         "• Báo cáo tháng này\n"
         "• Tôi nợ bao nhiêu?\n\n"
@@ -549,8 +549,8 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
         if is_bot_added:
             bot_username_or_default = bot_username or "bot"
             await update.message.reply_text(
-                "👋 Xin chào cả nhóm! Tôi là <b>CourtPay</b> - Trợ lý quản lý chi phí cầu lông.\n\n"
-                "Tôi có thể giúp nhóm tự động quản lý thành viên, theo dõi chi phí sân, và tính toán số tiền đóng/nợ của mỗi người một cách minh bạch.\n\n"
+                "👋 Xin chào cả nhóm! Tôi là <b>CourtPay</b> - Trợ lý quản lý chi phí chung.\n\n"
+                "Tôi có thể giúp nhóm tự động quản lý thành viên, theo dõi chi tiêu ăn uống, dã ngoại, liên hoan, thể thao (bao gồm cầu lông), du lịch, và tính toán số tiền đóng/nợ của mỗi người một cách minh bạch.\n\n"
                 "💡 <b>Cách sử dụng trong nhóm:</b>\n"
                 f"• Tag tôi kèm yêu cầu của bạn (Ví dụ: <code>@{bot_username_or_default} kiểm tra số dư</code>)\n"
                 "• Trả lời (Reply) trực tiếp tin nhắn của tôi để chat tiếp.\n\n"
@@ -588,7 +588,7 @@ async def handle_unregistered_or_non_text(update: Update, context: ContextTypes.
                 )
             else:
                 await update.message.reply_text(
-                    "👋 Xin chào! Tôi là trợ lý quản lý chi phí cầu lông.\n\n"
+                    "👋 Xin chào! Tôi là trợ lý quản lý chi phí chung của nhóm.\n\n"
                     "Để sử dụng bot, bạn cần liên kết tài khoản Telegram:\n\n"
                     f"1️⃣ Truy cập trang web {settings.WEB_URL}\n"
                     f"    - Nếu bạn chưa có tài khoản, đăng ký tài khoản tại {settings.WEB_URL}/login\n"

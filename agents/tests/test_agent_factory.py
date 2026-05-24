@@ -137,7 +137,7 @@ async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant
 
 def test_system_prompt_is_vietnamese():
     """Test that system prompt is in Vietnamese."""
-    assert "trợ lý quản lý chi phí cầu lông" in SYSTEM_PROMPT
+    assert "trợ lý quản lý chi phí" in SYSTEM_PROMPT
     assert "VND" in SYSTEM_PROMPT
     assert "tiếng Việt" in SYSTEM_PROMPT
     assert "update_session_state" in SYSTEM_PROMPT

@@ -1,4 +1,5 @@
 """MCP tools for expense/cash out management."""
+import re
 import uuid
 from collections import defaultdict
 from typing import Any
@@ -85,6 +86,70 @@ def _format_share_lines(participants, shares_by_id: dict[str, int], prefix: str 
 
 def _dedupe_preserve_order(items: list[str]) -> list[str]:
     return list(dict.fromkeys(items))
+
+
+def _has_weak_payable_marker_with_amount(context: str) -> bool:
+    patterns = (
+        r"(?:thanh\s*toán|total)\s*[:=-]?\s*\d[\d\s,\.]*\s*(?:k|vnd|đ)?",
+        r"\d[\d\s,\.]*\s*(?:k|vnd|đ)\s*(?:thanh\s*toán|total)",
+    )
+    return any(re.search(pattern, context) for pattern in patterns)
+
+
+def _looks_like_discounted_receipt_context(
+    *,
+    title: str | None,
+    notes: str | None,
+    line_items: list[dict] | None,
+) -> bool:
+    context_parts = [title or "", notes or ""]
+    if line_items:
+        context_parts.extend(str(item.get("description", "")) for item in line_items)
+    context = " ".join(context_parts).lower()
+
+    has_discount_style_adjustment = any(
+        marker in context
+        for marker in (
+            "discount",
+            "giảm giá",
+            "khuyến mãi",
+            "voucher",
+            "coupon",
+            "subtotal",
+            "tạm tính",
+            "rounding",
+            "làm tròn",
+        )
+    )
+    has_fee_adjustment = any(
+        marker in context
+        for marker in (
+            "vat",
+            "tax",
+            "service fee",
+            "phí dịch vụ",
+        )
+    )
+    has_strong_final_payable_marker = any(
+        marker in context
+        for marker in (
+            "phải trả",
+            "final payable",
+            "grand total",
+        )
+    )
+    has_weak_final_payable_marker_with_amount = _has_weak_payable_marker_with_amount(context)
+
+    return (
+        has_discount_style_adjustment
+        and (has_strong_final_payable_marker or has_weak_final_payable_marker_with_amount)
+    ) or (
+        has_fee_adjustment
+        and (
+            has_strong_final_payable_marker
+            or has_weak_final_payable_marker_with_amount
+        )
+    )
 
 
 async def _load_member_name_map(
@@ -174,7 +239,7 @@ async def validate_cash_out(
         if len(line_items) == 0:
             errors.append("At least one line item is required.")
 
-        computed_total = 0
+        line_item_total = 0
         for item in line_items:
             description = item.get("description")
             quantity = int(item.get("quantity", 1) or 0)
@@ -195,7 +260,7 @@ async def validate_cash_out(
             line_split_type = item.get("split_type", split_type)
             line_split_values = item.get("custom_splits", custom_splits)
             line_amount = quantity * unit_price
-            computed_total += line_amount
+            line_item_total += line_amount
 
             track_missing(item_participants)
             if line_split_values:
@@ -220,6 +285,22 @@ async def validate_cash_out(
                     "split_type": line_split_type,
                     "custom_splits": line_split_values,
                 }
+            )
+
+        computed_total = line_item_total
+        provided_total_amount = int(total_amount or 0)
+        if (
+            provided_total_amount > 0
+            and provided_total_amount != line_item_total
+            and _looks_like_discounted_receipt_context(
+                title=title,
+                notes=notes,
+                line_items=line_items,
+            )
+        ):
+            computed_total = provided_total_amount
+            warnings.append(
+                "Used final payable total_amount instead of raw line-item subtotal because receipt context indicates discount or total adjustment."
             )
     else:
         computed_total = int(total_amount or 0)

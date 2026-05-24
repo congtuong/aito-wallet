@@ -26,7 +26,21 @@ def test_image_cashout_skill_includes_required_flow() -> None:
 
 def test_system_prompt_routes_image_cashout_requests_to_skill() -> None:
     """System prompt should include routing and guardrails for image cash-out intake."""
+    prompt = SYSTEM_PROMPT.lower()
+
     assert "image-cashout-intake" in SYSTEM_PROMPT
-    assert "ảnh" in SYSTEM_PROMPT.lower()
-    assert "caption" in SYSTEM_PROMPT.lower()
+    assert "ảnh" in prompt
+    assert "caption" in prompt
     assert "close_expense" in SYSTEM_PROMPT
+    assert "phải trả" in prompt or "final payable" in prompt
+    assert "subtotal" in prompt or "tạm tính" in prompt
+    assert "giảm giá" in prompt or "discount" in prompt
+
+
+def test_image_cashout_skill_prefers_final_payable_amount_after_discount() -> None:
+    """Receipt intake should prefer the final payable amount over subtotal when discounts exist."""
+    content = SKILL_PATH.read_text(encoding="utf-8").lower()
+
+    assert "final payable" in content or "phải trả" in content
+    assert "discount" in content or "giảm giá" in content
+    assert "subtotal" in content or "tạm tính" in content

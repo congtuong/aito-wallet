@@ -16,6 +16,8 @@ Use this skill when the user sends an image (receipt, invoice, transfer slip, ha
 
 ### 1) Read image + caption into a draft (no mutation)
 - Extract what is visible from image first: title/description, total amount, potential category, possible payer, line items.
+- If the receipt shows `subtotal` / `tạm tính`, `discount` / `giảm giá`, VAT, service fee, rounding, or a final payable row (`phải trả`, `thanh toán`, `total`, `grand total`), prefer the final payable amount after all adjustments.
+- Do NOT treat raw line-item subtotal as the real expense amount when the receipt clearly shows a lower final payable amount after discount.
 - Use caption as extra context only. Do not assume caption is always correct.
 - If image is blurry or data is conflicting (image vs caption), raise it to user immediately.
 
@@ -40,7 +42,8 @@ If validation returns missing members or errors:
 
 ### 4) Create cash-out
 - Single-line receipt: `create_expense`.
-- Multi-line receipt with different participants/splits: `create_multi_line_expense`.
+- If the receipt has receipt-level discount/fees and the final payable amount differs from the raw line-item subtotal, prefer `create_expense` with the final payable amount.
+- Use `create_multi_line_expense` only when the extracted line items already represent the net payable amounts correctly, or when different participants/splits per line are truly required and unambiguous.
 
 Always confirm the created result from returned envelope (`success`, `data.cash_out_id`, `status`).
 

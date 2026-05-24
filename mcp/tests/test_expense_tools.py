@@ -1018,6 +1018,271 @@ async def test_validate_cash_out_reports_missing_members_and_computed_total(db_s
 
 
 @pytest.mark.asyncio
+async def test_validate_cash_out_prefers_final_payable_amount_over_line_item_subtotal(
+    db_session,
+):
+    """Validation should preserve final payable amount when receipt line subtotal is higher due to discount."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="Discounted court bill",
+        total_amount=100000,
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 120000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+        notes="Subtotal 120k, discount 20k, final payable 100k",
+    )
+
+    assert result["ok"] is True
+    assert result["errors"] == []
+    assert result["missing_members"] == []
+    assert result["normalized_draft"]["line_items"][0]["amount"] == 120000
+    assert result["normalized_draft"]["total_amount"] == 100000
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_prefers_final_payable_with_thanh_toan_discount_context(
+    db_session,
+):
+    """Validation should prefer final payable for discounted receipts using Vietnamese payment wording."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="Discounted court bill",
+        total_amount=100000,
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 120000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+        notes="Tạm tính 120k, giảm giá 20k, thanh toán 100k",
+    )
+
+    assert result["ok"] is True
+    assert result["normalized_draft"]["total_amount"] == 100000
+    assert result["computed_total"] == 100000
+    assert result["warnings"]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_prefers_final_payable_with_vat_context(
+    db_session,
+):
+    """Validation should prefer final payable when receipt shows VAT/service adjustment plus explicit payable row."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="Court bill",
+        total_amount=110000,
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+        notes="Tạm tính 100k, VAT 10k, phải trả 110k",
+    )
+
+    assert result["ok"] is True
+    assert result["normalized_draft"]["total_amount"] == 110000
+    assert result["computed_total"] == 110000
+    assert result["warnings"]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_prefers_final_payable_with_vat_thanh_toan_context(
+    db_session,
+):
+    """Validation should prefer final payable for VAT-adjusted receipts using Vietnamese payable wording with amounts."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="Court bill",
+        total_amount=110000,
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+        notes="VAT 10k, thanh toán 110k",
+    )
+
+    assert result["ok"] is True
+    assert result["normalized_draft"]["total_amount"] == 110000
+    assert result["computed_total"] == 110000
+    assert result["warnings"]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_keeps_line_item_subtotal_without_explicit_discount_context(
+    db_session,
+):
+    """Validation should keep line-item total when notes do not clearly indicate discount/payable override."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="Court payment",
+        total_amount=100000,
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 120000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+        notes="Thanh toán sân có VAT",
+    )
+
+    assert result["ok"] is True
+    assert result["normalized_draft"]["total_amount"] == 120000
+    assert result["computed_total"] == 120000
+    assert result["warnings"] == []
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_keeps_line_item_subtotal_when_thanh_toan_is_not_payable_row(
+    db_session,
+):
+    """Validation should not override subtotal when 'thanh toán' is generic text, not a payable amount row."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="Court payment",
+        total_amount=100000,
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 120000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+        notes="VAT 10k, thanh toán sân 2",
+    )
+
+    assert result["ok"] is True
+    assert result["normalized_draft"]["total_amount"] == 120000
+    assert result["computed_total"] == 120000
+    assert result["warnings"] == []
+
+
+@pytest.mark.asyncio
 async def test_validate_cash_out_rejects_invalid_custom_split(db_session):
     """Validation should catch custom split totals that do not match line total."""
     from app.models.tenant import Tenant

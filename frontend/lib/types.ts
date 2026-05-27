@@ -168,6 +168,7 @@ export interface ParticipantScopedLineItemCreate {
   description: string
   quantity: number
   unit_price: number
+  discount_amount?: number
   split_type: SplitType
   participant_ids: string[]
   custom_amounts?: Record<string, number>
@@ -190,6 +191,7 @@ export interface CashOutLineItemResponse {
   description: string
   quantity: number
   unit_price: number
+  discount_amount: number
   amount: number
   sort_order: number
   splits: CashOutLineSplitResponse[]
@@ -200,6 +202,7 @@ export interface CashOutCreate {
   paid_by: string
   title?: string | null
   category: CashOutCategory
+  discount_amount?: number
   line_items: CashOutLineItemCreate[]
   notes?: string | null
 }
@@ -208,6 +211,7 @@ export interface CashOutUpdate {
   paid_by?: string
   title?: string | null
   category?: CashOutCategory
+  discount_amount?: number
   line_items?: CashOutLineItemCreate[]
   notes?: string | null
 }
@@ -224,6 +228,7 @@ export interface CashOutResponse {
   title: string
   category: string
   total_amount: number
+  discount_amount: number
   status: CashOutStatus
   notes?: string | null
   line_items: CashOutLineItemResponse[]
@@ -339,12 +344,14 @@ export interface RecurringCashOutCreate {
   paid_by: string
   title: string
   category: CashOutCategory
+  discount_amount?: number
   line_items: RecurringCashOutLineItemCreate[]
   cron_pattern: string
 }
 
 export interface RecurringCashOutUpdate {
   title?: string
+  discount_amount?: number
   line_items?: RecurringCashOutLineItemCreate[]
   cron_pattern?: string
 }
@@ -357,6 +364,7 @@ export interface RecurringCashOutResponse {
   title: string
   category: string
   total_amount: number
+  discount_amount: number
   line_items: RecurringCashOutLineItemResponse[]
   cron_pattern: string
   next_run?: string | null

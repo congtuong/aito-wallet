@@ -11,6 +11,7 @@ export function createEmptyLineItem(defaultParticipantIds: string[] = []): CashO
     description: '',
     quantity: 1,
     unit_price: 0,
+    discount_amount: 0,
     split_type: 'equal',
     participant_ids: [...defaultParticipantIds],
   }
@@ -20,15 +21,24 @@ export function createLineItemFromResponse(
   lineItem: CashOutLineItemResponse,
 ): CashOutLineItemCreate {
   const participant_ids = getLineItemParticipantIds(lineItem)
-  const custom_amounts = Object.fromEntries(
+  const raw_custom_amounts = Object.fromEntries(
     lineItem.splits.map((split) => [split.member_id, split.share_amount]),
   )
   const split_type = inferSplitType(lineItem.splits.map((split) => split.share_amount))
+  const custom_amounts =
+    split_type === 'custom'
+      ? grossUpParticipantValues(
+          participant_ids,
+          raw_custom_amounts,
+          lineItem.quantity * lineItem.unit_price,
+        )
+      : raw_custom_amounts
 
   return {
     description: lineItem.description,
     quantity: lineItem.quantity,
     unit_price: lineItem.unit_price,
+    discount_amount: lineItem.discount_amount,
     split_type,
     participant_ids,
     ...(split_type === 'custom' ? { custom_amounts } : {}),
@@ -43,6 +53,7 @@ export function buildLineItemSubmission(
     description: lineItem.description,
     quantity: lineItem.quantity,
     unit_price: lineItem.unit_price,
+    discount_amount: lineItem.discount_amount ?? 0,
     split_type: lineItem.split_type,
     participant_ids,
   }
@@ -90,10 +101,13 @@ export function getLineItemValidationError(
   return null
 }
 
-export function calculateLineItemsTotal<T extends { quantity: number; unit_price: number }>(
-  items: T[],
-): number {
-  return items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0)
+export function calculateLineItemsTotal<
+  T extends { quantity: number; unit_price: number; discount_amount?: number }
+>(items: T[]): number {
+  return items.reduce(
+    (sum, item) => sum + item.quantity * item.unit_price - (item.discount_amount ?? 0),
+    0,
+  )
 }
 
 export function getCashOutMemberShares(
@@ -147,4 +161,38 @@ function sumParticipantValues(
   values: Record<string, number> | undefined,
 ): number {
   return participantIds.reduce((sum, participantId) => sum + (values?.[participantId] ?? 0), 0)
+}
+
+function grossUpParticipantValues(
+  participantIds: string[],
+  values: Record<string, number>,
+  targetTotal: number,
+): Record<string, number> {
+  const currentTotal = sumParticipantValues(participantIds, values)
+  const adjustment = targetTotal - currentTotal
+  if (adjustment <= 0 || participantIds.length === 0) {
+    return values
+  }
+
+  const nextValues = { ...values }
+  const baseTotal = currentTotal || participantIds.length
+  let assigned = 0
+
+  for (const participantId of participantIds) {
+    const weight = currentTotal === 0 ? 1 : (values[participantId] ?? 0)
+    const amount = Math.floor((weight * adjustment) / baseTotal)
+    nextValues[participantId] = (nextValues[participantId] ?? 0) + amount
+    assigned += amount
+  }
+
+  let remainder = adjustment - assigned
+  for (const participantId of participantIds) {
+    if (remainder <= 0) {
+      break
+    }
+    nextValues[participantId] = (nextValues[participantId] ?? 0) + 1
+    remainder -= 1
+  }
+
+  return nextValues
 }

@@ -25,6 +25,7 @@ class CashOut(Base, BaseMixin):
         String
     )  # booking, ministop, coaching, equipment, other
     total_amount: Mapped[int] = mapped_column(Integer)
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(
         String, default="open"
     )  # open, closed, cancelled
@@ -49,6 +50,7 @@ class CashOutLineItem(Base, BaseMixin):
     description: Mapped[str] = mapped_column(String(500))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     unit_price: Mapped[int] = mapped_column(Integer)
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0)
     amount: Mapped[int] = mapped_column(Integer)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 

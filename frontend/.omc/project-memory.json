@@ -170,8 +170,8 @@
   "hotPaths": [
     {
       "path": "",
-      "accessCount": 119,
-      "lastAccessed": 1779484232587,
+      "accessCount": 121,
+      "lastAccessed": 1779822178912,
       "type": "directory"
     },
     {
@@ -194,8 +194,8 @@
     },
     {
       "path": "lib/types.ts",
-      "accessCount": 26,
-      "lastAccessed": 1779480458300,
+      "accessCount": 29,
+      "lastAccessed": 1779822281282,
       "type": "directory"
     },
     {

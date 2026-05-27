@@ -44,6 +44,7 @@ async def create_recurring(
             category=data.category,
             line_items=[item.model_dump() for item in data.line_items],
             cron_pattern=data.cron_pattern,
+            discount_amount=data.discount_amount,
         )
         return _to_response(recurring)
     except ValueError as e:
@@ -212,12 +213,18 @@ def _to_response(recurring) -> RecurringCashOutResponse:
         title=recurring.title,
         category=recurring.category,
         total_amount=recurring.total_amount,
+        discount_amount=recurring.discount_amount,
         line_items=[
             {
                 "description": item["description"],
                 "quantity": item["quantity"],
                 "unit_price": item["unit_price"],
-                "amount": item["quantity"] * item["unit_price"],
+                "discount_amount": item.get("discount_amount", 0),
+                "amount": item.get(
+                    "amount",
+                    item["quantity"] * item["unit_price"]
+                    - item.get("discount_amount", 0),
+                ),
                 "split_type": item.get("split_type", "equal"),
                 "participant_ids": [uuid.UUID(pid) for pid in item["participant_ids"]],
                 "custom_amounts": item.get("custom_amounts"),

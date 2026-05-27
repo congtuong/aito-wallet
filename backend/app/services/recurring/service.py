@@ -42,13 +42,16 @@ class RecurringService:
         category: str,
         line_items: list[dict],
         cron_pattern: str,
+        discount_amount: int = 0,
     ) -> RecurringCashOut:
         """Create a new recurring cash out."""
         if not line_items:
             raise ValueError("At least one recurring line item is required")
 
         next_run = self._calculate_next_run(cron_pattern)
-        serialized_line_items, total_amount = self._serialize_line_items(line_items)
+        serialized_line_items, total_amount = self._serialize_line_items(
+            line_items, discount_amount
+        )
         await self._validate_tenant_members(
             tenant_id, {paid_by, *self._collect_member_ids(line_items)}
         )
@@ -60,6 +63,7 @@ class RecurringService:
             title=title,
             category=category,
             total_amount=total_amount,
+            discount_amount=discount_amount,
             line_items=serialized_line_items,
             cron_pattern=cron_pattern,
             next_run=next_run,
@@ -182,7 +186,7 @@ class RecurringService:
             if key in kwargs and kwargs[key] is not None:
                 setattr(recurring, key, kwargs[key])
 
-        for key in ["paid_by", "category"]:
+        for key in ["paid_by", "category", "discount_amount"]:
             if key in kwargs and kwargs[key] is not None:
                 setattr(recurring, key, kwargs[key])
 
@@ -192,7 +196,12 @@ class RecurringService:
                 {recurring.paid_by, *self._collect_member_ids(kwargs["line_items"])},
             )
             recurring.line_items, recurring.total_amount = self._serialize_line_items(
-                kwargs["line_items"]
+                kwargs["line_items"], recurring.discount_amount
+            )
+        elif "discount_amount" in kwargs and kwargs["discount_amount"] is not None:
+            recurring.line_items, recurring.total_amount = self._serialize_line_items(
+                self._deserialize_line_items(recurring.line_items),
+                recurring.discount_amount,
             )
 
         if "cron_pattern" in kwargs and kwargs["cron_pattern"] is not None:
@@ -266,6 +275,7 @@ class RecurringService:
             title=f"{recurring.title} (Recurring {datetime.now().strftime('%Y-%m-%d')})",
             category=recurring.category,
             line_items_data=line_items,
+            discount_amount=recurring.discount_amount,
         )
 
         # Update next_run
@@ -284,7 +294,9 @@ class RecurringService:
 
         return cash_out
 
-    def _serialize_line_items(self, line_items: list[dict]) -> tuple[str, int]:
+    def _serialize_line_items(
+        self, line_items: list[dict], discount_amount: int = 0
+    ) -> tuple[str, int]:
         """Serialize recurring line item templates and compute total amount."""
         serialized_items: list[dict] = []
         total_amount = 0
@@ -304,14 +316,25 @@ class RecurringService:
 
             quantity = int(item["quantity"])
             unit_price = int(item["unit_price"])
+            line_discount_amount = int(item.get("discount_amount", 0) or 0)
             if quantity <= 0:
                 raise ValueError("Recurring line item quantity must be greater than 0")
             if unit_price <= 0:
                 raise ValueError(
                     "Recurring line item unit_price must be greater than 0"
                 )
+            if line_discount_amount < 0:
+                raise ValueError(
+                    "Recurring line item discount_amount cannot be negative"
+                )
 
-            amount = quantity * unit_price
+            subtotal_amount = quantity * unit_price
+            if line_discount_amount > subtotal_amount:
+                raise ValueError(
+                    "Recurring line item discount_amount cannot exceed line subtotal"
+                )
+
+            amount = subtotal_amount - line_discount_amount
             total_amount += amount
             split_type = self._normalize_split_type(item.get("split_type"))
             custom_amounts = self._normalize_split_values(item.get("custom_amounts"))
@@ -327,6 +350,8 @@ class RecurringService:
                     "description": item["description"],
                     "quantity": quantity,
                     "unit_price": unit_price,
+                    "discount_amount": line_discount_amount,
+                    "amount": amount,
                     "split_type": split_type,
                     "participant_ids": participant_ids,
                     "custom_amounts": custom_amounts,
@@ -334,7 +359,14 @@ class RecurringService:
                 }
             )
 
-        return json.dumps(serialized_items), total_amount
+        if discount_amount < 0:
+            raise ValueError("Recurring cash out discount_amount cannot be negative")
+        if discount_amount > total_amount:
+            raise ValueError(
+                "Recurring cash out discount_amount cannot exceed remaining total after line discounts"
+            )
+
+        return json.dumps(serialized_items), total_amount - discount_amount
 
     def _deserialize_line_items(self, payload: str) -> list[dict]:
         """Deserialize recurring line items for cash-out execution."""
@@ -343,6 +375,7 @@ class RecurringService:
                 "description": item["description"],
                 "quantity": item["quantity"],
                 "unit_price": item["unit_price"],
+                "discount_amount": item.get("discount_amount", 0),
                 "split_type": item.get("split_type", "equal"),
                 "participant_ids": [
                     uuid.UUID(member_id) for member_id in item["participant_ids"]

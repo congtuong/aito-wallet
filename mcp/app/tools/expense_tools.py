@@ -80,6 +80,53 @@ def _aggregate_shares(line_item_shares: list[dict[str, int]]) -> dict[uuid.UUID,
     return dict(totals)
 
 
+def _apply_discount_to_share_maps(
+    line_item_shares: list[dict[str, int]],
+    discount_amount: int,
+) -> list[dict[str, int]]:
+    if discount_amount <= 0:
+        return line_item_shares
+
+    member_totals: dict[str, int] = {}
+    for shares in line_item_shares:
+        for member_id, share_amount in shares.items():
+            member_totals[member_id] = member_totals.get(member_id, 0) + share_amount
+
+    gross_total = sum(member_totals.values())
+    if gross_total <= 0:
+        return line_item_shares
+
+    member_discounts: dict[str, int] = {}
+    assigned_discount = 0
+    ordered_member_ids = sorted(member_totals)
+    for member_id in ordered_member_ids:
+        member_discount = member_totals[member_id] * discount_amount // gross_total
+        member_discounts[member_id] = member_discount
+        assigned_discount += member_discount
+
+    remainder = discount_amount - assigned_discount
+    for member_id in ordered_member_ids:
+        if remainder <= 0:
+            break
+        member_discounts[member_id] += 1
+        remainder -= 1
+
+    adjusted_shares = [
+        {member_id: share_amount for member_id, share_amount in shares.items()}
+        for shares in line_item_shares
+    ]
+    remaining_member_discounts = dict(member_discounts)
+    for shares in adjusted_shares:
+        for member_id in sorted(shares):
+            reduction = min(shares[member_id], remaining_member_discounts.get(member_id, 0))
+            shares[member_id] -= reduction
+            remaining_member_discounts[member_id] = (
+                remaining_member_discounts.get(member_id, 0) - reduction
+            )
+
+    return adjusted_shares
+
+
 def _format_share_lines(participants, shares_by_id: dict[str, int], prefix: str = "") -> list[str]:
     return [f"{prefix}{participant.name}: {shares_by_id[str(participant.id)]:,} VND" for participant in participants]
 
@@ -259,7 +306,17 @@ async def validate_cash_out(
 
             line_split_type = item.get("split_type", split_type)
             line_split_values = item.get("custom_splits", custom_splits)
-            line_amount = quantity * unit_price
+            discount_amount = int(item.get("discount_amount", 0) or 0)
+            line_subtotal = quantity * unit_price
+            if discount_amount < 0:
+                errors.append(f"Line item '{description}' discount_amount cannot be negative.")
+                continue
+            if discount_amount > line_subtotal:
+                errors.append(
+                    f"Line item '{description}' discount_amount cannot exceed subtotal."
+                )
+                continue
+            line_amount = line_subtotal - discount_amount
             line_item_total += line_amount
 
             track_missing(item_participants)
@@ -271,7 +328,7 @@ async def validate_cash_out(
                     split_type=line_split_type,
                     participant_names=item_participants,
                     split_values=line_split_values,
-                    total_amount=line_amount,
+                    total_amount=line_subtotal,
                 )
             )
 
@@ -280,6 +337,7 @@ async def validate_cash_out(
                     "description": description,
                     "quantity": quantity,
                     "unit_price": unit_price,
+                    "discount_amount": discount_amount,
                     "amount": line_amount,
                     "participant_names": item_participants,
                     "split_type": line_split_type,
@@ -609,10 +667,20 @@ async def create_multi_line_expense(
             line_custom_splits,
         )
 
-        line_amount = item['quantity'] * item['unit_price']
+        line_discount_amount = int(item.get('discount_amount', 0) or 0)
+        line_subtotal = item['quantity'] * item['unit_price']
+        if line_discount_amount < 0:
+            raise ValueError(
+                f"Line item '{item['description']}' discount_amount cannot be negative."
+            )
+        if line_discount_amount > line_subtotal:
+            raise ValueError(
+                f"Line item '{item['description']}' discount_amount cannot exceed subtotal."
+            )
+        line_amount = line_subtotal - line_discount_amount
         try:
             shares_by_id = calculate_shares(
-                line_amount,
+                line_subtotal,
                 resolved_participant_ids,
                 line_split_type,
                 normalized_custom_splits,
@@ -626,6 +694,7 @@ async def create_multi_line_expense(
                 'description': item['description'],
                 'quantity': item['quantity'],
                 'unit_price': item['unit_price'],
+                'discount_amount': line_discount_amount,
                 'amount': line_amount,
                 'sort_order': index,
                 'split_type': line_split_type,
@@ -634,6 +703,14 @@ async def create_multi_line_expense(
         )
 
     total_amount = sum(item['amount'] for item in prepared_line_items)
+    line_item_share_maps = [
+        _apply_discount_to_share_maps([share_map], prepared_item['discount_amount'])[0]
+        for prepared_item, share_map in zip(prepared_line_items, line_item_share_maps, strict=False)
+    ]
+    for prepared_item, share_map in zip(prepared_line_items, line_item_share_maps, strict=False):
+        prepared_item['participant_shares'] = {
+            uuid.UUID(pid): amount for pid, amount in share_map.items()
+        }
     participant_shares = _aggregate_shares(line_item_share_maps)
     ordered_participants = list(overall_participants.values())
 
@@ -825,6 +902,7 @@ async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str)
             "description": li.description,
             "quantity": li.quantity,
             "unit_price": li.unit_price,
+            "discount_amount": li.discount_amount,
             "amount": li.amount,
         }
         for li in line_items

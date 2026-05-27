@@ -57,6 +57,7 @@ class RecurringRepo(SQLAlchemyRepository):
         title: str,
         category: str,
         total_amount: int,
+        discount_amount: int,
         line_items: list[dict],
         cron_pattern: str,
     ) -> RecurringCashOut:
@@ -68,6 +69,7 @@ class RecurringRepo(SQLAlchemyRepository):
             title=title,
             category=category,
             total_amount=total_amount,
+            discount_amount=discount_amount,
             line_items=json.dumps(line_items),
             cron_pattern=cron_pattern,
             is_active=True,

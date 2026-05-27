@@ -17,6 +17,7 @@ def _line_item(
     split_type: str = "equal",
     custom_amounts: dict[str, int] | None = None,
     percentages: dict[str, int] | None = None,
+    discount_amount: int | None = None,
 ):
     payload = {
         "description": description,
@@ -30,6 +31,8 @@ def _line_item(
         payload["custom_amounts"] = custom_amounts
     if percentages is not None:
         payload["percentages"] = percentages
+    if discount_amount is not None:
+        payload["discount_amount"] = discount_amount
 
     return payload
 

@@ -75,6 +75,7 @@ async def create_recurring(
     line_items: list[dict] | None = None,
     split_type: str = "equal",
     participant_names: list[str] | None = None,
+    discount_amount: int = 0,
 ) -> dict:
     """Create a recurring expense template."""
     repo = RecurringRepo(db)
@@ -89,11 +90,16 @@ async def create_recurring(
     if not paid_by:
         raise ValueError(f"Payer '{paid_by_name}' not found.")
 
+    if discount_amount < 0:
+        raise ValueError("Recurring discount_amount cannot be negative")
+    if discount_amount > total_amount:
+        raise ValueError("Recurring discount_amount cannot exceed total_amount")
+
     template_items = line_items or [
         {
             "description": title,
             "quantity": 1,
-            "unit_price": total_amount,
+            "unit_price": total_amount + discount_amount,
             "split_type": split_type,
             "participant_names": participant_names or [],
         }
@@ -106,6 +112,7 @@ async def create_recurring(
         title=title,
         category=category,
         total_amount=total_amount,
+        discount_amount=discount_amount,
         line_items=template_items,
         cron_pattern=cron_pattern,
     )
@@ -119,6 +126,7 @@ async def create_recurring(
             "title": title,
             "category": category,
             "total_amount": total_amount,
+            "discount_amount": discount_amount,
             "paid_by_name": paid_by.name,
             "cron_pattern": cron_pattern,
             "is_active": True,
@@ -205,7 +213,7 @@ async def delete_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) 
 
 async def execute_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) -> dict:
     """Execute a recurring template to create a new expense (cash out)."""
-    from app.tools.expense_tools import calculate_shares
+    from app.tools.expense_tools import _apply_discount_to_share_maps, calculate_shares
 
     repo = RecurringRepo(db)
     member_repo = MemberRepo(db)
@@ -227,12 +235,16 @@ async def execute_recurring(db: AsyncSession, tenant_id: str, recurring_id: str)
         raise ValueError("Payer no longer exists in the group or access denied.")
 
     prepared_items = []
-    total = 0
     for item_data in stored_items:
         qty = item_data.get("quantity", 1)
         price = item_data.get("unit_price", recurring.total_amount)
-        amount = qty * price
-        total += amount
+        line_discount_amount = int(item_data.get("discount_amount", 0) or 0)
+        subtotal = qty * price
+        if line_discount_amount < 0:
+            raise ValueError("Line item discount_amount cannot be negative")
+        if line_discount_amount > subtotal:
+            raise ValueError("Line item discount_amount cannot exceed subtotal")
+        amount = subtotal - line_discount_amount
 
         participant_names = item_data.get("participant_names", [])
         participants = []
@@ -247,31 +259,50 @@ async def execute_recurring(db: AsyncSession, tenant_id: str, recurring_id: str)
 
         participant_ids = [str(p.id) for p in participants]
         split_type = item_data.get("split_type", "equal")
+        split_values = item_data.get("custom_amounts") or item_data.get("percentages")
 
         try:
-            shares = calculate_shares(amount, participant_ids, split_type)
+            shares = calculate_shares(subtotal, participant_ids, split_type, split_values)
         except ValueError:
-            shares = {pid: amount // len(participant_ids) for pid in participant_ids}
+            shares = {pid: subtotal // len(participant_ids) for pid in participant_ids}
+            for pid in participant_ids[: subtotal % len(participant_ids)]:
+                shares[pid] += 1
+
+        shares = _apply_discount_to_share_maps([shares], line_discount_amount)[0]
 
         prepared_items.append({
             "description": item_data.get("description", recurring.title),
             "quantity": qty,
             "unit_price": price,
+            "discount_amount": line_discount_amount,
             "amount": amount,
             "sort_order": len(prepared_items),
             "participant_shares": {uuid.UUID(pid): share for pid, share in shares.items()},
         })
 
+    if recurring.discount_amount > 0 and prepared_items:
+        adjusted_share_maps = _apply_discount_to_share_maps(
+            [
+                {str(member_id): share for member_id, share in item["participant_shares"].items()}
+                for item in prepared_items
+            ],
+            recurring.discount_amount,
+        )
+        for prepared_item, share_map in zip(prepared_items, adjusted_share_maps, strict=False):
+            prepared_item["participant_shares"] = {
+                uuid.UUID(member_id): share for member_id, share in share_map.items()
+            }
+
     if not prepared_items:
         prepared_items = [{
             "description": recurring.title,
             "quantity": 1,
-            "unit_price": recurring.total_amount,
+            "unit_price": recurring.total_amount + recurring.discount_amount,
+            "discount_amount": 0,
             "amount": recurring.total_amount,
             "sort_order": 0,
             "participant_shares": {},
         }]
-        total = recurring.total_amount
 
     cash_out = await cash_out_repo.create_with_line_items(
         tenant_id=tenant_uuid,
@@ -281,17 +312,18 @@ async def execute_recurring(db: AsyncSession, tenant_id: str, recurring_id: str)
         category=recurring.category,
         line_items_data=prepared_items,
         notes=f"Auto-generated from recurring template {recurring.id}",
+        discount_amount=recurring.discount_amount,
     )
 
     await db.commit()
 
     return ok(
-        f"Expense created from recurring: {cash_out.title} ({total:,} VND)",
+        f"Expense created from recurring: {cash_out.title} ({cash_out.total_amount:,} VND)",
         {
             "cash_out_id": str(cash_out.id),
             "title": cash_out.title,
             "category": recurring.category,
-            "total_amount": total,
+            "total_amount": cash_out.total_amount,
             "paid_by_name": paid_by.name,
             "status": "open",
             "source_recurring_id": recurring_id,

@@ -128,12 +128,14 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
         </CardHeader>
         <CardContent className="space-y-4">
         {items.map((item, index) => {
-          const lineAmount = item.quantity * item.unit_price
+          const lineSubtotal = item.quantity * item.unit_price
+          const lineDiscount = item.discount_amount ?? 0
+          const lineAmount = lineSubtotal - lineDiscount
           const participantCount = item.participant_ids.length
 
           return (
             <div key={index} className="space-y-4 rounded-xl border border-border p-4 bg-muted/10" data-line-item-card>
-              <div className="grid gap-3 md:grid-cols-[1.4fr_100px_160px_120px_40px] md:items-end">
+              <div className="grid gap-3 md:grid-cols-[1.4fr_100px_160px_160px_120px_40px] md:items-end">
                 <div className="space-y-1">
                   {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.description')}</Label>}
                   <Input
@@ -165,10 +167,24 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                   />
                 </div>
                 <div className="space-y-1">
+                  {index === 0 && <Label className="text-xs text-foreground">Discount</Label>}
+                  <Input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={item.discount_amount || ''}
+                    onChange={(e) => updateItem(index, 'discount_amount', parseInt(e.target.value, 10) || 0)}
+                    className="bg-background"
+                  />
+                </div>
+                <div className="space-y-1">
                   {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.amount')}</Label>}
                   <div className="flex h-9 items-center text-sm font-medium text-foreground">
                     {formatVnd(lineAmount)}
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Subtotal {formatVnd(lineSubtotal)}
+                  </p>
                 </div>
                 <div className="space-y-1">
                   {index === 0 && <Label className="text-xs">&nbsp;</Label>}

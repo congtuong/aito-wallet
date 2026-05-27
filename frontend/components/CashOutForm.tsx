@@ -75,6 +75,7 @@ export function CashOutForm({
     initialData?.line_items.map(createLineItemFromResponse) || [createEmptyLineItem()]
   );
   const [paidById, setPaidById] = useState(initialData?.paid_by || "");
+  const [discountAmount, setDiscountAmount] = useState(initialData?.discount_amount || 0);
   const [notes, setNotes] = useState(initialData?.notes || "");
 
   useEffect(() => {
@@ -135,7 +136,17 @@ export function CashOutForm({
 
     const total = calculateLineItemsTotal(validLineItems);
 
-    if (total <= 0) {
+    if (discountAmount < 0) {
+      toast.error("Cash-out discount cannot be negative");
+      return;
+    }
+
+    if (discountAmount > total) {
+      toast.error("Cash-out discount cannot exceed remaining line total");
+      return;
+    }
+
+    if (total - discountAmount <= 0) {
       toast.error(t("cashOut.form.toast.totalPositive"));
       return;
     }
@@ -149,6 +160,7 @@ export function CashOutForm({
         paid_by: paidById,
         title: effectiveTitle,
         category,
+        discount_amount: discountAmount,
         line_items: validLineItems,
         notes: notes || null,
       });
@@ -210,6 +222,22 @@ export function CashOutForm({
             onChange={setPaidById}
             label={t("cashOut.form.paidBy") + " *"}
           />
+
+          <div className="space-y-2">
+            <Label htmlFor="discount_amount" className="text-foreground">Cash-out discount</Label>
+            <Input
+              id="discount_amount"
+              type="number"
+              min={0}
+              step={1000}
+              value={discountAmount || ""}
+              onChange={(e) => setDiscountAmount(parseInt(e.target.value, 10) || 0)}
+              className="bg-background"
+            />
+            <p className="text-xs text-muted-foreground">
+              Remaining after line discounts: {calculateLineItemsTotal(lineItems) - discountAmount > 0 ? calculateLineItemsTotal(lineItems) - discountAmount : 0}
+            </p>
+          </div>
         </CardContent>
       </Card>
 

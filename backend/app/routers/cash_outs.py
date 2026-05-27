@@ -38,6 +38,7 @@ async def create_cash_out(
             category=data.category,
             line_items_data=[item.model_dump() for item in data.line_items],
             notes=data.notes,
+            discount_amount=data.discount_amount,
         )
         return CashOutResponse.model_validate(cash_out)
     except ValueError as e:

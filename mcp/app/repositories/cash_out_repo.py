@@ -52,21 +52,33 @@ class CashOutRepo(SQLAlchemyRepository):
         category: str,
         line_items_data: list[dict],
         notes: str | None = None,
+        discount_amount: int = 0,
     ) -> CashOut:
         """Create a cash out with line items and line splits."""
         total_amount = 0
         processed_items = []
         for i, item in enumerate(line_items_data):
-            amount = item['quantity'] * item['unit_price']
+            amount = item.get('amount', item['quantity'] * item['unit_price'])
+            line_discount_amount = int(item.get('discount_amount', 0) or 0)
             total_amount += amount
             processed_items.append({
                 'description': item['description'],
                 'quantity': item['quantity'],
                 'unit_price': item['unit_price'],
+                'discount_amount': line_discount_amount,
                 'amount': amount,
                 'participant_shares': item['participant_shares'],
                 'sort_order': i,
             })
+
+        if discount_amount < 0:
+            raise ValueError("Cash out discount_amount cannot be negative")
+        if discount_amount > total_amount:
+            raise ValueError(
+                "Cash out discount_amount cannot exceed remaining total after line discounts"
+            )
+
+        total_amount -= discount_amount
 
         # Auto-generate title
         effective_title = title or (line_items_data[0]['description'] if line_items_data else 'Untitled')
@@ -78,6 +90,7 @@ class CashOutRepo(SQLAlchemyRepository):
             title=effective_title,
             category=category,
             total_amount=total_amount,
+            discount_amount=discount_amount,
             status="open",
             notes=notes,
         )
@@ -90,6 +103,7 @@ class CashOutRepo(SQLAlchemyRepository):
                 description=item_data['description'],
                 quantity=item_data['quantity'],
                 unit_price=item_data['unit_price'],
+                discount_amount=item_data['discount_amount'],
                 amount=item_data['amount'],
                 sort_order=item_data['sort_order'],
             )

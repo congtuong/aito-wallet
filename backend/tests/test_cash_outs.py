@@ -395,6 +395,153 @@ class TestCashOutService:
             bob.id: 60000,
         }
 
+    async def test_create_cash_out_with_line_item_discount_reduces_line_amount_but_keeps_gross_split_basis(
+        self, db_session: AsyncSession
+    ):
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Discounted snacks",
+            category="ministop",
+            line_items_data=[
+                {
+                    "description": "Snacks",
+                    "quantity": 1,
+                    "unit_price": 120000,
+                    "discount_amount": 20000,
+                    "participant_ids": [john.id, jane.id],
+                }
+            ],
+        )
+
+        assert cash_out.line_items[0].discount_amount == 20000
+        assert cash_out.line_items[0].amount == 100000
+        assert cash_out.total_amount == 100000
+
+        shares = _aggregate_shares(cash_out)
+        assert shares == {
+            john.id: 50000,
+            jane.id: 50000,
+        }
+
+    async def test_create_cash_out_with_header_discount_reduces_total_and_net_splits(
+        self, db_session: AsyncSession
+    ):
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Discounted court bill",
+            category="booking",
+            discount_amount=50000,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+                {
+                    "description": "Shuttles",
+                    "quantity": 2,
+                    "unit_price": 25000,
+                    "participant_ids": [john.id, jane.id],
+                },
+            ],
+        )
+
+        assert cash_out.discount_amount == 50000
+        assert cash_out.line_items[0].amount == 300000
+        assert cash_out.line_items[1].amount == 50000
+        assert cash_out.total_amount == 300000
+
+        shares = _aggregate_shares(cash_out)
+        assert sum(shares.values()) == 300000
+        assert sorted(shares.values()) == [85714, 107143, 107143]
+
+    async def test_create_cash_out_rejects_line_discount_above_subtotal(
+        self, db_session: AsyncSession
+    ):
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        db_session.add(john)
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        with pytest.raises(ValueError, match="discount"):
+            await service.create(
+                tenant_id=tenant.id,
+                created_by=john.id,
+                paid_by=john.id,
+                title="Bad discount",
+                category="booking",
+                line_items_data=[
+                    {
+                        "description": "Court booking",
+                        "quantity": 1,
+                        "unit_price": 50000,
+                        "discount_amount": 60000,
+                        "participant_ids": [john.id],
+                    }
+                ],
+            )
+
+    async def test_create_cash_out_rejects_header_discount_above_remaining_total(
+        self, db_session: AsyncSession
+    ):
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        with pytest.raises(ValueError, match="discount"):
+            await service.create(
+                tenant_id=tenant.id,
+                created_by=john.id,
+                paid_by=john.id,
+                title="Bad header discount",
+                category="booking",
+                discount_amount=120000,
+                line_items_data=[
+                    {
+                        "description": "Court booking",
+                        "quantity": 1,
+                        "unit_price": 100000,
+                        "participant_ids": [john.id, jane.id],
+                    }
+                ],
+            )
+
     async def test_update_cash_out_with_percentage_line_split(
         self, db_session: AsyncSession
     ):
@@ -677,31 +824,34 @@ class TestCashOutService:
         completed_transfer = await transfer_service.complete(jane_transfer.id)
 
         # Edit the cash out - change amount
-        await service.update(
-            cash_out.id,
-            line_items_data=[
-                {
-                    "description": "Court booking",
-                    "quantity": 1,
-                    "unit_price": 450000,  # Increased from 300000
-                    "participant_ids": [john.id, jane.id, bob.id],
-                },
-            ],
-        )
+        with pytest.raises(
+            ValueError,
+            match="Cannot change line items or discount after any settlement has completed",
+        ):
+            await service.update(
+                cash_out.id,
+                line_items_data=[
+                    {
+                        "description": "Court booking",
+                        "quantity": 1,
+                        "unit_price": 450000,  # Increased from 300000
+                        "participant_ids": [john.id, jane.id, bob.id],
+                    },
+                ],
+            )
 
-        # Refresh the completed transfer - should NOT be modified
+        # Refresh completed transfer - should stay unchanged
         await db_session.refresh(completed_transfer)
         assert completed_transfer.status == "completed"
-        assert completed_transfer.amount == 100000  # Original amount, not updated
+        assert completed_transfer.amount == 100000
         assert completed_transfer.completed_at is not None
 
-        # Bob's pending transfer should be updated - fetch fresh list
         transfers = await transfer_service.list_for_cash_out(cash_out.id)
         bob_transfer = next(
             t for t in transfers if t.from_member_id == bob.id and t.status == "pending"
         )
         await db_session.refresh(bob_transfer)
-        assert bob_transfer.amount == 150000  # Updated amount
+        assert bob_transfer.amount == 100000
 
     async def test_paid_by_change_updates_pending_transfers_to_member_id(
         self, db_session: AsyncSession

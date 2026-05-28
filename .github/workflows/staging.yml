@@ -1,0 +1,58 @@
+# name: Staging Test CI
+
+# on:
+#   push:
+#     branches: [ staging, "**/staging" ]
+#   pull_request:
+#     branches: [ staging, "**/staging" ]
+
+
+# jobs:
+#   test-backend:
+#     runs-on: ubuntu-latest
+#     timeout-minutes: 20
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - name: Install uv
+#         uses: astral-sh/setup-uv@v5
+#         with:
+#           python-version: "3.13"
+#           enable-cache: true
+#           cache-dependency-path: "**/uv.lock"
+
+#       - name: Test backend API
+#         working-directory: backend
+#         run: |
+#           uv sync --dev
+#           uv run pytest
+
+#       - name: Test MCP Server
+#         working-directory: mcp
+#         run: |
+#           uv sync --dev
+#           uv run pytest
+
+#       - name: Test AI Agents
+#         working-directory: agents
+#         run: |
+#           uv sync --dev
+#           uv run pytest
+
+#   test-frontend:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - name: Setup Bun
+#         uses: oven-sh/setup-bun@v2
+#         with:
+#           bun-version: latest
+
+#       - name: Install dependencies
+#         working-directory: frontend
+#         run: bun install --frozen-lockfile
+
+#       - name: Run tests
+#         working-directory: frontend
+#         run: bun test

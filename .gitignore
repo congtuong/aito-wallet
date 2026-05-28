@@ -16,7 +16,7 @@ node_modules/
 
 # OMC
 .omc/
-
+.playwright-mcp/
 # Virtual environments
 .venv
 

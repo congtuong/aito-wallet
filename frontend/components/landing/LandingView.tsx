@@ -1,25 +1,28 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { Open_Sans, Playfair_Display } from "next/font/google";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Button } from "@/components/ui/button";
 import {
   ArrowRight,
-  ChevronRight,
-  ChevronDown,
-  Zap,
-  Shield,
-  Smartphone,
-  CheckCircle2,
-  User as UserIcon,
+  FileScan,
+  Gauge,
+  Landmark,
   LogOut,
+  QrCode,
+  ReceiptText,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  User as UserIcon,
+  Zap,
 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
-import { E } from "@/lib/motion/tokens";
 import { LocaleToggle } from "@/components/LocaleToggle";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,380 +33,409 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { UserResponse } from "@/lib/types";
 
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
-
 interface LandingViewProps {
   user?: UserResponse | null;
   onLogout?: () => void;
 }
 
+const openSans = Open_Sans({ subsets: ["latin", "vietnamese"], weight: ["700"] });
+const playfair = Playfair_Display({ subsets: ["latin", "vietnamese"], weight: ["600", "700"] });
+
+const flowSteps = [
+  { number: "01", icon: ReceiptText, titleKey: "landing.how.step1.title", descKey: "landing.how.step1.desc" },
+  { number: "02", icon: Gauge, titleKey: "landing.how.step2.title", descKey: "landing.how.step2.desc" },
+  { number: "03", icon: QrCode, titleKey: "landing.how.step3.title", descKey: "landing.how.step3.desc" },
+];
+
+const caseExpenses = [
+  { label: "Thuê sân", value: "1,200,000 ₫" },
+  { label: "Cầu lông", value: "360,000 ₫" },
+  { label: "Nước uống", value: "60,000 ₫" },
+];
+
+const playerChips = ["TN", "MH", "LA", "PQ", "HD", "VK", "AN", "BT"];
+
+const transferCards = [
+  { name: "Mai", amount: "+490.000đ", note: "Sân + cầu", initials: "MA", startX: -1040, startY: -70, endX: -92, endY: -62, gradient: "from-[#FFF7EA]/90 via-[#FFE3B3]/82 to-[#FFB173]/72", accent: "bg-[#CA2851]" },
+  { name: "Minh", amount: "+490.000đ", note: "Đã quét QR", initials: "MI", startX: 1040, startY: -50, endX: 96, endY: -44, gradient: "from-[#F4F7FF]/90 via-[#DDE8FF]/82 to-[#9DB8FF]/68", accent: "bg-[#3155B7]" },
+  { name: "Huy", amount: "+320.000đ", note: "Khách vãng lai", initials: "HU", startX: -70, startY: 620, endX: -64, endY: 84, gradient: "from-[#FFF1F3]/92 via-[#FFD4DD]/82 to-[#FF8EA5]/68", accent: "bg-[#FF6766]" },
+  { name: "Linh", amount: "+320.000đ", note: "Thanh toán xong", initials: "LI", startX: 90, startY: -620, endX: 86, endY: 98, gradient: "from-[#F1FFF8]/92 via-[#CFF7E3]/82 to-[#7FCFA8]/66", accent: "bg-[#1A9A63]" },
+];
+
+const topbarThemes = [
+  { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
+  { trigger: ".proof-slide", brand: "#8E7A76", text: "rgba(42, 18, 24, 0.68)", surface: "rgba(255, 253, 248, 0.72)", ctaBg: "#160B10", ctaText: "#FFF7EA", ring: "rgba(202, 40, 81, 0.16)" },
+  { trigger: ".features-section", brand: "#CA2851", text: "rgba(111, 59, 60, 0.76)", surface: "rgba(255, 247, 234, 0.76)", ctaBg: "#CA2851", ctaText: "#FFFFFF", ring: "rgba(202, 40, 81, 0.18)" },
+  { trigger: ".case-section", brand: "#CA2851", text: "rgba(42, 18, 24, 0.74)", surface: "rgba(255, 255, 255, 0.7)", ctaBg: "#3155B7", ctaText: "#FFFFFF", ring: "rgba(49, 85, 183, 0.16)" },
+  { trigger: ".flow-section", brand: "#2A1218", text: "rgba(42, 18, 24, 0.72)", surface: "rgba(255, 227, 179, 0.72)", ctaBg: "#FF6766", ctaText: "#160B10", ring: "rgba(255, 103, 102, 0.2)" },
+  { trigger: ".ai-section", brand: "#FF6766", text: "rgba(255, 213, 194, 0.78)", surface: "rgba(33, 16, 23, 0.7)", ctaBg: "#FFE3B3", ctaText: "#160B10", ring: "rgba(255, 227, 179, 0.18)" },
+  { trigger: ".final-section", brand: "#FFF7EA", text: "rgba(255, 247, 234, 0.78)", surface: "rgba(255, 255, 255, 0.16)", ctaBg: "#FFF7EA", ctaText: "#2A1218", ring: "rgba(255, 247, 234, 0.24)" },
+];
+
 export function LandingView({ user, onLogout }: LandingViewProps) {
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
-  const heroTextRef = useRef<HTMLDivElement>(null);
-  const mockupRef = useRef<HTMLDivElement>(null);
-  const floatLeftRef = useRef<HTMLDivElement>(null);
-  const floatRightRef = useRef<HTMLDivElement>(null);
-  const bentoRef = useRef<HTMLDivElement>(null);
-  const scrollLineRef = useRef<HTMLDivElement>(null);
-  const hero3DRef = useRef<HTMLDivElement>(null);
-  const horizontalSectionRef = useRef<HTMLDivElement>(null);
-  const horizontalWrapperRef = useRef<HTMLDivElement>(null);
-  const aiSectionRef = useRef<HTMLDivElement>(null);
-  const mockupSectionRef = useRef<HTMLDivElement>(null);
-  const bentoSectionRef = useRef<HTMLDivElement>(null);
-  const bentoOrbsRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
+  const proofRef = useRef<HTMLElement>(null);
+  const featuresRef = useRef<HTMLElement>(null);
+  const caseStudyRef = useRef<HTMLElement>(null);
+  const flowRef = useRef<HTMLElement>(null);
+  const aiRef = useRef<HTMLElement>(null);
+  const finalCtaRef = useRef<HTMLElement>(null);
+  const halftoneCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    gsap.registerPlugin(ScrollTrigger);
+
     if (!containerRef.current) return;
 
-    // Mouse Parallax for 3D Hero
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!hero3DRef.current) return;
-      const { clientX, clientY } = e;
-      const xPos = (clientX / window.innerWidth - 0.5) * 20; // -10 to 10
-      const yPos = (clientY / window.innerHeight - 0.5) * 20;
-
-      gsap.to(hero3DRef.current, {
-        rotateY: xPos,
-        rotateX: -yPos,
-        ease: E.quart,
-        duration: 1
-      });
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let removeHalftoneResizeListener: (() => void) | undefined;
 
     const ctx = gsap.context(() => {
-      // 1. Bento Orbs Animation
-      const bOrbs = bentoOrbsRef.current?.children;
-      if (bOrbs) {
-        Array.from(bOrbs).forEach((orb, i) => {
-          gsap.to(orb, {
-            x: "random(-300, 300)",
-            y: "random(-300, 300)",
-            scale: "random(0.8, 1.5)",
-            rotation: "random(-45, 45)",
-            duration: "random(20, 30)",
-            ease: "sine.inOut",
-            repeat: -1,
-            yoyo: true,
-            delay: i * -5,
-          });
+      const setTopbarTheme = (theme: (typeof topbarThemes)[number], immediate = false) => {
+        if (!headerRef.current) return;
+
+        const method = immediate ? gsap.set : gsap.to;
+
+        method(headerRef.current, {
+          "--topbar-brand": theme.brand,
+          "--topbar-text": theme.text,
+          "--topbar-surface": theme.surface,
+          "--topbar-cta-bg": theme.ctaBg,
+          "--topbar-cta-text": theme.ctaText,
+          "--topbar-ring": theme.ring,
+          duration: reduceMotion ? 0 : 0.55,
+          ease: "power2.out",
+          overwrite: "auto",
         });
+      };
+
+      setTopbarTheme(topbarThemes[0], true);
+
+      topbarThemes.forEach((theme) => {
+        const trigger = document.querySelector(theme.trigger);
+        if (!trigger) return;
+
+        ScrollTrigger.create({
+          trigger,
+          start: "top 18%",
+          end: "bottom 18%",
+          onEnter: () => setTopbarTheme(theme),
+          onEnterBack: () => setTopbarTheme(theme),
+        });
+      });
+
+      if (reduceMotion) {
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .case-step, .feature-card, .flow-card, .proof-reveal, .ai-reveal, .final-reveal", {
+          opacity: 1,
+          y: 0,
+          x: 0,
+          scale: 1,
+          rotateX: 0,
+          rotateY: 0,
+          filter: "blur(0px)",
+        });
+        return;
       }
 
-      // 2. Hyper-speed 3D Fly-In & Continuous Tumble for all 10 items
-      for (let i = 1; i <= 10; i++) {
-        const item = `.floating-item-${i}`;
-        gsap.fromTo(item,
-          { z: 1500, opacity: 0, scale: 0.2, rotateX: "random(-90, 90)", rotateY: "random(-90, 90)" },
-          { z: 0, opacity: 1, scale: 1, rotateX: 0, rotateY: 0, duration: 2.5, ease: "expo.out", delay: i * 0.08 }
-        );
+      const renderHalftone = () => {
+        const canvas = halftoneCanvasRef.current;
+        if (!canvas) return;
 
-        gsap.to(item, {
-          y: "random(-60, 60)",
-          x: "random(-40, 40)",
-          z: "random(-100, 100)",
-          rotationX: "random(-30, 30)",
-          rotationY: "random(-30, 30)",
-          rotationZ: "random(-15, 15)",
-          duration: "random(5, 10)",
-          ease: "sine.inOut",
-          repeat: -1,
-          yoyo: true,
-          delay: 2.5 + (i * 0.1)
-        });
-      }
+        const image = new window.Image();
+        image.src = "/renaissance-women.png";
 
-      // 3. Hero Reveal (Elegant 3D Flip)
-      const tl = gsap.timeline();
-      tl.fromTo(
-        ".hero-badge",
-        { opacity: 0, y: 30, rotateX: 90, transformOrigin: "bottom center" },
-        { opacity: 1, y: 0, rotateX: 0, duration: 1.2, ease: "expo.out" }
-      ).fromTo(
-        ".hero-title-line",
-        { opacity: 0, y: 80, rotateX: -90, transformOrigin: "top center", filter: "blur(20px)" },
-        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.5, stagger: 0.2, ease: "expo.out" },
-        "-=1"
-      ).fromTo(
-        ".hero-desc",
-        { opacity: 0, y: 30, rotateX: 45, filter: "blur(10px)" },
-        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.2, ease: E.expo },
-        "-=1.2"
-      ).fromTo(
-        ".hero-cta",
-        { opacity: 0, y: 40, scale: 0.8, rotateX: 30 },
-        { opacity: 1, y: 0, scale: 1, rotateX: 0, duration: 1.2, stagger: 0.1, ease: "back.out(1.7)" },
-        "-=1"
-      ).fromTo(
-        ".hero-scroll",
-        { opacity: 0 },
-        { opacity: 1, duration: 2, ease: E.quint },
-        "-=0.5"
-      );
+        image.onload = () => {
+          const width = image.naturalWidth;
+          const height = image.naturalHeight;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const sourceCanvas = document.createElement("canvas");
+          const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
+          const targetContext = canvas.getContext("2d");
 
-      // Scroll Flow Indicator Line
-      gsap.to(scrollLineRef.current, {
-        height: "100%",
+          if (!sourceContext || !targetContext) return;
+
+          sourceCanvas.width = width;
+          sourceCanvas.height = height;
+          sourceContext.drawImage(image, 0, 0, width, height);
+
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+          canvas.style.aspectRatio = `${width} / ${height}`;
+          targetContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+          targetContext.clearRect(0, 0, width, height);
+
+          const pixelData = sourceContext.getImageData(0, 0, width, height).data;
+          const spacing = 5;
+
+          for (let y = 2; y < height; y += spacing) {
+            for (let x = 2; x < width; x += spacing) {
+              const pixelIndex = (Math.floor(y) * width + Math.floor(x)) * 4;
+              const red = pixelData[pixelIndex];
+              const green = pixelData[pixelIndex + 1];
+              const blue = pixelData[pixelIndex + 2];
+              const alpha = pixelData[pixelIndex + 3];
+
+              if (alpha < 24) continue;
+
+              const brightness = (red * 0.299 + green * 0.587 + blue * 0.114) / 255;
+              const shapeSeed = (x * 13 + y * 29) % 9;
+              const radius = Math.max(1.15, 2.65 - brightness * 1.05 + (shapeSeed % 3) * 0.12);
+              const opacity = Math.min(0.96, Math.max(0.52, alpha / 255 + (1 - brightness) * 0.18));
+
+              targetContext.save();
+              targetContext.globalAlpha = opacity;
+              targetContext.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+              targetContext.translate(x, y);
+
+              if (shapeSeed < 6) {
+                targetContext.beginPath();
+                targetContext.arc(0, 0, radius, 0, Math.PI * 2);
+                targetContext.fill();
+              } else if (shapeSeed < 8) {
+                targetContext.beginPath();
+                targetContext.ellipse(0, 0, radius * 1.18, radius * 0.9, 0, 0, Math.PI * 2);
+                targetContext.fill();
+              } else {
+                targetContext.fillRect(-radius * 0.72, -radius * 0.72, radius * 1.44, radius * 1.44);
+              }
+
+              targetContext.restore();
+            }
+          }
+        };
+      };
+
+      renderHalftone();
+      window.addEventListener("resize", renderHalftone);
+      removeHalftoneResizeListener = () => window.removeEventListener("resize", renderHalftone);
+
+      const heroTl = gsap.timeline({ defaults: { ease: "expo.out" } });
+
+      heroTl
+        .fromTo(
+          ".hero-title-line",
+          { opacity: 0, y: 56, rotateX: -28, filter: "blur(18px)" },
+          { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 0.9, stagger: 0.1 }
+        )
+        .fromTo(".hero-copy", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7 }, "-=0.45")
+        .fromTo(".hero-cta", { opacity: 0, y: 22, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, stagger: 0.08 }, "-=0.35")
+        .fromTo(
+          ".hero-dashboard",
+          { opacity: 0, y: 42, scale: 0.94, rotateX: 16, rotateY: -12, filter: "blur(10px)" },
+          { opacity: 1, y: 0, scale: 1, rotateX: 0, rotateY: -5, filter: "blur(0px)", duration: 1 },
+          "-=0.8"
+        )
+        .fromTo(
+          ".hero-halftone-wrap",
+          { opacity: 0, x: -28, y: 24, scale: 0.96 },
+          { opacity: 1, x: 0, y: 0, scale: 1, duration: 0.95 },
+          "-=0.9"
+        )
+        .fromTo(".hero-orbit", { opacity: 0, x: -18, y: 12 }, { opacity: 1, x: 0, y: 0, duration: 0.9 }, "-=0.75")
+        .fromTo(".hero-orbit-line", { strokeDashoffset: 260 }, { strokeDashoffset: 0, duration: 1.2, ease: "power2.out", stagger: 0.08 }, "-=0.7")
+        .fromTo(".shuttle-path", { strokeDashoffset: 820 }, { strokeDashoffset: 0, duration: 1.15, ease: "power2.out" }, "-=0.45");
+
+      gsap.to(".hero-halftone-layer", {
+        x: 22,
+        y: -18,
+        backgroundPosition: "18px -26px",
         ease: "none",
         scrollTrigger: {
-          trigger: containerRef.current,
+          trigger: heroRef.current,
           start: "top top",
-          end: "bottom bottom",
-          scrub: 0,
+          end: "+=420%",
+          scrub: 0.35,
+          invalidateOnRefresh: true,
         },
       });
 
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-
-      // 4. Mockup Showcase
-      if (mockupSectionRef.current) {
-        ScrollTrigger.create({
-          trigger: mockupSectionRef.current,
+      gsap.to(".hero-orbit", {
+        x: 34,
+        y: -22,
+        ease: "none",
+        scrollTrigger: {
+          trigger: heroRef.current,
           start: "top top",
-          end: "+=150%",
+          end: "+=420%",
+          scrub: 0.45,
+          invalidateOnRefresh: true,
+        },
+      });
+
+      const pinnedSections = [heroRef.current, proofRef.current, featuresRef.current, caseStudyRef.current, flowRef.current, aiRef.current].filter(Boolean) as HTMLElement[];
+
+      pinnedSections.forEach((section, index) => {
+        section.style.zIndex = String(index + 1);
+
+        ScrollTrigger.create({
+          trigger: section,
+          start: "top top",
+          end: section === heroRef.current || section === proofRef.current ? "+=420%" : "+=100%",
           pin: true,
-          pinSpacing: true,
-          anticipatePin: 1
+          pinSpacing: false,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
         });
-      }
 
-      if (!isMobile) {
-        gsap.fromTo(
-          mockupRef.current,
-          {
-            rotateX: 45,
-            scale: 0.8,
-            y: 200,
-            opacity: 0,
-            boxShadow: "0 0 0px rgba(0,0,0,0)"
-          },
-          {
-            rotateX: 0,
-            scale: 1,
-            y: -20,
-            opacity: 1,
-            boxShadow: "0 40px 100px -20px rgba(0,0,0,0.15), 0 20px 40px -20px rgba(0,0,0,0.1)",
-            ease: E.quart,
-            scrollTrigger: {
-              trigger: mockupSectionRef.current,
-              start: "top 80%",
-              end: "+=150%",
-              scrub: 1.2,
-            },
+        const nextSection = pinnedSections[index + 1];
+
+        if (nextSection) {
+          const isHeroBehindProof = section === heroRef.current && nextSection === proofRef.current;
+
+          if (isHeroBehindProof) {
+            const heroStage = section.querySelector(".hero-stage");
+
+            gsap.fromTo(
+              heroStage,
+              {
+                "--hero-blur": "0px",
+                "--hero-brightness": 1,
+                "--hero-contrast": 1,
+                scale: 1,
+              },
+              {
+                "--hero-blur": "18px",
+                "--hero-brightness": 1,
+                "--hero-contrast": 1.08,
+                scale: 1.025,
+                ease: "power2.in",
+                scrollTrigger: {
+                  trigger: nextSection,
+                  start: "top bottom",
+                  end: "top top",
+                  scrub: 0.3,
+                  invalidateOnRefresh: true,
+                },
+              }
+            );
+            return;
           }
-        );
-      }
 
-      if (!isMobile) {
-        gsap.fromTo(
-          floatLeftRef.current,
-          { y: 200, x: -80, opacity: 0, rotateZ: -15, scale: 0.8 },
-          {
-            y: -100,
-            x: 0,
-            opacity: 1,
-            rotateZ: -5,
-            scale: 1,
+          gsap.to(section, {
+            opacity: 0.82,
+            scale: 0.992,
             ease: "none",
             scrollTrigger: {
-              trigger: mockupSectionRef.current,
-              start: "top 80%",
-              end: "+=150%",
-              scrub: 1.5,
-              pinnedContainer: mockupSectionRef.current
+              trigger: nextSection,
+              start: "top bottom",
+              end: "top top",
+              scrub: true,
+              invalidateOnRefresh: true,
             },
-          }
-        );
-      }
-
-
-
-      gsap.fromTo(
-        floatRightRef.current,
-        { y: isMobile ? 100 : 300, x: isMobile ? 0 : 80, opacity: 0, rotateZ: isMobile ? 0 : 15, scale: 0.8 },
-        {
-          y: isMobile ? 0 : -50,
-          x: 0,
-          opacity: 1,
-          rotateZ: isMobile ? 0 : 6,
-          scale: 1,
-          ease: "none",
-          scrollTrigger: {
-            trigger: mockupSectionRef.current,
-            start: isMobile ? "top 90%" : "top 80%",
-            end: "+=150%",
-            scrub: isMobile ? 0.5 : 1,
-            pinnedContainer: mockupSectionRef.current
-          },
-        }
-      );
-
-      // Continuous floating/bobbing (Applied to children to avoid conflict with ScrollTrigger on parents)
-      if (floatLeftRef.current?.children[0]) {
-        gsap.to(floatLeftRef.current.children[0], { y: "+=15", duration: 3, ease: "sine.inOut", repeat: -1, yoyo: true });
-      }
-      if (floatRightRef.current?.children[0]) {
-        gsap.to(floatRightRef.current.children[0], { y: "-=15", duration: 4, ease: "sine.inOut", repeat: -1, yoyo: true });
-      }
-
-      // 5. Bento Grid Crazy Scrub Animation
-      if (bentoSectionRef.current) {
-        ScrollTrigger.create({
-          trigger: bentoSectionRef.current,
-          start: "top top",
-          end: "+=200%",
-          pin: true,
-          pinSpacing: true,
-          anticipatePin: 1
-        });
-      }
-
-      gsap.fromTo(
-        ".bento-header",
-        { opacity: 0, y: 80, scale: 0.9, rotateX: 20 },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          rotateX: 0,
-          ease: E.quart,
-          scrollTrigger: {
-            trigger: bentoSectionRef.current,
-            start: "top 60%",
-            end: "+=80%",
-            scrub: 1.2,
-          },
-        }
-      );
-
-      const bentoItems = bentoRef.current?.children;
-      if (bentoItems) {
-        // Find the actual grid items, skipping the orb background div
-        const gridItems = Array.from(bentoItems).filter(item => !item.classList.contains('pointer-events-none'));
-
-        gridItems.forEach((item, index) => {
-          const isEven = index % 2 === 0;
-          gsap.fromTo(
-            item,
-            {
-              opacity: 0,
-              y: 100,
-              scale: 0.8,
-              rotateX: -60,
-              rotateY: isEven ? 15 : -15,
-              transformOrigin: "center top",
-              filter: "blur(20px)"
-            },
-            {
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              rotateX: 0,
-              rotateY: 0,
-              rotateZ: 0,
-              filter: "blur(0px)",
-              ease: "expo.out",
-              scrollTrigger: {
-                trigger: bentoSectionRef.current,
-                start: "top 60%",
-                end: `+=${120 + (index * 10)}%`,
-                scrub: 1.5,
-              },
-            }
-          );
-        });
-      }
-
-      // 6. Horizontal Scroll Section
-      const hSection = horizontalSectionRef.current;
-      const hWrapper = horizontalWrapperRef.current;
-
-      if (hSection && hWrapper) {
-        const scrollDistance = window.innerWidth < 768 ? 250 : 150;
-
-        gsap.to(hWrapper, {
-          x: () => `-${scrollDistance}vw`,
-          ease: "none",
-          scrollTrigger: {
-            trigger: hSection,
-            start: "top top",
-            end: () => `+=${scrollDistance + 80}%`,
-            pin: true,
-            pinSpacing: true,
-            scrub: 1,
-            invalidateOnRefresh: true,
-            anticipatePin: 1,
-          }
-        });
-      }
-
-      // 7. AI Section Reveal & 3D Effect
-      if (aiSectionRef.current) {
-        ScrollTrigger.create({
-          trigger: aiSectionRef.current,
-          start: "top top",
-          end: "+=150%",
-          pin: true,
-          pinSpacing: true,
-          anticipatePin: 1
-        });
-
-        // Elegant reveal for AI Section content
-        const aiHeader = aiSectionRef.current.querySelector(".ai-header");
-        if (aiHeader) {
-          gsap.fromTo(aiHeader,
-            { opacity: 0, y: 100, rotateX: 30 },
-            {
-              opacity: 1, y: 0, rotateX: 0,
-              scrollTrigger: {
-                trigger: aiSectionRef.current,
-                start: "top 90%",
-                end: "top 40%",
-                scrub: 1.2
-              }
-            }
-          );
-        }
-
-        gsap.fromTo(
-          ".ai-receipt",
-          { rotateX: 45, y: 150, opacity: 0, scale: 0.8 },
-          {
-            rotateX: 10,
-            y: 0,
-            opacity: 1,
-            scale: 1,
-            scrollTrigger: {
-              trigger: aiSectionRef.current,
-              start: "top 80%",
-              end: "top 10%",
-              scrub: 1.5,
-            }
-          }
-        );
-      }
-
-      // 8. Hide Navbar on Scroll
-      ScrollTrigger.create({
-        start: 'top top',
-        onUpdate: (self) => {
-          if (self.direction === 1) { // Scrolling down
-            gsap.to("header", { y: -100, xPercent: -50, opacity: 0, duration: 0.4, ease: E.quint });
-          } else { // Scrolling up
-            gsap.to("header", { y: 0, xPercent: -50, opacity: 1, duration: 0.4, ease: E.quint });
-          }
+          });
         }
       });
+
+      const proofTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: featuresRef.current ?? ".proof-scroll-spacer",
+          start: "top bottom",
+          end: "bottom top",
+          scrub: 0.25,
+          invalidateOnRefresh: true,
+        },
+      });
+
+      proofTl
+        .fromTo(
+          ".proof-cutout-text",
+          { fill: "#111111" },
+          { fill: "#050505", duration: 0.18, ease: "none" },
+          0
+        )
+        .to(".proof-bg-wash", { opacity: 0, duration: 0.7, ease: "none" }, 0);
+
+      gsap.set(".transfer-card", { opacity: 1, visibility: "visible", scale: 1, z: 0.01, force3D: true, willChange: "transform" });
+      gsap.set(".hero-darken", { opacity: 0 });
+
+      proofTl.to(".hero-darken", { opacity: 0.42, duration: 0.58, ease: "power1.inOut" }, 0.02);
+
+      gsap.utils.toArray<HTMLElement>(".transfer-card").forEach((card, index) => {
+        proofTl.fromTo(
+          card,
+          {
+            x: Number(card.dataset.startX),
+            y: Number(card.dataset.startY),
+          },
+          {
+            x: Number(card.dataset.endX),
+            y: Number(card.dataset.endY),
+            duration: 0.42,
+            ease: "none",
+          },
+          0.04 + index * 0.035
+        );
+      });
+
+      proofTl.to(".proof-cutout-text", { fill: "#ffffff", duration: 0.22, ease: "power2.in" }, 0.2);
+
+      const revealGroups = [
+        { trigger: featuresRef.current, targets: ".feature-card" },
+        { trigger: caseStudyRef.current, targets: ".case-step" },
+        { trigger: aiRef.current, targets: ".ai-reveal" },
+        { trigger: finalCtaRef.current, targets: ".final-reveal" },
+      ];
+
+      revealGroups.forEach(({ trigger, targets }) => {
+        if (!trigger) return;
+        gsap.fromTo(
+          targets,
+          { opacity: 0, y: 42, scale: 0.98, filter: "blur(10px)" },
+          {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            duration: 0.75,
+            stagger: 0.08,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger,
+              start: "top 72%",
+            },
+          }
+        );
+      });
+
+      gsap.fromTo(
+        ".flow-card",
+        { opacity: 0, x: -28, scale: 0.98 },
+        {
+          opacity: 1,
+          x: 0,
+          scale: 1,
+          duration: 0.65,
+          stagger: 0.12,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: ".flow-section",
+            start: "top 70%",
+          },
+        }
+      );
+
+      gsap.fromTo(
+        ".case-court-line",
+        { strokeDashoffset: 1100 },
+        {
+          strokeDashoffset: 0,
+          duration: 1.2,
+          ease: "power2.out",
+          scrollTrigger: {
+            trigger: caseStudyRef.current,
+            start: "top 68%",
+          },
+        }
+      );
+
+      requestAnimationFrame(() => ScrollTrigger.refresh());
 
     }, containerRef);
 
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
+      removeHalftoneResizeListener?.();
       ctx.revert();
     };
   }, []);
@@ -411,599 +443,333 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
   return (
     <div
       ref={containerRef}
-      className="relative min-h-screen w-full overflow-hidden text-foreground selection:bg-emerald-500/30 selection:text-emerald-900"
+      className="relative min-h-screen overflow-hidden bg-[#FFFDF8] text-[#2A1218] selection:bg-[#FF6766]/30 selection:text-[#2A1218]"
     >
-      <div className="relative z-10 flex flex-col min-h-screen">
-        {/* Scroll Flow Indicator Line */}
-        <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-card/5 z-20 pointer-events-none hidden sm:block">
-          <div ref={scrollLineRef} className="w-full bg-gradient-to-b from-blue-400 via-emerald-400 to-purple-400 rounded-full relative shadow-[0_0_10px_rgba(52,211,153,0.5)]" style={{ height: "0%" }}>
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-card border border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
-          </div>
-        </div>
-        {/* Floating Pill Navbar */}
-        <header className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 bg-card/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-3 py-2 sm:px-6 sm:py-3 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-card/90 dark:bg-card/70 dark:border-white/10 dark:hover:bg-card/90">
-          <div className="text-lg sm:text-xl font-bold tracking-tighter flex items-center gap-1.5 sm:gap-2 text-foreground dark:text-white">
-            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-gradient-to-br from-slate-800 to-black text-white flex items-center justify-center text-[10px] sm:text-sm font-black shadow-md shrink-0">C</div>
-            <span className="hidden xs:inline">CourtPay</span>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+      <header ref={headerRef} className="landing-header fixed inset-x-0 top-0 z-[9999] isolate flex items-center justify-between px-6 py-6 transition-colors duration-500 sm:px-10">
+        <div className="topbar-brand text-2xl font-black tracking-[-0.06em] transition-colors duration-500">CourtPay</div>
+        <nav className="hidden items-center gap-2 sm:flex">
+          {["Nhóm", "Chi phí", "AI", "FAQ"].map((item) => <span key={item} className="topbar-pill rounded-lg px-4 py-2 text-sm font-bold backdrop-blur-xl transition-colors duration-500">{item}</span>)}
+        </nav>
+        <div className="topbar-actions flex items-center gap-2">
+          <div className="topbar-locale">
             <LocaleToggle />
-            <ThemeToggle />
-            <div className="h-4 w-[1px] bg-muted dark:bg-slate-700 hidden sm:block mx-1" />
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="h-9 rounded-full px-2 sm:h-10 sm:px-4 gap-2 bg-card/70 hover:bg-card dark:bg-muted/80 dark:hover:bg-muted"
-                  >
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-card text-white dark:bg-card dark:text-foreground">
-                      <UserIcon className="h-4 w-4" />
-                    </div>
-                    <div className="hidden sm:flex flex-col items-start leading-none">
-                      <span className="max-w-32 truncate text-sm font-bold text-foreground dark:text-white">
-                        {user.name}
-                      </span>
-                      <span className="max-w-32 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        {user.email}
-                      </span>
-                    </div>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="w-64 rounded-[2rem] border border-white/50 bg-card/95 p-2 shadow-2xl backdrop-blur-xl dark:border-border/40 dark:bg-card/95"
+          </div>
+          {user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="topbar-user h-10 rounded-lg px-2 transition-colors duration-500 sm:px-4">
+                  <div className="topbar-user-icon flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-500">
+                    <UserIcon className="h-4 w-4" />
+                  </div>
+                  <span className="topbar-user-name hidden max-w-28 truncate text-sm font-black transition-colors duration-500 sm:inline">{user.name}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64 rounded-[2rem] border border-[#CA2851]/15 bg-white/95 p-2 shadow-2xl backdrop-blur-xl">
+                <DropdownMenuLabel className="px-4 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-[#9B6B62]">{t("app.nav.account")}</DropdownMenuLabel>
+                <DropdownMenuSeparator className="opacity-50" />
+                <DropdownMenuItem asChild className="cursor-pointer rounded-2xl p-3">
+                  <Link href="/profile" className="flex items-center gap-3"><UserIcon className="h-4 w-4" /><span className="font-bold">{t("app.nav.profile")}</span></Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onLogout} className="cursor-pointer rounded-2xl p-3 font-bold text-[#CA2851] focus:bg-[#FFE3B3]/50 focus:text-[#CA2851]"><LogOut className="mr-2 h-4 w-4" /><span>{t("app.nav.signOut")}</span></DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <>
+              <Link href="/login" className="topbar-link hidden text-sm font-bold transition-colors duration-500 sm:block">{t("landing.nav.signIn")}</Link>
+              <Link href="/register" className="topbar-cta inline-flex h-10 items-center justify-center rounded-lg px-5 text-xs font-black transition-colors duration-500 sm:text-sm">{t("landing.nav.getStarted")}</Link>
+            </>
+          )}
+        </div>
+      </header>
+
+
+      <main className="relative z-10">
+        <section ref={heroRef} className="relative h-dvh min-h-dvh overflow-hidden bg-[#120817] shadow-[0_-40px_120px_rgba(42,18,24,0.16)]">
+          <div className="hero-stage relative h-dvh min-h-dvh w-full overflow-hidden bg-[#120817] text-[#F7E6D4]">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_34%,rgba(177,94,119,0.36),transparent_25%),radial-gradient(circle_at_18%_18%,rgba(255,213,194,0.16),transparent_24%),linear-gradient(90deg,rgba(38,13,28,0.1)_0%,rgba(38,13,28,0.2)_44%,#120817_76%)]" />
+            <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,0.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:72px_72px]" />
+            <div className={`${playfair.className} pointer-events-none absolute -left-8 top-[5.8rem] z-[1] select-none text-[8rem] font-bold uppercase leading-none tracking-[-0.08em] text-[#F7E6D4]/[0.04] sm:text-[11rem] lg:text-[14.5rem]`} aria-hidden="true">CourtPay</div>
+            <svg className="hero-orbit pointer-events-none absolute left-[4%] top-[15%] z-[2] hidden h-56 w-[31rem] text-[#F7E6D4]/28 md:block" viewBox="0 0 520 240" fill="none" aria-hidden="true">
+              <path className="hero-orbit-line" d="M18 158C96 40 228 28 318 92C399 149 447 141 500 59" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="9 15" />
+              <path className="hero-orbit-line" d="M62 203C142 121 240 111 326 150C399 183 451 168 489 121" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeDasharray="4 13" opacity="0.55" />
+              <circle cx="118" cy="74" r="5" fill="currentColor" opacity="0.75" />
+              <circle cx="316" cy="92" r="8" fill="currentColor" opacity="0.42" />
+              <circle cx="455" cy="73" r="4" fill="currentColor" opacity="0.82" />
+              <circle cx="210" cy="159" r="3.5" fill="currentColor" opacity="0.65" />
+            </svg>
+            <div className="hero-darken pointer-events-none absolute inset-0 z-30 bg-[#07030A] opacity-0" />
+
+            <div className="hero-dashboard pointer-events-none absolute inset-y-0 left-[-3%] z-10 hidden w-[61vw] max-w-[1120px] overflow-visible md:block">
+              <div className="hero-halftone-wrap absolute bottom-[-2%] left-[-1%] h-[76vh] max-h-[760px] min-h-[560px] w-auto">
+                <Image src="/renaissance-women.png" alt="" width={1060} height={718} priority className="hero-base-img h-full w-auto object-contain drop-shadow-[0_42px_90px_rgba(0,0,0,0.56)]" />
+                <canvas ref={halftoneCanvasRef} className="hero-halftone-layer" aria-hidden="true" />
+              </div>
+            </div>
+
+            <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[58rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.6vw] lg:w-[51vw] lg:px-0 xl:mr-[3vw]">
+              <p className="hero-copy mb-5 max-w-xl text-xs font-bold uppercase tracking-[0.36em] text-[#D6A5A3] xl:text-right">CourtPay Renaissance Ledger</p>
+              <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.9] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[6.4rem] lg:text-[7.7rem] xl:text-[8.15rem] xl:text-right`}>
+                <span className="hero-title-line block">Tài chính</span>
+                <span className="hero-title-line block">như một</span>
+                <span className="hero-title-line block italic text-[#F0CFC3]">tác phẩm.</span>
+              </h1>
+
+              <div className="hero-copy mt-9 max-w-lg border-t border-[#F7E6D4]/24 pt-7 text-left text-[#E8CFC5] xl:ml-auto xl:text-right">
+                <p className="text-base font-semibold leading-8 sm:text-lg">Chia tiền sân, cầu, nước và công nợ nhóm trong một hệ thống duy nhất — rõ ràng, trang nhã và chính xác như một sổ cái được gìn giữ cẩn mật.</p>
+                <Link href={user ? "/init" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-gradient-to-r from-[#6C2C58] via-[#B35A78] to-[#F0CFC3] px-6 text-center text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_28px_80px_rgba(179,90,120,0.24)] xl:ml-auto">
+                  <span>{t("landing.hero.ctaStart")}</span>
+                  <ArrowRight className="h-5 w-5 shrink-0" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section ref={proofRef} className="proof-slide relative h-dvh min-h-dvh overflow-hidden shadow-[0_-40px_120px_rgba(42,18,24,0.14)]">
+          <div className="relative flex h-dvh min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6 pb-8 pt-24 text-[#7D6661] sm:px-10 sm:pt-28 lg:px-16">
+            <div className="absolute inset-0 bg-transparent" />
+            <div className="proof-bg-wash absolute inset-0 opacity-0 mix-blend-multiply bg-[radial-gradient(circle_at_50%_46%,rgba(49,85,183,0.2),transparent_24%),radial-gradient(circle_at_40%_54%,rgba(202,40,81,0.2),transparent_30%),linear-gradient(135deg,rgba(255,227,179,0.32),rgba(247,216,202,0.28),rgba(255,177,115,0.26))]" />
+            <div className="pointer-events-none absolute inset-0 z-30 hidden xl:block">
+              {transferCards.map((card) => (
+                <div
+                  key={card.name}
+                  data-start-x={card.startX}
+                  data-start-y={card.startY}
+                  data-end-x={card.endX}
+                  data-end-y={card.endY}
+                  className={`transfer-card absolute left-1/2 top-1/2 w-64 -translate-x-1/2 -translate-y-1/2 rounded-[1.7rem] border border-white/72 bg-gradient-to-br ${card.gradient} p-5 text-left opacity-100 shadow-[0_12px_28px_rgba(202,40,81,0.07)]`}
                 >
-                  <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-muted-foreground font-black">
-                    {t("app.nav.account")}
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator className="opacity-50" />
-                  <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-muted">
-                    <Link href="/profile" className="flex items-center gap-3">
-                      <UserIcon className="h-4 w-4" />
-                      <span className="font-bold">{t("app.nav.profile")}</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={onLogout}
-                    className="rounded-2xl p-3 cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive font-bold"
-                  >
-                    <LogOut className="mr-2 h-4 w-4" />
-                    <span>{t("app.nav.signOut")}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <>
-                <Link href="/login" className="text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors hidden sm:block dark:text-muted-foreground dark:hover:text-white">
-                  {t("landing.nav.signIn")}
-                </Link>
-                <Link href="/register">
-                  <Button className="rounded-full h-9 sm:h-10 px-4 sm:px-6 bg-card text-white hover:bg-muted font-semibold text-xs sm:text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95 dark:bg-card dark:text-foreground dark:hover:bg-muted">
-                    {t("landing.nav.getStarted")}
-                  </Button>
-                </Link>
-              </>
-            )}
-          </div>
-        </header>
-
-        {/* Hero Section */}
-        <main className="relative flex-1 flex flex-col items-center justify-center min-h-[90vh] pt-32 pb-20 px-4 text-center perspective-[2000px] overflow-visible">
-
-          {/* Crazy 3D Floating UI Galaxy Background */}
-          <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none" style={{ transformStyle: "preserve-3d" }}>
-            <div className="hero-3d-container relative w-full max-w-6xl h-full flex items-center justify-center" style={{ transformStyle: "preserve-3d" }}>
-
-              {/* Element 1: Top Left Glass Card */}
-              <div className="absolute top-[10%] left-[5%] md:left-[15%] w-48 md:w-64 p-5 bg-card/30 backdrop-blur-3xl rounded-3xl border border-white/60 shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1)] floating-item-1 dark:bg-card/30 dark:border-white/20" style={{ transform: "translateZ(-200px) rotateY(15deg) rotateX(-10deg)" }}>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg" />
-                  <div className="space-y-1">
-                    <div className="h-3 w-20 bg-muted/40 rounded-full" />
-                    <div className="h-2 w-12 bg-muted/20 rounded-full" />
-                  </div>
-                </div>
-                <div className="h-16 w-full bg-card/40 rounded-xl border border-white/40" />
-              </div>
-
-              {/* Element 2: Bottom Right Receipt */}
-              <div className="absolute bottom-[10%] right-[5%] md:right-[15%] w-56 md:w-72 p-6 bg-card/40 backdrop-blur-2xl rounded-[2.5rem] border border-white/60 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.15)] floating-item-2 dark:bg-card/40 dark:border-white/20" style={{ transform: "translateZ(150px) rotateY(-25deg) rotateX(15deg)" }}>
-                <div className="text-left space-y-4">
-                  <div className="h-4 w-24 bg-muted/30 rounded-full" />
-                  <div className="text-3xl font-black text-foreground tracking-tighter dark:text-white">-350k ₫</div>
-                  <div className="flex gap-2">
-                    <div className="h-8 w-8 rounded-full bg-rose-400 shadow-inner" />
-                    <div className="h-8 w-8 rounded-full bg-blue-400 shadow-inner" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Element 3: Abstract 3D Coin/Pill */}
-              <div className="absolute top-[30%] right-[20%] w-24 h-12 bg-gradient-to-r from-amber-300 to-orange-400 rounded-full shadow-[0_20px_40px_rgba(251,191,36,0.4)] backdrop-blur-md border border-white/50 floating-item-3" style={{ transform: "translateZ(300px) rotateZ(45deg) rotateY(45deg)" }} />
-
-              {/* Element 4: Floating Graph Line */}
-              <div className="absolute bottom-[30%] left-[20%] w-64 h-32 floating-item-4" style={{ transform: "translateZ(50px) rotateY(30deg)" }}>
-                <svg viewBox="0 0 100 50" className="w-full h-full overflow-visible drop-shadow-xl">
-                  <path d="M0,50 Q20,40 40,20 T80,30 T100,10" fill="none" stroke="url(#emerald-grad)" strokeWidth="4" strokeLinecap="round" />
-                  <defs>
-                    <linearGradient id="emerald-grad" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#34d399" />
-                      <stop offset="100%" stopColor="#3b82f6" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-              </div>
-              {/* Element 5: Floating Verified Badge */}
-              <div className="absolute top-[50%] left-[10%] bg-card/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] p-3 pr-5 rounded-full flex items-center gap-3 floating-item-5 dark:bg-card/90 dark:border-white/10" style={{ transform: "translateZ(400px) rotateY(-15deg)" }}>
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-purple-500/30">
-                  <CheckCircle2 className="w-5 h-5 text-white" />
-                </div>
-                <span className="text-slate-800 font-bold text-sm tracking-wide dark:text-slate-200">{t("landing.hero.floating.verified")}</span>
-              </div>
-
-              {/* Element 6: Frosted Glass Ring */}
-              <div className="absolute top-[15%] right-[25%] w-32 h-32 rounded-full border-[8px] border-white/20 backdrop-blur-sm floating-item-6" style={{ transform: "translateZ(-400px) rotateX(60deg) rotateY(20deg)" }} />
-
-              {/* Element 7: Code Snippet Card */}
-              <div className="absolute bottom-[20%] right-[30%] bg-card/90 backdrop-blur-2xl p-5 rounded-2xl border border-border shadow-2xl floating-item-7" style={{ transform: "translateZ(-150px) rotateY(-30deg) rotateZ(10deg)" }}>
-                <div className="flex gap-1.5 mb-3">
-                  <div className="w-2.5 h-2.5 rounded-full bg-destructive/100" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                </div>
-                <div className="font-mono text-xs text-emerald-400">const<span className="text-white"> split </span>= <span className="text-blue-400">auto()</span>;</div>
-                <div className="font-mono text-xs text-muted-foreground mt-1">{t("landing.hero.floating.codeComment")}</div>
-              </div>
-
-              {/* Element 8: 3D Diamond / Cube */}
-              <div className="absolute top-[40%] left-[25%] w-16 h-16 bg-gradient-to-tr from-blue-400 to-indigo-500 rounded-xl shadow-[0_0_50px_rgba(99,102,241,0.5)] floating-item-8" style={{ transform: "translateZ(250px) rotateX(45deg) rotateZ(45deg)" }} />
-
-              {/* Element 9: CourtPay Pro Badge */}
-              <div className="absolute bottom-[5%] left-[30%] bg-gradient-to-r from-slate-800 to-black p-1 rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.4)] border border-border floating-item-9" style={{ transform: "translateZ(500px) rotateX(-20deg) rotateY(10deg)" }}>
-                <div className="bg-gradient-to-r from-amber-200 to-yellow-500 text-foreground text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest">
-                  {t("landing.hero.floating.pro")}
-                </div>
-              </div>
-
-              {/* Element 10: Distant Purple Blur Sphere */}
-              <div className="absolute top-[60%] right-[5%] w-48 h-48 bg-purple-500/30 rounded-full blur-[40px] floating-item-10" style={{ transform: "translateZ(-800px)" }} />
-
-            </div>
-          </div>
-
-          {/* Main Hero Text (Z-index above 3D elements) */}
-          <div ref={heroTextRef} className="relative z-10 max-w-5xl mx-auto space-y-8 flex flex-col items-center font-sans mt-10">
-
-            <div className="hero-badge inline-flex items-center gap-2 px-5 py-2 rounded-full border border-slate-900/10 bg-card/90 backdrop-blur-2xl shadow-[0_10px_30px_-10px_rgba(0,0,0,0.1)] text-xs font-bold text-slate-800 uppercase tracking-widest hover:scale-105 transition-transform cursor-pointer dark:bg-card/80 dark:text-slate-200 dark:border-white/10">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.8)]" />
-              {t("landing.hero.badge")}
-              <ChevronRight className="w-3.5 h-3.5 ml-1 text-muted-foreground" />
-            </div>
-
-            <h1 className="text-[3.5rem] xs:text-[5rem] sm:text-[7rem] md:text-[9rem] font-black tracking-tighter leading-[0.85] flex flex-col items-center drop-shadow-xl">
-              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600 pb-2 xs:pb-4 mix-blend-multiply dark:from-white dark:via-slate-200 dark:to-slate-400 dark:mix-blend-normal">
-                {t("landing.hero.title1")}
-              </span>
-              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 pb-2 xs:pb-4 filter drop-shadow-[0_10px_20px_rgba(16,185,129,0.2)]">
-                {t("landing.hero.title2")}
-              </span>
-            </h1>
-
-            <p className="hero-desc text-xl md:text-3xl text-muted-foreground max-w-3xl mx-auto font-medium tracking-tight leading-snug mt-8 bg-card/30 backdrop-blur-sm p-4 rounded-3xl border border-white/50 shadow-sm dark:bg-card/30 dark:text-slate-300 dark:border-white/10">
-              {t("landing.hero.desc")}
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
-              <Link href={user ? "/init" : "/register"} className="hero-cta w-full sm:w-auto relative group">
-                <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
-                <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-card text-white hover:bg-muted shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3 dark:bg-card dark:text-foreground dark:hover:bg-muted">
-                  {t("landing.hero.ctaStart")} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
-                </Button>
-              </Link>
-              <Link href={user ? "/profile" : "/login"} className="hero-cta w-full sm:w-auto relative group">
-                <div className="absolute inset-0 bg-card rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] group-hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] transition-shadow dark:bg-muted"></div>
-                <Button size="lg" variant="outline" className="relative w-full h-16 rounded-full px-10 text-lg font-bold bg-transparent border-border text-foreground hover:bg-slate-50 transition-all hover:-translate-y-1 dark:text-white dark:border-border dark:hover:bg-muted">
-                  {user ? t("common.profile") : t("landing.hero.ctaSignIn")}
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Scroll Down Indicator */}
-          <div className="hero-scroll absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-muted-foreground animate-bounce cursor-pointer hover:text-muted-foreground transition-colors z-30">
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-60">{t("landing.hero.scroll")}</span>
-            <ChevronDown className="w-5 h-5" />
-          </div>
-        </main>
-        {/* Mockup Showcase Section */}
-        <section ref={mockupSectionRef} className="w-full relative bg-slate-50 py-20 md:py-32 z-10 overflow-hidden min-h-screen flex flex-col items-center justify-center dark:bg-card/50">
-
-          {/* Section Header */}
-          <div className="text-center space-y-4 md:space-y-6 max-w-3xl px-4 mb-12 md:mb-20 relative z-40">
-             <h2 className="text-3xl xs:text-4xl sm:text-5xl md:text-6xl font-black text-foreground tracking-tighter dark:text-white">
-               {t("landing.mockup.title", { name: "@@@" }).split("@@@")[0]}
-               <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-600">
-                 {t("landing.mockup.group")}
-               </span>
-               {t("landing.mockup.title", { name: "@@@" }).split("@@@")[1]}
-             </h2>
-             <p className="text-muted-foreground text-lg md:text-xl font-medium dark:text-muted-foreground">
-               {t("landing.mockup.desc")}
-             </p>
-          </div>
-
-          <div className="w-full max-w-6xl mx-auto px-4 relative h-[600px] md:h-[700px] flex justify-center items-start">
-          {/* Left Floating Badge (Notification) */}
-          <div ref={floatLeftRef} className="absolute left-0 lg:-left-12 top-20 z-30 hidden md:flex">
-            <div className="flex items-center gap-3 bg-card/95 backdrop-blur-xl p-4 pr-6 rounded-2xl shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] border border-white/50 dark:bg-muted/95 dark:border-white/10">
-              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
-                  <CheckCircle2 className="w-5 h-5 text-accent" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-bold text-foreground">{t("landing.mockup.notification.title")}</p>
-                  <p className="text-xs font-semibold text-accent">{t("landing.mockup.notification.desc")}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Desktop Mockup (Hidden on Mobile) */}
-            <div
-              ref={mockupRef}
-              className="relative w-full max-w-5xl rounded-2xl md:rounded-[2rem] border border-border/50 bg-card/80 backdrop-blur-3xl overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,0.02)] aspect-[16/10] sm:aspect-[16/9] hidden md:flex flex-col transform-gpu z-10 dark:bg-muted/80 dark:border-white/10"
-            >
-              {/* Fake Browser Header */}
-              <div className="h-12 border-b border-slate-100 bg-card/50 flex items-center px-4 gap-4 shrink-0">
-                <div className="flex gap-2">
-                  <div className="w-3 h-3 rounded-full bg-rose-400" />
-                  <div className="w-3 h-3 rounded-full bg-amber-400" />
-                  <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                </div>
-                <div className="h-6 w-64 bg-muted/50 rounded-md mx-auto border border-border/50 flex items-center justify-center gap-2 text-[10px] text-muted-foreground font-medium tracking-wide">
-                  {t("landing.mockup.header.url")}
-                </div>
-              </div>
-
-              {/* Detailed Fake Desktop UI */}
-              <div className="flex-1 p-6 flex gap-6 bg-slate-50/50 overflow-hidden dark:bg-card/50">
-                {/* Sidebar */}
-                <div className="w-56 hidden lg:flex flex-col gap-6 shrink-0">
-                  <div className="text-sm font-black text-slate-800 px-4 dark:text-slate-200">{t("landing.mockup.sidebar.groupName")}</div>
-                  <div className="space-y-1">
-                    <div className="h-10 w-full bg-card rounded-xl shadow-sm border border-slate-100 flex items-center px-4 gap-3 text-sm font-semibold text-accent">
-                      <div className="w-5 h-5 rounded bg-emerald-100 flex items-center justify-center"><Zap className="w-3 h-3" /></div>
-                      {t("landing.mockup.sidebar.dashboard")}
-                    </div>
-                    <div className="h-10 w-full rounded-xl flex items-center px-4 gap-3 text-sm font-medium text-muted-foreground hover:bg-muted/50">
-                      <div className="w-5 h-5 rounded bg-muted" />
-                      {t("landing.mockup.sidebar.cashouts")}
-                    </div>
-                    <div className="h-10 w-full rounded-xl flex items-center px-4 gap-3 text-sm font-medium text-muted-foreground hover:bg-muted/50">
-                      <div className="w-5 h-5 rounded bg-muted" />
-                      {t("landing.mockup.sidebar.members")}
-                    </div>
-                  </div>
-
-                  <div className="mt-auto p-4 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl border border-blue-100/50 space-y-2">
-                    <div className="text-xs font-bold text-blue-900">{t("landing.mockup.sidebar.totalDebt")}</div>
-                    <div className="text-xl font-black text-accent">2,450,000 ₫</div>
-                    <div className="text-[10px] text-blue-500 font-medium">{t("landing.mockup.sidebar.pending")}</div>
-                  </div>
-                </div>
-
-                {/* Main Content Area */}
-                <div className="flex-1 flex flex-col gap-6 overflow-hidden">
-                  <div className="flex items-center justify-between">
-                    <div className="text-xl font-bold text-slate-800">{t("landing.mockup.content.title")}</div>
-                    <div className="px-3 py-1.5 bg-card text-white rounded-lg text-xs font-bold shadow-sm">
-                      {t("landing.mockup.content.new")}
-                    </div>
-                  </div>
-
-                  {/* Top Stats Row */}
-                  <div className="flex gap-4">
-                    <div className="flex-1 bg-card rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col justify-between relative overflow-hidden">
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-100/30 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-                      <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider relative z-10">{t("landing.mockup.content.toReceive")}</div>
-                      <div className="mt-4 space-y-1 relative z-10">
-                        <div className="text-3xl font-black text-slate-800">+1,200,000 ₫</div>
-                        <div className="text-xs font-medium text-accent flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> {t("landing.mockup.content.verified")}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex-1 bg-card rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col justify-between relative overflow-hidden">
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-rose-100/30 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-                      <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider relative z-10">{t("landing.mockup.content.toPay")}</div>
-                      <div className="mt-4 space-y-1 relative z-10">
-                        <div className="text-3xl font-black text-slate-800">-350,000 ₫</div>
-                        <div className="text-xs font-medium text-destructive">{t("landing.mockup.content.pending")}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* List View */}
-                  <div className="flex-1 bg-card rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col gap-4 min-h-0">
-                    <div className="text-sm font-bold text-slate-800">{t("landing.mockup.content.activity")}</div>
-                    <div className="flex-1 overflow-hidden flex flex-col gap-2">
-                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100/50 bg-slate-50/50">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-accent font-bold text-xs">TN</div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-800">Transfer from Tuan</div>
-                            <div className="text-xs text-muted-foreground">Sat, 14 Oct</div>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-black text-accent">+450,000 ₫</div>
-                          <div className="text-[9px] font-bold text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">Completed</div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100/50 bg-slate-50/50">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-destructive/10 flex items-center justify-center text-destructive font-bold text-xs">M</div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-800">Paid Court Fee (Minh)</div>
-                            <div className="text-xs text-muted-foreground">Fri, 13 Oct</div>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-black text-slate-800">-350,000 ₫</div>
-                          <div className="text-[9px] font-bold text-destructive bg-destructive/10 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">Pending</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Phone Mockup (Primary on Mobile, Floating on Desktop) */}
-            <div
-              ref={floatRightRef}
-              className="md:absolute relative mx-auto md:right-0 lg:-right-4 md:top-40 z-30 flex w-72 h-[550px] md:w-64 md:h-[500px]"
-            >
-              <div className="w-full h-full bg-card border-[6px] border-slate-900 rounded-[2.5rem] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col relative dark:bg-card dark:border-border">
-                {/* Dynamic Island / Notch */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-6 bg-card rounded-b-xl z-50" />
-
-                {/* Mobile UI Content */}
-                <div className="flex-1 bg-slate-50 pt-10 px-4 flex flex-col gap-4 dark:bg-card/50">
-                  <div className="text-center space-y-1 mb-2">
-                    <h3 className="text-lg font-black text-foreground dark:text-white">{t("landing.mockup.mobile.title")}</h3>
-                    <p className="text-[10px] font-medium text-muted-foreground">{t("landing.mockup.sidebar.groupName")}</p>
-                  </div>
-
-                  <div className="bg-card rounded-2xl p-4 shadow-sm border border-slate-100 dark:bg-muted dark:border-white/5">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Money to Pay</p>
-                    <div className="flex justify-between items-start mb-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${card.accent} text-sm font-black text-white shadow-[0_16px_40px_rgba(202,40,81,0.2)]`}>{card.initials}</div>
                       <div>
-                        <p className="font-bold text-sm text-slate-800 dark:text-slate-200">Court Fee</p>
-                        <p className="text-[10px] text-muted-foreground dark:text-muted-foreground">To: <span className="font-bold text-slate-700 dark:text-slate-300">Minh Host</span></p>
+                        <p className="text-base font-black text-[#7D4F4D]">{card.name}</p>
+                        <p className="text-xs font-bold text-[#9B6B62]/72">{card.note}</p>
                       </div>
-                      <p className="text-sm font-black text-destructive">-350,000 ₫</p>
                     </div>
-                    <div className="w-full bg-card text-white rounded-xl py-2 flex items-center justify-center gap-2 text-xs font-bold shadow-md">
-                      <span className="w-4 h-4 rounded bg-card/20 flex items-center justify-center">📷</span>
-                      {t("landing.mockup.mobile.scan")}
-                    </div>
+                    <QrCode className="h-5 w-5 text-[#B59083]" />
                   </div>
-
-                  <div className="bg-card rounded-2xl p-4 shadow-sm border border-slate-100 opacity-60 dark:bg-muted dark:border-white/5">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Money to Pay</p>
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <p className="font-bold text-sm text-slate-800 dark:text-slate-200">Shuttlecocks</p>
-                        <p className="text-[10px] text-muted-foreground dark:text-muted-foreground">To: <span className="font-bold text-slate-700 dark:text-slate-300">Minh Host</span></p>
-                      </div>
-                      <p className="text-sm font-black text-destructive">-120,000 ₫</p>
-                    </div>
+                  <div className="mt-5 rounded-2xl bg-[#FFF7EA]/86 px-4 py-3">
+                    <p className="text-xs font-black uppercase tracking-[0.18em] text-[#B59083]">Tiền về ví nhóm</p>
+                    <p className="mt-1 text-2xl font-black tracking-tight text-[#CA2851]">{card.amount}</p>
                   </div>
                 </div>
-
-                {/* Home Indicator */}
-                <div className="h-1 w-20 bg-slate-300 rounded-full mx-auto my-2 absolute bottom-1 left-1/2 -translate-x-1/2 z-50" />
-              </div>
+              ))}
             </div>
+
+            <svg className={`proof-copy pointer-events-none absolute inset-0 z-20 h-full w-full ${openSans.className}`} viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <mask id="proofTextCutout" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="100">
+                  <rect width="200" height="100" fill="white" />
+                  <text className="proof-cutout-text" x="100" y="59" textAnchor="middle" dominantBaseline="middle" fill="black">
+                    <tspan x="100" dy="-14">Một trung tâm tài chính thế hệ mới</tspan>
+                    <tspan x="100" dy="9">cho các nhóm cầu lông chơi đều, chi đều</tspan>
+                    <tspan x="100" dy="9">và muốn mọi khoản tiền rõ ràng.</tspan>
+                  </text>
+                </mask>
+              </defs>
+              <rect className="proof-paper" width="200" height="100" fill="#FFFAF0" mask="url(#proofTextCutout)" />
+            </svg>
           </div>
         </section>
 
-        {/* Bento Grid Section (Pinned & Themed) */}
-        <section ref={bentoSectionRef} className="py-12 md:py-20 px-4 relative z-10 min-h-screen border-t border-border/50 overflow-hidden flex flex-col justify-center dark:border-white/10">
-          <div className="max-w-7xl mx-auto space-y-10 relative z-10 w-full">
-            <div className="bento-header text-center space-y-4">
-              <h2 className="text-3xl xs:text-4xl md:text-5xl font-black tracking-tighter text-foreground dark:text-white">
-                {t("landing.bento.header.title")} <br className="hidden xs:block"/>
-                <span className="text-accent font-bold">{t("landing.bento.header.subtitle")}</span>
-              </h2>
-              <p className="text-muted-foreground text-base md:text-lg max-w-2xl mx-auto font-medium dark:text-muted-foreground">
-                {t("landing.bento.header.desc")}
-              </p>
-            </div>
+        <div className="proof-scroll-spacer h-[260dvh]" aria-hidden="true" />
 
-            <div ref={bentoRef} className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[20rem] md:auto-rows-[22rem]">
-
-              {/* Card 1: Automated Splits (Large) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between dark:bg-card/60 dark:border-white/10">
-                <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-bl from-emerald-500/5 to-transparent rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6 dark:bg-muted dark:border-white/5">
-                  <Zap className="w-5 h-5 sm:w-6 sm:h-6 text-accent" />
+        {false && (
+          <>
+            <section ref={featuresRef} className="features-section relative z-30 flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
+              <div className="mx-auto max-w-[1500px] overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-[#FFF7EA]/70 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.09)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#080606] sm:rounded-[2.8rem] sm:p-10 lg:p-16">
+                <div className="mx-auto max-w-3xl text-center">
+                  <h2 className="text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.bento.header.title")} <span className="bg-gradient-to-r from-[#CA2851] to-[#FFB173] bg-clip-text text-transparent">{t("landing.bento.header.subtitle")}</span></h2>
+                  <p className="mt-5 text-lg font-semibold text-[#6F3B3C] dark:text-[#FFD5C2]">{t("landing.bento.header.desc")}</p>
                 </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground dark:text-white">{t("landing.bento.splits.title")}</h3>
-                  <p className="text-muted-foreground text-base sm:text-lg max-w-md font-medium leading-relaxed">
-                    {t("landing.bento.splits.desc")}
-                  </p>
+                <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    [Zap, t("landing.bento.splits.title"), t("landing.bento.splits.desc")],
+                    [FileScan, t("landing.bento.ai.title"), t("landing.bento.ai.desc")],
+                    [ShieldCheck, t("landing.bento.audit.title"), t("landing.bento.audit.desc")],
+                    [Smartphone, "Thành viên vãng lai", "Không cần cài app. Tạo link thanh toán bảo mật và mã QR chính xác cho người chơi thỉnh thoảng tham gia."],
+                  ].map(([Icon, title, desc]) => {
+                    const FeatureIcon = Icon as typeof Zap;
+                    return <div key={String(title)} className="feature-card group min-h-[22rem] rounded-[2rem] border border-[#CA2851]/12 bg-white/62 p-6 shadow-[0_24px_70px_rgba(202,40,81,0.1)] backdrop-blur-2xl dark:border-[#FFB173]/12 dark:bg-[#211017]/68"><div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#CA2851] via-[#FF6766] to-[#FFB173] text-white shadow-[0_16px_44px_rgba(202,40,81,0.28)]"><FeatureIcon className="h-6 w-6" /></div><h3 className="text-2xl font-black tracking-tight">{String(title)}</h3><p className="mt-4 text-sm font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">{String(desc)}</p></div>;
+                  })}
                 </div>
               </div>
+            </section>
 
-              {/* Card 2: AI Scanner (Small but featured) */}
-              <div className="group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-fuchsia-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between dark:bg-card/60 dark:border-white/10">
-                <div className="absolute inset-0 bg-gradient-to-br from-fuchsia-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6 dark:bg-muted dark:border-white/5">
-                  <div className="relative">
-                    <Zap className="w-5 h-5 sm:w-6 sm:h-6 text-fuchsia-600 animate-pulse" />
-                    <div className="absolute inset-0 bg-fuchsia-500 blur-md opacity-40" />
+            <section ref={caseStudyRef} className="case-section relative z-40 flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
+              <div className="mx-auto grid max-w-[1500px] gap-10 overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-white/58 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.1)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#050505] sm:rounded-[2.8rem] sm:p-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:p-16">
+                <div className="case-step">
+                  <p className="text-xs font-black uppercase tracking-[0.28em] text-[#CA2851] dark:text-[#FFB173]">Case study cầu lông Thứ 7</p>
+                  <h2 className="mt-4 text-4xl font-black tracking-[-0.05em] sm:text-6xl">Một buổi chơi thật, chốt sổ trước khi mọi người ra về.</h2>
+                  <p className="mt-5 text-lg font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">Chủ nhóm trả trước tiền sân, cầu và nước. CourtPay đọc hóa đơn, chia chi phí cho từng người chơi, gửi QR thanh toán và cập nhật sổ nợ nhóm khi tiền về.</p>
+                  <div className="mt-8 grid gap-3 sm:grid-cols-3">
+                    {caseExpenses.map((expense) => <div key={expense.label} className="case-step rounded-2xl border border-[#CA2851]/12 bg-white/62 p-4 dark:border-[#FFB173]/12 dark:bg-[#211017]/68"><p className="text-xs font-black uppercase tracking-wider text-[#9B6B62] dark:text-[#C99082]">{expense.label}</p><p className="mt-2 font-black text-[#CA2851] dark:text-[#FF6766]">{expense.value}</p></div>)}
                   </div>
                 </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-foreground dark:text-white">{t("landing.bento.ai.title")}</h3>
-                  <p className="text-muted-foreground text-sm sm:text-base font-medium leading-relaxed">
-                    {t("landing.bento.ai.desc")}
-                  </p>
+                <div className="case-step relative rounded-[2.4rem] border border-[#CA2851]/12 bg-white/58 p-5 shadow-[0_30px_100px_rgba(202,40,81,0.12)] backdrop-blur-2xl dark:border-[#FFB173]/12 dark:bg-[#211017]/70">
+                  <svg viewBox="0 0 620 420" className="h-full min-h-[420px] w-full" aria-hidden="true">
+                    <rect x="50" y="34" width="520" height="352" rx="30" fill="rgba(255,227,179,0.28)" stroke="rgba(202,40,81,0.22)" strokeWidth="2" />
+                    <path className="case-court-line" d="M310 34V386 M50 210H570 M124 84H496 M124 336H496 M124 84V336 M496 84V336" stroke="url(#courtGradient)" strokeWidth="3" strokeDasharray="1100" strokeDashoffset="1100" strokeLinecap="round" />
+                    <defs><linearGradient id="courtGradient" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#CA2851" /><stop offset="0.5" stopColor="#FF6766" /><stop offset="1" stopColor="#FFB173" /></linearGradient></defs>
+                  </svg>
+                  <div className="absolute inset-0 p-8">
+                    <div className="grid h-full grid-cols-4 content-around gap-4">
+                      {playerChips.map((chip) => <div key={chip} className="case-step flex h-12 w-12 items-center justify-center rounded-full border border-[#CA2851]/15 bg-white/82 text-sm font-black text-[#CA2851] shadow-lg dark:border-[#FFB173]/15 dark:bg-[#2A1218]/82 dark:text-[#FFB173]">{chip}</div>)}
+                    </div>
+                    <div className="case-step absolute bottom-8 right-8 rounded-2xl bg-[#CA2851] px-4 py-3 text-sm font-black text-white shadow-[0_18px_50px_rgba(202,40,81,0.28)] dark:bg-[#FF6766] dark:text-[#160B10]">Buổi Thứ 7 đã chốt sổ</div>
+                  </div>
                 </div>
               </div>
+            </section>
 
-              {/* Card 3: Bulletproof Audit (Small) */}
-              <div className="group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-blue-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between dark:bg-card/60 dark:border-white/10">
-                <div className="absolute inset-0 bg-gradient-to-b from-blue-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6 dark:bg-muted dark:border-white/5">
-                  <Shield className="w-5 h-5 sm:w-6 sm:h-6 text-accent" />
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-foreground dark:text-white">{t("landing.bento.audit.title")}</h3>
-                  <p className="text-muted-foreground text-sm sm:text-base font-medium leading-relaxed">
-                    {t("landing.bento.audit.desc")}
-                  </p>
+            <section ref={flowRef} className="flow-section relative z-50 flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
+              <div className="mx-auto max-w-[1500px] overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-[#FFF7EA]/72 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.09)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#080606] sm:rounded-[2.8rem] sm:p-10 lg:p-16">
+                <h2 className="text-center text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.how.title")}</h2>
+                <div className="mt-12 grid gap-5 lg:grid-cols-3">
+                  {flowSteps.map(({ number, icon: Icon, titleKey, descKey }) => <div key={number} className="flow-card rounded-[2rem] border border-[#CA2851]/12 bg-white/62 p-7 dark:border-[#FFB173]/12 dark:bg-[#211017]/68"><div className="mb-9 flex items-center justify-between"><span className="text-6xl font-black text-[#CA2851]/18 dark:text-[#FFE3B3]/18">{number}</span><div className="flex h-13 w-13 items-center justify-center rounded-2xl bg-[#FFE3B3] text-[#CA2851] dark:bg-[#CA2851]/20 dark:text-[#FFB173]"><Icon className="h-6 w-6" /></div></div><h3 className="text-3xl font-black tracking-tight">{t(titleKey)}</h3><p className="mt-4 text-base font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">{t(descKey)}</p></div>)}
                 </div>
               </div>
+            </section>
 
-              {/* Card 4: Ghost Members (Large but shifted) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-purple-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between items-end text-right dark:bg-card/60 dark:border-white/10">
-                <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-gradient-to-tr from-purple-500/5 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6">
-                  <Smartphone className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
+            <section ref={aiRef} className="ai-section relative z-[60] flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
+              <div className="mx-auto grid max-w-[1500px] gap-10 overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-white/58 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.1)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#050505] sm:rounded-[2.8rem] sm:p-10 lg:grid-cols-2 lg:items-center lg:p-16">
+                <div className="ai-reveal">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[#CA2851]/16 bg-white/62 px-4 py-2 text-xs font-black uppercase tracking-[0.22em] text-[#CA2851] dark:border-[#FFB173]/16 dark:bg-[#211017]/68 dark:text-[#FFB173]"><Sparkles className="h-4 w-4" /> {t("landing.ai.badge")}</div>
+                  <h2 className="mt-5 text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.ai.title")}</h2>
+                  <p className="mt-5 text-lg font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">{t("landing.ai.desc")}</p>
                 </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground dark:text-white">Ghost Members</h3>
-                  <p className="text-muted-foreground text-base sm:text-lg max-w-md font-medium leading-relaxed">
-                    No app? No problem. Generate secure web payment links for players without the app to pay you instantly via precise QR codes.
-                  </p>
+                <div className="ai-reveal relative mx-auto w-full max-w-md rounded-[2rem] border border-[#CA2851]/12 bg-white/80 p-8 shadow-[0_34px_100px_rgba(202,40,81,0.14)] dark:border-[#FFB173]/12 dark:bg-[#211017]/76">
+                  <div className="absolute left-[-8%] right-[-8%] top-10 h-[3px] animate-[scan_3.6s_infinite] bg-[#FF6766] shadow-[0_0_28px_8px_rgba(255,103,102,0.38)]" />
+                  <div className="border-b border-[#CA2851]/12 pb-5 text-center dark:border-[#FFB173]/12"><h4 className="font-black">{t("landing.ai.receipt.club")}</h4><p className="text-xs font-bold text-[#9B6B62] dark:text-[#C99082]">{t("landing.ai.receipt.date")}</p></div>
+                  <div className="mt-6 space-y-4">
+                    {[[t("landing.ai.receipt.item1"), "1,200,000 ₫"], [t("landing.ai.receipt.item2"), "360,000 ₫"], [t("landing.ai.receipt.item3"), "60,000 ₫"]].map(([label, amount]) => <div key={label} className="flex justify-between rounded-2xl bg-[#FFF7EA]/82 px-4 py-3 text-sm font-bold dark:bg-[#160B10]/54"><span>{label}</span><span>{amount}</span></div>)}
+                  </div>
+                  <div className="mt-6 flex justify-between border-t border-[#CA2851]/12 pt-5 text-xl font-black dark:border-[#FFB173]/12"><span>{t("landing.ai.receipt.total")}</span><span className="text-[#CA2851] dark:text-[#FF6766]">1,620,000 ₫</span></div>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
+            </section>
 
+            <div className="h-[100dvh]" aria-hidden="true" />
 
-        {/* Horizontal Scroll Section (Pinned) */}
-        <section ref={horizontalSectionRef} className="h-screen w-full relative overflow-hidden flex items-center z-10">
-          <div className="absolute top-20 left-20 z-30">
-            <h2 className="text-foreground/10 text-4xl md:text-7xl font-black tracking-tighter">{t("landing.how.title")}</h2>
-          </div>
-          <div ref={horizontalWrapperRef} className="flex gap-10 px-10 md:px-32 w-max h-full items-center">
-
-            {/* Card 1 */}
-            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[50vh] sm:h-[60vh] shrink-0 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-[2.5rem] sm:rounded-[3rem] p-8 sm:p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
-              <div className="absolute top-10 right-10 w-32 h-32 bg-card/20 rounded-full blur-2xl" />
-              <div className="text-7xl sm:text-9xl font-black text-white/20 absolute top-6 left-6 sm:top-10 sm:left-10">01</div>
-              <h3 className="text-white text-3xl sm:text-4xl md:text-6xl font-black tracking-tight relative z-10">{t("landing.how.step1.title")}</h3>
-              <p className="text-emerald-100 text-lg sm:text-xl md:text-2xl mt-4 font-medium relative z-10">{t("landing.how.step1.desc")}</p>
-            </div>
-
-            {/* Card 2 */}
-            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-blue-400 to-indigo-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
-              <div className="absolute top-10 right-10 w-32 h-32 bg-card/20 rounded-full blur-2xl" />
-              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">02</div>
-              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">{t("landing.how.step2.title")}</h3>
-              <p className="text-blue-100 text-xl md:text-2xl mt-4 font-medium relative z-10">{t("landing.how.step2.desc")}</p>
-            </div>
-
-            {/* Card 3 */}
-            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-purple-400 to-pink-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
-              <div className="absolute top-10 right-10 w-32 h-32 bg-card/20 rounded-full blur-2xl" />
-              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">03</div>
-              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">{t("landing.how.step3.title")}</h3>
-              <p className="text-purple-100 text-xl md:text-2xl mt-4 font-medium relative z-10">{t("landing.how.step3.desc")}</p>
-            </div>
-
-            {/* Empty space at the end to allow scrolling past the last card smoothly */}
-            <div className="w-[10vw] shrink-0" />
-          </div>
-        </section>
-
-        {/* Let AI Handle It Section (Dedicated) */}
-        <section ref={aiSectionRef} className="relative w-full min-h-screen flex flex-col items-center justify-center py-32 px-4 overflow-hidden border-t border-border/50 z-10 perspective-[1500px] dark:border-white/10">
-          <div className="ai-header relative z-10 text-center space-y-6 max-w-3xl mb-12 md:mb-20">
-             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-600 text-[10px] sm:text-xs font-bold uppercase tracking-widest shadow-[0_0_20px_rgba(217,70,239,0.1)]">
-               <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {t("landing.ai.badge")}
-             </div>
-             <h2 className="text-3xl xs:text-4xl sm:text-5xl md:text-7xl font-black text-foreground tracking-tighter dark:text-white">
-               {t("landing.ai.title").split("AI")[0]}
-               <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-500 to-indigo-600">
-                 AI {t("landing.ai.title").split("AI")[1]}
-               </span>
-             </h2>
-             <p className="text-muted-foreground text-lg md:text-xl lg:text-2xl font-medium dark:text-muted-foreground">
-               {t("landing.ai.desc")}
-             </p>
-          </div>
-
-          {/* Interactive 3D Receipt Scanner */}
-          <div className="ai-receipt relative w-full max-w-md bg-card rounded-xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.15)] p-8 transform-style-3d border border-slate-100 dark:bg-muted dark:border-white/10">
-            {/* The Laser */}
-            <div className="absolute left-[-10%] right-[-10%] h-[3px] bg-fuchsia-500 shadow-[0_0_25px_6px_rgba(217,70,239,0.5)] z-50 animate-[scan_4s_infinite]"></div>
-
-            {/* Receipt Header */}
-            <div className="text-center mb-8 border-b border-border pb-4 dark:border-white/10">
-              <h4 className="text-sm font-black text-foreground dark:text-white">{t("landing.ai.receipt.club")}</h4>
-              <p className="text-[10px] text-muted-foreground font-bold">{t("landing.ai.receipt.date")}</p>
-            </div>
-
-            {/* Line Items */}
-            <div className="space-y-4 relative">
-              <div className="flex justify-between text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                <span>{t("landing.ai.receipt.item1")}</span>
-                <span>1,200,000 ₫</span>
+            <footer ref={finalCtaRef} className="final-section relative z-[70] px-3 py-8 text-center sm:px-5 lg:px-8">
+              <div className="final-reveal mx-auto max-w-[1500px] rounded-[2rem] border border-[#CA2851]/12 bg-gradient-to-br from-[#CA2851] via-[#FF6766] to-[#FFB173] p-10 text-white shadow-[0_34px_110px_rgba(202,40,81,0.24)] sm:rounded-[2.8rem] sm:p-16 lg:p-24 dark:text-[#160B10]">
+                <Landmark className="mx-auto mb-6 h-10 w-10" />
+                <h2 className="text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.footer.title")}</h2>
+                <p className="mx-auto mt-5 max-w-2xl text-lg font-semibold opacity-90">{t("landing.footer.desc")}</p>
+                <Link href={user ? "/init" : "/register"} className="mt-9 inline-flex h-16 items-center justify-center rounded-full bg-[#2A1218] px-10 text-base font-black text-white dark:bg-[#FFF7EA] dark:text-[#2A1218]">
+                  {t("landing.footer.cta")} <ArrowRight className="ml-2 h-5 w-5" />
+                </Link>
               </div>
-              <div className="flex justify-between text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                <span>{t("landing.ai.receipt.item2")}</span>
-                <span>360,000 ₫</span>
-              </div>
-              <div className="flex justify-between text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                <span>{t("landing.ai.receipt.item3")}</span>
-                <span>60,000 ₫</span>
-              </div>
-            </div>
+              <p className="mt-12 text-xs font-black uppercase tracking-[0.24em] text-[#9B6B62] dark:text-[#C99082]">{t("landing.footer.copy", { year: 2026 })}</p>
+            </footer>
+          </>
+        )}
+      </main>
 
-            {/* Total */}
-            <div className="flex justify-between pt-4 border-t border-slate-100 dark:border-white/5 mt-8">
-              <span className="text-xl font-black text-foreground dark:text-white">{t("landing.ai.receipt.total")}</span>
-              <span className="text-xl font-black text-accent">1,620,000 ₫</span>
-            </div>
-          </div>
-        </section>
+      <style jsx global>{`
+        .landing-header {
+          --topbar-brand: #1F43A3;
+          --topbar-text: rgba(42, 18, 24, 0.88);
+          --topbar-surface: rgba(255, 247, 234, 0.72);
+          --topbar-cta-bg: #2A1218;
+          --topbar-cta-text: #FFFFFF;
+          --topbar-ring: rgba(255, 255, 255, 0.78);
+          transform: translate3d(0, 0, 0);
+          will-change: transform;
+          contain: layout paint;
+        }
 
-        {/* Footer */}
-        <footer className="relative py-32 border-t border-border/50 overflow-hidden text-center z-30 dark:border-white/10">
-          <div className="relative z-10 max-w-2xl mx-auto space-y-8 px-4">
-            <h2 className="text-3xl sm:text-4xl md:text-6xl font-black tracking-tighter text-foreground mb-6 dark:text-white">
-              {t("landing.footer.title")}
-            </h2>
-            <p className="text-muted-foreground text-base sm:text-lg md:text-xl font-medium mb-10 max-w-xl mx-auto dark:text-muted-foreground">
-              {t("landing.footer.desc")}
-            </p>
-            <Link href={user ? "/init" : "/register"}>
-              <Button size="lg" className="h-16 px-10 rounded-full text-lg font-black bg-card text-white hover:bg-muted shadow-xl shadow-slate-900/20 dark:bg-card dark:text-foreground dark:hover:bg-muted">
-                {t("landing.footer.cta")}
-              </Button>
-            </Link>
-          </div>
-          <div className="relative z-10 mt-32">
-            <p className="text-muted-foreground text-xs font-bold uppercase tracking-widest">
-              {t("landing.footer.copy", { year: new Date().getFullYear() })}
-            </p>
-          </div>
-        </footer>
+        .topbar-brand,
+        .topbar-link,
+        .topbar-user-name {
+          color: var(--topbar-brand);
+        }
 
-        <style jsx global>{`
-          @keyframes scan {
-            0%, 100% { top: 0%; opacity: 0.2; }
-            50% { top: 100%; opacity: 1; }
-          }
-        `}</style>
-      </div>
+        .topbar-pill,
+        .topbar-locale > div,
+        .topbar-actions [data-slot="button"] {
+          border-color: var(--topbar-ring);
+          background-color: var(--topbar-surface);
+          color: var(--topbar-text);
+        }
+
+        .topbar-locale > div {
+          height: 2.5rem;
+          border-radius: 9999px;
+          padding: 0.25rem;
+          backdrop-filter: blur(18px);
+        }
+
+        .topbar-locale [data-slot="button"] {
+          height: 2rem;
+          border-radius: 9999px;
+          background: transparent;
+          color: var(--topbar-text);
+        }
+
+        .topbar-locale .bg-primary {
+          background-color: rgba(255, 255, 255, 0.7);
+          color: var(--topbar-text);
+        }
+
+        .topbar-cta,
+        .topbar-user-icon {
+          background-color: var(--topbar-cta-bg);
+          color: var(--topbar-cta-text);
+        }
+
+        .hero-stage {
+          --hero-blur: 0px;
+          --hero-brightness: 1;
+          --hero-contrast: 1;
+          filter: blur(var(--hero-blur)) brightness(var(--hero-brightness)) contrast(var(--hero-contrast));
+          transform-origin: center;
+          will-change: filter, transform;
+        }
+
+        .hero-halftone-wrap {
+          position: absolute;
+          display: inline-block;
+          width: fit-content;
+          transform-origin: center;
+          will-change: transform;
+        }
+
+        .hero-base-img {
+          display: block;
+          filter: contrast(1.18) saturate(0.92);
+        }
+
+        .hero-halftone-layer {
+          position: absolute;
+          inset: 0;
+          height: 100%;
+          width: 100%;
+          mix-blend-mode: normal;
+          opacity: 0.92;
+          will-change: transform;
+        }
+
+        .proof-cutout-text {
+          font-family: inherit;
+          font-size: 6.35px;
+          font-weight: 700;
+          letter-spacing: 0.035em;
+        }
+
+        .proof-paper {
+          pointer-events: none;
+        }
+
+        @keyframes scan {
+          0%, 100% { top: 8%; opacity: 0.22; }
+          50% { top: 82%; opacity: 1; }
+        }
+      `}</style>
     </div>
   );
 }
+
+
+

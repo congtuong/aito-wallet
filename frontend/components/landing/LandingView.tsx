@@ -56,11 +56,13 @@ const caseExpenses = [
 const playerChips = ["TN", "MH", "LA", "PQ", "HD", "VK", "AN", "BT"];
 
 const transferCards = [
-  { name: "Mai", amount: "+490.000đ", note: "Sân + cầu", initials: "MA", startX: -1040, startY: -70, endX: -92, endY: -62, gradient: "from-[#FFF7EA]/90 via-[#FFE3B3]/82 to-[#FFB173]/72", accent: "bg-[#CA2851]" },
-  { name: "Minh", amount: "+490.000đ", note: "Đã quét QR", initials: "MI", startX: 1040, startY: -50, endX: 96, endY: -44, gradient: "from-[#F4F7FF]/90 via-[#DDE8FF]/82 to-[#9DB8FF]/68", accent: "bg-[#3155B7]" },
-  { name: "Huy", amount: "+320.000đ", note: "Khách vãng lai", initials: "HU", startX: -70, startY: 620, endX: -64, endY: 84, gradient: "from-[#FFF1F3]/92 via-[#FFD4DD]/82 to-[#FF8EA5]/68", accent: "bg-[#FF6766]" },
-  { name: "Linh", amount: "+320.000đ", note: "Thanh toán xong", initials: "LI", startX: 90, startY: -620, endX: 86, endY: 98, gradient: "from-[#F1FFF8]/92 via-[#CFF7E3]/82 to-[#7FCFA8]/66", accent: "bg-[#1A9A63]" },
+  { name: "Linh", amount: "+320.000đ", note: "Thanh toán xong", initials: "LI", startX: -1500, startY: -260, clusterX: -174, clusterY: -126, rotate: -7, gradient: "from-[#E9FFF3] via-[#F8FFF9] to-[#9BE3C6]", accent: "bg-[#0FA866]", text: "text-[#08734E]", icon: "check" },
+  { name: "Mai", amount: "+490.000đ", note: "Sân + cầu", initials: "MA", startX: -260, startY: -1050, clusterX: 0, clusterY: -132, rotate: 4, gradient: "from-[#FFF8E8] via-[#FFF1D7] to-[#FFB65E]", accent: "bg-[#D9154F]", text: "text-[#B45A0D]", icon: "crown" },
+  { name: "Minh", amount: "+490.000đ", note: "Đã quét QR", initials: "MI", startX: 1500, startY: -260, clusterX: 174, clusterY: -126, rotate: 7, gradient: "from-[#EDF4FF] via-[#F7FAFF] to-[#9CB8F5]", accent: "bg-[#245CC8]", text: "text-[#2559B3]", icon: "qr" },
+  { name: "Huy", amount: "+320.000đ", note: "Khách vãng lai", initials: "HU", startX: -1260, startY: 900, clusterX: -88, clusterY: 130, rotate: -5, gradient: "from-[#FFF0F4] via-[#FFF7F5] to-[#FF9EB4]", accent: "bg-[#FF4D55]", text: "text-[#C93458]", icon: "heart" },
+  { name: "An", amount: "+250.000đ", note: "Chuyển khoản", initials: "AN", startX: 1260, startY: 900, clusterX: 88, clusterY: 130, rotate: 5, gradient: "from-[#F5EDFF] via-[#FCF8FF] to-[#B996F0]", accent: "bg-[#7135C8]", text: "text-[#6430A8]", icon: "shield" },
 ];
+
 
 const topbarThemes = [
   { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
@@ -348,29 +350,54 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         )
         .to(".proof-bg-wash", { opacity: 0, duration: 0.7, ease: "none" }, 0);
 
+      gsap.set(".transfer-card-stage", { opacity: 1, scale: 1, y: 0, force3D: true, willChange: "transform, opacity" });
       gsap.set(".transfer-card", { opacity: 1, visibility: "visible", scale: 1, z: 0.01, force3D: true, willChange: "transform" });
       gsap.set(".hero-darken", { opacity: 0 });
 
       proofTl.to(".hero-darken", { opacity: 0.42, duration: 0.58, ease: "power1.inOut" }, 0.02);
 
-      gsap.utils.toArray<HTMLElement>(".transfer-card").forEach((card, index) => {
+      gsap.utils.toArray<HTMLElement>(".transfer-card").forEach((card) => {
         proofTl.fromTo(
           card,
           {
             x: Number(card.dataset.startX),
             y: Number(card.dataset.startY),
+            rotation: Number(card.dataset.rotate),
+            scale: 0.98,
+            opacity: 1,
           },
           {
-            x: Number(card.dataset.endX),
-            y: Number(card.dataset.endY),
-            duration: 0.42,
-            ease: "none",
+            keyframes: [
+              {
+                x: Number(card.dataset.clusterX),
+                y: Number(card.dataset.clusterY),
+                rotation: Number(card.dataset.rotate) * 0.35,
+                scale: 1,
+                duration: 0.3,
+                ease: "none",
+              },
+              {
+                x: 0,
+                y: 0,
+                rotation: 0,
+                scale: 1,
+                duration: 0.16,
+                ease: "none",
+              },
+            ],
           },
-          0.04 + index * 0.035
+          0.04
         );
       });
 
-      proofTl.to(".proof-cutout-text", { fill: "#ffffff", duration: 0.22, ease: "power2.in" }, 0.2);
+      proofTl
+        .to(".transfer-card", { opacity: 0, duration: 0.16, ease: "power2.in" }, 0.54)
+        .to(".transfer-card-stage", { opacity: 0, duration: 0.16, ease: "power2.in" }, 0.54)
+        .to(".proof-cutout-text", { opacity: 0.42, duration: 0.32, ease: "none" }, 0.18)
+        .to(".proof-cutout-text", { fill: "#ffffff", duration: 0.2, ease: "power2.in" }, 0.44)
+        .to(".proof-cutout-text", { opacity: 0, duration: 0.34, ease: "power2.in" }, 0.62)
+        .to(".proof-bg-wash", { opacity: 0, duration: 0.18, ease: "none" }, 0.78)
+        .to(".hero-darken", { opacity: 0, duration: 0.18, ease: "none" }, 0.8);
 
       const revealGroups = [
         { trigger: featuresRef.current, targets: ".feature-card" },
@@ -529,35 +556,46 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           <div className="relative flex h-dvh min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6 pb-8 pt-24 text-[#7D6661] sm:px-10 sm:pt-28 lg:px-16">
             <div className="absolute inset-0 bg-transparent" />
             <div className="proof-bg-wash absolute inset-0 opacity-0 mix-blend-multiply bg-[radial-gradient(circle_at_50%_46%,rgba(49,85,183,0.2),transparent_24%),radial-gradient(circle_at_40%_54%,rgba(202,40,81,0.2),transparent_30%),linear-gradient(135deg,rgba(255,227,179,0.32),rgba(247,216,202,0.28),rgba(255,177,115,0.26))]" />
-            <div className="pointer-events-none absolute inset-0 z-30 hidden xl:block">
+            <div className="transfer-card-stage pointer-events-none absolute inset-0 z-30 hidden xl:block">
               {transferCards.map((card) => (
                 <div
                   key={card.name}
                   data-start-x={card.startX}
                   data-start-y={card.startY}
-                  data-end-x={card.endX}
-                  data-end-y={card.endY}
-                  className={`transfer-card absolute left-1/2 top-1/2 w-64 -translate-x-1/2 -translate-y-1/2 rounded-[1.7rem] border border-white/72 bg-gradient-to-br ${card.gradient} p-5 text-left opacity-100 shadow-[0_12px_28px_rgba(202,40,81,0.07)]`}
+                  data-cluster-x={card.clusterX}
+                  data-cluster-y={card.clusterY}
+                  data-rotate={card.rotate}
+                  className={`transfer-card absolute left-1/2 top-1/2 aspect-[4/5] w-[17rem] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[2.1rem] border border-white/80 bg-gradient-to-br ${card.gradient} p-6 text-left`}
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${card.accent} text-sm font-black text-white shadow-[0_16px_40px_rgba(202,40,81,0.2)]`}>{card.initials}</div>
-                      <div>
-                        <p className="text-base font-black text-[#7D4F4D]">{card.name}</p>
-                        <p className="text-xs font-bold text-[#9B6B62]/72">{card.note}</p>
-                      </div>
-                    </div>
-                    <QrCode className="h-5 w-5 text-[#B59083]" />
+                  <div className="absolute right-5 top-5 opacity-70">
+                    <QrCode className={`h-8 w-8 ${card.text}`} />
                   </div>
-                  <div className="mt-5 rounded-2xl bg-[#FFF7EA]/86 px-4 py-3">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-[#B59083]">Tiền về ví nhóm</p>
-                    <p className="mt-1 text-2xl font-black tracking-tight text-[#CA2851]">{card.amount}</p>
+                  <div className={`absolute -bottom-10 -left-8 h-32 w-40 rounded-[55%] ${card.accent} opacity-16`} />
+                  <div className={`absolute -bottom-7 right-[-18%] h-28 w-40 rounded-[55%] ${card.accent} opacity-14`} />
+                  <div className={`absolute right-7 top-24 text-3xl ${card.text} opacity-18`}>{card.icon === "heart" ? "♥" : card.icon === "crown" ? "♛" : "✦"}</div>
+
+                  <div className="relative flex h-full flex-col">
+                    <div className={`flex h-16 w-16 items-center justify-center rounded-full ${card.accent} text-xl font-black text-white`}>{card.initials}</div>
+                    <div className="mt-6">
+                      <p className="text-2xl font-black tracking-[-0.04em] text-[#3F2A2A]">{card.name}</p>
+                      <p className={`mt-2 text-lg font-black ${card.text}`}>{card.note}</p>
+                    </div>
+                    <div className="mt-10 rounded-[1.7rem] bg-[#FFFDF5]/90 px-6 py-5">
+                      <p className="text-[0.72rem] font-black uppercase tracking-[0.24em] text-[#7C635F]/78">Tiền về ví nhóm</p>
+                      <p className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#CA2851]">{card.amount}</p>
+                    </div>
+                    <div className="mt-auto flex flex-col items-center text-center">
+                      <div className={`flex h-16 w-16 items-center justify-center rounded-full border-2 ${card.text} border-current bg-white/28 text-3xl font-black`}>
+                        {card.icon === "qr" ? <QrCode className="h-8 w-8" /> : card.icon === "crown" ? "♛" : card.icon === "shield" ? "◆" : card.icon === "heart" ? "♥" : "✓"}
+                      </div>
+                      <p className={`mt-4 text-base font-black leading-tight ${card.text}`}>Giao dịch thành công<br />Cảm ơn bạn!</p>
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
 
-            <svg className={`proof-copy pointer-events-none absolute inset-0 z-20 h-full w-full ${openSans.className}`} viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
+            <svg className={`proof-copy pointer-events-none absolute inset-0 z-20 h-full w-full ${openSans.className}`} viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
               <defs>
                 <mask id="proofTextCutout" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="100">
                   <rect width="200" height="100" fill="white" />
@@ -749,6 +787,13 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           mix-blend-mode: normal;
           opacity: 0.92;
           will-change: transform;
+        }
+
+        .transfer-card-stage,
+        .transfer-card,
+        .proof-copy {
+          will-change: transform, opacity;
+          transform: translateZ(0);
         }
 
         .proof-cutout-text {

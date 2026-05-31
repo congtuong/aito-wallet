@@ -88,10 +88,11 @@ async def test_monthly_service_integration(db_session):
 
 @pytest.mark.asyncio
 async def test_debts_service_integration(db_session):
-    """Test the debts endpoint works via the service layer."""
+    """Test the debts endpoint uses pending transfers (not balances)."""
     from app.services.reporting.service import ReportingService
     from app.models.tenant import Tenant
     from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
     from datetime import datetime
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
@@ -101,25 +102,86 @@ async def test_debts_service_integration(db_session):
         id=uuid.uuid4(),
         tenant_id=tenant.id,
         name="Alice",
-        balance=-50_000,
+        balance=0,
         joined_at=datetime.now(),
     )
     member2 = TenantMember(
         id=uuid.uuid4(),
         tenant_id=tenant.id,
         name="Bob",
-        balance=50_000,
+        balance=0,
         joined_at=datetime.now(),
     )
     db_session.add_all([member1, member2])
+    await db_session.flush()
+
+    # Create pending transfer A->B 50k
+    transfer = Transfer(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        from_member_id=member1.id,
+        to_member_id=member2.id,
+        amount=50_000,
+        description="test",
+        created_by=member1.id,
+        status="pending",
+        settlement_method="manual",
+        source="manual",
+    )
+    db_session.add(transfer)
     await db_session.commit()
 
-    # Test the service directly
     service = ReportingService(db_session)
     debts, total = await service.debts(tenant.id)
 
-    # Verify response structure
-    assert isinstance(debts, list)
+    assert total == 1
+    assert len(debts) == 1
+    assert debts[0].from_member_id == str(member1.id)
+    assert debts[0].to_member_id == str(member2.id)
+    assert debts[0].amount == 50_000
+
+
+@pytest.mark.asyncio
+async def test_debts_ignores_completed_transfers(db_session):
+    """Completed transfers should not appear in debt report."""
+    from app.services.reporting.service import ReportingService
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+    from datetime import datetime
+
+    tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+    db_session.add(tenant)
+
+    member1 = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Alice", balance=0, joined_at=datetime.now()
+    )
+    member2 = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0, joined_at=datetime.now()
+    )
+    db_session.add_all([member1, member2])
+    await db_session.flush()
+
+    completed = Transfer(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        from_member_id=member1.id,
+        to_member_id=member2.id,
+        amount=50_000,
+        description="test",
+        created_by=member1.id,
+        status="completed",
+        settlement_method="manual",
+        source="manual",
+    )
+    db_session.add(completed)
+    await db_session.commit()
+
+    service = ReportingService(db_session)
+    debts, total = await service.debts(tenant.id)
+
+    assert total == 0
+    assert debts == []
 
 
 @pytest.mark.asyncio

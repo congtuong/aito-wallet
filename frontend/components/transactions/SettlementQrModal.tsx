@@ -27,6 +27,7 @@ interface SettlementQrModalProps {
   onSuccess: () => void;
   batchId?: string;
   scope?: SettlementScope;
+  fromMemberId?: string;
 }
 
 export function SettlementQrModal({
@@ -40,6 +41,7 @@ export function SettlementQrModal({
   onSuccess,
   batchId,
   scope = "participant",
+  fromMemberId,
 }: SettlementQrModalProps) {
   const { t } = useLocale();
   const [isCreating, setIsCreating] = useState(true);
@@ -59,6 +61,7 @@ export function SettlementQrModal({
         } else {
           response = await settlementApi.create(tenantId, {
             to_member_id: toMemberId,
+            from_member_id: fromMemberId || undefined,
           });
         }
         setQrResponse(response);

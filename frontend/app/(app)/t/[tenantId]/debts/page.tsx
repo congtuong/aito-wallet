@@ -26,6 +26,7 @@ import type {
   DebtPair,
   DebtSummaryResponse,
   MemberResponse,
+  NetDebtPair,
   SettlementBatchResponse,
   TransferResponse,
 } from "@/lib/types";
@@ -90,6 +91,9 @@ export default function DebtsPage({
     null,
   );
   const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
+
+  const [simplifiedDebts, setSimplifiedDebts] = useState<NetDebtPair[]>([]);
+  const [isBulkCreating, setIsBulkCreating] = useState(false);
 
   const [settlementBatches, setSettlementBatches] = useState<
     SettlementBatchResponse[]
@@ -187,6 +191,40 @@ export default function DebtsPage({
       refreshSettlementBatches();
     }
   }, [activeStatus, currentMember, refreshSettlementBatches]);
+
+  const refreshSimplifiedDebts = useCallback(() => {
+    settlementApi
+      .simplified(tenantId)
+      .then((data) => setSimplifiedDebts(data))
+      .catch(() => {});
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (currentMember) refreshSimplifiedDebts();
+  }, [currentMember, refreshSimplifiedDebts]);
+
+  const handleBulkCreate = async (scope: "self" | "tenant") => {
+    setIsBulkCreating(true);
+    try {
+      const batches = await settlementApi.bulkCreate(tenantId, { scope });
+      toast.success(
+        scope === "self"
+          ? "Net settlements created for your debts"
+          : "All net settlements created",
+      );
+      if (batches.length > 0) {
+        refreshSettlementBatches();
+        refreshSimplifiedDebts();
+        refreshDebtPairs();
+        setActiveStatus("settlements");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to create net settlements");
+    } finally {
+      setIsBulkCreating(false);
+    }
+  };
 
   const hasAnimated = useRef(false);
   useEffect(() => {
@@ -407,6 +445,106 @@ export default function DebtsPage({
                         <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
                         <span className="hidden md:inline">
                           {t("debts.settleAll.settleBtn")}
+                        </span>
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Simplified Debts Section */}
+      {simplifiedDebts.length > 0 && (
+        <div className="animate-list rounded-[2.5rem] border border-primary/5 bg-card shadow-sm overflow-hidden">
+          <div className="p-6 pb-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Wallet className="h-5 w-5 text-primary" />
+                <h2 className="text-lg font-black tracking-tight">
+                  {t("debts.simplified.title")}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-xl font-bold border-primary/10 hover:bg-primary/5 hover:text-primary"
+                  onClick={() => handleBulkCreate("self")}
+                  disabled={isBulkCreating}
+                >
+                  {isBulkCreating ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : null}
+                  {t("debts.simplified.bulkCreateSelf")}
+                </Button>
+                {(currentMember?.role === "admin" || currentMember?.role === "owner") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl font-bold border-primary/10 hover:bg-primary/5 hover:text-primary"
+                    onClick={() => handleBulkCreate("tenant")}
+                    disabled={isBulkCreating}
+                  >
+                    {t("debts.simplified.bulkCreateTenant")}
+                  </Button>
+                )}
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              {t("debts.simplified.subtitle")}
+            </p>
+          </div>
+          <div className="p-6 pt-2 space-y-3">
+            {simplifiedDebts.map((pair) => (
+              <Card
+                key={`${pair.from_member_id}-${pair.to_member_id}`}
+                className="group hover:border-primary/20 hover:shadow-md transition-all rounded-[1.5rem] border-primary/5 bg-card"
+              >
+                <CardContent className="p-4 md:p-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
+                            {t("settlement.tab.from")}
+                          </p>
+                          <p className="font-black text-base md:text-lg truncate">
+                            {pair.from_member_name}
+                          </p>
+                        </div>
+                        <ArrowRight className="h-4 w-4 text-muted-foreground/30 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase font-black tracking-widest text-muted-foreground leading-none mb-1">
+                            {t("settlement.tab.to")}
+                          </p>
+                          <p className="font-black text-base md:text-lg truncate">
+                            {pair.to_member_name}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <p className="text-xl md:text-2xl font-black text-primary">
+                        {formatVnd(pair.net_amount)}
+                      </p>
+                      <Button
+                        className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
+                        onClick={() => {
+                          setSettlementTarget({
+                            to_member_id: pair.to_member_id,
+                            to_member_name: pair.to_member_name,
+                            total_amount: pair.net_amount,
+                            transfer_count: 1,
+                          });
+                          setIsSettlementModalOpen(true);
+                        }}
+                      >
+                        <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                        <span className="hidden md:inline">
+                          {t("debts.simplified.settleBtn")}
                         </span>
                       </Button>
                     </div>

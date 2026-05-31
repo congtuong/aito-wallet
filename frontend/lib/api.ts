@@ -20,6 +20,7 @@ import type {
   MemberResponse,
   MemberUpdate,
   MonthlyBreakdown,
+  NetDebtPair,
   NoteCreate,
   NoteResponse,
   NotificationResponse,
@@ -31,6 +32,7 @@ import type {
   RegisterRequest,
   ResetPasswordRequest,
   ForgotPasswordRequest,
+  BulkCreateRequest,
   DebtPair,
   DebtSummaryResponse,
   SettlementBatchResponse,
@@ -581,8 +583,10 @@ export const transferApi = {
 // --- Settlements ---
 
 export const settlementApi = {
-  debtPairs(tenantId: string): Promise<DebtPair[]> {
-    return request(`/api/tenants/${tenantId}/settlements/debt-pairs`)
+  debtPairs(tenantId: string, memberId?: string): Promise<DebtPair[]> {
+    const params = new URLSearchParams()
+    if (memberId) params.set('member_id', memberId)
+    return request(`/api/tenants/${tenantId}/settlements/debt-pairs?${params.toString()}`)
   },
 
   list(
@@ -616,6 +620,17 @@ export const settlementApi = {
     return request(`/api/tenants/${tenantId}/settlements/${batchId}/confirm`, {
       method: 'POST',
       body: JSON.stringify({ paid_amount: paidAmount }),
+    })
+  },
+
+  simplified(tenantId: string): Promise<NetDebtPair[]> {
+    return request(`/api/tenants/${tenantId}/settlements/simplified`)
+  },
+
+  bulkCreate(tenantId: string, data: BulkCreateRequest): Promise<SettlementQrResponse[]> {
+    return request(`/api/tenants/${tenantId}/settlements/bulk-create`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   },
 

@@ -326,6 +326,7 @@ export interface SettlementQrResponse {
 export interface SettlementCreateRequest {
   to_member_id: string
   bank_config_id?: string | null
+  from_member_id?: string | null
 }
 
 export interface SettlementConfirmRequest {
@@ -333,6 +334,19 @@ export interface SettlementConfirmRequest {
 }
 
 export type SettlementScope = 'participant' | 'tenant'
+
+export interface NetDebtPair {
+  from_member_id: string
+  to_member_id: string
+  from_member_name: string
+  to_member_name: string
+  net_amount: number
+}
+
+export interface BulkCreateRequest {
+  scope: 'self' | 'tenant'
+  bank_config_id?: string | null
+}
 
 export interface DebtSummaryResponse {
   total_pending_amount: number

@@ -176,28 +176,44 @@ async def test_monthly_breakdown(db_session):
 async def test_debt_report(db_session):
     tenant_id = uuid.uuid4()
 
+    alice = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant_id, name="Alice", balance=0, joined_at=datetime.now()
+    )
+    bob = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant_id, name="Bob", balance=0, joined_at=datetime.now()
+    )
+    charlie = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant_id, name="Charlie", balance=0, joined_at=datetime.now()
+    )
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    # Alice owes Bob 30k and Charlie 20k (pending transfers)
     db_session.add_all(
         [
-            TenantMember(
+            Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                name="Alice",
-                balance=-50_000,
-                joined_at=datetime.now(),
+                from_member_id=alice.id,
+                to_member_id=bob.id,
+                amount=30_000,
+                description="test",
+                created_by=alice.id,
+                status="pending",
+                settlement_method="manual",
+                source="manual",
             ),
-            TenantMember(
+            Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                name="Bob",
-                balance=30_000,
-                joined_at=datetime.now(),
-            ),
-            TenantMember(
-                id=uuid.uuid4(),
-                tenant_id=tenant_id,
-                name="Charlie",
-                balance=20_000,
-                joined_at=datetime.now(),
+                from_member_id=alice.id,
+                to_member_id=charlie.id,
+                amount=20_000,
+                description="test",
+                created_by=alice.id,
+                status="pending",
+                settlement_method="manual",
+                source="manual",
             ),
         ]
     )
@@ -205,7 +221,7 @@ async def test_debt_report(db_session):
 
     debts, total_count = await ReportingService(db_session).debts(tenant_id)
 
-    assert len(debts) >= 1
+    assert total_count >= 1
     for debt in debts:
         assert debt.from_member_id
         assert debt.to_member_id

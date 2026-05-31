@@ -1350,6 +1350,59 @@ async def list_settlements(
         return await settlement_tools.list_settlements(db, tenant_id, status)
 
 
+@mcp.tool()
+async def get_simplified_debts() -> dict:
+    """Get pairwise net debts (simplified debts) for the current tenant.
+
+    For each member pair, computes net pending debt by netting transfers in both
+    directions. Returns minimal payments needed to clear all debts.
+
+    Returns:
+        Structured dict: {success, message, data: {simplified_debts: [
+        {from_member_id, to_member_id, from_member_name, to_member_name, net_amount}]}}.
+
+    Also see: get_debt_pairs() for current member's aggregated debts per creditor.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await settlement_tools.get_simplified_debts(db, tenant_id)
+
+
+@mcp.tool()
+async def bulk_create_net_settlements(
+    scope: str,
+    bank_config_id: str | None = None,
+) -> dict:
+    """Create net settlement batches for all pairwise net debts.
+
+    For each member pair with a net debt, marks all original pending transfers as
+    completed, creates a synthetic transfer for the net amount, and a settlement
+    batch with a VietQR code.
+
+    WORKFLOW: get_simplified_debts → bulk_create_net_settlements → (payer pays)
+
+    Args:
+        scope: 'self' to settle current member's net debts only.
+               'tenant' to settle all net debts (admin/owner only).
+        bank_config_id: Optional bank config UUID to specify which bank account to use.
+            If omitted, resolves via: tenant default config → creditor's personal bank info.
+
+    Returns:
+        Structured dict: {success, message, data: {batches: [{batch_id, from_member_name,
+        to_member_name, total_amount, transfer_count, status, transfer_content,
+        bank_name, bank_account_number, bank_account_name, qr_payload}]}}.
+
+    Raises:
+        ValueError: If scope is invalid or requester lacks permissions.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await settlement_tools.bulk_create_net_settlements(
+            db, tenant_id, scope, bank_config_id, requester_member_id=member_id,
+        )
+
+
 async def health_check(request):
     """Health check endpoint that bypasses auth."""
     return JSONResponse({"status": "healthy", "service": "badminton-mcp"})

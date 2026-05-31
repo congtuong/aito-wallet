@@ -187,6 +187,9 @@ class ReportingService:
     ) -> tuple[list[DebtEntry], int]:
         """Generate debt report showing who owes whom with simplification.
 
+        Uses only pending/progressing transfers (not member balances) so the
+        report reflects actual outstanding debts.
+
         Args:
             tenant_id: Tenant to generate report for
             page: Page number
@@ -195,74 +198,40 @@ class ReportingService:
         Returns:
             Tuple of (paginated list of debt entries, total count)
         """
-        # Get all members with their balances
-        stmt_members = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
-        result_members = await self.db.execute(stmt_members)
-        members = result_members.scalars().all()
+        # Fetch pending transfers (exclude topups)
+        stmt_transfers = select(Transfer).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.from_member_id.is_not(None),
+            Transfer.status.in_(["pending", "progressing"]),
+        )
+        result_transfers = await self.db.execute(stmt_transfers)
+        transfers = result_transfers.scalars().all()
 
-        # Create a mapping of member_id to member
-        member_map: dict[uuid.UUID, TenantMember] = {m.id: m for m in members}
-
-        # Build debt list based on balances
-        # Members with negative balances owe money
-        # Members with positive balances are owed money
-        debts: list[dict] = []
-
-        for member in members:
-            if member.balance < 0:
-                # Member owes money - create debt entries
-                # We'll simplify this later
-                debts.append(
-                    {
-                        "from_member_id": member.id,
-                        "to_member_id": None,  # Will be determined by simplification
-                        "amount": -member.balance,
-                    }
-                )
-
-        # For now, create a simplified version where
-        # we match negative balances to positive balances
-        debtors: list[tuple[uuid.UUID, int]] = [
-            (m.id, -m.balance) for m in members if m.balance < 0
-        ]
-        creditors: list[tuple[uuid.UUID, int]] = [
-            (m.id, m.balance) for m in members if m.balance > 0
-        ]
-
-        # Match debtors to creditors
+        # Build raw debt list from actual pending transfers
         raw_debts: list[dict] = []
-        i = j = 0
-
-        while i < len(debtors) and j < len(creditors):
-            debtor_id, debtor_owes = debtors[i]
-            creditor_id, creditor_is_owed = creditors[j]
-
-            amount = min(debtor_owes, creditor_is_owed)
-
-            if amount > 0:
-                raw_debts.append(
-                    {
-                        "from_member_id": debtor_id,
-                        "to_member_id": creditor_id,
-                        "amount": amount,
-                    }
-                )
-
-            debtor_owes -= amount
-            creditor_is_owed -= amount
-
-            if debtor_owes == 0:
-                i += 1
-            else:
-                debtors[i] = (debtor_id, debtor_owes)
-
-            if creditor_is_owed == 0:
-                j += 1
-            else:
-                creditors[j] = (creditor_id, creditor_is_owed)
+        for t in transfers:
+            raw_debts.append(
+                {
+                    "from_member_id": t.from_member_id,
+                    "to_member_id": t.to_member_id,
+                    "amount": t.amount,
+                }
+            )
 
         # Simplify debts
         simplified = simplify_debts(raw_debts)
+
+        # Fetch member names for result
+        member_ids = {d["from_member_id"] for d in simplified} | {
+            d["to_member_id"] for d in simplified
+        }
+        member_map: dict[uuid.UUID, TenantMember] = {}
+        if member_ids:
+            stmt_members = select(TenantMember).where(
+                TenantMember.id.in_(list(member_ids))
+            )
+            result_members = await self.db.execute(stmt_members)
+            member_map = {m.id: m for m in result_members.scalars().all()}
 
         # Convert to DebtEntry with member names
         result: list[DebtEntry] = []

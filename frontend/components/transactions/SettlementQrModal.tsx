@@ -5,7 +5,7 @@ import Image from "next/image";
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import { formatVnd, settlementApi } from "@/lib/api";
-import type { SettlementQrResponse } from "@/lib/types";
+import type { SettlementQrResponse, SettlementScope } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, X, CheckCircle2, Landmark, Banknote } from "lucide-react";
@@ -26,6 +26,7 @@ interface SettlementQrModalProps {
   onClose: () => void;
   onSuccess: () => void;
   batchId?: string;
+  scope?: SettlementScope;
 }
 
 export function SettlementQrModal({
@@ -38,6 +39,7 @@ export function SettlementQrModal({
   onClose,
   onSuccess,
   batchId,
+  scope = "participant",
 }: SettlementQrModalProps) {
   const { t } = useLocale();
   const [isCreating, setIsCreating] = useState(true);
@@ -53,7 +55,7 @@ export function SettlementQrModal({
       try {
         let response: SettlementQrResponse;
         if (batchId) {
-          response = await settlementApi.get(tenantId, batchId);
+          response = await settlementApi.get(tenantId, batchId, scope);
         } else {
           response = await settlementApi.create(tenantId, {
             to_member_id: toMemberId,
@@ -80,7 +82,7 @@ export function SettlementQrModal({
       }
     }
     init();
-  }, [tenantId, toMemberId, batchId, t]);
+  }, [tenantId, toMemberId, batchId, scope, t]);
 
   const handleConfirm = async (amount: number) => {
     if (!qrResponse || amount <= 0) return;

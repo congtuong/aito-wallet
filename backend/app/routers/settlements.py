@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,12 @@ from app.services.settlements.service import SettlementService
 from app.shared.dependencies import get_tenant_member
 
 router = APIRouter(prefix="/api/tenants", tags=["settlements"])
+
+
+SettlementScope = Annotated[
+    str,
+    Query(pattern="^(participant|tenant)$"),
+]
 
 
 # --- Request/Response schemas ---
@@ -84,10 +90,12 @@ async def list_settlements(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
     status: str | None = None,
+    scope: SettlementScope = "participant",
 ):
-    """List settlement batches for a tenant, optionally filtered by status."""
+    """List settlement batches for current participant by default."""
     service = SettlementService(db)
-    batches = await service.list_batches(tenant_id, status=status)
+    member_id = _resolve_settlement_scope_member_id(current_member, scope)
+    batches = await service.list_batches(tenant_id, member_id=member_id, status=status)
 
     responses = []
     for batch in batches:
@@ -137,13 +145,15 @@ async def get_settlement(
     batch_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
+    scope: SettlementScope = "participant",
 ):
-    """Get settlement batch details with QR data."""
+    """Get settlement batch details with participant visibility by default."""
     batch = await db.get(SettlementBatch, batch_id)
     if not batch or batch.tenant_id != tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
         )
+    _ensure_settlement_batch_visible(batch, current_member, scope)
 
     qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
     batch_resp = _batch_to_response(batch)
@@ -289,6 +299,42 @@ async def _generate_qr_for_batch(
     }
 
     return qr_payload, bank_details
+
+
+def _resolve_settlement_scope_member_id(
+    current_member: TenantMember,
+    scope: str,
+) -> uuid.UUID | None:
+    if scope == "tenant":
+        _ensure_admin_settlement_scope(current_member)
+        return None
+    return current_member.id
+
+
+def _ensure_settlement_batch_visible(
+    batch: SettlementBatch,
+    current_member: TenantMember,
+    scope: str,
+) -> None:
+    if scope == "tenant":
+        _ensure_admin_settlement_scope(current_member)
+        return
+    if (
+        batch.from_member_id != current_member.id
+        and batch.to_member_id != current_member.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Settlement not found",
+        )
+
+
+def _ensure_admin_settlement_scope(current_member: TenantMember) -> None:
+    if current_member.role not in ("admin", "owner"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can access tenant-wide settlements",
+        )
 
 
 def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:

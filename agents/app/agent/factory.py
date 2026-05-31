@@ -10,9 +10,10 @@ import logging
 
 import os
 from agno.agent import Agent
+from agno.guardrails import PIIDetectionGuardrail, PromptInjectionGuardrail
+from agno.skills import Skills, LocalSkills
 from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
-from agno.skills import Skills, LocalSkills
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.providers import create_model, resolve_api_key
@@ -105,13 +106,14 @@ async def create_agent(
         db=get_agno_db(),
         tools=tools,
         skills=skills,
+        pre_hooks=[PromptInjectionGuardrail(), PIIDetectionGuardrail()],
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         user_id=user_id,
         session_state={"tenant_id": tenant_id, "member_id": member_id},
-        # History: summary of full conversation (compaction) + last 5 turns verbatim
+        # History: summary of full conversation (compaction) + last 20 turns verbatim
         add_history_to_context=True,
-        num_history_runs=5,
+        num_history_runs=20,
         add_session_summary_to_context=True,
         enable_session_summaries=True,
         add_session_state_to_context=True,

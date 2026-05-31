@@ -23,10 +23,11 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 import type {
-  MemberResponse,
-  TransferResponse,
   DebtPair,
+  DebtSummaryResponse,
+  MemberResponse,
   SettlementBatchResponse,
+  TransferResponse,
 } from "@/lib/types";
 import {
   Card,
@@ -74,12 +75,7 @@ export default function DebtsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeStatus, setActiveStatus] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [summary, setSummary] = useState<{
-    total_pending_amount: number;
-    pending_count: number;
-    progressing_count: number;
-    my_pending_amount: number;
-  } | null>(null);
+  const [summary, setSummary] = useState<DebtSummaryResponse | null>(null);
   const [summaryKey, setSummaryKey] = useState(0);
 
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(
@@ -181,7 +177,7 @@ export default function DebtsPage({
 
   const refreshSettlementBatches = useCallback(() => {
     settlementApi
-      .list(tenantId)
+      .list(tenantId, undefined, "participant")
       .then((data) => setSettlementBatches(data))
       .catch(() => {});
   }, [tenantId]);
@@ -309,7 +305,7 @@ export default function DebtsPage({
               {t("debts.summary.pendingDebt")}
             </CardDescription>
             <CardTitle className="text-3xl font-black text-primary">
-              {formatVnd(summary?.total_pending_amount || 0)}
+              {formatVnd(summary?.my_pending_amount || 0)}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -349,7 +345,7 @@ export default function DebtsPage({
               {t("debts.summary.awaitingVerification")}
             </CardDescription>
             <CardTitle className="text-3xl font-black">
-              {summary?.progressing_count || 0}
+              {`${summary?.progressing_count || 0} reviewing`}
             </CardTitle>
           </CardHeader>
           <CardContent className="relative z-10">
@@ -788,6 +784,11 @@ export default function DebtsPage({
                 currentMember?.role === "owner"
               }
               batchId={viewBatch.id}
+              scope={
+                currentMember?.role === "admin" || currentMember?.role === "owner"
+                  ? "tenant"
+                  : "participant"
+              }
               onClose={() => {
                 setIsViewBatchModalOpen(false);
                 setViewBatch(null);

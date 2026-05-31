@@ -49,8 +49,10 @@ async def test_get_or_create_session_new_session(db_session, tenant_id, member_i
 async def test_get_or_create_session_existing_session(mock_db_session, tenant_id, member_id, mock_agent_session_model):
     """Test loading existing session."""
     # Mock the query to return existing session
+    mock_scalars = MagicMock()
+    mock_scalars.first.return_value = mock_agent_session_model
     mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_agent_session_model
+    mock_result.scalars.return_value = mock_scalars
     mock_db_session.execute.return_value = mock_result
 
     session = await get_or_create_session(
@@ -81,11 +83,15 @@ async def test_get_or_create_session_per_member_isolation(mock_db_session, tenan
     mock_session_2.member_id = member_id_2
 
     # First call returns session 1, second call returns session 2
+    mock_scalars_1 = MagicMock()
+    mock_scalars_1.first.return_value = mock_session_1
     mock_result_1 = MagicMock()
-    mock_result_1.scalar_one_or_none.return_value = mock_session_1
+    mock_result_1.scalars.return_value = mock_scalars_1
 
+    mock_scalars_2 = MagicMock()
+    mock_scalars_2.first.return_value = mock_session_2
     mock_result_2 = MagicMock()
-    mock_result_2.scalar_one_or_none.return_value = mock_session_2
+    mock_result_2.scalars.return_value = mock_scalars_2
 
     mock_db_session.execute.side_effect = [mock_result_1, mock_result_2]
 

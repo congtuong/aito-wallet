@@ -332,6 +332,15 @@ export interface SettlementConfirmRequest {
   paid_amount: number
 }
 
+export type SettlementScope = 'participant' | 'tenant'
+
+export interface DebtSummaryResponse {
+  total_pending_amount: number
+  pending_count: number
+  progressing_count: number
+  my_pending_amount: number
+}
+
 // --- Recurring ---
 
 export type RecurringCashOutLineItemCreate = ParticipantScopedLineItemCreate

@@ -6,6 +6,28 @@ from agno.agent import Agent
 
 from app.agent.execution.types import ExecutionState, PendingAction, PendingActionType
 
+
+async def clear_persisted_pending_action(session_id: str, agno_db: Any) -> bool:
+    """Clear persisted pending action for an existing Agno session."""
+    from agno.db.base import SessionType
+
+    session = await agno_db.get_session(session_id=session_id, session_type=SessionType.AGENT)
+    if not session:
+        return False
+
+    session_data = getattr(session, "session_data", None) or {}
+    session_state = session_data.get(SESSION_STATE_KEY) if isinstance(session_data, dict) else None
+    merged_state = merge_session_state_update(
+        session_state if isinstance(session_state, dict) else {},
+        build_clear_pending_action_update(),
+    )
+    session.session_data = {
+        **session_data,
+        SESSION_STATE_KEY: merged_state,
+    }
+    await agno_db.upsert_session(session)
+    return True
+
 EXECUTION_STATE_KEY = "execution_state"
 SESSION_STATE_KEY = "session_state"
 
@@ -46,10 +68,10 @@ async def load_execution_state(
         persisted_state = _parse_execution_state(_extract_session_state_container(session_data))
 
     fallback_execution_state = _parse_execution_state(_extract_session_state_container(fallback_state))
-    if not fallback_execution_state.is_empty:
-        return fallback_execution_state
+    if not persisted_state.is_empty:
+        return persisted_state
 
-    return persisted_state
+    return fallback_execution_state
 
 
 def build_session_state(

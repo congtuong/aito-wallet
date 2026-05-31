@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = "015_add_cash_out_discounts"
-down_revision = "014_add_external_session_key_to_agent_sessions"
+down_revision = "014_agent_session_external_key"
 branch_labels = None
 depends_on = None
 

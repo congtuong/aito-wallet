@@ -170,8 +170,8 @@
   "hotPaths": [
     {
       "path": "",
-      "accessCount": 119,
-      "lastAccessed": 1779484232587,
+      "accessCount": 121,
+      "lastAccessed": 1779822178912,
       "type": "directory"
     },
     {
@@ -182,8 +182,8 @@
     },
     {
       "path": "lib/api.ts",
-      "accessCount": 48,
-      "lastAccessed": 1779480550173,
+      "accessCount": 53,
+      "lastAccessed": 1780206391580,
       "type": "directory"
     },
     {
@@ -194,14 +194,14 @@
     },
     {
       "path": "lib/types.ts",
-      "accessCount": 26,
-      "lastAccessed": 1779480458300,
+      "accessCount": 29,
+      "lastAccessed": 1779822281282,
       "type": "directory"
     },
     {
       "path": "components/transactions/SettlementQrModal.tsx",
-      "accessCount": 21,
-      "lastAccessed": 1779467060992,
+      "accessCount": 29,
+      "lastAccessed": 1780206391082,
       "type": "file"
     },
     {
@@ -223,6 +223,12 @@
       "type": "file"
     },
     {
+      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
+      "accessCount": 17,
+      "lastAccessed": 1780206391532,
+      "type": "file"
+    },
+    {
       "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
       "accessCount": 15,
       "lastAccessed": 1779481773657,
@@ -241,15 +247,15 @@
       "type": "directory"
     },
     {
-      "path": "components/notifications/__tests__/SettlementConfirmAction.test.tsx",
-      "accessCount": 12,
-      "lastAccessed": 1779427159695,
+      "path": "components/notifications/handlers/SettlementConfirmAction.tsx",
+      "accessCount": 13,
+      "lastAccessed": 1780206432629,
       "type": "file"
     },
     {
-      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
-      "accessCount": 10,
-      "lastAccessed": 1779466000375,
+      "path": "components/notifications/__tests__/SettlementConfirmAction.test.tsx",
+      "accessCount": 12,
+      "lastAccessed": 1779427159695,
       "type": "file"
     },
     {
@@ -281,12 +287,6 @@
       "accessCount": 8,
       "lastAccessed": 1779465200664,
       "type": "directory"
-    },
-    {
-      "path": "components/notifications/handlers/SettlementConfirmAction.tsx",
-      "accessCount": 8,
-      "lastAccessed": 1779466000409,
-      "type": "file"
     },
     {
       "path": "components/notifications/NotificationActionRenderer.tsx",

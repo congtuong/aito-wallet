@@ -8,6 +8,7 @@ import pytest
 from app.agent.execution.state import (
     build_clear_pending_action_update,
     build_session_state,
+    clear_persisted_pending_action,
     load_execution_state,
     merge_session_state_update,
 )
@@ -15,7 +16,7 @@ from app.agent.execution.types import PendingAction, PendingActionType
 
 
 @pytest.mark.asyncio
-async def test_load_execution_state_merges_run_input_state_with_session_state() -> None:
+async def test_load_execution_state_prefers_persisted_state_over_fallback() -> None:
     agent = Mock()
     agent.aget_session = AsyncMock(
         return_value=SimpleNamespace(
@@ -48,8 +49,8 @@ async def test_load_execution_state_merges_run_input_state_with_session_state() 
     )
 
     assert execution_state.pending_action is not None
-    assert execution_state.pending_action.type is PendingActionType.CONFIRMATION
-    assert execution_state.pending_action.payload == {"members": ["Gina"]}
+    assert execution_state.pending_action.type is PendingActionType.CLARIFICATION
+    assert execution_state.pending_action.payload == {"question": "Which members joined?"}
 
 
 def test_build_session_state_includes_serialized_execution_state() -> None:
@@ -69,6 +70,34 @@ def test_build_session_state_includes_serialized_execution_state() -> None:
     assert session_state["execution_state"]["pending_action"]["payload"] == {
         "members": ["Gina", "Kevin"]
     }
+
+
+@pytest.mark.asyncio
+async def test_load_execution_state_uses_fallback_when_persisted_is_empty() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={"session_state": {"execution_state": {"pending_action": None}}}
+        )
+    )
+
+    execution_state = await load_execution_state(
+        agent,
+        session_id="thread-123",
+        fallback_state={
+            "execution_state": {
+                "pending_action": {
+                    "type": "confirmation",
+                    "reason": "missing_members",
+                    "payload": {"members": ["Gina"]},
+                }
+            }
+        },
+    )
+
+    assert execution_state.pending_action is not None
+    assert execution_state.pending_action.type is PendingActionType.CONFIRMATION
+    assert execution_state.pending_action.payload == {"members": ["Gina"]}
 
 
 @pytest.mark.asyncio
@@ -143,3 +172,62 @@ def test_merge_session_state_update_clears_pending_action_without_losing_other_s
     assert merged["member_id"] == "member-123"
     assert merged["preferences"] == {"language": "vi"}
     assert merged["execution_state"]["pending_action"] is None
+
+
+def test_merge_session_state_update_clears_nested_pending_action_from_session_state_container() -> None:
+    raw_session_data = {
+        "session_state": {
+            "tenant_id": "tenant-123",
+            "preferences": {"language": "vi"},
+            "execution_state": {
+                "pending_action": {
+                    "type": "confirmation",
+                    "reason": "missing_members",
+                    "payload": {"members": ["Gina"]},
+                }
+            },
+        },
+        "other_root_key": "kept",
+    }
+
+    merged_session_state = merge_session_state_update(
+        raw_session_data["session_state"],
+        build_clear_pending_action_update(),
+    )
+
+    assert merged_session_state["tenant_id"] == "tenant-123"
+    assert merged_session_state["preferences"] == {"language": "vi"}
+    assert merged_session_state["execution_state"]["pending_action"] is None
+    assert raw_session_data["other_root_key"] == "kept"
+
+
+@pytest.mark.asyncio
+async def test_clear_persisted_pending_action_updates_nested_session_state() -> None:
+    session = SimpleNamespace(
+        session_data={
+            "session_state": {
+                "tenant_id": "tenant-123",
+                "preferences": {"language": "vi"},
+                "execution_state": {
+                    "pending_action": {
+                        "type": "confirmation",
+                        "reason": "missing_members",
+                        "payload": {"members": ["Gina"]},
+                    }
+                },
+            },
+            "other_root_key": "kept",
+        }
+    )
+    agno_db = Mock()
+    agno_db.get_session = AsyncMock(return_value=session)
+    agno_db.upsert_session = AsyncMock()
+
+    updated = await clear_persisted_pending_action("thread-123", agno_db)
+
+    assert updated is True
+    agno_db.upsert_session.assert_awaited_once_with(session)
+    assert session.session_data["session_state"]["tenant_id"] == "tenant-123"
+    assert session.session_data["session_state"]["preferences"] == {"language": "vi"}
+    assert session.session_data["session_state"]["execution_state"]["pending_action"] is None
+    assert session.session_data["other_root_key"] == "kept"

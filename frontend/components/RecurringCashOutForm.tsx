@@ -68,11 +68,13 @@ export function RecurringCashOutForm({
   const [category, setCategory] = useState<CashOutCategory>((initialData?.category as CashOutCategory) ?? 'booking')
   const [paidById, setPaidById] = useState(initialData?.paid_by ?? '')
   const [cronPattern, setCronPattern] = useState(initialData?.cron_pattern ?? 'weekly:sat')
+  const [discountAmount, setDiscountAmount] = useState(initialData?.discount_amount ?? 0)
   const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>(
     initialData?.line_items.map((item) => ({
       description: item.description,
       quantity: item.quantity,
       unit_price: item.unit_price,
+      discount_amount: item.discount_amount,
       split_type: item.split_type,
       participant_ids: item.participant_ids,
       custom_amounts: item.custom_amounts,
@@ -118,7 +120,15 @@ export function RecurringCashOutForm({
     }
 
     const totalAmount = calculateLineItemsTotal(lineItems)
-    if (totalAmount <= 0) {
+    if (discountAmount < 0) {
+      toast.error('Recurring discount cannot be negative')
+      return
+    }
+    if (discountAmount > totalAmount) {
+      toast.error('Recurring discount cannot exceed remaining line total')
+      return
+    }
+    if (totalAmount - discountAmount <= 0) {
       toast.error('Please enter a valid amount')
       return
     }
@@ -129,6 +139,7 @@ export function RecurringCashOutForm({
         paid_by: paidById,
         title,
         category,
+        discount_amount: discountAmount,
         line_items: lineItems,
         cron_pattern: cronPattern,
       })
@@ -205,6 +216,18 @@ export function RecurringCashOutForm({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="discountAmount">Recurring discount</Label>
+            <Input
+              id="discountAmount"
+              type="number"
+              min={0}
+              step={1000}
+              value={discountAmount || ''}
+              onChange={(event) => setDiscountAmount(parseInt(event.target.value, 10) || 0)}
+            />
           </div>
         </CardContent>
       </Card>

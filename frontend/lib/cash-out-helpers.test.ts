@@ -16,6 +16,7 @@ describe('cash-out-helpers', () => {
       description: '',
       quantity: 1,
       unit_price: 0,
+      discount_amount: 0,
       split_type: 'equal',
       participant_ids: ['a', 'b'],
     })
@@ -28,6 +29,28 @@ describe('cash-out-helpers', () => {
         { description: 'Shuttles', quantity: 2, unit_price: 25000, participant_ids: ['a', 'b'] },
       ]),
       350000,
+    )
+  })
+
+  test('calculateLineItemsTotal subtracts line discount_amount', () => {
+    assert.equal(
+      calculateLineItemsTotal([
+        {
+          description: 'Court',
+          quantity: 1,
+          unit_price: 120000,
+          discount_amount: 20000,
+          participant_ids: ['a', 'b'],
+        },
+        {
+          description: 'Shuttles',
+          quantity: 2,
+          unit_price: 25000,
+          discount_amount: 0,
+          participant_ids: ['a', 'b'],
+        },
+      ]),
+      150000,
     )
   })
 
@@ -142,7 +165,8 @@ describe('cash-out-helpers', () => {
         description: 'Snacks',
         quantity: 1,
         unit_price: 120000,
-        amount: 120000,
+        discount_amount: 20000,
+        amount: 100000,
         cash_out_id: 'cash-out-1',
         created_at: '2026-04-16T00:00:00Z',
         id: 'line-1',
@@ -175,6 +199,7 @@ describe('cash-out-helpers', () => {
         description: 'Snacks',
         quantity: 1,
         unit_price: 120000,
+        discount_amount: 20000,
         split_type: 'custom',
         participant_ids: ['a', 'b', 'c'],
         custom_amounts: {
@@ -192,6 +217,7 @@ describe('cash-out-helpers', () => {
         description: 'Court',
         quantity: 1,
         unit_price: 300000,
+        discount_amount: 10000,
         split_type: 'percentage',
         participant_ids: ['a', 'b', 'c'],
         percentages: {
@@ -205,6 +231,7 @@ describe('cash-out-helpers', () => {
         description: 'Court',
         quantity: 1,
         unit_price: 300000,
+        discount_amount: 10000,
         split_type: 'percentage',
         participant_ids: ['a', 'b', 'c'],
         percentages: {

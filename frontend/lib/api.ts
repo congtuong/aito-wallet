@@ -32,10 +32,12 @@ import type {
   ResetPasswordRequest,
   ForgotPasswordRequest,
   DebtPair,
+  DebtSummaryResponse,
   SettlementBatchResponse,
   SettlementConfirmRequest,
   SettlementCreateRequest,
   SettlementQrResponse,
+  SettlementScope,
   ReportSummary,
   TenantCreate,
   TenantJoin,
@@ -558,7 +560,7 @@ export const transferApi = {
     return request(`/api/transfers/${tenantId}?${params}`)
   },
 
-  debtSummary(tenantId: string): Promise<{ total_pending_amount: number; pending_count: number; progressing_count: number; my_pending_amount: number }> {
+  debtSummary(tenantId: string): Promise<DebtSummaryResponse> {
     return request(`/api/transfers/${tenantId}/debt-summary`)
   },
 
@@ -583,9 +585,15 @@ export const settlementApi = {
     return request(`/api/tenants/${tenantId}/settlements/debt-pairs`)
   },
 
-  list(tenantId: string, status?: string): Promise<SettlementBatchResponse[]> {
-    const query = status ? `?status=${status}` : ''
-    return request(`/api/tenants/${tenantId}/settlements${query}`)
+  list(
+    tenantId: string,
+    status?: string,
+    scope: SettlementScope = 'participant',
+  ): Promise<SettlementBatchResponse[]> {
+    const params = new URLSearchParams()
+    if (status) params.set('status', status)
+    params.set('scope', scope)
+    return request(`/api/tenants/${tenantId}/settlements?${params.toString()}`)
   },
 
   create(tenantId: string, data: SettlementCreateRequest): Promise<SettlementQrResponse> {
@@ -595,8 +603,13 @@ export const settlementApi = {
     })
   },
 
-  get(tenantId: string, batchId: string): Promise<SettlementQrResponse> {
-    return request(`/api/tenants/${tenantId}/settlements/${batchId}`)
+  get(
+    tenantId: string,
+    batchId: string,
+    scope: SettlementScope = 'participant',
+  ): Promise<SettlementQrResponse> {
+    const params = new URLSearchParams({ scope })
+    return request(`/api/tenants/${tenantId}/settlements/${batchId}?${params.toString()}`)
   },
 
   confirm(tenantId: string, batchId: string, paidAmount: number): Promise<SettlementBatchResponse> {

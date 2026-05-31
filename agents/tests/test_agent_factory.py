@@ -4,6 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch, Mock
 
 import pytest
 
+from agno.guardrails import PIIDetectionGuardrail, PromptInjectionGuardrail
+
 from app.agent.factory import create_agent
 from app.agent.prompts import SYSTEM_PROMPT
 from app.auth_context import auth_token_var
@@ -42,6 +44,10 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         call_kwargs = mock_agent_cls.call_args[1]
         assert call_kwargs["model"] == mock_model
         assert call_kwargs["tools"] == [mock_mcp_tools]
+        pre_hooks = call_kwargs["pre_hooks"]
+        assert len(pre_hooks) == 2
+        assert any(isinstance(hook, PromptInjectionGuardrail) for hook in pre_hooks)
+        assert any(isinstance(hook, PIIDetectionGuardrail) for hook in pre_hooks)
         assert call_kwargs["instructions"] == [SYSTEM_PROMPT]
         assert call_kwargs["session_id"] == session_id
         assert call_kwargs["session_state"] == {
@@ -49,7 +55,7 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
             "member_id": str(member_id)
         }
         assert call_kwargs["add_history_to_context"] is True
-        assert call_kwargs["num_history_runs"] == 5
+        assert call_kwargs["num_history_runs"] == 20
         assert call_kwargs["add_session_state_to_context"] is True
         assert call_kwargs["enable_agentic_state"] is True
         assert call_kwargs["read_chat_history"] is True

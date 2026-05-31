@@ -140,8 +140,8 @@
   "hotPaths": [
     {
       "path": "",
-      "accessCount": 63,
-      "lastAccessed": 1779561777210,
+      "accessCount": 64,
+      "lastAccessed": 1779823471650,
       "type": "directory"
     },
     {
@@ -154,6 +154,12 @@
       "path": "app/shared/dependencies.py",
       "accessCount": 14,
       "lastAccessed": 1779561016321,
+      "type": "file"
+    },
+    {
+      "path": "app/services/cash_outs/service.py",
+      "accessCount": 11,
+      "lastAccessed": 1779823618441,
       "type": "file"
     },
     {
@@ -202,12 +208,6 @@
       "path": "app/main.py",
       "accessCount": 6,
       "lastAccessed": 1779012076699,
-      "type": "file"
-    },
-    {
-      "path": "app/services/cash_outs/service.py",
-      "accessCount": 5,
-      "lastAccessed": 1776580640635,
       "type": "file"
     },
     {

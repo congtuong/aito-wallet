@@ -1344,3 +1344,79 @@ async def test_validate_cash_out_rejects_invalid_percentage_split(db_session):
     assert result["ok"] is False
     assert result["missing_members"] == []
     assert any("100" in error for error in result["errors"])
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_supports_line_item_discount_amount(db_session):
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 120000,
+                "discount_amount": 20000,
+                "participant_names": ["Alice", "Bob"],
+            }
+        ],
+    )
+
+    assert result["ok"] is True
+    assert result["computed_total"] == 100000
+    assert result["normalized_draft"]["total_amount"] == 100000
+    assert result["normalized_draft"]["line_items"][0]["discount_amount"] == 20000
+    assert result["normalized_draft"]["line_items"][0]["amount"] == 100000
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_rejects_line_item_discount_above_subtotal(db_session):
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(alice)
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice"],
+        line_items=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 50000,
+                "discount_amount": 60000,
+                "participant_names": ["Alice"],
+            }
+        ],
+    )
+
+    assert result["ok"] is False
+    assert any("discount" in error.lower() for error in result["errors"])

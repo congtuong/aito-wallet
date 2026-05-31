@@ -45,19 +45,31 @@ class CashOutService:
         category: str,
         line_items_data: list[dict],
         notes: str | None = None,
+        discount_amount: int = 0,
     ) -> CashOut:
         """Create a new cash out with line items and per-line equal splits."""
         if not line_items_data:
             raise ValueError("At least one line item is required")
 
         processed_items = self._prepare_line_items(line_items_data)
+        discount_amount = self._normalize_cash_out_discount(
+            discount_amount, processed_items
+        )
         all_member_ids = {paid_by}
         for item in processed_items:
             all_member_ids.update(item["participant_ids"])
 
         await self._validate_tenant_members(tenant_id, all_member_ids)
-        total_amount = sum(item["amount"] for item in processed_items)
+        total_amount = self._calculate_cash_out_total(processed_items, discount_amount)
         effective_title = title or processed_items[0]["description"]
+        line_shares_list = self._apply_line_item_discounts_to_line_shares(
+            processed_items,
+            [self._calculate_line_shares(item) for item in processed_items],
+        )
+        line_shares_list = self._apply_cash_out_discount_to_line_shares(
+            line_shares_list,
+            discount_amount,
+        )
 
         cash_out = CashOut(
             tenant_id=tenant_id,
@@ -66,25 +78,26 @@ class CashOutService:
             title=effective_title,
             category=category,
             total_amount=total_amount,
+            discount_amount=discount_amount,
             status="open",
             notes=notes,
         )
         self.session.add(cash_out)
         await self.session.flush()
 
-        for item in processed_items:
+        for item, line_shares in zip(processed_items, line_shares_list, strict=False):
             line_item = CashOutLineItem(
                 cash_out_id=cash_out.id,
                 description=item["description"],
                 quantity=item["quantity"],
                 unit_price=item["unit_price"],
+                discount_amount=item["discount_amount"],
                 amount=item["amount"],
                 sort_order=item["sort_order"],
             )
             self.session.add(line_item)
             await self.session.flush()
 
-            line_shares = self._calculate_line_shares(item)
             for participant_id in item["participant_ids"]:
                 self.session.add(
                     CashOutLineSplit(
@@ -196,6 +209,13 @@ class CashOutService:
             and kwargs["paid_by"] != cash_out.paid_by
         ):
             raise ValueError("Cannot change payer after any settlement has completed")
+        if completed_transfers and (
+            "line_items_data" in kwargs
+            or ("discount_amount" in kwargs and kwargs["discount_amount"] is not None)
+        ):
+            raise ValueError(
+                "Cannot change line items or discount after any settlement has completed"
+            )
 
         # Update basic fields
         for key in ["title", "notes", "category", "paid_by"]:
@@ -205,6 +225,9 @@ class CashOutService:
         # If line items or paid_by changed, we need to validate and potentially rebuild
         if "line_items_data" in kwargs:
             processed_items = self._prepare_line_items(kwargs["line_items_data"])
+            discount_amount = self._normalize_cash_out_discount(
+                kwargs.get("discount_amount", cash_out.discount_amount), processed_items
+            )
 
             # Validate all participants (including paid_by)
             all_participant_ids = {cash_out.paid_by}
@@ -212,22 +235,33 @@ class CashOutService:
                 all_participant_ids.update(item["participant_ids"])
             await self._validate_tenant_members(cash_out.tenant_id, all_participant_ids)
 
+            line_shares_list = self._apply_line_item_discounts_to_line_shares(
+                processed_items,
+                [self._calculate_line_shares(item) for item in processed_items],
+            )
+            line_shares_list = self._apply_cash_out_discount_to_line_shares(
+                line_shares_list,
+                discount_amount,
+            )
+
             # Rebuild line items and splits
             # SQLAlchemy delete-orphan will handle deleting existing line_items and their splits
             cash_out.line_items = []
             await self.session.flush()
 
-            for item in processed_items:
+            for item, line_shares in zip(
+                processed_items, line_shares_list, strict=False
+            ):
                 line_item = CashOutLineItem(
                     description=item["description"],
                     quantity=item["quantity"],
                     unit_price=item["unit_price"],
+                    discount_amount=item["discount_amount"],
                     amount=item["amount"],
                     sort_order=item["sort_order"],
                 )
                 cash_out.line_items.append(line_item)
 
-                line_shares = self._calculate_line_shares(item)
                 for participant_id in item["participant_ids"]:
                     split = CashOutLineSplit(
                         member_id=participant_id,
@@ -235,7 +269,29 @@ class CashOutService:
                     )
                     line_item.splits.append(split)
 
-            cash_out.total_amount = sum(item["amount"] for item in processed_items)
+            cash_out.discount_amount = discount_amount
+            cash_out.total_amount = self._calculate_cash_out_total(
+                processed_items, discount_amount
+            )
+
+        elif "discount_amount" in kwargs and kwargs["discount_amount"] is not None:
+            processed_items = self._line_items_from_cash_out(cash_out)
+            discount_amount = self._normalize_cash_out_discount(
+                kwargs["discount_amount"], processed_items
+            )
+            line_shares_list = self._apply_cash_out_discount_to_line_shares(
+                [self._line_split_map(line_item) for line_item in cash_out.line_items],
+                discount_amount - cash_out.discount_amount,
+            )
+            for line_item, line_shares in zip(
+                cash_out.line_items, line_shares_list, strict=False
+            ):
+                for split in line_item.splits:
+                    split.share_amount = line_shares[str(split.member_id)]
+            cash_out.discount_amount = discount_amount
+            cash_out.total_amount = self._calculate_cash_out_total(
+                processed_items, discount_amount
+            )
 
         elif "paid_by" in kwargs:
             # If only paid_by changed, still need to validate it
@@ -364,17 +420,28 @@ class CashOutService:
 
             quantity = int(item["quantity"])
             unit_price = int(item["unit_price"])
+            discount_amount = int(item.get("discount_amount", 0) or 0)
             if quantity <= 0:
                 raise ValueError("Line item quantity must be greater than 0")
             if unit_price <= 0:
                 raise ValueError("Line item unit_price must be greater than 0")
+            if discount_amount < 0:
+                raise ValueError("Line item discount_amount cannot be negative")
+
+            subtotal_amount = quantity * unit_price
+            if discount_amount > subtotal_amount:
+                raise ValueError(
+                    "Line item discount_amount cannot exceed line subtotal"
+                )
 
             processed_items.append(
                 {
                     "description": item["description"],
                     "quantity": quantity,
                     "unit_price": unit_price,
-                    "amount": quantity * unit_price,
+                    "subtotal_amount": subtotal_amount,
+                    "discount_amount": discount_amount,
+                    "amount": subtotal_amount - discount_amount,
                     "split_type": self._normalize_split_type(item.get("split_type")),
                     "participant_ids": participant_ids,
                     "custom_amounts": self._normalize_split_values(
@@ -443,7 +510,126 @@ class CashOutService:
         elif split_type == "percentage":
             config = {"percentages": item["percentages"]}
 
-        return strategy.calculate(item["amount"], participant_ids, config)
+        return strategy.calculate(item["subtotal_amount"], participant_ids, config)
+
+    def _normalize_cash_out_discount(
+        self, discount_amount: int | None, processed_items: list[dict]
+    ) -> int:
+        normalized = int(discount_amount or 0)
+        if normalized < 0:
+            raise ValueError("Cash out discount_amount cannot be negative")
+
+        max_discount = sum(item["amount"] for item in processed_items)
+        if normalized > max_discount:
+            raise ValueError(
+                "Cash out discount_amount cannot exceed remaining total after line discounts"
+            )
+
+        return normalized
+
+    def _calculate_cash_out_total(
+        self, processed_items: list[dict], discount_amount: int
+    ) -> int:
+        return sum(item["amount"] for item in processed_items) - discount_amount
+
+    def _apply_line_item_discounts_to_line_shares(
+        self,
+        processed_items: list[dict],
+        line_shares_list: list[dict[str, int]],
+    ) -> list[dict[str, int]]:
+        adjusted_line_shares = []
+        for item, line_shares in zip(processed_items, line_shares_list, strict=False):
+            adjusted_line_shares.append(
+                self._apply_cash_out_discount_to_line_shares(
+                    [
+                        {
+                            member_id: share_amount
+                            for member_id, share_amount in line_shares.items()
+                        }
+                    ],
+                    item["discount_amount"],
+                )[0]
+            )
+        return adjusted_line_shares
+
+    def _apply_cash_out_discount_to_line_shares(
+        self,
+        line_shares_list: list[dict[str, int]],
+        discount_amount: int,
+    ) -> list[dict[str, int]]:
+        if discount_amount == 0:
+            return line_shares_list
+
+        member_totals: dict[str, int] = {}
+        for line_shares in line_shares_list:
+            for member_id, share_amount in line_shares.items():
+                member_totals[member_id] = (
+                    member_totals.get(member_id, 0) + share_amount
+                )
+
+        gross_total = sum(member_totals.values())
+        if gross_total <= 0:
+            return line_shares_list
+
+        member_adjustments: dict[str, int] = {}
+        assigned_adjustment = 0
+        ordered_member_ids = sorted(member_totals)
+        for member_id in ordered_member_ids:
+            member_adjustment = (
+                member_totals[member_id] * discount_amount // gross_total
+            )
+            member_adjustments[member_id] = member_adjustment
+            assigned_adjustment += member_adjustment
+
+        remainder = discount_amount - assigned_adjustment
+        step = 1 if remainder > 0 else -1
+        while remainder != 0:
+            for member_id in ordered_member_ids:
+                if remainder == 0:
+                    break
+                member_adjustments[member_id] += step
+                remainder -= step
+
+        adjusted_line_shares = [
+            {member_id: share_amount for member_id, share_amount in line_shares.items()}
+            for line_shares in line_shares_list
+        ]
+        remaining_member_adjustments = dict(member_adjustments)
+        for line_shares in adjusted_line_shares:
+            for member_id in sorted(line_shares):
+                adjustment = remaining_member_adjustments.get(member_id, 0)
+                if adjustment == 0:
+                    continue
+                if adjustment > 0:
+                    applied_adjustment = min(line_shares[member_id], adjustment)
+                    line_shares[member_id] -= applied_adjustment
+                else:
+                    applied_adjustment = adjustment
+                    line_shares[member_id] -= applied_adjustment
+                remaining_member_adjustments[member_id] -= applied_adjustment
+
+        return adjusted_line_shares
+
+    def _line_items_from_cash_out(self, cash_out: CashOut) -> list[dict]:
+        return [
+            {
+                "description": line_item.description,
+                "quantity": line_item.quantity,
+                "unit_price": line_item.unit_price,
+                "subtotal_amount": line_item.quantity * line_item.unit_price,
+                "discount_amount": line_item.discount_amount,
+                "amount": line_item.amount,
+                "split_type": "equal",
+                "participant_ids": [split.member_id for split in line_item.splits],
+                "custom_amounts": None,
+                "percentages": None,
+                "sort_order": line_item.sort_order,
+            }
+            for line_item in cash_out.line_items
+        ]
+
+    def _line_split_map(self, line_item: CashOutLineItem) -> dict[str, int]:
+        return {str(split.member_id): split.share_amount for split in line_item.splits}
 
     async def _validate_tenant_members(
         self, tenant_id: uuid.UUID, member_ids: set[uuid.UUID]

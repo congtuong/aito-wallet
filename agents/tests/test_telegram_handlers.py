@@ -1,4 +1,5 @@
 """Tests for Telegram bot handlers (TDD - RED phase)."""
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -132,18 +133,25 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
          patch("app.telegram_bot.handlers.save_message"):
         # Mock agent
         mock_agent = MagicMock()
-        mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
+        mock_agent.arun = MagicMock(return_value=_stream_chunks())
         mock_create_agent.return_value = mock_agent
 
-        # Mock session
+        # Mock session with message history
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
+        mock_session.messages = [
+            {"role": "user", "content": "Tôi có bao nhiêu tiền?", "timestamp": "2024-01-01T00:00:00Z"},
+        ]
         mock_get_session.return_value = mock_session
 
         await handle_text_message(mock_update, mock_context)
 
-        # Verify agent was called
-        mock_agent.arun.assert_called_once_with("Tôi có bao nhiêu tiền?", stream=True, stream_events=True)
+        # Verify agent was called with explicit history
+        mock_agent.arun.assert_called_once()
+        call_kwargs = mock_agent.arun.call_args.kwargs
+        assert "input" in call_kwargs
+        assert len(call_kwargs["input"]) == 1
+        assert call_kwargs["input"][0].role == "user"
         # Verify response was sent
         mock_update.message.reply_text.assert_called()
 
@@ -327,11 +335,14 @@ async def test_handle_text_message_group_uses_shared_group_session_id(
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
         mock_agent = MagicMock()
-        mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
+        mock_agent.arun = MagicMock(return_value=_stream_chunks())
         mock_create_agent.return_value = mock_agent
 
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
+        mock_session.messages = [
+            {"role": "user", "content": "kiểm tra số dư", "timestamp": "2024-01-01T00:00:00Z"},
+        ]
         mock_get_session.return_value = mock_session
 
         await handle_text_message(mock_update, mock_context)
@@ -341,7 +352,11 @@ async def test_handle_text_message_group_uses_shared_group_session_id(
             mock_get_session.call_args.kwargs["external_session_key"]
             == f"telegram_group:{mock_update.effective_chat.id}"
         )
-        mock_agent.arun.assert_called_once_with("kiểm tra số dư", stream=True, stream_events=True)
+        mock_agent.arun.assert_called_once()
+        call_kwargs = mock_agent.arun.call_args.kwargs
+        assert "input" in call_kwargs
+        assert len(call_kwargs["input"]) == 1
+        assert call_kwargs["input"][0].role == "user"
 
 
 @pytest.mark.asyncio
@@ -392,6 +407,9 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
 
         mock_session = MagicMock()
         mock_session.id = active_session_id
+        mock_session.messages = [
+            {"role": "user", "content": "Tạo thành viên mới", "timestamp": "2024-01-01T00:00:00Z"},
+        ]
         mock_get_session.return_value = mock_session
 
         mock_agent = MagicMock()
@@ -407,7 +425,11 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
         await handle_text_message(mock_update, mock_context)
 
         assert mock_get_session.call_args.kwargs["session_id"] == str(active_session_id)
-        mock_agent.arun.assert_called_once_with("Tạo thành viên mới", stream=True, stream_events=True)
+        mock_agent.arun.assert_called_once()
+        call_kwargs = mock_agent.arun.call_args.kwargs
+        assert "input" in call_kwargs
+        assert len(call_kwargs["input"]) == 1
+        assert call_kwargs["input"][0].role == "user"
         assert mock_update.message.reply_text.await_count >= 1
         tracker_messages = [call.args[0] for call in mock_update.message.reply_text.await_args_list]
         assert any("add_member" in text for text in tracker_messages)
@@ -488,3 +510,136 @@ async def test_handle_text_message_group_retry_reuses_same_external_session_key_
         assert second_call["external_session_key"] == f"telegram_group:{mock_update.effective_chat.id}"
         assert first_call["session_id"] is None
         assert second_call["session_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_handle_text_message_timeout_returns_clean_error_closes_stream_and_releases_lock(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    mock_update.message.text = "Tạo thành viên mới"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    active_session_id = uuid.uuid4()
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": MagicMock(active_session_id=active_session_id),
+    }
+
+    mock_session = MagicMock()
+    mock_session.id = active_session_id
+
+    agno_session = SimpleNamespace(
+        session_data={
+            "session_state": {
+                "tenant_id": str(tenant_id),
+                "preferences": {"language": "vi"},
+                "execution_state": {
+                    "pending_action": {
+                        "type": "confirmation",
+                        "reason": "missing_members",
+                        "payload": {"members": ["Gina"]},
+                    }
+                },
+            }
+        }
+    )
+    mock_agno_db = AsyncMock()
+    mock_agno_db.get_session = AsyncMock(return_value=agno_session)
+    mock_agno_db.upsert_session = AsyncMock()
+
+    class BlockingStream:
+        def __init__(self):
+            self.closed = False
+            self.close_calls = 0
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await asyncio.Future()
+
+        async def aclose(self):
+            self.closed = True
+            self.close_calls += 1
+
+    blocking_stream = BlockingStream()
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("app.database.get_db") as mock_get_db, \
+         patch("app.agent.db.get_agno_db", return_value=mock_agno_db), \
+         patch("app.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
+        phase1_db = AsyncMock()
+        phase2_db = AsyncMock()
+        mock_get_db.side_effect = [
+            _stream_chunks(phase1_db),
+            _stream_chunks(phase2_db),
+        ]
+
+        mock_agent = MagicMock()
+        mock_agent.session_id = str(active_session_id)
+        mock_agent._cached_session = None
+        mock_agent.arun = MagicMock(return_value=blocking_stream)
+        mock_create_agent.return_value = mock_agent
+
+        await handle_text_message(mock_update, mock_context)
+
+        assert mock_get_session.call_args.kwargs["session_id"] == str(active_session_id)
+        mock_agno_db.upsert_session.assert_awaited_once()
+        persisted_session = mock_agno_db.upsert_session.await_args.args[0]
+        assert persisted_session.session_data["session_state"]["tenant_id"] == str(tenant_id)
+        assert persisted_session.session_data["session_state"]["preferences"] == {"language": "vi"}
+        assert (
+            persisted_session.session_data["session_state"]["execution_state"]["pending_action"]
+            is None
+        )
+        assert blocking_stream.closed is True
+        assert blocking_stream.close_calls == 1
+        final_error_text = mock_update.message.reply_text.await_args_list[-1].args[0]
+        assert "timeout" not in final_error_text.lower()
+        assert "quá lâu" in final_error_text.lower()
+        assert mock_save_message.await_count == 1
+
+    mock_update.message.text = "Tạo thành viên mới lần nữa"
+    mock_update.message.reply_text = AsyncMock()
+    with patch("app.telegram_bot.handlers._process_user_message", new=AsyncMock()) as mock_process_message:
+        await handle_text_message(mock_update, mock_context)
+        mock_process_message.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_handle_photo_message_returns_busy_message_when_user_lock_is_held(
+    mock_update,
+    mock_context,
+):
+    mock_update.message.caption = "Phân tích hóa đơn này"
+    mock_update.message.photo = [MagicMock()]
+    mock_update.message.reply_text = AsyncMock()
+
+    mock_file = MagicMock()
+    mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-image"))
+    mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocking_process(*args, **kwargs):
+        started.set()
+        await release.wait()
+
+    with patch("app.telegram_bot.handlers._process_user_message", new=blocking_process):
+        first_call = asyncio.create_task(handle_photo_message(mock_update, mock_context))
+        await started.wait()
+        await handle_photo_message(mock_update, mock_context)
+        busy_text = mock_update.message.reply_text.await_args_list[-1].args[0]
+        assert "đang xử lý" in busy_text.lower()
+        release.set()
+        await first_call

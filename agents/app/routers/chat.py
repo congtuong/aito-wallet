@@ -2,11 +2,13 @@
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from agno.exceptions import InputCheckError
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.factory import create_agent
+from app.agent.history import build_agno_messages_from_session
 from app.agent.session import get_or_create_session, save_message
 from app.auth import get_current_user, verify_tenant_member
 from app.database import get_db
@@ -75,8 +77,12 @@ async def chat_message(
         db=db,
     )
 
-    # Run agent (arun is the async variant of run)
-    run_output = await agent.arun(request.message)
+    # Run agent with explicit history so Agno DB failures don't erase context
+    agno_messages = build_agno_messages_from_session(session.messages)
+    try:
+        run_output = await agent.arun(input=agno_messages)
+    except InputCheckError as error:
+        raise HTTPException(status_code=400, detail=error.message) from error
 
     # Extract text from RunOutput
     response_text = run_output.get_content_as_string() if run_output.content else ""

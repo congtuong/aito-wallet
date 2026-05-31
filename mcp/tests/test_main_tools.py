@@ -1,9 +1,12 @@
 """Tests for public MCP cash-out validation tools."""
 
+import json
+import uuid
 from contextlib import asynccontextmanager
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import select
 
 from app.tenant_context import tenant_id_var
 
@@ -51,3 +54,218 @@ async def test_validate_cash_out_public_tool_returns_structured_result(db_sessio
     assert result["ok"] is False
     assert result["missing_members"] == ["Gina"]
     assert result["computed_total"] == 180000
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_public_tool_supports_discount_amount(db_session):
+    from app.main import create_recurring
+    from app.models.recurring_cash_out import RecurringCashOut
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST124")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    @asynccontextmanager
+    async def fake_get_db():
+        yield db_session
+
+    token = tenant_id_var.set(str(tenant.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            result = await create_recurring(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Weekly court",
+                category="booking",
+                total_amount=120000,
+                cron_pattern="weekly:mon",
+                participant_names=["Alice", "Bob"],
+                discount_amount=10000,
+            )
+    finally:
+        tenant_id_var.reset(token)
+
+    assert result["success"] is True
+    assert result["data"]["discount_amount"] == 10000
+
+    recurring = (
+        await db_session.execute(
+            select(RecurringCashOut).where(RecurringCashOut.id == uuid.UUID(result["data"]["id"]))
+        )
+    ).scalar_one()
+    assert recurring.discount_amount == 10000
+    assert json.loads(recurring.line_items)[0]["unit_price"] == 130000
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_public_tool_rejects_discount_above_total(db_session):
+    from app.main import create_recurring
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST127")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    db_session.add(alice)
+    await db_session.flush()
+
+    @asynccontextmanager
+    async def fake_get_db():
+        yield db_session
+
+    token = tenant_id_var.set(str(tenant.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            with pytest.raises(ValueError, match="Recurring discount_amount cannot exceed total_amount"):
+                await create_recurring(
+                    created_by_name="Alice",
+                    paid_by_name="Alice",
+                    title="Weekly court",
+                    category="booking",
+                    total_amount=120000,
+                    cron_pattern="weekly:mon",
+                    discount_amount=130000,
+                )
+    finally:
+        tenant_id_var.reset(token)
+
+
+@pytest.mark.asyncio
+async def test_execute_recurring_public_tool_applies_discounts_once(db_session):
+    from app.main import execute_recurring
+    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from app.models.recurring_cash_out import RecurringCashOut
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST125")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    recurring = RecurringCashOut(
+        tenant_id=tenant.id,
+        created_by=alice.id,
+        paid_by=alice.id,
+        title="Weekly court",
+        category="booking",
+        total_amount=100000,
+        discount_amount=10000,
+        line_items=json.dumps([
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 120000,
+                "discount_amount": 20000,
+                "split_type": "equal",
+                "participant_names": ["Alice", "Bob"],
+            }
+        ]),
+        cron_pattern="weekly:mon",
+        is_active=True,
+    )
+    db_session.add(recurring)
+    await db_session.flush()
+
+    @asynccontextmanager
+    async def fake_get_db():
+        yield db_session
+
+    token = tenant_id_var.set(str(tenant.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            result = await execute_recurring(recurring_id=str(recurring.id))
+    finally:
+        tenant_id_var.reset(token)
+
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 90000
+
+    cash_out = (
+        await db_session.execute(
+            select(CashOut).where(CashOut.id == uuid.UUID(result["data"]["cash_out_id"]))
+        )
+    ).scalar_one()
+    assert cash_out.total_amount == 90000
+    assert cash_out.discount_amount == 10000
+
+    line_item = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalar_one()
+    assert line_item.amount == 100000
+    assert line_item.discount_amount == 20000
+
+    splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(CashOutLineSplit.cash_out_line_item_id == line_item.id)
+            )
+        ).scalars()
+    )
+    assert sum(split.share_amount for split in splits) == 90000
+    assert sorted(split.share_amount for split in splits) == [45000, 45000]
+
+
+@pytest.mark.asyncio
+async def test_execute_recurring_public_tool_round_trips_default_discount_template(db_session):
+    from app.main import create_recurring, execute_recurring
+    from app.models.cash_out import CashOut
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST126")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    @asynccontextmanager
+    async def fake_get_db():
+        yield db_session
+
+    token = tenant_id_var.set(str(tenant.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            created = await create_recurring(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Weekly court",
+                category="booking",
+                total_amount=120000,
+                cron_pattern="weekly:mon",
+                participant_names=["Alice", "Bob"],
+                discount_amount=10000,
+            )
+            executed = await execute_recurring(recurring_id=created["data"]["id"])
+    finally:
+        tenant_id_var.reset(token)
+
+    assert created["success"] is True
+    assert executed["success"] is True
+    assert executed["data"]["total_amount"] == 120000
+
+    cash_out = (
+        await db_session.execute(
+            select(CashOut).where(CashOut.id == uuid.UUID(executed["data"]["cash_out_id"]))
+        )
+    ).scalar_one()
+    assert cash_out.total_amount == 120000
+    assert cash_out.discount_amount == 10000

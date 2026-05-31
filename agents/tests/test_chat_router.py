@@ -71,6 +71,9 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
          patch("app.routers.chat.save_message"):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
+        mock_session.messages = [
+            {"role": "user", "content": "Hello", "timestamp": "2024-01-01T00:00:00Z"},
+        ]
         mock_get_session.return_value = mock_session
 
         response = client.post(
@@ -87,6 +90,10 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
         assert "session_id" in data
         assert data["response"] == "Bạn có 500,000 VND"
         mock_agent.arun.assert_called_once()
+        call_kwargs = mock_agent.arun.call_args.kwargs
+        assert "input" in call_kwargs
+        assert len(call_kwargs["input"]) == 1
+        assert call_kwargs["input"][0].role == "user"
 
     # Clean up
     del app.dependency_overrides[get_current_user]

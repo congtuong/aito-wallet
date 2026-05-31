@@ -845,6 +845,7 @@ async def create_recurring(
     line_items: list[dict] | None = None,
     split_type: str = "equal",
     participant_names: list[str] | None = None,
+    discount_amount: int = 0,
 ) -> dict:
     """Create a recurring expense template that can be executed periodically.
 
@@ -878,7 +879,7 @@ async def create_recurring(
         return await recurring_tools.create_recurring(
             db, tenant_id, created_by_name, paid_by_name,
             title, category, total_amount, cron_pattern,
-            line_items, split_type, participant_names,
+            line_items, split_type, participant_names, discount_amount,
         )
 
 

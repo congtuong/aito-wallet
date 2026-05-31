@@ -13,13 +13,13 @@ from telegram import Update, Message as TelegramMessage, InlineKeyboardButton, I
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ContextTypes
 
-from agno.run.agent import RunEvent
+from agno.exceptions import InputCheckError
 from agno.media import Image
-from app.agent.execution.state import (
-    build_clear_pending_action_update,
-    merge_session_state_update,
-)
+from agno.models.message import Message
+from agno.run.agent import RunEvent
+from app.agent.execution.state import clear_persisted_pending_action
 from app.agent.factory import create_agent
+from app.agent.history import build_agno_messages_from_session
 from app.agent.session import get_or_create_session, save_message
 from app.agent.agui.utils import extract_response_chunk_content
 from app.telegram_bot.auth import get_linked_member, get_user_tenants, set_active_tenant, set_active_session
@@ -54,6 +54,18 @@ async def _download_telegram_photo_as_image(message: TelegramMessage) -> Image:
     return Image(content=bytes(image_data), mime_type=mime_type)
 
 
+STREAM_CHUNK_TIMEOUT_SECONDS = 30
+
+
+def _is_timeout_error(error: Exception) -> bool:
+    """Identify timeout failures from local stream guard or downstream client/tool layers."""
+    if isinstance(error, TimeoutError | asyncio.TimeoutError):
+        return True
+
+    error_text = str(error).lower()
+    return "timed out" in error_text or "timeout" in error_text
+
+
 def _is_recoverable_agent_error(error: Exception) -> bool:
     """Classify explicit MCP/client 4xx failures that should surface as a short retryable error."""
     error_text = str(error).lower()
@@ -70,25 +82,31 @@ def _is_recoverable_agent_error(error: Exception) -> bool:
 
 async def _clear_agno_pending_action(session_id: str) -> None:
     """Clear persisted pending action for a failed Telegram run when possible."""
-    from agno.db.base import SessionType
     from app.agent.db import get_agno_db
 
-    agno_db = get_agno_db()
-    session = await agno_db.get_session(session_id=session_id, session_type=SessionType.AGENT)
-    if not session:
-        return
+    await clear_persisted_pending_action(session_id, get_agno_db())
 
-    session_data = getattr(session, "session_data", None) or {}
-    session_state = session_data.get("session_state") if isinstance(session_data, dict) else None
-    merged_state = merge_session_state_update(
-        session_state if isinstance(session_state, dict) else {},
-        build_clear_pending_action_update(),
-    )
-    session.session_data = {
-        **session_data,
-        "session_state": merged_state,
-    }
-    await agno_db.upsert_session(session)
+
+async def _iterate_agent_stream(agent, messages: list[Message], arun_kwargs: dict[str, Any]):
+    """Yield stream chunks with per-chunk timeout so stuck runs release Telegram lock."""
+    stream = agent.arun(input=messages, **arun_kwargs)
+    try:
+        while True:
+            try:
+                chunk = await asyncio.wait_for(
+                    anext(stream),
+                    timeout=STREAM_CHUNK_TIMEOUT_SECONDS,
+                )
+            except StopAsyncIteration:
+                break
+            yield chunk
+    finally:
+        aclose = getattr(stream, "aclose", None)
+        if callable(aclose):
+            try:
+                await aclose()
+            except Exception as close_error:
+                logger.warning("Failed to close timed out agent stream: %s", close_error, exc_info=True)
 
 
 class ToolCallTracker:
@@ -847,6 +865,9 @@ async def _process_user_message(
         await db.commit()
         break  # exit async-for; session is committed
 
+    # Capture message history before session object goes out of scope
+    session_messages = session.messages
+
     # Bail out if member lookup failed
     if not member_info or not agno_session_id:
         return
@@ -863,6 +884,13 @@ async def _process_user_message(
             telegram_chat_id=chat_id_str,
         )
         break
+
+    # Build explicit message history from app's session store so Agno DB
+    # failures don't erase conversation context.
+    agno_messages = build_agno_messages_from_session(session_messages)
+    if images and agno_messages and agno_messages[-1].role == "user":
+        # Replace annotated text with original text + actual image payload
+        agno_messages[-1] = Message(role="user", content=user_text, images=images)
 
     # Pre-check: try to read the Agno session directly to verify DB access
     from app.agent.db import get_agno_db
@@ -900,11 +928,9 @@ async def _process_user_message(
 
     try:
         arun_kwargs = {"stream": True, "stream_events": True}
-        if images:
-            arun_kwargs["images"] = images
 
         # Get response from agent with streaming to capture tool calls
-        async for chunk in agent.arun(user_text, **arun_kwargs):
+        async for chunk in _iterate_agent_stream(agent, agno_messages, arun_kwargs):
             # Handle tool calls
             if chunk.event == RunEvent.tool_call_started:
                 tool_call = chunk.tool
@@ -954,7 +980,18 @@ async def _process_user_message(
 
     except Exception as e:
         logger.error("Error during agent run: %s", e, exc_info=True)
-        if agno_session_id and _is_recoverable_agent_error(e):
+        if isinstance(e, InputCheckError):
+            blocked_text = f"❌ {e.message}"
+            try:
+                if status_msg is not None:
+                    await status_msg.edit_text(blocked_text)
+                else:
+                    await update.message.reply_text(blocked_text)
+            except Exception:
+                pass
+            return
+        should_clear_pending_action = _is_recoverable_agent_error(e) or _is_timeout_error(e)
+        if agno_session_id and should_clear_pending_action:
             try:
                 await _clear_agno_pending_action(agno_session_id)
             except Exception as cleanup_error:
@@ -965,6 +1002,8 @@ async def _process_user_message(
                     exc_info=True,
                 )
         error_text = "❌ Có lỗi xảy ra khi xử lý yêu cầu. Vui lòng thử lại."
+        if _is_timeout_error(e):
+            error_text = "❌ Hệ thống xử lý quá lâu. Vui lòng thử lại."
         try:
             if status_msg is not None:
                 await status_msg.edit_text(error_text)

@@ -9,6 +9,7 @@ class CashOutLineItemCreate(BaseModel):
     description: str
     quantity: int = 1
     unit_price: int
+    discount_amount: int = 0
     split_type: Literal["equal", "custom", "percentage"] = "equal"
     participant_ids: list[uuid.UUID]
     custom_amounts: dict[str, int] | None = None
@@ -42,6 +43,7 @@ class CashOutLineItemResponse(BaseModel):
     description: str
     quantity: int
     unit_price: int
+    discount_amount: int
     amount: int
     sort_order: int
     splits: list[CashOutLineSplitResponse] = []
@@ -54,6 +56,7 @@ class CashOutCreate(BaseModel):
     paid_by: uuid.UUID
     title: str | None = None
     category: str  # booking, ministop, coaching, equipment, other
+    discount_amount: int = 0
     line_items: list[CashOutLineItemCreate]
     notes: str | None = None
 
@@ -71,6 +74,7 @@ class CashOutUpdate(BaseModel):
     paid_by: uuid.UUID | None = None
     title: str | None = None
     category: str | None = None  # booking, ministop, coaching, equipment, other
+    discount_amount: int | None = None
     line_items: list[CashOutLineItemCreate] | None = None
     notes: str | None = None
 
@@ -83,6 +87,7 @@ class CashOutResponse(BaseModel):
     title: str
     category: str
     total_amount: int
+    discount_amount: int
     status: str
     notes: str | None = None
     line_items: list[CashOutLineItemResponse] = []

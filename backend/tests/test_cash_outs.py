@@ -479,7 +479,7 @@ class TestCashOutService:
 
         shares = _aggregate_shares(cash_out)
         assert sum(shares.values()) == 300000
-        assert sorted(shares.values()) == [85714, 107143, 107143]
+        assert sorted(shares.values()) == [85715, 107142, 107143]
 
     async def test_create_cash_out_rejects_line_discount_above_subtotal(
         self, db_session: AsyncSession

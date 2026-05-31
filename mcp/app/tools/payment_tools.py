@@ -128,9 +128,13 @@ async def request_payment_review(
     if transfer.status != "pending":
         return fail(f"Transfer is '{transfer.status}', expected 'pending'")
 
-    # Authorization: only the payer can request review
+    # Authorization: only the payer (from_member) or an admin/owner can request review
     if transfer.from_member_id != requester_uuid:
-        return fail("Access denied: only the payer can request payment review.")
+        from app.repositories.member_repo import MemberRepo
+        member_repo = MemberRepo(db)
+        requester_member = await member_repo.get_by_id(requester_uuid)
+        if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+            return fail("Access denied: only the payer or admins/owners can request payment review.")
 
     transfer.status = "progressing"
     await db.flush()
@@ -172,9 +176,13 @@ async def approve_payment_review(
     if transfer.status != "progressing":
         return fail(f"Transfer is '{transfer.status}', expected 'progressing'")
 
-    # Authorization: only the receiver can approve
+    # Authorization: only the receiver (to_member) or an admin/owner can approve
     if transfer.to_member_id != requester_uuid:
-        return fail("Access denied: only the receiver can approve this payment.")
+        from app.repositories.member_repo import MemberRepo
+        member_repo = MemberRepo(db)
+        requester_member = await member_repo.get_by_id(requester_uuid)
+        if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+            return fail("Access denied: only the receiver or admins/owners can approve this payment.")
 
     transfer.status = "completed"
     transfer.completed_at = datetime.now(timezone.utc)
@@ -222,9 +230,13 @@ async def reject_payment_review(
     if transfer.status != "progressing":
         return fail(f"Transfer is '{transfer.status}', expected 'progressing'")
 
-    # Authorization: only the receiver can reject
+    # Authorization: only the receiver (to_member) or an admin/owner can reject
     if transfer.to_member_id != requester_uuid:
-        return fail("Access denied: only the receiver can reject this payment.")
+        from app.repositories.member_repo import MemberRepo
+        member_repo = MemberRepo(db)
+        requester_member = await member_repo.get_by_id(requester_uuid)
+        if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+            return fail("Access denied: only the receiver or admins/owners can reject this payment.")
 
     transfer.status = "rejected"
     await db.flush()

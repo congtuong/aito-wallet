@@ -484,6 +484,7 @@ async def create_expense(
     participant_ids: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
+    requester_member_id: str | None = None,
 ) -> dict[str, Any]:
     """Create a shared expense with automatic split calculation.
 
@@ -500,6 +501,7 @@ async def create_expense(
         custom_splits: For 'custom': dict of member_id -> amount
                        For 'percentage': dict of member_id -> percentage
         notes: Optional notes
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict with expense data
@@ -516,6 +518,14 @@ async def create_expense(
         raise ValueError(f"Creator '{created_by_id}' not found.")
     if not paid_by:
         raise ValueError(f"Payer '{paid_by_id}' not found.")
+
+    # Security check: only the creator (created_by) or an admin/owner can create an expense
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if created_by.id != requester_uuid:
+            requester_member = await repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can create expenses.")
 
     # Get all participants
     participants, resolved_participant_ids = await _resolve_participants(
@@ -602,6 +612,7 @@ async def create_multi_line_expense(
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
     title: str | None = None,
+    requester_member_id: str | None = None,
 ) -> dict[str, Any]:
     """Create a multi-line shared expense with automatic split calculation.
 
@@ -617,6 +628,7 @@ async def create_multi_line_expense(
         custom_splits: For 'custom': dict of member_id -> amount
         notes: Optional notes
         title: Optional title
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict with expense data
@@ -642,6 +654,14 @@ async def create_multi_line_expense(
         raise ValueError(f"Creator '{created_by_id}' not found.")
     if not paid_by:
         raise ValueError(f"Payer '{paid_by_id}' not found.")
+
+    # Security check: only the creator (created_by) or an admin/owner can create an expense
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if created_by.id != requester_uuid:
+            requester_member = await repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can create expenses.")
 
     prepared_line_items = []
     line_item_share_maps: list[dict[str, int]] = []
@@ -800,13 +820,19 @@ async def list_expenses(
     )
 
 
-async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> dict[str, Any]:
+async def close_expense(
+    db: AsyncSession,
+    cash_out_id: str,
+    tenant_id: str,
+    requester_member_id: str | None = None,
+) -> dict[str, Any]:
     """Close an expense and update member balances.
 
     Args:
         db: Database session
         cash_out_id: CashOut UUID as string
         tenant_id: Tenant UUID as string for authorization
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict with closed expense data and transfers
@@ -818,6 +844,18 @@ async def close_expense(db: AsyncSession, cash_out_id: str, tenant_id: str) -> d
     member_repo = MemberRepo(db)
     cash_out_uuid = uuid.UUID(cash_out_id)
     tenant_uuid = uuid.UUID(tenant_id)
+
+    cash_out = await repo.get_by_id(cash_out_uuid)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Expense not found or access denied.")
+
+    # Security check: only the creator, payer, or admin/owner can close an expense
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if cash_out.created_by != requester_uuid and cash_out.paid_by != requester_uuid:
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator, payer, or admins/owners can close this expense.")
 
     try:
         cash_out = await repo.close_and_update_balances(cash_out_uuid, tenant_uuid)
@@ -946,6 +984,7 @@ async def update_expense(
     title: str | None = None,
     category: str | None = None,
     notes: str | None = None,
+    requester_member_id: str | None = None,
 ) -> dict[str, Any]:
     """Update details of an open expense.
 
@@ -956,6 +995,7 @@ async def update_expense(
         title: New title (optional)
         category: New category (optional)
         notes: New notes (optional)
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict with updated expense data
@@ -967,6 +1007,15 @@ async def update_expense(
     cash_out = await repo.get_by_id(cash_out_uuid)
     if not cash_out or cash_out.tenant_id != tenant_uuid:
         raise ValueError("Expense not found or access denied.")
+
+    # Security check: only the creator or admin/owner can update an expense
+    if requester_member_id:
+        member_repo = MemberRepo(db)
+        requester_uuid = uuid.UUID(requester_member_id)
+        if cash_out.created_by != requester_uuid:
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can update this expense.")
 
     if cash_out.status != "open":
         raise ValueError(f"Cannot update expense with status: {cash_out.status}")
@@ -997,13 +1046,19 @@ async def update_expense(
     )
 
 
-async def cancel_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict[str, Any]:
+async def cancel_expense(
+    db: AsyncSession,
+    tenant_id: str,
+    cash_out_id: str,
+    requester_member_id: str | None = None,
+) -> dict[str, Any]:
     """Cancel a closed expense and reverse all settlement transfers.
 
     Args:
         db: Database session
         tenant_id: Tenant UUID as string
         cash_out_id: CashOut UUID as string
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict with cancelled expense data
@@ -1019,6 +1074,14 @@ async def cancel_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> 
     cash_out = await repo.get_by_id(cash_out_uuid)
     if not cash_out or cash_out.tenant_id != tenant_uuid:
         raise ValueError("Expense not found or access denied.")
+
+    # Security check: only admin/owner can cancel a closed expense
+    if requester_member_id:
+        member_repo = MemberRepo(db)
+        requester_uuid = uuid.UUID(requester_member_id)
+        requester_member = await member_repo.get_by_id(requester_uuid)
+        if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+            raise ValueError("Access denied: only admins or owners can cancel expenses.")
 
     if cash_out.status != "closed":
         raise ValueError(f"Can only cancel closed expenses. Current status: {cash_out.status}")
@@ -1073,13 +1136,19 @@ async def cancel_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> 
     )
 
 
-async def delete_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict[str, Any]:
+async def delete_expense(
+    db: AsyncSession,
+    tenant_id: str,
+    cash_out_id: str,
+    requester_member_id: str | None = None,
+) -> dict[str, Any]:
     """Delete an open (unfinalized) expense.
 
     Args:
         db: Database session
         tenant_id: Tenant UUID as string
         cash_out_id: CashOut UUID as string
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict confirming deletion
@@ -1094,6 +1163,15 @@ async def delete_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> 
     cash_out = await repo.get_by_id(cash_out_uuid)
     if not cash_out or cash_out.tenant_id != tenant_uuid:
         raise ValueError("Expense not found or access denied.")
+
+    # Security check: only the creator or admin/owner can delete an open expense
+    if requester_member_id:
+        member_repo = MemberRepo(db)
+        requester_uuid = uuid.UUID(requester_member_id)
+        if cash_out.created_by != requester_uuid:
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can delete this expense.")
 
     if cash_out.status != "open":
         raise ValueError(f"Can only delete open expenses. Current status: {cash_out.status}")
@@ -1118,7 +1196,13 @@ async def delete_expense(db: AsyncSession, tenant_id: str, cash_out_id: str) -> 
     )
 
 
-async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: str, new_paid_by_name: str) -> dict[str, Any]:
+async def update_expense_payer(
+    db: AsyncSession,
+    tenant_id: str,
+    cash_out_id: str,
+    new_paid_by_name: str,
+    requester_member_id: str | None = None,
+) -> dict[str, Any]:
     """Change the member who paid for an open expense.
 
     Args:
@@ -1126,6 +1210,7 @@ async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: st
         tenant_id: Tenant UUID as string
         cash_out_id: CashOut UUID as string
         new_paid_by_name: Name or ID of the newly assigned payer
+        requester_member_id: Authenticated member UUID as string
 
     Returns:
         Structured response dict with updated payer info
@@ -1134,6 +1219,17 @@ async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: st
     cash_out_repo = CashOutRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
     cash_out_uuid = uuid.UUID(cash_out_id)
+
+    # Security check: only the creator or admin/owner can update the payer of an open expense
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        cash_out = await cash_out_repo.get_by_id(cash_out_uuid)
+        if not cash_out or cash_out.tenant_id != tenant_uuid:
+            raise ValueError("Expense not found or access denied.")
+        if cash_out.created_by != requester_uuid:
+            requester_member = await repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can update the payer.")
 
     # Resolve the new payer member
     new_payer = await _resolve_member(repo, tenant_uuid, new_paid_by_name)
@@ -1152,5 +1248,102 @@ async def update_expense_payer(db: AsyncSession, tenant_id: str, cash_out_id: st
         {
             "cash_out_id": str(cash_out.id),
             "new_paid_by_name": new_payer.name,
+        },
+    )
+
+
+async def reopen_expense(
+    db: AsyncSession,
+    tenant_id: str,
+    cash_out_id: str,
+    requester_member_id: str | None = None,
+) -> dict[str, Any]:
+    """Reopen a closed or cancelled expense back to open status for editing.
+
+    Args:
+        db: Database session
+        tenant_id: Tenant UUID as string
+        cash_out_id: CashOut UUID as string
+        requester_member_id: Authenticated member UUID as string
+
+    Returns:
+        Structured response dict with reopened expense info
+    """
+    from sqlalchemy import select, update as sa_update
+    from app.models.transfer import Transfer
+    from app.services.balance import recalculate
+
+    tenant_uuid = uuid.UUID(tenant_id)
+    cash_out_uuid = uuid.UUID(cash_out_id)
+
+    repo = CashOutRepo(db)
+    cash_out = await repo.get_by_id(cash_out_uuid)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Expense not found or access denied.")
+
+    # Security check: creator, payer, or admin/owner
+    if requester_member_id:
+        member_repo = MemberRepo(db)
+        requester_uuid = uuid.UUID(requester_member_id)
+        requester_member = await member_repo.get_by_id(requester_uuid)
+        if not requester_member or requester_member.tenant_id != tenant_uuid:
+            raise ValueError("Access denied: invalid member context.")
+
+        is_creator = cash_out.created_by == requester_uuid
+        is_payer = cash_out.paid_by == requester_uuid
+        is_admin = requester_member.role in ("admin", "owner")
+
+        if not (is_creator or is_payer or is_admin):
+            raise ValueError("Access denied: only the creator, payer, or admins/owners can reopen expenses.")
+
+    if cash_out.status not in ("closed", "cancelled"):
+        raise ValueError(f"Can only reopen closed or cancelled expenses. Current status: {cash_out.status}")
+
+    # Check if any settlement transfers are already completed
+    completed_stmt = select(Transfer).where(
+        Transfer.cash_out_id == cash_out_uuid,
+        Transfer.status == "completed",
+    )
+    completed_result = await db.execute(completed_stmt)
+    completed_transfers = list(completed_result.scalars().all())
+
+    if completed_transfers:
+        raise ValueError(
+            f"Cannot reopen: {len(completed_transfers)} settlement transfer(s) are already completed. "
+            "Reject them first before reopening."
+        )
+
+    # Cancel all pending transfers to reverse outstanding debts
+    cancel_stmt = (
+        sa_update(Transfer)
+        .where(
+            Transfer.cash_out_id == cash_out_uuid,
+            Transfer.status == "pending",
+        )
+        .values(status="cancelled")
+    )
+    await db.execute(cancel_stmt)
+
+    cash_out.status = "open"
+    await db.flush()
+
+    # Recalculate balances for all affected members
+    all_transfers_stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_uuid)
+    all_transfers_result = await db.execute(all_transfers_stmt)
+    affected_ids = {cash_out.paid_by}
+    for t in all_transfers_result.scalars().all():
+        if t.from_member_id:
+            affected_ids.add(t.from_member_id)
+        affected_ids.add(t.to_member_id)
+
+    for mid in affected_ids:
+        await recalculate(db, mid)
+
+    await db.commit()
+    return ok(
+        "Expense reopened for editing",
+        {
+            "cash_out_id": str(cash_out.id),
+            "status": "open",
         },
     )

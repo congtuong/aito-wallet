@@ -76,6 +76,7 @@ async def create_recurring(
     split_type: str = "equal",
     participant_names: list[str] | None = None,
     discount_amount: int = 0,
+    requester_member_id: str | None = None,
 ) -> dict:
     """Create a recurring expense template."""
     repo = RecurringRepo(db)
@@ -89,6 +90,14 @@ async def create_recurring(
         raise ValueError(f"Creator '{created_by_name}' not found.")
     if not paid_by:
         raise ValueError(f"Payer '{paid_by_name}' not found.")
+
+    # Security check: only the template creator (created_by) or an admin/owner can create a template
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if created_by.id != requester_uuid:
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can create recurring templates.")
 
     if discount_amount < 0:
         raise ValueError("Recurring discount_amount cannot be negative")
@@ -142,11 +151,25 @@ async def update_recurring(
     category: str | None = None,
     total_amount: int | None = None,
     cron_pattern: str | None = None,
+    requester_member_id: str | None = None,
 ) -> dict:
     """Update a recurring expense template."""
     repo = RecurringRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
     recurring_uuid = uuid.UUID(recurring_id)
+
+    recurring = await repo.get_by_id_tenant(recurring_uuid, tenant_uuid)
+    if not recurring:
+        raise ValueError("Recurring template not found or access denied.")
+
+    # Security check: only the creator or an admin/owner can update a template
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if recurring.created_by != requester_uuid:
+            member_repo = MemberRepo(db)
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can update this recurring template.")
 
     updates = {}
     if title is not None:
@@ -176,11 +199,29 @@ async def update_recurring(
     )
 
 
-async def toggle_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) -> dict:
+async def toggle_recurring(
+    db: AsyncSession,
+    tenant_id: str,
+    recurring_id: str,
+    requester_member_id: str | None = None,
+) -> dict:
     """Toggle a recurring expense between active and paused."""
     repo = RecurringRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
     recurring_uuid = uuid.UUID(recurring_id)
+
+    recurring = await repo.get_by_id_tenant(recurring_uuid, tenant_uuid)
+    if not recurring:
+        raise ValueError("Recurring template not found or access denied.")
+
+    # Security check: only the creator or an admin/owner can toggle a template
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if recurring.created_by != requester_uuid:
+            member_repo = MemberRepo(db)
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can toggle this recurring template.")
 
     recurring = await repo.toggle_active(recurring_uuid, tenant_uuid)
     await db.commit()
@@ -191,7 +232,12 @@ async def toggle_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) 
     )
 
 
-async def delete_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) -> dict:
+async def delete_recurring(
+    db: AsyncSession,
+    tenant_id: str,
+    recurring_id: str,
+    requester_member_id: str | None = None,
+) -> dict:
     """Delete a recurring expense template."""
     repo = RecurringRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
@@ -200,6 +246,15 @@ async def delete_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) 
     recurring = await repo.get_by_id_tenant(recurring_uuid, tenant_uuid)
     if not recurring:
         raise ValueError("Recurring template not found or access denied.")
+
+    # Security check: only the creator or an admin/owner can delete a template
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if recurring.created_by != requester_uuid:
+            member_repo = MemberRepo(db)
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can delete this recurring template.")
 
     title = recurring.title
     await repo.delete_template(recurring_uuid, tenant_uuid)
@@ -211,7 +266,12 @@ async def delete_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) 
     )
 
 
-async def execute_recurring(db: AsyncSession, tenant_id: str, recurring_id: str) -> dict:
+async def execute_recurring(
+    db: AsyncSession,
+    tenant_id: str,
+    recurring_id: str,
+    requester_member_id: str | None = None,
+) -> dict:
     """Execute a recurring template to create a new expense (cash out)."""
     from app.tools.expense_tools import _apply_discount_to_share_maps, calculate_shares
 
@@ -224,6 +284,14 @@ async def execute_recurring(db: AsyncSession, tenant_id: str, recurring_id: str)
     recurring = await repo.get_by_id_tenant(recurring_uuid, tenant_uuid)
     if not recurring:
         raise ValueError("Recurring template not found or access denied.")
+
+    # Security check: only the creator or an admin/owner can execute a template
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if recurring.created_by != requester_uuid:
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the creator or admins/owners can execute this recurring template.")
 
     if not recurring.is_active:
         raise ValueError("Cannot execute a paused recurring template. Resume it first.")

@@ -1420,3 +1420,275 @@ async def test_validate_cash_out_rejects_line_item_discount_above_subtotal(db_se
 
     assert result["ok"] is False
     assert any("discount" in error.lower() for error in result["errors"])
+
+
+@pytest.mark.asyncio
+async def test_expense_security_and_rbac(db_session):
+    """Test RBAC security enforcement across all expense-related tools."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="TEST_SEC")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    # Alice is owner
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", role="owner", balance=0)
+    # Bob is admin
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", role="admin", balance=0)
+    # Charlie is a regular member
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", role="member", balance=0)
+    # Dave is another regular member
+    dave = TenantMember(tenant_id=tenant.id, name="Dave", role="member", balance=0)
+    db_session.add_all([alice, bob, charlie, dave])
+    await db_session.flush()
+
+    # 1. Test create_expense permission
+    # Charlie tries to create an expense where created_by is Alice (unauthorized)
+    with pytest.raises(ValueError, match="only the creator or admins/owners"):
+        await create_expense(
+            db_session,
+            str(tenant.id),
+            "Alice",
+            "Alice",
+            "Sân 1",
+            "booking",
+            100000,
+            "equal",
+            ["Alice", "Bob"],
+            requester_member_id=str(charlie.id)
+        )
+
+    # Dave creates a valid open expense
+    created = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Dave",
+        "Charlie", # Charlie paid
+        "Court book",
+        "booking",
+        120000,
+        "equal",
+        ["Dave", "Charlie"],
+        requester_member_id=str(dave.id)
+    )
+    cash_out_id = created["data"]["cash_out_id"]
+
+    # 2. Test update_expense permission
+    # Charlie tries to update Dave's expense (unauthorized)
+    with pytest.raises(ValueError, match="only the creator or admins/owners"):
+        await update_expense(
+            db_session,
+            str(tenant.id),
+            cash_out_id,
+            title="Hacked title",
+            requester_member_id=str(charlie.id)
+        )
+
+    # 3. Test update_expense_payer permission
+    # Dave (creator) can update payer
+    await update_expense_payer(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        "Dave",
+        requester_member_id=str(dave.id)
+    )
+
+    # Charlie (non-creator member) cannot update payer
+    with pytest.raises(ValueError, match="only the creator or admins/owners"):
+        await update_expense_payer(
+            db_session,
+            str(tenant.id),
+            cash_out_id,
+            "Charlie",
+            requester_member_id=str(charlie.id)
+        )
+
+    # 4. Test close_expense permission
+    # Dave (creator) can close the expense
+    await close_expense(
+        db_session,
+        cash_out_id,
+        str(tenant.id),
+        requester_member_id=str(dave.id)
+    )
+
+    # Dave creates another open expense to test deletion
+    del_created = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Dave",
+        "Dave",
+        "Court book 2",
+        "booking",
+        100000,
+        "equal",
+        ["Dave"],
+        requester_member_id=str(dave.id)
+    )
+    del_cash_out_id = del_created["data"]["cash_out_id"]
+
+    # Charlie (unauthorized) cannot delete the open expense
+    with pytest.raises(ValueError, match="only the creator or admins/owners"):
+        await delete_expense(
+            db_session,
+            str(tenant.id),
+            del_cash_out_id,
+            requester_member_id=str(charlie.id)
+        )
+
+    # Dave (creator) can delete the open expense
+    await delete_expense(
+        db_session,
+        str(tenant.id),
+        del_cash_out_id,
+        requester_member_id=str(dave.id)
+    )
+
+    # 5. Test cancel_expense permission
+    # Dave (regular member creator) cannot cancel the CLOSED expense
+    with pytest.raises(ValueError, match="only admins or owners"):
+        await cancel_expense(
+            db_session,
+            str(tenant.id),
+            cash_out_id,
+            requester_member_id=str(dave.id)
+        )
+
+    # Bob (admin) can cancel the CLOSED expense
+    await cancel_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        requester_member_id=str(bob.id)
+    )
+
+
+@pytest.mark.asyncio
+async def test_reopen_expense_happy_path_and_rbac(db_session):
+    """Test reopening closed/cancelled expenses back to open, including balance reversal and RBAC permissions."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+    from app.services.balance import recalculate
+    from app.tools.expense_tools import reopen_expense
+
+    tenant = Tenant(name="Test Reopen Court", invite_code="REOPEN_TEST")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    # Alice is owner
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", role="owner", balance=0)
+    # Dave is creator
+    dave = TenantMember(tenant_id=tenant.id, name="Dave", role="member", balance=0)
+    # Charlie is payer
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", role="member", balance=0)
+    # Bob is another member
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", role="member", balance=0)
+    db_session.add_all([alice, dave, charlie, bob])
+    await db_session.flush()
+
+    # Create and close an expense where:
+    # Creator is Dave, Payer is Charlie, split is equal between Charlie and Bob (60000 VND total)
+    created = await create_expense(
+        db_session,
+        str(tenant.id),
+        "Dave",
+        "Charlie",
+        "Court Book 3",
+        "booking",
+        60000,
+        "equal",
+        ["Charlie", "Bob"],
+        requester_member_id=str(dave.id)
+    )
+    cash_out_id = created["data"]["cash_out_id"]
+
+    # Close the expense (Bob owes Charlie 30000 VND)
+    await close_expense(
+        db_session,
+        cash_out_id,
+        str(tenant.id),
+        requester_member_id=str(charlie.id)
+    )
+
+    # Dave (creator) wants to reopen it
+    result = await reopen_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        requester_member_id=str(dave.id)
+    )
+    assert result["success"] is True
+    assert result["data"]["status"] == "open"
+
+    # Verify that the pending transfer from Bob to Charlie was cancelled
+    stmt = select(Transfer).where(Transfer.cash_out_id == uuid.UUID(cash_out_id))
+    transfers = list((await db_session.execute(stmt)).scalars().all())
+    assert len(transfers) == 1
+    assert transfers[0].status == "cancelled"
+
+    # Verify balances were recalculated and restored back to normal
+    await db_session.refresh(charlie)
+    await db_session.refresh(bob)
+    assert charlie.balance == 0
+    assert bob.balance == 0
+
+    # 2. Reopening a CANCELLED expense
+    # Close it again
+    await close_expense(
+        db_session,
+        cash_out_id,
+        str(tenant.id),
+        requester_member_id=str(charlie.id)
+    )
+    # Cancel it
+    await cancel_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        requester_member_id=str(alice.id)
+    )
+    # Payer (Charlie) reopens the CANCELLED expense
+    result2 = await reopen_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        requester_member_id=str(charlie.id)
+    )
+    assert result2["success"] is True
+    assert result2["data"]["status"] == "open"
+
+    # 3. RBAC checks on reopen
+    # Close it again
+    await close_expense(
+        db_session,
+        cash_out_id,
+        str(tenant.id),
+        requester_member_id=str(charlie.id)
+    )
+    # Bob is neither creator (Dave) nor payer (Charlie) nor admin/owner. Reopen should fail!
+    with pytest.raises(ValueError, match="only the creator, payer, or admins/owners"):
+        await reopen_expense(
+            db_session,
+            str(tenant.id),
+            cash_out_id,
+            requester_member_id=str(bob.id)
+        )
+
+    # 4. Cannot reopen already open expense
+    # Reopen as owner first
+    await reopen_expense(
+        db_session,
+        str(tenant.id),
+        cash_out_id,
+        requester_member_id=str(alice.id)
+    )
+    with pytest.raises(ValueError, match="Can only reopen closed or cancelled expenses"):
+        await reopen_expense(
+            db_session,
+            str(tenant.id),
+            cash_out_id,
+            requester_member_id=str(alice.id)
+        )

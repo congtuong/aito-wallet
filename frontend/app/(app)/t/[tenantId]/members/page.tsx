@@ -4,8 +4,8 @@ import { use, useEffect, useRef, useState, useCallback } from "react";
 import gsap from "gsap";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memberApi } from "@/lib/api";
-import type { MemberResponse } from "@/lib/types";
+import { memberApi, settlementApi, formatVnd } from "@/lib/api";
+import type { MemberResponse, DebtPair } from "@/lib/types";
 import { BalanceBadge } from "@/components/BalanceBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,12 +27,21 @@ import {
   Share2,
   Users as UsersIcon,
   Search,
+  ArrowRight,
+  QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import { useLocale } from "@/lib/locale-context";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 
 export default function MembersPage({
   params,
@@ -60,6 +69,39 @@ export default function MembersPage({
       m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.phone?.includes(searchQuery),
   );
+
+  // Settlement modal state
+  const [settleModalOpen, setSettleModalOpen] = useState(false);
+  const [targetMemberId, setTargetMemberId] = useState<string | null>(null);
+  const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
+  const [debtPairsLoading, setDebtPairsLoading] = useState(false);
+  const [selectedDebtPair, setSelectedDebtPair] = useState<DebtPair | null>(
+    null,
+  );
+
+  const fetchDebtPairs = async (memberId: string) => {
+    setDebtPairsLoading(true);
+    try {
+      const pairs = await settlementApi.debtPairs(tenantId, memberId);
+      setDebtPairs(pairs);
+      if (pairs.length === 1) {
+        setSelectedDebtPair(pairs[0]);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(t("members.settleFetchFailed") || "Failed to fetch debts");
+    } finally {
+      setDebtPairsLoading(false);
+    }
+  };
+
+  const openSettleModal = (memberId: string) => {
+    setTargetMemberId(memberId);
+    setSelectedDebtPair(null);
+    setDebtPairs([]);
+    setSettleModalOpen(true);
+    fetchDebtPairs(memberId);
+  };
 
   useEffect(() => {
     if (members.loading || hasAnimated.current) return;
@@ -235,6 +277,17 @@ export default function MembersPage({
                         </TableCell>
                         <TableCell className="px-8 py-4 text-right">
                           <div className="flex justify-end gap-1">
+                            {member.balance < 0 && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="rounded-xl hover:bg-emerald-500/10 hover:text-emerald-600 transition-colors"
+                                title={t("members.settleDebts")}
+                                onClick={() => openSettleModal(member.id)}
+                              >
+                                <QrCode className="h-4 w-4" />
+                              </Button>
+                            )}
                             <Button
                               variant="ghost"
                               size="icon"
@@ -324,6 +377,16 @@ export default function MembersPage({
                     </Badge>
 
                     <div className="flex gap-1">
+                      {member.balance < 0 && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9 rounded-xl hover:bg-emerald-500/10 hover:text-emerald-600 transition-colors"
+                          onClick={() => openSettleModal(member.id)}
+                        >
+                          <QrCode className="h-4 w-4" />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -382,6 +445,89 @@ export default function MembersPage({
         pageSize={members.pageSize}
         onPageSizeChange={members.setPageSize}
       />
+
+      {/* Settlement Dialog */}
+      <Dialog open={settleModalOpen} onOpenChange={setSettleModalOpen}>
+        <DialogContent className="sm:max-w-lg rounded-[2.5rem] p-0 overflow-hidden border-primary/5">
+          {selectedDebtPair ? (
+            <SettlementQrModal
+              tenantId={tenantId}
+              toMemberId={selectedDebtPair.to_member_id}
+              toMemberName={selectedDebtPair.to_member_name}
+              totalAmount={selectedDebtPair.total_amount}
+              transferCount={selectedDebtPair.transfer_count}
+              isCreditor={false}
+              fromMemberId={targetMemberId ?? undefined}
+              onClose={() => {
+                setSelectedDebtPair(null);
+                setSettleModalOpen(false);
+              }}
+              onSuccess={() => {
+                members.refresh();
+                setSelectedDebtPair(null);
+                setSettleModalOpen(false);
+              }}
+            />
+          ) : (
+            <div className="p-8 space-y-6">
+              <DialogHeader>
+                <DialogTitle className="text-2xl font-black tracking-tight flex items-center gap-3">
+                  <QrCode className="h-7 w-7 text-emerald-600" />
+                  {t("members.settleDebts")}
+                </DialogTitle>
+              </DialogHeader>
+
+              {debtPairsLoading ? (
+                <div className="flex flex-col items-center justify-center py-12 space-y-4">
+                  <Loader2 className="h-10 w-10 animate-spin text-primary opacity-20" />
+                  <p className="text-sm font-medium text-muted-foreground animate-pulse">
+                    Loading...
+                  </p>
+                </div>
+              ) : debtPairs.length === 0 ? (
+                <div className="text-center py-8">
+                  <p className="text-muted-foreground font-medium">
+                    {t("members.noDebts") || "No pending debts to settle."}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {debtPairs.map((pair) => (
+                    <div
+                      key={pair.to_member_id}
+                      className="flex items-center justify-between p-4 rounded-2xl bg-muted/50 border border-primary/5 hover:bg-muted transition-colors"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-bold text-foreground">
+                          {pair.to_member_name}
+                        </p>
+                        <p className="text-xs text-muted-foreground font-medium">
+                          {pair.transfer_count}{" "}
+                          {pair.transfer_count === 1
+                            ? t("settlement.tab.from") || "transfer"
+                            : t("debts.settleAll.transfers") || "transfers"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="text-lg font-black text-destructive">
+                          {formatVnd(pair.total_amount)}
+                        </span>
+                        <Button
+                          className="h-10 px-4 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform"
+                          onClick={() => setSelectedDebtPair(pair)}
+                        >
+                          <QrCode className="mr-2 h-4 w-4" />
+                          {t("debts.settleAll.settleBtn") || "Settle"}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

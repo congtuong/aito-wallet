@@ -2,12 +2,21 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.settlement import SettlementBatch
 from app.models.tenant_member import TenantMember
+from app.schemas.settlement import (
+    BulkCreateRequest,
+    DebtPairResponse,
+    NetDebtPairResponse,
+    SettlementBatchResponse,
+    SettlementConfirmRequest,
+    SettlementCreateRequest,
+    SettlementQrResponse,
+)
+from app.services.debt_calculation import DebtCalculationService
 from app.services.payments.bankqr import build_bank_qr_payload
 from app.services.settlements.service import SettlementService
 from app.shared.dependencies import get_tenant_member
@@ -21,53 +30,6 @@ SettlementScope = Annotated[
 ]
 
 
-# --- Request/Response schemas ---
-
-
-class SettlementCreateRequest(BaseModel):
-    to_member_id: uuid.UUID
-    bank_config_id: uuid.UUID | None = None
-
-
-class SettlementConfirmRequest(BaseModel):
-    paid_amount: int
-
-
-class DebtPairResponse(BaseModel):
-    to_member_id: uuid.UUID
-    to_member_name: str
-    total_amount: int
-    transfer_count: int
-
-    model_config = {"from_attributes": True}
-
-
-class SettlementBatchResponse(BaseModel):
-    id: uuid.UUID
-    tenant_id: uuid.UUID
-    from_member_id: uuid.UUID
-    to_member_id: uuid.UUID
-    total_amount: int
-    transfer_count: int
-    status: str
-    bank_config_id: uuid.UUID | None = None
-    paid_at: str | None = None
-    created_by: uuid.UUID
-    transfer_ids: list[uuid.UUID] = []
-    paid_amount: int = 0
-    remaining_amount: int = 0
-    from_member_name: str = ""
-    to_member_name: str = ""
-
-    model_config = {"from_attributes": True}
-
-
-class SettlementQrResponse(BaseModel):
-    batch: SettlementBatchResponse
-    qr_payload: str | None = None
-    bank_details: dict | None = None
-
-
 # --- Endpoints ---
 
 
@@ -78,10 +40,47 @@ async def get_debt_pairs(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
+    member_id: uuid.UUID | None = None,
 ):
-    """List aggregated debt pairs for the current member."""
+    """List aggregated debt pairs for a member.
+
+    Defaults to current member. Admins can specify member_id to view another
+    member's debts.
+    """
+    target_member_id = current_member.id
+    if member_id and member_id != current_member.id:
+        if current_member.role not in ("admin", "owner"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can view another member's debts",
+            )
+        target_member_id = member_id
+
     service = SettlementService(db)
-    return await service.get_debt_pairs(tenant_id, current_member.id)
+    return await service.get_debt_pairs(tenant_id, target_member_id)
+
+
+@router.get(
+    "/{tenant_id}/settlements/simplified", response_model=list[NetDebtPairResponse]
+)
+async def get_simplified_debts(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Return pairwise net debts for the tenant (who pays whom, minimal transactions)."""
+    calc = DebtCalculationService(db)
+    net_debts = await calc.get_pairwise_net_debts(tenant_id)
+    return [
+        NetDebtPairResponse(
+            from_member_id=d.from_member_id,
+            to_member_id=d.to_member_id,
+            from_member_name=d.from_member_name,
+            to_member_name=d.to_member_name,
+            net_amount=d.net_amount,
+        )
+        for d in net_debts
+    ]
 
 
 @router.get("/{tenant_id}/settlements", response_model=list[SettlementBatchResponse])
@@ -118,10 +117,19 @@ async def get_or_create_settlement(
     """Get or create a settlement batch (idempotent) and generate QR."""
     service = SettlementService(db)
 
+    from_member_id = current_member.id
+    if data.from_member_id and data.from_member_id != current_member.id:
+        if current_member.role not in ("admin", "owner"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can create settlements for another member",
+            )
+        from_member_id = data.from_member_id
+
     try:
         batch = await service.get_or_create_batch(
             tenant_id=tenant_id,
-            from_member_id=current_member.id,
+            from_member_id=from_member_id,
             to_member_id=data.to_member_id,
             created_by=current_member.id,
             bank_config_id=data.bank_config_id,
@@ -137,6 +145,52 @@ async def get_or_create_settlement(
         qr_payload=qr_payload,
         bank_details=bank_details,
     )
+
+
+@router.post(
+    "/{tenant_id}/settlements/bulk-create", response_model=list[SettlementQrResponse]
+)
+async def bulk_create_settlements(
+    tenant_id: uuid.UUID,
+    data: BulkCreateRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Create net settlement batches for all pairwise net debts.
+
+    - scope="self": only create batches where current member is the debtor.
+    - scope="tenant": admin only, create batches for all net debts in tenant.
+    """
+    if data.scope == "tenant":
+        _ensure_admin_settlement_scope(current_member)
+        member_id = None
+    elif data.scope == "self":
+        member_id = current_member.id
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="scope must be 'self' or 'tenant'",
+        )
+
+    service = SettlementService(db)
+    batches = await service.bulk_create_net_settlements(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        created_by=current_member.id,
+        bank_config_id=data.bank_config_id,
+    )
+
+    responses = []
+    for batch in batches:
+        qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
+        responses.append(
+            SettlementQrResponse(
+                batch=_batch_to_response(batch),
+                qr_payload=qr_payload,
+                bank_details=bank_details,
+            )
+        )
+    return responses
 
 
 @router.get("/{tenant_id}/settlements/{batch_id}", response_model=SettlementQrResponse)
@@ -219,7 +273,6 @@ async def _generate_qr_for_batch(
     """
     from app.models.bank_config import BankConfig
     from app.models.user import User
-    from app.models.tenant_member import TenantMember
     from sqlalchemy import select
 
     bank_bin = None

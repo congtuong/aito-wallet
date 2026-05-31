@@ -121,9 +121,10 @@ async def test_delete_transfer_returns_structured(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    sender = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
-    receiver = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([sender, receiver])
+    sender = TenantMember(tenant_id=tenant.id, name="Alice", balance=0, role="member")
+    receiver = TenantMember(tenant_id=tenant.id, name="Bob", balance=0, role="member")
+    admin = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0, role="admin")
+    db_session.add_all([sender, receiver, admin])
     await db_session.flush()
 
     # Top-up
@@ -142,7 +143,12 @@ async def test_delete_transfer_returns_structured(db_session):
     )
     transfer_id = created["data"]["transfer_id"]
 
-    result = await delete_transfer(db_session, str(tenant.id), transfer_id)
+    # 1. Test unauthorized deletion (member trying to delete)
+    with pytest.raises(ValueError, match="Access denied: only admins or owners"):
+        await delete_transfer(db_session, str(tenant.id), transfer_id, requester_member_id=str(sender.id))
+
+    # 2. Test authorized deletion (admin trying to delete)
+    result = await delete_transfer(db_session, str(tenant.id), transfer_id, requester_member_id=str(admin.id))
 
     assert result["success"] is True
     assert result["data"]["transfer_id"] == transfer_id
@@ -277,3 +283,114 @@ async def test_list_transfers_filter_by_member(db_session):
     result = await list_transfers(db_session, str(tenant.id), to_name="Bob")
     assert len(result["data"]["transfers"]) == 1
     assert result["data"]["transfers"][0]["to_name"] == "Bob"
+
+
+@pytest.mark.asyncio
+async def test_update_transfer_happy_path_and_rbac(db_session):
+    """Test update_transfer tool logic, including RBAC security (sender, receiver, admin/owner allowed; others blocked)."""
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+    from app.services.balance import recalculate
+    from app.tools.transfer_tools import update_transfer
+
+    tenant = Tenant(name="Test Transfer RBAC", invite_code="TRBAC12")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    # Alice is owner
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", role="owner", balance=0)
+    # Bob is sender (member)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", role="member", balance=100000)
+    # Charlie is receiver (member)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", role="member", balance=0)
+    # Dave is unrelated member
+    dave = TenantMember(tenant_id=tenant.id, name="Dave", role="member", balance=0)
+    db_session.add_all([alice, bob, charlie, dave])
+    await db_session.flush()
+
+    # Initial balance funding
+    db_session.add(Transfer(
+        tenant_id=tenant.id, from_member_id=None, to_member_id=bob.id,
+        amount=100000, status="completed", source="manual", created_by=bob.id,
+    ))
+    await db_session.flush()
+    await recalculate(db_session, bob.id)
+
+    # Bob transfers 40k to Charlie (pending)
+    created = await create_transfer(
+        db_session,
+        str(tenant.id),
+        "Bob",
+        "Charlie",
+        40000,
+        "Original desc",
+        "Bob",
+        requester_member_id=str(bob.id)
+    )
+    transfer_id = created["data"]["transfer_id"]
+
+    # 1. Dave (unauthorized) tries to update -> should fail
+    with pytest.raises(ValueError, match="only the sender, receiver, or admins/owners"):
+        await update_transfer(
+            db_session,
+            str(tenant.id),
+            transfer_id,
+            amount=50000,
+            requester_member_id=str(dave.id)
+        )
+
+    # 2. Bob (sender) updates the description and status to 'pending' to trigger running balance calculations
+    res1 = await update_transfer(
+        db_session,
+        str(tenant.id),
+        transfer_id,
+        description="Bob updated this",
+        status="pending",
+        requester_member_id=str(bob.id)
+    )
+    assert res1["success"] is True
+    assert res1["data"]["description"] == "Bob updated this"
+    assert res1["data"]["status"] == "pending"
+
+    # Verify balances recalculated correctly when pending (Bob is -40k outstanding; Charlie is +40k outstanding)
+    await db_session.refresh(bob)
+    await db_session.refresh(charlie)
+    assert bob.balance == 60000
+    assert charlie.balance == 40000
+
+    # 3. Charlie (receiver) updates the status to 'completed' when he physically receives cash
+    res2 = await update_transfer(
+        db_session,
+        str(tenant.id),
+        transfer_id,
+        status="completed",
+        requester_member_id=str(charlie.id)
+    )
+    assert res2["success"] is True
+    assert res2["data"]["status"] == "completed"
+
+    # Verify balances returned to normal completed state (Bob is 100k; Charlie is 0 since debt settled outside system)
+    await db_session.refresh(bob)
+    await db_session.refresh(charlie)
+    assert bob.balance == 100000
+    assert charlie.balance == 0
+
+    # 4. Alice (owner/admin) updates status back to pending and changes amount to 30000
+    res3 = await update_transfer(
+        db_session,
+        str(tenant.id),
+        transfer_id,
+        amount=30000,
+        status="pending",
+        requester_member_id=str(alice.id)
+    )
+    assert res3["success"] is True
+    assert res3["data"]["amount"] == 30000
+    assert res3["data"]["status"] == "pending"
+
+    # Verify balances recalculated after amount change while pending
+    await db_session.refresh(bob)
+    await db_session.refresh(charlie)
+    assert bob.balance == 70000
+    assert charlie.balance == 30000

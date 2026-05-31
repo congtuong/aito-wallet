@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1779426753676,
+  "lastScanned": 1780221939656,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/frontend",
   "techStack": {
     "languages": [
@@ -78,7 +78,7 @@
       "path": "__tests__",
       "purpose": "Test files",
       "fileCount": 1,
-      "lastAccessed": 1779426753641,
+      "lastAccessed": 1780221939639,
       "keyFiles": [
         "profile-webhook.test.ts"
       ]
@@ -87,7 +87,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1779426753649,
+      "lastAccessed": 1780221939646,
       "keyFiles": [
         "AGENTS.md",
         "favicon.ico",
@@ -100,7 +100,7 @@
       "path": "components",
       "purpose": "UI components",
       "fileCount": 22,
-      "lastAccessed": 1779426753653,
+      "lastAccessed": 1780221939647,
       "keyFiles": [
         "AGENTS.md",
         "AppProviders.tsx",
@@ -113,14 +113,14 @@
       "path": "frontend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1779426753655,
+      "lastAccessed": 1780221939648,
       "keyFiles": []
     },
     "lib": {
       "path": "lib",
       "purpose": "Library code",
-      "fileCount": 28,
-      "lastAccessed": 1779426753657,
+      "fileCount": 29,
+      "lastAccessed": 1780221939649,
       "keyFiles": [
         "AGENTS.md",
         "api.ts",
@@ -133,7 +133,7 @@
       "path": "public",
       "purpose": "Public files",
       "fileCount": 5,
-      "lastAccessed": 1779426753661,
+      "lastAccessed": 1780221939650,
       "keyFiles": [
         "file.svg",
         "globe.svg",
@@ -146,21 +146,21 @@
       "path": "app/api",
       "purpose": "API routes",
       "fileCount": 0,
-      "lastAccessed": 1779426753669,
+      "lastAccessed": 1780221939653,
       "keyFiles": []
     },
     "frontend/lib": {
       "path": "frontend/lib",
       "purpose": "Library code",
       "fileCount": 0,
-      "lastAccessed": 1779426753672,
+      "lastAccessed": 1780221939654,
       "keyFiles": []
     },
     "lib/__tests__": {
       "path": "lib/__tests__",
       "purpose": "Test files",
       "fileCount": 2,
-      "lastAccessed": 1779426753675,
+      "lastAccessed": 1780221939655,
       "keyFiles": [
         "copilot-actions.test.tsx",
         "env.test.ts"
@@ -169,303 +169,9 @@
   },
   "hotPaths": [
     {
-      "path": "",
-      "accessCount": 121,
-      "lastAccessed": 1779822178912,
-      "type": "directory"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/settings/page.tsx",
-      "accessCount": 70,
-      "lastAccessed": 1779484232387,
-      "type": "file"
-    },
-    {
-      "path": "lib/api.ts",
-      "accessCount": 53,
-      "lastAccessed": 1780206391580,
-      "type": "directory"
-    },
-    {
-      "path": "app/(public)/t/[tenantId]/share/dashboard/page.tsx",
-      "accessCount": 32,
-      "lastAccessed": 1779466000312,
-      "type": "file"
-    },
-    {
-      "path": "lib/types.ts",
-      "accessCount": 29,
-      "lastAccessed": 1779822281282,
-      "type": "directory"
-    },
-    {
-      "path": "components/transactions/SettlementQrModal.tsx",
-      "accessCount": 29,
-      "lastAccessed": 1780206391082,
-      "type": "file"
-    },
-    {
-      "path": "components/transactions/BankTransferQrCard.tsx",
-      "accessCount": 18,
-      "lastAccessed": 1779467405773,
-      "type": "directory"
-    },
-    {
-      "path": "app/(app)/profile/page.tsx",
-      "accessCount": 18,
-      "lastAccessed": 1779481886508,
-      "type": "directory"
-    },
-    {
-      "path": "app/(app)/layout.tsx",
-      "accessCount": 18,
-      "lastAccessed": 1779483692130,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
-      "accessCount": 17,
-      "lastAccessed": 1780206391532,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
-      "accessCount": 15,
-      "lastAccessed": 1779481773657,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/__tests__/TransferApprovalAction.test.tsx",
-      "accessCount": 13,
-      "lastAccessed": 1779427153534,
-      "type": "file"
-    },
-    {
-      "path": "app",
-      "accessCount": 13,
-      "lastAccessed": 1779483434733,
-      "type": "directory"
-    },
-    {
-      "path": "components/notifications/handlers/SettlementConfirmAction.tsx",
-      "accessCount": 13,
-      "lastAccessed": 1780206432629,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/__tests__/SettlementConfirmAction.test.tsx",
-      "accessCount": 12,
-      "lastAccessed": 1779427159695,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/settings.ts",
-      "accessCount": 9,
-      "lastAccessed": 1779033444001,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/vi/settings.ts",
-      "accessCount": 9,
-      "lastAccessed": 1779033456908,
-      "type": "directory"
-    },
-    {
-      "path": "app/(public)/t/[tenantId]/share/page.tsx",
-      "accessCount": 9,
-      "lastAccessed": 1779484243241,
-      "type": "file"
-    },
-    {
-      "path": "components/NotificationPopover.tsx",
-      "accessCount": 8,
-      "lastAccessed": 1779428051878,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales",
-      "accessCount": 8,
-      "lastAccessed": 1779465200664,
-      "type": "directory"
-    },
-    {
-      "path": "components/notifications/NotificationActionRenderer.tsx",
-      "accessCount": 7,
-      "lastAccessed": 1779426955355,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/__tests__/NotificationActionRenderer.test.tsx",
-      "accessCount": 7,
-      "lastAccessed": 1779427165892,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/settlement.ts",
-      "accessCount": 7,
-      "lastAccessed": 1779465946416,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/vi/settlement.ts",
-      "accessCount": 7,
-      "lastAccessed": 1779465946662,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/en/index.ts",
-      "accessCount": 6,
-      "lastAccessed": 1779074390779,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/vi/index.ts",
-      "accessCount": 6,
-      "lastAccessed": 1779074390861,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/en/profile.ts",
-      "accessCount": 6,
-      "lastAccessed": 1779465217853,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/vi/profile.ts",
-      "accessCount": 6,
-      "lastAccessed": 1779465218107,
-      "type": "directory"
-    },
-    {
-      "path": "lib/i18n/locales/en/ghost.ts",
-      "accessCount": 6,
-      "lastAccessed": 1779465946461,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/ghost.ts",
-      "accessCount": 6,
-      "lastAccessed": 1779465946727,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/notifications/page.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1779074304829,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/handlers/TransferApprovalAction.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1779426955413,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/notifications/page.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1779481832507,
-      "type": "file"
-    },
-    {
-      "path": "app/layout.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779074304854,
-      "type": "file"
-    },
-    {
-      "path": "app/(public)/layout.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779074307377,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/DashboardPage.test.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779426699048,
-      "type": "file"
-    },
-    {
-      "path": "lib/locale-context.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779428050250,
-      "type": "file"
-    },
-    {
-      "path": "components/AppProviders.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779428060617,
-      "type": "file"
-    },
-    {
-      "path": "components/bank-configs/BankSelector.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1779464677135,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/notifications.ts",
+      "path": "app/(app)/t/[tenantId]/members/page.tsx",
       "accessCount": 2,
-      "lastAccessed": 1779020106732,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/notifications.ts",
-      "accessCount": 2,
-      "lastAccessed": 1779020122459,
-      "type": "file"
-    },
-    {
-      "path": "components/ThemeToggle.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1779074350985,
-      "type": "file"
-    },
-    {
-      "path": "components/LocaleToggle.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1779074351004,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/handlers/index.ts",
-      "accessCount": 2,
-      "lastAccessed": 1779426843581,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/settings",
-      "accessCount": 1,
-      "lastAccessed": 1778928006417,
-      "type": "directory"
-    },
-    {
-      "path": "components/bank-configs/BankConfigCard.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1778928052340,
-      "type": "file"
-    },
-    {
-      "path": "components/bank-configs/BankConfigForm.tsx",
-      "accessCount": 1,
-      "lastAccessed": 1778928052360,
-      "type": "file"
-    },
-    {
-      "path": ".env.local.example",
-      "accessCount": 1,
-      "lastAccessed": 1778928918734,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/types.ts",
-      "accessCount": 1,
-      "lastAccessed": 1779019524103,
-      "type": "file"
-    },
-    {
-      "path": "components/notifications/NotificationActionFactory.ts",
-      "accessCount": 1,
-      "lastAccessed": 1779019524457,
+      "lastAccessed": 1780222024988,
       "type": "file"
     }
   ],

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.settlement import SettlementBatch
+from app.models.settlement import SettlementBatch, settlement_batch_transfers
 from app.models.transfer import Transfer
 from app.models.tenant_member import TenantMember
 from app.models.bank_config import BankConfig
@@ -245,6 +245,7 @@ async def cancel_settlement(
     db: AsyncSession,
     tenant_id: str,
     batch_id: str,
+    requester_member_id: str | None = None,
 ) -> dict:
     """Cancel a pending settlement batch."""
     tenant_uuid = uuid.UUID(tenant_id)
@@ -256,6 +257,15 @@ async def cancel_settlement(
 
     if batch.status != "pending":
         return fail(f"Cannot cancel batch with status: {batch.status}")
+
+    # Security check: only debtor (from_member) or admin/owner can cancel
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if batch.from_member_id != requester_uuid:
+            # Check if requester is admin/owner
+            confirmer = await db.get(TenantMember, requester_uuid)
+            if not confirmer or confirmer.tenant_id != tenant_uuid or confirmer.role not in ("admin", "owner"):
+                return fail("Access denied: only the debtor or an admin can cancel settlement")
 
     batch.status = "cancelled"
     await db.commit()
@@ -409,6 +419,254 @@ async def _resolve_bank_details(
             }
 
     return None
+
+
+async def get_simplified_debts(db: AsyncSession, tenant_id: str) -> dict:
+    """Get pairwise net debts (simplified debts) for the tenant.
+
+    For each member pair, computes net pending debt by summing all pending
+    transfers in both directions and returning the difference.
+    """
+    tenant_uuid = uuid.UUID(tenant_id)
+
+    stmt = (
+        select(
+            Transfer.from_member_id,
+            Transfer.to_member_id,
+            func.coalesce(func.sum(Transfer.amount), 0).label("total_amount"),
+        )
+        .where(
+            Transfer.tenant_id == tenant_uuid,
+            Transfer.from_member_id.is_not(None),
+            Transfer.status.in_(["pending", "progressing"]),
+        )
+        .group_by(Transfer.from_member_id, Transfer.to_member_id)
+    )
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    # Build pairwise net debts
+    pair_totals: dict[tuple[uuid.UUID, uuid.UUID], int] = {}
+    for row in rows:
+        pair_totals[(row.from_member_id, row.to_member_id)] = row.total_amount
+
+    net_debts = []
+    seen_pairs = set()
+    for (a, b), ab_amount in pair_totals.items():
+        if (a, b) in seen_pairs or (b, a) in seen_pairs:
+            continue
+        seen_pairs.add((a, b))
+
+        ba_amount = pair_totals.get((b, a), 0)
+        net = ab_amount - ba_amount
+
+        if net == 0:
+            continue
+
+        from_id, to_id = (a, b) if net > 0 else (b, a)
+        net = abs(net)
+
+        from_member = await db.get(TenantMember, from_id)
+        to_member = await db.get(TenantMember, to_id)
+
+        net_debts.append({
+            "from_member_id": str(from_id),
+            "to_member_id": str(to_id),
+            "from_member_name": from_member.name if from_member else "Unknown",
+            "to_member_name": to_member.name if to_member else "Unknown",
+            "net_amount": net,
+        })
+
+    return ok(
+        f"{len(net_debts)} simplified debt pair(s) found",
+        {"simplified_debts": net_debts},
+    )
+
+
+async def bulk_create_net_settlements(
+    db: AsyncSession,
+    tenant_id: str,
+    scope: str,
+    bank_config_id: str | None = None,
+    requester_member_id: str | None = None,
+) -> dict:
+    """Create net settlement batches for all pairwise net debts.
+
+    Args:
+        scope: 'self' for current member's debts only, 'tenant' for all (admin only).
+        bank_config_id: Optional bank config UUID.
+        requester_member_id: Member ID of the requester (for auth check).
+    """
+    tenant_uuid = uuid.UUID(tenant_id)
+    from app.tenant_context import get_member_id
+
+    member_uuid = uuid.UUID(get_member_id())
+    if scope == "tenant":
+        # Admin check
+        requester = await db.get(TenantMember, member_uuid)
+        if not requester or requester.role not in ("admin", "owner"):
+            return fail("Only admins can create settlements for the entire tenant")
+
+    simplified = await get_simplified_debts(db, tenant_id)
+    debts = simplified["data"]["simplified_debts"]
+
+    if not debts:
+        return ok("No simplified debts to settle", {"batches": []})
+
+    filtered = debts
+    if scope == "self":
+        filtered = [d for d in debts if d["from_member_id"] == str(member_uuid)]
+
+    bank_config_uuid = uuid.UUID(bank_config_id) if bank_config_id else None
+    batches = []
+
+    for debt in filtered:
+        batch = await _create_net_settlement(
+            db,
+            tenant_uuid,
+            uuid.UUID(debt["from_member_id"]),
+            uuid.UUID(debt["to_member_id"]),
+            debt["net_amount"],
+            member_uuid,
+            bank_config_uuid,
+        )
+        if batch:
+            batches.append(batch)
+
+    await db.commit()
+
+    # Build response with QR payloads
+    result_items = []
+    for batch in batches:
+        bank_details = await _resolve_bank_details(db, batch)
+        transfer_content = f"STL{batch.id.hex}"
+        qr_payload = None
+        if bank_details:
+            qr_payload = build_bank_qr_payload(
+                bank_bin=bank_details["bank_bin"],
+                bank_account_number=bank_details["bank_account_number"],
+                amount=batch.total_amount,
+                transfer_content=transfer_content,
+                bank_account_name=bank_details["bank_account_name"],
+            )
+
+        result_items.append({
+            "batch_id": str(batch.id),
+            "from_member_name": batch.from_member_name,
+            "to_member_name": batch.to_member_name,
+            "total_amount": batch.total_amount,
+            "transfer_count": batch.transfer_count,
+            "status": batch.status,
+            "transfer_content": transfer_content,
+            "bank_name": get_bank_name(bank_details["bank_bin"]) if bank_details else None,
+            "bank_bin": bank_details["bank_bin"] if bank_details else None,
+            "bank_account_number": bank_details["bank_account_number"] if bank_details else None,
+            "bank_account_name": bank_details["bank_account_name"] if bank_details else None,
+            "qr_payload": qr_payload,
+        })
+
+    return ok(
+        f"Created {len(result_items)} net settlement batch(es)",
+        {"batches": result_items},
+    )
+
+
+async def _create_net_settlement(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    from_member_id: uuid.UUID,
+    to_member_id: uuid.UUID,
+    net_amount: int,
+    created_by: uuid.UUID,
+    bank_config_id: uuid.UUID | None = None,
+) -> SettlementBatch | None:
+    """Create a net settlement batch for a pair.
+
+    1. Find all pending transfers between the pair (both directions).
+    2. Mark ALL original transfers as completed.
+    3. Create a synthetic transfer for the net amount.
+    4. Create a settlement batch linking only the synthetic transfer.
+    """
+    if net_amount <= 0:
+        return None
+
+    # Find pending transfers in both directions
+    stmt = select(Transfer).where(
+        Transfer.tenant_id == tenant_id,
+        Transfer.status.in_(["pending", "progressing"]),
+        (
+            (Transfer.from_member_id == from_member_id) & (Transfer.to_member_id == to_member_id)
+            | (Transfer.from_member_id == to_member_id) & (Transfer.to_member_id == from_member_id)
+        ),
+    )
+    result = await db.execute(stmt)
+    original_transfers = list(result.scalars().all())
+
+    if not original_transfers:
+        return None
+
+    now = datetime.now(UTC)
+
+    # Mark all originals as completed
+    for t in original_transfers:
+        if t.status in ("pending", "progressing"):
+            t.status = "completed"
+            t.completed_at = now
+            if t.description:
+                t.description = f"[Settled by net] {t.description}"
+            else:
+                t.description = "Settled by net settlement"
+
+    # Create synthetic transfer for net amount
+    synthetic = Transfer(
+        tenant_id=tenant_id,
+        from_member_id=from_member_id,
+        to_member_id=to_member_id,
+        amount=net_amount,
+        description="Net settlement",
+        source="net_settlement",
+        settlement_method="net_settlement",
+        created_by=created_by,
+        status="pending",
+    )
+    db.add(synthetic)
+    await db.flush()
+
+    # Create settlement batch
+    batch = SettlementBatch(
+        tenant_id=tenant_id,
+        from_member_id=from_member_id,
+        to_member_id=to_member_id,
+        total_amount=net_amount,
+        transfer_count=1,
+        status="pending",
+        bank_config_id=bank_config_id,
+        created_by=created_by,
+    )
+    db.add(batch)
+    await db.flush()
+
+    # Link synthetic transfer to batch
+    await db.execute(
+        settlement_batch_transfers.insert().values(
+            settlement_batch_id=batch.id,
+            transfer_id=synthetic.id,
+        ),
+    )
+    await db.flush()
+    await db.refresh(batch)
+
+    # Recalculate balances
+    await recalculate(db, from_member_id)
+    await recalculate(db, to_member_id)
+
+    # Attach names for response building
+    from_member = await db.get(TenantMember, from_member_id)
+    to_member = await db.get(TenantMember, to_member_id)
+    batch.from_member_name = from_member.name if from_member else "Unknown"
+    batch.to_member_name = to_member.name if to_member else "Unknown"
+
+    return batch
 
 
 def format_vnd(amount: int) -> str:

@@ -242,6 +242,7 @@ async def create_expense(
         ValueError: If participant not found or split math is invalid.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await expense_tools.create_expense(
             db,
@@ -255,6 +256,7 @@ async def create_expense(
             participant_names,
             custom_splits,
             notes,
+            requester_member_id=member_id,
         )
 
 
@@ -308,6 +310,7 @@ async def create_multi_line_expense(
         ]
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await expense_tools.create_multi_line_expense(
             db,
@@ -321,6 +324,7 @@ async def create_multi_line_expense(
             custom_splits,
             notes,
             title,
+            requester_member_id=member_id,
         )
 
 
@@ -488,8 +492,9 @@ async def close_expense(cash_out_id: str) -> dict:
         ValueError: If expense not found, access denied, or not in 'open' status.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await expense_tools.close_expense(db, cash_out_id, tenant_id)
+        return await expense_tools.close_expense(db, cash_out_id, tenant_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -507,8 +512,9 @@ async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
         ValueError: If new payer not found or expense not open.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await expense_tools.update_expense_payer(db, tenant_id, cash_out_id, new_paid_by_name)
+        return await expense_tools.update_expense_payer(db, tenant_id, cash_out_id, new_paid_by_name, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -563,8 +569,9 @@ async def update_expense(
         ValueError: If expense not found or not in 'open' status.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await expense_tools.update_expense(db, tenant_id, cash_out_id, title, category, notes)
+        return await expense_tools.update_expense(db, tenant_id, cash_out_id, title, category, notes, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -589,8 +596,34 @@ async def cancel_expense(cash_out_id: str) -> dict:
         ValueError: If expense not found, not 'closed', or has completed transfers.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await expense_tools.cancel_expense(db, tenant_id, cash_out_id)
+        return await expense_tools.cancel_expense(db, tenant_id, cash_out_id, requester_member_id=member_id)
+
+
+@mcp.tool()
+async def reopen_expense(cash_out_id: str) -> dict:
+    """Reopen a CLOSED or CANCELLED expense back to OPEN status for editing.
+
+    STATE: closed/cancelled → open. Reverses all balance changes from closure.
+    DESTRUCTIVE: Always confirm with user before calling.
+
+    What happens:
+    - All PENDING settlement transfers from this expense are cancelled.
+    - Member balances are recalculated (reversing the split balance logic).
+    - Status transitions back to 'open' so it can be edited/updated.
+    - Cannot reopen if any settlement transfer is already completed.
+
+    Args:
+        cash_out_id: The UUID of the CLOSED or CANCELLED expense to reopen.
+
+    Returns:
+        Structured dict: {success, message, data: {cash_out_id, status}}.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await expense_tools.reopen_expense(db, tenant_id, cash_out_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -610,11 +643,82 @@ async def delete_expense(cash_out_id: str) -> dict:
         ValueError: If expense not found or not in 'open' status.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await expense_tools.delete_expense(db, tenant_id, cash_out_id)
+        return await expense_tools.delete_expense(db, tenant_id, cash_out_id, requester_member_id=member_id)
 
 
 # ===== TRANSFER TOOLS (NO tenant_id parameter) =====
+
+
+@mcp.tool()
+async def create_transfer(
+    from_name: str,
+    to_name: str,
+    amount: int,
+    description: str | None = None,
+    created_by_name: str | None = None,
+) -> dict:
+    """Create a money transfer between members (records as completed immediately).
+
+    This directly records a completed money transfer between two members (real or ghost),
+    updating their balances immediately.
+
+    Args:
+        from_name: Sender's name or UUID.
+        to_name: Receiver's name or UUID.
+        amount: Transfer amount in VND.
+        description: Optional transfer description.
+        created_by_name: Optional name or UUID of the member creating the record (defaults to sender).
+
+    Returns:
+        Structured response indicating success and transfer details.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await transfer_tools.create_transfer(
+            db=db,
+            tenant_id=tenant_id,
+            from_id=from_name,
+            to_id=to_name,
+            amount=amount,
+            description=description,
+            created_by_id=created_by_name,
+            requester_member_id=member_id,
+        )
+
+
+@mcp.tool()
+async def update_transfer(
+    transfer_id: str,
+    amount: int | None = None,
+    description: str | None = None,
+    status: str | None = None,
+) -> dict:
+    """Update a manual transfer's amount, description, or status.
+
+    Args:
+        transfer_id: UUID of the transfer to update.
+        amount: New amount in VND (optional).
+        description: New transfer description (optional).
+        status: New status - one of 'pending', 'progressing', 'completed', 'rejected', 'cancelled' (optional).
+
+    Returns:
+        Structured response with updated transfer details.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await transfer_tools.update_transfer(
+            db=db,
+            tenant_id=tenant_id,
+            transfer_id=transfer_id,
+            amount=amount,
+            description=description,
+            status=status,
+            requester_member_id=member_id,
+        )
 
 
 @mcp.tool()
@@ -655,8 +759,9 @@ async def delete_transfer(transfer_id: str) -> dict:
         ValueError: If transfer not found or access denied.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await transfer_tools.delete_transfer(db, tenant_id, transfer_id)
+        return await transfer_tools.delete_transfer(db, tenant_id, transfer_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -875,11 +980,13 @@ async def create_recurring(
         ValueError: If creator or payer not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await recurring_tools.create_recurring(
             db, tenant_id, created_by_name, paid_by_name,
             title, category, total_amount, cron_pattern,
             line_items, split_type, participant_names, discount_amount,
+            requester_member_id=member_id,
         )
 
 
@@ -908,9 +1015,11 @@ async def update_recurring(
         ValueError: If recurring template not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
         return await recurring_tools.update_recurring(
             db, tenant_id, recurring_id, title, category, total_amount, cron_pattern,
+            requester_member_id=member_id,
         )
 
 
@@ -925,8 +1034,9 @@ async def toggle_recurring(recurring_id: str) -> dict:
         Structured dict: {success, message, data: {id, title, is_active}}.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await recurring_tools.toggle_recurring(db, tenant_id, recurring_id)
+        return await recurring_tools.toggle_recurring(db, tenant_id, recurring_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -943,8 +1053,9 @@ async def delete_recurring(recurring_id: str) -> dict:
         ValueError: If recurring template not found.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await recurring_tools.delete_recurring(db, tenant_id, recurring_id)
+        return await recurring_tools.delete_recurring(db, tenant_id, recurring_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -966,8 +1077,9 @@ async def execute_recurring(recurring_id: str) -> dict:
         ValueError: If template not found, paused, or payer no longer exists.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await recurring_tools.execute_recurring(db, tenant_id, recurring_id)
+        return await recurring_tools.execute_recurring(db, tenant_id, recurring_id, requester_member_id=member_id)
 
 
 # ===== NOTIFICATION TOOLS =====
@@ -1215,8 +1327,9 @@ async def cancel_settlement(batch_id: str) -> dict:
         ValueError: If batch not found or not in 'pending' status.
     """
     tenant_id = get_tenant_id()
+    member_id = get_member_id()
     async with get_db() as db:
-        return await settlement_tools.cancel_settlement(db, tenant_id, batch_id)
+        return await settlement_tools.cancel_settlement(db, tenant_id, batch_id, requester_member_id=member_id)
 
 
 @mcp.tool()
@@ -1235,6 +1348,59 @@ async def list_settlements(
     tenant_id = get_tenant_id()
     async with get_db() as db:
         return await settlement_tools.list_settlements(db, tenant_id, status)
+
+
+@mcp.tool()
+async def get_simplified_debts() -> dict:
+    """Get pairwise net debts (simplified debts) for the current tenant.
+
+    For each member pair, computes net pending debt by netting transfers in both
+    directions. Returns minimal payments needed to clear all debts.
+
+    Returns:
+        Structured dict: {success, message, data: {simplified_debts: [
+        {from_member_id, to_member_id, from_member_name, to_member_name, net_amount}]}}.
+
+    Also see: get_debt_pairs() for current member's aggregated debts per creditor.
+    """
+    tenant_id = get_tenant_id()
+    async with get_db() as db:
+        return await settlement_tools.get_simplified_debts(db, tenant_id)
+
+
+@mcp.tool()
+async def bulk_create_net_settlements(
+    scope: str,
+    bank_config_id: str | None = None,
+) -> dict:
+    """Create net settlement batches for all pairwise net debts.
+
+    For each member pair with a net debt, marks all original pending transfers as
+    completed, creates a synthetic transfer for the net amount, and a settlement
+    batch with a VietQR code.
+
+    WORKFLOW: get_simplified_debts → bulk_create_net_settlements → (payer pays)
+
+    Args:
+        scope: 'self' to settle current member's net debts only.
+               'tenant' to settle all net debts (admin/owner only).
+        bank_config_id: Optional bank config UUID to specify which bank account to use.
+            If omitted, resolves via: tenant default config → creditor's personal bank info.
+
+    Returns:
+        Structured dict: {success, message, data: {batches: [{batch_id, from_member_name,
+        to_member_name, total_amount, transfer_count, status, transfer_content,
+        bank_name, bank_account_number, bank_account_name, qr_payload}]}}.
+
+    Raises:
+        ValueError: If scope is invalid or requester lacks permissions.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with get_db() as db:
+        return await settlement_tools.bulk_create_net_settlements(
+            db, tenant_id, scope, bank_config_id, requester_member_id=member_id,
+        )
 
 
 async def health_check(request):

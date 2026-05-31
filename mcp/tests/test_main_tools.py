@@ -77,6 +77,8 @@ async def test_create_recurring_public_tool_supports_discount_amount(db_session)
         yield db_session
 
     token = tenant_id_var.set(str(tenant.id))
+    from app.tenant_context import member_id_var
+    m_token = member_id_var.set(str(alice.id))
     try:
         with patch("app.main.get_db", fake_get_db):
             result = await create_recurring(
@@ -90,6 +92,7 @@ async def test_create_recurring_public_tool_supports_discount_amount(db_session)
                 discount_amount=10000,
             )
     finally:
+        member_id_var.reset(m_token)
         tenant_id_var.reset(token)
 
     assert result["success"] is True
@@ -123,6 +126,8 @@ async def test_create_recurring_public_tool_rejects_discount_above_total(db_sess
         yield db_session
 
     token = tenant_id_var.set(str(tenant.id))
+    from app.tenant_context import member_id_var
+    m_token = member_id_var.set(str(alice.id))
     try:
         with patch("app.main.get_db", fake_get_db):
             with pytest.raises(ValueError, match="Recurring discount_amount cannot exceed total_amount"):
@@ -136,6 +141,7 @@ async def test_create_recurring_public_tool_rejects_discount_above_total(db_sess
                     discount_amount=130000,
                 )
     finally:
+        member_id_var.reset(m_token)
         tenant_id_var.reset(token)
 
 
@@ -185,10 +191,13 @@ async def test_execute_recurring_public_tool_applies_discounts_once(db_session):
         yield db_session
 
     token = tenant_id_var.set(str(tenant.id))
+    from app.tenant_context import member_id_var
+    m_token = member_id_var.set(str(alice.id))
     try:
         with patch("app.main.get_db", fake_get_db):
             result = await execute_recurring(recurring_id=str(recurring.id))
     finally:
+        member_id_var.reset(m_token)
         tenant_id_var.reset(token)
 
     assert result["success"] is True
@@ -242,6 +251,8 @@ async def test_execute_recurring_public_tool_round_trips_default_discount_templa
         yield db_session
 
     token = tenant_id_var.set(str(tenant.id))
+    from app.tenant_context import member_id_var
+    m_token = member_id_var.set(str(alice.id))
     try:
         with patch("app.main.get_db", fake_get_db):
             created = await create_recurring(
@@ -256,6 +267,7 @@ async def test_execute_recurring_public_tool_round_trips_default_discount_templa
             )
             executed = await execute_recurring(recurring_id=created["data"]["id"])
     finally:
+        member_id_var.reset(m_token)
         tenant_id_var.reset(token)
 
     assert created["success"] is True
@@ -269,3 +281,145 @@ async def test_execute_recurring_public_tool_round_trips_default_discount_templa
     ).scalar_one()
     assert cash_out.total_amount == 120000
     assert cash_out.discount_amount == 10000
+
+
+@pytest.mark.asyncio
+async def test_create_transfer_via_mcp_tool(db_session):
+    from app.main import create_transfer
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+    from app.tenant_context import member_id_var
+
+    tenant = Tenant(name="Test Court", invite_code="TEST999")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    # Give Alice some money
+    db_session.add(Transfer(
+        tenant_id=tenant.id, from_member_id=None, to_member_id=alice.id,
+        amount=100000, status="completed", source="manual", created_by=alice.id,
+    ))
+    await db_session.flush()
+
+    from app.services.balance import recalculate
+    await recalculate(db_session, alice.id)
+
+    @asynccontextmanager
+    async def fake_get_db():
+        yield db_session
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+
+    # 1. Test unauthorized caller (Bob trying to transfer money from Alice)
+    member_token = member_id_var.set(str(bob.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            with pytest.raises(ValueError, match="Access denied: only the sender or admins"):
+                await create_transfer(
+                    from_name="Alice",
+                    to_name="Bob",
+                    amount=40000,
+                    description="Lend",
+                )
+    finally:
+        member_id_var.reset(member_token)
+
+    # 2. Test authorized caller (Alice transferring money from Alice)
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            result = await create_transfer(
+                from_name="Alice",
+                to_name="Bob",
+                amount=40000,
+                description="Lend",
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is True
+    assert result["data"]["amount"] == 40000
+    assert result["data"]["from_name"] == "Alice"
+    assert result["data"]["to_name"] == "Bob"
+
+
+@pytest.mark.asyncio
+async def test_update_transfer_via_mcp_tool(db_session):
+    from app.main import update_transfer
+    from app.models.tenant import Tenant
+    from app.models.tenant_member import TenantMember
+    from app.models.transfer import Transfer
+    from app.tenant_context import member_id_var
+
+    tenant = Tenant(name="Test Court", invite_code="TEST777")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    # Create a manual transfer from Alice to Bob
+    t = Transfer(
+        tenant_id=tenant.id,
+        from_member_id=alice.id,
+        to_member_id=bob.id,
+        amount=10000,
+        status="pending",
+        source="manual",
+        created_by=alice.id,
+    )
+    db_session.add(t)
+    await db_session.flush()
+
+    @asynccontextmanager
+    async def fake_get_db():
+        yield db_session
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+
+    # 1. Test unauthorized caller (Charlie, an unrelated member, trying to update)
+    member_token = member_id_var.set(str(charlie.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            with pytest.raises(ValueError, match="only the sender, receiver, or admins/owners"):
+                await update_transfer(
+                    transfer_id=str(t.id),
+                    amount=15000,
+                    status="completed",
+                )
+    finally:
+        member_id_var.reset(member_token)
+
+    # 2. Test authorized caller (Alice, the debtor, updating)
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("app.main.get_db", fake_get_db):
+            result = await update_transfer(
+                transfer_id=str(t.id),
+                amount=15000,
+                description="Updated lend",
+                status="completed",
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is True
+    assert result["data"]["amount"] == 15000
+    assert result["data"]["description"] == "Updated lend"
+    assert result["data"]["status"] == "completed"
+
+    # Confirm database state was updated
+    await db_session.refresh(t)
+    assert t.amount == 15000
+    assert t.status == "completed"

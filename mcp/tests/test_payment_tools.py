@@ -319,3 +319,90 @@ def test_build_bank_qr_payload_rejects_zero_amount():
 
     with pytest.raises(ValueError, match="greater than 0"):
         build_bank_qr_payload("970422", "123", 0, "BMTEST")
+
+
+@pytest.mark.asyncio
+async def test_payment_review_admin_overrides(db_session, tenant, payer_member, paid_member):
+    """Test that group admins and owners can perform payment reviews on behalf of transactors, while unrelated standard members are blocked."""
+    # Alice is group owner/admin
+    alice = TenantMember(
+        tenant_id=tenant.id,
+        name="Alice",
+        phone="0999000003",
+        balance=0,
+        role="owner",
+    )
+    # Dave is unrelated standard member
+    dave = TenantMember(
+        tenant_id=tenant.id,
+        name="Dave",
+        phone="0999000004",
+        balance=0,
+        role="member",
+    )
+    db_session.add_all([alice, dave])
+    await db_session.flush()
+
+    t = Transfer(
+        tenant_id=tenant.id,
+        from_member_id=payer_member.id,
+        to_member_id=paid_member.id,
+        amount=50000,
+        description="Admin test transfer",
+        created_by=payer_member.id,
+        status="pending",
+    )
+    db_session.add(t)
+    await db_session.flush()
+
+    # 1. Dave (unrelated member) tries to request review -> Access denied
+    res_dave_req = await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(t.id),
+        requester_member_id=str(dave.id),
+    )
+    assert res_dave_req["success"] is False
+    assert "access denied" in res_dave_req["message"].lower()
+
+    # 2. Alice (owner/admin) requests review on behalf of transactor -> Success
+    res_admin_req = await payment_tools.request_payment_review(
+        db_session, str(tenant.id), str(t.id),
+        requester_member_id=str(alice.id),
+    )
+    assert res_admin_req["success"] is True
+    assert res_admin_req["data"]["status"] == "progressing"
+
+    # 3. Dave (unrelated member) tries to reject review -> Access denied
+    res_dave_rej = await payment_tools.reject_payment_review(
+        db_session, str(tenant.id), str(t.id),
+        requester_member_id=str(dave.id),
+    )
+    assert res_dave_rej["success"] is False
+    assert "access denied" in res_dave_rej["message"].lower()
+
+    # 4. Alice (owner/admin) rejects review on behalf of receiver -> Success
+    res_admin_rej = await payment_tools.reject_payment_review(
+        db_session, str(tenant.id), str(t.id),
+        requester_member_id=str(alice.id),
+    )
+    assert res_admin_rej["success"] is True
+    assert res_admin_rej["data"]["status"] == "rejected"
+
+    # Move back to progressing for approval test
+    t.status = "progressing"
+    await db_session.flush()
+
+    # 5. Dave tries to approve -> Access denied
+    res_dave_app = await payment_tools.approve_payment_review(
+        db_session, str(tenant.id), str(t.id),
+        requester_member_id=str(dave.id),
+    )
+    assert res_dave_app["success"] is False
+    assert "access denied" in res_dave_app["message"].lower()
+
+    # 6. Alice (owner/admin) approves review on behalf of receiver -> Success
+    res_admin_app = await payment_tools.approve_payment_review(
+        db_session, str(tenant.id), str(t.id),
+        requester_member_id=str(alice.id),
+    )
+    assert res_admin_app["success"] is True
+    assert res_admin_app["data"]["status"] == "completed"

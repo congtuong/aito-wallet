@@ -245,6 +245,7 @@ async def cancel_settlement(
     db: AsyncSession,
     tenant_id: str,
     batch_id: str,
+    requester_member_id: str | None = None,
 ) -> dict:
     """Cancel a pending settlement batch."""
     tenant_uuid = uuid.UUID(tenant_id)
@@ -256,6 +257,15 @@ async def cancel_settlement(
 
     if batch.status != "pending":
         return fail(f"Cannot cancel batch with status: {batch.status}")
+
+    # Security check: only debtor (from_member) or admin/owner can cancel
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if batch.from_member_id != requester_uuid:
+            # Check if requester is admin/owner
+            confirmer = await db.get(TenantMember, requester_uuid)
+            if not confirmer or confirmer.tenant_id != tenant_uuid or confirmer.role not in ("admin", "owner"):
+                return fail("Access denied: only the debtor or an admin can cancel settlement")
 
     batch.status = "cancelled"
     await db.commit()

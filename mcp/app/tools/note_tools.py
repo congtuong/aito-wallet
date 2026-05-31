@@ -119,9 +119,16 @@ async def delete_note(
     if not note:
         raise ValueError("Note not found.")
 
-    # Authorization: only the author can delete their note
-    if requester_member_id and str(note.author_member_id) != requester_member_id:
-        raise ValueError("Access denied: you can only delete your own notes.")
+    # Authorization: only the author or admins/owners can delete the note
+    if requester_member_id:
+        requester_uuid = uuid.UUID(requester_member_id)
+        if note.author_member_id != requester_uuid:
+            from app.repositories.member_repo import MemberRepo
+            member_repo = MemberRepo(db)
+            requester_member = await member_repo.get_by_id(requester_uuid)
+            tenant_uuid = uuid.UUID(tenant_id)
+            if not requester_member or requester_member.tenant_id != tenant_uuid or requester_member.role not in ("admin", "owner"):
+                raise ValueError("Access denied: only the author or admins/owners can delete this note.")
 
     await db.delete(note)
     await db.commit()

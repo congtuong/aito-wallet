@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch, Mock
 
 import pytest
 
-from agno.guardrails import PIIDetectionGuardrail, PromptInjectionGuardrail
+from agno.guardrails import PromptInjectionGuardrail
 
 from app.agent.factory import create_agent
 from app.agent.prompts import SYSTEM_PROMPT
@@ -45,9 +45,8 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         assert call_kwargs["model"] == mock_model
         assert call_kwargs["tools"] == [mock_mcp_tools]
         pre_hooks = call_kwargs["pre_hooks"]
-        assert len(pre_hooks) == 2
+        assert len(pre_hooks) == 1
         assert any(isinstance(hook, PromptInjectionGuardrail) for hook in pre_hooks)
-        assert any(isinstance(hook, PIIDetectionGuardrail) for hook in pre_hooks)
         assert call_kwargs["instructions"] == [SYSTEM_PROMPT]
         assert call_kwargs["session_id"] == session_id
         assert call_kwargs["session_state"] == {

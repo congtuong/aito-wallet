@@ -10,7 +10,7 @@ import logging
 
 import os
 from agno.agent import Agent
-from agno.guardrails import PIIDetectionGuardrail, PromptInjectionGuardrail
+from agno.guardrails import PromptInjectionGuardrail
 from agno.skills import Skills, LocalSkills
 from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
@@ -106,7 +106,7 @@ async def create_agent(
         db=get_agno_db(),
         tools=tools,
         skills=skills,
-        pre_hooks=[PromptInjectionGuardrail(), PIIDetectionGuardrail()],
+        pre_hooks=[PromptInjectionGuardrail()],
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         user_id=user_id,

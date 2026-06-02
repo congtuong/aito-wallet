@@ -37,7 +37,34 @@ logging.getLogger("mcp").setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+async def ensure_agent_session_columns() -> None:
+    """Backfill additive AgentSession columns for existing databases."""
+    statements_by_dialect = {
+        "postgresql": [
+            "ALTER TABLE agent_sessions ADD COLUMN IF NOT EXISTS external_session_key TEXT",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_sessions_external_session_scope ON agent_sessions (tenant_id, channel, external_session_key)",
+            "CREATE INDEX IF NOT EXISTS ix_agent_sessions_external_session_key ON agent_sessions (external_session_key)",
+        ],
+        "sqlite": [
+            "ALTER TABLE agent_sessions ADD COLUMN external_session_key TEXT",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_sessions_external_session_scope ON agent_sessions (tenant_id, channel, external_session_key)",
+            "CREATE INDEX IF NOT EXISTS ix_agent_sessions_external_session_key ON agent_sessions (external_session_key)",
+        ],
+    }
 
+    async with engine.begin() as conn:
+        dialect = conn.dialect.name
+        statements = statements_by_dialect.get(dialect, statements_by_dialect["postgresql"])
+        for statement in statements:
+            try:
+                await conn.exec_driver_sql(statement)
+            except Exception as exc:
+                message = str(exc).lower()
+                if dialect == "sqlite" and (
+                    "duplicate column name" in message or "already exists" in message
+                ):
+                    continue
+                raise
 
 
 @asynccontextmanager

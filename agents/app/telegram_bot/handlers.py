@@ -518,7 +518,12 @@ async def _handle_delete_session_confirm(query, session_id_str: str) -> None:
             break
 
         session_id = uuid.UUID(session_id_str)
-        deleted = await delete_session(db, session_id)
+        deleted = await delete_session(
+            db,
+            session_id,
+            tenant_id=str(member["tenant_id"]),
+            member_id=str(member["id"]),
+        )
 
         if deleted:
             link = member["link"]

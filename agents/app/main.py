@@ -46,6 +46,7 @@ async def lifespan(app: FastAPI):
     # Create all SQLAlchemy tables (idempotent — safe to run alongside backend)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    await ensure_agent_session_columns()
 
     # Verify Agno DB is healthy on startup
     await verify_agno_db()

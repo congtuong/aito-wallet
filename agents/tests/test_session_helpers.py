@@ -91,7 +91,12 @@ async def test_delete_session_removes_session(
     session_id = session.id
     await db_session.flush()
 
-    result = await delete_session(db_session, session_id)
+    result = await delete_session(
+        db_session,
+        session_id,
+        tenant_id=str(tenant_id),
+        member_id=str(member_id),
+    )
 
     assert result is True
 
@@ -107,5 +112,123 @@ async def test_delete_session_nonexistent_returns_false(
     db_session: AsyncSession,
 ) -> None:
     """Returns False when trying to delete a nonexistent session."""
-    result = await delete_session(db_session, uuid.uuid4())
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    result = await delete_session(
+        db_session,
+        uuid.uuid4(),
+        tenant_id=str(tenant_id),
+        member_id=str(member_id),
+    )
     assert result is False
+
+
+@pytest.mark.asyncio
+async def test_delete_session_rejects_wrong_member(
+    db_session: AsyncSession,
+) -> None:
+    """Does not delete session when member does not own it."""
+    tenant_id = uuid.uuid4()
+    owner_member_id = uuid.uuid4()
+    other_member_id = uuid.uuid4()
+
+    session = await create_new_session(
+        db_session,
+        tenant_id=str(tenant_id),
+        member_id=str(owner_member_id),
+        channel="telegram",
+    )
+
+    result = await delete_session(
+        db_session,
+        session.id,
+        tenant_id=str(tenant_id),
+        member_id=str(other_member_id),
+    )
+
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_delete_shared_session_rejects_non_owner(
+    db_session: AsyncSession,
+) -> None:
+    """Shared Telegram session should not be deletable by another member."""
+    tenant_id = uuid.uuid4()
+    owner_member_id = uuid.uuid4()
+    other_member_id = uuid.uuid4()
+
+    shared_session = await create_new_session(
+        db_session,
+        tenant_id=str(tenant_id),
+        member_id=str(owner_member_id),
+        channel="telegram",
+    )
+    shared_session.is_shared = True
+    shared_session.external_session_id = "tg_123456789"
+    await db_session.flush()
+
+    result = await delete_session(
+        db_session,
+        shared_session.id,
+        tenant_id=str(tenant_id),
+        member_id=str(other_member_id),
+    )
+
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_get_sessions_for_member_includes_shared_telegram_sessions(
+    db_session: AsyncSession,
+) -> None:
+    """Shared Telegram sessions should be visible to other members in tenant."""
+    tenant_id = uuid.uuid4()
+    owner_member_id = uuid.uuid4()
+    other_member_id = uuid.uuid4()
+
+    shared_session = await create_new_session(
+        db_session,
+        tenant_id=str(tenant_id),
+        member_id=str(owner_member_id),
+        channel="telegram",
+    )
+    shared_session.is_shared = True
+    shared_session.external_session_id = "tg_123456789"
+    await db_session.flush()
+
+    sessions = await get_sessions_for_member(
+        db_session,
+        str(tenant_id),
+        str(other_member_id),
+    )
+
+    assert [session.id for session in sessions] == [shared_session.id]
+
+
+@pytest.mark.asyncio
+async def test_get_sessions_for_member_excludes_non_telegram_shared_sessions(
+    db_session: AsyncSession,
+) -> None:
+    """Shared visibility expansion should stay limited to Telegram sessions."""
+    tenant_id = uuid.uuid4()
+    owner_member_id = uuid.uuid4()
+    other_member_id = uuid.uuid4()
+
+    shared_web_session = await create_new_session(
+        db_session,
+        tenant_id=str(tenant_id),
+        member_id=str(owner_member_id),
+        channel="web",
+    )
+    shared_web_session.is_shared = True
+    shared_web_session.external_session_id = "web-shared"
+    await db_session.flush()
+
+    sessions = await get_sessions_for_member(
+        db_session,
+        str(tenant_id),
+        str(other_member_id),
+    )
+
+    assert sessions == []

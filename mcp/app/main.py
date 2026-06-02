@@ -71,7 +71,9 @@ def _patched_create_json_response(self, response_message, status_code=HTTPStatus
                 is_error = True
 
         if is_error:
-            status_code = HTTPStatus.BAD_REQUEST
+            # We do not override status_code to BAD_REQUEST for JSON-RPC / tool execution errors.
+            # This prevents HTTPStatusError from being raised on compliant JSON-RPC clients (e.g. Agno).
+            pass
 
     return _original_create_json_response(self, response_message, status_code, headers)
 

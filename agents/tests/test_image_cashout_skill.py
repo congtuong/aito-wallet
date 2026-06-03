@@ -1,4 +1,4 @@
-"""Tests for image-based cash-out intake skill instructions."""
+"""Tests for image-based cash-out skill instructions."""
 
 from pathlib import Path
 
@@ -13,28 +13,40 @@ def test_image_cashout_skill_file_exists() -> None:
     assert SKILL_PATH.exists()
 
 
+def test_image_cashout_skill_has_expected_contract_sections() -> None:
+    """Image cash-out skill should expose consistent contract sections."""
+    content = SKILL_PATH.read_text(encoding="utf-8")
+
+    assert "## Ví dụ kích hoạt" in content
+    assert "## Luồng bắt buộc" in content
+    assert "## Phong cách phản hồi" in content
+    assert "## Quy tắc an toàn" in content
+
+
 def test_image_cashout_skill_includes_required_flow() -> None:
     """Skill should enforce extraction, validation, clarification, and close reminder."""
-    content = SKILL_PATH.read_text(encoding="utf-8")
+    content = SKILL_PATH.read_text(encoding="utf-8").lower()
 
     assert "validate_cash_out" in content
     assert "create_expense" in content or "create_multi_line_expense" in content
-    assert "caption" in content.lower()
-    assert "thành viên" in content.lower()
+    assert "caption" in content
+    assert "participant_names" in content
     assert "close_expense" in content
 
 
-def test_system_prompt_routes_image_cashout_requests_to_skill() -> None:
-    """System prompt should include routing and guardrails for image cash-out intake."""
+def test_system_prompt_keeps_only_stable_policy_rules() -> None:
+    """System prompt should keep universal policy, not skill-specific workflow detail."""
     prompt = SYSTEM_PROMPT.lower()
 
-    assert "image-cashout-intake" in SYSTEM_PROMPT
-    assert "ảnh" in prompt
-    assert "caption" in prompt
-    assert "close_expense" in SYSTEM_PROMPT
-    assert "phải trả" in prompt or "final payable" in prompt
-    assert "subtotal" in prompt or "tạm tính" in prompt
-    assert "giảm giá" in prompt or "discount" in prompt
+    assert "trợ lý courtpay" in prompt
+    assert "tiếng việt" in prompt
+    assert "update_session_state" in SYSTEM_PROMPT
+    assert '"pending_action": null' in SYSTEM_PROMPT
+    assert "không yêu cầu hoặc hiển thị tenant id" in prompt
+    assert "không tự động gọi `close_expense`" in SYSTEM_PROMPT
+    assert "luôn gọi skill `brainstorm-cases` trước" in prompt
+    assert "46 tools" not in prompt
+    assert "image-cashout-intake" not in SYSTEM_PROMPT
 
 
 def test_image_cashout_skill_prefers_final_payable_amount_after_discount() -> None:

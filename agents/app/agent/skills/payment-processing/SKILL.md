@@ -1,81 +1,82 @@
 ---
 name: payment-processing
-description: Record cash payments and guide members through settlement of pending transfers.
+description: Ghi nhận thanh toán tiền mặt và hướng dẫn thành viên hoàn tất các khoản chuyển tiền đang chờ.
 ---
 
-# Payment Processing Skill
+# Skill Xử Lý Thanh Toán
 
-Use this skill when a member wants to settle a debt or record a cash payment.
+Dùng skill này khi thành viên muốn trả nợ hoặc ghi nhận một khoản thanh toán tiền mặt.
 
-## When to Use
-- "Bob paid Alice 100k cash"
-- "I already transferred the money"
+## Trường hợp sử dụng
+- "Bob trả Alice 100k tiền mặt"
+- "Tôi đã chuyển tiền rồi"
 - "Tôi đã chuyển khoản rồi"
 
-## Process
+## Luồng xử lý
 
-### Step 1 — Prefer batch settlement first
-If the user wants to settle multiple pending transfers to the same recipient, or says things like "tất toán", "trả hết", "thanh toán toàn bộ" for one recipient, DO NOT start by listing individual transfers.
-Use the `debt-settlement` skill flow first:
+### Bước 1 — Ưu tiên tất toán gộp trước
+Nếu người dùng muốn thanh toán nhiều pending transfer cho cùng một người nhận, hoặc nói kiểu "tất toán", "trả hết", "thanh toán toàn bộ" cho một người, KHÔNG bắt đầu bằng việc liệt kê từng transfer riêng lẻ.
+
+Hãy dùng flow của skill `debt-settlement` trước:
 1. `get_debt_pairs()`
 2. `settle_all_debts(to_member_identifier="Alice")`
 3. `send_bank_qr(...)`
-4. After payment: `confirm_settlement(batch_id="<UUID>")`
+4. Sau khi trả tiền: `confirm_settlement(batch_id="<UUID>")`
 
-If the user says they already transferred after a batch QR was sent, do not create a new batch first.
-Reuse the existing batch and move to confirmation:
+Nếu người dùng nói đã chuyển tiền sau khi mã QR tất toán gộp đã được gửi, không tạo batch mới.
+Hãy dùng lại batch hiện có rồi chuyển sang bước xác nhận:
 1. `list_settlements(status="pending")`
-2. Find the matching pending batch
+2. Tìm batch pending tương ứng
 3. `confirm_settlement(batch_id="<UUID>")`
 
-### Step 2a — Individual bank transfer (only for one specific transfer)
-Use this when the user clearly wants to settle one specific transfer, or when there is only one pending transfer:
-1. `list_transfers(status="pending", from_name="Bob", to_name="Alice")` → find the matching transfer UUID
-2. `generate_bank_transfer_qr(transfer_id="<UUID>")` → get bank info + QR
-3. `send_bank_qr(...)` → send QR photo to Telegram
-4. After payment: `request_payment_review(payment_id="<UUID>")` → status: `progressing`
-5. Receiver confirms: `approve_payment_review(payment_id="<UUID>")` → status: `completed`
+### Bước 2a — Chuyển khoản ngân hàng cho một transfer cụ thể
+Dùng khi người dùng muốn thanh toán đúng một transfer cụ thể, hoặc chỉ có một pending transfer:
+1. `list_transfers(status="pending", from_name="Bob", to_name="Alice")` → tìm UUID transfer phù hợp
+2. `generate_bank_transfer_qr(transfer_id="<UUID>")` → lấy thông tin ngân hàng + QR
+3. `send_bank_qr(...)` → gửi ảnh QR qua Telegram
+4. Sau khi trả tiền: `request_payment_review(payment_id="<UUID>")` → trạng thái: `progressing`
+5. Người nhận xác nhận: `approve_payment_review(payment_id="<UUID>")` → trạng thái: `completed`
 
-### Step 2b — Cash settlement
-If the payer confirms they paid in cash:
-```
+### Bước 2b — Thanh toán tiền mặt
+Nếu người trả xác nhận đã trả tiền mặt:
+```python
 request_payment_review(payment_id="<UUID>")
 ```
-Then receiver confirms receipt:
-```
+Sau đó người nhận xác nhận đã nhận tiền:
+```python
 approve_payment_review(payment_id="<UUID>")
 ```
-This moves status: `pending` → `progressing` → `completed` and updates balances.
+Việc này chuyển trạng thái `pending` → `progressing` → `completed` và cập nhật số dư.
 
-### Step 3 — Confirm
-Optionally call `get_balance(name="Bob")` to show updated balance.
+### Bước 3 — Xác nhận kết quả
+Có thể gọi thêm `get_balance(name="Bob")` để hiển thị số dư mới.
 
-## No Pending Transfer?
-If no pending transfer exists between the two members:
-- Check `get_debts()` for the debt overview.
-- Transfers are created automatically when closing expenses (`close_expense`).
-- Guide the user to close the relevant expense first, which generates pending transfers.
+## Không có pending transfer?
+Nếu không có pending transfer giữa hai thành viên:
+- Kiểm tra `get_debts()` để xem tổng quan công nợ.
+- Transfer chỉ được tạo khi đóng khoản chi (`close_expense`).
+- Hướng dẫn người dùng đóng khoản chi liên quan trước để sinh pending transfer.
 
-## Additional Tools
+## Tool bổ sung
 
-### Check Group Debt Summary
-```
+### Xem tổng quan công nợ nhóm
+```python
 get_debt_summary()
 ```
-Returns pending transfers count, in-progress count, and total owed.
+Trả về số pending transfer, số khoản đang xử lý, và tổng tiền còn nợ.
 
-### Delete a Transfer
-```
+### Xóa transfer
+```python
 delete_transfer(transfer_id="<UUID>")
 ```
-Use ONLY when the user explicitly asks to reverse a transfer.
+Chỉ dùng khi người dùng yêu cầu hoàn tác transfer một cách rõ ràng.
 
-## Response Style
-- Keep settlement updates short and next-step oriented.
-- Preserve the operational payment tone, but skip extra commentary.
+## Phong cách phản hồi
+- Giữ cập nhật thanh toán ngắn, tập trung vào bước tiếp theo.
+- Giữ giọng vận hành rõ ràng, không bình luận thừa.
 
-## Best Practices
-- If multiple pending transfers exist to the same recipient, prefer batch settlement first.
-- Ask which transfer to settle only when the user wants one specific transfer.
-- For bank transfers, always use QR flow (`debt-settlement` skill).
-- For cash, both parties must confirm (request + approve).
+## Best practices
+- Nếu có nhiều pending transfer tới cùng một người nhận, ưu tiên tất toán gộp trước.
+- Chỉ hỏi chọn transfer nào khi người dùng thật sự muốn xử lý một transfer cụ thể.
+- Với chuyển khoản ngân hàng, luôn dùng flow QR của skill `debt-settlement`.
+- Với tiền mặt, cả hai bên đều phải xác nhận (request + approve).

@@ -1,100 +1,100 @@
 ---
 name: expense-lifecycle
-description: View, update, close, cancel, and delete existing expenses after creation.
+description: Xem, cập nhật, chốt, hủy và xóa các khoản chi đã được tạo.
 ---
 
-# Expense Lifecycle Management Skill
+# Skill Quản Lý Vòng Đời Khoản Chi
 
-Use this skill when the user wants to manage expenses that have already been created.
+Dùng skill này khi người dùng muốn quản lý các khoản chi đã được tạo trước đó.
 
-## When to Use
+## Trường hợp sử dụng
 - "Xem chi tiết khoản chi hôm qua"
 - "Sửa tên khoản chi"
-- "Đóng khoản chi này đi" (finalize → update balances)
-- "Hủy khoản chi" (reverse a closed expense)
-- "Xóa khoản chi" (delete an open one)
+- "Đóng khoản chi này đi" (chốt để cập nhật số dư)
+- "Hủy khoản chi" (đảo ngược khoản chi đã đóng)
+- "Xóa khoản chi" (xóa khoản còn mở)
 - "Đổi người trả tiền"
 
-## Expense States
-```
+## Trạng thái khoản chi
+```text
 open → closed → cancelled
 open → deleted
 ```
-- **open**: Can edit, change payer, close, or delete. Balances NOT yet affected.
-- **closed**: Settlement transfers created. Balances updated. Can be cancelled (reverses all).
-- **cancelled**: All settlement transfers reversed. Final state.
+- **open**: Có thể sửa, đổi người trả, đóng, hoặc xóa. Số dư CHƯA bị ảnh hưởng.
+- **closed**: Đã tạo transfer tất toán. Số dư đã cập nhật. Có thể hủy để đảo ngược toàn bộ.
+- **cancelled**: Tất cả transfer tất toán đã bị đảo ngược. Trạng thái cuối.
 
-## Flows
+## Các flow
 
-### View Expense Detail
-```
+### Xem chi tiết khoản chi
+```python
 get_expense_detail(cash_out_id="<UUID>")
 ```
-Returns title, category, total, status, line items, and participant shares.
+Trả về tiêu đề, danh mục, tổng tiền, trạng thái, line items và phần chia của từng người.
 
-### List All Expenses
-```
-list_expenses()                                                # all
-list_expenses(status="open")                                   # open only
-list_expenses(category="booking")                              # filter by category
-list_expenses(title_search="sân")                              # search by title
-list_expenses(paid_by_name="Alice")                            # filter by payer
-list_expenses(status="open", category="booking")               # combine filters
+### Liệt kê khoản chi
+```python
+list_expenses()                                                # tất cả
+list_expenses(status="open")                                 # chỉ khoản mở
+list_expenses(category="booking")                            # lọc theo danh mục
+list_expenses(title_search="sân")                            # tìm theo tiêu đề
+list_expenses(paid_by_name="Alice")                          # lọc theo người trả
+list_expenses(status="open", category="booking")           # kết hợp bộ lọc
 ```
 
-### Update Open Expense (title, category, notes)
-```
+### Cập nhật khoản chi đang open (title, category, notes)
+```python
 update_expense(
     cash_out_id="<UUID>",
-    title="New title",            # optional
-    category="booking",           # optional: booking | ministop | coaching | equipment | other
-    notes="Updated notes"         # optional
+    title="Tên mới",                 # tùy chọn
+    category="booking",              # tùy chọn: booking | ministop | coaching | equipment | other
+    notes="Ghi chú mới"              # tùy chọn
 )
 ```
 
-### Change Who Paid (open expenses only)
-```
+### Đổi người trả (chỉ khoản open)
+```python
 update_expense_payer(
     cash_out_id="<UUID>",
     new_paid_by_name="Bob"
 )
 ```
 
-### Close Expense → Create Settlement Transfers
-This is the CRITICAL step that makes balances change.
-```
+### Đóng khoản chi → tạo transfer tất toán
+Đây là bước QUAN TRỌNG làm thay đổi số dư.
+```python
 close_expense(cash_out_id="<UUID>")
 ```
-Side effects:
-- Status → "closed"
-- Creates PENDING transfer from each participant to the payer
-- Recalculates balances for all affected members
+Tác động:
+- Trạng thái → `closed`
+- Tạo transfer `PENDING` từ từng người tham gia tới người trả
+- Tính lại số dư cho tất cả thành viên liên quan
 
-### Cancel Closed Expense → Reverse Everything
-```
+### Hủy khoản chi đã đóng → đảo ngược toàn bộ
+```python
 cancel_expense(cash_out_id="<UUID>")
 ```
-Rules:
-- Only works on CLOSED expenses
-- Cancels ALL pending settlement transfers
-- Cannot cancel if any settlement transfer is already completed
-- Recalculates balances
+Quy tắc:
+- Chỉ hoạt động với khoản chi `CLOSED`
+- Hủy TẤT CẢ pending settlement transfer liên quan
+- Không thể hủy nếu đã có settlement transfer hoàn tất
+- Tính lại số dư
 
-### Delete Open Expense
-```
+### Xóa khoản chi đang open
+```python
 delete_expense(cash_out_id="<UUID>")
 ```
-Rules:
-- Only works on OPEN expenses
-- Permanently removes the expense
+Quy tắc:
+- Chỉ hoạt động với khoản chi `OPEN`
+- Xóa vĩnh viễn khoản chi
 
-## Response Style
-- Keep confirmations short, clear, and explicit.
-- Preserve the cautious management tone, but avoid long warnings.
+## Phong cách phản hồi
+- Giữ xác nhận ngắn, rõ, dứt khoát.
+- Giữ giọng quản lý cẩn thận, tránh cảnh báo dài dòng.
 
-## Process
-1. **Always check status first**: Call `get_expense_detail` or `list_expenses` to understand current state.
-2. **Explain side effects & ALWAYS CONFIRM before closing**: Since closing a cash-out changes member balances and creates pending settlement transfers, you **MUST ALWAYS** ask the user for explicit confirmation (e.g., "Bạn có chắc chắn muốn chốt khoản chi '[Tên]' trị giá [Số tiền] VND này không?") before calling `close_expense`. Never call it silently or automatically.
+## Luồng xử lý
+1. **Luôn kiểm tra trạng thái trước**: Gọi `get_expense_detail` hoặc `list_expenses` để hiểu trạng thái hiện tại.
+2. **Giải thích tác động và LUÔN XÁC NHẬN trước khi đóng**: Vì việc đóng khoản chi làm thay đổi số dư và tạo pending settlement transfer, bạn **LUÔN PHẢI** xin xác nhận rõ ràng (ví dụ: "Bạn có chắc chắn muốn chốt khoản chi '[Tên]' trị giá [Số tiền] VND này không?") trước khi gọi `close_expense`. Không được tự gọi hoặc gọi im lặng.
    - Nếu lượt hiện tại đã là câu trả lời đồng ý cho xác nhận chốt đang chờ, hãy gọi `close_expense` ngay trong lượt này. Không hỏi lại cùng một xác nhận.
-3. **Confirm before destructive actions**: Always ask before cancel/delete.
-4. **After closing**: Show settlement summary and remind user to use `debt-settlement` skill to settle payments.
+3. **Xác nhận trước hành động phá hủy dữ liệu**: Luôn hỏi trước khi hủy/xóa.
+4. **Sau khi đóng**: Hiển thị tóm tắt tất toán và nhắc người dùng dùng skill `debt-settlement` để xử lý thanh toán.

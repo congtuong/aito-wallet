@@ -1,95 +1,95 @@
 ---
 name: recurring-expenses
-description: Create and manage recurring expense templates that can be executed periodically.
+description: Tạo và quản lý các mẫu khoản chi định kỳ có thể chạy theo lịch.
 ---
 
-# Recurring Expenses Skill
+# Skill Khoản Chi Định Kỳ
 
-Use this skill when the user wants to set up expenses that repeat on a schedule.
+Dùng skill này khi người dùng muốn thiết lập các khoản chi lặp lại theo lịch.
 
-## When to Use
+## Trường hợp sử dụng
 - "Tạo khoản chi định kỳ mỗi thứ 2"
 - "Thiết lập lịch thuê sân hàng tuần"
 - "Khoản chi lặp lại hàng tháng"
 - "Tắt/bật khoản chi định kỳ"
 - "Chạy khoản chi định kỳ tuần này"
 
-## Recurring States
-- **active**: Template is running, can be executed.
-- **paused**: Template is paused, cannot be executed until resumed.
+## Trạng thái khoản chi định kỳ
+- **active**: Mẫu đang hoạt động, có thể chạy.
+- **paused**: Mẫu đang tạm dừng, không thể chạy cho tới khi bật lại.
 
-## Flows
+## Các flow
 
-### List Recurring Templates
-```
-list_recurring()                                        # all
-list_recurring(is_active=true)                          # active only
-list_recurring(category="booking")                      # filter by category
-list_recurring(title_search="court")                    # search by title
+### Liệt kê mẫu định kỳ
+```python
+list_recurring()                                        # tất cả
+list_recurring(is_active=true)                          # chỉ mẫu đang active
+list_recurring(category="booking")                    # lọc theo danh mục
+list_recurring(title_search="court")                  # tìm theo tiêu đề
 ```
 
-### Create Recurring Template
-```
+### Tạo mẫu định kỳ
+```python
 create_recurring(
     created_by_name="Alice",
     paid_by_name="Alice",
-    title="Weekly court booking",
+    title="Đặt sân hàng tuần",
     category="booking",
     total_amount=200000,
-    cron_pattern="weekly:mon",          # schedule pattern
-    split_type="equal",                 # default split strategy
+    cron_pattern="weekly:mon",          # mẫu lịch
+    split_type="equal",                 # chiến lược chia mặc định
     participant_names=["Alice", "Bob", "Charlie"]
 )
 ```
 
-**Cron Patterns**:
-- `weekly:mon` through `weekly:sun` — weekly on specific day
-- `monthly:1` through `monthly:31` — monthly on specific day
+**Mẫu cron hỗ trợ**:
+- `weekly:mon` đến `weekly:sun` — hàng tuần theo thứ cụ thể
+- `monthly:1` đến `monthly:31` — hàng tháng theo ngày cụ thể
 
-**With line items**:
-```
+**Có line items**:
+```python
 create_recurring(
     ...,
     line_items=[
-        {"description": "Court fee", "unit_price": 200000, "quantity": 1},
-        {"description": "Shuttlecocks", "unit_price": 50000, "quantity": 2}
+        {"description": "Tiền sân", "unit_price": 200000, "quantity": 1},
+        {"description": "Cầu", "unit_price": 50000, "quantity": 2}
     ]
 )
 ```
 
-### Execute (Create Expense from Template)
-This creates a NEW open expense from the recurring template.
-```
+### Chạy mẫu (tạo khoản chi từ mẫu)
+Việc này tạo một khoản chi MỚI ở trạng thái open từ mẫu định kỳ.
+```python
 execute_recurring(recurring_id="<UUID>")
 ```
-Note: The created expense is OPEN — must call `close_expense` to update balances.
+Lưu ý: Khoản chi được tạo ra vẫn là `OPEN` — phải gọi `close_expense` thì số dư mới cập nhật.
 
-### Toggle Active/Paused
-```
+### Bật/Tạm dừng
+```python
 toggle_recurring(recurring_id="<UUID>")
 ```
-Pauses an active template or resumes a paused one.
+Tạm dừng mẫu đang active hoặc bật lại mẫu đang paused.
 
-### Update Template
-```
+### Cập nhật mẫu
+```python
 update_recurring(
     recurring_id="<UUID>",
-    title="Updated title",              # optional
-    total_amount=250000,                # optional
-    cron_pattern="weekly:fri"           # optional
+    title="Tên mới",                   # tùy chọn
+    total_amount=250000,                # tùy chọn
+    cron_pattern="weekly:fri"          # tùy chọn
 )
 ```
 
-### Delete Template
-```
+### Xóa mẫu
+```python
 delete_recurring(recurring_id="<UUID>")
 ```
 
-## Response Style
-- Keep schedule confirmations and reminders concise.
-- Preserve the planner tone, but avoid long scheduling explanations.
+## Phong cách phản hồi
+- Giữ xác nhận lịch và lời nhắc thật ngắn.
+- Giữ giọng lên kế hoạch rõ ràng, tránh giải thích dài dòng về lịch.
 
-## Process
-1. **Always confirm schedule**: Ask user to confirm the cron pattern before creating.
-2. **Explain execute flow**: "Khi chạy, tôi sẽ tạo một khoản chi mới dạng OPEN. Bạn cần đóng (close) nó để cập nhật số dư."
-3. **Template is not an expense**: Recurring templates do NOT affect balances. Only `execute_recurring` + `close_expense` does.
+## Luồng xử lý
+1. **Luôn xác nhận lịch**: Hỏi người dùng xác nhận cron pattern trước khi tạo.
+2. **Giải thích flow execute**: "Khi chạy, tôi sẽ tạo một khoản chi mới dạng OPEN. Bạn cần đóng (close) nó để cập nhật số dư."
+3. **Mẫu không phải khoản chi thực**: Recurring template KHÔNG ảnh hưởng số dư. Chỉ `execute_recurring` + `close_expense` mới ảnh hưởng số dư.

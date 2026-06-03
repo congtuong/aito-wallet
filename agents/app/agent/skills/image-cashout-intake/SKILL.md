@@ -1,63 +1,83 @@
 ---
 name: image-cashout-intake
-description: Parse receipt images into draft cash-out data, ask clarifications, validate, create cash-out, then remind to close for debt settlement.
+description: Trích xuất ảnh hóa đơn thành bản nháp khoản chi, hỏi làm rõ, kiểm tra dữ liệu, tạo khoản chi rồi nhắc đóng để bắt đầu tất toán.
 ---
 
-# Image Cash-Out Intake Skill
+# Skill Ghi Nhận Khoản Chi Từ Ảnh
 
-Use this skill when the user sends an image (receipt, invoice, transfer slip, handwritten note) and wants to record a cash-out.
+Dùng skill này khi người dùng gửi ảnh hóa đơn, biên lai, phiếu chuyển khoản hoặc ghi chú viết tay và muốn ghi nhận khoản chi.
 
-## Trigger Examples
+## Ví dụ kích hoạt
 - "Tạo khoản chi từ ảnh này"
 - "Đây là hóa đơn sân hôm nay"
 - "Ghi giúp chi phí trong ảnh"
 
-## Mandatory Flow
+## Công cụ bắt buộc
+- `validate_cash_out`
+- `create_expense`
+- `create_multi_line_expense`
 
-### 1) Read image + caption into a draft (no mutation)
-- Extract what is visible from image first: title/description, total amount, potential category, possible payer, line items.
-- If the receipt shows `subtotal` / `tạm tính`, `discount` / `giảm giá`, VAT, service fee, rounding, or a final payable row (`phải trả`, `thanh toán`, `total`, `grand total`), prefer the final payable amount after all adjustments.
-- Do NOT treat raw line-item subtotal as the real expense amount when the receipt clearly shows a lower final payable amount after discount.
-- Use caption as extra context only. Do not assume caption is always correct.
-- If image is blurry or data is conflicting (image vs caption), raise it to user immediately.
+## Công cụ tùy chọn
+- `list_members`
+- `add_member`
+- `update_session_state`
+- `close_expense`
 
-### 2) Clarify required fields before creating cash-out
-You MUST ask follow-up questions when any critical field is missing/ambiguous:
+## Luồng bắt buộc
+
+### 1) Đọc ảnh và caption thành bản nháp (chưa mutation)
+- Trích xuất dữ liệu nhìn thấy từ ảnh trước: tiêu đề/mô tả, tổng tiền, danh mục có thể có, người trả có thể có, và line items.
+- Nếu hóa đơn có `subtotal` / `tạm tính`, `discount` / `giảm giá`, VAT, phí dịch vụ, làm tròn, hoặc dòng thanh toán cuối (`phải trả`, `thanh toán`, `total`, `grand total`), ưu tiên số tiền phải trả cuối cùng sau mọi điều chỉnh.
+- Không lấy subtotal dòng hàng làm tổng tiền thật nếu hóa đơn đã hiển thị số tiền phải trả cuối thấp hơn sau giảm giá.
+- Chỉ dùng caption như ngữ cảnh bổ sung. Không được mặc định caption luôn đúng.
+- Nếu ảnh mờ hoặc dữ liệu ảnh mâu thuẫn với caption, phải nêu ra ngay.
+
+### 2) Hỏi rõ dữ liệu bắt buộc trước khi tạo
+Phải hỏi tiếp nếu còn thiếu hoặc mơ hồ ở bất kỳ trường quan trọng nào:
 - `paid_by_name`
-- `participant_names` (especially when caption does not provide members)
-- `total_amount` or line totals
-- split logic (`equal` / `custom` / `percentage`) when not inferable
+- `participant_names`
+- `total_amount` hoặc tổng từng dòng
+- cách chia (`equal` / `custom` / `percentage`) nếu chưa suy ra được
 
-Lưu ý: nếu chưa rõ danh sách thành viên tham gia khoản chi, phải hỏi lại trước khi tạo.
+Nếu danh sách người tham gia vẫn chưa rõ, phải hỏi lại trước mọi mutation.
 
-When asking, keep questions short and specific. Do not mutate data yet.
+### 3) Kiểm tra trước
+Sau khi người dùng xác nhận hoặc bổ sung, gọi `validate_cash_out` với bản nháp đã chuẩn hóa.
 
-### 3) Validate first
-After user confirms/clarifies, call `validate_cash_out` with normalized draft.
+Nếu validate trả về thiếu thành viên hoặc lỗi:
+- giải thích đúng lỗi
+- yêu cầu người dùng sửa dữ liệu hoặc xác nhận flow tạo thành viên
+- không gọi tool tạo cho tới khi validate sạch lỗi
 
-If validation returns missing members or errors:
-- Explain the exact issue clearly.
-- Ask user to correct data or confirm member creation flow.
-- Do not call create tool until validation is clean.
+### 4) Tạo khoản chi
+- Hóa đơn một dòng: `create_expense`
+- Nếu hóa đơn có giảm giá/phí ở cấp hóa đơn và số tiền phải trả cuối khác subtotal các dòng, ưu tiên `create_expense` với số tiền phải trả cuối.
+- Chỉ dùng `create_multi_line_expense` khi line items đã phản ánh đúng số tiền thực phải trả, hoặc khi mỗi dòng có người tham gia/cách chia khác nhau một cách rõ ràng.
 
-### 4) Create cash-out
-- Single-line receipt: `create_expense`.
-- If the receipt has receipt-level discount/fees and the final payable amount differs from the raw line-item subtotal, prefer `create_expense` with the final payable amount.
-- Use `create_multi_line_expense` only when the extracted line items already represent the net payable amounts correctly, or when different participants/splits per line are truly required and unambiguous.
+Luôn xác nhận envelope trả về trước khi đi tiếp: `success`, `data.cash_out_id`, `status`.
 
-Always confirm the created result from returned envelope (`success`, `data.cash_out_id`, `status`).
+## Quy tắc mutation
+- Không tạo cho tới khi mọi điểm mơ hồ trong ảnh đã được làm rõ.
+- Không tự bịa người tham gia, người trả, hay số tiền.
+- Không tự tạo thành viên mới.
+- Không tự đóng khoản chi mới tạo.
 
-### 5) Post-create reminder (required)
-After successful create, remind user the cash-out is OPEN and must be closed to start debt settlement:
-- Ask: "Bạn muốn mình đóng khoản chi này ngay bây giờ không?"
-- Explain briefly: call `close_expense(cash_out_id=...)` to trigger transfer creation and settlement flow.
+## Bước tiếp theo sau khi thành công
+Sau khi tạo thành công, nhắc người dùng khoản chi đang `OPEN` và phải đóng thì mới bắt đầu tất toán:
+- Hỏi: "Bạn muốn mình đóng khoản chi này ngay bây giờ không?"
+- Giải thích ngắn rằng `close_expense(cash_out_id=...)` sẽ bắt đầu flow tạo transfer và tất toán.
 
-## Response Style
-- Keep extraction summaries and follow-up questions very short.
-- Preserve the careful intake tone, but do not restate obvious details.
+## Phong cách phản hồi
+- Giữ phần tóm tắt trích xuất và câu hỏi bổ sung thật ngắn.
+- Giữ giọng điệu cẩn thận.
+- Không nhắc lại chi tiết hiển nhiên.
 
-## Guardrails
-- Never invent member names not confirmed by user.
-- Never hide extraction uncertainty; surface it explicitly.
-- Always show amount in VND integer format.
-- Prefer member names, never UUIDs in user-facing replies.
+## Quy tắc an toàn
+- Không tự bịa tên thành viên chưa được xác nhận.
+- Không che giấu độ không chắc chắn của dữ liệu trích xuất; phải nói rõ.
+- Luôn hiển thị số tiền ở dạng VND số nguyên.
+- Ưu tiên tên thành viên, không dùng UUID trong câu trả lời cho người dùng.
+
+## Hướng xử lý dự phòng
+- Nếu không có skill chuyên cho intake từ ảnh, vẫn trích xuất theo hướng bảo thủ, hỏi làm rõ sớm, rồi validate trước khi tạo.
+- Nếu thiếu tool validate/create bắt buộc, dừng ở bước làm rõ và nói ngắn gọn capability còn thiếu.

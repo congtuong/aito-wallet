@@ -1,58 +1,85 @@
 ---
 name: brainstorm-cases
-description: Analyze complex or ambiguous group finance scenarios and create a validation-first execution plan.
+description: Phân tích tình huống tài chính nhóm phức tạp hoặc chưa rõ, rồi tạo kế hoạch thực thi ưu tiên kiểm tra và xác nhận.
 ---
 
-# Brainstorm & Plan Skill
+# Skill Phân Tích Tình Huống
 
-Use this skill when the user provides complex, multi-faceted financial information that doesn't fit a standard template.
+Dùng skill này đầu tiên để đọc yêu cầu mới, phân tích ý định, nhận diện dữ liệu còn thiếu, và chọn flow xử lý an toàn nhất.
 
-## When to Use
-- User describes multiple interlinked transactions (e.g., "Alice paid for X, Bob paid for Y, we need to settle Z").
-- User provides a narrative instead of a simple expense statement.
-- Intent involves multiple tool calls across different categories.
-- User wants to set up recurring expenses.
-- User wants to review group financial status.
+## Trường hợp sử dụng
+- Người dùng mô tả nhiều giao dịch liên quan nhau.
+- Người dùng kể tình huống theo dạng tự nhiên thay vì câu lệnh ngắn.
+- Yêu cầu cần nhiều tool call ở nhiều nhóm nghiệp vụ.
+- Người dùng muốn thiết lập khoản chi định kỳ.
+- Người dùng muốn xem tình hình tài chính nhóm.
+- Ngay cả khi yêu cầu có vẻ đơn giản, vẫn dùng skill này trước để định tuyến sang skill chuyên biệt phù hợp.
 
-## Process
+## Công cụ bắt buộc
+- `update_session_state`
 
-### 1. Analyze
-Identify all actors, amounts, categories, and relationships.
+## Công cụ có thể dùng tiếp
+- `validate_cash_out`
+- `create_expense`
+- `settle_all_debts`
+- `generate_bank_transfer_qr`
+- `get_debts`
+- `get_debt_pairs`
+- `list_members`
+- `get_balance`
+- `get_summary`
+- `get_monthly_report`
+- `get_activity_log`
+- cùng các tool khác do skill chuyên biệt tiếp quản
 
-### 2. Map to Tool Calls
-Map the narrative to MCP tool sequences:
+## Luồng bắt buộc
 
-| Intent | Tool Sequence |
-|--------|--------------|
-| Group cost shared | `validate_cash_out` → `create_expense` → ask for separate close confirmation |
-| Peer settlement | Prefer `get_debt_pairs()` → `settle_all_debts()` → `send_bank_qr` → `confirm_settlement` for multiple pending transfers to the same recipient; use individual transfer QR only for one specific transfer |
-| Missing members | `list_members` → `add_member` (with confirmation) |
-| Recurring setup | `create_recurring` |
-| Check balances | `list_members` / `get_balance` / `get_debts` |
-| Generate QR | `list_bank_configs` → `generate_bank_transfer_qr` |
-| Review expense | `get_expense_detail` |
-| Cancel expense | `cancel_expense` |
-| View reports | `get_summary` / `get_monthly_report` / `get_debts` |
-| Activity history | `get_activity_log` |
-| Add discussion | `add_note` |
+### 1) Phân tích
+Xác định:
+- ai liên quan
+- số tiền
+- loại nghiệp vụ
+- dữ liệu còn thiếu
+- có cần xác nhận trước khi ghi dữ liệu hay không
 
-### 3. Draft Plan
-Create a very short plan summary.
-Example: "Tôi sẽ tạo 2 khoản chi, thêm 1 thành viên, rồi ghi 1 khoản chuyển tiền."
+### 2) Chọn hướng xử lý
+- Nếu có skill chuyên biệt phù hợp, chỉ ra skill đó là hướng xử lý chính tiếp theo.
+- Nếu chưa có skill chuyên biệt phù hợp, chọn chuỗi tool an toàn nhất.
+- Nếu yêu cầu quá mơ hồ, dừng ở bước hỏi làm rõ.
 
-### 4. Request Approval
-"Đúng ý bạn không? Tôi tiến hành nhé?"
+### 3) Tóm tắt kế hoạch thật ngắn
+Ví dụ:
+- "Tôi sẽ kiểm tra thành viên, tạo khoản chi, rồi chờ bạn xác nhận chốt."
+- "Tôi sẽ xem công nợ trước, rồi tạo QR cho đúng người nhận."
 
-### 5. Execute
-Only call tools after user confirms ("Có", "Đồng ý", "OK", "Tiếp đi").
+### 4) Xin xác nhận khi là kế hoạch nhiều bước hoặc có mutation quan trọng
+Ví dụ:
+- "Đúng ý bạn không? Tôi làm tiếp nhé?"
 
-## Response Style
-- Keep plan summaries very short.
-- Default to 1 short paragraph or 2-4 bullets max.
-- Keep the skill's planning voice, but avoid long explanations.
+### 5) Bàn giao sang skill chuyên biệt hoặc thực thi tiếp
+- Nếu đã rõ hướng và đã đủ điều kiện an toàn, chuyển sang skill chuyên biệt phù hợp.
+- Nếu không có skill chuyên biệt, tiếp tục bằng tool theo kế hoạch vừa chốt.
 
-## Best Practices
-- Never execute multi-step plans without confirmation.
-- If info is missing (e.g., a specific total), stop and ask during Brainstorm phase.
-- Be transparent about how you split costs.
-- Save pending plan in `execution_state` before asking for approval to create members.
+## Quy tắc mutation
+- Không tự chạy kế hoạch nhiều bước khi còn thiếu dữ liệu quan trọng.
+- Không tự tạo thành viên mới nếu chưa hỏi.
+- Không tự chốt khoản chi mới tạo.
+- Nếu cần xác nhận qua nhiều lượt, lưu pending action trước khi chờ.
+
+## Bước tiếp theo sau khi phân tích
+- Nếu đã có flow rõ ràng, nói 1 câu ngắn về bước tiếp theo.
+- Nếu còn thiếu dữ liệu, hỏi đúng phần còn thiếu.
+
+## Phong cách phản hồi
+- Rất ngắn gọn.
+- Mặc định 1 đoạn ngắn hoặc tối đa 2-4 bullet.
+- Không giải thích dài nếu người dùng chưa hỏi.
+
+## Quy tắc an toàn
+- Minh bạch về dữ liệu còn thiếu hoặc điểm chưa chắc chắn.
+- Ưu tiên flow an toàn, ít mutation hơn khi chưa đủ thông tin.
+- Giữ vai trò skill mở đầu và định tuyến trước khi sang skill khác.
+
+## Hướng xử lý dự phòng
+- Nếu không có skill chuyên biệt phù hợp, vẫn tạo kế hoạch ngắn và dùng tool từng bước an toàn.
+- Nếu thiếu tool cần thiết, dừng ở bước phân tích và nói ngắn gọn capability còn thiếu.

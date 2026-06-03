@@ -44,6 +44,7 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         call_kwargs = mock_agent_cls.call_args[1]
         assert call_kwargs["model"] == mock_model
         assert call_kwargs["tools"] == [mock_mcp_tools]
+        assert call_kwargs["skills"] is not None
         pre_hooks = call_kwargs["pre_hooks"]
         assert len(pre_hooks) == 1
         assert any(isinstance(hook, PromptInjectionGuardrail) for hook in pre_hooks)
@@ -140,15 +141,20 @@ async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant
         assert agent.instructions == [SYSTEM_PROMPT]
 
 
-def test_system_prompt_is_vietnamese():
-    """Test that system prompt is in Vietnamese."""
-    assert "trợ lý quản lý chi phí" in SYSTEM_PROMPT
-    assert "VND" in SYSTEM_PROMPT
-    assert "tiếng Việt" in SYSTEM_PROMPT
+def test_system_prompt_keeps_stable_universal_policy():
+    """Test that system prompt keeps universal policy and fallback rules."""
+    prompt = SYSTEM_PROMPT.lower()
+
+    assert "trợ lý courtpay" in prompt
+    assert "vnd" in prompt
+    assert "tiếng việt" in prompt
     assert "update_session_state" in SYSTEM_PROMPT
-    assert "missing_members" in SYSTEM_PROMPT
     assert '"pending_action": null' in SYSTEM_PROMPT
-    assert "Không bao giờ yêu cầu" in SYSTEM_PROMPT or "QUY TẮC BẢO MẬT" in SYSTEM_PROMPT
+    assert "tenant id / member id" in prompt
+    assert "không tự động gọi `close_expense`" in SYSTEM_PROMPT
+    assert "luôn gọi skill `brainstorm-cases` trước" in prompt
+    assert "46 tools" not in prompt
+    assert "image-cashout-intake" not in SYSTEM_PROMPT
 
 
 def test_config_has_mcp_api_key():

@@ -80,6 +80,16 @@ Ví dụ:
 - Ưu tiên flow an toàn, ít mutation hơn khi chưa đủ thông tin.
 - Giữ vai trò skill mở đầu và định tuyến trước khi sang skill khác.
 
+## Khôi phục khi lỗi
+Khi một bước thất bại, `brainstorm-cases` phải đóng vai trò định tuyến lại từ kết quả tool hiện tại, không khởi động lại từ đầu.
+- Chọn một trong các hướng:
+  - Thử lại với tham số đã sửa.
+  - Kiểm tra trạng thái bằng tool tra cứu/liệt kê.
+  - Chuyển sang flow/skill lân cận.
+  - Hỏi người dùng chỉ khi thiếu thông tin hoặc bị giới hạn quyền.
+- Giới hạn tối đa 5 lần khôi phục hoặc 2 luồng thay thế trước khi báo người dùng.
+- Tuyệt đối không lặp lại cùng một tool call thất bại với cùng input.
+
 ## Hướng xử lý dự phòng
 - Nếu không có skill chuyên biệt phù hợp, vẫn tạo kế hoạch ngắn và dùng tool từng bước an toàn.
 - Nếu thiếu tool cần thiết, dừng ở bước phân tích và nói ngắn gọn capability còn thiếu.

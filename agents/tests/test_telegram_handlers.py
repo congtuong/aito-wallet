@@ -643,3 +643,161 @@ async def test_handle_photo_message_returns_busy_message_when_user_lock_is_held(
         assert "đang xử lý" in busy_text.lower()
         release.set()
         await first_call
+
+
+
+@pytest.mark.asyncio
+async def test_recoverable_error_preserves_retryable_tool_plan(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    """On recoverable error, retryable_tool_plan pending action should NOT be cleared."""
+    mock_update.message.text = "Tạo QR thanh toán"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    active_session_id = uuid.uuid4()
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": MagicMock(active_session_id=active_session_id),
+    }
+
+    agno_session = SimpleNamespace(
+        session_data={
+            "session_state": {
+                "tenant_id": str(tenant_id),
+                "execution_state": {
+                    "pending_action": {
+                        "type": "retryable_tool_plan",
+                        "reason": "wrong_transfer_id",
+                        "payload": {"next": "list_transfers"},
+                        "attempts": 1,
+                        "max_attempts": 2,
+                    }
+                },
+            }
+        }
+    )
+    mock_agno_db = AsyncMock()
+    mock_agno_db.get_session = AsyncMock(return_value=agno_session)
+    mock_agno_db.upsert_session = AsyncMock()
+
+    tool_call = SimpleNamespace(
+        tool_call_id="call-1",
+        tool_name="generate_bank_transfer_qr",
+        tool_args={"transfer_id": "bad-id"},
+        result=None,
+    )
+    started_chunk = _make_stream_chunk(event=RunEvent.tool_call_started, tool=tool_call)
+    status_message = MagicMock()
+    status_message.edit_text = AsyncMock()
+    mock_update.message.reply_text.side_effect = [status_message]
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("app.database.get_db") as mock_get_db, \
+         patch("app.agent.db.get_agno_db", return_value=mock_agno_db):
+        phase1_db = AsyncMock()
+        phase2_db = AsyncMock()
+        mock_get_db.side_effect = [
+            _stream_chunks(phase1_db),
+            _stream_chunks(phase2_db),
+        ]
+
+        mock_agent = MagicMock()
+        mock_agent.session_id = str(active_session_id)
+        mock_agent._cached_session = None
+        mock_agent.arun = MagicMock(
+            return_value=_stream_then_raise(RuntimeError("HTTP 404 from MCP"), started_chunk)
+        )
+        mock_create_agent.return_value = mock_agent
+
+        await handle_text_message(mock_update, mock_context)
+
+        # upsert_session should NOT have been called to clear the pending action
+        mock_agno_db.upsert_session.assert_not_awaited()
+        final_error_text = status_message.edit_text.await_args_list[-1].args[0]
+        assert "có lỗi xảy ra" in final_error_text.lower()
+
+
+@pytest.mark.asyncio
+async def test_timeout_clears_confirmation_but_not_retryable_plan(
+    mock_update,
+    mock_context,
+    tenant_id,
+    member_id,
+):
+    """Timeout should still clear confirmation pending action but preserve retryable plan."""
+    mock_update.message.text = "Kiểm tra số dư"
+    mock_update.message.reply_text = AsyncMock()
+    mock_update.message.set_reaction = AsyncMock()
+
+    active_session_id = uuid.uuid4()
+    member_info = {
+        "id": member_id,
+        "tenant_id": tenant_id,
+        "member_name": "Test User",
+        "link": MagicMock(active_session_id=active_session_id),
+    }
+
+    # Confirmation pending action
+    agno_session = SimpleNamespace(
+        session_data={
+            "session_state": {
+                "tenant_id": str(tenant_id),
+                "execution_state": {
+                    "pending_action": {
+                        "type": "confirmation",
+                        "reason": "missing_members",
+                        "payload": {"members": ["Gina"]},
+                    }
+                },
+            }
+        }
+    )
+    mock_agno_db = AsyncMock()
+    mock_agno_db.get_session = AsyncMock(return_value=agno_session)
+    mock_agno_db.upsert_session = AsyncMock()
+
+    class BlockingStream:
+        def __aiter__(self):
+            return self
+        async def __anext__(self):
+            await asyncio.Future()
+        async def aclose(self):
+            pass
+
+    blocking_stream = BlockingStream()
+
+    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("app.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
+         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("app.database.get_db") as mock_get_db, \
+         patch("app.agent.db.get_agno_db", return_value=mock_agno_db), \
+         patch("app.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
+        phase1_db = AsyncMock()
+        phase2_db = AsyncMock()
+        mock_get_db.side_effect = [
+            _stream_chunks(phase1_db),
+            _stream_chunks(phase2_db),
+        ]
+
+        mock_agent = MagicMock()
+        mock_agent.session_id = str(active_session_id)
+        mock_agent._cached_session = None
+        mock_agent.arun = MagicMock(return_value=blocking_stream)
+        mock_create_agent.return_value = mock_agent
+
+        await handle_text_message(mock_update, mock_context)
+
+        # For confirmation type, timeout SHOULD clear pending action
+        mock_agno_db.upsert_session.assert_awaited_once()
+        persisted = mock_agno_db.upsert_session.await_args.args[0]
+        assert persisted.session_data["session_state"]["execution_state"]["pending_action"] is None

@@ -20,6 +20,8 @@ class PendingAction(BaseModel):
     type: PendingActionType
     reason: str | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
+    attempts: int = 0
+    max_attempts: int = 5
 
 
 class ExecutionState(BaseModel):

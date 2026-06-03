@@ -112,6 +112,28 @@ def build_pending_action_update(
     }
 
 
+def build_retryable_action_update(
+    *,
+    reason: str | None,
+    payload: dict[str, Any] | None = None,
+    attempts: int = 0,
+    max_attempts: int = 5,
+) -> dict[str, Any]:
+    """Build a session-state update payload for a retryable tool recovery plan."""
+    pending_action = PendingAction(
+        type=PendingActionType.RETRYABLE_TOOL_PLAN,
+        reason=reason,
+        payload=payload or {},
+        attempts=attempts,
+        max_attempts=max_attempts,
+    )
+    return {
+        EXECUTION_STATE_KEY: {
+            "pending_action": pending_action.model_dump(mode="json")
+        }
+    }
+
+
 def build_clear_pending_action_update() -> dict[str, Any]:
     """Build a session-state update payload that clears pending actions."""
     return {EXECUTION_STATE_KEY: {"pending_action": None}}

@@ -160,6 +160,14 @@ def _build_action_hint(reply_signal: str, pending_action_type: str) -> str:
             "execution_state unchanged, and do not execute mutations yet."
         )
 
+    if pending_action_type == "retryable_tool_plan":
+        return (
+            "A retryable recovery plan is active. Continue the bounded recovery plan now. "
+            "Do not repeat the identical failed tool call unchanged. "
+            "Prefer the alternate lookup or correction flow recorded in the state. "
+            "Ask the user only if the saved plan says more input is required or attempts are exhausted."
+        )
+
     return (
         "A non-confirmation pending action is active. Use the saved execution_state for context, "
         "but do not reinterpret this turn as a fresh yes/no confirmation unless the pending action "

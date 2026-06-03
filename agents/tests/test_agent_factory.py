@@ -150,11 +150,19 @@ def test_system_prompt_keeps_stable_universal_policy():
     assert "tiếng việt" in prompt
     assert "update_session_state" in SYSTEM_PROMPT
     assert '"pending_action": null' in SYSTEM_PROMPT
-    assert "tenant id / member id" in prompt
+    assert "không yêu cầu hoặc hiển thị tenant id" in prompt
     assert "không tự động gọi `close_expense`" in SYSTEM_PROMPT
     assert "luôn gọi skill `brainstorm-cases` trước" in prompt
     assert "46 tools" not in prompt
     assert "image-cashout-intake" not in SYSTEM_PROMPT
+    # Recovery-first policy
+    assert "không được báo lỗi ngay" in prompt
+    assert "tối đa 5 lần khôi phục" in prompt
+    assert "tuyệt đối không lặp lại" in prompt
+    # Mandatory state save after recoverable failure
+    assert "bắt buộc gọi `update_session_state`" in prompt
+    assert "retryable_tool_plan" in prompt
+    assert "sau khi đã lưu state, tiếp tục thử" in prompt
 
 
 def test_config_has_mcp_api_key():

@@ -125,3 +125,8 @@ Luôn đọc envelope trả về và xác nhận `success` trước khi đi ti�
 ## Hướng xử lý dự phòng
 - Nếu không có skill chuyên biệt, vẫn thu thập dữ liệu tối thiểu, kiểm tra sớm, rồi chỉ tạo khi không còn mơ hồ.
 - Nếu thiếu tool bắt buộc, dừng ở bước làm rõ và nói ngắn gọn capability còn thiếu.
+
+## Khôi phục khi lỗi
+- Nếu `validate_cash_out` báo thiếu thành viên, chuyển sang `list_members` hoặc skill `member-discovery` trước khi báo thất bại.
+- Nếu tạo khoản chi bị lỗi ràng buộc, kiểm tra lại dữ liệu đầu vào và thử lại 1 lần với tham số đã sửa.
+- Không tự bịa dữ liệu khi thiếu; chỉ hỏi người dùng sau khi đã thử tra cứu.

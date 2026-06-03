@@ -138,6 +138,8 @@ def test_build_pending_action_update_payload() -> None:
                 "type": "confirmation",
                 "reason": "missing_members",
                 "payload": {"members": ["Gina"]},
+                "attempts": 0,
+                "max_attempts": 5,
             }
         }
     }
@@ -231,3 +233,69 @@ async def test_clear_persisted_pending_action_updates_nested_session_state() -> 
     assert session.session_data["session_state"]["preferences"] == {"language": "vi"}
     assert session.session_data["session_state"]["execution_state"]["pending_action"] is None
     assert session.session_data["other_root_key"] == "kept"
+
+
+
+def test_build_retryable_action_update_payload() -> None:
+    from app.agent.execution.state import build_retryable_action_update
+
+    update = build_retryable_action_update(
+        reason="wrong_transfer_id",
+        payload={"failed_tool": "generate_bank_transfer_qr", "next": "list_transfers"},
+        attempts=1,
+        max_attempts=5,
+    )
+
+    assert update == {
+        "execution_state": {
+            "pending_action": {
+                "type": "retryable_tool_plan",
+                "reason": "wrong_transfer_id",
+                "payload": {"failed_tool": "generate_bank_transfer_qr", "next": "list_transfers"},
+                "attempts": 1,
+                "max_attempts": 5,
+            }
+        }
+    }
+
+
+def test_build_retryable_action_update_defaults() -> None:
+    from app.agent.execution.state import build_retryable_action_update
+
+    update = build_retryable_action_update(reason="missing_lookup")
+    pending = update["execution_state"]["pending_action"]
+    assert pending["type"] == "retryable_tool_plan"
+    assert pending["payload"] == {}
+    assert pending["attempts"] == 0
+    assert pending["max_attempts"] == 5
+
+
+@pytest.mark.asyncio
+async def test_load_execution_state_includes_attempts_for_retryable_plan() -> None:
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "retryable_tool_plan",
+                            "reason": "wrong_transfer_id",
+                            "payload": {"next": "list_transfers"},
+                            "attempts": 1,
+                            "max_attempts": 5,
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    from app.agent.execution.state import load_execution_state
+    from app.agent.execution.types import PendingActionType
+
+    execution_state = await load_execution_state(agent, session_id="thread-123")
+    assert execution_state.pending_action is not None
+    assert execution_state.pending_action.type is PendingActionType.RETRYABLE_TOOL_PLAN
+    assert execution_state.pending_action.attempts == 1
+    assert execution_state.pending_action.max_attempts == 5

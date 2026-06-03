@@ -170,3 +170,40 @@ async def test_prepare_agent_run_does_not_treat_phrase_with_co_as_confirmation()
     )
 
     assert "Latest user reply signal: unclear" in prepared.messages[-1].content
+
+
+
+@pytest.mark.asyncio
+async def test_prepare_agent_run_retryable_plan_hint() -> None:
+    """Retryable tool plan should produce explicit recovery runtime hint."""
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "pending_action": {
+                            "type": "retryable_tool_plan",
+                            "reason": "wrong_transfer_id",
+                            "payload": {"failed_tool": "generate_bank_transfer_qr", "next": "list_transfers"},
+                            "attempts": 1,
+                            "max_attempts": 2,
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    prepared = await prepare_agent_run(
+        agent,
+        _make_run_input(state={"tenant_id": "tenant-123"}, content="tiếp tục"),
+    )
+
+    assert prepared.execution_state.pending_action is not None
+    assert prepared.execution_state.pending_action.type.value == "retryable_tool_plan"
+    last_msg = prepared.messages[-1].content
+    assert "retryable recovery plan is active" in last_msg.lower()
+    assert "do not repeat the identical failed tool call unchanged" in last_msg.lower()
+    assert "prefer the alternate lookup or correction flow" in last_msg.lower()
+    assert "ask the user only if" in last_msg.lower()

@@ -62,3 +62,8 @@ update_member(
 - Không tự đoán là gõ sai tên; luôn hỏi trước khi tạo thành viên mới.
 - Ưu tiên nhận diện bằng tên; không hiển thị UUID.
 - Nếu thiếu nhiều tên, chỉ hỏi xác nhận một lần.
+
+## Khôi phục khi lỗi
+- Nếu tra cứu thành viên thất bại, dùng `list_members` hoặc tìm kiếm gần đúng trước khi báo người dùng.
+- Nếu tạo thành viên lỗi, kiểm tra xem tên đã tồn tại chưa rồi mới hỏi lại.
+- Không hỏi lại cùng một câu xác nhận nếu đã có pending action lưu sẵn.

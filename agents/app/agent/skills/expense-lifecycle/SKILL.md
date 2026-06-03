@@ -98,3 +98,7 @@ Quy tắc:
    - Nếu lượt hiện tại đã là câu trả lời đồng ý cho xác nhận chốt đang chờ, hãy gọi `close_expense` ngay trong lượt này. Không hỏi lại cùng một xác nhận.
 3. **Xác nhận trước hành động phá hủy dữ liệu**: Luôn hỏi trước khi hủy/xóa.
 4. **Sau khi đóng**: Hiển thị tóm tắt tất toán và nhắc người dùng dùng skill `debt-settlement` để xử lý thanh toán.
+
+## Khôi phục khi lỗi
+- Nếu thao tác bị chặn do trạng thái khoản chi, gọi `get_expense_detail` hoặc `list_expenses` để kiểm tra trạng thái thực tế, rồi chọn thao tác được phép tiếp theo.
+- Nếu đóng/hủy/xóa thất bại, không báo lỗi chung; nêu đúng ràng buộc trạng thái và đề xuất bước hợp lệ.

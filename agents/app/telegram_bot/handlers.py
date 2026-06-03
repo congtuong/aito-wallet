@@ -87,6 +87,29 @@ async def _clear_agno_pending_action(session_id: str) -> None:
     await clear_persisted_pending_action(session_id, get_agno_db())
 
 
+async def _has_retryable_tool_plan(session_id: str) -> bool:
+    """Check whether the current session has a retryable_tool_plan pending action."""
+    from app.agent.db import get_agno_db
+
+    agno_db = get_agno_db()
+    try:
+        from agno.db.base import SessionType
+
+        session = await agno_db.get_session(session_id=session_id, session_type=SessionType.AGENT)
+        if not session:
+            return False
+        session_data = getattr(session, "session_data", None) or {}
+        if isinstance(session_data, dict):
+            state = session_data.get("session_state", {})
+            if isinstance(state, dict):
+                pending = state.get("execution_state", {}).get("pending_action")
+                if isinstance(pending, dict):
+                    return pending.get("type") == "retryable_tool_plan"
+        return False
+    except Exception:
+        return False
+
+
 async def _iterate_agent_stream(agent, messages: list[Message], arun_kwargs: dict[str, Any]):
     """Yield stream chunks with per-chunk timeout so stuck runs release Telegram lock."""
     stream = agent.arun(input=messages, **arun_kwargs)
@@ -998,7 +1021,9 @@ async def _process_user_message(
         should_clear_pending_action = _is_recoverable_agent_error(e) or _is_timeout_error(e)
         if agno_session_id and should_clear_pending_action:
             try:
-                await _clear_agno_pending_action(agno_session_id)
+                # Preserve retryable recovery plans so the agent can resume on next turn
+                if not await _has_retryable_tool_plan(agno_session_id):
+                    await _clear_agno_pending_action(agno_session_id)
             except Exception as cleanup_error:
                 logger.warning(
                     "Failed to clear pending action for telegram session %s: %s",

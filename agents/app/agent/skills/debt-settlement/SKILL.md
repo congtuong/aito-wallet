@@ -116,3 +116,8 @@ Dùng flow này để tìm đúng batch pending rồi xác nhận nó.
 - Nếu không có capability gửi QR, không tự tạo URL QR từ bên thứ ba. Chỉ đưa bước tiếp theo an toàn bằng các tool hiện có.
 - Nếu ngữ cảnh công nợ chưa đủ rõ, dừng sau bước tra cứu và hỏi người dùng muốn tất toán cho ai hoặc transfer nào.
 - Nếu không có skill tất toán chuyên biệt, vẫn ưu tiên tra cứu trước, rồi làm từng bước an toàn một.
+
+## Khôi phục khi lỗi
+- Nếu mục tiêu tất toán không rõ, dùng `get_debt_pairs` hoặc `get_debts` để lấy tổng quan trước khi báo thất bại.
+- Nếu tạo QR hoặc batch thất bại do sai transfer, dùng `list_transfers` để tìm transfer đúng rồi thử lại.
+- Nếu duyệt/xác nhận bị từ chối, kiểm tra lại trạng thái transfer hiện tại rồi chọn bước hợp lệ tiếp theo.

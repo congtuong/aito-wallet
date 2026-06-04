@@ -19,6 +19,7 @@ from agno.models.message import Message
 from agno.run.agent import RunEvent
 from app.agent.execution.state import clear_persisted_pending_action
 from app.agent.factory import create_agent
+from app.agent.execution.loop import prepare_chat_run
 from app.agent.history import build_agno_messages_from_session
 from app.agent.session import get_or_create_session, save_message
 from app.agent.agui.utils import extract_response_chunk_content
@@ -920,6 +921,14 @@ async def _process_user_message(
         # Replace annotated text with original text + actual image payload
         agno_messages[-1] = Message(role="user", content=user_text, images=images)
 
+    # Code-enforced task planning: inject active task into messages
+    prepared_messages, session_state, _, task_plan = await prepare_chat_run(
+        agent=agent,
+        session_id=session_id,
+        messages=agno_messages,
+    )
+    arun_kwargs = {"stream": True, "stream_events": True, "session_state": session_state}
+
     # Pre-check: try to read the Agno session directly to verify DB access
     from app.agent.db import get_agno_db
     agno_db = get_agno_db()
@@ -955,10 +964,8 @@ async def _process_user_message(
     last_tracker_text = ""
 
     try:
-        arun_kwargs = {"stream": True, "stream_events": True}
-
         # Get response from agent with streaming to capture tool calls
-        async for chunk in _iterate_agent_stream(agent, agno_messages, arun_kwargs):
+        async for chunk in _iterate_agent_stream(agent, prepared_messages, arun_kwargs):
             # Handle tool calls
             if chunk.event == RunEvent.tool_call_started:
                 tool_call = chunk.tool

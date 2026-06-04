@@ -36,6 +36,8 @@ def mock_agent():
             get_content_as_string=lambda: "Bạn có 500,000 VND",
         )
     )
+    agent.aget_session = AsyncMock(return_value=None)
+    agent.model = MagicMock()
     return agent
 
 
@@ -56,6 +58,13 @@ def mock_membership(user_id, tenant_id, member_id):
     }
 
 
+def _make_mock_prepare_chat_run():
+    """Return a mock prepare_chat_run that passes through messages unchanged."""
+    async def mock_prepare_chat_run(agent, session_id, messages):
+        return messages, {}, MagicMock(), None
+    return mock_prepare_chat_run
+
+
 @pytest.mark.asyncio
 async def test_post_chat_message_success(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test POST /api/chat/message returns agent response."""
@@ -68,7 +77,8 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
          patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
-         patch("app.routers.chat.save_message"):
+         patch("app.routers.chat.save_message"), \
+         patch("app.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_session.messages = [
@@ -111,7 +121,8 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
          patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
-         patch("app.routers.chat.save_message"):
+         patch("app.routers.chat.save_message"), \
+         patch("app.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_get_session.return_value = mock_session
@@ -146,7 +157,8 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
     with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
          patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
          patch("app.routers.chat.create_agent", return_value=mock_agent), \
-         patch("app.routers.chat.save_message") as mock_save:
+         patch("app.routers.chat.save_message") as mock_save, \
+         patch("app.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_get_session.return_value = mock_session

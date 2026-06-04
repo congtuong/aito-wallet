@@ -7,6 +7,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --no-dev
 
+COPY ./cortexmem ./cortexmem
 COPY ./app ./app
 
 EXPOSE 8001

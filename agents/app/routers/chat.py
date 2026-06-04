@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.execution.loop import prepare_chat_run
 from app.agent.factory import create_agent
 from app.agent.history import build_agno_messages_from_session
 from app.agent.session import get_or_create_session, save_message
@@ -79,8 +80,19 @@ async def chat_message(
 
     # Run agent with explicit history so Agno DB failures don't erase context
     agno_messages = build_agno_messages_from_session(session.messages)
+
+    # Code-enforced task planning: inject active task into messages
+    prepared_messages, session_state, _, task_plan = await prepare_chat_run(
+        agent=agent,
+        session_id=str(session.id),
+        messages=agno_messages,
+    )
+
     try:
-        run_output = await agent.arun(input=agno_messages)
+        run_output = await agent.arun(
+            input=prepared_messages,
+            session_state=session_state,
+        )
     except InputCheckError as error:
         raise HTTPException(status_code=400, detail=error.message) from error
 

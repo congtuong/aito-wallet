@@ -59,6 +59,14 @@ async def _stream_chunks(*items):
         yield item
 
 
+def _make_mock_agent():
+    """Create a mock agent with all required async attributes for Telegram tests."""
+    agent = MagicMock()
+    agent.aget_session = AsyncMock(return_value=None)
+    agent.model = MagicMock()
+    return agent
+
+
 async def _stream_then_raise(exception, *items):
     for item in items:
         yield item
@@ -132,7 +140,7 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
         # Mock agent
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.arun = MagicMock(return_value=_stream_chunks())
         mock_create_agent.return_value = mock_agent
 
@@ -191,7 +199,7 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
          patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.arun = AsyncMock(return_value="Đã tạo chi tiêu")
         mock_create_agent.return_value = mock_agent
 
@@ -295,7 +303,7 @@ async def test_handle_text_message_uses_link_active_session_id_for_dm(
          patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
         mock_create_agent.return_value = mock_agent
 
@@ -334,7 +342,7 @@ async def test_handle_text_message_group_uses_shared_group_session_id(
          patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
          patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
          patch("app.telegram_bot.handlers.save_message"):
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.arun = MagicMock(return_value=_stream_chunks())
         mock_create_agent.return_value = mock_agent
 
@@ -412,7 +420,7 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
         ]
         mock_get_session.return_value = mock_session
 
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
         mock_agent._cached_session = None
         mock_agent.arun = MagicMock(
@@ -487,12 +495,12 @@ async def test_handle_text_message_group_retry_reuses_same_external_session_key_
             _stream_chunks(phase2_db_second),
         ]
 
-        failing_agent = MagicMock()
+        failing_agent = _make_mock_agent()
         failing_agent.session_id = str(mock_session.id)
         failing_agent._cached_session = None
         failing_agent.arun = MagicMock(return_value=_stream_then_raise(RuntimeError("HTTP 404")))
 
-        success_agent = MagicMock()
+        success_agent = _make_mock_agent()
         success_agent.session_id = str(mock_session.id)
         success_agent._cached_session = None
         success_agent.arun = MagicMock(return_value=_stream_chunks())
@@ -584,7 +592,7 @@ async def test_handle_text_message_timeout_returns_clean_error_closes_stream_and
             _stream_chunks(phase2_db),
         ]
 
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
         mock_agent._cached_session = None
         mock_agent.arun = MagicMock(return_value=blocking_stream)
@@ -710,7 +718,7 @@ async def test_recoverable_error_preserves_retryable_tool_plan(
             _stream_chunks(phase2_db),
         ]
 
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
         mock_agent._cached_session = None
         mock_agent.arun = MagicMock(
@@ -789,7 +797,7 @@ async def test_timeout_clears_confirmation_but_not_retryable_plan(
             _stream_chunks(phase2_db),
         ]
 
-        mock_agent = MagicMock()
+        mock_agent = _make_mock_agent()
         mock_agent.session_id = str(active_session_id)
         mock_agent._cached_session = None
         mock_agent.arun = MagicMock(return_value=blocking_stream)

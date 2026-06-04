@@ -107,6 +107,16 @@ services:
     networks:
       - internal
 
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    networks:
+      - internal
+      - default
+
   agents:
     image: congtuong/courtpay-agents:latest
     build: ./agents
@@ -118,16 +128,23 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - MCP_URL=http://mcp:8002/mcp
       - MCP_API_KEY=${MCP_API_KEY}
+      - QDRANT_URL=http://qdrant:6333
     depends_on:
       db:
         condition: service_healthy
       mcp:
         condition: service_healthy
+      qdrant:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 10s
       timeout: 5s
       retries: 5
+    volumes:
+      - ./agents:/app
+      - ./agents/cortexmem:/app/cortexmem
+      - /app/.venv
     networks:
       - internal
       - default

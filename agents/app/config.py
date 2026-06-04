@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Encryption for user API keys
     SYSTEM_ENCRYPTION_KEY: str | None = None
 
+    # Qdrant Vector Store
+    QDRANT_URL: str = "http://qdrant:6333"
+
     # MCP Server (streamable-http transport uses /mcp endpoint)
     MCP_URL: str = "http://mcp:8002/mcp"
     MCP_API_KEY: str = "dev-mcp-key-change-in-production"

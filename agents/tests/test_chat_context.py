@@ -36,6 +36,10 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
         mock_agent.arun = AsyncMock(return_value=Mock(get_content_as_string=lambda: "Response"))
         return mock_agent
 
+    async def mock_prepare_chat_run(*args, **kwargs):
+        messages = kwargs.get("messages", [])
+        return messages, {}, Mock(), None
+
     # Mock session operations
     mock_session = Mock()
     mock_session.id = "session-123"
@@ -57,6 +61,8 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
             "app.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
         ), patch(
             "app.routers.chat.save_message", side_effect=mock_save_message
+        ), patch(
+            "app.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
         ):
             # Create async client
             transport = ASGITransport(app=app)
@@ -108,6 +114,10 @@ async def test_chat_session_state_has_verified_context(db_session):
         mock_agent.arun = AsyncMock(return_value=Mock(get_content_as_string=lambda: "Response"))
         return mock_agent
 
+    async def mock_prepare_chat_run(*args, **kwargs):
+        messages = kwargs.get("messages", [])
+        return messages, {}, Mock(), None
+
     mock_session = Mock()
     mock_session.id = "session-123"
     mock_session.messages = []
@@ -128,6 +138,8 @@ async def test_chat_session_state_has_verified_context(db_session):
             "app.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
         ), patch(
             "app.routers.chat.save_message", side_effect=mock_save_message
+        ), patch(
+            "app.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
         ):
             transport = ASGITransport(app=app)
             async with AsyncClient(

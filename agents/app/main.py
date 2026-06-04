@@ -28,6 +28,7 @@ from app.models.base import Base
 from app.routers import api_keys, chat, telegram
 from app.telegram_bot.bot import create_telegram_bot
 from app.agent.db import verify_agno_db
+from app.agent.memory.setup import get_memory_manager
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s | %(message)s")
@@ -78,6 +79,15 @@ async def lifespan(app: FastAPI):
     # Verify Agno DB is healthy on startup
     await verify_agno_db()
 
+    # Ensure CortexMem collections exist
+    memory_manager = get_memory_manager()
+    if memory_manager:
+        try:
+            await memory_manager.ensure_collections()
+            logger.info("CortexMem collections ensured")
+        except Exception as e:
+            logger.warning("CortexMem collection setup failed (will retry lazily): %s", e)
+
     telegram_bot = create_telegram_bot()
 
     if telegram_bot:
@@ -104,7 +114,13 @@ async def lifespan(app: FastAPI):
 
         asyncio.create_task(run_telegram())
 
+    # Start CortexMem nightly consolidation scheduler
+    from app.agent.memory.scheduler import start_scheduler, shutdown_scheduler
+    scheduler = start_scheduler()
+
     yield
+
+    shutdown_scheduler()
 
     if telegram_bot:
         try:

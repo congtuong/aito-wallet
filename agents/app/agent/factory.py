@@ -19,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.providers import create_model, resolve_api_key
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.db import get_agno_db
+from app.agent.execution.interceptor import intercept_tool_result
+from app.agent.execution.reflection import reflect_on_run
+from app.agent.memory.setup import get_memory_manager
 from app.config import settings
 from app.auth_context import auth_token_var
 
@@ -101,12 +104,17 @@ async def create_agent(
 
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
-    return Agent(
+
+    memory_manager = get_memory_manager()
+
+    agent = Agent(
         model=model,
         db=get_agno_db(),
         tools=tools,
         skills=skills,
         pre_hooks=[PromptInjectionGuardrail()],
+        tool_hooks=[intercept_tool_result],
+        post_hooks=[reflect_on_run],
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         user_id=user_id,
@@ -123,3 +131,5 @@ async def create_agent(
         add_datetime_to_context=True,
         debug_mode=True,
     )
+    agent.context = {"memory_manager": memory_manager}
+    return agent

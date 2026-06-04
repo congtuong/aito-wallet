@@ -4,7 +4,7 @@ from typing import Any
 
 from agno.agent import Agent
 
-from app.agent.execution.types import ExecutionState, PendingAction, PendingActionType
+from app.agent.execution.types import ExecutionState, PendingAction, PendingActionType, TaskPlan
 
 
 async def clear_persisted_pending_action(session_id: str, agno_db: Any) -> bool:
@@ -41,6 +41,20 @@ def _parse_execution_state(raw_state: dict[str, Any] | None) -> ExecutionState:
         return ExecutionState()
 
     return ExecutionState.model_validate(execution_state)
+
+
+def build_task_plan_update(task_plan: TaskPlan) -> dict[str, Any]:
+    """Build a session-state update payload for storing a task plan."""
+    return {
+        EXECUTION_STATE_KEY: {
+            "task_plan": task_plan.model_dump(mode="json")
+        }
+    }
+
+
+def build_clear_task_plan_update() -> dict[str, Any]:
+    """Build a session-state update payload that clears the task plan."""
+    return {EXECUTION_STATE_KEY: {"task_plan": None}}
 
 
 def _extract_session_state_container(raw_state: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -82,14 +96,20 @@ def build_session_state(
     """Serialize execution state back into session_state for the run."""
     session_state = dict(base_state or {})
 
-    execution_state = execution_state_payload.get("pending_action")
-    if execution_state is None:
-        session_state.pop(EXECUTION_STATE_KEY, None)
-        return session_state
+    pending_action = execution_state_payload.get("pending_action")
+    task_plan = execution_state_payload.get("task_plan")
 
-    session_state[EXECUTION_STATE_KEY] = {
-        "pending_action": execution_state.model_dump(mode="json")
-    }
+    execution_state_dict: dict[str, Any] = {}
+    if pending_action is not None:
+        execution_state_dict["pending_action"] = pending_action.model_dump(mode="json")
+    if task_plan is not None:
+        execution_state_dict["task_plan"] = task_plan.model_dump(mode="json")
+
+    if execution_state_dict:
+        session_state[EXECUTION_STATE_KEY] = execution_state_dict
+    else:
+        session_state.pop(EXECUTION_STATE_KEY, None)
+
     return session_state
 
 

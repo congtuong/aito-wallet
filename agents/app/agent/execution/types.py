@@ -12,6 +12,7 @@ class PendingActionType(str, Enum):
     CONFIRMATION = "confirmation"
     CLARIFICATION = "clarification"
     RETRYABLE_TOOL_PLAN = "retryable_tool_plan"
+    CORRECTION = "correction"
 
 
 class PendingAction(BaseModel):

@@ -125,7 +125,7 @@ async def create_agent(
         add_session_summary_to_context=True,
         enable_session_summaries=True,
         add_session_state_to_context=True,
-        enable_agentic_state=True,
+        enable_agentic_state=False,
         read_chat_history=True,
         store_events=True,
         add_datetime_to_context=True,

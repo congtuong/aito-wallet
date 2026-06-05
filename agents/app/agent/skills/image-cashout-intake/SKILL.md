@@ -20,7 +20,6 @@ Dùng skill này khi người dùng gửi ảnh hóa đơn, biên lai, phiếu c
 ## Công cụ tùy chọn
 - `list_members`
 - `add_member`
-- `update_session_state`
 - `close_expense`
 
 ## Luồng bắt buộc

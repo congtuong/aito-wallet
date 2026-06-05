@@ -15,10 +15,7 @@ Dùng skill này đầu tiên để đọc yêu cầu mới, phân tích ý đ�
 - Người dùng muốn xem tình hình tài chính nhóm.
 - Ngay cả khi yêu cầu có vẻ đơn giản, vẫn dùng skill này trước để định tuyến sang skill chuyên biệt phù hợp.
 
-## Công cụ bắt buộc
-- `update_session_state`
-
-## Công cụ có thể dùng tiếp
+## Công cụ có thể dùng
 - `validate_cash_out`
 - `create_expense`
 - `settle_all_debts`

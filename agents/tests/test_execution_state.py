@@ -299,3 +299,57 @@ async def test_load_execution_state_includes_attempts_for_retryable_plan() -> No
     assert execution_state.pending_action.type is PendingActionType.RETRYABLE_TOOL_PLAN
     assert execution_state.pending_action.attempts == 1
     assert execution_state.pending_action.max_attempts == 5
+
+
+@pytest.mark.asyncio
+async def test_load_execution_state_corrupted_task_plan_returns_empty() -> None:
+    """Corrupted session data with bad task_plan should not crash — returns empty state."""
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "task_plan": {
+                            "tasks": [
+                                {"id": "t1", "description": "x", "status": "completed"},
+                                "current_task_index",
+                            ],
+                            "current_task_index": 1,
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    execution_state = await load_execution_state(agent, session_id="thread-123")
+    assert execution_state.is_empty is True
+    assert execution_state.task_plan is None
+
+
+@pytest.mark.asyncio
+async def test_load_execution_state_corrupted_task_plan_returns_empty() -> None:
+    """Corrupted session data with bad task_plan should not crash — returns empty state."""
+    agent = Mock()
+    agent.aget_session = AsyncMock(
+        return_value=SimpleNamespace(
+            session_data={
+                "session_state": {
+                    "execution_state": {
+                        "task_plan": {
+                            "tasks": [
+                                {"id": "t1", "description": "x", "status": "completed"},
+                                "current_task_index",
+                            ],
+                            "current_task_index": 1,
+                        }
+                    }
+                }
+            }
+        )
+    )
+
+    execution_state = await load_execution_state(agent, session_id="thread-123")
+    assert execution_state.is_empty is True
+    assert execution_state.task_plan is None

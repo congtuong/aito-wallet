@@ -16,7 +16,6 @@ Dùng skill này cho mọi khoản chi chung mới của nhóm.
 - `validate_cash_out`
 - `create_expense`
 - `create_multi_line_expense`
-- `update_session_state`
 
 ## Công cụ tùy chọn
 - `list_members`

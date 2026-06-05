@@ -39,7 +39,6 @@ KNOWN_TOOLS = [
     "list_transfers",
     "update_transfer",
     "approve_payment_review",
-    "update_session_state",
     "brainstorm-cases",
 ]
 

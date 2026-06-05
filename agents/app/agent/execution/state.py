@@ -40,7 +40,11 @@ def _parse_execution_state(raw_state: dict[str, Any] | None) -> ExecutionState:
     if not execution_state:
         return ExecutionState()
 
-    return ExecutionState.model_validate(execution_state)
+    try:
+        return ExecutionState.model_validate(execution_state)
+    except Exception:
+        # Corrupted session data (e.g., old format, bad task_plan) — reset gracefully
+        return ExecutionState()
 
 
 def build_task_plan_update(task_plan: TaskPlan) -> dict[str, Any]:

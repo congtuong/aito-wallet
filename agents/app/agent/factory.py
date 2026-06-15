@@ -75,7 +75,7 @@ async def create_agent(
             "Host": "localhost:8002",
             **({"Authorization": f"Bearer {token}"} if (token := auth_token_var.get()) else {}),
         },
-        timeout=datetime.timedelta(seconds=30),
+        timeout=datetime.timedelta(seconds=settings.MCP_TIMEOUT_SECONDS),
     )
     mcp_tools = MCPTools(
         transport="streamable-http",

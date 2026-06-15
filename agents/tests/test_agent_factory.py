@@ -9,6 +9,7 @@ from agno.guardrails import PromptInjectionGuardrail
 from app.agent.factory import create_agent
 from app.agent.prompts import SYSTEM_PROMPT
 from app.auth_context import auth_token_var
+from app.config import settings
 
 
 @pytest.mark.asyncio
@@ -206,7 +207,7 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
         assert server_params.headers["X-MCP-API-Key"] == settings.MCP_API_KEY
         assert server_params.headers["X-Tenant-Id"] == str(tenant_id)
         assert server_params.headers["X-Member-Id"] == str(member_id)
-        assert server_params.timeout == datetime.timedelta(seconds=30)
+        assert server_params.timeout == datetime.timedelta(seconds=settings.MCP_TIMEOUT_SECONDS)
 
 
 @pytest.mark.asyncio

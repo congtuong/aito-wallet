@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     MCP_URL: str = "http://mcp:8002/mcp"
     MCP_API_KEY: str = "dev-mcp-key-change-in-production"
 
+    # Timeouts (seconds)
+    AGENT_STREAM_CHUNK_TIMEOUT_SECONDS: int = 180
+    MCP_TIMEOUT_SECONDS: int = 180
+
     # Telegram
     TELEGRAM_BOT_TOKEN: str | None = None
     TELEGRAM_MODE: str = "polling"  # "polling" or "webhook"

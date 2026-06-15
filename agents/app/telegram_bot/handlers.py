@@ -55,7 +55,7 @@ async def _download_telegram_photo_as_image(message: TelegramMessage) -> Image:
     return Image(content=bytes(image_data), mime_type=mime_type)
 
 
-STREAM_CHUNK_TIMEOUT_SECONDS = 30
+STREAM_CHUNK_TIMEOUT_SECONDS = settings.AGENT_STREAM_CHUNK_TIMEOUT_SECONDS
 
 
 def _is_timeout_error(error: Exception) -> bool:

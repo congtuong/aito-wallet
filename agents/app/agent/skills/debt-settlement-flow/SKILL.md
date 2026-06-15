@@ -13,7 +13,9 @@ Bao gồm 5 sub-workflow trong 1 skill: discover, batch+QR, confirm, partial/ove
 
 Áp `qr_compact_mode` khi render ảnh QR cho user.
 
-Counters KHÔNG bị bump bởi sub-skill này (chỉ cashout-pipeline mới bump category / participants / paid_by).
+**Workflow / trajectory awareness**: nếu profile có note `kind=workflow` hoặc `kind=pattern` (trajectory) khớp với intent hiện tại (vd: "tất toán cho Alice"), ưu tiên theo `workflow_steps` đã học. Trajectory notes có `success_count` cao = chuỗi đã chạy ổn nhiều lần, tin tưởng cao.
+
+Counters + bank-config + auto-settle KHÔNG bị bump bởi sub-skill này. Reflection hook tự ghi `last_used_bank_config_id` khi `generate_bank_transfer_qr` / `settle_all_debts` / `confirm_settlement` thành công, và cập nhật `auto_settle_samples/accepts` từ reply signal sau `close_expense`.
 
 ## Khi nào dùng
 

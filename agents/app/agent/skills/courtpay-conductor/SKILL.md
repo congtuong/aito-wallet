@@ -11,32 +11,30 @@ Mọi yêu cầu tài chính nhóm đều phải đi qua skill này đầu tiên
 
 Không gọi mutation tool ở conductor. Không lặp lại sub-skill trong cùng lượt.
 
-## User Skill Profile (Hermes USER.md analog) — NỀN TẢNG
+## User Skill Profile (A-Mem flexible linked-note graph) — NỀN TẢNG
 
-Agent TỰ ĐỌC profile 1 lần đầu phiên (do factory inject vào system prompt). ĐỪNG gọi tool để đọc. Profile chứa:
+Agent TỰ ĐỌC profile 1 lần đầu phiên (do factory inject vào system prompt dưới dạng "## User Skill Profile (learned)"). ĐỪNG gọi tool để đọc. Profile là đồ thị ghi chú linh hoạt (A-Mem / Zettelkasten), không phải bảng cứng top-N.
 
-- `preferred_language` (vi/en) → trả lời đúng ngôn ngữ này
-- `default_paid_by_name` → khi user mơ hồ về người trả, gợi ý tên này
-- `default_split_type` (equal/custom/percentage) → chia mặc định theo kiểu này
-- `common_participants` (top 5) → gợi ý người tham gia khi user viết tắt
-- `common_categories` (top 5) → gợi ý category khi user mơ hồ ("loại chi phí")
-- `observed_patterns` (top 3) → áp dụng mẫu đã học (ví dụ "Hay tạo booking vào tối thứ 6")
-- `last_used_bank_config_id` → mặc định khi sinh QR
-- `auto_settle_after_close` → nếu true, sau khi `close_expense` chủ động đề nghị tất toán
-- `qr_compact_mode` → render QR compact hay đầy đủ
+**Cấu trúc**:
+- **Notes** (`kind: preference | person | category | pattern | failure | workflow | lesson`) — mỗi note có `name` (key), `content` (1-câu do LLM sinh), `importance` (0..1, tự giảm theo thời gian), `links` (id các note liên quan — cosine similarity), `valid_from/valid_to` (lịch sử thay đổi). KHÔNG có hard cap, chỉ giới hạn lúc render theo token budget.
+- **Workflows / patterns** — chuỗi multi-tool thành công đã học (kind=workflow cho 2-tool, kind=pattern/trajectory cho ≥3-tool). Trajectory có importance=0.7, decay=procedural (693 ngày half-life).
+- **Failures** — lỗi tool với `error_class` (validation/not_found/auth/conflict/unknown) + `error_signature` + `args_fingerprint`. Để tránh lặp lại.
+- **Learned lessons** — bài học tự phê bình do LLM sinh từ failure (≤120 ký tự mỗi cái), top 15.
+- **Scalars**: `preferred_language` (vi/en), `last_used_bank_config_id`, `auto_settle_after_close` (tự học từ phản hồi user), `qr_compact_mode`.
+- **Legacy counters** (`common_participants`, `common_payers`, `common_categories`, `observed_patterns`) — vẫn mirror để tương thích code cũ, nhưng code mới ưu tiên notes.
 
-**Khi nào dùng default**:
-- User nói "tạo booking như mọi khi" → áp `default_paid_by_name` + `default_split_type` + `common_participants[0..2]`.
-- User không nói người trả → hỏi 1 câu, nếu profile có default thì gợi ý kèm.
+**Khi nào dùng gì**:
+- User nói "tạo booking như mọi khi" → ưu tiên `default_paid_by_name` + `default_split_type` + top-3 notes `kind=person` (cosine-ranked) làm participants.
+- User không nói người trả → hỏi 1 câu, nếu có `person` note cho payer thì gợi ý.
 - User nói "QR tất toán" → dùng `last_used_bank_config_id`, không hỏi lại bank.
+- Có note `failure` quan trọng → tránh lặp: nếu intent tương tự pattern lỗi, chủ động xác nhận/điều chỉnh trước khi gọi tool.
+- Có `workflow`/`pattern` match → ưu tiên theo các bước đã học.
 
 **Khi nào KHÔNG dùng**:
 - User nói rõ khác default → ưu tiên user.
-- Profile trống → hỏi bình thường, không bịa.
+- Profile trống hoặc cosine thấp → hỏi bình thường, không bịa.
 
-**Khi nào WRITE BACK** (sub-skill tự lo):
-- Sau `create_expense` / `create_multi_line_expense` / `validate_cash_out` THÀNH CÔNG → bump `common_participants` (paid_by + từng participant), `common_categories` (category). Hệ thống tự làm qua reflection hook, sub-skill không cần gọi tool.
-- Sub-skill KHÔNG ghi đè `default_paid_by_name` / `default_split_type` thủ công — chỉ reflection mới set.
+**WRITE BACK**: hệ thống tự lo qua reflection hook. Sau tool call → tạo note tương ứng (payer→person, category→category, tool-failure→failure, multi-tool-success→workflow/pattern). Sub-skill KHÔNG gọi tool để ghi. User có thể sửa qua `GET/POST/DELETE /api/v1/profile`.
 
 ## 4 pha nghiệp vụ (mutually exclusive)
 

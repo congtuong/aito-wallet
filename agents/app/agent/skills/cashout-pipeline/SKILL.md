@@ -41,11 +41,13 @@ Nếu nhiều dòng (create_multi_line_expense):
 
 ## User Profile (liên kết với conductor)
 
-Áp dụng `default_paid_by_name` / `default_split_type` / `common_participants[0..2]` từ profile khi user mơ hồ (xem conductor để biết rule dùng/không dùng).
+Áp dụng `default_paid_by_name` / `default_split_type` / top-3 notes `kind=person` (cosine-ranked) từ profile khi user mơ hồ (xem conductor để biết rule dùng/không dùng).
 
-Counters được tự động bump bởi reflection hook khi `create_expense` / `create_multi_line_expense` / `validate_cash_out` thành công. Sub-skill KHÔNG gọi tool để ghi profile.
+**Failure awareness**: trước khi gọi `create_expense` / `create_multi_line_expense` / `validate_cash_out`, kiểm tra profile có note `failure` cho tool tương ứng không. Nếu có `error_class` khớp với dấu hiệu user input (vd: missing field, invalid amount) → chủ động validate trước khi gọi. Nếu có `learned_lessons` liên quan → áp dụng.
 
-Nếu user nói "như mọi khi" / "như mọi lần" → dùng luôn 3 trường đầu của `common_participants` làm gợi ý participants.
+Counters + notes được tự động ghi bởi reflection hook khi `create_expense` / `create_multi_line_expense` / `validate_cash_out` thành công (payer→person note, category→category note, failure→failure note). Sub-skill KHÔNG gọi tool để ghi profile.
+
+Nếu user nói "như mọi khi" / "như mọi lần" → dùng top-3 notes `kind=person` (sort theo recency-weighted importance) làm gợi ý participants.
 
 ## Khi nào dùng
 

@@ -21,7 +21,7 @@ from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.db import get_agno_db
 from app.agent.execution.interceptor import intercept_tool_result
 from app.agent.execution.reflection import reflect_on_run
-from app.agent.memory.setup import get_memory_manager
+from app.agent.memory.setup import get_memory_manager, get_profile_store
 from app.config import settings
 from app.auth_context import auth_token_var
 
@@ -106,7 +106,10 @@ async def create_agent(
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
 
     memory_manager = get_memory_manager()
+    profile_store = get_profile_store()
 
+    # session_state carries tenant + member + user so downstream hooks can
+    # fetch the right per-user profile (keyed by authenticated user_id).
     agent = Agent(
         model=model,
         db=get_agno_db(),
@@ -118,7 +121,11 @@ async def create_agent(
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         user_id=user_id,
-        session_state={"tenant_id": tenant_id, "member_id": member_id},
+        session_state={
+            "tenant_id": tenant_id,
+            "member_id": member_id,
+            "user_id": user_id,
+        },
         # History: summary of full conversation (compaction) + last 20 turns verbatim
         add_history_to_context=True,
         num_history_runs=20,
@@ -131,5 +138,9 @@ async def create_agent(
         add_datetime_to_context=True,
         debug_mode=True,
     )
-    agent.context = {"memory_manager": memory_manager}
+    agent.context = {
+        "memory_manager": memory_manager,
+        "profile_store": profile_store,
+        "user_id": user_id,
+    }
     return agent

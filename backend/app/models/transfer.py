@@ -28,9 +28,17 @@ class Transfer(Base, BaseMixin):
     )
     to_member_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
     amount: Mapped[int] = mapped_column(Integer)
+    paid_amount: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
     status: Mapped[str] = mapped_column(String, default="completed", index=True)
+
+    @property
+    def remaining_amount(self) -> int:
+        return self.amount - self.paid_amount
+
     settlement_method: Mapped[str] = mapped_column(String, default="manual")
     source: Mapped[str] = mapped_column(String, default="manual")
     completed_at: Mapped[datetime | None] = mapped_column(

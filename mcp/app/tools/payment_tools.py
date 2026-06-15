@@ -24,7 +24,11 @@ async def generate_bank_transfer_qr(
     tenant_id: str,
     transfer_id: str,
 ) -> dict:
-    """Generate a VietQR URL for a pending transfer."""
+    """Generate a VietQR URL for a pending or partially_paid transfer.
+
+    For partially_paid transfers, the QR encodes the REMAINING amount (not
+    the full amount) so the payer is not asked to be paid in full again.
+    """
     tenant_uuid = uuid.UUID(tenant_id)
     transfer_uuid = uuid.UUID(transfer_id)
 
@@ -39,8 +43,11 @@ async def generate_bank_transfer_qr(
     if not transfer:
         return fail(f"Transfer {transfer_id} not found")
 
-    if transfer.status not in ("pending", "progressing"):
-        return fail(f"Transfer is '{transfer.status}', expected 'pending' or 'progressing'")
+    # Accept partially_paid so the user can finish paying a partial debt.
+    if transfer.status not in ("pending", "progressing", "partially_paid"):
+        return fail(
+            f"Transfer is '{transfer.status}', expected 'pending', 'progressing', or 'partially_paid'"
+        )
 
     if not transfer.from_member_id:
         return fail("Transfer has no payer (from_member_id is null)")
@@ -72,6 +79,12 @@ async def generate_bank_transfer_qr(
     bank_account_number = paid_user.bank_account_number
     bank_account_name = paid_user.bank_account_name
 
+    # For partially_paid transfers, the QR must encode the remaining amount,
+    # not the full amount, so the payer isn't overcharged.
+    qr_amount = transfer.amount - transfer.paid_amount
+    if qr_amount <= 0:
+        return fail("Transfer has no remaining amount to settle")
+
     # Build transfer content (BM prefix + transfer ID hex)
     transfer_content = f"BM{transfer_uuid.hex}"
 
@@ -79,7 +92,7 @@ async def generate_bank_transfer_qr(
     qr_payload = build_bank_qr_payload(
         bank_bin=bank_bin,
         bank_account_number=bank_account_number,
-        amount=transfer.amount,
+        amount=qr_amount,
         transfer_content=transfer_content,
         bank_account_name=bank_account_name,
     )
@@ -89,6 +102,8 @@ async def generate_bank_transfer_qr(
         {
             "transfer_id": str(transfer.id),
             "amount": transfer.amount,
+            "paid_amount": transfer.paid_amount,
+            "remaining_amount": qr_amount,
             "description": transfer.description,
             "transfer_content": transfer_content,
             "status": transfer.status,
@@ -185,6 +200,7 @@ async def approve_payment_review(
             return fail("Access denied: only the receiver or admins/owners can approve this payment.")
 
     transfer.status = "completed"
+    transfer.paid_amount = transfer.amount
     transfer.completed_at = datetime.now(timezone.utc)
     await db.flush()
 

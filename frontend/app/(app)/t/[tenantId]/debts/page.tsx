@@ -55,6 +55,8 @@ function getStatusBadge(status: string) {
       return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
     case "progressing":
       return "bg-blue-500/10 text-blue-600 border-blue-500/20";
+    case "partially_paid":
+      return "bg-purple-500/10 text-purple-600 border-purple-500/20";
     case "pending":
       return "bg-amber-500/10 text-amber-600 border-amber-500/20";
     default:
@@ -132,7 +134,9 @@ export default function DebtsPage({
         );
         return {
           ...res,
-          items: res.items.filter((t) => t.status !== "cancelled" && t.status !== "rejected"),
+          items: res.items.filter(
+            (t) => t.status !== "cancelled" && t.status !== "rejected",
+          ),
         };
       },
       [tenantId, activeStatus, debouncedSearch],
@@ -289,7 +293,11 @@ export default function DebtsPage({
       transfers.refresh();
       refreshSummary();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("transactions.toast.deleteFailed"));
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("transactions.toast.deleteFailed"),
+      );
       console.error(error);
     } finally {
       setIsDeleting(null);
@@ -336,42 +344,42 @@ export default function DebtsPage({
       <div className="animate-summary grid grid-cols-1 md:grid-cols-3 gap-6">
         <Card className="rounded-[2rem] border-primary/5 shadow-sm bg-card overflow-hidden relative group">
           <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-            <TrendingDown className="h-12 w-12 text-primary" />
+            <TrendingDown className="h-12 w-12 text-destructive" />
           </div>
           <CardHeader className="pb-2">
             <CardDescription className="text-[10px] uppercase font-black tracking-widest">
-              {t("debts.summary.pendingDebt")}
+              {t("debts.summary.remainingDebt")}
             </CardDescription>
-            <CardTitle className="text-3xl font-black text-primary">
-              {formatVnd(summary?.my_pending_amount || 0)}
+            <CardTitle className="text-3xl font-black text-destructive">
+              {formatVnd(summary?.my_remaining_amount || 0)}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground font-medium">
-              {t("debts.summary.pendingTransfers", {
-                count: summary?.pending_count || 0,
-              })}
+              {(summary?.my_remaining_amount || 0) > 0
+                ? t("debts.summary.haveDebt")
+                : t("debts.summary.clear")}
             </p>
           </CardContent>
         </Card>
 
         <Card className="rounded-[2rem] border-primary/5 shadow-sm bg-card overflow-hidden relative group">
           <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-            <User className="h-12 w-12 text-indigo-600" />
+            <Wallet className="h-12 w-12 text-emerald-600" />
           </div>
           <CardHeader className="pb-2">
             <CardDescription className="text-[10px] uppercase font-black tracking-widest">
-              {t("debts.summary.outstanding")}
+              {t("debts.summary.credit")}
             </CardDescription>
-            <CardTitle className="text-3xl font-black text-indigo-600">
-              {formatVnd(summary?.my_pending_amount || 0)}
+            <CardTitle className="text-3xl font-black text-emerald-600">
+              {formatVnd(summary?.my_credit || 0)}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground font-medium">
-              {(summary?.my_pending_amount || 0) > 0
-                ? t("debts.summary.haveDebt")
-                : t("debts.summary.clear")}
+              {(summary?.my_credit || 0) > 0
+                ? t("debts.summary.creditAvailable")
+                : t("debts.summary.noCredit")}
             </p>
           </CardContent>
         </Card>
@@ -383,7 +391,7 @@ export default function DebtsPage({
               {t("debts.summary.awaitingVerification")}
             </CardDescription>
             <CardTitle className="text-3xl font-black">
-              {`${summary?.progressing_count || 0} reviewing`}
+              {`${(summary?.progressing_count || 0) + (summary?.partially_paid_count || 0)} reviewing`}
             </CardTitle>
           </CardHeader>
           <CardContent className="relative z-10">
@@ -433,7 +441,7 @@ export default function DebtsPage({
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
                       <p className="text-xl md:text-2xl font-black text-primary">
-                        {formatVnd(pair.total_amount)}
+                        {formatVnd(pair.remaining_amount)}
                       </p>
                       <Button
                         className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
@@ -480,7 +488,8 @@ export default function DebtsPage({
                   ) : null}
                   {t("debts.simplified.bulkCreateSelf")}
                 </Button>
-                {(currentMember?.role === "admin" || currentMember?.role === "owner") && (
+                {(currentMember?.role === "admin" ||
+                  currentMember?.role === "owner") && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -537,6 +546,8 @@ export default function DebtsPage({
                             to_member_id: pair.to_member_id,
                             to_member_name: pair.to_member_name,
                             total_amount: pair.net_amount,
+                            paid_amount: 0,
+                            remaining_amount: pair.net_amount,
                             transfer_count: 1,
                           });
                           setIsSettlementModalOpen(true);
@@ -732,7 +743,7 @@ export default function DebtsPage({
                           <div className="flex items-center justify-end gap-4 md:gap-8 shrink-0">
                             <div className="text-left md:text-right">
                               <p className="text-xl md:text-2xl font-black text-primary">
-                                {formatVnd(debt.amount)}
+                                {formatVnd(debt.remaining_amount)}
                               </p>
                               <div className="flex items-center md:justify-end gap-2 mt-1">
                                 <Badge
@@ -741,10 +752,19 @@ export default function DebtsPage({
                                 >
                                   {debt.status}
                                 </Badge>
-                                <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
-                                  {debt.description ||
-                                    t("debts.description.default")}
-                                </span>
+                                {debt.paid_amount > 0 && (
+                                  <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
+                                    {t("settlement.qr.alreadyPaid", {
+                                      amount: formatVnd(debt.paid_amount),
+                                    })}
+                                  </span>
+                                )}
+                                {!debt.paid_amount && (
+                                  <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight truncate max-w-[100px] md:max-w-[120px]">
+                                    {debt.description ||
+                                      t("debts.description.default")}
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -923,7 +943,8 @@ export default function DebtsPage({
               }
               batchId={viewBatch.id}
               scope={
-                currentMember?.role === "admin" || currentMember?.role === "owner"
+                currentMember?.role === "admin" ||
+                currentMember?.role === "owner"
                   ? "tenant"
                   : "participant"
               }

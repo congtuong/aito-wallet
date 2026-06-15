@@ -31,20 +31,26 @@ class SettlementService:
     ) -> list[dict]:
         """Get aggregated debts grouped by creditor for a member.
 
-        Returns list of dicts with: to_member_id, to_member_name, total_amount, transfer_count.
-        Only includes pending and progressing transfers where member is the debtor.
-        Excludes topup transfers (from_member_id IS NULL).
+        Returns list of dicts with: to_member_id, to_member_name, total_amount,
+        paid_amount, remaining_amount, transfer_count. Includes pending, progressing,
+        and partially_paid transfers where member is the debtor. Excludes topup
+        transfers (from_member_id IS NULL).
         """
         stmt = (
             select(
                 Transfer.to_member_id,
                 func.coalesce(func.sum(Transfer.amount), 0).label("total_amount"),
+                func.coalesce(func.sum(Transfer.paid_amount), 0).label("paid_amount"),
+                func.coalesce(
+                    func.sum(Transfer.amount - Transfer.paid_amount), 0
+                ).label("remaining_amount"),
                 func.count().label("transfer_count"),
             )
             .where(
                 Transfer.tenant_id == tenant_id,
                 Transfer.from_member_id == member_id,
-                Transfer.status.in_(["pending", "progressing"]),
+                Transfer.from_member_id.isnot(None),
+                Transfer.status.in_(["pending", "progressing", "partially_paid"]),
             )
             .group_by(Transfer.to_member_id)
         )
@@ -53,7 +59,6 @@ class SettlementService:
 
         pairs: list[dict] = []
         for row in rows:
-            # Fetch member name
             from app.models.tenant_member import TenantMember
 
             member = await self.session.get(TenantMember, row.to_member_id)
@@ -62,6 +67,8 @@ class SettlementService:
                     "to_member_id": row.to_member_id,
                     "to_member_name": member.name if member else "Unknown",
                     "total_amount": row.total_amount,
+                    "paid_amount": row.paid_amount,
+                    "remaining_amount": row.remaining_amount,
                     "transfer_count": row.transfer_count,
                 }
             )
@@ -89,7 +96,7 @@ class SettlementService:
         if not current_transfers:
             raise ValueError("No pending debts to settle")
 
-        current_total = sum(t.amount for t in current_transfers)
+        current_total = sum(t.remaining_amount for t in current_transfers)
         current_ids = {t.id for t in current_transfers}
 
         # Check for existing pending batch
@@ -124,12 +131,14 @@ class SettlementService:
                     )
                 )
 
-            # Re-sum remaining linked pending transfers
+            # Re-sum remaining linked pending/partially_paid transfers
             await self.session.refresh(existing)
             remaining_transfers = [
-                t for t in existing.transfers if t.status in ("pending", "progressing")
+                t
+                for t in existing.transfers
+                if t.status in ("pending", "progressing", "partially_paid")
             ]
-            existing.total_amount = sum(t.amount for t in remaining_transfers)
+            existing.total_amount = sum(t.remaining_amount for t in remaining_transfers)
             existing.transfer_count = len(remaining_transfers)
 
             await self.session.flush()
@@ -197,8 +206,8 @@ class SettlementService:
         """Complete a batch by marking all linked transfers as completed.
 
         Idempotent: if already paid, returns as-is.
-        Verifies paid_amount matches batch total_amount.
-        Skips transfers that were already individually settled.
+        Supports overpayment (excess becomes a completed top-up credit to the payer)
+        and underpayment (delegates to apply_payment for partial progress).
         """
         batch = await self.session.get(SettlementBatch, batch_id)
         if batch is None:
@@ -211,26 +220,45 @@ class SettlementService:
         if batch.status != "pending":
             raise ValueError(f"Cannot complete batch with status: {batch.status}")
 
-        # Verify amount
-        if paid_amount != batch.total_amount:
-            raise ValueError(
-                f"Amount mismatch: expected {batch.total_amount}, got {paid_amount}"
-            )
+        # Underpayment: treat as a partial payment application.
+        if paid_amount < batch.total_amount:
+            return await self.apply_payment(batch_id, paid_amount)
 
-        # Complete all linked transfers
-        completed_count = 0
         now = datetime.now(UTC)
+        completed_count = 0
         for t in batch.transfers:
             if t.status == "completed":
-                continue  # Skip already settled
-            if t.status not in ("pending", "progressing"):
-                continue  # Skip cancelled etc.
+                continue
+            if t.status not in ("pending", "progressing", "partially_paid"):
+                continue
             t.status = "completed"
+            t.paid_amount = t.amount
             t.completed_at = now
             completed_count += 1
 
+        # Overpayment: create a completed top-up credit for the excess.
+        overpayment = paid_amount - batch.total_amount
+        if overpayment > 0:
+            credit = Transfer(
+                tenant_id=batch.tenant_id,
+                from_member_id=None,
+                to_member_id=batch.from_member_id,
+                amount=overpayment,
+                paid_amount=overpayment,
+                description="Overpayment from settlement batch",
+                created_by=batch.from_member_id,
+                status="completed",
+                settlement_method="manual",
+                source="overpayment",
+                completed_at=now,
+            )
+            self.session.add(credit)
+
         batch.status = "paid"
         batch.paid_at = now
+        batch.paid_amount = paid_amount
+        batch.total_amount = 0
+        batch.transfer_count = 0
         await self.session.flush()
 
         # Recalculate balances for both members
@@ -250,6 +278,7 @@ class SettlementService:
                 "total_amount": batch.total_amount,
                 "transfer_count": batch.transfer_count,
                 "completed_count": completed_count,
+                "overpayment": overpayment if overpayment > 0 else 0,
             },
         )
 
@@ -261,9 +290,9 @@ class SettlementService:
             title="Tất toán đã xác nhận",
             message=(
                 f"{batch.to_member.name} đã xác nhận tất toán "
-                f"{batch.total_amount:,} VND ({completed_count} khoản)"
+                f"{paid_amount:,} VND ({completed_count} khoản)"
                 if batch.to_member
-                else f"Tất toán {batch.total_amount:,} VND đã xác nhận ({completed_count} khoản)"
+                else f"Tất toán {paid_amount:,} VND đã xác nhận ({completed_count} khoản)"
             ),
             metadata={"batch_id": str(batch.id)},
         )
@@ -302,10 +331,11 @@ class SettlementService:
         return list(result.scalars().all())
 
     async def apply_payment(self, batch_id: uuid.UUID, amount: int) -> SettlementBatch:
-        """Apply partial payment to a settlement batch using FIFO transfer completion.
+        """Apply a payment to a settlement batch using FIFO transfer completion.
 
-        Completes transfers in order of creation (FIFO). Updates paid_amount and remaining totals.
-        Marks batch as "paid" when all transfers are completed.
+        Supports partial payments (marks the last transfer as partially_paid),
+        exact payments, and overpayments (excess becomes a completed top-up credit
+        to the payer).
 
         Args:
             batch_id: The settlement batch ID
@@ -313,10 +343,10 @@ class SettlementService:
 
         Returns:
             Updated settlement batch
-
-        Raises:
-            ValueError: If batch not found, not pending, already paid, or cancelled
         """
+        if amount <= 0:
+            raise ValueError("Payment amount must be greater than zero")
+
         batch = await self.session.get(SettlementBatch, batch_id)
         if batch is None:
             raise ValueError("Batch not found")
@@ -329,70 +359,79 @@ class SettlementService:
         # Ensure fresh relationship data
         await self.session.refresh(batch, ["transfers"])
 
-        # Update paid amount (cumulative)
         batch.paid_amount += amount
         now = datetime.now(UTC)
 
-        # Sort linked transfers by created_at (FIFO)
+        # Sort linked transfers by created_at (FIFO); include partially_paid ones
         sorted_transfers = sorted(
-            [t for t in batch.transfers if t.status in ("pending", "progressing")],
+            [
+                t
+                for t in batch.transfers
+                if t.status in ("pending", "progressing", "partially_paid")
+            ],
             key=lambda t: t.created_at or datetime.min,
         )
 
-        # Determine which transfers are now fully covered by cumulative paid_amount
-        cumulative_threshold = batch.paid_amount
+        remaining_to_apply = amount
         completed_transfer_ids = []
-        cumulative_sum = 0
 
         for transfer in sorted_transfers:
-            cumulative_sum += transfer.amount
-            if cumulative_sum <= cumulative_threshold:
-                # This transfer is fully covered
+            if remaining_to_apply <= 0:
+                break
+            if transfer.remaining_amount <= remaining_to_apply:
+                # Fully cover this transfer
+                remaining_to_apply -= transfer.remaining_amount
                 transfer.status = "completed"
+                transfer.paid_amount = transfer.amount
                 transfer.completed_at = now
                 completed_transfer_ids.append(transfer.id)
             else:
-                # Not enough cumulative amount to cover this transfer
-                break
+                # Partially cover this transfer
+                transfer.status = "partially_paid"
+                transfer.paid_amount += remaining_to_apply
+                remaining_to_apply = 0
 
-        # Unlink completed transfers from batch
-        if completed_transfer_ids:
-            for transfer_id in completed_transfer_ids:
-                await self.session.execute(
-                    settlement_batch_transfers.delete().where(
-                        settlement_batch_transfers.c.settlement_batch_id == batch.id,
-                        settlement_batch_transfers.c.transfer_id == transfer_id,
-                    )
+        # Unlink fully completed transfers
+        for transfer_id in completed_transfer_ids:
+            await self.session.execute(
+                settlement_batch_transfers.delete().where(
+                    settlement_batch_transfers.c.settlement_batch_id == batch.id,
+                    settlement_batch_transfers.c.transfer_id == transfer_id,
                 )
+            )
 
-        # Check if all original debts are fully covered
-        total_debt = sum(t.amount for t in sorted_transfers)
-        if batch.paid_amount >= total_debt:
-            # All transfers are covered - force complete any remaining pending ones
-            for transfer in batch.transfers:
-                if transfer.status in ("pending", "progressing"):
-                    transfer.status = "completed"
-                    transfer.completed_at = now
-                    await self.session.execute(
-                        settlement_batch_transfers.delete().where(
-                            settlement_batch_transfers.c.settlement_batch_id
-                            == batch.id,
-                            settlement_batch_transfers.c.transfer_id == transfer.id,
-                        )
-                    )
+        # Overpayment: create a completed top-up credit for the excess
+        if remaining_to_apply > 0:
+            credit = Transfer(
+                tenant_id=batch.tenant_id,
+                from_member_id=None,
+                to_member_id=batch.from_member_id,
+                amount=remaining_to_apply,
+                paid_amount=remaining_to_apply,
+                description="Overpayment from settlement batch",
+                created_by=batch.from_member_id,
+                status="completed",
+                settlement_method="manual",
+                source="overpayment",
+                completed_at=now,
+            )
+            self.session.add(credit)
 
-            # Mark batch as paid
+        # Determine remaining linked transfers
+        remaining_linked = [
+            t
+            for t in batch.transfers
+            if t.status in ("pending", "progressing", "partially_paid")
+        ]
+
+        if not remaining_linked:
             batch.status = "paid"
             batch.paid_at = now
             batch.total_amount = 0
             batch.transfer_count = 0
         else:
-            # Re-calculate remaining totals from transfers still in sorted_transfers but not completed
-            remaining_transfers = [
-                t for t in sorted_transfers if t.status in ("pending", "progressing")
-            ]
-            batch.total_amount = sum(t.amount for t in remaining_transfers)
-            batch.transfer_count = len(remaining_transfers)
+            batch.total_amount = sum(t.remaining_amount for t in remaining_linked)
+            batch.transfer_count = len(remaining_linked)
 
         await self.session.flush()
 
@@ -415,6 +454,7 @@ class SettlementService:
                 "total_paid": batch.paid_amount,
                 "completed_count": completed_count,
                 "remaining_amount": batch.total_amount,
+                "overpayment": remaining_to_apply if remaining_to_apply > 0 else 0,
             },
         )
 
@@ -444,12 +484,12 @@ class SettlementService:
         if net_amount <= 0:
             raise ValueError("Net amount must be positive")
 
-        # 1. Find all original pending transfers between the pair (both directions)
+        # 1. Find all original pending/progressing/partially_paid transfers between the pair (both directions)
         stmt = select(Transfer).where(
             Transfer.tenant_id == tenant_id,
             Transfer.from_member_id.in_([from_member_id, to_member_id]),
             Transfer.to_member_id.in_([from_member_id, to_member_id]),
-            Transfer.status.in_(["pending", "progressing"]),
+            Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         )
         result = await self.session.execute(stmt)
         original_transfers = result.scalars().all()
@@ -458,6 +498,7 @@ class SettlementService:
         now = datetime.now(UTC)
         for t in original_transfers:
             t.status = "completed"
+            t.paid_amount = t.amount
             t.completed_at = now
             prefix = (
                 f"{t.description} (settled by net settlement)"
@@ -473,6 +514,7 @@ class SettlementService:
             from_member_id=from_member_id,
             to_member_id=to_member_id,
             amount=net_amount,
+            paid_amount=0,
             description="Net settlement",
             created_by=created_by,
             status="pending",
@@ -572,12 +614,12 @@ class SettlementService:
         from_member_id: uuid.UUID,
         to_member_id: uuid.UUID,
     ) -> list[Transfer]:
-        """Get all pending/progressing transfers for a debt pair."""
+        """Get all pending/progressing/partially_paid transfers for a debt pair."""
         stmt = select(Transfer).where(
             Transfer.tenant_id == tenant_id,
             Transfer.from_member_id == from_member_id,
             Transfer.to_member_id == to_member_id,
-            Transfer.status.in_(["pending", "progressing"]),
+            Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())

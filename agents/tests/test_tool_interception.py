@@ -135,7 +135,9 @@ async def test_intercept_task_advance_on_success():
         }
     }
 
-    result = await intercept_tool_result("create_expense", mock_func, {"amount": 500000}, agent=agent)
+    result = await intercept_tool_result(
+        "create_expense", mock_func, {"total_amount": 500000}, agent=agent
+    )
 
     assert result == {"success": True, "data": {"id": "exp-1"}}
     task_plan = TaskPlan.model_validate(agent.session_state["execution_state"]["task_plan"])
@@ -157,7 +159,9 @@ async def test_intercept_no_advance_when_tool_not_expected():
         }
     }
 
-    result = await intercept_tool_result("create_expense", mock_func, {"amount": 500000}, agent=agent)
+    result = await intercept_tool_result(
+        "create_expense", mock_func, {"total_amount": 500000}, agent=agent
+    )
 
     assert result == {"success": True, "data": []}
     task_plan = TaskPlan.model_validate(agent.session_state["execution_state"]["task_plan"])
@@ -178,7 +182,9 @@ async def test_intercept_failure_also_marks_task_failed():
         }
     }
 
-    result = await intercept_tool_result("create_expense", mock_func, {"amount": 500000}, agent=agent)
+    result = await intercept_tool_result(
+        "create_expense", mock_func, {"total_amount": 500000}, agent=agent
+    )
 
     assert result == {"success": False, "message": "db error"}
     task_plan = TaskPlan.model_validate(agent.session_state["execution_state"]["task_plan"])

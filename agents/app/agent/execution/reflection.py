@@ -9,7 +9,7 @@ import uuid
 from typing import Any
 
 from app.agent.execution.types import PendingActionType
-from app.agent.memory.setup import get_llm_extractor
+from app.agent.memory.setup import get_llm_extractor, get_profile_store
 from app.agent.evolution.tracer import TraceLogger
 from app.database import async_session_maker
 
@@ -177,6 +177,10 @@ async def reflect_on_run(
             except Exception:
                 pass
 
+    # Write back to UserSkillProfile: bump counters for successful cash-out creations
+    # so the agent learns frequent participants / categories / payers over time.
+    await _write_back_profile(agent, tool_summary)
+
     # Log execution trace for self-evolution analysis
     try:
         tid = _resolve_uuid(_get_tenant_id(agent))
@@ -251,3 +255,72 @@ def _extract_final_response(run_output: Any) -> str:
             if content:
                 return str(content).strip()
     return ""
+
+
+# Tools that represent a successful cash-out creation. Args are scanned for
+# the fields we want to count (paid_by, participants, category).
+_PROFILE_LEARN_TOOLS = {
+    "create_expense",
+    "create_multi_line_expense",
+    "validate_cash_out",  # also count — user has decided these are real names
+}
+
+
+async def _write_back_profile(agent: Any, tool_summary: list[dict[str, Any]]) -> None:
+    """Bump per-user profile counters for successful cash-out tool calls.
+
+    Scoped to write only the safe counters (no PII, no financial amounts).
+    Failures are swallowed — profile learning must never break the run.
+
+    Profile is keyed by authenticated user_id (not member_id).
+    """
+    profile_store = _get_profile_store(agent)
+    if profile_store is None:
+        return
+    user_id = _get_user_id(agent)
+    if not user_id:
+        return
+
+    for call in tool_summary:
+        if not call.get("success"):
+            continue
+        if call.get("name") not in _PROFILE_LEARN_TOOLS:
+            continue
+        args = call.get("args") or {}
+        try:
+            paid_by = args.get("paid_by_name")
+            if isinstance(paid_by, str) and paid_by:
+                await profile_store.increment_counter(
+                    user_id, "common_participants", paid_by, by=1
+                )
+            category = args.get("category")
+            if isinstance(category, str) and category:
+                await profile_store.increment_counter(
+                    user_id, "common_categories", category, by=1
+                )
+            participants = args.get("participant_names")
+            if isinstance(participants, list):
+                for p in participants:
+                    if isinstance(p, str) and p:
+                        await profile_store.increment_counter(
+                            user_id, "common_participants", p, by=1
+                        )
+        except Exception:
+            # Profile learning is best-effort. Never fail the run.
+            continue
+
+
+def _get_user_id(agent: Any) -> str:
+    """Get authenticated user_id from agent context or session_state."""
+    ctx = getattr(agent, "context", None) or {}
+    user_id = ctx.get("user_id")
+    if user_id:
+        return str(user_id)
+    state = getattr(agent, "session_state", {}) or {}
+    return str(state.get("user_id", ""))
+
+
+def _get_profile_store(agent: Any) -> Any:
+    """Get profile_store from agent context (Hermes USER.md analog)."""
+    ctx = getattr(agent, "context", None) or {}
+    return ctx.get("profile_store")

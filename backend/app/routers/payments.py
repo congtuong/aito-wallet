@@ -129,6 +129,8 @@ async def create_bank_transfer_qr(
         payer_member_id=transfer.from_member_id,
         receiver_member_id=transfer.to_member_id,
         amount=transfer.amount,
+        paid_amount=transfer.paid_amount,
+        remaining_amount=transfer.remaining_amount,
         description=transfer.description,
         transfer_content=f"BM{transfer.id.hex.upper()}",
         status=transfer.status,

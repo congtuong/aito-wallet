@@ -354,8 +354,8 @@ async def test_complete_batch_marks_all_transfers_completed(db_session):
 
 
 @pytest.mark.asyncio
-async def test_complete_batch_rejects_amount_mismatch(db_session):
-    """Should raise ValueError when paid amount doesn't match batch total."""
+async def test_complete_batch_underpayment_becomes_partial(db_session):
+    """Underpayment is recorded as a partial payment on the batch."""
     from app.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
@@ -373,11 +373,14 @@ async def test_complete_batch_rejects_amount_mismatch(db_session):
         created_by=debtor.id,
     )
 
-    with pytest.raises(ValueError, match="Amount mismatch"):
-        await service.complete_batch(
-            batch_id=batch.id,
-            paid_amount=40_000,  # Wrong amount
-        )
+    updated = await service.complete_batch(
+        batch_id=batch.id,
+        paid_amount=40_000,  # Less than total
+    )
+
+    assert updated.status == "pending"
+    assert updated.paid_amount == 40_000
+    assert updated.total_amount == 10_000
 
 
 @pytest.mark.asyncio
@@ -616,8 +619,8 @@ async def test_apply_payment_small_payment_no_transfers_completed(db_session):
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
     creditor = await _create_member(db_session, tenant_id, "Creditor", role="admin")
 
-    t_a = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000)
-    t_b = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 40_000)
+    t_a = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 30_000, created_at=datetime(2024, 1, 1, 12, 0, 0))
+    t_b = await _create_pending_transfer(db_session, tenant_id, debtor.id, creditor.id, 40_000, created_at=datetime(2024, 1, 1, 12, 1, 0))
     await db_session.commit()
 
     # Recalculate balances
@@ -634,18 +637,19 @@ async def test_apply_payment_small_payment_no_transfers_completed(db_session):
         created_by=debtor.id,
     )
 
-    # Pay 10k: can't cover A(30k), no transfers completed
+    # Pay 10k: can't cover A(30k), marks A as partially paid
     updated = await service.apply_payment(batch.id, 10_000)
 
     assert updated.status == "pending"
     assert updated.paid_amount == 10_000
-    assert updated.total_amount == 70_000  # Still both pending
+    assert updated.total_amount == 60_000  # A remaining 20k + B 40k
     assert updated.transfer_count == 2
 
-    # Both transfers still pending
+    # Both transfers still linked; A is partially paid
     await db_session.refresh(t_a)
     await db_session.refresh(t_b)
-    assert t_a.status == "pending"
+    assert t_a.status == "partially_paid"
+    assert t_a.paid_amount == 10_000
     assert t_b.status == "pending"
 
 
@@ -677,16 +681,18 @@ async def test_apply_payment_multiple_partial_payments(db_session):
         created_by=debtor.id,
     )
 
-    # First payment: 50k → A(30k) completed, B has 20k paid (still pending)
+    # First payment: 50k → A(30k) completed, B has 20k paid (partially_paid)
     updated = await service.apply_payment(batch.id, 50_000)
     assert updated.status == "pending"
     assert updated.paid_amount == 50_000
-    assert updated.transfer_count == 2  # B and C still pending
+    assert updated.total_amount == 70_000  # B remaining 20k + C 50k
+    assert updated.transfer_count == 2  # B and C still linked
 
     await db_session.refresh(t_a)
     await db_session.refresh(t_b)
     assert t_a.status == "completed"
-    assert t_b.status == "pending"
+    assert t_b.status == "partially_paid"
+    assert t_b.paid_amount == 20_000
 
     # Second payment: 70k → B(40k - 20k remaining) and C(50k) completed, batch paid
     updated = await service.apply_payment(batch.id, 70_000)

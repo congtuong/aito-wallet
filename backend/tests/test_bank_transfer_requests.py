@@ -44,6 +44,18 @@ async def _create_pending_bank_transfer(
     )
 
 
+async def _set_transfer_partially_paid(
+    db_session,
+    transfer: Transfer,
+    paid_amount: int,
+) -> Transfer:
+    transfer.status = "partially_paid"
+    transfer.paid_amount = paid_amount
+    await db_session.flush()
+    await db_session.refresh(transfer)
+    return transfer
+
+
 @pytest.mark.asyncio
 async def test_create_bank_qr_returns_qr_payload(async_client, db_session):
     sender_token, _ = await _register_user(async_client, "sender@example.com", "Sender")
@@ -308,3 +320,75 @@ async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, d
 
     assert response.status_code == 404
     assert "transfer not found" in response.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_create_bank_qr_for_partially_paid_uses_remaining_amount(
+    async_client, db_session
+):
+    """Partially_paid transfers must generate a QR for the remaining amount, not the full amount."""
+    sender_token, _ = await _register_user(
+        async_client, "partial-sender@example.com", "Partial Sender"
+    )
+    receiver_token, _ = await _register_user(
+        async_client,
+        "partial-receiver@example.com",
+        "Partial Receiver",
+    )
+
+    tenant_response = await async_client.post(
+        "/api/tenants",
+        headers={"Authorization": f"Bearer {sender_token}"},
+        json={"name": "Partial Club"},
+    )
+    assert tenant_response.status_code == 201
+    tenant = tenant_response.json()
+
+    join_response = await async_client.post(
+        "/api/tenants/join",
+        headers={"Authorization": f"Bearer {receiver_token}"},
+        json={"invite_code": tenant["invite_code"]},
+    )
+    assert join_response.status_code == 201
+
+    bank_response = await async_client.patch(
+        "/api/auth/me/bank-account",
+        headers={"Authorization": f"Bearer {receiver_token}"},
+        json={
+            "bank_bin": "970422",
+            "bank_account_number": "0123456789",
+            "bank_account_name": "RECEIVER",
+        },
+    )
+    assert bank_response.status_code == 200
+
+    member_repo = SQLAlchemyRepository(TenantMember, db_session)
+    tenant_id = uuid.UUID(tenant["id"])
+    members = await member_repo.get_all(tenant_id=tenant_id)
+    receiver_member = next(member for member in members if member.role == "member")
+    sender_member = next(member for member in members if member.role == "owner")
+
+    transfer = await _create_pending_bank_transfer(
+        db_session,
+        tenant_id=tenant_id,
+        from_member_id=sender_member.id,
+        to_member_id=receiver_member.id,
+        amount=200000,
+    )
+    await _set_transfer_partially_paid(db_session, transfer, paid_amount=70000)
+
+    response = await async_client.post(
+        f"/api/tenants/{tenant['id']}/payments/bank-transfer-requests",
+        headers={"Authorization": f"Bearer {sender_token}"},
+        json={"transfer_id": str(transfer.id)},
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    # Original amount stays the same in the response, but remaining/QR encode the leftover.
+    assert data["amount"] == 200000
+    assert data["paid_amount"] == 70000
+    assert data["remaining_amount"] == 130000
+    assert data["status"] == "partially_paid"
+    # VietQR EMV payload always carries the numeric amount, so the QR encodes 130000.
+    assert "130000" in data["qr_payload"]

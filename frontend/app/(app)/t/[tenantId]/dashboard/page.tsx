@@ -69,7 +69,8 @@ export default function DashboardPage({
   const intlLocale = toIntlLocale(locale);
 
   const currentMember = findCurrentTenantMember(members, user?.id);
-  const isAdmin = currentMember?.role === "admin" || currentMember?.role === "owner";
+  const isAdmin =
+    currentMember?.role === "admin" || currentMember?.role === "owner";
 
   const refreshData = useCallback(() => {
     // Note: We do not call setIsLoading(true) here synchronously to avoid cascading renders.
@@ -243,7 +244,7 @@ export default function DashboardPage({
     );
   }
 
-  const negativeMembers = members.filter((m) => m.balance < 0);
+  const negativeMembers = members.filter((m) => m.remaining_debt > 0);
   const pendingReviewsCount =
     recentCashOuts.filter((m) => m.status === "open").length +
     processingTransfers.length;
@@ -287,7 +288,7 @@ export default function DashboardPage({
         ref={actionsRef}
         className={cn(
           "flex md:grid gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0 [perspective:1000px]",
-          isAdmin ? "md:grid-cols-5" : "md:grid-cols-3"
+          isAdmin ? "md:grid-cols-5" : "md:grid-cols-3",
         )}
       >
         <button

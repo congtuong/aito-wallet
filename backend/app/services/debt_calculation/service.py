@@ -42,12 +42,12 @@ class DebtCalculationService:
             select(
                 Transfer.from_member_id,
                 Transfer.to_member_id,
-                func.sum(Transfer.amount).label("total_amount"),
+                func.sum(Transfer.amount - Transfer.paid_amount).label("total_amount"),
             )
             .where(
                 Transfer.tenant_id == tenant_id,
                 Transfer.from_member_id.is_not(None),
-                Transfer.status.in_(["pending", "progressing"]),
+                Transfer.status.in_(["pending", "progressing", "partially_paid"]),
             )
             .group_by(Transfer.from_member_id, Transfer.to_member_id)
         )

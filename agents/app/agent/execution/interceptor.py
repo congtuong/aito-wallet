@@ -187,6 +187,13 @@ async def intercept_tool_result(
     - args: tool arguments dict
     - agent: Agent instance (injected by Agno if param exists)
     """
+    # Pre-flight: cash-out tools must be well-formed BEFORE the tool runs.
+    # Skill-level rules apply, but this is the LLM-proof safety net.
+    preflight_error = _pre_check_cash_out_args(name, args)
+    if preflight_error is not None:
+        _maybe_save_retryable_plan(name, args, preflight_error, agent)
+        return preflight_error
+
     result = function(**args)
     if asyncio.iscoroutine(result):
         result = await result
@@ -198,3 +205,88 @@ async def intercept_tool_result(
         _maybe_advance_task_plan(name, agent)
 
     return result
+
+
+def _pre_check_cash_out_args(tool_name: str, args: dict) -> dict | None:
+    """Validate cash-out create args BEFORE the tool executes.
+
+    Enforces the skill rule "user's stated final amount is the source of truth":
+    - create_expense: total_amount must be a positive integer.
+    - create_multi_line_expense: every line item must be well-formed
+      (description str, unit_price int > 0, quantity int > 0) and the
+      computed sum must be > 0.
+
+    Returns a failure envelope if invalid, or None if OK.
+    The envelope shape matches what MCP tools return so the LLM sees
+    `success=false` and the recovery plan auto-saves.
+    """
+    if tool_name == "create_expense":
+        total = args.get("total_amount")
+        if not isinstance(total, int) or isinstance(total, bool) or total <= 0:
+            return {
+                "success": False,
+                "message": (
+                    f"create_expense bị chặn: total_amount={total!r} không hợp lệ. "
+                    "Phải là số nguyên dương (VND) — đây là số tiền user yêu cầu cuối cùng, "
+                    "đã gồm discount / VAT / phí."
+                ),
+                "data": None,
+            }
+        return None
+
+    if tool_name == "create_multi_line_expense":
+        line_items = args.get("line_items")
+        if not isinstance(line_items, list) or not line_items:
+            return {
+                "success": False,
+                "message": (
+                    "create_multi_line_expense bị chặn: line_items rỗng hoặc sai kiểu. "
+                    "Phải là list các dòng {description, quantity, unit_price}."
+                ),
+                "data": None,
+            }
+        computed_total = 0
+        for idx, item in enumerate(line_items):
+            if not isinstance(item, dict):
+                return {
+                    "success": False,
+                    "message": f"line_items[{idx}] không phải dict: {item!r}",
+                    "data": None,
+                }
+            desc = item.get("description")
+            qty = item.get("quantity", 1)
+            unit = item.get("unit_price")
+            if not isinstance(desc, str) or not desc.strip():
+                return {
+                    "success": False,
+                    "message": f"line_items[{idx}].description rỗng hoặc sai kiểu.",
+                    "data": None,
+                }
+            if not isinstance(unit, int) or isinstance(unit, bool) or unit <= 0:
+                return {
+                    "success": False,
+                    "message": (
+                        f"line_items[{idx}].unit_price={unit!r} không hợp lệ. "
+                        "Phải là số nguyên dương (VND)."
+                    ),
+                    "data": None,
+                }
+            if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
+                return {
+                    "success": False,
+                    "message": (
+                        f"line_items[{idx}].quantity={qty!r} không hợp lệ. "
+                        "Phải là số nguyên dương."
+                    ),
+                    "data": None,
+                }
+            computed_total += qty * unit
+        if computed_total <= 0:
+            return {
+                "success": False,
+                "message": "Tổng line items phải > 0.",
+                "data": None,
+            }
+        return None
+
+    return None

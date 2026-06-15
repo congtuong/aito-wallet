@@ -53,12 +53,15 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         assert call_kwargs["session_id"] == session_id
         assert call_kwargs["session_state"] == {
             "tenant_id": str(tenant_id),
-            "member_id": str(member_id)
+            "member_id": str(member_id),
+            "user_id": str(user_id),
         }
         assert call_kwargs["add_history_to_context"] is True
         assert call_kwargs["num_history_runs"] == 20
         assert call_kwargs["add_session_state_to_context"] is True
-        assert call_kwargs["enable_agentic_state"] is True
+        # State is owned by the system (loop.py), not the LLM — disable agentic state
+        # to prevent the model from calling update_session_state and corrupting flow.
+        assert call_kwargs["enable_agentic_state"] is False
         assert call_kwargs["read_chat_history"] is True
         assert call_kwargs["store_events"] is True
 
@@ -143,27 +146,30 @@ async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant
 
 
 def test_system_prompt_keeps_stable_universal_policy():
-    """Test that system prompt keeps universal policy and fallback rules."""
+    """Test that system prompt keeps universal policy and fallback rules.
+
+    As of the loop refactor, state (pending_action, task_plan) is owned by the
+    system, not by a tool call. The prompt should reflect the new contract:
+    - "hệ thống tự động lưu pending_action" (system auto-saves)
+    - "task_plan" still referenced as planning primitive
+    - No brittle `update_session_state` / `pending_action: null` literals
+    """
     prompt = SYSTEM_PROMPT.lower()
 
     assert "trợ lý courtpay" in prompt
     assert "vnd" in prompt
     assert "tiếng việt" in prompt
-    assert "update_session_state" in SYSTEM_PROMPT
-    assert '"pending_action": null' in SYSTEM_PROMPT
     assert "không yêu cầu hoặc hiển thị tenant id" in prompt
     assert "không tự động gọi `close_expense`" in SYSTEM_PROMPT
-    assert "luôn gọi skill `brainstorm-cases` trước" in prompt
     assert "46 tools" not in prompt
     assert "image-cashout-intake" not in SYSTEM_PROMPT
     # Recovery-first policy
     assert "không được báo lỗi ngay" in prompt
     assert "tối đa 5 lần khôi phục" in prompt
     assert "tuyệt đối không lặp lại" in prompt
-    # Mandatory state save after recoverable failure
-    assert "bắt buộc gọi `update_session_state`" in prompt
-    assert "retryable_tool_plan" in prompt
-    assert "sau khi đã lưu state, tiếp tục thử" in prompt
+    # New: state is system-managed, not a tool call.
+    assert "hệ thống tự động lưu" in prompt
+    assert "task_plan" in prompt
 
 
 def test_config_has_mcp_api_key():

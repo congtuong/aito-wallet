@@ -321,6 +321,50 @@ def test_build_bank_qr_payload_rejects_zero_amount():
         build_bank_qr_payload("970422", "123", 0, "BMTEST")
 
 
+# ── partially_paid QR behavior ───────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_generate_qr_for_partially_paid_uses_remaining_amount(
+    db_session, tenant, cash_out, payer_member, paid_member, pending_transfer,
+):
+    """Partially_paid transfers must generate a QR for the remaining amount."""
+    pending_transfer.status = "partially_paid"
+    pending_transfer.paid_amount = 70000  # amount = 120000, so remaining = 50000
+    await db_session.flush()
+
+    result = await payment_tools.generate_bank_transfer_qr(
+        db_session, str(tenant.id), str(pending_transfer.id),
+    )
+
+    assert result["success"] is True
+    data = result["data"]
+    assert data["amount"] == 120000  # full original
+    assert data["paid_amount"] == 70000
+    assert data["remaining_amount"] == 50000
+    assert data["status"] == "partially_paid"
+    # VietQR EMV payload always carries the numeric amount, so the QR encodes
+    # the remaining amount (50000), not the full amount.
+    assert "50000" in data["qr_payload"]
+    assert "120000" not in data["qr_payload"]
+
+
+@pytest.mark.asyncio
+async def test_generate_qr_rejects_fully_settled_partial(
+    db_session, tenant, pending_transfer,
+):
+    """A partially_paid transfer with paid_amount == amount has no remaining debt."""
+    pending_transfer.status = "partially_paid"
+    pending_transfer.paid_amount = pending_transfer.amount
+    await db_session.flush()
+
+    result = await payment_tools.generate_bank_transfer_qr(
+        db_session, str(tenant.id), str(pending_transfer.id),
+    )
+    assert result["success"] is False
+    assert "remaining" in result["message"].lower()
+
+
 @pytest.mark.asyncio
 async def test_payment_review_admin_overrides(db_session, tenant, payer_member, paid_member):
     """Test that group admins and owners can perform payment reviews on behalf of transactors, while unrelated standard members are blocked."""

@@ -18,28 +18,28 @@ logger = logging.getLogger(__name__)
 # This list is a hint; the planner may include tools not in this list
 # if the model knows about them from its training.
 KNOWN_TOOLS = [
-    "list_members",
-    "get_member",
-    "create_member",
-    "get_balance",
-    "get_summary",
-    "get_monthly_report",
-    "get_activity_log",
-    "create_expense",
-    "get_expense",
-    "list_expenses",
-    "update_expense",
-    "close_expense",
-    "validate_cash_out",
-    "record_cash_out",
-    "get_debts",
-    "get_debt_pairs",
-    "settle_all_debts",
-    "generate_bank_transfer_qr",
-    "list_transfers",
-    "update_transfer",
-    "approve_payment_review",
-    "brainstorm-cases",
+    # Members
+    "list_members", "add_member", "update_member", "remove_member", "get_balance",
+    # Reporting
+    "get_summary", "get_monthly_report", "get_activity_log", "get_debts",
+    "get_debt_pairs", "get_debt_summary", "get_simplified_debts",
+    # Cash-out
+    "create_expense", "create_multi_line_expense", "validate_cash_out",
+    "list_expenses", "get_expense_detail", "update_expense",
+    "update_expense_payer", "close_expense", "cancel_expense", "delete_expense",
+    "reopen_expense",
+    # Recurring
+    "list_recurring", "create_recurring", "update_recurring",
+    "toggle_recurring", "delete_recurring", "execute_recurring",
+    # Settlement + transfers
+    "settle_all_debts", "bulk_create_net_settlements", "list_settlements",
+    "confirm_settlement", "cancel_settlement",
+    "list_transfers", "create_transfer", "update_transfer", "delete_transfer",
+    # Payment + QR
+    "generate_bank_transfer_qr", "request_payment_review",
+    "approve_payment_review", "reject_payment_review",
+    # Bank config
+    "list_bank_configs", "get_bank_config",
 ]
 
 PLANNING_SYSTEM_PROMPT = """Bạn là Task Planner cho CourtPay.

@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1780221939656,
+  "lastScanned": 1781516603859,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/frontend",
   "techStack": {
     "languages": [
@@ -78,7 +78,7 @@
       "path": "__tests__",
       "purpose": "Test files",
       "fileCount": 1,
-      "lastAccessed": 1780221939639,
+      "lastAccessed": 1781516603843,
       "keyFiles": [
         "profile-webhook.test.ts"
       ]
@@ -87,7 +87,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1780221939646,
+      "lastAccessed": 1781516603848,
       "keyFiles": [
         "AGENTS.md",
         "favicon.ico",
@@ -100,7 +100,7 @@
       "path": "components",
       "purpose": "UI components",
       "fileCount": 22,
-      "lastAccessed": 1780221939647,
+      "lastAccessed": 1781516603849,
       "keyFiles": [
         "AGENTS.md",
         "AppProviders.tsx",
@@ -113,14 +113,14 @@
       "path": "frontend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1780221939648,
+      "lastAccessed": 1781516603850,
       "keyFiles": []
     },
     "lib": {
       "path": "lib",
       "purpose": "Library code",
       "fileCount": 29,
-      "lastAccessed": 1780221939649,
+      "lastAccessed": 1781516603851,
       "keyFiles": [
         "AGENTS.md",
         "api.ts",
@@ -133,7 +133,7 @@
       "path": "public",
       "purpose": "Public files",
       "fileCount": 5,
-      "lastAccessed": 1780221939650,
+      "lastAccessed": 1781516603852,
       "keyFiles": [
         "file.svg",
         "globe.svg",
@@ -146,21 +146,21 @@
       "path": "app/api",
       "purpose": "API routes",
       "fileCount": 0,
-      "lastAccessed": 1780221939653,
+      "lastAccessed": 1781516603855,
       "keyFiles": []
     },
     "frontend/lib": {
       "path": "frontend/lib",
       "purpose": "Library code",
       "fileCount": 0,
-      "lastAccessed": 1780221939654,
+      "lastAccessed": 1781516603856,
       "keyFiles": []
     },
     "lib/__tests__": {
       "path": "lib/__tests__",
       "purpose": "Test files",
       "fileCount": 2,
-      "lastAccessed": 1780221939655,
+      "lastAccessed": 1781516603858,
       "keyFiles": [
         "copilot-actions.test.tsx",
         "env.test.ts"
@@ -173,6 +173,18 @@
       "accessCount": 2,
       "lastAccessed": 1780222024988,
       "type": "file"
+    },
+    {
+      "path": "app/(app)/t/[tenantId]/debts/page.tsx",
+      "accessCount": 2,
+      "lastAccessed": 1781510010523,
+      "type": "file"
+    },
+    {
+      "path": "lib/types.ts",
+      "accessCount": 1,
+      "lastAccessed": 1781509993894,
+      "type": "directory"
     }
   ],
   "userDirectives": []

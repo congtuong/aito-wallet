@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # Qdrant Vector Store
     QDRANT_URL: str = "http://qdrant:6333"
 
+    # User Skill Profile (Hermes USER.md analog) — per authenticated user
+    # "file" for tests/single-replica, "postgres" for multi-replica prod
+    PROFILE_BACKEND: str = "postgres"
+    PROFILE_BASE_PATH: str = "data/profiles"  # used only when PROFILE_BACKEND=file
+
     # MCP Server (streamable-http transport uses /mcp endpoint)
     MCP_URL: str = "http://mcp:8002/mcp"
     MCP_API_KEY: str = "dev-mcp-key-change-in-production"

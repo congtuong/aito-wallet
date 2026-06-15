@@ -141,23 +141,30 @@ class TestPaymentService:
                 user.id, "sepay", payload, auth_header=auth_header
             )
 
-    async def test_record_manual_payment(
+    async def test_record_manual_payment_creates_topup_when_no_debts(
         self,
         db_session,
         tenant,
         member,
     ):
-        """Without pending transfers, manual cash cannot create a new top-up."""
+        """Without pending transfers, manual cash becomes a top-up credit."""
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        with pytest.raises(ValueError, match="No pending transfers"):
-            await service.record_manual(
-                tenant.id,
-                member.id,
-                150000,
-                "Cash payment",
-            )
+        result = await service.record_manual(
+            tenant.id,
+            member.id,
+            150000,
+            "Cash payment",
+        )
+
+        assert result.from_member_id is None
+        assert result.to_member_id == member.id
+        assert result.status == "completed"
+        assert result.amount == 150000
+
+        await db_session.refresh(member)
+        assert member.balance == 150000
 
     async def test_record_manual_payment_completes_oldest_pending_transfer(
         self,
@@ -255,20 +262,20 @@ class TestPaymentService:
         assert receive_member.balance == 0
         assert other_member.balance == 0
 
-    async def test_record_manual_payment_rejects_overpayment_leftover(
+    async def test_record_manual_payment_accepts_overpayment_leftover(
         self,
         db_session,
         tenant,
         member,
         receive_member,
     ):
-        """Overpayment that leaves leftover cash is rejected; no new top-up created."""
+        """Overpayment clears the debt and creates a completed top-up credit."""
         from app.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        await TransferService(db_session).create(
+        pending = await TransferService(db_session).create(
             tenant_id=tenant.id,
             cash_out_id=None,
             from_id=member.id,
@@ -279,30 +286,39 @@ class TestPaymentService:
             settlement_method="bank_transfer",
         )
 
-        with pytest.raises(ValueError, match="does not fully settle"):
-            await service.record_manual(tenant.id, member.id, 150000)
+        result = await service.record_manual(tenant.id, member.id, 150000)
 
-        # No new transfer should exist beyond the original pending one
+        assert result.id == pending.id
+        assert result.status == "completed"
+
+        # A top-up credit should be created for the excess
         stmt = select(Transfer).where(Transfer.tenant_id == tenant.id)
         result = await db_session.execute(stmt)
         transfers = result.scalars().all()
-        assert len(transfers) == 1
-        assert transfers[0].status == "pending"
+        assert len(transfers) == 2
+        topup = [t for t in transfers if t.from_member_id is None][0]
+        assert topup.amount == 50000
+        assert topup.status == "completed"
 
-    async def test_record_manual_payment_rejects_underpayment_when_pending_exists(
+        await db_session.refresh(member)
+        await db_session.refresh(receive_member)
+        assert member.balance == 50000
+        assert receive_member.balance == 0
+
+    async def test_record_manual_payment_accepts_underpayment_when_pending_exists(
         self,
         db_session,
         tenant,
         member,
         receive_member,
     ):
-        """If cash cannot cover any pending transfer, do not create a duplicate top-up."""
+        """If cash cannot cover a pending transfer, it is recorded as a partial payment."""
         from app.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        await TransferService(db_session).create(
+        pending = await TransferService(db_session).create(
             tenant_id=tenant.id,
             cash_out_id=None,
             from_id=member.id,
@@ -313,11 +329,14 @@ class TestPaymentService:
             settlement_method="bank_transfer",
         )
 
-        with pytest.raises(ValueError, match="does not cover any pending transfer"):
-            await service.record_manual(tenant.id, member.id, 50000)
+        result = await service.record_manual(tenant.id, member.id, 50000)
+
+        assert result.id == pending.id
+        assert result.status == "partially_paid"
+        assert result.paid_amount == 50000
 
         await db_session.refresh(member)
-        assert member.balance == -100000
+        assert member.balance == -50000
 
     async def test_verify_manual_payment(
         self,

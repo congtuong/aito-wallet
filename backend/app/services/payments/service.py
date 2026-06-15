@@ -113,20 +113,27 @@ class PaymentService:
         # 7. Try transfer match
         transfer = await self._find_matching_transfer(parsed)
         if transfer is not None:
-            if transfer.amount != parsed.amount:
-                webhook.status = "unmatched"
-                await self.db.flush()
-                return webhook
+            # Top-up transfer (no sender): only exact-or-over payment makes sense.
+            if transfer.from_member_id is None:
+                return await self._apply_webhook_to_topup(
+                    webhook, transfer, parsed.amount
+                )
 
-            if transfer.status in ["pending", "progressing"]:
-                completed_transfer = await TransferService(
-                    self.db, cache=self.cache
-                ).complete(
-                    transfer.id,
-                    settled_by_webhook_id=webhook.id,
+            # Debt transfer: route through the creditor's settlement batch so
+            # partial/over/under payments are tracked consistently.
+            if transfer.status in ["pending", "progressing", "partially_paid"]:
+                batch = await SettlementService(self.db).get_or_create_batch(
+                    tenant_id=transfer.tenant_id,
+                    from_member_id=transfer.from_member_id,
+                    to_member_id=transfer.to_member_id,
+                    created_by=transfer.from_member_id,
+                )
+                await SettlementService(self.db).apply_payment(
+                    batch_id=batch.id,
+                    amount=parsed.amount,
                 )
                 webhook.status = "matched"
-                webhook.matched_transfer_id = completed_transfer.id
+                webhook.matched_transfer_id = transfer.id
                 await self.db.flush()
                 return webhook
 
@@ -150,17 +157,19 @@ class PaymentService:
         """
         Record a manual cash payment from a member.
 
-        Applies the cash to the member's oldest pending transfers (payer = member)
-        sorted by created_at. The cash amount must exactly cover one or more whole
-        pending transfers; otherwise the payment is rejected and no balances are
-        changed. This prevents accidental top-up transfers that corrupt balances.
+        Applies the cash to the member's pending debts using settlement batches
+        (oldest creditor first). Any excess becomes a completed top-up credit;
+        any shortfall is recorded as a partial payment on the corresponding batch.
+        If the member has no debts, the cash is recorded as a top-up credit.
         """
+        from sqlalchemy import select
+
         stmt = (
             select(Transfer)
             .where(
                 Transfer.tenant_id == tenant_id,
                 Transfer.from_member_id == member_id,
-                Transfer.status.in_(["pending", "progressing"]),
+                Transfer.status.in_(["pending", "progressing", "partially_paid"]),
             )
             .order_by(Transfer.created_at.asc())
         )
@@ -168,51 +177,135 @@ class PaymentService:
         pending_transfers = list(result.scalars().all())
 
         if not pending_transfers:
-            raise ValueError("No pending transfers to settle for this member.")
+            return await self._create_topup_credit(
+                tenant_id, member_id, amount, description
+            )
 
-        # Select oldest transfers that fit within the cash amount.
-        selected: list[Transfer] = []
-        selected_total = 0
+        # Group by creditor in FIFO order.
+        creditor_order: list[uuid.UUID] = []
+        transfers_by_creditor: dict[uuid.UUID, list[Transfer]] = {}
         for transfer in pending_transfers:
-            if selected_total == amount:
+            creditor_id = transfer.to_member_id
+            if creditor_id not in transfers_by_creditor:
+                creditor_order.append(creditor_id)
+                transfers_by_creditor[creditor_id] = []
+            transfers_by_creditor[creditor_id].append(transfer)
+
+        settlement_service = SettlementService(self.db)
+        remaining = amount
+        first_affected_transfer: Transfer | None = None
+
+        for creditor_id in creditor_order:
+            if remaining <= 0:
                 break
-            if transfer.amount <= amount - selected_total:
-                selected.append(transfer)
-                selected_total += transfer.amount
 
-        if not selected:
-            raise ValueError(
-                "Cash amount does not cover any pending transfer. "
-                "Record a payment that matches or exceeds the smallest debt."
+            batch = await settlement_service.get_or_create_batch(
+                tenant_id=tenant_id,
+                from_member_id=member_id,
+                to_member_id=creditor_id,
+                created_by=member_id,
             )
+            if batch.status == "paid":
+                continue
 
-        if selected_total != amount:
-            raise ValueError(
-                "Cash amount does not fully settle the covered pending transfers. "
-                "Record a payment that exactly covers whole debts."
-            )
+            # Avoid overpaying an intermediate creditor; any final excess becomes
+            # a top-up credit after the loop.
+            payment_amount = min(remaining, batch.total_amount)
+            if payment_amount <= 0:
+                continue
 
-        transfer_service = TransferService(self.db, cache=self.cache)
-        completed_transfers: list[Transfer] = []
-        for transfer in selected:
-            completed = await transfer_service.complete(
-                transfer.id,
-                settled_by_webhook_id=None,
+            if first_affected_transfer is None:
+                first_affected_transfer = transfers_by_creditor[creditor_id][0]
+
+            await settlement_service.apply_payment(batch.id, payment_amount)
+            remaining -= payment_amount
+
+        if remaining > 0:
+            credit = await self._create_topup_credit(
+                tenant_id, member_id, remaining, description
             )
-            completed_transfers.append(completed)
+            if first_affected_transfer is None:
+                first_affected_transfer = credit
 
         await log_activity(
             self.db,
             tenant_id,
             member_id,
-            "completed",
+            "completed" if remaining == 0 else "payment_applied",
             "payment",
-            completed_transfers[0].id,
+            first_affected_transfer.id if first_affected_transfer else None,
             {"amount": amount, "description": description},
         )
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
-        return completed_transfers[0]
+        return first_affected_transfer
+
+    async def _create_topup_credit(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        amount: int,
+        description: str | None = None,
+    ) -> Transfer:
+        """Create a completed top-up transfer representing cash credit."""
+        transfer_service = TransferService(self.db, cache=self.cache)
+        return await transfer_service.create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member_id,
+            amount=amount,
+            description=description or "Cash credit",
+            created_by=member_id,
+            status="completed",
+            settlement_method="manual",
+            source="manual",
+        )
+
+    async def _apply_webhook_to_topup(
+        self,
+        webhook: PaymentWebhook,
+        transfer: Transfer,
+        amount: int,
+    ) -> PaymentWebhook:
+        """Apply a webhook payment to a top-up transfer."""
+        if amount < transfer.amount:
+            webhook.status = "unmatched"
+            await self.db.flush()
+            return webhook
+
+        now = datetime.now(UTC)
+        if transfer.status != "completed":
+            transfer.status = "completed"
+            transfer.paid_amount = transfer.amount
+            transfer.completed_at = now
+            transfer.settled_by_webhook_id = webhook.id
+
+        overpayment = amount - transfer.amount
+        if overpayment > 0:
+            credit = Transfer(
+                tenant_id=transfer.tenant_id,
+                cash_out_id=None,
+                from_member_id=None,
+                to_member_id=transfer.to_member_id,
+                amount=overpayment,
+                paid_amount=overpayment,
+                description="Overpayment from webhook top-up",
+                created_by=transfer.to_member_id,
+                status="completed",
+                settlement_method="manual",
+                source="webhook",
+                completed_at=now,
+            )
+            self.db.add(credit)
+
+        await recalculate(self.db, transfer.to_member_id)
+        webhook.status = "matched"
+        webhook.matched_transfer_id = transfer.id
+        await self.db.flush()
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{transfer.tenant_id}:*")
+        return webhook
 
     async def verify(
         self,
@@ -450,10 +543,15 @@ class PaymentService:
         transfer = await self.transfer_repo.get_by_id(transfer_id)
         if not transfer or transfer.tenant_id != tenant_id:
             raise LookupError("Transfer not found")
-        if transfer.status not in ["pending", "progressing"]:
+        if transfer.status not in ["pending", "progressing", "partially_paid"]:
             raise ValueError(
-                "Only pending and progressing transfers can generate a bank QR"
+                "Only pending, progressing, and partially_paid transfers can generate a bank QR"
             )
+        # For partially_paid transfers, QR must encode the remaining amount
+        # so the receiver isn't asked to be paid in full again.
+        qr_amount = transfer.remaining_amount
+        if qr_amount <= 0:
+            raise ValueError("Transfer has no remaining amount to settle")
 
         # Determine who should be the payer and receiver from a bank perspective
         # If it's a topup (from_member_id is None):
@@ -548,7 +646,7 @@ class PaymentService:
         qr_payload = build_bank_qr_payload(
             bank_bin,
             bank_account_number,
-            transfer.amount,
+            qr_amount,
             transfer_content,
             bank_account_name=bank_account_name,
         )

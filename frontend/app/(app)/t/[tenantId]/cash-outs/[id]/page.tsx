@@ -177,6 +177,8 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
         return "bg-amber-500/10 text-amber-600 border-amber-500/20";
       case "progressing":
         return "bg-blue-500/10 text-blue-600 border-blue-500/20";
+      case "partially_paid":
+        return "bg-purple-500/10 text-purple-600 border-purple-500/20";
       case "completed":
         return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
       case "rejected":
@@ -356,7 +358,12 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
   const isClosed = cashOut.status === "closed";
   const memberShares = getCashOutMemberShares(cashOut);
   const settlementTransfers = transfers
-    .filter((transfer) => transfer.cash_out_id === cashOut.id && transfer.status !== "cancelled" && transfer.status !== "rejected")
+    .filter(
+      (transfer) =>
+        transfer.cash_out_id === cashOut.id &&
+        transfer.status !== "cancelled" &&
+        transfer.status !== "rejected",
+    )
     .sort((left, right) => {
       if (left.status === right.status) {
         return (
@@ -387,7 +394,7 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
 
   const canPayThisTransfer = (transfer: TransferResponse) =>
     currentTenantMember?.id === transfer.from_member_id &&
-    transfer.status === "pending";
+    (transfer.status === "pending" || transfer.status === "partially_paid");
 
   return (
     <div ref={containerRef} className="w-full space-y-6">
@@ -602,13 +609,22 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
                         <div className="mt-3 flex items-center justify-between gap-4">
                           <div>
                             <span className="font-semibold text-foreground">
-                              {formatVnd(transfer.amount)}
+                              {formatVnd(transfer.remaining_amount)}
                             </span>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {transfer.completed_at
-                                ? `${t("cashOut.detail.completed")} ${new Date(transfer.completed_at).toLocaleString()}`
-                                : t("cashOut.detail.awaitingSettlement")}
-                            </p>
+                            {transfer.paid_amount > 0 && (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {t("settlement.qr.alreadyPaid", {
+                                  amount: formatVnd(transfer.paid_amount),
+                                })}
+                              </p>
+                            )}
+                            {!transfer.paid_amount && (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {transfer.completed_at
+                                  ? `${t("cashOut.detail.completed")} ${new Date(transfer.completed_at).toLocaleString()}`
+                                  : t("cashOut.detail.awaitingSettlement")}
+                              </p>
+                            )}
                           </div>
                           {canPayThisTransfer(transfer) ? (
                             <Button
@@ -912,7 +928,8 @@ export default function CashOutDetailPage({ params }: CashOutDetailPageProps) {
               tenantId={tenantId}
               transferId={selectedTransferId}
               amount={
-                transfers.find((t) => t.id === selectedTransferId)?.amount || 0
+                transfers.find((t) => t.id === selectedTransferId)
+                  ?.remaining_amount || 0
               }
               receiverName={
                 members.find(

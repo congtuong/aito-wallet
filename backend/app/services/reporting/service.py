@@ -198,23 +198,23 @@ class ReportingService:
         Returns:
             Tuple of (paginated list of debt entries, total count)
         """
-        # Fetch pending transfers (exclude topups)
+        # Fetch pending/progressing/partially-paid transfers (exclude topups)
         stmt_transfers = select(Transfer).where(
             Transfer.tenant_id == tenant_id,
             Transfer.from_member_id.is_not(None),
-            Transfer.status.in_(["pending", "progressing"]),
+            Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         )
         result_transfers = await self.db.execute(stmt_transfers)
         transfers = result_transfers.scalars().all()
 
-        # Build raw debt list from actual pending transfers
+        # Build raw debt list from actual remaining amounts
         raw_debts: list[dict] = []
         for t in transfers:
             raw_debts.append(
                 {
                     "from_member_id": t.from_member_id,
                     "to_member_id": t.to_member_id,
-                    "amount": t.amount,
+                    "amount": t.remaining_amount,
                 }
             )
 

@@ -331,8 +331,8 @@ async def _generate_qr_for_batch(
     if not bank_bin:
         return None, None
 
-    # Use remaining amount for QR
-    remaining_amount = max(batch.total_amount - batch.paid_amount, 0)
+    # Use remaining amount for QR (batch.total_amount is already the remaining sum)
+    remaining_amount = batch.total_amount
     if remaining_amount <= 0:
         return None, None
 
@@ -391,6 +391,15 @@ def _ensure_admin_settlement_scope(current_member: TenantMember) -> None:
 
 
 def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:
+    remaining = (
+        sum(
+            t.remaining_amount
+            for t in batch.transfers
+            if t.status in ("pending", "progressing", "partially_paid")
+        )
+        if batch.transfers
+        else 0
+    )
     return SettlementBatchResponse(
         id=batch.id,
         tenant_id=batch.tenant_id,
@@ -404,5 +413,5 @@ def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:
         created_by=batch.created_by,
         transfer_ids=[t.id for t in batch.transfers] if batch.transfers else [],
         paid_amount=batch.paid_amount,
-        remaining_amount=batch.total_amount - batch.paid_amount,
+        remaining_amount=remaining,
     )

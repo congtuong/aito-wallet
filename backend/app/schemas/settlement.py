@@ -18,6 +18,8 @@ class DebtPairResponse(BaseModel):
     to_member_id: uuid.UUID
     to_member_name: str
     total_amount: int
+    paid_amount: int = 0
+    remaining_amount: int
     transfer_count: int
 
     model_config = {"from_attributes": True}

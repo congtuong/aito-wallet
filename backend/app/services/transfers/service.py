@@ -78,6 +78,7 @@ class TransferService:
         if status not in {
             "pending",
             "progressing",
+            "partially_paid",
             "completed",
             "cancelled",
             "expired",
@@ -91,6 +92,7 @@ class TransferService:
             from_member_id=from_id,
             to_member_id=to_id,
             amount=amount,
+            paid_amount=amount if status == "completed" else 0,
             description=description,
             created_by=created_by or from_id,
             status=status,
@@ -234,15 +236,28 @@ class TransferService:
             if cached_val is not None:
                 return cached_val
 
-        # Total pending amount + count
+        statuses = ["pending", "progressing", "partially_paid"]
+
+        # Total pending/partial amount and counts
         pending_stmt = select(
-            func.coalesce(func.sum(Transfer.amount), 0),
+            func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0),
             func.count(),
         ).where(
             Transfer.tenant_id == tenant_id,
-            Transfer.status.in_(["pending", "progressing"]),
+            Transfer.status.in_(statuses),
         )
-        total_pending, pending_count = (await self.session.execute(pending_stmt)).one()
+        total_remaining, pending_count = (
+            await self.session.execute(pending_stmt)
+        ).one()
+
+        # Partially-paid count
+        partially_paid_stmt = select(func.count()).where(
+            Transfer.tenant_id == tenant_id,
+            Transfer.status == "partially_paid",
+        )
+        partially_paid_count = (
+            await self.session.execute(partially_paid_stmt)
+        ).scalar()
 
         # Progressing count
         progressing_stmt = select(func.count()).where(
@@ -251,21 +266,31 @@ class TransferService:
         )
         progressing_count = (await self.session.execute(progressing_stmt)).scalar()
 
-        # My pending amount
-        my_pending = 0
+        # My remaining debt and credit
+        my_remaining = 0
+        my_credit = 0
         if member_id:
-            my_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
+            my_stmt = select(
+                func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0)
+            ).where(
                 Transfer.tenant_id == tenant_id,
-                Transfer.status.in_(["pending", "progressing"]),
+                Transfer.status.in_(statuses),
                 Transfer.from_member_id == member_id,
             )
-            my_pending = (await self.session.execute(my_stmt)).scalar()
+            my_remaining = (await self.session.execute(my_stmt)).scalar()
+            from app.services.members.balance import credit as member_credit
+
+            my_credit = await member_credit(self.session, member_id)
 
         summary = {
-            "total_pending_amount": total_pending,
+            "total_pending_amount": total_remaining,
+            "total_remaining_amount": total_remaining,
             "pending_count": pending_count,
             "progressing_count": progressing_count,
-            "my_pending_amount": my_pending,
+            "partially_paid_count": partially_paid_count,
+            "my_pending_amount": my_remaining,
+            "my_remaining_amount": my_remaining,
+            "my_credit": my_credit,
         }
 
         if self.cache:
@@ -289,6 +314,7 @@ class TransferService:
             raise ValueError(f"Cannot complete transfer with status: {transfer.status}")
 
         transfer.status = "completed"
+        transfer.paid_amount = transfer.amount
         transfer.completed_at = datetime.now(UTC)
         transfer.settled_by_webhook_id = settled_by_webhook_id
         await self.session.flush()

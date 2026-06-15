@@ -24,11 +24,12 @@ export function PortfolioSummaryCards({ members }: PortfolioSummaryCardsProps) {
     let creditors = 0;
 
     for (const m of members) {
-      if (m.balance < 0) {
-        debt += Math.abs(m.balance);
+      if (m.remaining_debt > 0) {
+        debt += m.remaining_debt;
         debtors++;
-      } else if (m.balance > 0) {
-        receivable += m.balance;
+      }
+      if (m.credit > 0) {
+        receivable += m.credit;
         creditors++;
       }
     }

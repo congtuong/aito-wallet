@@ -43,4 +43,6 @@ export const settlement: Dictionary = {
   'settlement.tab.statusPending': 'Đang chờ',
   'settlement.tab.statusPaid': 'Đã thanh toán',
   'settlement.tab.statusCancelled': 'Đã huỷ',
+  'settlement.qr.overpaymentWarning': 'Phát hiện thanh toán thừa',
+  'settlement.qr.creditCreated': '{{amount}} sẽ được thêm vào tín dụng cho các khoản nợ sau.',
 };

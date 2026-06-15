@@ -11,15 +11,20 @@ const mockTransferApi = {
   }),
   debtSummary: jest.fn().mockResolvedValue({
     total_pending_amount: 300000,
+    total_remaining_amount: 250000,
     pending_count: 4,
     progressing_count: 2,
+    partially_paid_count: 1,
     my_pending_amount: 120000,
+    my_remaining_amount: 120000,
+    my_credit: 50000,
   }),
 };
 
 const mockSettlementApi = {
   debtPairs: jest.fn().mockResolvedValue([]),
   list: jest.fn().mockResolvedValue([]),
+  simplified: jest.fn().mockResolvedValue([]),
 };
 
 const mockMemberApi = {
@@ -31,6 +36,8 @@ const mockMemberApi = {
         role: "member",
         user_id: "user-1",
         balance: -120000,
+        remaining_debt: 120000,
+        credit: 0,
       },
     ],
     total: 1,
@@ -66,8 +73,10 @@ jest.mock("@/lib/auth", () => ({
 }));
 
 jest.mock("@/lib/tenant-member", () => ({
-  findCurrentTenantMember: (members: Array<{ user_id?: string; id: string }>, userId?: string) =>
-    members.find((member) => member.user_id === userId) ?? null,
+  findCurrentTenantMember: (
+    members: Array<{ user_id?: string; id: string }>,
+    userId?: string,
+  ) => members.find((member) => member.user_id === userId) ?? null,
 }));
 
 jest.mock("@/lib/hooks/use-paginated-data", () => ({
@@ -85,15 +94,18 @@ jest.mock("@/lib/locale-context", () => ({
         "debts.tabs.pending": "Pending",
         "debts.tabs.progressing": "Progressing",
         "debts.tabs.completed": "Completed",
-        "debts.summary.pendingDebt": "Pending Debt",
-        "debts.summary.pendingTransfers": `Across ${params?.count ?? 0} pending transfers`,
-        "debts.summary.outstanding": "Your Outstanding Debt",
-        "debts.summary.haveDebt": "You have pending settlements to make.",
+        "debts.summary.remainingDebt": "Remaining Debt",
+        "debts.summary.credit": "Your Credit",
+        "debts.summary.creditAvailable": "Credit available for upcoming debts.",
+        "debts.summary.noCredit": "No overpayment credit yet.",
+        "debts.summary.haveDebt": "You have remaining settlements to make.",
         "debts.summary.clear": "You're all clear!",
         "debts.summary.awaitingVerification": "Awaiting Verification",
-        "debts.summary.reviewing": "Transfers currently being reviewed by recipients.",
+        "debts.summary.reviewing":
+          "Transfers currently being reviewed by recipients.",
         "debts.settleAll.title": "Settle All",
-        "debts.settleAll.subtitle": "Pay off all debts to one person in a single transfer.",
+        "debts.settleAll.subtitle":
+          "Pay off all debts to one person in a single transfer.",
         "settlement.tab.title": "Settlements",
         "settlement.tab.empty": "No settlement batches.",
         "debts.empty.none": "No debts",
@@ -143,24 +155,31 @@ describe("DebtsPage", () => {
     jest.clearAllMocks();
     mockTransferApi.debtSummary.mockResolvedValue({
       total_pending_amount: 300000,
+      total_remaining_amount: 250000,
       pending_count: 4,
       progressing_count: 2,
+      partially_paid_count: 1,
       my_pending_amount: 120000,
+      my_remaining_amount: 120000,
+      my_credit: 50000,
     });
     mockSettlementApi.debtPairs.mockResolvedValue([]);
     mockSettlementApi.list.mockResolvedValue([]);
+    mockSettlementApi.simplified.mockResolvedValue([]);
   });
 
-  it("renders personal summary values instead of tenant-global summary totals", async () => {
+  it("renders personal remaining debt and credit summary values", async () => {
     render(<DebtsPage params={Promise.resolve({ tenantId: "tenant-1" })} />);
 
     expect(await screen.findByText("Debt Registry")).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getAllByText("120000 VND").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText("Remaining Debt")).toBeInTheDocument();
+      expect(screen.getByText("Your Credit")).toBeInTheDocument();
     });
+    expect(await screen.findByText("120000 VND")).toBeInTheDocument();
+    expect(await screen.findByText("50000 VND")).toBeInTheDocument();
     expect(screen.queryByText("300000 VND")).not.toBeInTheDocument();
-    expect(screen.queryByText("2")).not.toBeInTheDocument();
   });
 
   it("requests settlement batches with participant scope", async () => {
@@ -172,7 +191,11 @@ describe("DebtsPage", () => {
     settlementsTab.click();
 
     await waitFor(() => {
-      expect(mockSettlementApi.list).toHaveBeenCalledWith("tenant-1", undefined, "participant");
+      expect(mockSettlementApi.list).toHaveBeenCalledWith(
+        "tenant-1",
+        undefined,
+        "participant",
+      );
     });
   });
 });

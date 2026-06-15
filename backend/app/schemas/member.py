@@ -24,6 +24,8 @@ class MemberResponse(BaseModel):
     name: str
     phone: str | None = None
     balance: int
+    remaining_debt: int = 0
+    credit: int = 0
     role: str
     joined_at: datetime
     has_pin: bool = False

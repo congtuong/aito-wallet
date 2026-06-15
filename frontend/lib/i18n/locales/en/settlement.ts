@@ -16,6 +16,8 @@ export const settlement: Dictionary = {
   'settlement.qr.paid': 'Payment Completed',
   'settlement.qr.alreadyPaid': 'Already paid: {{amount}}',
   'settlement.qr.remaining': 'Remaining',
+  'settlement.qr.overpaymentWarning': 'Overpayment detected',
+  'settlement.qr.creditCreated': '{{amount}} will be added as credit for future debts.',
   'settlement.qr.footer': 'Scan the QR code to pay. The recipient can manually confirm if no webhook is set up.',
   'settlement.qr.toast.createFailed': 'Failed to create settlement batch',
   'settlement.qr.toast.confirmed': 'Payment confirmed successfully',

@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1780215500548,
+  "lastScanned": 1781508731402,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1780215500534,
+      "lastAccessed": 1781508731392,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -67,7 +67,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1780215500536,
+      "lastAccessed": 1781508731394,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -80,14 +80,14 @@
       "path": "backend",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1780215500539,
+      "lastAccessed": 1781508731395,
       "keyFiles": []
     },
     "scripts": {
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1780215500542,
+      "lastAccessed": 1781508731396,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -97,8 +97,8 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 43,
-      "lastAccessed": 1780215500542,
+      "fileCount": 45,
+      "lastAccessed": 1781508731396,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -111,7 +111,7 @@
       "path": "app/models",
       "purpose": "Data models",
       "fileCount": 17,
-      "lastAccessed": 1780215500545,
+      "lastAccessed": 1781508731400,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -121,8 +121,8 @@
     "app/schemas": {
       "path": "app/schemas",
       "purpose": "Schema definitions",
-      "fileCount": 16,
-      "lastAccessed": 1780215500546,
+      "fileCount": 17,
+      "lastAccessed": 1781508731401,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -133,310 +133,124 @@
       "path": "backend/scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 0,
-      "lastAccessed": 1780215500547,
+      "lastAccessed": 1781508731402,
       "keyFiles": []
     }
   },
   "hotPaths": [
     {
-      "path": "",
-      "accessCount": 64,
-      "lastAccessed": 1779823471650,
+      "path": "app/services/payments/service.py",
+      "accessCount": 6,
+      "lastAccessed": 1781513669412,
+      "type": "file"
+    },
+    {
+      "path": "alembic/versions/216de024c5f7_add_transfer_paid_amount.py",
+      "accessCount": 3,
+      "lastAccessed": 1781512352545,
       "type": "directory"
     },
     {
-      "path": "app/routers/auth.py",
-      "accessCount": 32,
-      "lastAccessed": 1779562039849,
-      "type": "file"
-    },
-    {
-      "path": "app/shared/dependencies.py",
-      "accessCount": 17,
-      "lastAccessed": 1780215805531,
-      "type": "file"
-    },
-    {
-      "path": "app/services/cash_outs/service.py",
-      "accessCount": 11,
-      "lastAccessed": 1779823618441,
-      "type": "file"
-    },
-    {
-      "path": "app/shared/repository.py",
-      "accessCount": 10,
-      "lastAccessed": 1779559087301,
-      "type": "file"
-    },
-    {
-      "path": "app/services/transfers/AGENTS.md",
-      "accessCount": 7,
-      "lastAccessed": 1777409727513,
-      "type": "file"
-    },
-    {
-      "path": "app/services/payments/service.py",
-      "accessCount": 7,
-      "lastAccessed": 1778831052290,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/notifications.py",
-      "accessCount": 7,
-      "lastAccessed": 1778921408865,
-      "type": "file"
-    },
-    {
-      "path": "app/services/notifications/AGENTS.md",
-      "accessCount": 6,
-      "lastAccessed": 1777409729454,
-      "type": "file"
-    },
-    {
-      "path": "app/AGENTS.md",
-      "accessCount": 6,
-      "lastAccessed": 1777409759848,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/AGENTS.md",
-      "accessCount": 6,
-      "lastAccessed": 1777409938238,
-      "type": "file"
-    },
-    {
-      "path": "app/main.py",
-      "accessCount": 6,
-      "lastAccessed": 1779012076699,
-      "type": "file"
-    },
-    {
-      "path": "app/models/AGENTS.md",
-      "accessCount": 5,
-      "lastAccessed": 1777409760550,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/AGENTS.md",
-      "accessCount": 5,
-      "lastAccessed": 1777409761841,
-      "type": "file"
-    },
-    {
-      "path": "tests/AGENTS.md",
-      "accessCount": 5,
-      "lastAccessed": 1777409762676,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/transfers.py",
-      "accessCount": 5,
-      "lastAccessed": 1777409918963,
-      "type": "file"
-    },
-    {
-      "path": "app/services/payments/bankqr.py",
-      "accessCount": 5,
-      "lastAccessed": 1778830999442,
-      "type": "file"
-    },
-    {
-      "path": "tests/test_member_name_and_ghost_link.py",
-      "accessCount": 4,
-      "lastAccessed": 1776583090627,
-      "type": "file"
-    },
-    {
-      "path": "app/services/transfers/service.py",
-      "accessCount": 4,
-      "lastAccessed": 1777409166950,
-      "type": "file"
-    },
-    {
-      "path": "app/services/payments/AGENTS.md",
-      "accessCount": 4,
-      "lastAccessed": 1777409731180,
-      "type": "file"
-    },
-    {
-      "path": "app/services/AGENTS.md",
-      "accessCount": 4,
-      "lastAccessed": 1777409763402,
-      "type": "file"
-    },
-    {
-      "path": "AGENTS.md",
-      "accessCount": 4,
-      "lastAccessed": 1777409763553,
-      "type": "file"
-    },
-    {
-      "path": "app/shared/AGENTS.md",
-      "accessCount": 4,
-      "lastAccessed": 1777409768962,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/pagination.py",
+      "path": "app/schemas/payment.py",
       "accessCount": 3,
-      "lastAccessed": 1777409143198,
-      "type": "file"
+      "lastAccessed": 1781513692711,
+      "type": "directory"
     },
     {
-      "path": "app/schemas/notification.py",
+      "path": "app/routers/payments.py",
       "accessCount": 3,
-      "lastAccessed": 1777409229910,
-      "type": "file"
+      "lastAccessed": 1781513693166,
+      "type": "directory"
     },
     {
-      "path": "app/auth/AGENTS.md",
+      "path": "tests/test_bank_transfer_requests.py",
       "accessCount": 3,
-      "lastAccessed": 1777409764166,
+      "lastAccessed": 1781513878267,
       "type": "file"
     },
     {
-      "path": "app/services/auth/AGENTS.md",
-      "accessCount": 3,
-      "lastAccessed": 1777409765077,
-      "type": "file"
-    },
-    {
-      "path": "app/services/cash_outs/AGENTS.md",
-      "accessCount": 3,
-      "lastAccessed": 1777409765891,
-      "type": "file"
-    },
-    {
-      "path": "app/services/members/AGENTS.md",
-      "accessCount": 3,
-      "lastAccessed": 1777409766615,
-      "type": "file"
-    },
-    {
-      "path": "app/services/recurring/AGENTS.md",
-      "accessCount": 3,
-      "lastAccessed": 1777409767242,
-      "type": "file"
-    },
-    {
-      "path": "app/services/reporting/AGENTS.md",
-      "accessCount": 3,
-      "lastAccessed": 1777409767836,
-      "type": "file"
-    },
-    {
-      "path": "app/services/tenants/AGENTS.md",
-      "accessCount": 3,
-      "lastAccessed": 1777409768432,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/notes.py",
-      "accessCount": 3,
-      "lastAccessed": 1777409919275,
-      "type": "file"
-    },
-    {
-      "path": "app/services/payments/sepay.py",
-      "accessCount": 3,
-      "lastAccessed": 1778830956175,
-      "type": "file"
-    },
-    {
-      "path": "app/models/__init__.py",
-      "accessCount": 3,
-      "lastAccessed": 1779558144386,
-      "type": "file"
-    },
-    {
-      "path": "alembic/versions/006_add_split_id_to_transfers.py",
+      "path": "app/routers",
       "accessCount": 2,
-      "lastAccessed": 1776580007128,
+      "lastAccessed": 1781513360284,
+      "type": "directory"
+    },
+    {
+      "path": "tests/test_payments.py",
+      "accessCount": 2,
+      "lastAccessed": 1781513510663,
       "type": "file"
     },
     {
-      "path": "app/services/members/balance.py",
+      "path": "app/services/settlements/service.py",
       "accessCount": 2,
-      "lastAccessed": 1776581633701,
+      "lastAccessed": 1781522183375,
       "type": "file"
     },
     {
-      "path": "app/models/transfer.py",
-      "accessCount": 2,
-      "lastAccessed": 1777408881835,
+      "path": "app/schemas/member.py",
+      "accessCount": 1,
+      "lastAccessed": 1781508781626,
       "type": "file"
     },
     {
-      "path": "app/services/notifications/actions.py",
-      "accessCount": 2,
-      "lastAccessed": 1777409143019,
+      "path": "app/schemas/settlement.py",
+      "accessCount": 1,
+      "lastAccessed": 1781508781698,
       "type": "file"
     },
     {
       "path": "app/schemas/transfer.py",
-      "accessCount": 2,
-      "lastAccessed": 1777409194798,
-      "type": "file"
-    },
-    {
-      "path": "app/models/agents.py",
-      "accessCount": 2,
-      "lastAccessed": 1777409959995,
-      "type": "file"
-    },
-    {
-      "path": "alembic/env.py",
       "accessCount": 1,
-      "lastAccessed": 1776579923245,
+      "lastAccessed": 1781508781768,
       "type": "file"
     },
     {
-      "path": "app/services/members/service.py",
+      "path": "alembic/versions/015_add_cash_out_discounts.py",
       "accessCount": 1,
-      "lastAccessed": 1776582716830,
+      "lastAccessed": 1781512294082,
+      "type": "directory"
+    },
+    {
+      "path": "alembic/versions",
+      "accessCount": 1,
+      "lastAccessed": 1781512310886,
+      "type": "directory"
+    },
+    {
+      "path": "alembic/versions/014_add_external_session_key_to_agent_sessions.py",
+      "accessCount": 1,
+      "lastAccessed": 1781512328476,
       "type": "file"
     },
     {
-      "path": "app/services/tenants/service.py",
+      "path": "app/routers/settlements.py",
       "accessCount": 1,
-      "lastAccessed": 1776582748677,
+      "lastAccessed": 1781513311003,
+      "type": "file"
+    },
+    {
+      "path": "app/services/debt_calculation/service.py",
+      "accessCount": 1,
+      "lastAccessed": 1781513333997,
       "type": "file"
     },
     {
       "path": "app/services/payments",
       "accessCount": 1,
-      "lastAccessed": 1776583478619,
+      "lastAccessed": 1781513354407,
       "type": "directory"
     },
     {
-      "path": "app/models/notification.py",
+      "path": "app/services/payments/bankqr.py",
       "accessCount": 1,
-      "lastAccessed": 1777408846966,
-      "type": "file"
+      "lastAccessed": 1781513391928,
+      "type": "directory"
     },
     {
-      "path": "app/services/notifications/service.py",
+      "path": "tests",
       "accessCount": 1,
-      "lastAccessed": 1777408862236,
-      "type": "file"
-    },
-    {
-      "path": "app/services/notifications/in_app.py",
-      "accessCount": 1,
-      "lastAccessed": 1777408874433,
-      "type": "file"
-    },
-    {
-      "path": "app/services/notifications/protocols.py",
-      "accessCount": 1,
-      "lastAccessed": 1777408874491,
-      "type": "file"
-    },
-    {
-      "path": "app/models/bank_config.py",
-      "accessCount": 1,
-      "lastAccessed": 1777409142821,
-      "type": "file"
+      "lastAccessed": 1781513519355,
+      "type": "directory"
     }
   ],
   "userDirectives": []

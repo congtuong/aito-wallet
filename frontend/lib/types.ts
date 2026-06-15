@@ -107,6 +107,8 @@ export interface MemberResponse {
   name: string
   phone?: string | null
   balance: number
+  remaining_debt: number
+  credit: number
   role: string
   joined_at: string
   has_pin: boolean
@@ -150,6 +152,8 @@ export interface BankTransferQRResponse {
   payer_member_id: string | null
   receiver_member_id: string
   amount: number
+  paid_amount?: number
+  remaining_amount?: number
   description?: string | null
   transfer_content: string
   status: string
@@ -274,6 +278,8 @@ export interface TransferResponse {
   from_member_id: string
   to_member_id: string
   amount: number
+  paid_amount: number
+  remaining_amount: number
   description?: string | null
   created_by: string
   status: string
@@ -292,6 +298,8 @@ export interface DebtPair {
   to_member_id: string
   to_member_name: string
   total_amount: number
+  paid_amount: number
+  remaining_amount: number
   transfer_count: number
 }
 
@@ -350,9 +358,13 @@ export interface BulkCreateRequest {
 
 export interface DebtSummaryResponse {
   total_pending_amount: number
+  total_remaining_amount: number
   pending_count: number
   progressing_count: number
+  partially_paid_count: number
   my_pending_amount: number
+  my_remaining_amount: number
+  my_credit: number
 }
 
 // --- Recurring ---

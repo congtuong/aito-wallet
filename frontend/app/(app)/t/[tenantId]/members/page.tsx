@@ -208,7 +208,7 @@ export default function MembersPage({
           </span>
           <span className="bg-destructive/10 text-destructive px-3 py-1 rounded-full">
             {t("members.inDebt", {
-              count: members.items.filter((m) => m.balance < 0).length,
+              count: members.items.filter((m) => m.remaining_debt > 0).length,
             })}
           </span>
         </div>
@@ -273,11 +273,15 @@ export default function MembersPage({
                           </Badge>
                         </TableCell>
                         <TableCell className="px-8 py-4 text-right">
-                          <BalanceBadge balance={member.balance} />
+                          <BalanceBadge
+                            balance={member.balance}
+                            remainingDebt={member.remaining_debt}
+                            credit={member.credit}
+                          />
                         </TableCell>
                         <TableCell className="px-8 py-4 text-right">
                           <div className="flex justify-end gap-1">
-                            {member.balance < 0 && (
+                            {member.remaining_debt > 0 && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -365,7 +369,11 @@ export default function MembersPage({
                         {member.phone || t("members.noPhone")}
                       </p>
                     </div>
-                    <BalanceBadge balance={member.balance} />
+                    <BalanceBadge
+                      balance={member.balance}
+                      remainingDebt={member.remaining_debt}
+                      credit={member.credit}
+                    />
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-border/40">
@@ -377,7 +385,7 @@ export default function MembersPage({
                     </Badge>
 
                     <div className="flex gap-1">
-                      {member.balance < 0 && (
+                      {member.remaining_debt > 0 && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -509,9 +517,18 @@ export default function MembersPage({
                         </p>
                       </div>
                       <div className="flex items-center gap-4">
-                        <span className="text-lg font-black text-destructive">
-                          {formatVnd(pair.total_amount)}
-                        </span>
+                        <div className="text-right">
+                          <p className="text-lg font-black text-destructive">
+                            {formatVnd(pair.remaining_amount)}
+                          </p>
+                          {pair.paid_amount > 0 && (
+                            <p className="text-[10px] text-muted-foreground font-medium">
+                              {t("settlement.qr.alreadyPaid", {
+                                amount: formatVnd(pair.paid_amount),
+                              })}
+                            </p>
+                          )}
+                        </div>
                         <Button
                           className="h-10 px-4 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform"
                           onClick={() => setSelectedDebtPair(pair)}

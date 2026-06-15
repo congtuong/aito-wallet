@@ -17,44 +17,80 @@ async def _inject_memory_context(
     user_intent: str,
     session_state: dict[str, Any],
 ) -> None:
-    """Retrieve and inject CortexMem context into session_state and agent instructions."""
-    memory_manager = _get_memory_manager(agent)
-    if not memory_manager or not user_intent:
-        _clear_memory_instruction(agent)
-        return
+    """Retrieve and inject CortexMem + UserSkillProfile context into session_state
+    and agent instructions.
 
+    The UserSkillProfile is rendered as a compact <400 token markdown block —
+    the Hermes USER.md analog. It is read once per run, not per turn.
+
+    Profile is keyed by authenticated user_id (not member_id) — a member must
+    register as a user to use the agent, and the profile tracks the user's
+    habits across sessions.
+    """
+    memory_manager = _get_memory_manager(agent)
+    profile_store = _get_profile_store(agent)
+    user_id = _get_user_id(agent)
     member_id = _get_member_id(agent)
     tenant_id = _get_tenant_id(agent)
     if not member_id or not tenant_id:
         _clear_memory_instruction(agent)
         return
 
-    try:
-        personalized = await memory_manager.retrieve(
-            query=user_intent, member_id=member_id, tenant_id=tenant_id, query_type="semantic", k=3
-        )
-        similar = await memory_manager.retrieve(
-            query=user_intent, member_id=member_id, tenant_id=tenant_id, query_type="episodic", k=3
-        )
-        skills = await memory_manager.retrieve(
-            query=user_intent, member_id=member_id, tenant_id=tenant_id, query_type="skill", k=2
-        )
-        session_state["cortexmem_context"] = {
-            "personalized_facts": [r["content"] for r in personalized],
-            "similar_episodes": [r["content"] for r in similar],
-            "relevant_skills": [r["content"] for r in skills],
-        }
-        _apply_memory_instruction(agent, session_state["cortexmem_context"])
-    except Exception:
-        _clear_memory_instruction(agent)
+    cortexmem_context: dict[str, Any] = {
+        "personalized_facts": [],
+        "similar_episodes": [],
+        "relevant_skills": [],
+    }
+
+    if memory_manager and user_intent:
+        try:
+            personalized = await memory_manager.retrieve(
+                query=user_intent, member_id=member_id, tenant_id=tenant_id, query_type="semantic", k=3
+            )
+            similar = await memory_manager.retrieve(
+                query=user_intent, member_id=member_id, tenant_id=tenant_id, query_type="episodic", k=3
+            )
+            skills = await memory_manager.retrieve(
+                query=user_intent, member_id=member_id, tenant_id=tenant_id, query_type="skill", k=2
+            )
+            cortexmem_context = {
+                "personalized_facts": [r["content"] for r in personalized],
+                "similar_episodes": [r["content"] for r in similar],
+                "relevant_skills": [r["content"] for r in skills],
+            }
+        except Exception:
+            pass
+
+    profile_block: str | None = None
+    if profile_store is not None and user_id:
+        try:
+            profile = await profile_store.get(user_id)
+            profile_block = profile.to_compact_prompt()
+            session_state["user_profile"] = profile.model_dump(mode="json")
+        except Exception:
+            profile_block = None
+
+    session_state["cortexmem_context"] = cortexmem_context
+    _apply_memory_instruction(agent, cortexmem_context, profile_block=profile_block)
 
 
-def _apply_memory_instruction(agent: Agent, ctx: dict[str, Any]) -> None:
-    """Build and inject memory context into agent instructions."""
+def _apply_memory_instruction(
+    agent: Agent,
+    ctx: dict[str, Any],
+    profile_block: str | None = None,
+) -> None:
+    """Build and inject memory context into agent instructions.
+
+    Profile block (Hermes USER.md) is appended FIRST — it carries durable
+    preferences the agent should follow throughout the whole session.
+    CortexMem retrievals come after, as turn-specific context.
+    """
     parts: list[str] = []
+    if profile_block:
+        parts.append(profile_block)
     facts = ctx.get("personalized_facts") or []
     if facts:
-        parts.append("NGƯỜI DÙNG CỦA BẠN:\n" + "\n".join(f"- {f}" for f in facts[:3]))
+        parts.append("NGƯỜI DÙNG CỦA BẠN (long-term):\n" + "\n".join(f"- {f}" for f in facts[:3]))
     episodes = ctx.get("similar_episodes") or []
     if episodes:
         parts.append("TÌNH HUỐNG TƯƠNG TỰ TRƯỚC ĐÂY:\n" + "\n".join(f"- {e}" for e in episodes[:3]))
@@ -88,6 +124,12 @@ def _get_memory_manager(agent: Agent) -> Any:
     return ctx.get("memory_manager")
 
 
+def _get_profile_store(agent: Agent) -> Any:
+    """Get profile_store from agent context (Hermes USER.md analog)."""
+    ctx = getattr(agent, "context", None) or {}
+    return ctx.get("profile_store")
+
+
 def _get_member_id(agent: Agent) -> str:
     state = getattr(agent, "session_state", {}) or {}
     return str(state.get("member_id", ""))
@@ -96,6 +138,17 @@ def _get_member_id(agent: Agent) -> str:
 def _get_tenant_id(agent: Agent) -> str:
     state = getattr(agent, "session_state", {}) or {}
     return str(state.get("tenant_id", ""))
+
+
+def _get_user_id(agent: Agent) -> str:
+    """Get authenticated user_id from agent context. Profile key."""
+    ctx = getattr(agent, "context", None) or {}
+    # Prefer context (set by factory); fall back to session_state (set there too).
+    user_id = ctx.get("user_id")
+    if user_id:
+        return str(user_id)
+    state = getattr(agent, "session_state", {}) or {}
+    return str(state.get("user_id", ""))
 
 
 @dataclass(slots=True)

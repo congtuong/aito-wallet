@@ -51,6 +51,8 @@ class BankTransferQRResponse(BaseModel):
     payer_member_id: uuid.UUID | None
     receiver_member_id: uuid.UUID
     amount: int
+    paid_amount: int = 0
+    remaining_amount: int
     description: str | None = None
     transfer_content: str
     status: str

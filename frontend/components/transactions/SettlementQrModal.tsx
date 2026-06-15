@@ -265,6 +265,23 @@ export function SettlementQrModal({
                         {formatVnd(parseAmountInput(customAmount))}
                       </p>
                     )}
+                    {(() => {
+                      const remaining = batch?.remaining_amount ?? totalAmount;
+                      const over = parseAmountInput(customAmount) - remaining;
+                      if (customAmount && over > 0) {
+                        return (
+                          <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-300">
+                            <p className="font-bold">{t("settlement.qr.overpaymentWarning")}</p>
+                            <p className="mt-1">
+                              {t("settlement.qr.creditCreated", {
+                                amount: formatVnd(over),
+                              })}
+                            </p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                 )}
               </>

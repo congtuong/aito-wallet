@@ -164,12 +164,16 @@ class CashOutService:
             )
 
         transfers = await TransferService(self.session).list_for_cash_out(cash_out.id)
-        if any(transfer.status == "completed" for transfer in transfers):
-            raise ValueError("Cannot cancel cash out with completed settlements")
+        if any(
+            transfer.status in ("completed", "partially_paid") for transfer in transfers
+        ):
+            raise ValueError(
+                "Cannot cancel cash out with completed or partially paid settlements"
+            )
 
         cash_out.status = "cancelled"
         for transfer in transfers:
-            if transfer.status == "pending":
+            if transfer.status in ("pending", "progressing"):
                 transfer.status = "cancelled"
         await self.session.flush()
 
@@ -736,7 +740,10 @@ class CashOutService:
                     # Cancel any existing pending transfer for this split
                     # (member is now the payer, so they shouldn't owe money)
                     existing_transfer = transfers_by_split.get(split.id)
-                    if existing_transfer and existing_transfer.status == "pending":
+                    if existing_transfer and existing_transfer.status in (
+                        "pending",
+                        "progressing",
+                    ):
                         existing_transfer.status = "cancelled"
                     continue
 
@@ -745,8 +752,8 @@ class CashOutService:
                 # Check if a pending transfer already exists for this split
                 existing_transfer = transfers_by_split.get(split.id)
                 if existing_transfer:
-                    # Completed transfers are immutable - skip
-                    if existing_transfer.status == "completed":
+                    # Completed or partially-paid transfers are immutable - skip
+                    if existing_transfer.status in ("completed", "partially_paid"):
                         continue
 
                     # Update pending transfer amount and to_member_id

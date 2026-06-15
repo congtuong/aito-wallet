@@ -23,16 +23,20 @@ async def get_debt_pairs(db: AsyncSession, tenant_id: str) -> dict:
     tenant_uuid = uuid.UUID(tenant_id)
     member_uuid = uuid.UUID(get_member_id())
 
+    # Sum remaining_amount (not full amount) so partially_paid transfers
+    # are reported with their leftover debt, matching the UI's "remaining_debt".
     stmt = (
         select(
             Transfer.to_member_id,
-            func.coalesce(func.sum(Transfer.amount), 0).label("total_amount"),
+            func.coalesce(
+                func.sum(Transfer.amount - Transfer.paid_amount), 0
+            ).label("total_amount"),
             func.count().label("transfer_count"),
         )
         .where(
             Transfer.tenant_id == tenant_uuid,
             Transfer.from_member_id == member_uuid,
-            Transfer.status.in_(["pending", "progressing"]),
+            Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         )
         .group_by(Transfer.to_member_id)
     )
@@ -76,12 +80,14 @@ async def settle_all_debts(
     if not to_member:
         return fail(f"Creditor '{to_member_identifier}' not found")
 
-    # Snapshot current pending transfers
+    # Snapshot current pending transfers (includes partially_paid).
     current_transfers = await _get_pending_transfers(db, tenant_uuid, from_member_uuid, to_member.id)
     if not current_transfers:
         return fail("No pending debts to settle")
 
-    current_total = sum(t.amount for t in current_transfers)
+    # Sum remaining_amount so partially_paid transfers are batched with their
+    # leftover debt, not their full original amount.
+    current_total = sum(t.amount - t.paid_amount for t in current_transfers)
     current_ids = {t.id for t in current_transfers}
 
     # Check for existing pending batch
@@ -124,7 +130,12 @@ async def settle_all_debts(
             else:
                 raise
 
-        if batch.transfers is None or len(batch.transfers) == 0:
+        # Refresh with selectinload so the transfers relationship is populated
+        # for both freshly created and existing batches (avoids async lazy-load).
+        from sqlalchemy.orm import selectinload
+        await db.refresh(batch, attribute_names=["transfers"])
+
+        if not batch.transfers:
             # Link transfers (only if this is a freshly created batch without links)
             for t in current_transfers:
                 await db.execute(
@@ -133,7 +144,7 @@ async def settle_all_debts(
                     ),
                 )
             await db.flush()
-            await db.refresh(batch)
+            await db.refresh(batch, attribute_names=["transfers"])
 
     # Resolve bank details for QR
     bank_details = await _resolve_bank_details(db, batch)
@@ -209,15 +220,16 @@ async def confirm_settlement(
     ):
         return fail("Only the creditor or an admin can confirm settlement")
 
-    # Complete all linked transfers
+    # Complete all linked transfers (accept partially_paid too — final mark-as-paid).
     completed_count = 0
     now = datetime.now(UTC)
     for t in batch.transfers:
         if t.status == "completed":
             continue
-        if t.status not in ("pending", "progressing"):
+        if t.status not in ("pending", "progressing", "partially_paid"):
             continue
         t.status = "completed"
+        t.paid_amount = t.amount
         t.completed_at = now
         completed_count += 1
 
@@ -348,11 +360,16 @@ async def _get_pending_transfers(
     from_member_id: uuid.UUID,
     to_member_id: uuid.UUID,
 ) -> list[Transfer]:
+    """Return pending, progressing, and partially_paid transfers between two members.
+
+    Partially_paid transfers still owe the receiver money, so they belong in
+    any settlement batch for that pair.
+    """
     stmt = select(Transfer).where(
         Transfer.tenant_id == tenant_id,
         Transfer.from_member_id == from_member_id,
         Transfer.to_member_id == to_member_id,
-        Transfer.status.in_(["pending", "progressing"]),
+        Transfer.status.in_(["pending", "progressing", "partially_paid"]),
     )
     result = await db.execute(stmt)
     return list(result.scalars().all())
@@ -429,16 +446,20 @@ async def get_simplified_debts(db: AsyncSession, tenant_id: str) -> dict:
     """
     tenant_uuid = uuid.UUID(tenant_id)
 
+    # Sum remaining_amount so a partially_paid transfer only contributes its
+    # leftover debt to the pair's net total.
     stmt = (
         select(
             Transfer.from_member_id,
             Transfer.to_member_id,
-            func.coalesce(func.sum(Transfer.amount), 0).label("total_amount"),
+            func.coalesce(
+                func.sum(Transfer.amount - Transfer.paid_amount), 0
+            ).label("total_amount"),
         )
         .where(
             Transfer.tenant_id == tenant_uuid,
             Transfer.from_member_id.is_not(None),
-            Transfer.status.in_(["pending", "progressing"]),
+            Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         )
         .group_by(Transfer.from_member_id, Transfer.to_member_id)
     )
@@ -590,10 +611,10 @@ async def _create_net_settlement(
     if net_amount <= 0:
         return None
 
-    # Find pending transfers in both directions
+    # Find pending transfers in both directions (includes partially_paid).
     stmt = select(Transfer).where(
         Transfer.tenant_id == tenant_id,
-        Transfer.status.in_(["pending", "progressing"]),
+        Transfer.status.in_(["pending", "progressing", "partially_paid"]),
         (
             (Transfer.from_member_id == from_member_id) & (Transfer.to_member_id == to_member_id)
             | (Transfer.from_member_id == to_member_id) & (Transfer.to_member_id == from_member_id)
@@ -607,10 +628,11 @@ async def _create_net_settlement(
 
     now = datetime.now(UTC)
 
-    # Mark all originals as completed
+    # Mark all originals as fully paid (paid_amount = amount).
     for t in original_transfers:
-        if t.status in ("pending", "progressing"):
+        if t.status in ("pending", "progressing", "partially_paid"):
             t.status = "completed"
+            t.paid_amount = t.amount
             t.completed_at = now
             if t.description:
                 t.description = f"[Settled by net] {t.description}"

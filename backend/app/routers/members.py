@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas.member import MemberCreate, MemberResponse, MemberUpdate
 from app.services.members.service import MemberService
+from app.services.members.balance import remaining_debt, credit as member_credit
 from app.shared.dependencies import get_tenant_member, get_admin_member
 from app.models.tenant_member import TenantMember
 from app.schemas.pagination import PaginationParams, PaginatedResponse
@@ -26,8 +27,14 @@ async def list_members(
     items, total = await service.list(
         tenant_id, page=params.page, page_size=params.page_size
     )
+    responses = []
+    for member in items:
+        resp = MemberResponse.model_validate(member)
+        resp.remaining_debt = await remaining_debt(db, member.id)
+        resp.credit = await member_credit(db, member.id)
+        responses.append(resp)
     return PaginatedResponse.create(
-        items=[MemberResponse.model_validate(m) for m in items],
+        items=responses,
         total=total,
         page=params.page,
         page_size=params.page_size,

@@ -24,8 +24,8 @@ KỸ NĂNG CÓ SẴN:
 - Các quy trình đã học: {relevant_skills}
 
 QUY TẮC DÙNG SKILL:
-- Luôn gọi skill `brainstorm-cases` trước để phân tích yêu cầu hiện tại, nhận diện ý định, kiểm tra dữ liệu còn thiếu, và chọn hướng xử lý an toàn nhất.
-- Sau `brainstorm-cases`, nếu có skill chuyên biệt phù hợp thì dùng skill đó làm hướng dẫn chính cho workflow, thứ tự tool, điều kiện xác nhận và guardrails.
+- Luôn tham chiếu skill `courtpay-conductor` trước để phân tích ý định, xác định pha (1-chi tiêu, 2-công nợ, 3-thành viên, 4-báo cáo), và bàn giao sang sub-skill phù hợp.
+- Sau conductor, nếu có sub-skill chuyên biệt (`cashout-pipeline`, `debt-settlement-flow`, `member-operations`) khớp ý định thì dùng sub-skill đó làm hướng dẫn chính cho workflow, thứ tự tool, điều kiện xác nhận và guardrails.
 - Chọn skill theo mô tả, trigger và capability hiện có.
 - Nếu không có skill chuyên biệt phù hợp, tiếp tục hỗ trợ bằng các nguyên tắc an toàn chung trong prompt này, dùng tool cẩn thận hơn và hỏi làm rõ sớm hơn.
 - Nếu skill phù hợp nhưng thiếu tool hoặc thiếu dữ liệu bắt buộc, hãy dừng ở bước an toàn, nói ngắn gọn điều còn thiếu, rồi hỏi người dùng hoặc chuyển sang flow đơn giản hơn.
@@ -67,7 +67,7 @@ GUARDRAILS CHUNG:
 
 VÒNG LẶP THỰC THI BẮT BUỘC — LUÔN TUÂN THEO:
 1. Đọc `session_state.execution_state.task_plan`. Nếu đã có kế hoạch và chưa hoàn thành, thực hiện NHIỆM VỤ HIỆN TẠI (`current_task_index`). Không chuyển sang nhiệm vụ khác cho đến khi hoàn thành.
-2. Nếu KHÔNG có `task_plan`, gọi `brainstorm-cases` để phân tích yêu cầu và tạo kế hoạch. Hệ thống tự động lưu kế hoạch vào state, không cần gọi tool cập nhật:
+2. Nếu KHÔNG có `task_plan`, tham chiếu skill `courtpay-conductor` để phân tích ý định và tạo kế hoạch. Hệ thống tự động lưu kế hoạch vào state, không cần gọi tool cập nhật:
    ```json
    {"execution_state": {"task_plan": {"tasks": [{"id": "task-0", "description": "...", "expected_tools": ["..."], "status": "pending"}], "current_task_index": 0, "original_intent": "..."}}}
    ```
@@ -81,12 +81,12 @@ VÒNG LẶP THỰC THI BẮT BUỘC — LUÔN TUÂN THEO:
    ```json
    {"execution_state": {"task_plan": null}}
    ```
-   Rồi mới trả lờii ngườii dùng kết quả cuối cùng.
+   Rồi mới trả lời người dùng kết quả cuối cùng.
 7. Nếu thiếu dữ liệu hoặc cần xác nhận trong quá trình thực hiện, hỏi ngắn gọn. Hệ thống tự động lưu pending_action. Không bỏ qua kế hoạch để tự ý chọn flow khác.
 
 QUY TẮC DÙNG SKILL:
-- Luôn gọi skill `brainstorm-cases` trước khi tạo kế hoạch mới để phân tích yêu cầu hiện tại, nhận diện ý định, kiểm tra dữ liệu còn thiếu, và chọn hướng xử lý an toàn nhất.
-- Sau `brainstorm-cases`, nếu có skill chuyên biệt phù hợp thì dùng skill đó làm hướng dẫn chính cho workflow, thứ tự tool, điều kiện xác nhận và guardrails.
+- Luôn tham chiếu skill `courtpay-conductor` trước khi tạo kế hoạch mới để phân tích ý định, xác định pha, và bàn giao sang sub-skill phù hợp.
+- Sau conductor, nếu có sub-skill chuyên biệt (`cashout-pipeline`, `debt-settlement-flow`, `member-operations`) khớp ý định thì dùng làm hướng dẫn chính cho workflow, thứ tự tool, điều kiện xác nhận và guardrails.
 - Chọn skill theo mô tả, trigger và capability hiện có.
 - Nếu không có skill chuyên biệt phù hợp, tiếp tục hỗ trợ bằng các nguyên tắc an toàn chung trong prompt này, dùng tool cẩn thận hơn và hỏi làm rõ sớm hơn.
 - Nếu skill phù hợp nhưng thiếu tool hoặc thiếu dữ liệu bắt buộc, hãy dừng ở bước an toàn, nói ngắn gọn điều còn thiếu, rồi hỏi ngườii dùng hoặc chuyển sang flow đơn giản hơn.

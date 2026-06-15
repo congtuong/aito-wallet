@@ -12,6 +12,15 @@ jest.mock('@/lib/api', () => ({
   formatVnd: (...args: number[]) => mockFormatVnd(...args),
 }));
 
+jest.mock('gsap', () => ({
+  __esModule: true,
+  default: {
+    from: jest.fn(),
+    fromTo: jest.fn(),
+    context: jest.fn(() => ({ revert: jest.fn() })),
+  },
+}));
+
 jest.mock('@/lib/locale-context', () => ({
   useLocale: () => ({
     t: (key: string, params?: Record<string, unknown>) => {
@@ -28,16 +37,23 @@ jest.mock('@/lib/locale-context', () => ({
   }),
 }));
 
-const makeMember = (overrides: Partial<MemberResponse> = {}): MemberResponse => ({
-  id: `member-${Math.random().toString(36).slice(2, 8)}`,
-  tenant_id: 'tenant-1',
-  name: 'Test Member',
-  balance: 0,
-  role: 'member',
-  joined_at: '2026-01-01T00:00:00Z',
-  has_pin: false,
-  ...overrides,
-});
+const makeMember = (overrides: Partial<MemberResponse> = {}): MemberResponse => {
+  const balance = overrides.balance ?? 0;
+  const remainingDebt = overrides.remaining_debt ?? (balance < 0 ? Math.abs(balance) : 0);
+  const credit = overrides.credit ?? (balance > 0 ? balance : 0);
+  return {
+    id: `member-${Math.random().toString(36).slice(2, 8)}`,
+    tenant_id: 'tenant-1',
+    name: 'Test Member',
+    balance: 0,
+    remaining_debt: remainingDebt,
+    credit: credit,
+    role: 'member',
+    joined_at: '2026-01-01T00:00:00Z',
+    has_pin: false,
+    ...overrides,
+  };
+};
 
 const baseReportSummary: ReportSummary = {
   total_payments: 500000,

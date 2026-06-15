@@ -19,6 +19,8 @@ class TransferResponse(BaseModel):
     from_member_id: uuid.UUID | None = None
     to_member_id: uuid.UUID
     amount: int
+    paid_amount: int = 0
+    remaining_amount: int = 0
     description: str | None = None
     created_by: uuid.UUID
     status: str
@@ -39,6 +41,8 @@ class TransferResponse(BaseModel):
             res.from_member_name = obj.from_member.name
         if hasattr(obj, "to_member") and obj.to_member:
             res.to_member_name = obj.to_member.name
+        if hasattr(obj, "remaining_amount"):
+            res.remaining_amount = obj.remaining_amount
         return res
 
     model_config = {"from_attributes": True}
@@ -46,6 +50,10 @@ class TransferResponse(BaseModel):
 
 class DebtSummary(BaseModel):
     total_pending_amount: int
+    total_remaining_amount: int = 0
     pending_count: int
     progressing_count: int
+    partially_paid_count: int = 0
     my_pending_amount: int = 0
+    my_remaining_amount: int = 0
+    my_credit: int = 0

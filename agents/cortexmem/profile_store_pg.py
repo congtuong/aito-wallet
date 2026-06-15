@@ -19,9 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user_skill_profile import UserSkillProfile as UserSkillProfileRow
 from cortexmem.profile_store import (
     CounterEntry,
+    MemoryNote,
     UserSkillProfile,
     _COUNTER_FIELDS,
     _empty_profile,
+    normalize_note_name,
 )
 
 
@@ -52,7 +54,9 @@ class PostgresUserProfileStore:
             row = await session.get(UserSkillProfileRow, user_uuid)
             if row is None:
                 return _empty_profile()
-            return _row_to_profile(row)
+            profile = _row_to_profile(row)
+            profile._rebuild_index()
+            return profile
 
     async def save(self, user_id: str, profile: UserSkillProfile) -> UserSkillProfile:
         """Full replace. Bumps version and updated_at, persists via UPSERT."""
@@ -60,6 +64,7 @@ class PostgresUserProfileStore:
         profile = profile.model_copy(deep=True)
         profile.version += 1
         profile.updated_at = datetime.now(timezone.utc)
+        profile._rebuild_index()
         payload = _profile_to_payload(profile)
 
         async with self._session_maker() as session:
@@ -69,7 +74,6 @@ class PostgresUserProfileStore:
                 version=profile.version,
                 updated_at=profile.updated_at,
             )
-            # If a row already exists, overwrite the payload + bump version + touch updated_at.
             stmt = stmt.on_conflict_do_update(
                 index_elements=[UserSkillProfileRow.user_id],
                 set_={
@@ -98,10 +102,114 @@ class PostgresUserProfileStore:
         updated = UserSkillProfile.model_validate(data)
         return await self.save(user_id, updated)
 
+    # ---- note graph ops (delegates to in-memory; persistence via save) ----
+
+    async def upsert_note(self, user_id: str, note: MemoryNote) -> UserSkillProfile:
+        """Insert or evolve a note. See FileUserProfileStore.upsert_note for full logic."""
+        profile = await self.get(user_id)
+        note.name = normalize_note_name(note.name)
+        if note.embedding_hint is None:
+            note.embedding_hint = note.content or note.name
+        if note.valid_from is None:
+            note.valid_from = datetime.now(timezone.utc)
+
+        key = f"{note.kind}::{note.name}"
+        existing_id = profile.note_index.get(key)
+        if existing_id:
+            existing = next(
+                (n for n in profile.notes if n.id == existing_id and n.is_active()),
+                None,
+            )
+            if existing is not None:
+                if note.content and note.content != existing.content:
+                    existing.valid_to = datetime.now(timezone.utc)
+                    existing.importance = max(0.0, existing.importance * 0.5)
+                    profile.notes.append(note)
+                else:
+                    existing.last_seen_at = note.last_seen_at
+                    existing.importance = min(1.0, existing.importance + 0.05)
+                return await self.save(user_id, profile)
+
+        profile.notes.append(note)
+        return await self.save(user_id, profile)
+
+    async def get_note(self, user_id: str, kind: str, name: str) -> MemoryNote | None:
+        profile = await self.get(user_id)
+        return profile.get_note(kind, normalize_note_name(name))
+
+    async def list_notes(self, user_id: str, kind: str | None = None) -> list[MemoryNote]:
+        profile = await self.get(user_id)
+        return profile.active_notes(kind)
+
+    async def soft_delete_note(self, user_id: str, note_id: str) -> UserSkillProfile:
+        profile = await self.get(user_id)
+        for n in profile.notes:
+            if n.id == note_id and n.is_active():
+                n.valid_to = datetime.now(timezone.utc)
+                n.importance = 0.0
+                break
+        return await self.save(user_id, profile)
+
+    # ---- maintenance ----
+
+    async def consolidate(self, user_id: str) -> UserSkillProfile:
+        """No-op stub. Real consolidation in note_evolution.consolidate_profile_via_llm.
+
+        Cron jobs call that directly with the store reference.
+        """
+        return await self.get(user_id)
+
+    async def apply_decay(self, user_id: str) -> UserSkillProfile:
+        """Multiply importance of all active notes by half-life decay factor."""
+        from cortexmem.decay import DecayEngine
+
+        profile = await self.get(user_id)
+        now = datetime.now(timezone.utc)
+        for n in profile.notes:
+            if not n.is_active() or n.decay_profile == "permanent":
+                continue
+            try:
+                profile_enum = DecayEngine.HALF_LIFE_SECONDS and {
+                    "episodic": DecayProfile.EPISODIC,
+                    "semantic": DecayProfile.SEMANTIC,
+                    "procedural": DecayProfile.PROCEDURAL,
+                }.get(n.decay_profile)
+            except Exception:
+                profile_enum = None
+            if profile_enum is None:
+                continue
+            score = DecayEngine.compute_decay_score(
+                created_at=n.first_seen_at,
+                profile=profile_enum,
+                reference_time=now,
+            )
+            n.importance = max(0.0, n.importance * score)
+        profile.last_decay_at = now
+        return await self.save(user_id, profile)
+
+    # ---- lessons ----
+
+    async def add_lesson(
+        self, user_id: str, lesson: str, max_lessons: int = 15
+    ) -> UserSkillProfile:
+        profile = await self.get(user_id)
+        lesson = (lesson or "").strip()
+        if not lesson or lesson in profile.learned_lessons:
+            return profile
+        profile.learned_lessons = [lesson, *profile.learned_lessons][:max_lessons]
+        return await self.save(user_id, profile)
+
+    async def remove_lesson(self, user_id: str, lesson: str) -> UserSkillProfile:
+        profile = await self.get(user_id)
+        profile.learned_lessons = [l for l in profile.learned_lessons if l != lesson]
+        return await self.save(user_id, profile)
+
+    # ---- legacy (kept for backward compat) ----
+
     async def increment_counter(
         self,
         user_id: str,
-        field: Literal["common_participants", "common_categories"],
+        field: Literal["common_participants", "common_payers", "common_categories"],
         item_name: str,
         by: int = 1,
     ) -> UserSkillProfile:
@@ -111,10 +219,12 @@ class PostgresUserProfileStore:
         profile = await self.get(user_id)
         counters: list[CounterEntry] = list(getattr(profile, field))
         existing = next((c for c in counters if c.name == item_name), None)
+        now = datetime.now(timezone.utc)
         if existing:
             existing.count += by
+            existing.last_seen_at = now
         else:
-            counters.append(CounterEntry(name=item_name, count=by))
+            counters.append(CounterEntry(name=item_name, count=by, last_seen_at=now))
         counters.sort(key=lambda c: -c.count)
         setattr(profile, field, counters[:20])
         return await self.save(user_id, profile)
@@ -132,3 +242,7 @@ class PostgresUserProfileStore:
             profile.observed_patterns = patterns[:max_patterns]
             return await self.save(user_id, profile)
         return profile
+
+
+# Imported lazily inside apply_decay to avoid circular import at module load
+from cortexmem.base import DecayProfile  # noqa: E402

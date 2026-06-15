@@ -147,37 +147,72 @@ class PaymentService:
         amount: int,
         description: str | None = None,
     ) -> Transfer:
-        transfer = await TransferService(self.db).create(
-            tenant_id=tenant_id,
-            cash_out_id=None,
-            from_id=None,
-            to_id=member_id,
-            amount=amount,
-            description=description,
-            created_by=member_id,
-            status="completed",
-            settlement_method="manual",
-            source="manual",
+        """
+        Record a manual cash payment from a member.
+
+        Applies the cash to the member's oldest pending transfers (payer = member)
+        sorted by created_at. The cash amount must exactly cover one or more whole
+        pending transfers; otherwise the payment is rejected and no balances are
+        changed. This prevents accidental top-up transfers that corrupt balances.
+        """
+        stmt = (
+            select(Transfer)
+            .where(
+                Transfer.tenant_id == tenant_id,
+                Transfer.from_member_id == member_id,
+                Transfer.status.in_(["pending", "progressing"]),
+            )
+            .order_by(Transfer.created_at.asc())
         )
-        transfer.completed_at = datetime.now(UTC)
-        await self.db.flush()
+        result = await self.db.execute(stmt)
+        pending_transfers = list(result.scalars().all())
+
+        if not pending_transfers:
+            raise ValueError("No pending transfers to settle for this member.")
+
+        # Select oldest transfers that fit within the cash amount.
+        selected: list[Transfer] = []
+        selected_total = 0
+        for transfer in pending_transfers:
+            if selected_total == amount:
+                break
+            if transfer.amount <= amount - selected_total:
+                selected.append(transfer)
+                selected_total += transfer.amount
+
+        if not selected:
+            raise ValueError(
+                "Cash amount does not cover any pending transfer. "
+                "Record a payment that matches or exceeds the smallest debt."
+            )
+
+        if selected_total != amount:
+            raise ValueError(
+                "Cash amount does not fully settle the covered pending transfers. "
+                "Record a payment that exactly covers whole debts."
+            )
+
+        transfer_service = TransferService(self.db, cache=self.cache)
+        completed_transfers: list[Transfer] = []
+        for transfer in selected:
+            completed = await transfer_service.complete(
+                transfer.id,
+                settled_by_webhook_id=None,
+            )
+            completed_transfers.append(completed)
 
         await log_activity(
             self.db,
             tenant_id,
             member_id,
-            "created",
+            "completed",
             "payment",
-            transfer.id,
+            completed_transfers[0].id,
             {"amount": amount, "description": description},
         )
-
-        await recalculate(self.db, member_id)
-
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
-
-        return transfer
+        return completed_transfers[0]
 
     async def verify(
         self,

@@ -25,7 +25,7 @@ from app.database import engine
 from app.middleware import AguiAuthMiddleware
 from app.models import *  # noqa: F401, F403 — ensure all models registered
 from app.models.base import Base
-from app.routers import api_keys, chat, telegram
+from app.routers import api_keys, chat, profile, telegram
 from app.telegram_bot.bot import create_telegram_bot
 from app.agent.db import verify_agno_db
 from app.agent.memory.setup import get_memory_manager
@@ -148,6 +148,7 @@ base_app.add_middleware(AguiAuthMiddleware)
 
 base_app.include_router(chat.router, prefix="/api")
 base_app.include_router(api_keys.router, prefix="/api")
+base_app.include_router(profile.router, prefix="/api")
 base_app.include_router(telegram.router, prefix="/api")
 
 

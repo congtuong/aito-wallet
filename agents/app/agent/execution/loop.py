@@ -10,6 +10,9 @@ from agno.agent import Agent
 from app.agent.execution.state import build_session_state, load_execution_state
 from app.agent.execution.types import ExecutionState, TaskPlan
 from app.agent.execution.planner import generate_task_plan, should_generate_task_plan
+from app.agent.memory.setup import get_llm_extractor
+from app.config import settings
+from cortexmem.note_evolution import llm_render_profile
 
 
 async def _inject_memory_context(
@@ -65,13 +68,37 @@ async def _inject_memory_context(
     if profile_store is not None and user_id:
         try:
             profile = await profile_store.get(user_id)
-            profile_block = profile.to_compact_prompt()
+            profile_block = await _render_profile_block(profile)
             session_state["user_profile"] = profile.model_dump(mode="json")
         except Exception:
             profile_block = None
 
     session_state["cortexmem_context"] = cortexmem_context
     _apply_memory_instruction(agent, cortexmem_context, profile_block=profile_block)
+
+
+async def _render_profile_block(profile) -> str:
+    """Render the UserSkillProfile as a compact markdown block for the agent.
+
+    If LLM render is enabled, notes exist, and the LLM extractor is available,
+    delegate to llm_render_profile() for a token-budgeted summary. Otherwise
+    (or on failure) fall back to the deterministic `to_compact_prompt()`.
+    """
+    has_notes = bool(getattr(profile, "notes", None))
+    if settings.LLM_RENDER_PROFILE and has_notes:
+        extractor = get_llm_extractor()
+        if extractor is not None:
+            try:
+                rendered = await llm_render_profile(
+                    profile,
+                    budget_tokens=settings.LLM_RENDER_BUDGET_TOKENS,
+                    llm_extractor=extractor,
+                )
+                if rendered:
+                    return rendered
+            except Exception:
+                pass
+    return profile.to_compact_prompt()
 
 
 def _apply_memory_instruction(

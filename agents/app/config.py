@@ -38,6 +38,19 @@ class Settings(BaseSettings):
     PROFILE_BACKEND: str = "postgres"
     PROFILE_BASE_PATH: str = "data/profiles"  # used only when PROFILE_BACKEND=file
 
+    # LLM-rendered profile block (A-Mem hot path)
+    # When True, calls llm_render_profile() to summarize notes; falls back to
+    # deterministic profile.to_compact_prompt() if LLM unavailable or fails.
+    LLM_RENDER_PROFILE: bool = True
+    LLM_RENDER_BUDGET_TOKENS: int = 600
+
+    # Lesson-aware retry on tool failure (interceptor.py)
+    # When True, after a tool fails, look up a matching learned_lesson for the
+    # error_class, re-prompt LLM with the lesson to get corrected args, re-execute.
+    # Falls back to blind retry (re-execute with same args) if no lesson.
+    # Max 1 retry per turn (session_state["retry_used"] gate).
+    ENABLE_LESSON_RETRY: bool = True
+
     # MCP Server (streamable-http transport uses /mcp endpoint)
     MCP_URL: str = "http://mcp:8002/mcp"
     MCP_API_KEY: str = "dev-mcp-key-change-in-production"

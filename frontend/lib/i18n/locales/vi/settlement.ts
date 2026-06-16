@@ -11,6 +11,8 @@ export const settlement: Dictionary = {
   'settlement.qr.confirmPayment': 'Xác nhận đã thanh toán',
   'settlement.qr.confirmFull': 'Xác nhận thanh toán toàn bộ',
   'settlement.qr.partialPayment': 'Ghi nhận thanh toán một phần',
+  'settlement.qr.markFullPaid': 'Đánh dấu đã trả đủ',
+  'settlement.qr.markPartialPaid': 'Đánh dấu đã trả một phần',
   'settlement.qr.enterAmount': 'Nhập số tiền (VND)',
   'settlement.qr.apply': 'Xác nhận',
   'settlement.qr.paid': 'Đã thanh toán',

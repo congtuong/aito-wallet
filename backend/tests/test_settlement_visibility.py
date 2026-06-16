@@ -196,13 +196,34 @@ async def test_settlement_detail_allows_explicit_admin_tenant_scope(
 
 
 @pytest.mark.asyncio
-async def test_settlement_confirm_rejects_debtor(async_client: AsyncClient, db_session):
+async def test_settlement_confirm_allows_debtor(async_client: AsyncClient, db_session):
+    """Debtor can self-mark their own batch as paid (e.g., cash/outside-app)."""
     seeded = await _seed_batch(async_client, db_session)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.post(
         f"/api/tenants/{tenant_id}/settlements/{seeded['batch_id']}/confirm",
         headers={"Authorization": f"Bearer {seeded['debtor_token']}"},
+        json={"paid_amount": 100_000},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "paid"
+    assert body["paid_amount"] == 100_000
+
+
+@pytest.mark.asyncio
+async def test_settlement_confirm_rejects_unrelated_member(
+    async_client: AsyncClient, db_session
+):
+    """Members outside the batch pair still cannot confirm."""
+    seeded = await _seed_batch(async_client, db_session)
+    tenant_id = seeded["tenant"]["id"]
+
+    response = await async_client.post(
+        f"/api/tenants/{tenant_id}/settlements/{seeded['batch_id']}/confirm",
+        headers={"Authorization": f"Bearer {seeded['outsider_token']}"},
         json={"paid_amount": 100_000},
     )
 

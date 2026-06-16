@@ -295,6 +295,7 @@ export interface TransferResponse {
 // --- Settlements ---
 
 export interface DebtPair {
+  from_member_id?: string | null
   to_member_id: string
   to_member_name: string
   total_amount: number

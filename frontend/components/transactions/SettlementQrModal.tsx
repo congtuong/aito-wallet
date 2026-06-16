@@ -23,6 +23,7 @@ interface SettlementQrModalProps {
   totalAmount: number;
   transferCount: number;
   isCreditor: boolean;
+  isDebtor?: boolean;
   onClose: () => void;
   onSuccess: () => void;
   batchId?: string;
@@ -37,6 +38,7 @@ export function SettlementQrModal({
   totalAmount,
   transferCount,
   isCreditor,
+  isDebtor = false,
   onClose,
   onSuccess,
   batchId,
@@ -213,7 +215,7 @@ export function SettlementQrModal({
 
           {/* Actions */}
           <div className="w-full space-y-3">
-            {isCreditor && (
+            {(isCreditor || isDebtor) && (
               <>
                 <Button
                   className="w-full h-14 rounded-2xl bg-emerald-600 text-white font-bold text-lg shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all"
@@ -225,7 +227,9 @@ export function SettlementQrModal({
                   ) : (
                     <CheckCircle2 className="mr-2 h-5 w-5" />
                   )}
-                  {t("settlement.qr.confirmFull")}
+                  {isDebtor
+                    ? t("settlement.qr.markFullPaid")
+                    : t("settlement.qr.confirmFull")}
                 </Button>
 
                 {!showCustomInput ? (
@@ -235,7 +239,9 @@ export function SettlementQrModal({
                     onClick={() => setShowCustomInput(true)}
                   >
                     <Banknote className="mr-2 h-4 w-4" />
-                    {t("settlement.qr.partialPayment")}
+                    {isDebtor
+                      ? t("settlement.qr.markPartialPaid")
+                      : t("settlement.qr.partialPayment")}
                   </Button>
                 ) : (
                   <div className="space-y-2">

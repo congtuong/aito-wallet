@@ -233,20 +233,22 @@ async def confirm_settlement(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Manual confirm settlement (creditor or admin only)."""
+    """Manual confirm settlement (debtor, creditor, or admin)."""
     batch = await db.get(SettlementBatch, batch_id)
     if not batch or batch.tenant_id != tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
         )
 
-    # Only creditor or admin can manually confirm
+    # Either party or admin can manually record a payment
+    # (debtor self-marks cash/outside-app payments; creditor confirms receipt)
+    is_debtor = batch.from_member_id == current_member.id
     is_creditor = batch.to_member_id == current_member.id
     is_admin = current_member.role in ("admin", "owner")
-    if not is_creditor and not is_admin:
+    if not (is_debtor or is_creditor or is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the creditor or an admin can confirm settlement",
+            detail="Only the debtor, creditor, or an admin can confirm settlement",
         )
 
     service = SettlementService(db)
@@ -331,8 +333,13 @@ async def _generate_qr_for_batch(
     if not bank_bin:
         return None, None
 
-    # Use remaining amount for QR (batch.total_amount is already the remaining sum)
-    remaining_amount = batch.total_amount
+    # Compute remaining amount from linked transfers (live sum, not batch.total_amount
+    # which can be stale if a transfer was paid outside the batch flow).
+    remaining_amount = sum(
+        t.remaining_amount
+        for t in (batch.transfers or [])
+        if t.status in ("pending", "progressing", "partially_paid")
+    )
     if remaining_amount <= 0:
         return None, None
 

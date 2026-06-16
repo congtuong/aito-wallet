@@ -11,6 +11,8 @@ export const settlement: Dictionary = {
   'settlement.qr.confirmPayment': 'Confirm Payment Received',
   'settlement.qr.confirmFull': 'Confirm Full Payment',
   'settlement.qr.partialPayment': 'Record Partial Payment',
+  'settlement.qr.markFullPaid': 'Mark Fully Paid',
+  'settlement.qr.markPartialPaid': 'Mark Partially Paid',
   'settlement.qr.enterAmount': 'Enter amount (VND)',
   'settlement.qr.apply': 'Apply',
   'settlement.qr.paid': 'Payment Completed',

@@ -539,25 +539,30 @@ export default function DebtsPage({
                       <p className="text-xl md:text-2xl font-black text-primary">
                         {formatVnd(pair.net_amount)}
                       </p>
-                      <Button
-                        className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
-                        onClick={() => {
-                          setSettlementTarget({
-                            to_member_id: pair.to_member_id,
-                            to_member_name: pair.to_member_name,
-                            total_amount: pair.net_amount,
-                            paid_amount: 0,
-                            remaining_amount: pair.net_amount,
-                            transfer_count: 1,
-                          });
-                          setIsSettlementModalOpen(true);
-                        }}
-                      >
-                        <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
-                        <span className="hidden md:inline">
-                          {t("debts.simplified.settleBtn")}
-                        </span>
-                      </Button>
+                      {(pair.from_member_id === currentMember?.id ||
+                        currentMember?.role === "admin" ||
+                        currentMember?.role === "owner") && (
+                        <Button
+                          className="h-10 px-4 md:h-12 md:px-6 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
+                          onClick={() => {
+                            setSettlementTarget({
+                              from_member_id: pair.from_member_id,
+                              to_member_id: pair.to_member_id,
+                              to_member_name: pair.to_member_name,
+                              total_amount: pair.net_amount,
+                              paid_amount: 0,
+                              remaining_amount: pair.net_amount,
+                              transfer_count: 1,
+                            });
+                            setIsSettlementModalOpen(true);
+                          }}
+                        >
+                          <QrCode className="md:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                          <span className="hidden md:inline">
+                            {t("debts.simplified.settleBtn")}
+                          </span>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -905,6 +910,13 @@ export default function DebtsPage({
                 currentMember?.role === "admin" ||
                 currentMember?.role === "owner"
               }
+              isDebtor={
+                !!settlementTarget.from_member_id &&
+                (currentMember?.id === settlementTarget.from_member_id ||
+                  currentMember?.role === "admin" ||
+                  currentMember?.role === "owner")
+              }
+              fromMemberId={settlementTarget.from_member_id ?? undefined}
               onClose={() => {
                 setIsSettlementModalOpen(false);
                 setSettlementTarget(null);
@@ -938,6 +950,11 @@ export default function DebtsPage({
               transferCount={viewBatch.transfer_count}
               isCreditor={
                 currentMember?.id === viewBatch.to_member_id ||
+                currentMember?.role === "admin" ||
+                currentMember?.role === "owner"
+              }
+              isDebtor={
+                currentMember?.id === viewBatch.from_member_id ||
                 currentMember?.role === "admin" ||
                 currentMember?.role === "owner"
               }

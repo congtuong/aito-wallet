@@ -16,7 +16,6 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Receipt,
   Plus,
   HelpCircle
 } from "lucide-react";
@@ -69,7 +68,6 @@ export function AppSidebar({
       ? [
           { href: `/t/${tenantId}/dashboard`, label: t('common.dashboard'), icon: LayoutDashboard },
           { href: `/t/${tenantId}/finance`, label: t('common.finance'), icon: Wallet },
-          { href: `/t/${tenantId}/debts`, label: t('common.debts'), icon: Receipt },
           { href: `/t/${tenantId}/members`, label: t('common.community'), icon: Users },
           { href: `/t/${tenantId}/settings`, label: t('common.settings'), icon: Settings },
         ]

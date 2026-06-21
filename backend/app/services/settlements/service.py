@@ -630,15 +630,34 @@ class SettlementService:
         from_member_id: uuid.UUID,
         to_member_id: uuid.UUID,
     ) -> SettlementBatch | None:
-        """Find existing pending batch for a debt pair."""
-        stmt = select(SettlementBatch).where(
-            SettlementBatch.tenant_id == tenant_id,
-            SettlementBatch.from_member_id == from_member_id,
-            SettlementBatch.to_member_id == to_member_id,
-            SettlementBatch.status == "pending",
+        """Find existing pending batch for a debt pair.
+
+        Defensive: a partial unique index should guarantee at most one
+        pending batch per (tenant, from, to) pair, but legacy data may
+        contain duplicates. Pick the oldest (first-created) pending batch
+        and silently cancel the rest so future queries stay clean.
+        """
+        stmt = (
+            select(SettlementBatch)
+            .where(
+                SettlementBatch.tenant_id == tenant_id,
+                SettlementBatch.from_member_id == from_member_id,
+                SettlementBatch.to_member_id == to_member_id,
+                SettlementBatch.status == "pending",
+            )
+            .order_by(SettlementBatch.created_at.asc())
         )
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
+        batches = list(result.scalars().all())
+        if not batches:
+            return None
+
+        keeper = batches[0]
+        for stale in batches[1:]:
+            stale.status = "cancelled"
+        if len(batches) > 1:
+            await self.session.flush()
+        return keeper
 
     async def _notify(
         self,

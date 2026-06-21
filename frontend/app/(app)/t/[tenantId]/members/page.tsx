@@ -27,7 +27,6 @@ import {
   Share2,
   Users as UsersIcon,
   Search,
-  ArrowRight,
   QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -147,39 +146,34 @@ export default function MembersPage({
   }
 
   return (
-    <div ref={containerRef} className="space-y-8 pb-20">
-      {/* Premium Header */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
-        <div className="space-y-1">
-          <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
-            <UsersIcon className="h-8 w-8 text-primary" />
+    <div ref={containerRef} className="space-y-6 pb-20">
+      {/* Header */}
+      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 md:p-6 rounded-xl border border-border">
+        <div className="space-y-0.5">
+          <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-3">
+            <UsersIcon className="h-5 w-5 text-primary" />
             {t("members.title")}
           </h1>
-          <p className="text-muted-foreground font-medium">
-            {t("members.subtitle")}
-          </p>
+          <p className="text-sm text-muted-foreground">{t("members.subtitle")}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <Button
             variant="outline"
-            className="h-14 px-6 rounded-2xl border-primary/10 font-bold bg-card hover:bg-muted text-indigo-600"
+            className="h-9 rounded-lg"
             onClick={() => {
               const url = `${window.location.origin}/t/${tenantId}/share`;
               navigator.clipboard.writeText(url);
               toast.success(t("members.shareCopied"));
             }}
           >
-            <Share2 className="mr-2 h-5 w-5" />
+            <Share2 className="mr-2 h-4 w-4" />
             {t("members.shareLink")}
           </Button>
 
-          <Link
-            href={`/t/${tenantId}/members/new`}
-            className="flex-1 md:flex-none"
-          >
-            <Button className="h-14 px-6 rounded-2xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform w-full">
-              <Plus className="mr-2 h-5 w-5" />
+          <Link href={`/t/${tenantId}/members/new`}>
+            <Button className="h-9 rounded-lg">
+              <Plus className="mr-2 h-4 w-4" />
               {t("members.addMember")}
             </Button>
           </Link>
@@ -187,55 +181,40 @@ export default function MembersPage({
       </div>
 
       {/* Search and Filters */}
-      <div className="animate-table flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full md:w-96">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="animate-table flex flex-col md:flex-row gap-3 items-center justify-between">
+        <div className="relative w-full md:w-80">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder={t("members.searchPlaceholder")}
-            className="pl-12 h-12 rounded-xl border-primary/5 bg-card shadow-sm"
+            className="pl-9 h-9 rounded-lg border-border bg-card"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground">
-          <span className="bg-primary/10 text-primary px-3 py-1 rounded-full">
-            {t("members.total", { count: members.items.length })}
-          </span>
-          <span className="bg-emerald-500/10 text-emerald-600 px-3 py-1 rounded-full">
-            {t("members.positive", {
-              count: members.items.filter((m) => m.balance >= 0).length,
-            })}
-          </span>
-          <span className="bg-destructive/10 text-destructive px-3 py-1 rounded-full">
-            {t("members.inDebt", {
-              count: members.items.filter((m) => m.remaining_debt > 0).length,
-            })}
-          </span>
-        </div>
       </div>
 
       {/* Members List Section */}
-      <Card className="animate-table rounded-[2.5rem] border-primary/5 shadow-sm overflow-hidden bg-card">
+      <Card className="animate-table rounded-xl border border-border overflow-hidden bg-card">
         <CardContent className="p-0">
           {/* Desktop Table View */}
           <div className="hidden md:block max-h-[60vh] overflow-y-auto custom-scrollbar">
             <div key={members.page} className="overflow-x-auto animate-page-in">
               <Table>
-                <TableHeader className="bg-muted sticky top-0 z-10 shadow-sm">
+                <TableHeader className="bg-muted sticky top-0 z-10">
                   <TableRow className="border-none">
-                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
+                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
                       {t("members.table.name")}
                     </TableHead>
-                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
+                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
                       {t("members.table.phone")}
                     </TableHead>
-                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground">
+                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
                       {t("members.table.role")}
                     </TableHead>
-                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground text-right">
+                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground text-right">
                       {t("members.table.balance")}
                     </TableHead>
-                    <TableHead className="px-8 py-4 text-[10px] uppercase font-black tracking-widest text-muted-foreground text-right">
+                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground text-right">
                       {t("members.table.actions")}
                     </TableHead>
                   </TableRow>
@@ -243,10 +222,10 @@ export default function MembersPage({
                 <TableBody>
                   {filteredMembers.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="h-64 text-center">
-                        <div className="flex flex-col items-center gap-4">
-                          <UsersIcon className="h-12 w-12 text-muted-foreground/20" />
-                          <p className="text-muted-foreground font-medium italic">
+                      <TableCell colSpan={5} className="h-48 text-center">
+                        <div className="flex flex-col items-center gap-3">
+                          <UsersIcon className="h-8 w-8 text-muted-foreground/40" />
+                          <p className="text-sm text-muted-foreground">
                             {t("members.empty.search")}
                           </p>
                         </div>
@@ -256,36 +235,36 @@ export default function MembersPage({
                     filteredMembers.map((member) => (
                       <TableRow
                         key={member.id}
-                        className="group hover:bg-muted/50 transition-colors border-border/40"
+                        className="hover:bg-muted/40 transition-colors border-border/40"
                       >
-                        <TableCell className="px-8 py-4 font-bold text-base">
+                        <TableCell className="px-6 py-3 font-medium">
                           {member.name}
                         </TableCell>
-                        <TableCell className="px-8 py-4 font-medium text-muted-foreground">
+                        <TableCell className="px-6 py-3 text-muted-foreground">
                           {member.phone || "-"}
                         </TableCell>
-                        <TableCell className="px-8 py-4">
+                        <TableCell className="px-6 py-3">
                           <Badge
                             variant="outline"
-                            className="capitalize rounded-lg px-3 py-1 border-primary/10 bg-primary/5 text-primary font-bold"
+                            className="capitalize rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground"
                           >
                             {member.role}
                           </Badge>
                         </TableCell>
-                        <TableCell className="px-8 py-4 text-right">
+                        <TableCell className="px-6 py-3 text-right">
                           <BalanceBadge
                             balance={member.balance}
                             remainingDebt={member.remaining_debt}
                             credit={member.credit}
                           />
                         </TableCell>
-                        <TableCell className="px-8 py-4 text-right">
+                        <TableCell className="px-6 py-3 text-right">
                           <div className="flex justify-end gap-1">
                             {member.remaining_debt > 0 && (
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="rounded-xl hover:bg-emerald-500/10 hover:text-emerald-600 transition-colors"
+                                className="rounded-md hover:bg-muted h-8 w-8"
                                 title={t("members.settleDebts")}
                                 onClick={() => openSettleModal(member.id)}
                               >
@@ -295,7 +274,7 @@ export default function MembersPage({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="rounded-xl hover:bg-amber-500/10 hover:text-amber-600 transition-colors"
+                              className="rounded-md hover:bg-muted h-8 w-8"
                               title={t("members.pin.resetTitle")}
                               onClick={async () => {
                                 if (
@@ -318,7 +297,7 @@ export default function MembersPage({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="rounded-xl hover:bg-primary/10 hover:text-primary transition-colors"
+                              className="rounded-md hover:bg-muted h-8 w-8"
                               onClick={() =>
                                 router.push(
                                   `/t/${tenantId}/members/${member.id}/edit`,
@@ -330,7 +309,7 @@ export default function MembersPage({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="rounded-xl hover:bg-destructive/10 hover:text-destructive transition-colors"
+                              className="rounded-md hover:bg-muted h-8 w-8 hover:text-destructive"
                               onClick={() => handleDelete(member.id)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -346,11 +325,11 @@ export default function MembersPage({
           </div>
 
           {/* Mobile Card View */}
-          <div className="md:hidden divide-y divide-border/40 max-h-[60vh] overflow-y-auto custom-scrollbar p-4 space-y-4">
+          <div className="md:hidden divide-y divide-border max-h-[60vh] overflow-y-auto custom-scrollbar p-3 space-y-3">
             {filteredMembers.length === 0 ? (
-              <div className="flex flex-col items-center gap-4 py-12">
-                <UsersIcon className="h-12 w-12 text-muted-foreground/20" />
-                <p className="text-muted-foreground font-medium italic text-center">
+              <div className="flex flex-col items-center gap-3 py-10">
+                <UsersIcon className="h-8 w-8 text-muted-foreground/40" />
+                <p className="text-sm text-muted-foreground text-center">
                   {t("members.empty.search")}
                 </p>
               </div>
@@ -358,14 +337,12 @@ export default function MembersPage({
               filteredMembers.map((member) => (
                 <div
                   key={member.id}
-                  className="bg-muted/30 rounded-2xl p-5 space-y-4 animate-page-in border border-primary/5 shadow-sm"
+                  className="bg-card rounded-lg p-3 space-y-3 animate-page-in border border-border"
                 >
                   <div className="flex justify-between items-start">
                     <div className="min-w-0">
-                      <h3 className="font-black text-lg truncate">
-                        {member.name}
-                      </h3>
-                      <p className="text-xs font-medium text-muted-foreground">
+                      <h3 className="font-medium truncate">{member.name}</h3>
+                      <p className="text-xs text-muted-foreground">
                         {member.phone || t("members.noPhone")}
                       </p>
                     </div>
@@ -376,10 +353,10 @@ export default function MembersPage({
                     />
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-border/40">
+                  <div className="flex items-center justify-between pt-2 border-t border-border">
                     <Badge
                       variant="outline"
-                      className="capitalize rounded-lg px-3 py-1 border-primary/10 bg-primary/5 text-primary font-bold text-[10px]"
+                      className="capitalize rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground text-xs"
                     >
                       {member.role}
                     </Badge>
@@ -389,7 +366,7 @@ export default function MembersPage({
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-9 w-9 rounded-xl hover:bg-emerald-500/10 hover:text-emerald-600 transition-colors"
+                          className="h-8 w-8 rounded-md hover:bg-muted"
                           onClick={() => openSettleModal(member.id)}
                         >
                           <QrCode className="h-4 w-4" />
@@ -398,7 +375,7 @@ export default function MembersPage({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 rounded-xl hover:bg-amber-500/10 hover:text-amber-600 transition-colors"
+                        className="h-8 w-8 rounded-md hover:bg-muted"
                         onClick={async () => {
                           if (
                             confirm(
@@ -420,7 +397,7 @@ export default function MembersPage({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 rounded-xl hover:bg-primary/10 hover:text-primary transition-colors"
+                        className="h-8 w-8 rounded-md hover:bg-muted"
                         onClick={() =>
                           router.push(
                             `/t/${tenantId}/members/${member.id}/edit`,
@@ -432,7 +409,7 @@ export default function MembersPage({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 rounded-xl hover:bg-destructive/10 hover:text-destructive transition-colors"
+                        className="h-8 w-8 rounded-md hover:bg-muted hover:text-destructive"
                         onClick={() => handleDelete(member.id)}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -456,7 +433,7 @@ export default function MembersPage({
 
       {/* Settlement Dialog */}
       <Dialog open={settleModalOpen} onOpenChange={setSettleModalOpen}>
-        <DialogContent className="sm:max-w-lg rounded-[2.5rem] p-0 overflow-hidden border-primary/5">
+        <DialogContent className="sm:max-w-lg rounded-xl p-0 overflow-hidden border-border">
           {selectedDebtPair ? (
             <SettlementQrModal
               tenantId={tenantId}
@@ -477,52 +454,50 @@ export default function MembersPage({
               }}
             />
           ) : (
-            <div className="p-8 space-y-6">
+            <div className="p-6 space-y-4">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-black tracking-tight flex items-center gap-3">
-                  <QrCode className="h-7 w-7 text-emerald-600" />
+                <DialogTitle className="text-xl font-semibold flex items-center gap-2">
+                  <QrCode className="h-5 w-5 text-emerald-600" />
                   {t("members.settleDebts")}
                 </DialogTitle>
               </DialogHeader>
 
               {debtPairsLoading ? (
-                <div className="flex flex-col items-center justify-center py-12 space-y-4">
-                  <Loader2 className="h-10 w-10 animate-spin text-primary opacity-20" />
-                  <p className="text-sm font-medium text-muted-foreground animate-pulse">
-                    Loading...
+                <div className="flex flex-col items-center justify-center py-10 space-y-3">
+                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">
+                    {t("common.loading")}
                   </p>
                 </div>
               ) : debtPairs.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-muted-foreground font-medium">
+                <div className="text-center py-6">
+                  <p className="text-sm text-muted-foreground">
                     {t("members.noDebts") || "No pending debts to settle."}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {debtPairs.map((pair) => (
                     <div
                       key={pair.to_member_id}
-                      className="flex items-center justify-between p-4 rounded-2xl bg-muted/50 border border-primary/5 hover:bg-muted transition-colors"
+                      className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/40 transition-colors"
                     >
-                      <div className="space-y-1">
-                        <p className="font-bold text-foreground">
-                          {pair.to_member_name}
-                        </p>
-                        <p className="text-xs text-muted-foreground font-medium">
+                      <div className="space-y-0.5">
+                        <p className="font-medium">{pair.to_member_name}</p>
+                        <p className="text-xs text-muted-foreground">
                           {pair.transfer_count}{" "}
                           {pair.transfer_count === 1
                             ? t("settlement.tab.from") || "transfer"
                             : t("debts.settleAll.transfers") || "transfers"}
                         </p>
                       </div>
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <p className="text-lg font-black text-destructive">
+                          <p className="font-semibold text-destructive">
                             {formatVnd(pair.remaining_amount)}
                           </p>
                           {pair.paid_amount > 0 && (
-                            <p className="text-[10px] text-muted-foreground font-medium">
+                            <p className="text-xs text-muted-foreground">
                               {t("settlement.qr.alreadyPaid", {
                                 amount: formatVnd(pair.paid_amount),
                               })}
@@ -530,7 +505,7 @@ export default function MembersPage({
                           )}
                         </div>
                         <Button
-                          className="h-10 px-4 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/20 hover:scale-105 transition-transform"
+                          className="h-9 rounded-lg"
                           onClick={() => setSelectedDebtPair(pair)}
                         >
                           <QrCode className="mr-2 h-4 w-4" />

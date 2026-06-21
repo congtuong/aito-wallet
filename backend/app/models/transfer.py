@@ -19,7 +19,7 @@ class Transfer(Base, BaseMixin):
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
     cash_out_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("cash_outs.id"),
+        ForeignKey("cash_outs.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )

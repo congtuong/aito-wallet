@@ -2,16 +2,46 @@ jest.mock("@/lib/locale-context", () => ({
   useLocale: () => ({
     t: (key) => {
       const dict = {
-        "dashboard.titleFallback": "Dashboard",
-        "dashboard.heroSubtitle": "Welcome back",
+        "dashboard.titleFallback": "Group Dashboard",
+        "dashboard.greeting": "Hi Tester",
+        "dashboard.heroSubtitle": "Your financial snapshot.",
+        "dashboard.shareGroup": "Share Group",
+        "dashboard.shareCopied": "Copied",
         "dashboard.actions.splitExpense": "Split Expense",
         "dashboard.actions.recordTopup": "Top-up Member",
         "dashboard.actions.addMember": "Add Member",
         "dashboard.actions.settings": "Settings",
-        "dashboard.attention.title": "Needs Attention",
-        "dashboard.stats.groupBalance": "Group Balance",
-        "dashboard.stats.activeMembers": "Active Members",
-        "dashboard.stats.totalExpenses": "Total Expenses",
+        "dashboard.actions.instantRecording": "Instant",
+        "dashboard.actions.paymentReceived": "Received",
+        "dashboard.actions.newMember": "New",
+        "dashboard.actions.manageGroup": "Manage",
+        "dashboard.actions.sendP2P": "Send P2P",
+        "dashboard.actions.directTransfer": "Direct",
+        "dashboard.myPosition.title": "Your Position",
+        "dashboard.myPosition.youOwe": "You owe",
+        "dashboard.myPosition.youAreOwed": "You are owed",
+        "dashboard.myPosition.allSettled": "You are all settled up.",
+        "dashboard.myPosition.settleCta": "Settle up",
+        "dashboard.myPosition.toReceive": "{{amount}} to receive",
+        "dashboard.myPosition.toPay": "{{amount}} to pay",
+        "dashboard.month.inflow": "This Month In",
+        "dashboard.month.outflow": "This Month Out",
+        "dashboard.month.net": "Net Flow",
+        "dashboard.month.members": "Members",
+        "dashboard.month.helperInflow": "Total payments",
+        "dashboard.month.helperOutflow": "Total cash-outs",
+        "dashboard.month.helperNet": "Inflow minus outflow",
+        "dashboard.month.helperMembers": "Active members",
+        "dashboard.queue.title": "For You",
+        "dashboard.queue.empty": "Nothing needs your attention.",
+        "dashboard.queue.pendingSettlement": "{{count}} pending settlement",
+        "dashboard.queue.pendingTransfers": "{{count}} transfer",
+        "dashboard.queue.upcomingRecurring": "{{count}} recurring due",
+        "dashboard.queue.settleCta": "Review",
+        "dashboard.queue.viewCta": "View",
+        "dashboard.recent.title": "Recent Activity",
+        "dashboard.recent.seeAll": "See All",
+        "dashboard.recent.empty": "No recent activity.",
       };
       return dict[key] || key;
     },
@@ -24,25 +54,45 @@ import { render, screen } from "@testing-library/react";
 jest.mock("@/lib/api", () => ({
   tenantApi: { get: jest.fn().mockResolvedValue({ name: "Club" }) },
   memberApi: {
-    list: jest
-      .fn()
-      .mockResolvedValue({
-        items: [
-          {
-            id: "member-1",
-            user_id: "user-1",
-            tenant_id: "tenant-1",
-            name: "Alice",
-            role: "admin",
-            balance: 1000,
-            joined_at: "2024-01-01",
-          },
-        ],
-      }),
+    list: jest.fn().mockResolvedValue({
+      items: [
+        {
+          id: "member-1",
+          user_id: "user-1",
+          tenant_id: "tenant-1",
+          name: "Alice",
+          role: "admin",
+          balance: 1000,
+          remaining_debt: 0,
+          credit: 1000,
+          joined_at: "2024-01-01",
+        },
+      ],
+    }),
   },
   cashOutApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
-  transferApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
-  reportApi: { summary: jest.fn().mockResolvedValue(null) },
+  transferApi: {
+    list: jest.fn().mockResolvedValue({ items: [] }),
+    debtSummary: jest.fn().mockResolvedValue({
+      total_pending_amount: 0,
+      total_remaining_amount: 0,
+      pending_count: 0,
+      progressing_count: 0,
+      partially_paid_count: 0,
+      my_pending_amount: 0,
+      my_remaining_amount: 0,
+      my_credit: 0,
+    }),
+  },
+  reportApi: {
+    summary: jest.fn().mockResolvedValue({
+      total_payments: 0,
+      total_cash_outs: 0,
+      total_transfers: 0,
+      by_category: [],
+    }),
+  },
+  recurringApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
   formatVnd: (val: number) => `${val} VND`,
 }));
 
@@ -60,7 +110,7 @@ jest.mock("gsap", () => ({
 }));
 
 jest.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: { id: "user-1" } }),
+  useAuth: () => ({ user: { id: "user-1", name: "Tester One" } }),
 }));
 
 import * as ReactActual from "react";
@@ -91,10 +141,44 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("Top-up Member")).toBeInTheDocument();
   });
 
-  it("displays the Attention section", async () => {
+  it("displays the user's personal position", async () => {
     render(
       <DashboardPage params={Promise.resolve({ tenantId: "tenant-1" })} />,
     );
-    expect(await screen.findByText("Needs Attention")).toBeInTheDocument();
+    expect(await screen.findByText("Your Position")).toBeInTheDocument();
+    expect(await screen.findByText("You are owed")).toBeInTheDocument();
+    expect(await screen.findByText("Settle up")).toBeInTheDocument();
+  });
+
+  it("displays the greeting with the user's first name", async () => {
+    render(
+      <DashboardPage params={Promise.resolve({ tenantId: "tenant-1" })} />,
+    );
+    expect(await screen.findByText("Hi Tester")).toBeInTheDocument();
+  });
+
+  it("displays This Month stats", async () => {
+    render(
+      <DashboardPage params={Promise.resolve({ tenantId: "tenant-1" })} />,
+    );
+    expect(await screen.findByText("This Month In")).toBeInTheDocument();
+    expect(await screen.findByText("Net Flow")).toBeInTheDocument();
+    expect(await screen.findByText("Members")).toBeInTheDocument();
+  });
+
+  it("displays Recent Activity section", async () => {
+    render(
+      <DashboardPage params={Promise.resolve({ tenantId: "tenant-1" })} />,
+    );
+    expect(await screen.findByText("Recent Activity")).toBeInTheDocument();
+  });
+
+  it("displays the action queue empty state", async () => {
+    render(
+      <DashboardPage params={Promise.resolve({ tenantId: "tenant-1" })} />,
+    );
+    expect(
+      await screen.findByText("Nothing needs your attention."),
+    ).toBeInTheDocument();
   });
 });

@@ -18,14 +18,30 @@ import { formatVnd } from '@/lib/api'
 import { calculateLineItemsTotal, createEmptyLineItem } from '@/lib/cash-out-helpers'
 import type { CashOutLineItemCreate, MemberResponse, SplitType } from '@/lib/types'
 import { useLocale } from '@/lib/locale-context'
+import { cn } from '@/lib/utils'
+
+export interface LineItemFieldErrors {
+  description?: boolean
+  unitPrice?: boolean
+  participants?: boolean
+  splitType?: boolean
+}
 
 interface LineItemsFormProps {
   items: CashOutLineItemCreate[]
   members: MemberResponse[]
   onChange: (items: CashOutLineItemCreate[]) => void
+  itemErrors?: Record<number, LineItemFieldErrors>
+  itemMessages?: Record<number, string>
 }
 
-export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) {
+export function LineItemsForm({
+  items,
+  members,
+  onChange,
+  itemErrors,
+  itemMessages,
+}: LineItemsFormProps) {
   const { t } = useLocale()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const total = calculateLineItemsTotal(items)
@@ -132,9 +148,24 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
           const lineDiscount = item.discount_amount ?? 0
           const lineAmount = lineSubtotal - lineDiscount
           const participantCount = item.participant_ids.length
+          const fieldErrors = itemErrors?.[index]
+          const fieldMessage = itemMessages?.[index]
+          const hasError = Boolean(fieldErrors && Object.values(fieldErrors).some(Boolean)) || Boolean(fieldMessage)
 
           return (
-            <div key={index} className="space-y-4 rounded-xl border border-border p-4 bg-muted/10" data-line-item-card>
+            <div
+              key={index}
+              className={cn(
+                'space-y-4 rounded-xl border p-4 bg-muted/10',
+                hasError ? 'border-destructive ring-1 ring-destructive/30' : 'border-border',
+              )}
+              data-line-item-card
+            >
+              {fieldMessage && (
+                <p className="text-xs font-medium text-destructive" role="alert">
+                  {fieldMessage}
+                </p>
+              )}
               <div className="grid gap-3 md:grid-cols-[1.4fr_100px_160px_160px_120px_40px] md:items-end">
                 <div className="space-y-1">
                   {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.description')}</Label>}
@@ -142,7 +173,12 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                     placeholder={t('cashOut.form.lineItems.descriptionPlaceholder')}
                     value={item.description}
                     onChange={(e) => updateItem(index, 'description', e.target.value)}
-                    className="bg-background"
+                    className={cn(
+                      'bg-background',
+                      fieldErrors?.description &&
+                        'border-destructive ring-1 ring-destructive/40 focus-visible:ring-destructive',
+                    )}
+                    aria-invalid={fieldErrors?.description ? true : undefined}
                   />
                 </div>
                 <div className="space-y-1">
@@ -163,7 +199,12 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                     step={1000}
                     value={item.unit_price || ''}
                     onChange={(e) => updateItem(index, 'unit_price', parseInt(e.target.value, 10) || 0)}
-                    className="bg-background"
+                    className={cn(
+                      'bg-background',
+                      fieldErrors?.unitPrice &&
+                        'border-destructive ring-1 ring-destructive/40 focus-visible:ring-destructive',
+                    )}
+                    aria-invalid={fieldErrors?.unitPrice ? true : undefined}
                   />
                 </div>
                 <div className="space-y-1">
@@ -172,8 +213,12 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
                     type="number"
                     min={0}
                     step={1000}
-                    value={item.discount_amount || ''}
-                    onChange={(e) => updateItem(index, 'discount_amount', parseInt(e.target.value, 10) || 0)}
+                    value={item.discount_amount}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      updateItem(index, 'discount_amount', Number.isNaN(parsed) ? 0 : parsed);
+                    }}
                     className="bg-background"
                   />
                 </div>
@@ -229,13 +274,23 @@ export function LineItemsForm({ items, members, onChange }: LineItemsFormProps) 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.splitAmong')}</Label>
-                  <span className="text-xs text-muted-foreground">
+                  <span
+                    className={cn(
+                      'text-xs',
+                      fieldErrors?.participants ? 'text-destructive font-medium' : 'text-muted-foreground',
+                    )}
+                  >
                     {participantCount === 0
                       ? t('cashOut.form.lineItems.noParticipants')
                       : t('cashOut.form.lineItems.membersCount', { count: participantCount })}
                   </span>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div
+                  className={cn(
+                    'grid gap-2 sm:grid-cols-2 rounded-lg p-1',
+                    fieldErrors?.participants && 'ring-1 ring-destructive/40',
+                  )}
+                >
                   {members.map((member) => (
                     <label
                       key={`${item.description}-${member.id}-${index}`}

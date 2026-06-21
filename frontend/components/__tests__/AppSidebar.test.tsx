@@ -11,7 +11,6 @@ jest.mock('@/lib/locale-context', () => ({
       const dictionary: Record<string, string> = {
         'common.dashboard': 'Dashboard',
         'common.finance': 'Finance',
-        'common.debts': 'Debts',
         'common.community': 'Community',
         'common.settings': 'Settings',
         'common.userGuide': 'User Guide',

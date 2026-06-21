@@ -1,4 +1,5 @@
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 import { Slot } from "@radix-ui/react-slot"
 
@@ -60,6 +61,11 @@ const DialogContent = React.forwardRef<
 >(({ className, children, open, onOpenChange, ...props }, ref) => {
   const [shouldRender, setShouldRender] = React.useState(false)
   const [visible, setVisible] = React.useState(false)
+  const [mounted, setMounted] = React.useState(false)
+
+  React.useEffect(() => {
+    setMounted(true)
+  }, [])
 
   React.useEffect(() => {
     if (open) {
@@ -75,9 +81,18 @@ const DialogContent = React.forwardRef<
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!open && !shouldRender) return null
+  React.useEffect(() => {
+    if (!shouldRender) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [shouldRender])
 
-  return (
+  if (!mounted || (!open && !shouldRender)) return null
+
+  const content = (
     <div className="fixed inset-0 z-[500] flex items-center justify-center p-4">
       <div
         className={cn(
@@ -99,6 +114,8 @@ const DialogContent = React.forwardRef<
       </div>
     </div>
   )
+
+  return createPortal(content, document.body)
 })
 DialogContent.displayName = "DialogContent"
 

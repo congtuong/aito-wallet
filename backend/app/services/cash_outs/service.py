@@ -319,8 +319,26 @@ class CashOutService:
         if cash_out.status != "open":
             raise ValueError("Cannot delete cash out that is not open")
 
+        # Capture affected members BEFORE cascade wipes line splits,
+        # so we can recompute balances after deletion.
+        affected_member_ids = self._get_affected_member_ids(cash_out)
+
+        # Remove any transfers (pending/partial) tied to this cash-out.
+        # Once the cash-out is gone their source is meaningless, and leaving
+        # them behind leaves stale debt on member balances.
+        from app.models.transfer import Transfer
+
+        transfer_stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+        transfers = (await self.session.execute(transfer_stmt)).scalars().all()
+        for transfer in transfers:
+            await self.session.delete(transfer)
+        await self.session.flush()
+
         await self.session.delete(cash_out)
         await self.session.flush()
+
+        for member_id in affected_member_ids:
+            await recalculate(self.session, member_id)
 
         await log_activity(
             self.session,

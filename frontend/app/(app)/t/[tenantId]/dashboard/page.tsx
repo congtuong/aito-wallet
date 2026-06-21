@@ -2,44 +2,48 @@
 
 import { use, useEffect, useRef, useState, useCallback } from "react";
 import gsap from "gsap";
+import Link from "next/link";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  CalendarClock,
+  ChevronRight,
+  Loader2,
+  PlusCircle,
+  Send,
+  Settings,
+  Share2,
+  UserPlus,
+  Wallet,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   tenantApi,
   memberApi,
   cashOutApi,
   transferApi,
   reportApi,
+  recurringApi,
   formatVnd,
 } from "@/lib/api";
 import type {
-  TenantResponse,
-  MemberResponse,
   CashOutResponse,
-  TransferResponse,
+  DebtSummaryResponse,
+  MemberResponse,
+  RecurringCashOutResponse,
   ReportSummary,
+  TenantResponse,
+  TransferResponse,
 } from "@/lib/types";
-import {
-  Users,
-  TrendingUp,
-  Clock,
-  Loader2,
-  PlusCircle,
-  UserPlus,
-  Wallet,
-  AlertCircle,
-  ChevronRight,
-  ArrowUpRight,
-  Share2,
-  Settings,
-  Send,
-} from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import Link from "next/link";
 import { useQuickAction } from "@/lib/quick-action-context";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
-import { PortfolioSummaryCards } from "@/components/dashboard/PortfolioSummaryCards";
+import { MyPositionCard } from "@/components/dashboard/MyPositionCard";
+import { ThisMonthStats } from "@/components/dashboard/ThisMonthStats";
+import { ActionQueue } from "@/components/dashboard/ActionQueue";
+import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { cn } from "@/lib/utils";
@@ -51,19 +55,27 @@ export default function DashboardPage({
 }) {
   const { tenantId } = use(params);
   const containerRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
 
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
   const [members, setMembers] = useState<MemberResponse[]>([]);
   const [recentCashOuts, setRecentCashOuts] = useState<CashOutResponse[]>([]);
-  const [processingTransfers, setProcessingTransfers] = useState<
-    TransferResponse[]
-  >([]);
+  const [chartCashOuts, setChartCashOuts] = useState<CashOutResponse[]>([]);
+  const [allTransfers, setAllTransfers] = useState<TransferResponse[]>([]);
+  const [pendingTransfers, setPendingTransfers] = useState<TransferResponse[]>(
+    [],
+  );
   const [reportSummary, setReportSummary] = useState<ReportSummary | null>(
     null,
   );
+  const [debtSummary, setDebtSummary] = useState<DebtSummaryResponse | null>(
+    null,
+  );
+  const [upcomingRecurring, setUpcomingRecurring] = useState<
+    RecurringCashOutResponse[]
+  >([]);
+
   const { open: openQuickAction } = useQuickAction();
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
@@ -73,21 +85,31 @@ export default function DashboardPage({
     currentMember?.role === "admin" || currentMember?.role === "owner";
 
   const refreshData = useCallback(() => {
-    // Note: We do not call setIsLoading(true) here synchronously to avoid cascading renders.
-    // It is handled by the render-phase sync below when tenantId changes.
     Promise.allSettled([
       tenantApi.get(tenantId),
       memberApi.list(tenantId),
       cashOutApi.list(tenantId, { limit: "5" }),
+      cashOutApi.list(tenantId, { limit: "200" }),
       transferApi.list(tenantId, 1, 100, "progressing"),
+      transferApi.list(tenantId, 1, 200),
       reportApi.summary(tenantId),
+      transferApi
+        .debtSummary(tenantId)
+        .catch(() => null as unknown as DebtSummaryResponse),
+      recurringApi.list(tenantId, 1, 5).catch(
+        () => ({ items: [] }) as unknown as { items: RecurringCashOutResponse[] },
+      ),
     ]).then(
       ([
         tenantResult,
         membersResult,
         cashOutsResult,
+        cashOutsChartResult,
         transfersResult,
+        transfersAllResult,
         reportResult,
+        debtResult,
+        recurringResult,
       ]) => {
         if (tenantResult.status === "fulfilled" && tenantResult.value) {
           setTenant(tenantResult.value);
@@ -98,11 +120,34 @@ export default function DashboardPage({
         if (cashOutsResult.status === "fulfilled" && cashOutsResult.value) {
           setRecentCashOuts(cashOutsResult.value.items);
         }
+        if (cashOutsChartResult.status === "fulfilled" && cashOutsChartResult.value) {
+          setChartCashOuts(cashOutsChartResult.value.items);
+        }
         if (transfersResult.status === "fulfilled" && transfersResult.value) {
-          setProcessingTransfers(transfersResult.value.items);
+          setPendingTransfers(transfersResult.value.items);
+        }
+        if (transfersAllResult.status === "fulfilled" && transfersAllResult.value) {
+          setAllTransfers(transfersAllResult.value.items);
         }
         if (reportResult.status === "fulfilled" && reportResult.value) {
           setReportSummary(reportResult.value);
+        }
+        if (debtResult.status === "fulfilled" && debtResult.value) {
+          setDebtSummary(debtResult.value as DebtSummaryResponse);
+        }
+        if (recurringResult.status === "fulfilled" && recurringResult.value) {
+          const items = (recurringResult.value as { items: RecurringCashOutResponse[] })
+            .items;
+          setUpcomingRecurring(
+            items
+              .filter((r) => r.is_active && r.next_run)
+              .sort(
+                (a, b) =>
+                  new Date(a.next_run ?? 0).getTime() -
+                  new Date(b.next_run ?? 0).getTime(),
+              )
+              .slice(0, 3),
+          );
         }
         setIsLoading(false);
       },
@@ -122,115 +167,23 @@ export default function DashboardPage({
   useEffect(() => {
     if (!isLoading) {
       const ctx = gsap.context(() => {
-        // 1. Staged Header Entrance
         gsap.fromTo(
           ".animate-header",
-          { y: -30, opacity: 0 },
-          { y: 0, opacity: 1, duration: 1, ease: "expo.out" },
+          { y: -20, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
         );
-
-        // 2. High-energy Stagger for Quick Actions
         gsap.fromTo(
-          ".animate-action",
-          { scale: 0.4, opacity: 0, rotateY: 45 },
-          {
-            scale: 1,
-            opacity: 1,
-            rotateY: 0,
-            duration: 0.8,
-            stagger: {
-              amount: 0.4,
-              from: "start",
-            },
-            ease: "elastic.out(1, 0.75)",
-            delay: 0.1,
-          },
-        );
-
-        // 3. Stats Cards Reveal
-        gsap.fromTo(
-          ".animate-card",
-          { y: 40, opacity: 0 },
+          ".animate-section",
+          { y: 16, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.8,
-            stagger: 0.1,
-            ease: "power3.out",
-            delay: 0.4,
+            duration: 0.5,
+            stagger: 0.08,
+            ease: "power2.out",
+            delay: 0.15,
           },
         );
-
-        // 4. Subtle "Breathing" for Primary Action
-        gsap.to(".primary-action-glow", {
-          opacity: 0.4,
-          scale: 1.2,
-          duration: 2,
-          repeat: -1,
-          yoyo: true,
-          ease: "sine.inOut",
-        });
-
-        // 5. Magnetic Hover Setup for Actions
-        const actions = document.querySelectorAll(".animate-action");
-        const mouseListeners: Array<{
-          target: HTMLElement;
-          move: (e: MouseEvent) => void;
-          leave: () => void;
-        }> = [];
-
-        actions.forEach((el) => {
-          const btn = el as HTMLElement;
-          let rafId: number;
-
-          const handleMove = (e: MouseEvent) => {
-            if (rafId) cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(() => {
-              const rect = btn.getBoundingClientRect();
-              const x = e.clientX - rect.left - rect.width / 2;
-              const y = e.clientY - rect.top - rect.height / 2;
-
-              gsap.to(btn, {
-                x: x * 0.15,
-                y: y * 0.15,
-                rotateX: -y * 0.1,
-                rotateY: x * 0.1,
-                duration: 0.4,
-                ease: "power2.out",
-                overwrite: "auto",
-              });
-            });
-          };
-
-          const handleLeave = () => {
-            if (rafId) cancelAnimationFrame(rafId);
-            gsap.to(btn, {
-              x: 0,
-              y: 0,
-              rotateX: 0,
-              rotateY: 0,
-              duration: 0.6,
-              ease: "elastic.out(1, 0.3)",
-              overwrite: "auto",
-            });
-          };
-
-          btn.addEventListener("mousemove", handleMove as EventListener);
-          btn.addEventListener("mouseleave", handleLeave as EventListener);
-          mouseListeners.push({
-            target: btn,
-            move: handleMove,
-            leave: handleLeave,
-          });
-        });
-
-        // Cleanup function for listeners
-        return () => {
-          mouseListeners.forEach(({ target, move, leave }) => {
-            target.removeEventListener("mousemove", move as EventListener);
-            target.removeEventListener("mouseleave", leave as EventListener);
-          });
-        };
       }, containerRef);
       return () => ctx.revert();
     }
@@ -244,270 +197,246 @@ export default function DashboardPage({
     );
   }
 
-  const negativeMembers = members.filter((m) => m.remaining_debt > 0);
-  const pendingReviewsCount =
-    recentCashOuts.filter((m) => m.status === "open").length +
-    processingTransfers.length;
+  const myRemainingAmount = currentMember?.remaining_debt ?? 0;
+  const myCredit = currentMember?.credit ?? 0;
+  // net = credit (others owe me) - remaining_debt (I owe others)
+  const myNetPosition = myCredit - myRemainingAmount;
+  const myPendingFromSummary = debtSummary?.my_pending_amount ?? 0;
 
   return (
-    <div ref={containerRef} className="space-y-10 pb-12">
-      {/* Premium Hero Card */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-6 md:p-8 rounded-[2rem] md:rounded-[2.5rem] border border-primary/5 shadow-sm">
-        <div className="flex items-center gap-6">
-          <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
-            <TrendingUp className="h-8 w-8" />
-          </div>
-          <div className="space-y-1">
-            <h1 className="text-4xl font-heading font-black tracking-tight text-foreground flex items-center gap-3">
-              {tenant?.name || t("dashboard.titleFallback")}
-            </h1>
-            <p className="text-muted-foreground font-medium italic">
-              {t("dashboard.heroSubtitle")}
-            </p>
-          </div>
+    <div ref={containerRef} className="space-y-6 pb-12">
+      {/* Hero strip */}
+      <div className="animate-header flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">
+            {tenant?.name || t("dashboard.titleFallback")}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {user?.name
+              ? t("dashboard.greeting", { name: user.name.split(" ")[0] })
+              : t("dashboard.heroSubtitle")}
+          </p>
         </div>
-
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <Button
-            variant="outline"
-            className="h-12 px-6 rounded-xl border-primary/10 font-bold bg-card hover:bg-muted text-primary"
-            onClick={() => {
-              const url = `${window.location.origin}/t/${tenantId}/share`;
-              navigator.clipboard.writeText(url);
-              toast.success(t("dashboard.shareCopied"));
-            }}
-          >
-            <Share2 className="mr-2 h-5 w-5" />
-            {t("dashboard.shareGroup")}
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          className="h-9 rounded-lg"
+          onClick={() => {
+            const url = `${window.location.origin}/t/${tenantId}/share`;
+            navigator.clipboard.writeText(url);
+            toast.success(t("dashboard.shareCopied"));
+          }}
+        >
+          <Share2 className="mr-2 h-4 w-4" />
+          {t("dashboard.shareGroup")}
+        </Button>
       </div>
 
-      {/* Premium Quick Action Bar */}
-      <div
-        ref={actionsRef}
-        className={cn(
-          "flex md:grid gap-6 animate-action-container overflow-x-auto pb-4 md:pb-0 scrollbar-none -mx-4 px-4 md:mx-0 md:px-0 [perspective:1000px]",
-          isAdmin ? "md:grid-cols-5" : "md:grid-cols-3",
-        )}
-      >
-        <button
-          onClick={() => openQuickAction("expense")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-gradient-to-br from-primary to-indigo-600 p-5 md:p-6 text-left shadow-xl shadow-primary/20 hover:shadow-primary/40 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
-        >
-          {/* Breathing Glow Element */}
-          <div className="primary-action-glow absolute inset-0 bg-white/20 blur-2xl opacity-0 rounded-full" />
+      {/* Top row: My Position + Quick Actions */}
+      <div className="animate-section grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-1">
+          <MyPositionCard
+            tenantId={tenantId}
+            myRemainingAmount={myRemainingAmount}
+            myCredit={myCredit}
+            myNetPosition={myNetPosition}
+          />
+        </div>
 
-          <div className="absolute -top-2 -right-2 p-0 opacity-15 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
-            <PlusCircle className="h-20 w-20 text-white" />
-          </div>
-          <div className="relative z-10 pointer-events-none">
-            <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center mb-3">
-              <PlusCircle className="h-5 w-5 text-white" />
-            </div>
-            <p className="font-black text-white text-lg leading-tight mb-0.5">
-              {t("dashboard.actions.splitExpense")}
-            </p>
-            <p className="text-[10px] text-white/70 uppercase font-black tracking-widest">
-              {t("dashboard.actions.instantRecording")}
-            </p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => openQuickAction("transfer")}
-          className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
-        >
-          <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
-            <Send className="h-20 w-20 text-primary" />
-          </div>
-          <div className="relative z-10 pointer-events-none">
-            <div className="h-10 w-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <Send className="h-5 w-5 text-sky-500" />
-            </div>
-            <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              Send P2P Payment
-            </p>
-            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              Direct transfer
-            </p>
-          </div>
-        </button>
-
-        {isAdmin && (
-          <button
-            onClick={() => openQuickAction("topup")}
-            className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
-          >
-            <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
-              <Wallet className="h-20 w-20 text-primary" />
-            </div>
-            <div className="relative z-10 pointer-events-none">
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                <Wallet className="h-5 w-5 text-emerald-500" />
+        {/* Quick Actions */}
+        <Card className="animate-section rounded-xl border border-border bg-card lg:col-span-2">
+          <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            <button
+              onClick={() => openQuickAction("expense")}
+              className="group flex items-center gap-3 rounded-lg border border-border bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left"
+            >
+              <div className="h-8 w-8 rounded-md bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <PlusCircle className="h-4 w-4" />
               </div>
-              <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-                {t("dashboard.actions.recordTopup")}
-              </p>
-              <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-                {t("dashboard.actions.paymentReceived")}
-              </p>
-            </div>
-          </button>
-        )}
-
-        {isAdmin && (
-          <button
-            onClick={() => openQuickAction("member")}
-            className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto"
-          >
-            <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:rotate-12 transition-transform duration-700 pointer-events-none">
-              <UserPlus className="h-20 w-20 text-primary" />
-            </div>
-            <div className="relative z-10 pointer-events-none">
-              <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                <UserPlus className="h-5 w-5 text-blue-500" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">
+                  {t("dashboard.actions.splitExpense")}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {t("dashboard.actions.instantRecording")}
+                </p>
               </div>
-              <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-                {t("dashboard.actions.addMember")}
-              </p>
-              <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-                {t("dashboard.actions.newMember")}
-              </p>
-            </div>
-          </button>
-        )}
+            </button>
 
-        <Link
-          href={`/t/${tenantId}/settings`}
-          className="animate-action group relative h-32 rounded-[2rem] bg-card border border-primary/5 p-5 md:p-6 text-left shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/10 transition-all duration-300 overflow-hidden shrink-0 w-[160px] md:w-auto block"
-        >
-          <div className="absolute -top-2 -right-2 p-0 opacity-5 group-hover:scale-110 group-hover:-rotate-12 transition-transform duration-700 pointer-events-none">
-            <Settings className="h-20 w-20 text-primary" />
-          </div>
-          <div className="relative z-10 pointer-events-none">
-            <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <Settings className="h-5 w-5 text-amber-500" />
-            </div>
-            <p className="font-black text-foreground text-lg leading-tight mb-0.5 group-hover:text-primary transition-colors">
-              {t("dashboard.actions.settings")}
-            </p>
-            <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-              {t("dashboard.actions.manageGroup")}
-            </p>
-          </div>
-        </Link>
+            <button
+              onClick={() => openQuickAction("transfer")}
+              className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
+            >
+              <div className="h-8 w-8 rounded-md bg-sky-500/10 flex items-center justify-center text-sky-600 shrink-0">
+                <Send className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">
+                  {t("dashboard.actions.sendP2P")}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {t("dashboard.actions.directTransfer")}
+                </p>
+              </div>
+            </button>
+
+            {isAdmin && (
+              <button
+                onClick={() => openQuickAction("topup")}
+                className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
+              >
+                <div className="h-8 w-8 rounded-md bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
+                  <Wallet className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">
+                    {t("dashboard.actions.recordTopup")}
+                  </p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {t("dashboard.actions.paymentReceived")}
+                  </p>
+                </div>
+              </button>
+            )}
+
+            {isAdmin && (
+              <button
+                onClick={() => openQuickAction("member")}
+                className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
+              >
+                <div className="h-8 w-8 rounded-md bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
+                  <UserPlus className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">
+                    {t("dashboard.actions.addMember")}
+                  </p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {t("dashboard.actions.newMember")}
+                  </p>
+                </div>
+              </button>
+            )}
+
+            <Link
+              href={`/t/${tenantId}/settings`}
+              className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
+            >
+              <div className="h-8 w-8 rounded-md bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
+                <Settings className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">
+                  {t("dashboard.actions.settings")}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {t("dashboard.actions.manageGroup")}
+                </p>
+              </div>
+            </Link>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Portfolio Summary */}
-      <PortfolioSummaryCards members={members} reportSummary={reportSummary} />
-
-      {/* Needs Attention Section */}
-      <div className="animate-card space-y-6">
-        <h2 className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-amber-500" />
-          {t("dashboard.attention.title")}
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <Link href={`/t/${tenantId}/members`}>
-            <Card className="rounded-[2rem] border-primary/5 bg-amber-500/5 hover:bg-amber-500/10 transition-colors cursor-pointer">
-              <CardContent className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-xl bg-amber-500/10 flex items-center justify-center">
-                    <Users className="h-6 w-6 text-amber-600" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-lg">
-                      {t("dashboard.attention.membersInDebt", {
-                        count: negativeMembers.length,
-                      })}
-                    </p>
-                    <p className="text-sm text-muted-foreground font-medium">
-                      {t("dashboard.attention.actionRecommended")}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-muted-foreground" />
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link href={`/t/${tenantId}/finance`}>
-            <Card className="rounded-[2rem] border-primary/5 bg-blue-500/5 hover:bg-blue-500/10 transition-colors cursor-pointer">
-              <CardContent className="p-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-xl bg-blue-500/10 flex items-center justify-center">
-                    <Clock className="h-6 w-6 text-blue-600" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-lg">
-                      {t("dashboard.attention.pendingReviews", {
-                        count: pendingReviewsCount,
-                      })}
-                    </p>
-                    <p className="text-sm text-muted-foreground font-medium">
-                      {t("dashboard.attention.unconfirmed")}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-muted-foreground" />
-              </CardContent>
-            </Card>
-          </Link>
-        </div>
+      {/* This Month stats */}
+      <div className="animate-section">
+        <ThisMonthStats
+          reportSummary={reportSummary}
+          memberCount={members.length}
+        />
       </div>
 
-      {/* Recent Activity */}
-      <div className="animate-card space-y-6">
-        <div className="flex justify-between items-center px-2">
-          <h2 className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground">
-            {t("dashboard.recent.title")}
-          </h2>
-          <Link
-            href={`/t/${tenantId}/finance`}
-            className="text-xs font-black uppercase tracking-widest text-primary flex items-center gap-1 hover:gap-2 transition-all"
-          >
-            {t("dashboard.recent.seeAll")} <ChevronRight className="h-3 w-3" />
-          </Link>
+      {/* Charts */}
+      <DashboardCharts
+        members={members}
+        cashOuts={chartCashOuts}
+        transfers={allTransfers}
+      />
+
+      {/* Bottom row: Action Queue + Recent Activity */}
+      <div className="animate-section grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-1">
+          <ActionQueue
+            tenantId={tenantId}
+            pendingSettlementCount={myPendingFromSummary > 0 ? 1 : 0}
+            pendingTransfers={pendingTransfers}
+            upcomingRecurring={upcomingRecurring}
+          />
         </div>
-        <Card className="rounded-[2rem] md:rounded-[2.5rem] border-primary/5 bg-card shadow-sm overflow-hidden">
-          <CardContent className="p-2 space-y-1">
-            <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
+
+        <Card className="animate-section rounded-xl border border-border bg-card overflow-hidden lg:col-span-2">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {t("dashboard.recent.title")}
+              </p>
+              <Link
+                href={`/t/${tenantId}/finance`}
+                className="text-xs font-medium text-primary flex items-center gap-1 hover:gap-1.5 transition-all"
+              >
+                {t("dashboard.recent.seeAll")}{" "}
+                <ChevronRight className="h-3 w-3" />
+              </Link>
+            </div>
+
+            <div className="max-h-[50vh] overflow-y-auto custom-scrollbar">
               {recentCashOuts.length === 0 ? (
-                <p className="text-center py-12 text-muted-foreground italic">
+                <p className="text-center py-10 text-sm text-muted-foreground">
                   {t("dashboard.recent.empty")}
                 </p>
               ) : (
-                recentCashOuts.map((cashOut) => (
-                  <div
-                    key={cashOut.id}
-                    className="group flex items-center justify-between p-4 rounded-[1.5rem] hover:bg-muted transition-colors"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-10 w-10 rounded-xl bg-destructive/5 flex items-center justify-center text-destructive">
-                        <ArrowUpRight className="h-5 w-5" />
+                <div className="divide-y divide-border">
+                  {recentCashOuts.map((co) => {
+                    const isOut = co.status !== "cancelled";
+                    return (
+                      <div
+                        key={co.id}
+                        className="flex items-center justify-between gap-3 py-2.5 px-1 hover:bg-muted/30 transition-colors rounded-md"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={cn(
+                              "h-8 w-8 rounded-md flex items-center justify-center shrink-0",
+                              isOut
+                                ? "bg-destructive/10 text-destructive"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            {isOut ? (
+                              <ArrowUpRight className="h-4 w-4" />
+                            ) : (
+                              <ArrowDownRight className="h-4 w-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">
+                              {co.title}
+                            </p>
+                            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                              <CalendarClock className="h-3 w-3" />
+                              {new Date(co.created_at).toLocaleDateString(
+                                intlLocale,
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p
+                            className={cn(
+                              "text-sm font-semibold tabular-nums",
+                              isOut ? "text-destructive" : "text-muted-foreground",
+                            )}
+                          >
+                            {isOut ? "-" : "+"}
+                            {formatVnd(co.total_amount)}
+                          </p>
+                          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            {co.status}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-bold text-sm group-hover:text-primary transition-colors">
-                          {cashOut.title}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
-                          {new Date(cashOut.created_at).toLocaleDateString(
-                            intlLocale,
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-black text-sm text-destructive">
-                        -{formatVnd(cashOut.total_amount)}
-                      </p>
-                      <span className="text-[9px] font-black uppercase bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
-                        {cashOut.status}
-                      </span>
-                    </div>
-                  </div>
-                ))
+                    );
+                  })}
+                </div>
               )}
             </div>
           </CardContent>

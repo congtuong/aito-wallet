@@ -11,12 +11,14 @@ import {
 import { memberApi } from '@/lib/api'
 import type { MemberResponse } from '@/lib/types'
 import { useLocale } from '@/lib/locale-context'
+import { cn } from '@/lib/utils'
 
 interface MemberSelectorProps {
   tenantId: string
   value?: string
   onChange: (memberId: string) => void
   label?: string
+  error?: string
 }
 
 export function MemberSelector({
@@ -24,6 +26,7 @@ export function MemberSelector({
   value,
   onChange,
   label,
+  error,
 }: MemberSelectorProps) {
   const { t } = useLocale()
   const [members, setMembers] = useState<MemberResponse[]>([])
@@ -56,7 +59,13 @@ export function MemberSelector({
     <div className="space-y-2">
       {label && <label className="text-sm font-medium text-foreground">{label}</label>}
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="bg-background">
+        <SelectTrigger
+          className={cn(
+            'bg-background',
+            error && 'border-destructive ring-1 ring-destructive/40 focus:ring-destructive',
+          )}
+          aria-invalid={error ? true : undefined}
+        >
           <SelectValue placeholder={t('members.selector.placeholder')} />
         </SelectTrigger>
         <SelectContent>
@@ -67,6 +76,11 @@ export function MemberSelector({
           ))}
         </SelectContent>
       </Select>
+      {error && (
+        <p className="text-xs font-medium text-destructive" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

@@ -10,7 +10,6 @@ export const common: Dictionary = {
   'common.dashboard': 'Dashboard',
   'common.finance': 'Finance',
   'common.community': 'Community',
-  'common.debts': 'Debts',
   'common.notifications': 'Notifications',
   'common.loading': 'Loading...',
   'common.courtpay': 'CourtPay',

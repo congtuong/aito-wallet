@@ -47,4 +47,7 @@ export const settlement: Dictionary = {
   'settlement.tab.statusPending': 'Pending',
   'settlement.tab.statusPaid': 'Paid',
   'settlement.tab.statusCancelled': 'Cancelled',
+  'settlement.bulkCreateSelfSuccess': 'Net settlements created for your debts',
+  'settlement.bulkCreateTenantSuccess': 'All net settlements created',
+  'settlement.bulkCreateFailed': 'Failed to create net settlements',
 };

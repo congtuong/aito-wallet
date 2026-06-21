@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   buildLineItemSubmission,
@@ -33,6 +33,8 @@ import { MemberSelector } from "@/components/MemberSelector";
 import { LineItemsForm } from "@/components/LineItemsForm";
 import { Loader2 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
+import { cn } from "@/lib/utils";
+import type { LineItemFieldErrors } from "@/components/LineItemsForm";
 
 const CATEGORIES: CashOutCategory[] = [
   "booking",
@@ -78,6 +80,15 @@ export function CashOutForm({
   const [discountAmount, setDiscountAmount] = useState(initialData?.discount_amount || 0);
   const [notes, setNotes] = useState(initialData?.notes || "");
 
+  const [paidByError, setPaidByError] = useState<string | null>(null);
+  const [discountError, setDiscountError] = useState<string | null>(null);
+  const [lineItemErrors, setLineItemErrors] = useState<Record<number, LineItemFieldErrors>>({});
+  const [lineItemMessages, setLineItemMessages] = useState<Record<number, string>>({});
+
+  const paidByRef = useRef<HTMLDivElement | null>(null);
+  const discountRef = useRef<HTMLDivElement | null>(null);
+  const lineItemsRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (initialMembers) {
       setMembers(initialMembers);
@@ -110,49 +121,96 @@ export function CashOutForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!paidById) {
-      toast.error(t("cashOut.form.toast.fillRequired"));
-      return;
-    }
+    const nextPaidByError: string | null = !paidById
+      ? t("cashOut.form.toast.fillRequired")
+      : null;
+    setPaidByError(nextPaidByError);
 
-    const normalizedLineItems = lineItems.map(buildLineItemSubmission)
-    const validLineItems = normalizedLineItems.filter(
-      (item) => item.description && item.unit_price > 0 && item.participant_ids.length > 0
+    const nextLineItemErrors: Record<number, LineItemFieldErrors> = {};
+    const nextLineItemMessages: Record<number, string> = {};
+    let firstErroringLineIndex: number | null = null;
+    lineItems.forEach((item, index) => {
+      const fieldErrors: LineItemFieldErrors = {};
+      if (!item.description.trim()) {
+        fieldErrors.description = true;
+      }
+      if (item.unit_price <= 0 || item.quantity <= 0) {
+        fieldErrors.unitPrice = true;
+      }
+      if (item.participant_ids.length === 0) {
+        fieldErrors.participants = true;
+      }
+      const builtItem = buildLineItemSubmission(item);
+      const message = getLineItemValidationError(builtItem);
+      if (Object.values(fieldErrors).some(Boolean) || message) {
+        nextLineItemErrors[index] = fieldErrors;
+        if (message) {
+          nextLineItemMessages[index] = message;
+        }
+        if (firstErroringLineIndex === null) {
+          firstErroringLineIndex = index;
+        }
+      }
+    });
+
+    const hasAnyValidLine = lineItems.some(
+      (item) =>
+        item.description.trim() &&
+        item.unit_price > 0 &&
+        item.participant_ids.length > 0
     );
 
-    if (validLineItems.length === 0) {
-      toast.error(t("cashOut.form.toast.addLineItem"));
-      return;
-    }
+    const normalizedLineItems = lineItems
+      .map(buildLineItemSubmission)
+      .filter(
+        (item) => item.description && item.unit_price > 0 && item.participant_ids.length > 0
+      );
 
-    const validationError = validLineItems
-      .map(getLineItemValidationError)
-      .find((error) => error !== null)
+    const total = calculateLineItemsTotal(lineItems);
 
-    if (validationError) {
-      toast.error(validationError);
-      return;
-    }
-
-    const total = calculateLineItemsTotal(validLineItems);
-
+    let nextDiscountError: string | null = null;
     if (discountAmount < 0) {
-      toast.error("Cash-out discount cannot be negative");
-      return;
+      nextDiscountError = "Cash-out discount cannot be negative";
+    } else if (discountAmount > total) {
+      nextDiscountError = "Cash-out discount cannot exceed remaining line total";
+    } else if (total - discountAmount <= 0) {
+      nextDiscountError = t("cashOut.form.toast.totalPositive");
     }
+    setDiscountError(nextDiscountError);
 
-    if (discountAmount > total) {
-      toast.error("Cash-out discount cannot exceed remaining line total");
-      return;
-    }
+    setLineItemErrors(nextLineItemErrors);
+    setLineItemMessages(nextLineItemMessages);
 
-    if (total - discountAmount <= 0) {
-      toast.error(t("cashOut.form.toast.totalPositive"));
+    const hasLineErrors = Object.keys(nextLineItemErrors).length > 0;
+
+    if (
+      nextPaidByError ||
+      hasLineErrors ||
+      !hasAnyValidLine ||
+      nextDiscountError
+    ) {
+      toast.error(t("cashOut.form.toast.fillRequired"));
+
+      if (nextPaidByError && paidByRef.current) {
+        paidByRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (firstErroringLineIndex !== null && lineItemsRef.current) {
+        const cards = lineItemsRef.current.querySelectorAll(
+          "[data-line-item-card]"
+        );
+        const card = cards[firstErroringLineIndex] as HTMLElement | undefined;
+        card?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (nextDiscountError && discountRef.current) {
+        discountRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
 
     const effectiveTitle =
-      title || validLineItems[0]?.description || "Untitled";
+      title || normalizedLineItems[0]?.description || "Untitled";
 
     setIsSubmitting(true);
     try {
@@ -161,7 +219,7 @@ export function CashOutForm({
         title: effectiveTitle,
         category,
         discount_amount: discountAmount,
-        line_items: validLineItems,
+        line_items: normalizedLineItems,
         notes: notes || null,
       });
     } catch (error) {
@@ -216,36 +274,70 @@ export function CashOutForm({
             </Select>
           </div>
 
-          <MemberSelector
-            tenantId={tenantId}
-            value={paidById}
-            onChange={setPaidById}
-            label={t("cashOut.form.paidBy") + " *"}
-          />
+          <div ref={paidByRef}>
+            <MemberSelector
+              tenantId={tenantId}
+              value={paidById}
+              onChange={(value) => {
+                setPaidById(value);
+                if (paidByError) {
+                  setPaidByError(null);
+                }
+              }}
+              label={t("cashOut.form.paidBy") + " *"}
+              error={paidByError ?? undefined}
+            />
+          </div>
 
-          <div className="space-y-2">
+          <div ref={discountRef} className="space-y-2">
             <Label htmlFor="discount_amount" className="text-foreground">Cash-out discount</Label>
             <Input
               id="discount_amount"
               type="number"
               min={0}
               step={1000}
-              value={discountAmount || ""}
-              onChange={(e) => setDiscountAmount(parseInt(e.target.value, 10) || 0)}
-              className="bg-background"
+              value={discountAmount}
+              placeholder="0"
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                setDiscountAmount(Number.isNaN(parsed) ? 0 : parsed);
+                if (discountError) {
+                  setDiscountError(null);
+                }
+              }}
+              className={cn(
+                "bg-background",
+                discountError && "border-destructive ring-1 ring-destructive/40 focus-visible:ring-destructive"
+              )}
+              aria-invalid={discountError ? true : undefined}
             />
             <p className="text-xs text-muted-foreground">
               Remaining after line discounts: {calculateLineItemsTotal(lineItems) - discountAmount > 0 ? calculateLineItemsTotal(lineItems) - discountAmount : 0}
             </p>
+            {discountError && (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {discountError}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      <LineItemsForm
-        items={lineItems}
-        members={members}
-        onChange={setLineItems}
-      />
+      <div ref={lineItemsRef}>
+        <LineItemsForm
+          items={lineItems}
+          members={members}
+          onChange={(next) => {
+            setLineItems(next);
+            if (Object.keys(lineItemErrors).length > 0 || Object.keys(lineItemMessages).length > 0) {
+              setLineItemErrors({});
+              setLineItemMessages({});
+            }
+          }}
+          itemErrors={lineItemErrors}
+          itemMessages={lineItemMessages}
+        />
+      </div>
 
       <Card className="bg-card">
         <CardHeader>

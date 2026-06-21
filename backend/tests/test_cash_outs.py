@@ -286,6 +286,57 @@ class TestCashOutService:
         result = await db_session.execute(stmt)
         assert result.scalar_one_or_none() is None
 
+    async def test_delete_cash_out_cascades_pending_transfers(
+        self, db_session: AsyncSession
+    ):
+        """Deleting an open cash-out with pending transfers must succeed and
+        remove the orphaned transfers (regression: FK used to block delete)."""
+        from app.models.transfer import Transfer
+
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court booking",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id],
+                }
+            ],
+        )
+
+        # A pending transfer tied to this cash-out exists after creation.
+        stmt = select(Transfer).where(Transfer.cash_out_id == cash_out.id)
+        transfers = (await db_session.execute(stmt)).scalars().all()
+        assert len(transfers) > 0
+
+        result = await service.delete(cash_out.id)
+        assert result is True
+
+        # Cash-out gone
+        stmt = select(CashOut).where(CashOut.id == cash_out.id)
+        assert (await db_session.execute(stmt)).scalar_one_or_none() is None
+
+        # Orphaned transfers removed too
+        stmt = select(Transfer).where(
+            Transfer.cash_out_id == cash_out.id
+        )
+        assert (await db_session.execute(stmt)).scalars().all() == []  # noqa: E501
+
     async def test_create_cash_out_rejects_non_tenant_participant(
         self, db_session: AsyncSession
     ):

@@ -47,4 +47,7 @@ export const settlement: Dictionary = {
   'settlement.tab.statusCancelled': 'Đã huỷ',
   'settlement.qr.overpaymentWarning': 'Phát hiện thanh toán thừa',
   'settlement.qr.creditCreated': '{{amount}} sẽ được thêm vào tín dụng cho các khoản nợ sau.',
+  'settlement.bulkCreateSelfSuccess': 'Đã tạo tất toán rút gọn cho các khoản nợ của bạn',
+  'settlement.bulkCreateTenantSuccess': 'Đã tạo tất cả tất toán rút gọn',
+  'settlement.bulkCreateFailed': 'Không thể tạo tất toán rút gọn',
 };

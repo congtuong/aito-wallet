@@ -55,18 +55,27 @@ const caseExpenses = [
 
 const playerChips = ["TN", "MH", "LA", "PQ", "HD", "VK", "AN", "BT"];
 
+const handoffFeatures = [
+  { icon: FileScan, label: "Scan" },
+  { icon: Gauge, label: "Split" },
+  { icon: QrCode, label: "Collect" },
+  { icon: ShieldCheck, label: "Audit" },
+  { icon: Zap, label: "Settle" },
+];
+
 const transferCards = [
-  { name: "Linh", amount: "+320.000đ", note: "Thanh toán xong", initials: "LI", startX: -1500, startY: -260, clusterX: -174, clusterY: -126, rotate: -7, gradient: "from-[#E9FFF3] via-[#F8FFF9] to-[#9BE3C6]", accent: "bg-[#0FA866]", text: "text-[#08734E]", icon: "check" },
-  { name: "Mai", amount: "+490.000đ", note: "Sân + cầu", initials: "MA", startX: -260, startY: -1050, clusterX: 0, clusterY: -132, rotate: 4, gradient: "from-[#FFF8E8] via-[#FFF1D7] to-[#FFB65E]", accent: "bg-[#D9154F]", text: "text-[#B45A0D]", icon: "crown" },
-  { name: "Minh", amount: "+490.000đ", note: "Đã quét QR", initials: "MI", startX: 1500, startY: -260, clusterX: 174, clusterY: -126, rotate: 7, gradient: "from-[#EDF4FF] via-[#F7FAFF] to-[#9CB8F5]", accent: "bg-[#245CC8]", text: "text-[#2559B3]", icon: "qr" },
-  { name: "Huy", amount: "+320.000đ", note: "Khách vãng lai", initials: "HU", startX: -1260, startY: 900, clusterX: -88, clusterY: 130, rotate: -5, gradient: "from-[#FFF0F4] via-[#FFF7F5] to-[#FF9EB4]", accent: "bg-[#FF4D55]", text: "text-[#C93458]", icon: "heart" },
-  { name: "An", amount: "+250.000đ", note: "Chuyển khoản", initials: "AN", startX: 1260, startY: 900, clusterX: 88, clusterY: 130, rotate: 5, gradient: "from-[#F5EDFF] via-[#FCF8FF] to-[#B996F0]", accent: "bg-[#7135C8]", text: "text-[#6430A8]", icon: "shield" },
+  { name: "Phát", amount: "+320.000đ", note: "Thanh toán xong", initials: "Momo", startX: -1500, startY: -260, clusterX: -174, clusterY: -126, rotate: -7, gradient: "from-[#E9FFF3] via-[#F8FFF9] to-[#9BE3C6]", accent: "bg-[#0FA866]", text: "text-[#08734E]", icon: "check" },
+  { name: "Tường", amount: "+490.000đ", note: "Sân + cầu", initials: "Techcombank", startX: -260, startY: -1050, clusterX: 0, clusterY: -132, rotate: 4, gradient: "from-[#FFF8E8] via-[#FFF1D7] to-[#FFB65E]", accent: "bg-[#D9154F]", text: "text-[#B45A0D]", icon: "crown" },
+  { name: "Đạt", amount: "+490.000đ", note: "Đã quét QR", initials: "Cake", startX: 1500, startY: -260, clusterX: 174, clusterY: -126, rotate: 7, gradient: "from-[#EDF4FF] via-[#F7FAFF] to-[#9CB8F5]", accent: "bg-[#245CC8]", text: "text-[#2559B3]", icon: "qr" },
+  { name: "Quân", amount: "+320.000đ", note: "Khách vãng lai", initials: "MBbank", startX: -1260, startY: 900, clusterX: -88, clusterY: 130, rotate: -5, gradient: "from-[#FFF0F4] via-[#FFF7F5] to-[#FF9EB4]", accent: "bg-[#FF4D55]", text: "text-[#C93458]", icon: "heart" },
+  { name: "Thư", amount: "+250.000đ", note: "Chuyển khoản", initials: "VPbank", startX: 1260, startY: 900, clusterX: 88, clusterY: 130, rotate: 5, gradient: "from-[#F5EDFF] via-[#FCF8FF] to-[#B996F0]", accent: "bg-[#7135C8]", text: "text-[#6430A8]", icon: "shield" },
 ];
 
 
 const topbarThemes = [
   { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
   { trigger: ".proof-slide", brand: "#8E7A76", text: "rgba(42, 18, 24, 0.68)", surface: "rgba(255, 253, 248, 0.72)", ctaBg: "#160B10", ctaText: "#FFF7EA", ring: "rgba(202, 40, 81, 0.16)" },
+  { trigger: ".handoff-section", brand: "#FFE3B3", text: "rgba(255, 227, 179, 0.8)", surface: "rgba(43, 16, 72, 0.7)", ctaBg: "#FFE3B3", ctaText: "#2B1048", ring: "rgba(255, 227, 179, 0.24)" },
   { trigger: ".features-section", brand: "#CA2851", text: "rgba(111, 59, 60, 0.76)", surface: "rgba(255, 247, 234, 0.76)", ctaBg: "#CA2851", ctaText: "#FFFFFF", ring: "rgba(202, 40, 81, 0.18)" },
   { trigger: ".case-section", brand: "#CA2851", text: "rgba(42, 18, 24, 0.74)", surface: "rgba(255, 255, 255, 0.7)", ctaBg: "#3155B7", ctaText: "#FFFFFF", ring: "rgba(49, 85, 183, 0.16)" },
   { trigger: ".flow-section", brand: "#2A1218", text: "rgba(42, 18, 24, 0.72)", surface: "rgba(255, 227, 179, 0.72)", ctaBg: "#FF6766", ctaText: "#160B10", ring: "rgba(255, 103, 102, 0.2)" },
@@ -80,6 +89,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
   const headerRef = useRef<HTMLElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const proofRef = useRef<HTMLElement>(null);
+  const handoffRef = useRef<HTMLElement>(null);
   const featuresRef = useRef<HTMLElement>(null);
   const caseStudyRef = useRef<HTMLElement>(null);
   const flowRef = useRef<HTMLElement>(null);
@@ -130,7 +140,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       });
 
       if (reduceMotion) {
-        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .case-step, .feature-card, .flow-card, .proof-reveal, .ai-reveal, .final-reveal", {
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .handoff-expand-bg, .handoff-feature, .case-step, .feature-card, .flow-card, .proof-reveal, .ai-reveal, .final-reveal", {
           opacity: 1,
           y: 0,
           x: 0,
@@ -362,7 +372,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           {
             x: Number(card.dataset.startX),
             y: Number(card.dataset.startY),
-            rotation: Number(card.dataset.rotate),
+            rotation: 0,
             scale: 0.98,
             opacity: 1,
           },
@@ -371,7 +381,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
               {
                 x: Number(card.dataset.clusterX),
                 y: Number(card.dataset.clusterY),
-                rotation: Number(card.dataset.rotate) * 0.35,
+                rotation: 0,
                 scale: 1,
                 duration: 0.3,
                 ease: "none",
@@ -398,6 +408,56 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         .to(".proof-cutout-text", { opacity: 0, duration: 0.34, ease: "power2.in" }, 0.62)
         .to(".proof-bg-wash", { opacity: 0, duration: 0.18, ease: "none" }, 0.78)
         .to(".hero-darken", { opacity: 0, duration: 0.18, ease: "none" }, 0.8);
+
+      gsap.set(".handoff-column", { autoAlpha: 1, y: "-72vh", borderBottomLeftRadius: "46%", borderBottomRightRadius: "46%" });
+      gsap.set(".handoff-orb", { autoAlpha: 1, xPercent: -50, y: "-10vh", scale: 0.96 });
+      gsap.set(".handoff-feature", { autoAlpha: 0, y: 18, filter: "blur(8px)" });
+      gsap.set(".handoff-expand-bg", { autoAlpha: 1, y: "-128vh", scaleX: 0.18, borderBottomLeftRadius: "46%", borderBottomRightRadius: "46%" });
+
+      const handoffTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: handoffRef.current,
+          start: "top top",
+          end: "+=240%",
+          scrub: 0.45,
+          pin: true,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+        },
+      });
+
+      handoffTl
+        .to(
+          ".handoff-column",
+          { y: "0vh", duration: 0.5, ease: "none" },
+          0
+        )
+        .to(
+          ".handoff-orb",
+          { xPercent: -50, y: "68vh", scale: 1, duration: 0.5, ease: "none" },
+          0
+        )
+        .fromTo(
+          ".handoff-feature",
+          { autoAlpha: 0, y: 18, filter: "blur(8px)" },
+          { autoAlpha: 1, y: 0, filter: "blur(0px)", stagger: 0.035, duration: 0.34, ease: "none" },
+          0.18
+        )
+        .to(
+          ".handoff-column",
+          { y: "18vh", duration: 0.22, ease: "none" },
+          0.5
+        )
+        .to(
+          ".handoff-orb",
+          { xPercent: -50, y: "118vh", duration: 0.22, ease: "none" },
+          0.5
+        )
+        .to(
+          ".handoff-expand-bg",
+          { y: "0vh", scaleX: 1, borderBottomLeftRadius: "0%", borderBottomRightRadius: "0%", duration: 0.32, ease: "power1.inOut" },
+          0.64
+        );
 
       const revealGroups = [
         { trigger: featuresRef.current, targets: ".feature-card" },
@@ -565,7 +625,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                   data-cluster-x={card.clusterX}
                   data-cluster-y={card.clusterY}
                   data-rotate={card.rotate}
-                  className={`transfer-card absolute left-1/2 top-1/2 aspect-[4/5] w-[17rem] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[2.1rem] border border-white/80 bg-gradient-to-br ${card.gradient} p-6 text-left`}
+                  className={`transfer-card absolute left-1/2 top-1/2 aspect-[4/5] w-[17rem] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[10px] border border-white/80 bg-gradient-to-br ${card.gradient} p-6 text-left 2xl:w-[18.5rem]`}
                 >
                   <div className="absolute right-5 top-5 opacity-70">
                     <QrCode className={`h-8 w-8 ${card.text}`} />
@@ -575,7 +635,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                   <div className={`absolute right-7 top-24 text-3xl ${card.text} opacity-18`}>{card.icon === "heart" ? "♥" : card.icon === "crown" ? "♛" : "✦"}</div>
 
                   <div className="relative flex h-full flex-col">
-                    <div className={`flex h-16 w-16 items-center justify-center rounded-full ${card.accent} text-xl font-black text-white`}>{card.initials}</div>
+                    <div className={`inline-flex min-h-12 w-fit max-w-full items-center justify-center rounded-[10px] ${card.accent} px-4 py-3 text-sm font-black uppercase tracking-[-0.02em] text-white 2xl:px-5`}>{card.initials}</div>
                     <div className="mt-6">
                       <p className="text-2xl font-black tracking-[-0.04em] text-[#3F2A2A]">{card.name}</p>
                       <p className={`mt-2 text-lg font-black ${card.text}`}>{card.note}</p>
@@ -583,12 +643,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                     <div className="mt-10 rounded-[1.7rem] bg-[#FFFDF5]/90 px-6 py-5">
                       <p className="text-[0.72rem] font-black uppercase tracking-[0.24em] text-[#7C635F]/78">Tiền về ví nhóm</p>
                       <p className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#CA2851]">{card.amount}</p>
-                    </div>
-                    <div className="mt-auto flex flex-col items-center text-center">
-                      <div className={`flex h-16 w-16 items-center justify-center rounded-full border-2 ${card.text} border-current bg-white/28 text-3xl font-black`}>
-                        {card.icon === "qr" ? <QrCode className="h-8 w-8" /> : card.icon === "crown" ? "♛" : card.icon === "shield" ? "◆" : card.icon === "heart" ? "♥" : "✓"}
-                      </div>
-                      <p className={`mt-4 text-base font-black leading-tight ${card.text}`}>Giao dịch thành công<br />Cảm ơn bạn!</p>
                     </div>
                   </div>
                 </div>
@@ -611,7 +665,29 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           </div>
         </section>
 
-        <div className="proof-scroll-spacer h-[260dvh]" aria-hidden="true" />
+        <div className="proof-scroll-spacer h-[210dvh]" aria-hidden="true" />
+
+        <section ref={handoffRef} className="handoff-section relative z-40 -mt-[100dvh] h-dvh min-h-dvh bg-[#FFFDF8]">
+          <div className="relative h-dvh min-h-dvh w-full overflow-hidden bg-[#FFFDF8]">
+            <div style={{ height: "128vh" }} className="handoff-expand-bg pointer-events-none absolute inset-x-0 top-0 z-10 origin-top bg-[linear-gradient(180deg,#7478B9_0%,#B477A0_48%,#F6D69A_100%)] shadow-[0_28px_120px_rgba(116,120,185,0.24)]" />
+            <div style={{ height: "112vh" }} className="handoff-column pointer-events-none absolute left-1/2 top-0 z-20 w-[17rem] -translate-x-1/2 overflow-hidden rounded-b-[46%] bg-[linear-gradient(180deg,#7478B9_0%,#B477A0_54%,#F6D69A_100%)] shadow-[0_0_96px_rgba(116,120,185,0.22)] sm:w-[20rem]">
+              <div className="absolute -bottom-14 left-[-18%] h-40 w-40 rounded-full bg-[#F6D69A]/56 blur-xl" />
+              <div className="absolute -bottom-20 right-[-24%] h-52 w-52 rounded-full bg-[#D18AA0]/42 blur-2xl" />
+              <div className="absolute bottom-[-4.8rem] left-1/2 h-52 w-72 -translate-x-1/2 rounded-[50%] bg-[#F6D69A]/48 blur-xl" />
+            </div>
+            <div className="handoff-feature-list absolute left-1/2 top-[29%] z-40 w-[17rem] -translate-x-1/2 space-y-4 px-8 text-white sm:w-[20rem]">
+              {handoffFeatures.map(({ icon: Icon, label }) => (
+                <div key={label} className="handoff-feature flex items-center gap-4 text-3xl font-semibold tracking-[-0.04em]">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-white/92 text-[#8E7A76]">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span>{label}</span>
+                </div>
+              ))}
+            </div>
+            <div className="handoff-orb pointer-events-none absolute left-1/2 top-0 z-50 h-[16rem] w-[16rem] rounded-full bg-[radial-gradient(circle_at_30%_28%,#FFF8D6_0%,#FFE39A_34%,#FFC15A_68%,#F0A040_100%)] shadow-[0_0_80px_38px_rgba(255,215,139,0.42),inset_-22px_-26px_42px_rgba(222,132,35,0.2),inset_18px_16px_32px_rgba(255,255,255,0.36)] sm:h-[20rem] sm:w-[20rem]" />
+          </div>
+        </section>
 
         {false && (
           <>

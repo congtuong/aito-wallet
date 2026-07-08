@@ -56,11 +56,11 @@ const caseExpenses = [
 const playerChips = ["TN", "MH", "LA", "PQ", "HD", "VK", "AN", "BT"];
 
 const handoffFeatures = [
-  { icon: FileScan, label: "Scan" },
-  { icon: Gauge, label: "Split" },
-  { icon: QrCode, label: "Collect" },
-  { icon: ShieldCheck, label: "Audit" },
-  { icon: Zap, label: "Settle" },
+  { icon: FileScan, label: "Quét hóa đơn" },
+  { icon: Gauge, label: "Chia tự động" },
+  { icon: QrCode, label: "Thu qua QR" },
+  { icon: ShieldCheck, label: "Sổ minh bạch" },
+  { icon: Zap, label: "Chốt công nợ" },
 ];
 
 const transferCards = [
@@ -127,6 +127,8 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       setTopbarTheme(topbarThemes[0], true);
 
       topbarThemes.forEach((theme) => {
+        if (theme.trigger === ".handoff-section") return;
+
         const trigger = document.querySelector(theme.trigger);
         if (!trigger) return;
 
@@ -140,7 +142,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       });
 
       if (reduceMotion) {
-        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .handoff-expand-bg, .handoff-feature, .case-step, .feature-card, .flow-card, .proof-reveal, .ai-reveal, .final-reveal", {
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .handoff-feature, .case-step, .feature-card, .flow-card, .proof-reveal, .ai-reveal, .final-reveal", {
           opacity: 1,
           y: 0,
           x: 0,
@@ -149,6 +151,8 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           rotateY: 0,
           filter: "blur(0px)",
         });
+        gsap.set(".handoff-column", { height: "100vh", width: "100%", borderRadius: "0px" });
+        gsap.set(".handoff-orb-shadow", { opacity: 0 });
         return;
       }
 
@@ -258,7 +262,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         scrollTrigger: {
           trigger: heroRef.current,
           start: "top top",
-          end: "+=420%",
+          end: "+=340%",
           scrub: 0.35,
           invalidateOnRefresh: true,
         },
@@ -271,12 +275,27 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         scrollTrigger: {
           trigger: heroRef.current,
           start: "top top",
-          end: "+=420%",
+          end: "+=340%",
           scrub: 0.45,
           invalidateOnRefresh: true,
         },
       });
 
+      // NOTE: pinSpacing:true (GSAP's auto-spacer) was tried here to fix the hero/proof
+      // double-pin overlap (proof's pin engaging while hero's pin was still active).
+      // It broke the section-2 SVG text-cutout reveal and roughly doubled total scroll
+      // length, so it was reverted. Keep pinSpacing:false.
+      //
+      // hero -> proof is INTENTIONALLY left with no scroll-spacer / negative margin:
+      // proof's SVG text-cutout has no background of its own, so its visible contrast
+      // comes from hero (".hero-darken") still being pinned underneath while proof's
+      // pin engages. Do not "fix" that overlap the way proof -> handoff is fixed below
+      // (see ".proof-scroll-spacer") or the section-2 text loses its contrast source.
+      //
+      // Hero pin length = solo hero scroll (100vh, before proof arrives) + the overlap
+      // window that hosts proof's whole card/text sequence (proofTl end must equal
+      // hero-pin-end minus 100%). Currently +=340% -> a 240vh overlap. To retime the
+      // proof slide, change BOTH numbers together, not the hero's solo 100vh feel.
       const pinnedSections = [heroRef.current, proofRef.current, featuresRef.current, caseStudyRef.current, flowRef.current, aiRef.current].filter(Boolean) as HTMLElement[];
 
       pinnedSections.forEach((section, index) => {
@@ -285,7 +304,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         ScrollTrigger.create({
           trigger: section,
           start: "top top",
-          end: section === heroRef.current || section === proofRef.current ? "+=420%" : "+=100%",
+          end: section === heroRef.current ? "+=340%" : section === proofRef.current ? "+=300%" : "+=100%",
           pin: true,
           pinSpacing: false,
           anticipatePin: 1,
@@ -341,11 +360,16 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         }
       });
 
+      // Tied directly to proof's own pin start (not a later spacer) so the card/text
+      // sequence starts immediately. Its 240% length must exactly fill the hero/proof
+      // overlap window (hero pin +=340% minus proof's 100vh natural gap): that overlap
+      // is proof's only source of contrast for its text cutout, so the whole sequence
+      // must finish before hero unpins. Keep this end in sync with the hero pin above.
       const proofTl = gsap.timeline({
         scrollTrigger: {
-          trigger: featuresRef.current ?? ".proof-scroll-spacer",
-          start: "top bottom",
-          end: "bottom top",
+          trigger: proofRef.current,
+          start: "top top",
+          end: "+=240%",
           scrub: 0.25,
           invalidateOnRefresh: true,
         },
@@ -403,16 +427,82 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       proofTl
         .to(".transfer-card", { opacity: 0, duration: 0.16, ease: "power2.in" }, 0.54)
         .to(".transfer-card-stage", { opacity: 0, duration: 0.16, ease: "power2.in" }, 0.54)
-        .to(".proof-cutout-text", { opacity: 0.42, duration: 0.32, ease: "none" }, 0.18)
         .to(".proof-cutout-text", { fill: "#ffffff", duration: 0.2, ease: "power2.in" }, 0.44)
-        .to(".proof-cutout-text", { opacity: 0, duration: 0.34, ease: "power2.in" }, 0.62)
         .to(".proof-bg-wash", { opacity: 0, duration: 0.18, ease: "none" }, 0.78)
         .to(".hero-darken", { opacity: 0, duration: 0.18, ease: "none" }, 0.8);
 
-      gsap.set(".handoff-column", { autoAlpha: 1, y: "-72vh", borderBottomLeftRadius: "46%", borderBottomRightRadius: "46%" });
-      gsap.set(".handoff-orb", { autoAlpha: 1, xPercent: -50, y: "-10vh", scale: 0.96 });
+      // Fade-to-white timing over the proof pin (+=300%): hold through the card/text
+      // sequence (0-240vh -> 0.8), then fade over the ENTIRE remaining pin — it
+      // completes exactly at the pin end, which is also the handoff pin start, so
+      // there is zero dead-white scroll between sections 2 and 3. Keep in sync with
+      // the proof pin end above.
+      if (proofRef.current) {
+        gsap.to(proofRef.current, {
+          keyframes: [
+            { opacity: 1, duration: 0.8 },
+            { opacity: 0, duration: 0.2, ease: "power1.in" },
+          ],
+          scrollTrigger: {
+            trigger: proofRef.current,
+            start: "top top",
+            end: "+=300%",
+            scrub: 0.3,
+            invalidateOnRefresh: true,
+          },
+        });
+      }
+
+      // Hero must be fully faded out BEFORE proof's fade-to-white above: hero stays
+      // pinned (as proof's contrast source), and with pinSpacing:false it lingers in
+      // the viewport for another 100vh after unpinning — without this it shows back
+      // through the now-transparent proof (section 1 flashing between sections 2/3).
+      // The fade itself is invisible to the user: it runs while proof's opaque paper
+      // fully covers the screen. Keep it ending before proof's fade starts (0.8).
+      if (heroRef.current && proofRef.current) {
+        gsap.to(heroRef.current, {
+          keyframes: [
+            { autoAlpha: 1, duration: 0.56 },
+            { autoAlpha: 0, duration: 0.1, ease: "power1.in" },
+            { autoAlpha: 0, duration: 0.34 },
+          ],
+          scrollTrigger: {
+            trigger: proofRef.current,
+            start: "top top",
+            end: "+=300%",
+            scrub: 0.3,
+            invalidateOnRefresh: true,
+          },
+        });
+      }
+
+      const handoffLightTheme = topbarThemes[1];
+      const handoffColorTheme = topbarThemes[2];
+      let handoffThemeZone: "light" | "color" | null = null;
+
+      // Trail reveal is height-based (grow downward from 0) with static rounded
+      // BOTTOM corners (half the column width, so the leading edge is a semicircle
+      // hugging the ball's curvature), NOT a clip-path wipe: animating "inset(... round ...)"
+      // strings breaks in GSAP (the browser re-serializes the clip-path into a
+      // different shape, the numbers map to the wrong corners, and the TOP of the
+      // trail ends up rounded). Height + borderRadius are plain number tweens.
+      gsap.set(".handoff-column", {
+        autoAlpha: 1,
+        height: 0,
+        borderBottomLeftRadius: "10rem",
+        borderBottomRightRadius: "10rem",
+      });
+      // y:-20rem puts the ball's bottom edge exactly flush with the viewport top —
+      // still invisible at rest, but it enters the frame the moment scrolling starts
+      // (no dead scroll waiting for it to travel down from higher up).
+      gsap.set(".handoff-orb", {
+        autoAlpha: 1,
+        xPercent: -50,
+        y: "-20rem",
+        scale: 0.96,
+        filter: "hue-rotate(-42deg) saturate(1.35)",
+      });
+      gsap.set(".handoff-orb-shadow", { autoAlpha: 0, xPercent: -50, y: "-20rem" });
       gsap.set(".handoff-feature", { autoAlpha: 0, y: 18, filter: "blur(8px)" });
-      gsap.set(".handoff-expand-bg", { autoAlpha: 1, y: "-128vh", scaleX: 0.18, borderBottomLeftRadius: "46%", borderBottomRightRadius: "46%" });
 
       const handoffTl = gsap.timeline({
         scrollTrigger: {
@@ -423,40 +513,67 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           pin: true,
           anticipatePin: 1,
           invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            const zone = self.progress < 0.2 ? "light" : "color";
+            if (zone !== handoffThemeZone) {
+              handoffThemeZone = zone;
+              setTopbarTheme(zone === "light" ? handoffLightTheme : handoffColorTheme);
+            }
+          },
         },
       });
 
+      // "Push" choreography: ball and trail BOTH accelerate (power1.in) from a near
+      // standstill. At the start the ball sits nested in the trail's rounded head;
+      // because the ball's total travel (-20rem -> 108vh) is longer than the trail's
+      // (0 -> 100vh) over a similar duration, it accelerates harder, overtakes the
+      // tip mid-fall (reads as the ball punching/pushing out of the color), and
+      // fully clears the bottom of the viewport (y 108vh > 100vh + its own height)
+      // BEFORE the side-spread starts at 0.6. The blurred .handoff-orb-shadow rides
+      // the exact same motion, slightly offset, as the ball's shadow cast on the
+      // trail behind it.
       handoffTl
         .to(
           ".handoff-column",
-          { y: "0vh", duration: 0.5, ease: "none" },
-          0
+          { height: "100vh", duration: 0.48, ease: "power1.in" },
+          0.02
         )
         .to(
           ".handoff-orb",
-          { xPercent: -50, y: "68vh", scale: 1, duration: 0.5, ease: "none" },
-          0
+          { xPercent: -50, y: "108vh", scale: 1, filter: "hue-rotate(0deg) saturate(1)", duration: 0.55, ease: "power1.in" },
+          0.02
+        )
+        .to(
+          ".handoff-orb-shadow",
+          { autoAlpha: 0.55, duration: 0.12, ease: "none" },
+          0.06
+        )
+        .to(
+          ".handoff-orb-shadow",
+          { y: "108vh", duration: 0.55, ease: "power1.in" },
+          0.02
         )
         .fromTo(
           ".handoff-feature",
           { autoAlpha: 0, y: 18, filter: "blur(8px)" },
-          { autoAlpha: 1, y: 0, filter: "blur(0px)", stagger: 0.035, duration: 0.34, ease: "none" },
-          0.18
+          { autoAlpha: 1, y: 0, filter: "blur(0px)", stagger: 0.035, duration: 0.3, ease: "none" },
+          0.3
         )
+        // The rounded tip flattens out as soon as the trail finishes reaching the
+        // bottom (height tween ends at 0.5) — by the time the spread starts the
+        // trail is a clean straight-edged column, no rounding left.
         .to(
           ".handoff-column",
-          { y: "18vh", duration: 0.22, ease: "none" },
+          { borderBottomLeftRadius: "0rem", borderBottomRightRadius: "0rem", duration: 0.09, ease: "power1.out" },
           0.5
         )
+        // Spread finale — the featured beat of this section: only AFTER the ball has
+        // fully escaped past the bottom edge (~0.56) does the trail ITSELF stretch
+        // out to both sides (width, so the gradient doesn't distort like scaleX).
         .to(
-          ".handoff-orb",
-          { xPercent: -50, y: "118vh", duration: 0.22, ease: "none" },
-          0.5
-        )
-        .to(
-          ".handoff-expand-bg",
-          { y: "0vh", scaleX: 1, borderBottomLeftRadius: "0%", borderBottomRightRadius: "0%", duration: 0.32, ease: "power1.inOut" },
-          0.64
+          ".handoff-column",
+          { width: "100%", duration: 0.38, ease: "power2.inOut" },
+          0.6
         );
 
       const revealGroups = [
@@ -594,15 +711,15 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             </div>
 
             <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[58rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.6vw] lg:w-[51vw] lg:px-0 xl:mr-[3vw]">
-              <p className="hero-copy mb-5 max-w-xl text-xs font-bold uppercase tracking-[0.36em] text-[#D6A5A3] xl:text-right">CourtPay Renaissance Ledger</p>
+              <p className="hero-copy mb-5 max-w-xl text-xs font-bold uppercase tracking-[0.36em] text-[#D6A5A3] xl:text-right">Ví nhóm của hội cầu lông</p>
               <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.9] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[6.4rem] lg:text-[7.7rem] xl:text-[8.15rem] xl:text-right`}>
-                <span className="hero-title-line block">Tài chính</span>
-                <span className="hero-title-line block">như một</span>
-                <span className="hero-title-line block italic text-[#F0CFC3]">tác phẩm.</span>
+                <span className="hero-title-line block">Chốt sổ</span>
+                <span className="hero-title-line block">trước khi</span>
+                <span className="hero-title-line block italic text-[#F0CFC3]">rời sân.</span>
               </h1>
 
               <div className="hero-copy mt-9 max-w-lg border-t border-[#F7E6D4]/24 pt-7 text-left text-[#E8CFC5] xl:ml-auto xl:text-right">
-                <p className="text-base font-semibold leading-8 sm:text-lg">Chia tiền sân, cầu, nước và công nợ nhóm trong một hệ thống duy nhất — rõ ràng, trang nhã và chính xác như một sổ cái được gìn giữ cẩn mật.</p>
+                <p className="text-base font-semibold leading-8 sm:text-lg">CourtPay quét hóa đơn, chia đúng phần từng người và thu qua mã QR ngay tại sân. Buổi cầu kết thúc, công nợ cũng kết thúc — không còn ai phải nhắn &ldquo;mai chuyển nhé&rdquo;.</p>
                 <Link href={user ? "/init" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-gradient-to-r from-[#6C2C58] via-[#B35A78] to-[#F0CFC3] px-6 text-center text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_28px_80px_rgba(179,90,120,0.24)] xl:ml-auto">
                   <span>{t("landing.hero.ctaStart")}</span>
                   <ArrowRight className="h-5 w-5 shrink-0" />
@@ -649,14 +766,23 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
               ))}
             </div>
 
-            <svg className={`proof-copy pointer-events-none absolute inset-0 z-20 h-full w-full ${openSans.className}`} viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            {/* Mobile fallback: the SVG cutout below uses preserveAspectRatio="slice",
+                which on tall/narrow screens scales by HEIGHT and crops most of the
+                text width away — unreadable. Under sm we show plain text on the same
+                paper color instead (the section-level fade still applies to both). */}
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#FFFAF0] px-7 text-center sm:hidden">
+              <p className={`${openSans.className} text-[1.35rem] font-bold leading-9 text-[#2A1218]`}>
+                Hết cảnh nhắn nhóm đòi tiền từng người. Mỗi khoản sân, cầu, nước đều minh bạch — tiền về đủ trước khi mọi người ra về.
+              </p>
+            </div>
+            <svg className={`proof-copy pointer-events-none absolute inset-0 z-20 hidden h-full w-full sm:block ${openSans.className}`} viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
               <defs>
                 <mask id="proofTextCutout" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="100">
                   <rect width="200" height="100" fill="white" />
                   <text className="proof-cutout-text" x="100" y="59" textAnchor="middle" dominantBaseline="middle" fill="black">
-                    <tspan x="100" dy="-14">Một trung tâm tài chính thế hệ mới</tspan>
-                    <tspan x="100" dy="9">cho các nhóm cầu lông chơi đều, chi đều</tspan>
-                    <tspan x="100" dy="9">và muốn mọi khoản tiền rõ ràng.</tspan>
+                    <tspan x="100" dy="-14">Hết cảnh nhắn nhóm đòi tiền từng người.</tspan>
+                    <tspan x="100" dy="9">Mỗi khoản sân, cầu, nước đều minh bạch —</tspan>
+                    <tspan x="100" dy="9">tiền về đủ trước khi mọi người ra về.</tspan>
                   </text>
                 </mask>
               </defs>
@@ -665,19 +791,22 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           </div>
         </section>
 
-        <div className="proof-scroll-spacer h-[210dvh]" aria-hidden="true" />
+        <div className="proof-scroll-spacer h-[300dvh]" aria-hidden="true" />
 
-        <section ref={handoffRef} className="handoff-section relative z-40 -mt-[100dvh] h-dvh min-h-dvh bg-[#FFFDF8]">
+        {/* z-[1] keeps handoff BELOW the pinned proof section (zIndex 2, set in JS):
+            while scrolling toward its pin point it slides up hidden underneath proof
+            and is only revealed by proof's fade-to-white — with a higher z-index its
+            white sheet visibly sweeps up over the end of proof's card sequence. */}
+        <section ref={handoffRef} className="handoff-section relative z-[1] -mt-[100dvh] h-dvh min-h-dvh bg-[#FFFDF8]">
           <div className="relative h-dvh min-h-dvh w-full overflow-hidden bg-[#FFFDF8]">
-            <div style={{ height: "128vh" }} className="handoff-expand-bg pointer-events-none absolute inset-x-0 top-0 z-10 origin-top bg-[linear-gradient(180deg,#7478B9_0%,#B477A0_48%,#F6D69A_100%)] shadow-[0_28px_120px_rgba(116,120,185,0.24)]" />
-            <div style={{ height: "112vh" }} className="handoff-column pointer-events-none absolute left-1/2 top-0 z-20 w-[17rem] -translate-x-1/2 overflow-hidden rounded-b-[46%] bg-[linear-gradient(180deg,#7478B9_0%,#B477A0_54%,#F6D69A_100%)] shadow-[0_0_96px_rgba(116,120,185,0.22)] sm:w-[20rem]">
+            <div style={{ height: "100vh" }} className="handoff-column pointer-events-none absolute left-1/2 top-0 z-20 w-[17rem] -translate-x-1/2 overflow-hidden bg-[linear-gradient(180deg,#7478B9_0%,#B477A0_54%,#F6D69A_100%)] sm:w-[20rem]">
               <div className="absolute -bottom-14 left-[-18%] h-40 w-40 rounded-full bg-[#F6D69A]/56 blur-xl" />
               <div className="absolute -bottom-20 right-[-24%] h-52 w-52 rounded-full bg-[#D18AA0]/42 blur-2xl" />
               <div className="absolute bottom-[-4.8rem] left-1/2 h-52 w-72 -translate-x-1/2 rounded-[50%] bg-[#F6D69A]/48 blur-xl" />
             </div>
-            <div className="handoff-feature-list absolute left-1/2 top-[29%] z-40 w-[17rem] -translate-x-1/2 space-y-4 px-8 text-white sm:w-[20rem]">
+            <div className="handoff-feature-list absolute left-1/2 top-[29%] z-40 w-[17rem] -translate-x-1/2 space-y-4 px-6 text-white sm:w-[20rem]">
               {handoffFeatures.map(({ icon: Icon, label }) => (
-                <div key={label} className="handoff-feature flex items-center gap-4 text-3xl font-semibold tracking-[-0.04em]">
+                <div key={label} className="handoff-feature flex items-center gap-4 text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-white/92 text-[#8E7A76]">
                     <Icon className="h-4 w-4" />
                   </span>
@@ -685,7 +814,8 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                 </div>
               ))}
             </div>
-            <div className="handoff-orb pointer-events-none absolute left-1/2 top-0 z-50 h-[16rem] w-[16rem] rounded-full bg-[radial-gradient(circle_at_30%_28%,#FFF8D6_0%,#FFE39A_34%,#FFC15A_68%,#F0A040_100%)] shadow-[0_0_80px_38px_rgba(255,215,139,0.42),inset_-22px_-26px_42px_rgba(222,132,35,0.2),inset_18px_16px_32px_rgba(255,255,255,0.36)] sm:h-[20rem] sm:w-[20rem]" />
+            <div className="handoff-orb-shadow pointer-events-none absolute left-1/2 top-8 z-30 h-[15rem] w-[15rem] rounded-full bg-[#2B1048]/40 blur-2xl sm:h-[19rem] sm:w-[19rem]" />
+            <div className="handoff-orb pointer-events-none absolute left-1/2 top-0 z-50 h-[16rem] w-[16rem] rounded-full bg-[radial-gradient(circle_at_30%_28%,#FFF8D6_0%,#FFE39A_34%,#FFC15A_68%,#F0A040_100%)] shadow-[inset_-22px_-26px_42px_rgba(222,132,35,0.2),inset_18px_16px_32px_rgba(255,255,255,0.36)] sm:h-[20rem] sm:w-[20rem]" />
           </div>
         </section>
 

@@ -11,13 +11,11 @@ import {
   ArrowRight,
   FileScan,
   Gauge,
-  Landmark,
   LogOut,
   QrCode,
   ReceiptText,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   User as UserIcon,
   Zap,
 } from "lucide-react";
@@ -43,9 +41,16 @@ const openSans = Open_Sans({ subsets: ["latin", "vietnamese"], weight: ["700"] }
 const playfair = Playfair_Display({ subsets: ["latin", "vietnamese"], weight: ["600", "700"] });
 
 const flowSteps = [
-  { number: "01", icon: ReceiptText, titleKey: "landing.how.step1.title", descKey: "landing.how.step1.desc" },
-  { number: "02", icon: Gauge, titleKey: "landing.how.step2.title", descKey: "landing.how.step2.desc" },
-  { number: "03", icon: QrCode, titleKey: "landing.how.step3.title", descKey: "landing.how.step3.desc" },
+  { number: "01", icon: ReceiptText, title: "Ghi lại khoản chi", desc: "Chụp hóa đơn hoặc nhập tay trong vài giây, ngay lúc vừa trả tiền — chưa kịp quên là đã có trong sổ." },
+  { number: "02", icon: Gauge, title: "Chia cho cả hội", desc: "CourtPay tự tính phần của từng người: chia đều, theo món hay theo tỉ lệ — đúng cách nhóm bạn vẫn quen." },
+  { number: "03", icon: QrCode, title: "Thu về một chạm", desc: "Gửi mã QR đúng số tiền cho từng người, theo dõi ai đã trả và nhắc khéo ai còn thiếu." },
+];
+
+const featureCards = [
+  { icon: Gauge, title: "Chia đúng phần từng người", desc: "Chia đều, chia theo món hay theo tỉ lệ. Ai vắng mặt hôm đó không phải gánh phần người khác." },
+  { icon: QrCode, title: "Thu tiền qua mã QR", desc: "Mỗi người một mã QR đúng số tiền của mình. Quét là xong — tiền về ví nhóm ngay tại chỗ." },
+  { icon: Smartphone, title: "Khách vãng lai không cần app", desc: "Bạn của bạn ghé chơi một hôm? Gửi link thanh toán riêng, không cần cài đặt hay đăng ký gì cả." },
+  { icon: ShieldCheck, title: "Sổ quỹ minh bạch", desc: "Mọi khoản thu chi đều có dấu vết, ai trong nhóm cũng xem được. Không ai phải “tin nhau suông”." },
 ];
 
 const caseExpenses = [
@@ -77,12 +82,30 @@ const topbarThemes = [
   { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
   { trigger: ".proof-slide", brand: "#8E7A76", text: "rgba(42, 18, 24, 0.68)", surface: "rgba(255, 253, 248, 0.72)", ctaBg: "#160B10", ctaText: "#FFF7EA", ring: "rgba(202, 40, 81, 0.16)" },
   { trigger: ".handoff-section", brand: "#FFE3B3", text: "rgba(255, 227, 179, 0.8)", surface: "rgba(43, 16, 72, 0.7)", ctaBg: "#FFE3B3", ctaText: "#2B1048", ring: "rgba(255, 227, 179, 0.24)" },
-  { trigger: ".features-section", brand: "#CA2851", text: "rgba(111, 59, 60, 0.76)", surface: "rgba(255, 247, 234, 0.76)", ctaBg: "#CA2851", ctaText: "#FFFFFF", ring: "rgba(202, 40, 81, 0.18)" },
-  { trigger: ".case-section", brand: "#CA2851", text: "rgba(42, 18, 24, 0.74)", surface: "rgba(255, 255, 255, 0.7)", ctaBg: "#3155B7", ctaText: "#FFFFFF", ring: "rgba(49, 85, 183, 0.16)" },
-  { trigger: ".flow-section", brand: "#2A1218", text: "rgba(42, 18, 24, 0.72)", surface: "rgba(255, 227, 179, 0.72)", ctaBg: "#FF6766", ctaText: "#160B10", ring: "rgba(255, 103, 102, 0.2)" },
-  { trigger: ".ai-section", brand: "#FF6766", text: "rgba(255, 213, 194, 0.78)", surface: "rgba(33, 16, 23, 0.7)", ctaBg: "#FFE3B3", ctaText: "#160B10", ring: "rgba(255, 227, 179, 0.18)" },
-  { trigger: ".final-section", brand: "#FFF7EA", text: "rgba(255, 247, 234, 0.78)", surface: "rgba(255, 255, 255, 0.16)", ctaBg: "#FFF7EA", ctaText: "#2A1218", ring: "rgba(255, 247, 234, 0.24)" },
+  { trigger: ".features-section", brand: "#CA2851", text: "rgba(42, 18, 24, 0.74)", surface: "rgba(255, 255, 255, 0.72)", ctaBg: "#CA2851", ctaText: "#FFFFFF", ring: "rgba(202, 40, 81, 0.18)" },
+  { trigger: ".flow-section", brand: "#2A1218", text: "rgba(42, 18, 24, 0.72)", surface: "rgba(255, 255, 255, 0.6)", ctaBg: "#CA2851", ctaText: "#FFFFFF", ring: "rgba(202, 40, 81, 0.16)" },
+  { trigger: ".origin-section", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.85)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "#F7E6D4", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
+  { trigger: ".final-section", brand: "#FFF7EA", text: "rgba(255, 247, 234, 0.82)", surface: "rgba(255, 255, 255, 0.14)", ctaBg: "#FFF7EA", ctaText: "#2A1218", ring: "rgba(255, 247, 234, 0.24)" },
 ];
+
+/**
+ * Quả cầu lông cách điệu — “chữ ký” của nhóm. Cork hướng xuống dưới ở trạng
+ * thái gốc (rotation 0); khi bay, GSAP xoay để cork luôn dẫn hướng bay.
+ * Màu lấy từ palette chung: lông kem giấy, băng dán đỏ #CA2851, đế cát.
+ */
+function Shuttlecock({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 130" className={className} fill="none" aria-hidden="true">
+      <ellipse cx="17" cy="17" rx="9" ry="13" transform="rotate(-27 17 17)" fill="#FFFDF8" stroke="#E2C3B2" strokeWidth="2.4" />
+      <ellipse cx="50" cy="11" rx="9" ry="13" fill="#FFFDF8" stroke="#E2C3B2" strokeWidth="2.4" />
+      <ellipse cx="83" cy="17" rx="9" ry="13" transform="rotate(27 83 17)" fill="#FFFDF8" stroke="#E2C3B2" strokeWidth="2.4" />
+      <path d="M50 92 L15 24 Q50 42 85 24 Z" fill="#FFF7EA" stroke="#E2C3B2" strokeWidth="2.6" strokeLinejoin="round" />
+      <path d="M50 90 L28 30 M50 90 L50 36 M50 90 L72 30" stroke="#E2C3B2" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="33" y="88" width="34" height="11" rx="5.5" fill="#CA2851" />
+      <path d="M35 99 h30 v8 a15 15 0 0 1 -30 0 Z" fill="#FFE3B3" stroke="#E8B45A" strokeWidth="2.4" />
+    </svg>
+  );
+}
 
 export function LandingView({ user, onLogout }: LandingViewProps) {
   const { t } = useLocale();
@@ -92,9 +115,8 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
   const proofRef = useRef<HTMLElement>(null);
   const handoffRef = useRef<HTMLElement>(null);
   const featuresRef = useRef<HTMLElement>(null);
-  const caseStudyRef = useRef<HTMLElement>(null);
   const flowRef = useRef<HTMLElement>(null);
-  const aiRef = useRef<HTMLElement>(null);
+  const originRef = useRef<HTMLElement>(null);
   const finalCtaRef = useRef<HTMLElement>(null);
   const halftoneCanvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -143,7 +165,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       });
 
       if (reduceMotion) {
-        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .handoff-feature, .case-step, .feature-card, .flow-card, .proof-reveal, .ai-reveal, .final-reveal", {
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .handoff-feature, .feature-card, .flow-card, .origin-reveal, .final-reveal", {
           opacity: 1,
           y: 0,
           x: 0,
@@ -154,6 +176,9 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         });
         gsap.set(".handoff-column", { height: "100vh", width: "100%", borderRadius: "0px" });
         gsap.set(".handoff-orb-shadow", { opacity: 0 });
+        // Cầu lông rơi là hiệu ứng thuần trang trí — tắt hẳn khi reduce motion.
+        gsap.set(".shuttle-drop", { opacity: 0 });
+        gsap.set(".case-court-line", { strokeDashoffset: 0 });
         return;
       }
 
@@ -252,8 +277,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           "-=0.9"
         )
         .fromTo(".hero-orbit", { opacity: 0, x: -18, y: 12 }, { opacity: 1, x: 0, y: 0, duration: 0.9 }, "-=0.75")
-        .fromTo(".hero-orbit-line", { strokeDashoffset: 260 }, { strokeDashoffset: 0, duration: 1.2, ease: "power2.out", stagger: 0.08 }, "-=0.7")
-        .fromTo(".shuttle-path", { strokeDashoffset: 820 }, { strokeDashoffset: 0, duration: 1.15, ease: "power2.out" }, "-=0.45");
+        .fromTo(".hero-orbit-line", { strokeDashoffset: 260 }, { strokeDashoffset: 0, duration: 1.2, ease: "power2.out", stagger: 0.08 }, "-=0.7");
 
       gsap.to(".hero-halftone-layer", {
         x: 22,
@@ -297,7 +321,9 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       // window that hosts proof's whole card/text sequence (proofTl end must equal
       // hero-pin-end minus 100%). Currently +=340% -> a 240vh overlap. To retime the
       // proof slide, change BOTH numbers together, not the hero's solo 100vh feel.
-      const pinnedSections = [heroRef.current, proofRef.current, featuresRef.current, caseStudyRef.current, flowRef.current, aiRef.current].filter(Boolean) as HTMLElement[];
+      // Chỉ hero + proof dùng cơ chế pin thủ công (xem NOTE trên). Các section
+      // 4-7 phía sau cuộn bình thường — không pin — để trang nhẹ và dễ đọc.
+      const pinnedSections = [heroRef.current, proofRef.current].filter(Boolean) as HTMLElement[];
 
       pinnedSections.forEach((section, index) => {
         section.style.zIndex = String(index + 1);
@@ -577,10 +603,86 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           0.6
         );
 
+      // ===== Quả cầu lông đồng hành (rơi xuyên trang sau section 3) =====
+      // MỘT quả duy nhất, position:fixed, gắn scrub vào toàn bộ quãng cuộn từ
+      // section 4 tới hết footer: tiến độ cuộn được ánh xạ thành hành trình rơi
+      // từ mép trên xuống mép dưới viewport. Cork chĩa xuống (rotation 0 của
+      // SVG) đúng tư thế khí động học của cầu lông khi rơi; thân lắc nhẹ qua
+      // lại (sway) và .shuttle-drop-inner nghiêng NGƯỢC hướng dạt ngang để vệt
+      // khí động học phía trên đổ chéo như bị gió kéo lại.
+      if (featuresRef.current && finalCtaRef.current && document.querySelector(".shuttle-drop")) {
+        gsap.set(".shuttle-drop", { autoAlpha: 0, y: "-45vh", x: "10vw" });
+        // transformOrigin đặt gần đế cork để trail xoay quanh quả cầu, không
+        // phải quanh tâm hình học của cả cụm (trail dài làm tâm lệch lên trên).
+        gsap.set(".shuttle-drop-inner", { rotation: 0, transformOrigin: "50% 85%" });
+
+        const dropTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: featuresRef.current,
+            start: "top 92%",
+            endTrigger: finalCtaRef.current,
+            end: "bottom bottom",
+            scrub: 0.6,
+            invalidateOnRefresh: true,
+          },
+        });
+
+        dropTl
+          .to(".shuttle-drop", { autoAlpha: 1, duration: 0.04, ease: "none" }, 0)
+          // y tuyến tính theo scroll; -45vh để cả vệt trail (kéo dài phía trên)
+          // cũng xuất phát ngoài màn hình, 112vh để thoát hẳn mép dưới ở footer.
+          .fromTo(".shuttle-drop", { y: "-45vh" }, { y: "112vh", duration: 1, ease: "none" }, 0)
+          // Lượn trong "làn" BÊN TRÁI màn hình (7-19vw), nhịp lắc không đều
+          // nhau (duration lệch nhau từng đoạn) cho tự nhiên, tránh cảm giác
+          // con lắc máy.
+          .to(
+            ".shuttle-drop",
+            {
+              keyframes: [
+                { x: "17vw", duration: 0.16, ease: "sine.inOut" },
+                { x: "7vw", duration: 0.2, ease: "sine.inOut" },
+                { x: "19vw", duration: 0.17, ease: "sine.inOut" },
+                { x: "9vw", duration: 0.23, ease: "sine.inOut" },
+                { x: "15vw", duration: 0.24, ease: "sine.inOut" },
+              ],
+            },
+            0
+          )
+          // Nghiêng theo đà dạt ngang (âm khi sang phải), biên độ nhỏ — phần
+          // "sống động" chính nằm ở tween flutter theo thời gian bên dưới.
+          .to(
+            ".shuttle-drop-inner",
+            {
+              keyframes: [
+                { rotation: -6, duration: 0.16, ease: "sine.inOut" },
+                { rotation: 6, duration: 0.2, ease: "sine.inOut" },
+                { rotation: -6, duration: 0.17, ease: "sine.inOut" },
+                { rotation: 5, duration: 0.23, ease: "sine.inOut" },
+                { rotation: -4, duration: 0.24, ease: "sine.inOut" },
+              ],
+            },
+            0
+          );
+
+        // Chao lắc THEO THỜI GIAN (không gắn scroll) — đây là thứ khiến quả cầu
+        // "sống": kể cả khi dừng cuộn nó vẫn đung đưa + dập dềnh nhẹ như đang
+        // treo trong dòng khí. Tách ra wrapper .shuttle-drop-flutter riêng để
+        // không giẫm lên rotation scroll-based của .shuttle-drop-inner.
+        gsap.fromTo(
+          ".shuttle-drop-flutter",
+          { rotation: -4.5 },
+          { rotation: 4.5, transformOrigin: "50% 80%", duration: 1.4, ease: "sine.inOut", yoyo: true, repeat: -1 }
+        );
+        gsap.fromTo(
+          ".shuttle-drop-flutter",
+          { y: -5 },
+          { y: 5, duration: 1.05, ease: "sine.inOut", yoyo: true, repeat: -1 }
+        );
+      }
+
       const revealGroups = [
         { trigger: featuresRef.current, targets: ".feature-card" },
-        { trigger: caseStudyRef.current, targets: ".case-step" },
-        { trigger: aiRef.current, targets: ".ai-reveal" },
+        { trigger: originRef.current, targets: ".origin-reveal" },
         { trigger: finalCtaRef.current, targets: ".final-reveal" },
       ];
 
@@ -593,6 +695,9 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             opacity: 1,
             y: 0,
             scale: 1,
+            // filter PHẢI có mặt ở trạng thái đích — thiếu nó GSAP giữ nguyên
+            // blur(10px) của trạng thái xuất phát và card mờ vĩnh viễn.
+            filter: "blur(0px)",
             duration: 0.75,
             stagger: 0.08,
             ease: "power3.out",
@@ -629,7 +734,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           duration: 1.2,
           ease: "power2.out",
           scrollTrigger: {
-            trigger: caseStudyRef.current,
+            trigger: originRef.current,
             start: "top 68%",
           },
         }
@@ -712,15 +817,15 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             </div>
 
             <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[58rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.6vw] lg:w-[51vw] lg:px-0 xl:mr-[3vw]">
-              <p className="hero-copy mb-5 max-w-xl text-xs font-bold uppercase tracking-[0.36em] text-[#D6A5A3] xl:text-right">Ví nhóm của hội cầu lông</p>
+              <p className="hero-copy mb-5 max-w-xl text-xs font-bold uppercase tracking-[0.36em] text-[#D6A5A3] xl:text-right">Ví chung của mọi hội nhóm</p>
               <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.9] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[6.4rem] lg:text-[7.7rem] xl:text-[8.15rem] xl:text-right`}>
                 <span className="hero-title-line block">Chốt sổ</span>
                 <span className="hero-title-line block">trước khi</span>
-                <span className="hero-title-line block italic text-[#F0CFC3]">rời sân.</span>
+                <span className="hero-title-line block italic text-[#F0CFC3]">tan cuộc.</span>
               </h1>
 
               <div className="hero-copy mt-9 max-w-lg border-t border-[#F7E6D4]/24 pt-7 text-left text-[#E8CFC5] xl:ml-auto xl:text-right">
-                <p className="text-base font-semibold leading-8 sm:text-lg">CourtPay quét hóa đơn, chia đúng phần từng người và thu qua mã QR ngay tại sân. Buổi cầu kết thúc, công nợ cũng kết thúc — không còn ai phải nhắn &ldquo;mai chuyển nhé&rdquo;.</p>
+                <p className="text-base font-semibold leading-8 sm:text-lg">CourtPay quét hóa đơn, chia đúng phần từng người và thu qua mã QR ngay tại chỗ. Buổi cầu lông, bữa lẩu hay chuyến đi chung — tan cuộc là hết công nợ, không ai phải nhắn &ldquo;mai chuyển nhé&rdquo;.</p>
                 <Link href={user ? "/init" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-gradient-to-r from-[#6C2C58] via-[#B35A78] to-[#F0CFC3] px-6 text-center text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_28px_80px_rgba(179,90,120,0.24)] xl:ml-auto">
                   <span>{t("landing.hero.ctaStart")}</span>
                   <ArrowRight className="h-5 w-5 shrink-0" />
@@ -773,7 +878,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                 paper color instead (the section-level fade still applies to both). */}
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#FFFAF0] px-7 text-center sm:hidden">
               <p className={`${openSans.className} text-[1.35rem] font-bold leading-9 text-[#2A1218]`}>
-                Hết cảnh nhắn nhóm đòi tiền từng người. Mỗi khoản sân, cầu, nước đều minh bạch — tiền về đủ trước khi mọi người ra về.
+                Hết cảnh nhắn nhóm đòi tiền từng người. Mỗi khoản chi chung đều minh bạch — tiền về đủ trước khi cả hội giải tán.
               </p>
             </div>
             <svg className={`proof-copy pointer-events-none absolute inset-0 z-20 hidden h-full w-full sm:block ${openSans.className}`} viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -782,8 +887,8 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                   <rect width="200" height="100" fill="white" />
                   <text className="proof-cutout-text" x="100" y="59" textAnchor="middle" dominantBaseline="middle" fill="black">
                     <tspan x="100" dy="-14">Hết cảnh nhắn nhóm đòi tiền từng người.</tspan>
-                    <tspan x="100" dy="9">Mỗi khoản sân, cầu, nước đều minh bạch —</tspan>
-                    <tspan x="100" dy="9">tiền về đủ trước khi mọi người ra về.</tspan>
+                    <tspan x="100" dy="9">Mỗi khoản chi chung đều minh bạch —</tspan>
+                    <tspan x="100" dy="9">tiền về đủ trước khi cả hội giải tán.</tspan>
                   </text>
                 </mask>
               </defs>
@@ -820,96 +925,158 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           </div>
         </section>
 
-        {false && (
-          <>
-            <section ref={featuresRef} className="features-section relative z-30 flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
-              <div className="mx-auto max-w-[1500px] overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-[#FFF7EA]/70 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.09)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#080606] sm:rounded-[2.8rem] sm:p-10 lg:p-16">
-                <div className="mx-auto max-w-3xl text-center">
-                  <h2 className="text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.bento.header.title")} <span className="bg-gradient-to-r from-[#CA2851] to-[#FFB173] bg-clip-text text-transparent">{t("landing.bento.header.subtitle")}</span></h2>
-                  <p className="mt-5 text-lg font-semibold text-[#6F3B3C] dark:text-[#FFD5C2]">{t("landing.bento.header.desc")}</p>
-                </div>
-                <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    [Zap, t("landing.bento.splits.title"), t("landing.bento.splits.desc")],
-                    [FileScan, t("landing.bento.ai.title"), t("landing.bento.ai.desc")],
-                    [ShieldCheck, t("landing.bento.audit.title"), t("landing.bento.audit.desc")],
-                    [Smartphone, "Thành viên vãng lai", "Không cần cài app. Tạo link thanh toán bảo mật và mã QR chính xác cho người chơi thỉnh thoảng tham gia."],
-                  ].map(([Icon, title, desc]) => {
-                    const FeatureIcon = Icon as typeof Zap;
-                    return <div key={String(title)} className="feature-card group min-h-[22rem] rounded-[2rem] border border-[#CA2851]/12 bg-white/62 p-6 shadow-[0_24px_70px_rgba(202,40,81,0.1)] backdrop-blur-2xl dark:border-[#FFB173]/12 dark:bg-[#211017]/68"><div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#CA2851] via-[#FF6766] to-[#FFB173] text-white shadow-[0_16px_44px_rgba(202,40,81,0.28)]"><FeatureIcon className="h-6 w-6" /></div><h3 className="text-2xl font-black tracking-tight">{String(title)}</h3><p className="mt-4 text-sm font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">{String(desc)}</p></div>;
-                  })}
-                </div>
-              </div>
-            </section>
+        {/* ============ SECTION 4 — TÍNH NĂNG (bento trên nền giấy) ============
+            Dải gradient trên cùng nối tiếp màu cát #F6D69A ở đáy section 3 để
+            đường ghép giữa hai section liền mạch, không lộ vạch cắt. */}
+        <section ref={featuresRef} className="features-section relative z-10 overflow-hidden bg-[#FFFDF8]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[linear-gradient(180deg,#F6D69A_0%,rgba(246,214,154,0)_100%)]" aria-hidden="true" />
+          <div className="relative z-10 mx-auto max-w-[1200px] px-6 pb-24 pt-32 sm:px-10 lg:pb-32 lg:pt-40">
+            <p className="feature-card text-xs font-black uppercase tracking-[0.36em] text-[#CA2851]">Một ví chung, mọi cuộc vui</p>
+            <h2 className={`${playfair.className} feature-card mt-5 max-w-3xl text-5xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-6xl lg:text-7xl`}>
+              Đi ăn, đi chơi, đi đánh cầu — <span className="italic text-[#B477A0]">một ví là đủ.</span>
+            </h2>
+            <p className="feature-card mt-6 max-w-2xl text-lg font-semibold leading-8 text-[#7D6661]">
+              Sinh ra từ những buổi cầu lông, CourtPay giờ gánh mọi khoản chi chung: bữa lẩu cuối tuần, chuyến đi xa hay tiền trọ mỗi tháng.
+            </p>
 
-            <section ref={caseStudyRef} className="case-section relative z-40 flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
-              <div className="mx-auto grid max-w-[1500px] gap-10 overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-white/58 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.1)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#050505] sm:rounded-[2.8rem] sm:p-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:p-16">
-                <div className="case-step">
-                  <p className="text-xs font-black uppercase tracking-[0.28em] text-[#CA2851] dark:text-[#FFB173]">Case study cầu lông Thứ 7</p>
-                  <h2 className="mt-4 text-4xl font-black tracking-[-0.05em] sm:text-6xl">Một buổi chơi thật, chốt sổ trước khi mọi người ra về.</h2>
-                  <p className="mt-5 text-lg font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">Chủ nhóm trả trước tiền sân, cầu và nước. CourtPay đọc hóa đơn, chia chi phí cho từng người chơi, gửi QR thanh toán và cập nhật sổ nợ nhóm khi tiền về.</p>
-                  <div className="mt-8 grid gap-3 sm:grid-cols-3">
-                    {caseExpenses.map((expense) => <div key={expense.label} className="case-step rounded-2xl border border-[#CA2851]/12 bg-white/62 p-4 dark:border-[#FFB173]/12 dark:bg-[#211017]/68"><p className="text-xs font-black uppercase tracking-wider text-[#9B6B62] dark:text-[#C99082]">{expense.label}</p><p className="mt-2 font-black text-[#CA2851] dark:text-[#FF6766]">{expense.value}</p></div>)}
+            <div className="mt-14 grid gap-4 md:grid-cols-6">
+              <div className="feature-card relative overflow-hidden rounded-[1.6rem] border border-[#2A1218]/10 bg-white p-8 md:col-span-4 lg:p-10">
+                <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+                  <div>
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFE3B3] text-[#CA2851]"><FileScan className="h-5 w-5" /></span>
+                    <h3 className="mt-6 text-2xl font-black tracking-[-0.03em] sm:text-3xl">AI đọc hóa đơn thay bạn</h3>
+                    <p className="mt-3 text-base font-semibold leading-7 text-[#7D6661]">Chụp một tấm bill nhàu nát, AI bóc từng dòng — món gì, bao nhiêu, của ai — rồi điền sẵn vào sổ. Không còn ngồi gõ tay từng con số.</p>
                   </div>
-                </div>
-                <div className="case-step relative rounded-[2.4rem] border border-[#CA2851]/12 bg-white/58 p-5 shadow-[0_30px_100px_rgba(202,40,81,0.12)] backdrop-blur-2xl dark:border-[#FFB173]/12 dark:bg-[#211017]/70">
-                  <svg viewBox="0 0 620 420" className="h-full min-h-[420px] w-full" aria-hidden="true">
-                    <rect x="50" y="34" width="520" height="352" rx="30" fill="rgba(255,227,179,0.28)" stroke="rgba(202,40,81,0.22)" strokeWidth="2" />
-                    <path className="case-court-line" d="M310 34V386 M50 210H570 M124 84H496 M124 336H496 M124 84V336 M496 84V336" stroke="url(#courtGradient)" strokeWidth="3" strokeDasharray="1100" strokeDashoffset="1100" strokeLinecap="round" />
-                    <defs><linearGradient id="courtGradient" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#CA2851" /><stop offset="0.5" stopColor="#FF6766" /><stop offset="1" stopColor="#FFB173" /></linearGradient></defs>
-                  </svg>
-                  <div className="absolute inset-0 p-8">
-                    <div className="grid h-full grid-cols-4 content-around gap-4">
-                      {playerChips.map((chip) => <div key={chip} className="case-step flex h-12 w-12 items-center justify-center rounded-full border border-[#CA2851]/15 bg-white/82 text-sm font-black text-[#CA2851] shadow-lg dark:border-[#FFB173]/15 dark:bg-[#2A1218]/82 dark:text-[#FFB173]">{chip}</div>)}
+                  <div className="relative overflow-hidden rounded-2xl border border-[#2A1218]/10 bg-[#FFFAF0] p-5">
+                    <div className="absolute left-[-8%] right-[-8%] top-8 h-[3px] animate-[scan_3.6s_infinite] bg-[#FF6766] shadow-[0_0_24px_6px_rgba(255,103,102,0.35)]" />
+                    <p className="border-b border-[#2A1218]/10 pb-3 text-center text-sm font-black">Hóa đơn tối Thứ 7</p>
+                    <div className="mt-3 space-y-2 text-sm font-bold text-[#5B4540]">
+                      {[["Thuê sân 2 giờ", "1.200.000 ₫"], ["Ống cầu lông", "360.000 ₫"], ["Nước + khăn lạnh", "60.000 ₫"]].map(([label, value]) => (
+                        <div key={label} className="flex justify-between rounded-xl bg-white px-4 py-2.5"><span>{label}</span><span>{value}</span></div>
+                      ))}
                     </div>
-                    <div className="case-step absolute bottom-8 right-8 rounded-2xl bg-[#CA2851] px-4 py-3 text-sm font-black text-white shadow-[0_18px_50px_rgba(202,40,81,0.28)] dark:bg-[#FF6766] dark:text-[#160B10]">Buổi Thứ 7 đã chốt sổ</div>
+                    <div className="mt-3 flex justify-between border-t border-[#2A1218]/10 pt-3 text-base font-black"><span>Tổng cộng</span><span className="text-[#CA2851]">1.620.000 ₫</span></div>
                   </div>
                 </div>
               </div>
-            </section>
 
-            <section ref={flowRef} className="flow-section relative z-50 flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
-              <div className="mx-auto max-w-[1500px] overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-[#FFF7EA]/72 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.09)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#080606] sm:rounded-[2.8rem] sm:p-10 lg:p-16">
-                <h2 className="text-center text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.how.title")}</h2>
-                <div className="mt-12 grid gap-5 lg:grid-cols-3">
-                  {flowSteps.map(({ number, icon: Icon, titleKey, descKey }) => <div key={number} className="flow-card rounded-[2rem] border border-[#CA2851]/12 bg-white/62 p-7 dark:border-[#FFB173]/12 dark:bg-[#211017]/68"><div className="mb-9 flex items-center justify-between"><span className="text-6xl font-black text-[#CA2851]/18 dark:text-[#FFE3B3]/18">{number}</span><div className="flex h-13 w-13 items-center justify-center rounded-2xl bg-[#FFE3B3] text-[#CA2851] dark:bg-[#CA2851]/20 dark:text-[#FFB173]"><Icon className="h-6 w-6" /></div></div><h3 className="text-3xl font-black tracking-tight">{t(titleKey)}</h3><p className="mt-4 text-base font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">{t(descKey)}</p></div>)}
+              {featureCards.map(({ icon: Icon, title, desc }) => (
+                <div key={title} className="feature-card rounded-[1.6rem] border border-[#2A1218]/10 bg-white p-8 md:col-span-2">
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFE3B3] text-[#CA2851]"><Icon className="h-5 w-5" /></span>
+                  <h3 className="mt-6 text-2xl font-black tracking-[-0.03em]">{title}</h3>
+                  <p className="mt-3 text-base font-semibold leading-7 text-[#7D6661]">{desc}</p>
                 </div>
-              </div>
-            </section>
+              ))}
+            </div>
+          </div>
+        </section>
 
-            <section ref={aiRef} className="ai-section relative z-[60] flex min-h-dvh items-center px-3 py-8 sm:px-5 lg:px-8">
-              <div className="mx-auto grid max-w-[1500px] gap-10 overflow-hidden rounded-[2rem] border border-[#CA2851]/12 bg-white/58 p-6 shadow-[0_36px_120px_rgba(202,40,81,0.1)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#050505] sm:rounded-[2.8rem] sm:p-10 lg:grid-cols-2 lg:items-center lg:p-16">
-                <div className="ai-reveal">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#CA2851]/16 bg-white/62 px-4 py-2 text-xs font-black uppercase tracking-[0.22em] text-[#CA2851] dark:border-[#FFB173]/16 dark:bg-[#211017]/68 dark:text-[#FFB173]"><Sparkles className="h-4 w-4" /> {t("landing.ai.badge")}</div>
-                  <h2 className="mt-5 text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.ai.title")}</h2>
-                  <p className="mt-5 text-lg font-semibold leading-relaxed text-[#6F3B3C] dark:text-[#FFD5C2]">{t("landing.ai.desc")}</p>
-                </div>
-                <div className="ai-reveal relative mx-auto w-full max-w-md rounded-[2rem] border border-[#CA2851]/12 bg-white/80 p-8 shadow-[0_34px_100px_rgba(202,40,81,0.14)] dark:border-[#FFB173]/12 dark:bg-[#211017]/76">
-                  <div className="absolute left-[-8%] right-[-8%] top-10 h-[3px] animate-[scan_3.6s_infinite] bg-[#FF6766] shadow-[0_0_28px_8px_rgba(255,103,102,0.38)]" />
-                  <div className="border-b border-[#CA2851]/12 pb-5 text-center dark:border-[#FFB173]/12"><h4 className="font-black">{t("landing.ai.receipt.club")}</h4><p className="text-xs font-bold text-[#9B6B62] dark:text-[#C99082]">{t("landing.ai.receipt.date")}</p></div>
-                  <div className="mt-6 space-y-4">
-                    {[[t("landing.ai.receipt.item1"), "1,200,000 ₫"], [t("landing.ai.receipt.item2"), "360,000 ₫"], [t("landing.ai.receipt.item3"), "60,000 ₫"]].map(([label, amount]) => <div key={label} className="flex justify-between rounded-2xl bg-[#FFF7EA]/82 px-4 py-3 text-sm font-bold dark:bg-[#160B10]/54"><span>{label}</span><span>{amount}</span></div>)}
+        {/* ============ SECTION 5 — BA BƯỚC (dải cát) ============ */}
+        <section ref={flowRef} className="flow-section relative z-10 overflow-hidden bg-[#FFF3DC]">
+          <div className="relative z-10 mx-auto max-w-[1200px] px-6 py-24 sm:px-10 lg:py-32">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <h2 className={`${playfair.className} text-5xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-6xl`}>
+                Ba bước, <span className="italic text-[#CA2851]">sạch công nợ.</span>
+              </h2>
+              <p className="max-w-sm text-base font-semibold leading-7 text-[#8A6F55]">Từ lúc trả tiền đến lúc thu đủ — tất cả gói gọn trong lúc cả hội còn đang dọn đồ.</p>
+            </div>
+            <div className="mt-14 grid gap-10 md:grid-cols-3">
+              {flowSteps.map(({ number, icon: Icon, title, desc }) => (
+                <div key={number} className="flow-card border-t-2 border-[#2A1218]/15 pt-7">
+                  <div className="flex items-center justify-between">
+                    <span className={`${playfair.className} text-6xl italic leading-none text-[#CA2851]`}>{number}</span>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-[#CA2851] shadow-[0_10px_30px_rgba(202,40,81,0.14)]"><Icon className="h-5 w-5" /></span>
                   </div>
-                  <div className="mt-6 flex justify-between border-t border-[#CA2851]/12 pt-5 text-xl font-black dark:border-[#FFB173]/12"><span>{t("landing.ai.receipt.total")}</span><span className="text-[#CA2851] dark:text-[#FF6766]">1,620,000 ₫</span></div>
+                  <h3 className="mt-6 text-2xl font-black tracking-[-0.03em]">{title}</h3>
+                  <p className="mt-3 text-base font-semibold leading-7 text-[#8A6F55]">{desc}</p>
                 </div>
-              </div>
-            </section>
+              ))}
+            </div>
+          </div>
+        </section>
 
-            <div className="h-[100dvh]" aria-hidden="true" />
-
-            <footer ref={finalCtaRef} className="final-section relative z-[70] px-3 py-8 text-center sm:px-5 lg:px-8">
-              <div className="final-reveal mx-auto max-w-[1500px] rounded-[2rem] border border-[#CA2851]/12 bg-gradient-to-br from-[#CA2851] via-[#FF6766] to-[#FFB173] p-10 text-white shadow-[0_34px_110px_rgba(202,40,81,0.24)] sm:rounded-[2.8rem] sm:p-16 lg:p-24 dark:text-[#160B10]">
-                <Landmark className="mx-auto mb-6 h-10 w-10" />
-                <h2 className="text-4xl font-black tracking-[-0.05em] sm:text-6xl">{t("landing.footer.title")}</h2>
-                <p className="mx-auto mt-5 max-w-2xl text-lg font-semibold opacity-90">{t("landing.footer.desc")}</p>
-                <Link href={user ? "/init" : "/register"} className="mt-9 inline-flex h-16 items-center justify-center rounded-full bg-[#2A1218] px-10 text-base font-black text-white dark:bg-[#FFF7EA] dark:text-[#2A1218]">
-                  {t("landing.footer.cta")} <ArrowRight className="ml-2 h-5 w-5" />
-                </Link>
+        {/* ============ SECTION 6 — CHUYỆN XUẤT PHÁT (mận tối, chất cầu lông) ============
+            Đây là chỗ duy nhất giữ trọn "chất cầu lông" của nhóm sau khi copy toàn
+            trang đã tổng quát hóa: câu chuyện ra đời + sân cầu vẽ nét + đội hình. */}
+        <section ref={originRef} className="origin-section relative z-10 overflow-hidden bg-[#120817] text-[#F7E6D4]">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(177,94,119,0.3),transparent_30%),radial-gradient(circle_at_10%_82%,rgba(116,120,185,0.22),transparent_34%)]" aria-hidden="true" />
+          <div className="relative z-10 mx-auto grid max-w-[1200px] gap-14 px-6 py-24 sm:px-10 lg:grid-cols-2 lg:items-center lg:py-32">
+            <div>
+              <p className="origin-reveal text-xs font-black uppercase tracking-[0.36em] text-[#D6A5A3]">Chuyện bắt đầu từ một hội cầu lông</p>
+              <h2 className={`${playfair.className} origin-reveal mt-5 text-5xl font-semibold leading-[1.05] tracking-[-0.03em] sm:text-6xl`}>
+                Sinh ra ở sân cầu, <span className="italic text-[#F0CFC3]">lớn lên cùng mọi hội nhóm.</span>
+              </h2>
+              <p className="origin-reveal mt-6 max-w-xl text-lg font-semibold leading-8 text-[#E8CFC5]/85">
+                CourtPay ra đời vì một hội cầu Thứ 7 quá mệt với việc chia tiền sân, tiền cầu, tiền nước sau mỗi buổi chơi. Hóa ra cách chốt sổ ấy hợp với mọi cuộc vui có hóa đơn — từ bàn lẩu tới căn trọ chung.
+              </p>
+              <div className="origin-reveal mt-9 grid gap-3 sm:grid-cols-3">
+                {caseExpenses.map((expense) => (
+                  <div key={expense.label} className="rounded-2xl border border-[#F7E6D4]/16 bg-[#F7E6D4]/[0.06] p-4">
+                    <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-[#D6A5A3]">{expense.label}</p>
+                    <p className="mt-2 text-lg font-black text-[#FFE3B3]">{expense.value}</p>
+                  </div>
+                ))}
               </div>
-              <p className="mt-12 text-xs font-black uppercase tracking-[0.24em] text-[#9B6B62] dark:text-[#C99082]">{t("landing.footer.copy", { year: 2026 })}</p>
-            </footer>
-          </>
-        )}
+            </div>
+            <div className="origin-reveal relative">
+              <svg viewBox="0 0 620 420" className="h-auto w-full" aria-hidden="true">
+                <rect x="50" y="34" width="520" height="352" rx="24" fill="rgba(247,230,212,0.05)" stroke="rgba(247,230,212,0.22)" strokeWidth="2" />
+                <path className="case-court-line" d="M310 34V386 M50 210H570 M124 84H496 M124 336H496 M124 84V336 M496 84V336" stroke="rgba(255,227,179,0.65)" strokeWidth="2.5" strokeDasharray="1100" strokeDashoffset="1100" strokeLinecap="round" />
+              </svg>
+              <div className="absolute inset-0 p-10 sm:p-14">
+                <div className="grid h-full grid-cols-4 content-around justify-items-center gap-4">
+                  {playerChips.map((chip) => (
+                    <div key={chip} className="flex h-11 w-11 items-center justify-center rounded-full border border-[#F7E6D4]/20 bg-[#F7E6D4]/10 text-xs font-black text-[#F7E6D4] backdrop-blur-sm sm:h-12 sm:w-12 sm:text-sm">{chip}</div>
+                  ))}
+                </div>
+                <div className="absolute bottom-6 right-6 rounded-2xl bg-[#FFE3B3] px-4 py-3 text-sm font-black text-[#2A1218] shadow-[0_18px_50px_rgba(0,0,0,0.35)] sm:bottom-10 sm:right-10">Buổi Thứ 7 đã chốt sổ</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============ SECTION 7 — CTA CUỐI + FOOTER ============
+            Gradient hoàng hôn: mận tối -> tím than -> tím violet -> hồng orchid
+            -> hồng đào -> kem. Các nấc chuyển gần nhau hơn để không lộ khoảng
+            "xám bẩn" giữa tối và tím như bản trước. */}
+        <footer ref={finalCtaRef} className="final-section relative z-10 overflow-hidden bg-[linear-gradient(180deg,#160A1E_0%,#2E1650_24%,#55307F_44%,#8E4E8B_62%,#C86B7B_78%,#F2B189_90%,#FFE9C4_100%)] text-[#FFF7EA]">
+          <div className="relative z-10 mx-auto flex min-h-[92vh] max-w-[1000px] flex-col items-center justify-center px-6 py-28 text-center sm:px-10">
+            <p className="final-reveal text-xs font-black uppercase tracking-[0.36em] text-[#FFE3B3]">CourtPay — ví chung của cả hội</p>
+            <h2 className={`${playfair.className} final-reveal mt-6 text-5xl font-semibold leading-[1.06] tracking-[-0.03em] sm:text-7xl`}>
+              Cuộc vui nào rồi cũng tàn.<br />
+              <span className="italic">Công nợ thì đừng để tồn.</span>
+            </h2>
+            <p className="final-reveal mt-7 max-w-xl text-lg font-semibold leading-8 text-[#FFF7EA]/85">Tạo ví nhóm miễn phí trong một phút. Buổi sau gặp lại, chỉ còn chuyện vui để nhắc.</p>
+            <Link href={user ? "/init" : "/register"} className="final-reveal mt-10 inline-flex h-16 items-center justify-center gap-3 rounded-2xl bg-[#FFF7EA] px-10 text-sm font-black uppercase tracking-[0.1em] text-[#2A1218] shadow-[0_28px_80px_rgba(18,8,23,0.35)]">
+              <span>Tạo ví nhóm miễn phí</span>
+              <ArrowRight className="h-5 w-5" />
+            </Link>
+          </div>
+          <p className="relative z-10 pb-10 text-center text-xs font-black uppercase tracking-[0.24em] text-[#3A2418]/75">© 2026 CourtPay — Chia đúng, thu đủ, chơi vui.</p>
+        </footer>
+
+        {/* Quả cầu lông "đồng hành": rơi xuyên suốt mọi section sau section 3,
+            lượn trong làn bên trái màn hình. position:fixed, GSAP điều khiển
+            x/y qua scrub (dropTl) + flutter theo thời gian.
+            Vệt khí động học: các sợi gió RẤT mảnh và nhạt, tự lướt ngược lên
+            bằng CSS animation (windGlide) như không khí đang trượt qua thân
+            cầu — không phải khối trail tĩnh. Palette tím->cát của section 3
+            để đọc được trên cả nền giấy sáng lẫn nền mận tối. */}
+        <div className="shuttle-drop pointer-events-none fixed left-0 top-0 z-[60] opacity-0" aria-hidden="true">
+          <div className="shuttle-drop-inner relative">
+            {/* côn khí rất mờ giữ chiều sâu phía sau các sợi gió */}
+            <div className="absolute bottom-[70%] left-1/2 h-[15vh] w-6 -translate-x-1/2 rounded-full bg-[linear-gradient(180deg,rgba(116,120,185,0)_0%,rgba(180,119,160,0.12)_70%,rgba(246,214,154,0.2)_100%)] blur-md sm:w-8" />
+            {/* sợi gió: mỗi sợi một nhịp (duration/delay lệch nhau) để không đồng pha */}
+            <div className="wind-line absolute bottom-[80%] left-[16%] h-[8vh] w-[1.5px] rounded-full bg-[linear-gradient(180deg,rgba(180,119,160,0)_0%,rgba(180,119,160,0.42)_100%)]" style={{ animationDuration: "1.5s", animationDelay: "0s" }} />
+            <div className="wind-line absolute bottom-[86%] left-[38%] h-[11vh] w-[1.5px] rounded-full bg-[linear-gradient(180deg,rgba(116,120,185,0)_0%,rgba(116,120,185,0.38)_100%)]" style={{ animationDuration: "2.1s", animationDelay: "0.4s" }} />
+            <div className="wind-line absolute bottom-[76%] left-[56%] h-[7vh] w-[1.5px] rounded-full bg-[linear-gradient(180deg,rgba(246,214,154,0)_0%,rgba(246,214,154,0.55)_100%)]" style={{ animationDuration: "1.3s", animationDelay: "0.8s" }} />
+            <div className="wind-line absolute bottom-[84%] left-[74%] h-[10vh] w-[1.5px] rounded-full bg-[linear-gradient(180deg,rgba(116,120,185,0)_0%,rgba(116,120,185,0.34)_100%)]" style={{ animationDuration: "1.9s", animationDelay: "0.2s" }} />
+            <div className="wind-line absolute bottom-[78%] left-[88%] h-[6vh] w-[1.5px] rounded-full bg-[linear-gradient(180deg,rgba(180,119,160,0)_0%,rgba(180,119,160,0.3)_100%)]" style={{ animationDuration: "1.7s", animationDelay: "1.1s" }} />
+            <div className="shuttle-drop-flutter relative">
+              <Shuttlecock className="relative w-11 drop-shadow-[0_16px_28px_rgba(42,18,24,0.24)] sm:w-16" />
+            </div>
+          </div>
+        </div>
       </main>
 
       <style jsx global>{`
@@ -1017,6 +1184,27 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         @keyframes scan {
           0%, 100% { top: 8%; opacity: 0.22; }
           50% { top: 82%; opacity: 1; }
+        }
+
+        /* Sợi gió lướt ngược lên (quả cầu rơi xuống -> không khí trượt lên):
+           mỗi sợi mọc dài ra từ phía quả cầu, trôi lên rồi tan. duration/delay
+           đặt inline từng sợi để các sợi lệch pha nhau. */
+        .wind-line {
+          animation-name: windGlide;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+          transform-origin: bottom center;
+          opacity: 0;
+        }
+
+        @keyframes windGlide {
+          0% { transform: translateY(40%) scaleY(0.35); opacity: 0; }
+          22% { opacity: 0.75; }
+          100% { transform: translateY(-130%) scaleY(1); opacity: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .wind-line { animation: none; }
         }
       `}</style>
     </div>

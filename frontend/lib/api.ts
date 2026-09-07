@@ -35,6 +35,7 @@ import type {
   BulkCreateRequest,
   DebtPair,
   DebtSummaryResponse,
+  AllPairsResponse,
   SettlementBatchResponse,
   SettlementConfirmRequest,
   SettlementCreateRequest,
@@ -587,6 +588,12 @@ export const settlementApi = {
     const params = new URLSearchParams()
     if (memberId) params.set('member_id', memberId)
     return request(`/api/tenants/${tenantId}/settlements/debt-pairs?${params.toString()}`)
+  },
+
+  allPairs(tenantId: string, memberId?: string): Promise<AllPairsResponse> {
+    const params = new URLSearchParams()
+    if (memberId) params.set('member_id', memberId)
+    return request(`/api/tenants/${tenantId}/settlements/all-pairs?${params.toString()}`)
   },
 
   list(

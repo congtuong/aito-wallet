@@ -1,6 +1,7 @@
 """Pydantic schemas for settlement endpoints."""
 
 import uuid
+from datetime import datetime
 from pydantic import BaseModel
 
 
@@ -21,8 +22,25 @@ class DebtPairResponse(BaseModel):
     paid_amount: int = 0
     remaining_amount: int
     transfer_count: int
+    transfers: list["TransferInPair"] = []
 
     model_config = {"from_attributes": True}
+
+
+class TransferInPair(BaseModel):
+    id: uuid.UUID
+    amount: int
+    paid_amount: int = 0
+    remaining_amount: int
+    description: str | None = None
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# Resolve forward reference after TransferInPair is defined
+DebtPairResponse.model_rebuild()
 
 
 class SettlementBatchResponse(BaseModel):
@@ -59,6 +77,17 @@ class NetDebtPairResponse(BaseModel):
     net_amount: int
 
     model_config = {"from_attributes": True}
+
+
+class AllPairsResponse(BaseModel):
+    """Both directions of debt pairs for a single member.
+
+    - owed: pairs where the member is the debtor (they owe counterparty).
+    - owed_by: pairs where the member is the creditor (counterparty owes them).
+    """
+
+    owed: list[DebtPairResponse] = []
+    owed_by: list[DebtPairResponse] = []
 
 
 class BulkCreateRequest(BaseModel):

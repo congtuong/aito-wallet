@@ -413,7 +413,7 @@ export function CashOutDetailPanel({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full sm:max-w-2xl gap-0 p-0 overflow-y-auto"
+        className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:md:max-w-3xl data-[side=right]:xl:max-w-[90rem] gap-0 p-0 overflow-y-auto"
       >
         {isLoading || !cashOut ? (
           <div className="flex h-full items-center justify-center">

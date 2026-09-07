@@ -8,6 +8,7 @@ from app.database import get_db
 from app.models.settlement import SettlementBatch
 from app.models.tenant_member import TenantMember
 from app.schemas.settlement import (
+    AllPairsResponse,
     BulkCreateRequest,
     DebtPairResponse,
     NetDebtPairResponse,
@@ -31,6 +32,54 @@ SettlementScope = Annotated[
 
 
 # --- Endpoints ---
+
+
+@router.get("/{tenant_id}/settlements/all-pairs", response_model=AllPairsResponse)
+async def get_all_pairs(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+    member_id: uuid.UUID | None = None,
+):
+    """Return both debtor-side and creditor-side pairs for a member.
+
+    Defaults to current member. Admins can specify member_id to view another
+    member's debts in both directions.
+    """
+    target_member_id = current_member.id
+    if member_id and member_id != current_member.id:
+        if current_member.role not in ("admin", "owner"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can view another member's debts",
+            )
+        target_member_id = member_id
+
+    service = SettlementService(db)
+
+    # Debtor-side: target owes counterparties
+    owed_raw = await service.get_debt_pairs(tenant_id, target_member_id)
+    owed = [DebtPairResponse.model_validate(p) for p in owed_raw]
+
+    # Creditor-side: counterparties owe target
+    credit_raw = await service.get_credit_pairs(tenant_id, target_member_id)
+    # The credit pair's counterparty is `from_member_id` in raw form; flip to
+    # the DebtPairResponse convention where the counterparty lives in
+    # to_member_id so the frontend can render both sides uniformly.
+    owed_by = [
+        DebtPairResponse(
+            to_member_id=p["counterparty_id"],
+            to_member_name=p["counterparty_name"],
+            total_amount=p["total_amount"],
+            paid_amount=p["paid_amount"],
+            remaining_amount=p["remaining_amount"],
+            transfer_count=p["transfer_count"],
+            transfers=p["transfers"],
+        )
+        for p in credit_raw
+    ]
+
+    return AllPairsResponse(owed=owed, owed_by=owed_by)
 
 
 @router.get(

@@ -41,6 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
+import { DebtListPanel } from "@/components/members/DebtListPanel";
 
 export default function MembersPage({
   params,
@@ -77,6 +78,21 @@ export default function MembersPage({
   const [selectedDebtPair, setSelectedDebtPair] = useState<DebtPair | null>(
     null,
   );
+
+  // Per-user debt panel state (clicking a row opens a side drawer)
+  const [debtPanelOpen, setDebtPanelOpen] = useState(false);
+  const [debtPanelMemberId, setDebtPanelMemberId] = useState<string | null>(
+    null,
+  );
+  const [debtPanelMemberName, setDebtPanelMemberName] = useState<
+    string | undefined
+  >(undefined);
+
+  const openDebtPanel = (memberId: string, memberName: string) => {
+    setDebtPanelMemberId(memberId);
+    setDebtPanelMemberName(memberName);
+    setDebtPanelOpen(true);
+  };
 
   const fetchDebtPairs = async (memberId: string) => {
     setDebtPairsLoading(true);
@@ -154,7 +170,9 @@ export default function MembersPage({
             <UsersIcon className="h-5 w-5 text-primary" />
             {t("members.title")}
           </h1>
-          <p className="text-sm text-muted-foreground">{t("members.subtitle")}</p>
+          <p className="text-sm text-muted-foreground">
+            {t("members.subtitle")}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -235,7 +253,12 @@ export default function MembersPage({
                     filteredMembers.map((member) => (
                       <TableRow
                         key={member.id}
-                        className="hover:bg-muted/40 transition-colors border-border/40"
+                        className="hover:bg-muted/40 transition-colors border-border/40 cursor-pointer"
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest("button"))
+                            return;
+                          openDebtPanel(member.id, member.name);
+                        }}
                       >
                         <TableCell className="px-6 py-3 font-medium">
                           {member.name}
@@ -337,7 +360,11 @@ export default function MembersPage({
               filteredMembers.map((member) => (
                 <div
                   key={member.id}
-                  className="bg-card rounded-lg p-3 space-y-3 animate-page-in border border-border"
+                  className="bg-card rounded-lg p-3 space-y-3 animate-page-in border border-border cursor-pointer hover:border-primary/40 transition-colors"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("button")) return;
+                    openDebtPanel(member.id, member.name);
+                  }}
                 >
                   <div className="flex justify-between items-start">
                     <div className="min-w-0">
@@ -520,6 +547,19 @@ export default function MembersPage({
           )}
         </DialogContent>
       </Dialog>
+
+      <DebtListPanel
+        tenantId={tenantId}
+        memberId={debtPanelMemberId}
+        memberName={debtPanelMemberName}
+        open={debtPanelOpen}
+        onOpenChange={(o) => {
+          setDebtPanelOpen(o);
+          if (!o) {
+            members.refresh();
+          }
+        }}
+      />
     </div>
   );
 }

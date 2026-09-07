@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,53 +26,113 @@ class SettlementService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def _fetch_pairs_with_transfers(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        direction: str,
+    ) -> list[dict]:
+        """Aggregate transfers by counterparty for one side of a member's debts.
+
+        direction='owed' → member is debtor (Transfer.from_member_id == member_id)
+        direction='owed_by' → member is creditor (Transfer.to_member_id == member_id)
+
+        Returns list of dicts with: counterparty_id, counterparty_name, totals,
+        and the underlying transfers.
+        """
+        if direction == "owed":
+            counterparty_col = Transfer.to_member_id
+            member_filter = Transfer.from_member_id == member_id
+        else:
+            counterparty_col = Transfer.from_member_id
+            member_filter = Transfer.to_member_id == member_id
+
+        stmt = (
+            select(Transfer)
+            .where(
+                Transfer.tenant_id == tenant_id,
+                member_filter,
+                Transfer.from_member_id.isnot(None),
+                Transfer.status.in_(["pending", "progressing", "partially_paid"]),
+            )
+            .order_by(Transfer.created_at.desc())
+        )
+        rows = (await self.session.execute(stmt)).scalars().all()
+
+        grouped: dict[uuid.UUID, list[Transfer]] = {}
+        for t in rows:
+            cp_id = getattr(t, counterparty_col.key)
+            grouped.setdefault(cp_id, []).append(t)
+
+        from app.models.tenant_member import TenantMember
+
+        pairs: list[dict] = []
+        for cp_id, transfers in grouped.items():
+            member = await self.session.get(TenantMember, cp_id)
+            transfers_data = [
+                {
+                    "id": t.id,
+                    "amount": t.amount,
+                    "paid_amount": t.paid_amount,
+                    "remaining_amount": t.amount - t.paid_amount,
+                    "description": t.description,
+                    "status": t.status,
+                    "created_at": t.created_at,
+                }
+                for t in transfers
+            ]
+            total = sum(t.amount for t in transfers)
+            paid = sum(t.paid_amount for t in transfers)
+            pairs.append(
+                {
+                    "counterparty_id": cp_id,
+                    "counterparty_name": member.name if member else "Unknown",
+                    "total_amount": total,
+                    "paid_amount": paid,
+                    "remaining_amount": total - paid,
+                    "transfer_count": len(transfers),
+                    "transfers": transfers_data,
+                }
+            )
+        # Sort by remaining desc so biggest debts surface first
+        pairs.sort(key=lambda p: p["remaining_amount"], reverse=True)
+        return pairs
+
+    async def get_credit_pairs(
+        self, tenant_id: uuid.UUID, member_id: uuid.UUID
+    ) -> list[dict]:
+        """Get aggregated debts grouped by debtor where this member is the creditor."""
+        return await self._fetch_pairs_with_transfers(
+            tenant_id, member_id, direction="owed_by"
+        )
+
     async def get_debt_pairs(
         self, tenant_id: uuid.UUID, member_id: uuid.UUID
     ) -> list[dict]:
         """Get aggregated debts grouped by creditor for a member.
 
         Returns list of dicts with: to_member_id, to_member_name, total_amount,
-        paid_amount, remaining_amount, transfer_count. Includes pending, progressing,
-        and partially_paid transfers where member is the debtor. Excludes topup
-        transfers (from_member_id IS NULL).
+        paid_amount, remaining_amount, transfer_count, transfers. Includes
+        pending, progressing, and partially_paid transfers where the member is
+        the debtor. Excludes topup transfers (from_member_id IS NULL).
         """
-        stmt = (
-            select(
-                Transfer.to_member_id,
-                func.coalesce(func.sum(Transfer.amount), 0).label("total_amount"),
-                func.coalesce(func.sum(Transfer.paid_amount), 0).label("paid_amount"),
-                func.coalesce(
-                    func.sum(Transfer.amount - Transfer.paid_amount), 0
-                ).label("remaining_amount"),
-                func.count().label("transfer_count"),
-            )
-            .where(
-                Transfer.tenant_id == tenant_id,
-                Transfer.from_member_id == member_id,
-                Transfer.from_member_id.isnot(None),
-                Transfer.status.in_(["pending", "progressing", "partially_paid"]),
-            )
-            .group_by(Transfer.to_member_id)
+        raw = await self._fetch_pairs_with_transfers(
+            tenant_id, member_id, direction="owed"
         )
-        result = await self.session.execute(stmt)
-        rows = result.all()
-
-        pairs: list[dict] = []
-        for row in rows:
-            from app.models.tenant_member import TenantMember
-
-            member = await self.session.get(TenantMember, row.to_member_id)
-            pairs.append(
-                {
-                    "to_member_id": row.to_member_id,
-                    "to_member_name": member.name if member else "Unknown",
-                    "total_amount": row.total_amount,
-                    "paid_amount": row.paid_amount,
-                    "remaining_amount": row.remaining_amount,
-                    "transfer_count": row.transfer_count,
-                }
-            )
-        return pairs
+        # Re-key to legacy shape used by the existing /debt-pairs endpoint and
+        # by the response converter in the router.
+        return [
+            {
+                "to_member_id": p["counterparty_id"],
+                "to_member_name": p["counterparty_name"],
+                "total_amount": p["total_amount"],
+                "paid_amount": p["paid_amount"],
+                "remaining_amount": p["remaining_amount"],
+                "transfer_count": p["transfer_count"],
+                "transfers": p["transfers"],
+            }
+            for p in raw
+        ]
 
     async def get_or_create_batch(
         self,

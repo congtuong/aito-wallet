@@ -33,4 +33,13 @@ export const debts: Dictionary = {
   'debts.from': 'Từ',
   'debts.to': 'Đến',
   'debts.amount': 'Số tiền',
+  // Bảng nợ cá nhân (slide-over)
+  'debts.panelTitle': 'Các khoản nợ',
+  'debts.panelSubtitle': 'Tất cả các khoản nợ chưa thanh toán liên quan đến thành viên này, tách theo từng người.',
+  'debts.iOwe': 'Tôi nợ',
+  'debts.iOweEmpty': 'Không có khoản nợ nào đang tồn đọng.',
+  'debts.owedToMe': 'Được nợ',
+  'debts.owedToMeEmpty': 'Không ai nợ thành viên này.',
+  'debts.netPosition': 'Ròng',
+  'debts.settleSuccess': 'Đã ghi nhận tất toán',
 };

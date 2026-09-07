@@ -302,6 +302,17 @@ export interface DebtPair {
   paid_amount: number
   remaining_amount: number
   transfer_count: number
+  transfers?: TransferInPair[]
+}
+
+export interface TransferInPair {
+  id: string
+  amount: number
+  paid_amount: number
+  remaining_amount: number
+  description: string | null
+  status: string
+  created_at: string
 }
 
 export interface SettlementBatchResponse {
@@ -366,6 +377,13 @@ export interface DebtSummaryResponse {
   my_pending_amount: number
   my_remaining_amount: number
   my_credit: number
+}
+
+export interface AllPairsResponse {
+  /** Pairs where the member is the debtor — they owe each counterparty. */
+  owed: DebtPair[]
+  /** Pairs where the member is the creditor — counterparties owe them. */
+  owed_by: DebtPair[]
 }
 
 // --- Recurring ---

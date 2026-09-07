@@ -33,4 +33,13 @@ export const debts: Dictionary = {
   'debts.from': 'From',
   'debts.to': 'To',
   'debts.amount': 'Amount',
+  // Per-user debt side panel
+  'debts.panelTitle': 'Debt pairs',
+  'debts.panelSubtitle': 'All outstanding debt pairs involving this member, broken out by counterparty.',
+  'debts.iOwe': 'I owe',
+  'debts.iOweEmpty': 'No outstanding debts.',
+  'debts.owedToMe': 'Owed to me',
+  'debts.owedToMeEmpty': 'No one owes this member.',
+  'debts.netPosition': 'Net',
+  'debts.settleSuccess': 'Settlement recorded',
 };

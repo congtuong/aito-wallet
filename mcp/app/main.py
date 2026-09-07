@@ -1,4 +1,4 @@
-"""FastMCP server with code-enforced tenant isolation.
+"""MCP server with code-enforced tenant isolation.
 
 All tools receive tenant_id from middleware-injected context, NOT as parameters.
 This makes it impossible for an LLM agent to access another tenant's data,
@@ -6,13 +6,10 @@ even through prompt injection.
 """
 from contextlib import asynccontextmanager
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-from http import HTTPStatus
-from mcp.server.streamable_http import StreamableHTTPServerTransport
-from mcp.types import JSONRPCResponse, JSONRPCError, CallToolResult
 
 from app.config import settings
 from app.database import async_session
@@ -32,54 +29,8 @@ from app.tools import (
 )
 
 
-# Create FastMCP server
-mcp = FastMCP("badminton-tools")
-
-
-# Re-implementing robust monkeypatches to force JSON mode and correct status codes.
-# This is necessary because SSE-based tool calls send headers (200 OK) before the tool executes.
-# By forcing JSON mode for tool calls, we can wait for the result and set 400 if it fails.
-
-_original_create_json_response = StreamableHTTPServerTransport._create_json_response
-_original_handle_request = StreamableHTTPServerTransport.handle_request
-
-
-async def _patched_handle_request(self, scope, receive, send):
-    # Force JSON response mode for all POST requests (tool calls) to ensure status codes are respected.
-    if scope.get("method") == "POST":
-        self.is_json_response_enabled = True
-        self._is_json_response_enabled = True
-    return await _original_handle_request(self, scope, receive, send)
-
-
-def _patched_create_json_response(self, response_message, status_code=HTTPStatus.OK, headers=None):
-    if response_message and status_code == HTTPStatus.OK:
-        # Check for errors in the response message
-        is_error = False
-
-        # 1. Standard JSON-RPC error object
-        if hasattr(response_message, "root") and isinstance(response_message.root, JSONRPCError):
-            is_error = True
-        # 2. MCP tool execution error (isError: true in result)
-        elif hasattr(response_message, "root") and isinstance(response_message.root, JSONRPCResponse):
-            result = response_message.root.result
-            if hasattr(result, "isError") and result.isError:
-                is_error = True
-            elif isinstance(result, dict) and result.get("isError"):
-                is_error = True
-            elif hasattr(result, "get") and result.get("isError"):
-                is_error = True
-
-        if is_error:
-            # We do not override status_code to BAD_REQUEST for JSON-RPC / tool execution errors.
-            # This prevents HTTPStatusError from being raised on compliant JSON-RPC clients (e.g. Agno).
-            pass
-
-    return _original_create_json_response(self, response_message, status_code, headers)
-
-
-StreamableHTTPServerTransport.handle_request = _patched_handle_request
-StreamableHTTPServerTransport._create_json_response = _patched_create_json_response
+# Create MCP server (v2 API; FastMCP was renamed to MCPServer in mcp 2.x)
+mcp = MCPServer("badminton-tools")
 
 
 @asynccontextmanager
@@ -1410,11 +1361,12 @@ async def health_check(request):
     return JSONResponse({"status": "healthy", "service": "badminton-mcp"})
 
 
-# Use FastMCP's streamable-http app directly so its lifespan (task group) initializes.
-# Starlette mount() does NOT propagate lifespan events to sub-apps, causing
-# "Task group is not initialized" errors. Instead, add our health route and
-# API-key middleware directly to the MCP app.
-_mcp_app = mcp.streamable_http_app()
+# In v2, streamable_http_app() returns a Starlette app whose own built-in lifespan
+# already drives the session manager (no manual lifespan override needed). The
+# earlier workaround comment about "Starlette mount() does not propagate lifespan"
+# only applied to v1 sub-app mounts — v2's returned app is the full Starlette,
+# used directly with our extra route + middleware layered on top.
+_mcp_app = mcp.streamable_http_app(json_response=True, host="0.0.0.0")
 _mcp_app.router.routes.insert(0, Route("/health", health_check))
 _mcp_app.add_middleware(ApiKeyMiddleware)
 

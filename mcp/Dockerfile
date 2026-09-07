@@ -6,7 +6,6 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 RUN uv sync --no-dev
-RUN uv pip install fastmcp[cli]
 
 COPY . .
 

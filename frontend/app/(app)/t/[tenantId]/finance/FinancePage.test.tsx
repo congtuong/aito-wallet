@@ -14,6 +14,17 @@ jest.mock("@/lib/locale-context", () => ({
         "finance.tabs.payments": "Payments",
         "finance.tabs.transfers": "Transfers",
         "finance.tabs.auditLog": "Audit Log",
+        "finance.tabs.recurring": "Recurring",
+        "finance.tabs.settle": "Settle",
+        "finance.tabs.tools": "Tools",
+        "finance.summary.monthSpend": "Spent this month",
+        "finance.summary.netPosition": "Your net position",
+        "finance.summary.allSettled": "All settled",
+        "finance.summary.youAreOwed": "You are owed",
+        "finance.summary.youOwe": "You owe",
+        "finance.summary.pendingOutgoing": "Pending outgoing",
+        "finance.summary.openExpenses": "Open expenses",
+        "finance.summary.unsettled": "Unsettled",
         "common.dashboard": "Dashboard",
         "common.finance": "Finance",
         "common.community": "Community",
@@ -149,14 +160,19 @@ jest.mock("react", () => {
   };
 });
 
-jest.mock("gsap", () => ({
-  __esModule: true,
-  default: {
-    from: jest.fn(),
-    fromTo: jest.fn(),
+jest.mock("gsap", () => {
+  const tween = { kill: jest.fn(), pause: jest.fn(), resume: jest.fn() };
+  const gsapMock = {
+    from: jest.fn(() => tween),
+    fromTo: jest.fn(() => tween),
+    to: jest.fn(() => tween),
+    set: jest.fn(() => tween),
+    timeline: () => ({ to: () => tween, from: () => tween, fromTo: () => tween, kill: jest.fn() }),
     context: jest.fn((fn) => ({ revert: jest.fn() })),
-  },
-}));
+    registerPlugin: jest.fn(),
+  };
+  return { __esModule: true, default: gsapMock, gsap: gsapMock };
+});
 
 // 2. Component import second
 import FinancePage from "./page";

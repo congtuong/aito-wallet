@@ -25,6 +25,7 @@ import { CashOutDetailPanel } from "@/components/cash-out/CashOutDetailPanel";
 import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
 import { SettlementQuickAccess } from "@/components/finance/SettlementQuickAccess";
+import { FinanceSummary } from "@/components/finance/FinanceSummary";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
 import { Plus, Download, Loader2 } from "lucide-react";
 // Input is used by FinanceTabs; we don't reference it directly here anymore.
@@ -332,6 +333,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         </div>
       </div>
 
+      {/* KPI Summary */}
+      <FinanceSummary
+        expenses={expenses.items}
+        transfers={transfers.items}
+        currentMemberId={currentMember?.id ?? null}
+      />
+
       {/* Settlement Quick Access */}
       {currentMember && (
         <SettlementQuickAccess
@@ -350,11 +358,13 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         <div className="w-full">
           <FinanceTabs
             activeTab={activeTab}
-            tabs={[
+            primary={[
               { value: "expenses", label: t("finance.tabs.expenses") },
               { value: "payments", label: t("finance.tabs.payments") },
               { value: "transfers", label: t("finance.tabs.transfers") },
               { value: "history", label: t("finance.tabs.auditLog") },
+            ]}
+            tools={[
               { value: "recurring", label: t("finance.tabs.recurring") },
               { value: "settle", label: t("finance.tabs.settle") },
             ]}

@@ -7,11 +7,21 @@ import { NextRequest } from "next/server";
 
 const AGENTS_URL = process.env.AGENTS_URL || "http://localhost:8001";
 
+/**
+ * CopilotKit 1.74 added `pendingInterrupts` to its AbstractAgent contract for
+ * HITL flow support. The @ag-ui/agno SDK at 0.0.6 does not implement it yet.
+ * The runtime contract is unchanged for this app (no interrupts used yet);
+ * the cast is purely a type-level bridge. Drop it once @ag-ui/agno exposes
+ * pendingInterrupts.
+ */
+const agnoAgent = new AgnoAgent({
+  url: `${AGENTS_URL}/agui`,
+});
+
 const runtime = new CopilotRuntime({
   agents: {
-    "badminton-assistant": new AgnoAgent({
-      url: `${AGENTS_URL}/agui`,
-    }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    "badminton-assistant": agnoAgent as any,
   },
 });
 

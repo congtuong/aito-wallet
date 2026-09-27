@@ -2,7 +2,6 @@
 
 from unittest.mock import Mock
 
-import pytest
 
 from app.agent.execution.interceptor import (
     _is_recoverable_failure,
@@ -10,7 +9,7 @@ from app.agent.execution.interceptor import (
     _maybe_save_retryable_plan,
     intercept_tool_result,
 )
-from app.agent.execution.types import ExecutionState, PendingActionType, Task, TaskPlan, TaskStatus
+from app.agent.execution.types import Task, TaskPlan
 
 
 # --- _is_recoverable_failure ---

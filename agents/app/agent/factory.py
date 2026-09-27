@@ -21,7 +21,6 @@ from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.db import get_agno_db
 from app.agent.execution.interceptor import intercept_tool_result
 from app.agent.execution.reflection import reflect_on_run
-from app.agent.memory.setup import get_memory_manager, get_profile_store
 from app.config import settings
 from app.auth_context import auth_token_var
 
@@ -105,11 +104,8 @@ async def create_agent(
     # NOTE: session_state still contains tenant_id for SYSTEM PROMPT context.
     # But MCP tools do NOT accept tenant_id as a parameter — isolation is code-enforced.
 
-    memory_manager = get_memory_manager()
-    profile_store = get_profile_store()
-
     # session_state carries tenant + member + user so downstream hooks can
-    # fetch the right per-user profile (keyed by authenticated user_id).
+    # fetch the right per-user scalars (keyed by authenticated user_id).
     agent = Agent(
         model=model,
         db=get_agno_db(),
@@ -121,6 +117,12 @@ async def create_agent(
         instructions=[SYSTEM_PROMPT],
         session_id=session_id,
         user_id=user_id,
+        # Agno 3.x Learning subsystem: per-user memory + session context +
+        # entity memory + learned knowledge + decision log, all in the same db.
+        # Mode "agentic" gives the model save-memory tools so it self-curates
+        # what to keep; namespace defaults to "user" → scoped to user_id.
+        learning=True,
+        learning_mode="agentic",
         session_state={
             "tenant_id": tenant_id,
             "member_id": member_id,
@@ -138,9 +140,7 @@ async def create_agent(
         add_datetime_to_context=True,
         debug_mode=True,
     )
-    agent.context = {
-        "memory_manager": memory_manager,
-        "profile_store": profile_store,
-        "user_id": user_id,
-    }
+    # Per-request context: only `user_id` is needed now (reflection reads
+    # tenant/member from session_state). Memory lives in the Learning subsystem.
+    agent.context = {"user_id": user_id}
     return agent

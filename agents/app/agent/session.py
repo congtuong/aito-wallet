@@ -1,7 +1,6 @@
 """Session management for agent conversations."""
 
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import and_, or_, select

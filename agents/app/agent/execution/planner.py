@@ -10,7 +10,7 @@ from typing import Any
 
 from agno.agent import Agent
 
-from app.agent.execution.types import Task, TaskPlan
+from app.agent.execution.types import TaskPlan
 
 logger = logging.getLogger(__name__)
 

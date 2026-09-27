@@ -4,7 +4,6 @@ from datetime import datetime, timezone, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.telegram_bot.auth import (
     get_linked_member,

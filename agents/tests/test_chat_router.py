@@ -6,12 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
-from app.agent.factory import create_agent
 from app.database import get_db
-from app.auth import get_current_user, verify_tenant_member
+from app.auth import get_current_user
 
 
 @pytest.fixture

@@ -1,15 +1,14 @@
 """Pytest configuration and fixtures."""
 import asyncio
 import os
-import sys
 import uuid
-from typing import AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import Text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import UserDefinedType
 
 # Set required environment variables for testing BEFORE importing app modules
@@ -28,6 +27,7 @@ os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 # Import after setting environment variables
 from app.models.base import Base
 import sqlalchemy as sa
+from app import database as app_database
 
 
 # Custom UUID type for SQLite compatibility
@@ -59,6 +59,7 @@ engine = create_async_engine(
     TEST_DATABASE_URL,
     echo=False,
     connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
 )
 TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
@@ -73,7 +74,6 @@ def event_loop():
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
     # Import all models to ensure they're registered with Base
-    from app.models import agent_session, telegram_link, user_api_key, tenant_member, tenant
 
     # Replace Uuid with our custom UUID type for SQLite
     for model in Base.__subclasses__():
@@ -89,7 +89,14 @@ async def setup_db():
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+    # Make app.database use this test engine so routers / stores that
+    # resolve `async_session_maker` directly share the same schema + rows.
+    app_database.engine = engine
+    app_database.async_session_maker = TestSession
+
     yield
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
 

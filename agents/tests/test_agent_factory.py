@@ -1,6 +1,6 @@
 """Tests for agent factory (TDD - RED phase)."""
 import uuid
-from unittest.mock import AsyncMock, MagicMock, patch, Mock
+from unittest.mock import patch, Mock
 
 import pytest
 
@@ -64,6 +64,12 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         assert call_kwargs["enable_agentic_state"] is False
         assert call_kwargs["read_chat_history"] is True
         assert call_kwargs["store_events"] is True
+        # Agno 3.x Learning subsystem: per-user memory + session context +
+        # entity memory + learned knowledge + decision log, all in the same db.
+        # Mode "agentic" gives the model save-memory tools so it self-curates
+        # what to keep; namespace defaults to "user" → scoped to user_id.
+        assert call_kwargs["learning"] is True
+        assert call_kwargs["learning_mode"] == "agentic"
 
 
 @pytest.mark.asyncio
@@ -174,7 +180,6 @@ def test_system_prompt_keeps_stable_universal_policy():
 
 def test_config_has_mcp_api_key():
     """Test that config has MCP_API_KEY setting."""
-    from app.config import settings
     assert hasattr(settings, "MCP_API_KEY")
     assert settings.MCP_API_KEY == "dev-mcp-key-change-in-production"
 
@@ -182,7 +187,6 @@ def test_config_has_mcp_api_key():
 @pytest.mark.asyncio
 async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, member_id):
     """Test that MCP connection includes X-MCP-API-Key header."""
-    from app.config import settings
     from unittest.mock import patch
     import datetime
 

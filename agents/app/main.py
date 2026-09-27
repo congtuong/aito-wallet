@@ -5,30 +5,24 @@ to the MCP server. MCP validates the JWT and resolves tenant context,
 enforcing code-based tenant isolation.
 """
 import asyncio
-import datetime
 import logging
 from contextlib import asynccontextmanager
 
-from agno.agent import Agent
 from agno.db.postgres import AsyncPostgresDb
 from agno.os import AgentOS
 from app.agent.agui.agui import AGUI
 from app.agent.agui_factory import create_agui_agent
-from agno.tools.mcp import MCPTools
-from agno.tools.mcp.params import StreamableHTTPClientParams
 from fastapi import FastAPI
 
 
-from app.auth_context import auth_token_var
 from app.config import settings
 from app.database import engine
 from app.middleware import AguiAuthMiddleware
 from app.models import *  # noqa: F401, F403 — ensure all models registered
 from app.models.base import Base
-from app.routers import api_keys, chat, profile, telegram
+from app.routers import api_keys, chat, preferences, telegram
 from app.telegram_bot.bot import create_telegram_bot
 from app.agent.db import verify_agno_db, get_agno_db
-from app.agent.memory.setup import get_memory_manager
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s | %(message)s")
@@ -82,7 +76,9 @@ async def lifespan(app: FastAPI):
     # Agno v3 mandates a schema migration: the `runs` JSON blob moves to a
     # dedicated `agno_runs` table, and a few provenance columns are added.
     # MigrationManager(db).up() is non-destructive and idempotent — safe to
-    # run on every boot. Required before any agent run.
+    # run on every boot. Required before any agent run. Also creates the
+    # Learning subsystem tables (user_memories, session_context, etc.) on first
+    # boot.
     from agno.db.migrations.manager import MigrationManager
     try:
         await MigrationManager(get_agno_db()).up()
@@ -90,15 +86,6 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.error("Agno v3 schema migration FAILED: %s", exc, exc_info=True)
         raise
-
-    # Ensure CortexMem collections exist
-    memory_manager = get_memory_manager()
-    if memory_manager:
-        try:
-            await memory_manager.ensure_collections()
-            logger.info("CortexMem collections ensured")
-        except Exception as e:
-            logger.warning("CortexMem collection setup failed (will retry lazily): %s", e)
 
     telegram_bot = create_telegram_bot()
 
@@ -126,13 +113,10 @@ async def lifespan(app: FastAPI):
 
         asyncio.create_task(run_telegram())
 
-    # Start CortexMem nightly consolidation scheduler
-    from app.agent.memory.scheduler import start_scheduler, shutdown_scheduler
-    scheduler = start_scheduler()
+    # No nightly consolidation scheduler — agno's Learning subsystem manages
+    # its own curator / pruning. Only the runtime lifespan remains.
 
     yield
-
-    shutdown_scheduler()
 
     if telegram_bot:
         try:
@@ -160,7 +144,7 @@ base_app.add_middleware(AguiAuthMiddleware)
 
 base_app.include_router(chat.router, prefix="/api")
 base_app.include_router(api_keys.router, prefix="/api")
-base_app.include_router(profile.router, prefix="/api")
+base_app.include_router(preferences.router, prefix="/api")
 base_app.include_router(telegram.router, prefix="/api")
 
 

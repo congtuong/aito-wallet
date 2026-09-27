@@ -2,7 +2,6 @@
 
 import json
 from io import BytesIO
-from typing import Optional
 
 import qrcode
 from agno.tools import Toolkit

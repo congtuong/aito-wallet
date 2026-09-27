@@ -1,6 +1,5 @@
 """Test MCP transport configuration - TDD approach."""
 import os
-import pytest
 from unittest.mock import MagicMock
 
 from app.config import Settings

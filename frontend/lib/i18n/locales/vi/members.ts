@@ -51,4 +51,7 @@ export const members: Dictionary = {
   'members.role.admin': 'Quản trị viên',
   'members.role.member': 'Thành viên',
   'members.role.guest': 'Khách',
+  'members.view.list': 'Danh sách',
+  'members.view.balances': 'Số dư',
+  'members.settle.choosePair': 'Chọn người cần tất toán',
 };

@@ -51,4 +51,7 @@ export const members: Dictionary = {
   'members.role.admin': 'Admin',
   'members.role.member': 'Member',
   'members.role.guest': 'Guest',
+  'members.view.list': 'List',
+  'members.view.balances': 'Balances',
+  'members.settle.choosePair': 'Choose who to settle with',
 };

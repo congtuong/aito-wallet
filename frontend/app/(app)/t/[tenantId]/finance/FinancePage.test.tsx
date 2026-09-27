@@ -123,6 +123,24 @@ jest.mock("@/lib/api", () => ({
       page_size: 5,
       pages: 0,
     }),
+    debtSummary: jest.fn().mockResolvedValue({
+      total_pending_amount: 0,
+      total_remaining_amount: 0,
+      pending_count: 0,
+      progressing_count: 0,
+      partially_paid_count: 0,
+      my_pending_amount: 0,
+      my_remaining_amount: 0,
+      my_credit: 0,
+    }),
+  },
+  settlementApi: {
+    list: jest.fn().mockResolvedValue([]),
+    debtPairs: jest.fn().mockResolvedValue([]),
+    simplified: jest.fn().mockResolvedValue([]),
+    bulkCreate: jest.fn().mockResolvedValue([]),
+    create: jest.fn(),
+    confirm: jest.fn(),
   },
   activityApi: {
     list: jest.fn().mockResolvedValue({

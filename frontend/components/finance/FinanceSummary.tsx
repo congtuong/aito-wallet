@@ -1,92 +1,88 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  ClipboardList,
+  Hourglass,
   Receipt,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { formatVnd } from "@/lib/api";
+import { formatVnd, settlementApi, transferApi } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
 import { NumberTicker } from "@/components/motion/NumberTicker";
-import type { CashOutResponse, TransferResponse } from "@/lib/types";
+import type { DebtSummaryResponse, SettlementBatchResponse } from "@/lib/types";
 
 interface Props {
-  expenses: CashOutResponse[];
-  transfers: TransferResponse[];
+  tenantId: string;
   currentMemberId: string | null;
 }
 
-// Compact KPI strip above the finance tabs.
-// Pure-presentation roll-up of the data already loaded on the page so the first
-// glance tells the user: how much went out, where they stand, what's waiting.
-export function FinanceSummary({ expenses, transfers, currentMemberId }: Props) {
+// Hero KPI strip — three user-actionable metrics only. Group-level figures
+// (month spend, open expense count) and the duplicated SettlementQuickAccess
+// banner have been removed; this strip answers one question: "where do I
+// stand right now, and what needs me?".
+export function FinanceSummary({ tenantId, currentMemberId }: Props) {
   const { t } = useLocale();
+  const [summary, setSummary] = useState<DebtSummaryResponse | null>(null);
+  const [activeSettlements, setActiveSettlements] = useState(0);
+  const [pendingOutgoing, setPendingOutgoing] = useState(0);
 
-  const stats = useMemo(() => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-
-    const spentThisMonth = expenses.reduce((sum, e) => {
-      const ts = new Date(e.created_at).getTime();
-      return ts >= monthStart ? sum + (e.total_amount || 0) : sum;
-    }, 0);
-
-    const openExpenses = expenses.filter(
-      (e) => e.status !== "closed" && e.status !== "cancelled",
-    ).length;
-
-    let netPosition = 0;
-    let pendingOutgoingCount = 0;
-    let pendingOutgoingAmount = 0;
-
-    for (const tr of transfers) {
-      if (!currentMemberId) continue;
-      if (tr.status === "pending" && tr.from_member_id === currentMemberId) {
-        pendingOutgoingCount += 1;
-        pendingOutgoingAmount += tr.amount || 0;
-      }
-      // Net position across all non-cancelled/rejected movements.
-      if (tr.status === "cancelled" || tr.status === "rejected") continue;
-      if (tr.from_member_id === currentMemberId) netPosition -= tr.amount || 0;
-      if (tr.to_member_id === currentMemberId) netPosition += tr.amount || 0;
-    }
-
-    return {
-      spentThisMonth,
-      openExpenses,
-      netPosition,
-      pendingOutgoingCount,
-      pendingOutgoingAmount,
+  useEffect(() => {
+    let cancelled = false;
+    transferApi
+      .debtSummary(tenantId)
+      .then((data) => {
+        if (!cancelled) setSummary(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-  }, [expenses, transfers, currentMemberId]);
+  }, [tenantId]);
 
-  const netIsPositive = stats.netPosition > 0;
-  const netIsZero = stats.netPosition === 0;
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentMemberId) return;
+    settlementApi
+      .list(tenantId, undefined, "participant")
+      .then((batches: SettlementBatchResponse[]) => {
+        if (cancelled) return;
+        // Active = anything that isn't paid/cancelled yet (pending/progressing).
+        setActiveSettlements(
+          batches.filter(
+            (b) => b.status !== "paid" && b.status !== "cancelled",
+          ).length,
+        );
+        // Pending outgoing = settlement batches where I am the debtor and the
+        // batch hasn't been paid yet.
+        setPendingOutgoing(
+          batches.filter(
+            (b) =>
+              b.from_member_id === currentMemberId &&
+              b.status !== "paid" &&
+              b.status !== "cancelled",
+          ).length,
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, currentMemberId]);
+
+  const myRemaining = summary?.my_remaining_amount ?? 0;
+  const myCredit = summary?.my_credit ?? 0;
+  // Net position = credit I can claim minus what I still owe. Positive means
+  // the group owes me; negative means I owe the group.
+  const netPosition = myCredit - myRemaining;
+  const netIsPositive = netPosition > 0;
+  const netIsZero = netPosition === 0;
+  const awaitingVerification =
+    (summary?.progressing_count || 0) + (summary?.partially_paid_count || 0);
 
   return (
-    <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-      {/* Month spend */}
-      <Card className="rounded-xl border border-border bg-card">
-        <CardContent className="p-4 md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <p className="text-[10px] md:text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {t("finance.summary.monthSpend")}
-              </p>
-              <p className="text-xl md:text-2xl font-semibold tracking-tight tabular-nums truncate">
-                <NumberTicker value={stats.spentThisMonth} format={formatVnd} />
-              </p>
-            </div>
-            <div className="h-9 w-9 rounded-lg bg-destructive/10 text-destructive flex items-center justify-center shrink-0">
-              <ArrowUpRight className="h-4 w-4" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
+    <div className="grid gap-3 grid-cols-1 md:grid-cols-3">
       {/* Net position */}
       <Card className="rounded-xl border border-border bg-card">
         <CardContent className="p-4 md:p-5">
@@ -110,7 +106,7 @@ export function FinanceSummary({ expenses, transfers, currentMemberId }: Props) 
                   <>
                     {netIsPositive ? "+" : "−"}
                     <NumberTicker
-                      value={Math.abs(stats.netPosition)}
+                      value={Math.abs(netPosition)}
                       format={formatVnd}
                     />
                   </>
@@ -138,10 +134,23 @@ export function FinanceSummary({ expenses, transfers, currentMemberId }: Props) 
               />
             </div>
           </div>
+          {!netIsZero && (
+            <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground border-t border-border pt-3">
+              <span className="flex items-center gap-1 text-destructive">
+                <ArrowUpRight className="h-3 w-3" />
+                <span className="tabular-nums">{formatVnd(myRemaining)}</span>
+              </span>
+              <span className="h-3 w-px bg-border" />
+              <span className="flex items-center gap-1 text-emerald-600">
+                <ArrowDownRight className="h-3 w-3" />
+                <span className="tabular-nums">{formatVnd(myCredit)}</span>
+              </span>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Pending outgoing */}
+      {/* Pending outgoing (you owe, not yet settled) */}
       <Card className="rounded-xl border border-border bg-card">
         <CardContent className="p-4 md:p-5">
           <div className="flex items-start justify-between gap-3">
@@ -150,13 +159,13 @@ export function FinanceSummary({ expenses, transfers, currentMemberId }: Props) 
                 {t("finance.summary.pendingOutgoing")}
               </p>
               <p className="text-xl md:text-2xl font-semibold tracking-tight tabular-nums">
-                <NumberTicker value={stats.pendingOutgoingCount} />
+                <NumberTicker value={pendingOutgoing} />
               </p>
-              {stats.pendingOutgoingCount > 0 && (
-                <p className="text-xs text-muted-foreground truncate">
-                  {formatVnd(stats.pendingOutgoingAmount)}
-                </p>
-              )}
+              <p className="text-xs text-muted-foreground">
+                {pendingOutgoing === 0
+                  ? t("finance.summary.noOutgoing")
+                  : t("finance.summary.outgoingHint")}
+              </p>
             </div>
             <div className="h-9 w-9 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
               <Receipt className="h-4 w-4" />
@@ -165,23 +174,27 @@ export function FinanceSummary({ expenses, transfers, currentMemberId }: Props) 
         </CardContent>
       </Card>
 
-      {/* Open expenses */}
+      {/* Active settlements */}
       <Card className="rounded-xl border border-border bg-card">
         <CardContent className="p-4 md:p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <p className="text-[10px] md:text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {t("finance.summary.openExpenses")}
+                {t("finance.summary.activeSettlements")}
               </p>
               <p className="text-xl md:text-2xl font-semibold tracking-tight tabular-nums">
-                <NumberTicker value={stats.openExpenses} />
+                <NumberTicker value={activeSettlements} />
               </p>
-              <p className="text-xs text-muted-foreground truncate">
-                {t("finance.summary.unsettled")}
+              <p className="text-xs text-muted-foreground">
+                {awaitingVerification > 0
+                  ? t("finance.summary.awaitingVerificationHint", {
+                      count: awaitingVerification,
+                    })
+                  : t("finance.summary.allCaughtUp")}
               </p>
             </div>
-            <div className="h-9 w-9 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
-              <ClipboardList className="h-4 w-4" />
+            <div className="h-9 w-9 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
+              <Hourglass className="h-4 w-4" />
             </div>
           </div>
         </CardContent>

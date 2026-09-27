@@ -11,24 +11,18 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TabTransition } from "@/components/motion/TabTransition";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
-  ExpensesView,
-  PaymentsView,
-  TransfersView,
-  HistoryView,
   getTransferStatusColor as importedGetTransferStatusColor,
   type FinanceTabState,
 } from "@/components/finance/FinanceTabViews";
+import { ActivityTab } from "@/components/finance/ActivityTab";
 import { CashOutDetailPanel } from "@/components/cash-out/CashOutDetailPanel";
 import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
-import { SettlementQuickAccess } from "@/components/finance/SettlementQuickAccess";
 import { FinanceSummary } from "@/components/finance/FinanceSummary";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
 import { Plus, Download, Loader2 } from "lucide-react";
-// Input is used by FinanceTabs; we don't reference it directly here anymore.
 import {
   cashOutApi,
   paymentApi,
@@ -45,7 +39,6 @@ import type {
 } from "@/lib/types";
 import { useQuickAction } from "@/lib/quick-action-context";
 import { useAuth } from "@/lib/auth";
-import { toast } from "sonner";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
@@ -85,7 +78,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const intlLocale = toIntlLocale(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") || "expenses";
+  const initialTab = searchParams.get("tab") || "activity";
   const cashOutIdParam = searchParams.get("cashOut");
 
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -217,11 +210,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     router.replace(qs ? `?${qs}` : window.location.pathname, { scroll: false });
   };
 
-  const refreshTransfersAndActivity = useCallback(() => {
+  const refreshAll = useCallback(() => {
     transfers.refresh();
     payments.refresh();
     activities.refresh();
-  }, [transfers, payments, activities]);
+    expenses.refresh();
+  }, [transfers, payments, activities, expenses]);
 
   const {
     isProcessing,
@@ -233,11 +227,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     tenantId,
     transfers: transfers.items,
     payments: payments.items,
-    refresh: refreshTransfersAndActivity,
+    refresh: refreshAll,
     t,
   });
 
-  // Bundle state + handlers into one object passed to each tab view.
   const tabState: FinanceTabState = {
     tenantId,
     intlLocale,
@@ -335,63 +328,26 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
       {/* KPI Summary */}
       <FinanceSummary
-        expenses={expenses.items}
-        transfers={transfers.items}
+        tenantId={tenantId}
         currentMemberId={currentMember?.id ?? null}
       />
-
-      {/* Settlement Quick Access */}
-      {currentMember && (
-        <SettlementQuickAccess
-          tenantId={tenantId}
-          transfers={transfers.items.filter(
-            (t) =>
-              t.from_member_id === currentMember.id && t.status === "pending",
-          )}
-          members={members.items}
-          onSettled={() => refreshTransfersAndActivity()}
-        />
-      )}
 
       {/* Tabs Section */}
       <div ref={contentRef}>
         <div className="w-full">
           <FinanceTabs
             activeTab={activeTab}
-            primary={[
-              { value: "expenses", label: t("finance.tabs.expenses") },
-              { value: "payments", label: t("finance.tabs.payments") },
-              { value: "transfers", label: t("finance.tabs.transfers") },
-              { value: "history", label: t("finance.tabs.auditLog") },
-            ]}
-            tools={[
+            tabs={[
+              { value: "activity", label: t("finance.tabs.activity") },
               { value: "recurring", label: t("finance.tabs.recurring") },
               { value: "settle", label: t("finance.tabs.settle") },
             ]}
             onTabChange={onTabChange}
           />
 
-          {activeTab === "expenses" && (
-            <TabTransition tabKey="expenses" direction="forward">
-              <ExpensesView s={tabState} />
-            </TabTransition>
-          )}
-
-          {activeTab === "payments" && (
-            <TabTransition tabKey="payments" direction="forward">
-              <PaymentsView s={tabState} />
-            </TabTransition>
-          )}
-
-          {activeTab === "transfers" && (
-            <TabTransition tabKey="transfers" direction="forward">
-              <TransfersView s={tabState} />
-            </TabTransition>
-          )}
-
-          {activeTab === "history" && (
-            <TabTransition tabKey="history" direction="forward">
-              <HistoryView s={tabState} />
+          {activeTab === "activity" && (
+            <TabTransition tabKey="activity" direction="forward">
+              <ActivityTab s={tabState} />
             </TabTransition>
           )}
 
@@ -408,6 +364,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           )}
         </div>
       </div>
+
       {/* Bank QR Modal */}
       <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
         <DialogContent className="max-w-md p-0 overflow-hidden">
@@ -427,7 +384,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
                       ?.to_member_id,
                 )?.name || t("finance.receiver")
               }
-              onSuccess={() => refreshTransfersAndActivity()}
+              onSuccess={() => refreshAll()}
             />
           )}
         </DialogContent>

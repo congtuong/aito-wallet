@@ -1,0 +1,202 @@
+"use client";
+import { Building2, Key, Bot, Send, ShieldAlert } from "lucide-react";
+import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
+import { GroupInfoForm } from "@/components/settings/group/GroupInfoForm";
+import { InvitePinForm } from "@/components/settings/group/InvitePinForm";
+import { AiSettingsForm } from "@/components/settings/group/AiSettingsForm";
+import { TelegramSettingsForm } from "@/components/settings/group/TelegramSettingsForm";
+import { DangerZoneForm } from "@/components/settings/group/DangerZoneForm";
+import { useLocale } from "@/lib/locale-context";
+import type {
+  TenantResponse,
+  AISettings,
+  AIProvider,
+  TelegramStatusResponse,
+  MemberResponse,
+} from "@/lib/types";
+
+// Shared props for the four section views.
+export interface SettingsSectionProps {
+  tenantId: string;
+  tenant: TenantResponse | null;
+  members: MemberResponse[];
+  currentTenantMember: MemberResponse | null;
+  openSection: string | null;
+  onToggle: (section: string) => void;
+  tenantName: string;
+  setTenantName: (name: string) => void;
+  setTenant: (t: TenantResponse) => void;
+  aiSettings: AISettings | null;
+  setAiSettings: (s: AISettings | null) => void;
+  selectedProvider: AIProvider;
+  setSelectedProvider: (p: AIProvider) => void;
+  telegramStatus: TelegramStatusResponse | null;
+  setTelegramStatus: (s: TelegramStatusResponse | null) => void;
+}
+
+export function SettingsGroupView(props: SettingsSectionProps) {
+  const { t } = useLocale();
+  const { tenant, tenantId, openSection, onToggle, tenantName, setTenantName, setTenant, members, currentTenantMember } = props;
+  const canManageTenantPin =
+    currentTenantMember?.role === "owner" ||
+    currentTenantMember?.role === "admin";
+
+  return (
+    <>
+      {tenant && (
+        <div className="animate-item">
+          <CollapsibleSettingCard
+            id="group"
+            isOpen={openSection === "group"}
+            onToggle={() => onToggle("group")}
+            title={t("settings.group.title")}
+            description={t("settings.group.desc")}
+            icon={Building2}
+            summary={
+              <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40 max-w-[240px] truncate">
+                {tenantName || "—"} • Invite: {tenant.invite_code || "—"}
+              </span>
+            }
+          >
+            <GroupInfoForm
+              tenant={tenant}
+              tenantId={tenantId}
+              onNameUpdate={setTenantName}
+            />
+          </CollapsibleSettingCard>
+        </div>
+      )}
+      {canManageTenantPin && tenant && (
+        <div className="animate-item">
+          <CollapsibleSettingCard
+            id="pin"
+            isOpen={openSection === "pin"}
+            onToggle={() => onToggle("pin")}
+            title={t("settings.pin.title")}
+            description={t("settings.pin.desc")}
+            icon={Key}
+            summary={
+              <span
+                className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${tenant.has_pin ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500/20" : "text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20 border-amber-500/20"}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${tenant.has_pin ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`}
+                />
+                {tenant.has_pin ? t("settings.pin.enabled") : t("settings.pin.disabled")}
+              </span>
+            }
+          >
+            <InvitePinForm
+              tenant={tenant}
+              tenantId={tenantId}
+              onPinUpdate={setTenant}
+            />
+          </CollapsibleSettingCard>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SettingsAiView(props: SettingsSectionProps) {
+  const { t } = useLocale();
+  const { openSection, onToggle, aiSettings, selectedProvider, setAiSettings, setSelectedProvider } = props;
+  const isCustom = aiSettings?.has_custom_key;
+  const providerLabel =
+    selectedProvider === "gemini"
+      ? "Google Gemini"
+      : selectedProvider === "openai"
+        ? "OpenAI"
+        : selectedProvider === "anthropic"
+          ? "Anthropic"
+          : "OpenRouter";
+
+  return (
+    <div className="animate-item">
+      <CollapsibleSettingCard
+        id="ai"
+        isOpen={openSection === "ai"}
+        onToggle={() => onToggle("ai")}
+        title={t("settings.ai.title")}
+        description={t("settings.ai.desc")}
+        icon={Bot}
+        summary={
+          <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
+            {providerLabel} •{" "}
+            {isCustom ? t("settings.ai.hasCustom") : t("settings.ai.usingSystem")}
+          </span>
+        }
+      >
+        <AiSettingsForm
+          onConfigChange={(settings, activeProvider) => {
+            setAiSettings(settings);
+            setSelectedProvider(activeProvider);
+          }}
+        />
+      </CollapsibleSettingCard>
+    </div>
+  );
+}
+
+export function SettingsTelegramView(props: SettingsSectionProps) {
+  const { t } = useLocale();
+  const { tenantId, openSection, onToggle, telegramStatus, setTelegramStatus } = props;
+  const isLinked = telegramStatus?.is_linked;
+
+  return (
+    <div className="animate-item">
+      <CollapsibleSettingCard
+        id="telegram"
+        isOpen={openSection === "telegram"}
+        onToggle={() => onToggle("telegram")}
+        title={t("settings.telegram.title")}
+        description={t("settings.telegram.desc")}
+        icon={Send}
+        summary={
+          <span
+            className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${isLinked ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500/20" : "text-muted-foreground bg-muted/60 dark:bg-muted/30 border-border/40"}`}
+          >
+            {isLinked && (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            )}
+            {isLinked ? t("settings.telegram.linked") : t("settings.telegram.notLinked")}
+          </span>
+        }
+      >
+        <TelegramSettingsForm
+          tenantId={tenantId}
+          onStatusChange={setTelegramStatus}
+        />
+      </CollapsibleSettingCard>
+    </div>
+  );
+}
+
+export function SettingsDangerView(props: SettingsSectionProps) {
+  const { t } = useLocale();
+  const { tenantId, openSection, onToggle, currentTenantMember } = props;
+
+  return (
+    <div className="animate-item">
+      <CollapsibleSettingCard
+        id="danger"
+        isOpen={openSection === "danger"}
+        onToggle={() => onToggle("danger")}
+        title={t("settings.danger.title")}
+        description={t("settings.danger.desc")}
+        icon={ShieldAlert}
+        summary={
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-500/20 px-3 py-1 rounded-full border border-rose-500/20">
+            {t("settings.danger.title")}
+          </span>
+        }
+        isDestructive={true}
+      >
+        <DangerZoneForm
+          tenantId={tenantId}
+          currentTenantMember={currentTenantMember}
+        />
+      </CollapsibleSettingCard>
+    </div>
+  );
+}

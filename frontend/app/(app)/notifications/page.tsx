@@ -1,11 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import gsap from "gsap";
-import { notificationApi } from "@/lib/api";
-import type { NotificationResponse } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,40 +15,26 @@ import {
 } from "@/components/ui/select";
 import { Bell, CheckCheck, Loader2, Building2 } from "lucide-react";
 import { PaginationControls } from "@/components/ui/pagination-controls";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { SlideOver } from "@/components/motion/SlideOver";
+import { EmptyState } from "@/components/ui/empty-state";
+import { NotificationDetail } from "@/components/notifications/NotificationDetail";
+import { useNotifications } from "@/lib/hooks/use-notifications";
+import type { NotificationFilter } from "@/lib/hooks/use-notifications";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
-
-type NotificationFilter = "all" | "unread";
 
 export default function GlobalNotificationsPage() {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hasAnimated = useRef(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const [filter, setFilter] = useState<NotificationFilter>("all");
-  const [isUpdating, setIsUpdating] = useState<string | null>(null);
-  const [isMarkingAll, setIsMarkingAll] = useState(false);
-
-  const notifications = usePaginatedData<NotificationResponse>({
-    fetcher: useCallback(
-      (page, pageSize) =>
-        notificationApi.listGlobal(filter === "unread", page, pageSize),
-      [filter],
-    ),
-    deps: [filter],
-  });
-
-  const prevFilter = useRef(filter);
-  useEffect(() => {
-    if (prevFilter.current !== filter) {
-      prevFilter.current = filter;
-      notifications.setPage(1);
-    }
-  }, [filter, notifications]);
+  const notifications = useNotifications(t);
+  const { markRead, markAllRead, markReadLocalId, filter, setFilter } =
+    notifications;
 
   useEffect(() => {
     if (
@@ -72,34 +55,6 @@ export default function GlobalNotificationsPage() {
     return () => ctx.revert();
   }, [notifications.loading, notifications.items.length]);
 
-  const handleMarkRead = async (notificationId: string) => {
-    setIsUpdating(notificationId);
-    try {
-      await notificationApi.markReadGlobal(notificationId);
-      notifications.refresh();
-      toast.success(t("notifications.toast.markedRead"));
-    } catch (error) {
-      console.error(error);
-      toast.error(t("notifications.toast.updateFailed"));
-    } finally {
-      setIsUpdating(null);
-    }
-  };
-
-  const handleMarkAllRead = async () => {
-    setIsMarkingAll(true);
-    try {
-      await notificationApi.markAllReadGlobal();
-      notifications.refresh();
-      toast.success(t("notifications.toast.allMarked"));
-    } catch (error) {
-      console.error(error);
-      toast.error(t("notifications.toast.markAllFailed"));
-    } finally {
-      setIsMarkingAll(false);
-    }
-  };
-
   return (
     <div ref={containerRef} className="space-y-6">
       <div className="flex items-center justify-between gap-4">
@@ -112,14 +67,10 @@ export default function GlobalNotificationsPage() {
           </p>
         </div>
         <Button
-          onClick={handleMarkAllRead}
-          disabled={isMarkingAll || notifications.items.length === 0}
+          onClick={markAllRead}
+          disabled={notifications.items.length === 0}
         >
-          {isMarkingAll ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <CheckCheck className="mr-2 h-4 w-4" />
-          )}
+          <CheckCheck className="mr-2 h-4 w-4" />
           {t("notifications.markAllRead")}
         </Button>
       </div>
@@ -153,15 +104,11 @@ export default function GlobalNotificationsPage() {
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
           ) : notifications.items.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-12 text-center">
-              <Bell className="h-10 w-10 text-muted-foreground" />
-              <div>
-                <p className="font-medium">{t("notifications.empty.title")}</p>
-                <p className="text-sm text-muted-foreground">
-                  {t("notifications.empty.subtitleGlobal")}
-                </p>
-              </div>
-            </div>
+            <EmptyState
+              title={t("notifications.empty.title")}
+              body={t("notifications.empty.subtitleGlobal")}
+              icon={<Bell className="h-10 w-10" />}
+            />
           ) : (
             <>
               <div
@@ -172,7 +119,16 @@ export default function GlobalNotificationsPage() {
                   <div
                     key={notification.id}
                     data-notification-card
-                    className="rounded-xl border bg-card/70 p-4"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedId(notification.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(notification.id);
+                      }
+                    }}
+                    className="rounded-xl border bg-card/70 p-4 cursor-pointer hover:border-primary/40 transition-colors"
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div className="space-y-2">
@@ -213,12 +169,14 @@ export default function GlobalNotificationsPage() {
                         </div>
                       </div>
                       {!notification.is_read && (
-                        <div className="flex flex-col gap-2">
+                        <div
+                          className="flex flex-col gap-2"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <NotificationActionRenderer
                             notification={notification}
                             onActionComplete={(id) => {
-                              handleMarkRead(id);
-                              notifications.refresh();
+                              void markRead(id);
                             }}
                             factory={notificationActionFactory}
                           />
@@ -226,10 +184,10 @@ export default function GlobalNotificationsPage() {
                             variant="outline"
                             size="sm"
                             className="w-full"
-                            onClick={() => handleMarkRead(notification.id)}
-                            disabled={isUpdating === notification.id}
+                            onClick={() => void markRead(notification.id)}
+                            disabled={markReadLocalId === notification.id}
                           >
-                            {isUpdating === notification.id ? (
+                            {markReadLocalId === notification.id ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                               t("notifications.markRead")
@@ -252,6 +210,28 @@ export default function GlobalNotificationsPage() {
           )}
         </CardContent>
       </Card>
+
+      <SlideOver
+        open={selectedId !== null}
+        onClose={() => setSelectedId(null)}
+        side="right"
+      >
+        {selectedId &&
+          (() => {
+            const sel = notifications.items.find((n) => n.id === selectedId);
+            return sel ? (
+              <NotificationDetail
+                notification={sel}
+                isUpdating={markReadLocalId === sel.id}
+                onMarkRead={(id) => void markRead(id)}
+                onActionComplete={(id) => {
+                  void markRead(id);
+                }}
+                onClose={() => setSelectedId(null)}
+              />
+            ) : null;
+          })()}
+      </SlideOver>
     </div>
   );
 }

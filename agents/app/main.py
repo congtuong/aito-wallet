@@ -27,7 +27,7 @@ from app.models import *  # noqa: F401, F403 — ensure all models registered
 from app.models.base import Base
 from app.routers import api_keys, chat, profile, telegram
 from app.telegram_bot.bot import create_telegram_bot
-from app.agent.db import verify_agno_db
+from app.agent.db import verify_agno_db, get_agno_db
 from app.agent.memory.setup import get_memory_manager
 
 # Configure logging
@@ -78,6 +78,18 @@ async def lifespan(app: FastAPI):
 
     # Verify Agno DB is healthy on startup
     await verify_agno_db()
+
+    # Agno v3 mandates a schema migration: the `runs` JSON blob moves to a
+    # dedicated `agno_runs` table, and a few provenance columns are added.
+    # MigrationManager(db).up() is non-destructive and idempotent — safe to
+    # run on every boot. Required before any agent run.
+    from agno.db.migrations.manager import MigrationManager
+    try:
+        await MigrationManager(get_agno_db()).up()
+        logger.info("Agno v3 schema migration complete")
+    except Exception as exc:
+        logger.error("Agno v3 schema migration FAILED: %s", exc, exc_info=True)
+        raise
 
     # Ensure CortexMem collections exist
     memory_manager = get_memory_manager()

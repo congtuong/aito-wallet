@@ -15,4 +15,6 @@ export const common: Dictionary = {
   'common.selectGroup': 'Chọn nhóm',
   'common.goBack': 'Quay lại',
   'common.unknown': 'Không xác định',
+  'common.cancel': 'Huỷ',
+  'common.delete': 'Xoá',
 };

@@ -50,4 +50,5 @@ export const settlement: Dictionary = {
   'settlement.bulkCreateSelfSuccess': 'Net settlements created for your debts',
   'settlement.bulkCreateTenantSuccess': 'All net settlements created',
   'settlement.bulkCreateFailed': 'Failed to create net settlements',
+  'settlement.tab.emptyBody': 'Create one from the simplified debts list above.',
 };

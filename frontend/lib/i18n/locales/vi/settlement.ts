@@ -50,4 +50,5 @@ export const settlement: Dictionary = {
   'settlement.bulkCreateSelfSuccess': 'Đã tạo tất toán rút gọn cho các khoản nợ của bạn',
   'settlement.bulkCreateTenantSuccess': 'Đã tạo tất cả tất toán rút gọn',
   'settlement.bulkCreateFailed': 'Không thể tạo tất toán rút gọn',
+  'settlement.tab.emptyBody': 'Tạo từ danh sách công nợ rút gọn phía trên.',
 };

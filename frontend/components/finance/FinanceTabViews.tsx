@@ -1,4 +1,5 @@
 "use client";
+import { useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +20,15 @@ import {
   QrCode,
   Trash2,
   Loader2,
+  ClipboardList,
+  Receipt,
+  Activity as ActivityIcon,
 } from "lucide-react";
+import {
+  activityEntityLabel,
+  statusLabel,
+  statusTone,
+} from "@/lib/finance-status";
 
 // Shared state shape that each view consumes.
 // Keeps FinancePage in charge of fetching while letting views render independently.
@@ -96,8 +105,57 @@ function getTransferStatusColor(status: string) {
   }
 }
 
+// Compact summary row: count + total — gives the user a quick read of what
+// they're looking at before scrolling into the rows.
+function TabSummary({
+  count,
+  total,
+  totalTone = "destructive",
+  countLabel,
+  totalLabel,
+  icon,
+}: {
+  count: number;
+  total: number;
+  totalTone?: "destructive" | "emerald" | "primary";
+  countLabel?: string;
+  totalLabel?: string;
+  icon?: React.ReactNode;
+}) {
+  const tones = {
+    destructive: "text-destructive",
+    emerald: "text-emerald-600 dark:text-emerald-400",
+    primary: "text-foreground",
+  } as const;
+  return (
+    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      {icon}
+      <span>
+        {countLabel ? `${countLabel}: ` : ""}
+        <span className="text-foreground font-medium tabular-nums">{count}</span>
+      </span>
+      <span className="h-3 w-px bg-border" />
+      <span>
+        {totalLabel ? `${totalLabel}: ` : ""}
+        <span className={`font-semibold tabular-nums ${tones[totalTone]}`}>
+          {formatVnd(total)}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 export function ExpensesView({ s }: { s: FinanceTabState }) {
   const { expenses, intlLocale, t, handlers } = s;
+  const summary = useMemo(() => {
+    const total = expenses.items.reduce(
+      (acc, e) => acc + (e?.total_amount || 0),
+      0,
+    );
+    const open = expenses.items.filter((e) => e?.status === "open").length;
+    return { total, open, count: expenses.items.length };
+  }, [expenses.items]);
+
   if (expenses.loading && expenses.items.length === 0) {
     return (
       <div className="flex items-center justify-center py-10">
@@ -106,50 +164,70 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
     );
   }
   if (expenses.items.length === 0) {
-    return <EmptyState title={t("finance.empty.expenses")} />;
+    return (
+      <EmptyState
+        title={t("finance.expenses.empty.title")}
+        body={t("finance.expenses.empty.body")}
+        icon={<Receipt className="h-7 w-7" />}
+      />
+    );
   }
   return (
-    <>
+    <div className="space-y-3">
+      <TabSummary
+        count={summary.count}
+        total={summary.total}
+        totalTone="destructive"
+        countLabel={t("finance.expenses.summary.count")}
+        totalLabel={t("finance.expenses.summary.total")}
+        icon={<Receipt className="h-3.5 w-3.5" />}
+      />
       <div className="grid gap-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar animate-page-in">
-        {expenses.items.map((expense) => (
-          <button
-            key={expense?.id}
-            type="button"
-            onClick={() => expense?.id && handlers.onOpenCashOut(expense.id)}
-            className="text-left w-full"
-          >
-            <Card className="hover:border-primary/40 hover:bg-muted/30 transition-colors rounded-xl border-border overflow-hidden cursor-pointer">
-              <CardContent className="p-0">
-                <div className="flex items-center justify-between p-4 gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-9 w-9 rounded-lg bg-destructive/10 flex items-center justify-center shrink-0">
-                      <ArrowUpRight className="h-4 w-4 text-destructive" />
+        {expenses.items.map((expense) => {
+          const tone = statusTone(expense?.status, "cashout");
+          return (
+            <button
+              key={expense?.id}
+              type="button"
+              onClick={() => expense?.id && handlers.onOpenCashOut(expense.id)}
+              className="text-left w-full"
+            >
+              <Card className="hover:border-primary/40 hover:bg-muted/30 transition-colors rounded-xl border-border overflow-hidden cursor-pointer">
+                <CardContent className="p-0">
+                  <div className="flex items-center justify-between p-4 gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-9 w-9 rounded-lg bg-destructive/10 flex items-center justify-center shrink-0">
+                        <ArrowUpRight className="h-4 w-4 text-destructive" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{expense?.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {expense?.created_at
+                            ? new Date(expense.created_at).toLocaleDateString(
+                                intlLocale,
+                                { day: "numeric", month: "short" },
+                              )
+                            : "-"}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{expense?.title}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {expense?.created_at
-                          ? new Date(expense.created_at).toLocaleDateString(
-                              intlLocale,
-                              { day: "numeric", month: "short" },
-                            )
-                          : "-"}
+                    <div className="text-right shrink-0 space-y-0.5">
+                      <p className="font-semibold text-destructive">
+                        -{formatVnd(expense?.total_amount || 0)}
                       </p>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
+                      >
+                        {statusLabel(expense?.status, "cashout")}
+                      </Badge>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-semibold text-destructive">
-                      -{formatVnd(expense?.total_amount || 0)}
-                    </p>
-                    <span className="text-xs text-muted-foreground">
-                      {expense?.status}
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </button>
-        ))}
+                </CardContent>
+              </Card>
+            </button>
+          );
+        })}
       </div>
       <PaginationControls
         currentPage={expenses.page}
@@ -158,12 +236,20 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
         pageSize={expenses.pageSize}
         onPageSizeChange={expenses.setPageSize}
       />
-    </>
+    </div>
   );
 }
 
 export function PaymentsView({ s }: { s: FinanceTabState }) {
   const { payments, members, currentMember, isProcessing, t, handlers } = s;
+  const summary = useMemo(() => {
+    const total = payments.items.reduce(
+      (acc, p) => acc + (p?.amount || 0),
+      0,
+    );
+    return { total, count: payments.items.length };
+  }, [payments.items]);
+
   if (payments.loading && payments.items.length === 0) {
     return (
       <div className="flex items-center justify-center py-10">
@@ -172,66 +258,86 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
     );
   }
   if (payments.items.length === 0) {
-    return <EmptyState title={t("finance.empty.payments")} />;
+    return (
+      <EmptyState
+        title={t("finance.payments.empty.title")}
+        body={t("finance.payments.empty.body")}
+        icon={<ArrowDownLeft className="h-7 w-7" />}
+      />
+    );
   }
   return (
-    <>
+    <div className="space-y-3">
+      <TabSummary
+        count={summary.count}
+        total={summary.total}
+        totalTone="emerald"
+        countLabel={t("finance.payments.summary.count")}
+        totalLabel={t("finance.payments.summary.total")}
+        icon={<ArrowDownLeft className="h-3.5 w-3.5" />}
+      />
       <div className="grid gap-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar animate-page-in">
-        {payments.items.map((payment) => (
-          <Card key={payment?.id} className="hover:border-primary/40 transition-colors rounded-xl border-border overflow-hidden">
-            <CardContent className="p-0">
-              <div className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-9 w-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                    <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+        {payments.items.map((payment) => {
+          const tone = statusTone(payment?.status, "payment");
+          return (
+            <Card key={payment?.id} className="hover:border-primary/40 transition-colors rounded-xl border-border overflow-hidden">
+              <CardContent className="p-0">
+                <div className="flex items-center justify-between p-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-9 w-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                      <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-medium truncate">
+                        {payment?.member_name ||
+                          members.find((m) => m.id === payment?.to_member_id)?.name ||
+                          t("finance.member")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {payment?.created_at
+                          ? new Date(payment.created_at).toLocaleDateString(
+                              s.intlLocale,
+                              { day: "numeric", month: "short" },
+                            )
+                          : "-"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-medium truncate">
-                      {payment?.member_name ||
-                        members.find((m) => m.id === payment?.to_member_id)?.name ||
-                        t("finance.member")}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {payment?.created_at
-                        ? new Date(payment.created_at).toLocaleDateString(
-                            s.intlLocale,
-                            { day: "numeric", month: "short" },
-                          )
-                        : "-"}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="text-right shrink-0">
-                    <p className="font-semibold text-emerald-600">
-                      +{formatVnd(payment?.amount || 0)}
-                    </p>
-                    <span className="text-xs text-muted-foreground">
-                      {payment?.status}
-                    </span>
-                  </div>
-                  {currentMember?.role &&
-                    ["admin", "owner"].includes(currentMember.role) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handlers.onDelete(payment.id)}
-                        disabled={isProcessing === payment.id}
-                        className="h-8 w-8 rounded-md hover:text-destructive"
-                        title={t("transactions.delete")}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-right shrink-0">
+                      <p className="font-semibold text-emerald-600">
+                        +{formatVnd(payment?.amount || 0)}
+                      </p>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
                       >
-                        {isProcessing === payment.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </Button>
-                    )}
+                        {statusLabel(payment?.status, "payment")}
+                      </Badge>
+                    </div>
+                    {currentMember?.role &&
+                      ["admin", "owner"].includes(currentMember.role) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handlers.onDelete(payment.id)}
+                          disabled={isProcessing === payment.id}
+                          className="h-8 w-8 rounded-md hover:text-destructive"
+                          title={t("transactions.delete")}
+                        >
+                          {isProcessing === payment.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </Button>
+                      )}
+                  </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
       <PaginationControls
         currentPage={payments.page}
@@ -240,12 +346,20 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
         pageSize={payments.pageSize}
         onPageSizeChange={payments.setPageSize}
       />
-    </>
+    </div>
   );
 }
 
 export function TransfersView({ s }: { s: FinanceTabState }) {
   const { transfers, members, currentMember, isProcessing, t, handlers, helpers } = s;
+  const summary = useMemo(() => {
+    const total = transfers.items.reduce(
+      (acc, tr) => acc + (tr?.amount || 0),
+      0,
+    );
+    return { total, count: transfers.items.length };
+  }, [transfers.items]);
+
   if (transfers.loading && transfers.items.length === 0) {
     return (
       <div className="flex items-center justify-center py-10">
@@ -254,14 +368,29 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
     );
   }
   if (transfers.items.length === 0) {
-    return <EmptyState title={t("finance.empty.transfers")} />;
+    return (
+      <EmptyState
+        title={t("finance.transfers.empty.title")}
+        body={t("finance.transfers.empty.body")}
+        icon={<ArrowRightLeft className="h-7 w-7" />}
+      />
+    );
   }
   return (
-    <>
+    <div className="space-y-3">
+      <TabSummary
+        count={summary.count}
+        total={summary.total}
+        totalTone="primary"
+        countLabel={t("finance.transfers.summary.count")}
+        totalLabel={t("finance.transfers.summary.total")}
+        icon={<ArrowRightLeft className="h-3.5 w-3.5" />}
+      />
       <div className="grid gap-3 max-h-[60vh] overflow-y-auto pr-1 custom-scrollbar animate-page-in">
         {transfers.items.map((transfer) => {
           const color = helpers.getTransferStatusColor(transfer?.status);
           const canApprove = helpers.canApprove(transfer);
+          const tone = statusTone(transfer?.status, "transfer");
           return (
             <Card key={transfer?.id} className="hover:border-primary/40 transition-colors rounded-xl border-border overflow-hidden">
               <CardContent className="p-0">
@@ -279,8 +408,8 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                           t("finance.someone")}
                       </p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${color}`}>
-                          {transfer?.status}
+                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}>
+                          {statusLabel(transfer?.status, "transfer")}
                         </Badge>
                         <p className="text-xs text-muted-foreground truncate max-w-[160px]">
                           {transfer?.description ||
@@ -374,12 +503,20 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
         pageSize={transfers.pageSize}
         onPageSizeChange={transfers.setPageSize}
       />
-    </>
+    </div>
   );
 }
 
 export function HistoryView({ s }: { s: FinanceTabState }) {
   const { activities, intlLocale, t, helpers } = s;
+  const summary = useMemo(() => {
+    const last24h = activities.items.filter((a) => {
+      if (!a?.created_at) return false;
+      return Date.now() - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
+    }).length;
+    return { count: activities.items.length, last24h };
+  }, [activities.items]);
+
   if (activities.loading && activities.items.length === 0) {
     return (
       <div className="flex items-center justify-center py-10">
@@ -388,62 +525,76 @@ export function HistoryView({ s }: { s: FinanceTabState }) {
     );
   }
   return (
-    <Card className="rounded-xl border border-border overflow-hidden bg-card">
-      <CardContent className="p-0">
-        <div className="max-h-[60vh] overflow-y-auto custom-scrollbar animate-page-in">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="text-xs font-medium text-muted-foreground bg-muted sticky top-0 z-10">
-                <tr>
-                  <th className="px-4 py-2">{t("finance.audit.action")}</th>
-                  <th className="px-4 py-2">{t("finance.audit.entity")}</th>
-                  <th className="px-4 py-2">{t("finance.audit.member")}</th>
-                  <th className="px-4 py-2">{t("finance.audit.date")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40">
-                {(activities.items || []).map((activity) => (
-                  <tr key={activity?.id} className="hover:bg-muted/40 transition-colors">
-                    <td className="px-4 py-2">
-                      <Badge variant={helpers.getActionBadgeVariant(activity?.action)} className="rounded-md">
-                        {(activity?.action || t("finance.audit.unknown")).toUpperCase()}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-2 font-medium capitalize">
-                      {activity?.entity_type
-                        ? activity.entity_type.replace(/_/g, " ")
-                        : t("finance.audit.unknown")}
-                    </td>
-                    <td className="px-4 py-2 text-muted-foreground">
-                      {activity?.member_name || activity?.member_id || t("finance.audit.system")}
-                    </td>
-                    <td className="px-4 py-2 text-muted-foreground">
-                      {activity?.created_at
-                        ? new Date(activity.created_at).toLocaleString(intlLocale)
-                        : "-"}
-                    </td>
-                  </tr>
-                ))}
-                {(!activities.items || activities.items.length === 0) && (
+    <div className="space-y-3">
+      <TabSummary
+        count={summary.count}
+        total={summary.last24h}
+        totalTone="primary"
+        countLabel={t("finance.history.summary.count")}
+        totalLabel={t("finance.history.summary.last24h")}
+        icon={<ActivityIcon className="h-3.5 w-3.5" />}
+      />
+      <Card className="rounded-xl border border-border overflow-hidden bg-card">
+        <CardContent className="p-0">
+          <div className="max-h-[60vh] overflow-y-auto custom-scrollbar animate-page-in">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs font-medium text-muted-foreground bg-muted sticky top-0 z-10">
                   <tr>
-                    <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                      {t("finance.empty.audit")}
-                    </td>
+                    <th className="px-4 py-2">{t("finance.audit.action")}</th>
+                    <th className="px-4 py-2">{t("finance.audit.entity")}</th>
+                    <th className="px-4 py-2">{t("finance.audit.member")}</th>
+                    <th className="px-4 py-2">{t("finance.audit.date")}</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border/40">
+                  {(activities.items || []).map((activity) => (
+                    <tr key={activity?.id} className="hover:bg-muted/40 transition-colors">
+                      <td className="px-4 py-2">
+                        <Badge
+                          variant="outline"
+                          className="rounded-md capitalize"
+                        >
+                          {statusLabel(activity?.action, "activity")}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2 font-medium capitalize">
+                        {activityEntityLabel(activity?.entity_type)}
+                      </td>
+                      <td className="px-4 py-2 text-muted-foreground">
+                        {activity?.member_name || activity?.member_id || t("finance.audit.system")}
+                      </td>
+                      <td className="px-4 py-2 text-muted-foreground">
+                        {activity?.created_at
+                          ? new Date(activity.created_at).toLocaleString(intlLocale)
+                          : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!activities.items || activities.items.length === 0) && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-12 text-center">
+                        <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                          <ClipboardList className="h-7 w-7" />
+                          <p className="text-sm">{t("finance.empty.audit")}</p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-        <PaginationControls
-          currentPage={activities.page}
-          totalPages={activities.totalPages}
-          onPageChange={activities.setPage}
-          pageSize={activities.pageSize}
-          onPageSizeChange={activities.setPageSize}
-        />
-      </CardContent>
-    </Card>
+          <PaginationControls
+            currentPage={activities.page}
+            totalPages={activities.totalPages}
+            onPageChange={activities.setPage}
+            pageSize={activities.pageSize}
+            onPageSizeChange={activities.setPageSize}
+          />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

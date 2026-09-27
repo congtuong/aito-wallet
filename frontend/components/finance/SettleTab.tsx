@@ -28,7 +28,15 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -43,6 +51,7 @@ import {
   transferApi,
   formatVnd,
 } from "@/lib/api";
+import { statusLabel, statusTone } from "@/lib/finance-status";
 import type {
   DebtPair,
   DebtSummaryResponse,
@@ -52,24 +61,11 @@ import type {
   TransferResponse,
 } from "@/lib/types";
 
-function getStatusBadge(status: string) {
-  switch (status) {
-    case "completed":
-      return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
-    case "progressing":
-      return "bg-blue-500/10 text-blue-600 border-blue-500/20";
-    case "partially_paid":
-      return "bg-purple-500/10 text-purple-600 border-purple-500/20";
-    case "pending":
-      return "bg-amber-500/10 text-amber-600 border-amber-500/20";
-    default:
-      return "bg-slate-500/10 text-slate-600 border-slate-500/20";
-  }
-}
-
 interface SettleTabProps {
   tenantId: string;
 }
+
+type SubView = "debts" | "settlements";
 
 export function SettleTab({ tenantId }: SettleTabProps) {
   const { user } = useAuth();
@@ -80,6 +76,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeStatus, setActiveStatus] = useState("");
+  const [subView, setSubView] = useState<SubView>("debts");
   const [summary, setSummary] = useState<DebtSummaryResponse | null>(null);
   const [summaryKey, setSummaryKey] = useState(0);
 
@@ -88,7 +85,9 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   );
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isApproving, setIsApproving] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [deletingTransferId, setDeletingTransferId] = useState<string | null>(
+    null,
+  );
 
   const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
   const [settlementTarget, setSettlementTarget] = useState<DebtPair | null>(
@@ -113,7 +112,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       { value: "pending", label: t("debts.tabs.pending") },
       { value: "progressing", label: t("debts.tabs.progressing") },
       { value: "completed", label: t("debts.tabs.completed") },
-      { value: "settlements", label: t("settlement.tab.title") },
     ],
     [t],
   );
@@ -191,10 +189,10 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   }, [tenantId]);
 
   useEffect(() => {
-    if (activeStatus === "settlements" && currentMember) {
+    if (subView === "settlements" && currentMember) {
       refreshSettlementBatches();
     }
-  }, [activeStatus, currentMember, refreshSettlementBatches]);
+  }, [subView, currentMember, refreshSettlementBatches]);
 
   const refreshSimplifiedDebts = useCallback(() => {
     settlementApi
@@ -220,7 +218,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
         refreshSettlementBatches();
         refreshSimplifiedDebts();
         refreshDebtPairs();
-        setActiveStatus("settlements");
+        setSubView("settlements");
       }
     } catch (error) {
       console.error(error);
@@ -268,20 +266,11 @@ export function SettleTab({ tenantId }: SettleTabProps) {
     }
   };
 
-  const handleDeleteTransfer = async (transferId: string) => {
-    const transfer = transfers.items.find((t) => t.id === transferId);
-    const hasCashOut = transfer && transfer.cash_out_id;
-    const confirmMsg = hasCashOut
-      ? t("transactions.confirmDeleteCashOutTransfer")
-      : t("transactions.confirmDelete");
-
-    if (!confirm(confirmMsg)) {
-      return;
-    }
-
-    setIsDeleting(transferId);
+  const confirmDeleteTransfer = async () => {
+    if (!deletingTransferId) return;
+    const id = deletingTransferId;
     try {
-      await transferApi.delete(tenantId, transferId);
+      await transferApi.delete(tenantId, id);
       toast.success(t("transactions.toast.transferDeleted"));
       transfers.refresh();
       refreshSummary();
@@ -293,152 +282,143 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       );
       console.error(error);
     } finally {
-      setIsDeleting(null);
+      setDeletingTransferId(null);
     }
   };
 
   const getMemberName = (id: string) =>
     members.find((m) => m.id === id)?.name || t("debts.unknown");
 
+  const debtCountSummary = useMemo(() => {
+    const items = transfers.items;
+    const open = items.filter((d) => d.status !== "completed").length;
+    return { total: items.length, open };
+  }, [transfers.items]);
+
   return (
     <div ref={containerRef} className="space-y-4">
-      {/* Summary Cards */}
-      <div className="animate-summary grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="rounded-xl border border-border bg-card">
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-medium text-muted-foreground">
-              {t("debts.summary.remainingDebt")}
-            </CardDescription>
-            <CardTitle className="text-2xl font-semibold text-destructive">
-              {formatVnd(summary?.my_remaining_amount || 0)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {(summary?.my_remaining_amount || 0) > 0
-                ? t("debts.summary.haveDebt")
-                : t("debts.summary.clear")}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-xl border border-border bg-card">
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-medium text-muted-foreground">
-              {t("debts.summary.credit")}
-            </CardDescription>
-            <CardTitle className="text-2xl font-semibold text-emerald-600">
-              {formatVnd(summary?.my_credit || 0)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {(summary?.my_credit || 0) > 0
-                ? t("debts.summary.creditAvailable")
-                : t("debts.summary.noCredit")}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-xl border border-border bg-card">
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs font-medium text-muted-foreground">
-              {t("debts.summary.awaitingVerification")}
-            </CardDescription>
-            <CardTitle className="text-2xl font-semibold">
-              {`${(summary?.progressing_count || 0) + (summary?.partially_paid_count || 0)}`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {t("debts.summary.reviewing")}
-            </p>
-          </CardContent>
-        </Card>
+      {/* Sub-view toggle: Debts | Settlements */}
+      <div className="flex items-center gap-1 p-1 rounded-xl border border-border bg-muted/40 w-full sm:w-fit">
+        <button
+          type="button"
+          onClick={() => setSubView("debts")}
+          className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+            subView === "debts"
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {t("debts.tabs.all")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView("settlements")}
+          className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+            subView === "settlements"
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {t("settlement.tab.title")}
+        </button>
       </div>
 
-      {/* Search */}
-      <div className="relative w-full md:max-w-md">
-        <Input
-          placeholder={t("debts.searchPlaceholder")}
-          className="h-9 rounded-lg border-border bg-card"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-      </div>
+      {subView === "debts" && (
+        <>
+          {/* Summary Cards */}
+          <div className="animate-summary grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card className="rounded-xl border border-border bg-card">
+              <CardHeader className="pb-2">
+                <CardDescription className="text-xs font-medium text-muted-foreground">
+                  {t("debts.summary.remainingDebt")}
+                </CardDescription>
+                <CardTitle className="text-2xl font-semibold text-destructive">
+                  {formatVnd(summary?.my_remaining_amount || 0)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">
+                  {(summary?.my_remaining_amount || 0) > 0
+                    ? t("debts.summary.haveDebt")
+                    : t("debts.summary.clear")}
+                </p>
+              </CardContent>
+            </Card>
 
-      {/* Settle All Section */}
-      {debtPairs.length > 0 && (
-        <div className="animate-list rounded-xl border border-border bg-card overflow-hidden">
-          <div className="p-5 pb-2">
-            <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-primary" />
-              <h2 className="text-base font-semibold tracking-tight">
-                {t("debts.settleAll.title")}
-              </h2>
+            <Card className="rounded-xl border border-border bg-card">
+              <CardHeader className="pb-2">
+                <CardDescription className="text-xs font-medium text-muted-foreground">
+                  {t("debts.summary.credit")}
+                </CardDescription>
+                <CardTitle className="text-2xl font-semibold text-emerald-600">
+                  {formatVnd(summary?.my_credit || 0)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">
+                  {(summary?.my_credit || 0) > 0
+                    ? t("debts.summary.creditAvailable")
+                    : t("debts.summary.noCredit")}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-xl border border-border bg-card">
+              <CardHeader className="pb-2">
+                <CardDescription className="text-xs font-medium text-muted-foreground">
+                  {t("debts.summary.awaitingVerification")}
+                </CardDescription>
+                <CardTitle className="text-2xl font-semibold">
+                  {`${(summary?.progressing_count || 0) + (summary?.partially_paid_count || 0)}`}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-xs text-muted-foreground">
+                  {t("debts.summary.reviewing")}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Search + status filter */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <Input
+              placeholder={t("debts.searchPlaceholder")}
+              className="h-9 rounded-lg border-border bg-card w-full md:max-w-xs"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {statusTabs.map((tab) => (
+                <Button
+                  key={tab.value}
+                  variant={activeStatus === tab.value ? "default" : "outline"}
+                  size="sm"
+                  className={`rounded-md h-8 text-xs ${
+                    activeStatus === tab.value
+                      ? ""
+                      : "border-border hover:bg-muted"
+                  }`}
+                  onClick={() => setActiveStatus(tab.value)}
+                >
+                  {tab.label}
+                </Button>
+              ))}
             </div>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              {t("debts.settleAll.subtitle")}
-            </p>
           </div>
-          <div className="p-5 pt-2 space-y-2">
-            {debtPairs.map((pair) => (
-              <Card
-                key={pair.to_member_id}
-                className="hover:border-primary/40 transition-colors rounded-lg border-border bg-card"
-              >
-                <CardContent className="p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                        <User className="h-4 w-4 text-primary" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium truncate">
-                          {pair.to_member_name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {t("debts.settleAll.transfers", {
-                            count: pair.transfer_count,
-                          })}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <p className="font-semibold text-primary">
-                        {formatVnd(pair.remaining_amount)}
-                      </p>
-                      <Button
-                        className="h-9 rounded-lg"
-                        onClick={() => {
-                          setSettlementTarget(pair);
-                          setIsSettlementModalOpen(true);
-                        }}
-                      >
-                        <QrCode className="mr-2 h-4 w-4" />
-                        {t("debts.settleAll.settleBtn")}
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
 
-      {/* Simplified Debts */}
-      {simplifiedDebts.length > 0 && (
-        <div className="animate-list rounded-xl border border-border bg-card overflow-hidden">
-          <div className="p-5 pb-2">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-primary" />
-                <h2 className="text-base font-semibold tracking-tight">
+          {/* Simplified debts action bar */}
+          {simplifiedDebts.length > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">
                   {t("debts.simplified.title")}
-                </h2>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("debts.simplified.subtitle")}
+                </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   variant="outline"
                   size="sm"
@@ -465,20 +445,72 @@ export function SettleTab({ tenantId }: SettleTabProps) {
                 )}
               </div>
             </div>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              {t("debts.simplified.subtitle")}
-            </p>
-          </div>
-          <div className="p-5 pt-2 space-y-2">
-            {simplifiedDebts.map((pair) => (
-              <Card
-                key={`${pair.from_member_id}-${pair.to_member_id}`}
-                className="hover:border-primary/40 transition-colors rounded-lg border-border bg-card"
-              >
-                <CardContent className="p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex items-center gap-2 min-w-0">
+          )}
+
+          {/* Debt pairs (settle-all) */}
+          {debtPairs.length > 0 && (
+            <div className="space-y-2 animate-list">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-4 w-4 text-primary" />
+                <h3 className="text-sm font-semibold tracking-tight">
+                  {t("debts.settleAll.title")}
+                </h3>
+              </div>
+              {debtPairs.map((pair) => (
+                <Card
+                  key={pair.to_member_id}
+                  className="hover:border-primary/40 transition-colors rounded-xl border-border bg-card"
+                >
+                  <CardContent className="p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                          <User className="h-4 w-4 text-primary" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">
+                            {pair.to_member_name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {t("debts.settleAll.transfers", {
+                              count: pair.transfer_count,
+                            })}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <p className="font-semibold text-primary">
+                          {formatVnd(pair.remaining_amount)}
+                        </p>
+                        <Button
+                          className="h-9 rounded-lg"
+                          onClick={() => {
+                            setSettlementTarget(pair);
+                            setIsSettlementModalOpen(true);
+                          }}
+                        >
+                          <QrCode className="mr-2 h-4 w-4" />
+                          {t("debts.settleAll.settleBtn")}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {/* Simplified net debts */}
+          {simplifiedDebts.length > 0 && (
+            <div className="space-y-2 animate-list">
+              {simplifiedDebts.map((pair) => (
+                <Card
+                  key={`${pair.from_member_id}-${pair.to_member_id}`}
+                  className="hover:border-primary/40 transition-colors rounded-xl border-border bg-card"
+                >
+                  <CardContent className="p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div className="min-w-0">
                           <p className="text-xs text-muted-foreground leading-none mb-0.5">
                             {t("settlement.tab.from")}
@@ -497,177 +529,81 @@ export function SettleTab({ tenantId }: SettleTabProps) {
                           </p>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <p className="font-semibold text-primary">
-                        {formatVnd(pair.net_amount)}
-                      </p>
-                      {(pair.from_member_id === currentMember?.id ||
-                        currentMember?.role === "admin" ||
-                        currentMember?.role === "owner") && (
-                        <Button
-                          className="h-9 rounded-lg"
-                          onClick={() => {
-                            setSettlementTarget({
-                              from_member_id: pair.from_member_id,
-                              to_member_id: pair.to_member_id,
-                              to_member_name: pair.to_member_name,
-                              total_amount: pair.net_amount,
-                              paid_amount: 0,
-                              remaining_amount: pair.net_amount,
-                              transfer_count: 1,
-                            });
-                            setIsSettlementModalOpen(true);
-                          }}
-                        >
-                          <QrCode className="mr-2 h-4 w-4" />
-                          {t("debts.simplified.settleBtn")}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Transfer List / Settlement Batches */}
-      <div className="animate-list rounded-xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center gap-2 p-4 pb-2 flex-wrap">
-          {statusTabs.map((tab) => (
-            <Button
-              key={tab.value}
-              variant={activeStatus === tab.value ? "default" : "outline"}
-              size="sm"
-              className={`rounded-md h-8 text-sm ${
-                activeStatus === tab.value
-                  ? ""
-                  : "border-border hover:bg-muted"
-              }`}
-              onClick={() => setActiveStatus(tab.value)}
-            >
-              {tab.label}
-            </Button>
-          ))}
-        </div>
-
-        {activeStatus === "settlements" ? (
-          <div className="p-4 space-y-2">
-            {settlementBatches.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-10">
-                <Wallet className="h-8 w-8 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">
-                  {t("settlement.tab.empty")}
-                </p>
-              </div>
-            ) : (
-              settlementBatches.map((batch) => (
-                <Card
-                  key={batch.id}
-                  className="hover:border-primary/40 transition-colors rounded-lg border-border bg-card"
-                >
-                  <CardContent className="p-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground leading-none mb-0.5">
-                              {t("settlement.tab.from")}
-                            </p>
-                            <p className="font-medium truncate">
-                              {batch.from_member_name ||
-                                getMemberName(batch.from_member_id)}
-                            </p>
-                          </div>
-                          <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground leading-none mb-0.5">
-                              {t("settlement.tab.to")}
-                            </p>
-                            <p className="font-medium truncate">
-                              {batch.to_member_name ||
-                                getMemberName(batch.to_member_id)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
                       <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <div className="flex items-center gap-2 justify-end">
-                            <Badge
-                              variant="outline"
-                              className={`text-xs px-1.5 h-5 rounded-sm ${getStatusBadge(
-                                batch.status === "paid"
-                                  ? "completed"
-                                  : batch.status === "cancelled"
-                                    ? ""
-                                    : "pending",
-                              )}`}
-                            >
-                              {batch.status === "paid"
-                                ? t("settlement.tab.statusPaid")
-                                : batch.status === "cancelled"
-                                  ? t("settlement.tab.statusCancelled")
-                                  : t("settlement.tab.statusPending")}
-                            </Badge>
-                          </div>
-                          {batch.status === "pending" ? (
-                            <div className="mt-1">
-                              <p className="font-semibold text-primary">
-                                {formatVnd(batch.remaining_amount)}
-                              </p>
-                              {batch.paid_amount > 0 && (
-                                <p className="text-xs text-muted-foreground">
-                                  {t("settlement.qr.alreadyPaid", {
-                                    amount: formatVnd(batch.paid_amount),
-                                  })}
-                                </p>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="font-semibold text-primary mt-1">
-                              {formatVnd(batch.paid_amount)}
-                            </p>
-                          )}
-                        </div>
-                        <Button
-                          className="h-9 rounded-lg"
-                          onClick={() => {
-                            setViewBatch(batch);
-                            setIsViewBatchModalOpen(true);
-                          }}
-                        >
-                          {t("settlement.tab.viewBatch")}
-                        </Button>
+                        <p className="font-semibold text-primary">
+                          {formatVnd(pair.net_amount)}
+                        </p>
+                        {(pair.from_member_id === currentMember?.id ||
+                          currentMember?.role === "admin" ||
+                          currentMember?.role === "owner") && (
+                          <Button
+                            className="h-9 rounded-lg"
+                            onClick={() => {
+                              setSettlementTarget({
+                                from_member_id: pair.from_member_id,
+                                to_member_id: pair.to_member_id,
+                                to_member_name: pair.to_member_name,
+                                total_amount: pair.net_amount,
+                                paid_amount: 0,
+                                remaining_amount: pair.net_amount,
+                                transfer_count: 1,
+                              });
+                              setIsSettlementModalOpen(true);
+                            }}
+                          >
+                            <QrCode className="mr-2 h-4 w-4" />
+                            {t("debts.simplified.settleBtn")}
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </CardContent>
                 </Card>
-              ))
-            )}
-          </div>
-        ) : (
-          <>
-            <div
-              key={transfers.page}
-              className="animate-page-in max-h-[60vh] overflow-y-auto custom-scrollbar p-4 space-y-2"
-            >
-              {transfers.items.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 py-10">
-                  <CheckCircle2 className="h-8 w-8 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">
-                    {activeStatus
-                      ? t("debts.empty.byStatus", { status: activeStatus })
-                      : t("debts.empty.none")}
-                  </p>
-                </div>
-              ) : (
-                transfers.items.map((debt) => (
+              ))}
+            </div>
+          )}
+
+          {/* Debt list summary line */}
+          {transfers.items.length > 0 && (
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span>
+                {t("debts.summary.count", { count: debtCountSummary.total })}
+              </span>
+              {debtCountSummary.open > 0 && (
+                <>
+                  <span className="h-3 w-px bg-border" />
+                  <span className="text-amber-600 dark:text-amber-400 font-medium">
+                    {t("debts.summary.openCount", {
+                      count: debtCountSummary.open,
+                    })}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Transfer list */}
+          <div
+            key={transfers.page}
+            className="animate-list max-h-[60vh] overflow-y-auto custom-scrollbar space-y-2"
+          >
+            {transfers.items.length === 0 ? (
+              <EmptyState
+                title={t("debts.empty.title")}
+                body={
+                  activeStatus
+                    ? t("debts.empty.byStatus", { status: activeStatus })
+                    : t("debts.empty.none")
+                }
+                icon={<CheckCircle2 className="h-7 w-7" />}
+              />
+            ) : (
+              transfers.items.map((debt) => {
+                const tone = statusTone(debt.status, "transfer");
+                return (
                   <Card
                     key={debt.id}
-                    className="hover:border-primary/40 transition-colors rounded-lg border-border overflow-hidden bg-card"
+                    className="hover:border-primary/40 transition-colors rounded-xl border-border overflow-hidden bg-card"
                   >
                     <CardContent className="p-0">
                       <div className="flex items-center justify-between p-3 gap-3">
@@ -697,15 +633,15 @@ export function SettleTab({ tenantId }: SettleTabProps) {
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
                           <div className="text-right">
-                            <p className="font-semibold text-primary">
+                            <p className="font-semibold text-primary tabular-nums">
                               {formatVnd(debt.remaining_amount)}
                             </p>
                             <div className="flex items-center justify-end gap-2 mt-1">
                               <Badge
                                 variant="outline"
-                                className={`text-xs px-1.5 h-4 rounded-sm ${getStatusBadge(debt.status)}`}
+                                className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
                               >
-                                {debt.status}
+                                {statusLabel(debt.status, "transfer")}
                               </Badge>
                               {debt.paid_amount > 0 && (
                                 <span className="text-xs text-muted-foreground truncate max-w-[120px]">
@@ -745,6 +681,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
                               )}
                             {debt.status !== "completed" && (
                               <Button
+                                size="sm"
                                 className="h-8 rounded-md"
                                 onClick={() => {
                                   setSelectedTransferId(debt.id);
@@ -770,15 +707,10 @@ export function SettleTab({ tenantId }: SettleTabProps) {
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 rounded-md hover:text-destructive"
-                                disabled={isDeleting === debt.id}
-                                onClick={() => handleDeleteTransfer(debt.id)}
+                                onClick={() => setDeletingTransferId(debt.id)}
                                 title={t("common.delete")}
                               >
-                                {isDeleting === debt.id ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                )}
+                                <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             )}
                           </div>
@@ -786,21 +718,106 @@ export function SettleTab({ tenantId }: SettleTabProps) {
                       </div>
                     </CardContent>
                   </Card>
-                ))
-              )}
-            </div>
-            {activeStatus !== "settlements" && (
-              <PaginationControls
-                currentPage={transfers.page}
-                totalPages={transfers.totalPages}
-                onPageChange={transfers.setPage}
-                pageSize={transfers.pageSize}
-                onPageSizeChange={transfers.setPageSize}
-              />
+                );
+              })
             )}
-          </>
-        )}
-      </div>
+          </div>
+          {transfers.items.length > 0 && (
+            <PaginationControls
+              currentPage={transfers.page}
+              totalPages={transfers.totalPages}
+              onPageChange={transfers.setPage}
+              pageSize={transfers.pageSize}
+              onPageSizeChange={transfers.setPageSize}
+            />
+          )}
+        </>
+      )}
+
+      {subView === "settlements" && (
+        <div className="space-y-3 animate-list">
+          {settlementBatches.length === 0 ? (
+            <EmptyState
+              title={t("settlement.tab.empty")}
+              body={t("settlement.tab.emptyBody")}
+              icon={<Wallet className="h-7 w-7" />}
+            />
+          ) : (
+            settlementBatches.map((batch) => {
+              const tone = statusTone(batch.status, "batch");
+              return (
+                <Card
+                  key={batch.id}
+                  className="hover:border-primary/40 transition-colors rounded-xl border-border bg-card"
+                >
+                  <CardContent className="p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted-foreground leading-none mb-0.5">
+                            {t("settlement.tab.from")}
+                          </p>
+                          <p className="font-medium truncate">
+                            {batch.from_member_name ||
+                              getMemberName(batch.from_member_id)}
+                          </p>
+                        </div>
+                        <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted-foreground leading-none mb-0.5">
+                            {t("settlement.tab.to")}
+                          </p>
+                          <p className="font-medium truncate">
+                            {batch.to_member_name ||
+                              getMemberName(batch.to_member_id)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right">
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
+                          >
+                            {statusLabel(batch.status, "batch")}
+                          </Badge>
+                          {batch.status === "pending" ? (
+                            <div className="mt-1">
+                              <p className="font-semibold text-primary tabular-nums">
+                                {formatVnd(batch.remaining_amount)}
+                              </p>
+                              {batch.paid_amount > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                  {t("settlement.qr.alreadyPaid", {
+                                    amount: formatVnd(batch.paid_amount),
+                                  })}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="font-semibold text-primary mt-1 tabular-nums">
+                              {formatVnd(batch.paid_amount)}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          className="h-9 rounded-lg"
+                          onClick={() => {
+                            setViewBatch(batch);
+                            setIsViewBatchModalOpen(true);
+                          }}
+                        >
+                          {t("settlement.tab.viewBatch")}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
 
       <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
         <DialogContent className="max-w-md p-0 overflow-hidden">
@@ -907,6 +924,37 @@ export function SettleTab({ tenantId }: SettleTabProps) {
               }}
             />
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <Dialog
+        open={deletingTransferId !== null}
+        onOpenChange={(o) => !o && setDeletingTransferId(null)}
+      >
+        <DialogContent className="max-w-sm rounded-xl">
+          <DialogHeader>
+            <DialogTitle>{t("transactions.confirmDeleteTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("transactions.confirmDelete")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              className="rounded-md"
+              onClick={() => setDeletingTransferId(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-md"
+              onClick={confirmDeleteTransfer}
+            >
+              {t("common.delete")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

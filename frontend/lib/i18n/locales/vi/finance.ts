@@ -66,4 +66,13 @@ export const finance: Dictionary = {
   'finance.transfers.empty.body': 'Thành viên có thể tất toán trực tiếp qua QR hoặc tất toán cả nhóm ở tab Tất toán.',
   'finance.history.summary.count': 'Hoạt động gần đây',
   'finance.history.summary.last24h': 'Trong 24 giờ qua',
+  'finance.tabs.activity': 'Hoạt động',
+  'finance.activity.filter.all': 'Tất cả',
+  'finance.activity.filter.expenses': 'Khoản chi',
+  'finance.activity.filter.payments': 'Thanh toán',
+  'finance.activity.filter.transfers': 'Chuyển khoản',
+  'finance.activity.filter.audit': 'Nhật ký',
+  'finance.activity.summary.total': '{count} bản ghi',
+  'finance.activity.open': 'Bấm để mở',
+  'finance.activity.empty': 'Chưa có gì',
 };

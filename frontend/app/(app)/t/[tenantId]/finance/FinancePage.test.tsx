@@ -77,6 +77,15 @@ jest.mock("@/lib/locale-context", () => ({
         "finance.audit.system": "System",
         "finance.empty.audit": "No activity logs found.",
         "finance.empty.expenses": "No expense records found.",
+        "finance.tabs.activity": "Activity",
+        "finance.activity.filter.all": "All",
+        "finance.activity.filter.expenses": "Expenses",
+        "finance.activity.filter.payments": "Payments",
+        "finance.activity.filter.transfers": "Transfers",
+        "finance.activity.filter.audit": "Audit",
+        "finance.activity.summary.total": "{count} records total",
+        "finance.activity.open": "Tap to open",
+        "finance.activity.empty": "Nothing yet",
       };
       return dict[key] || key;
     },
@@ -195,7 +204,12 @@ jest.mock("gsap", () => {
     fromTo: jest.fn(() => tween),
     to: jest.fn(() => tween),
     set: jest.fn(() => tween),
-    timeline: () => ({ to: () => tween, from: () => tween, fromTo: () => tween, kill: jest.fn() }),
+    timeline: () => ({
+      to: () => tween,
+      from: () => tween,
+      fromTo: () => tween,
+      kill: jest.fn(),
+    }),
     context: jest.fn((fn) => ({ revert: jest.fn() })),
     registerPlugin: jest.fn(),
   };
@@ -206,30 +220,19 @@ jest.mock("gsap", () => {
 import FinancePage from "./page";
 
 describe("FinancePage", () => {
-  it("renders tabs for Expenses, Payments, Transfers, and Audit Log", async () => {
+  it("renders tabs for Activity, Recurring, and Settle", async () => {
     render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
 
-    expect(await screen.findByText("Expenses")).toBeInTheDocument();
-    expect(screen.getByText("Payments")).toBeInTheDocument();
-    expect(screen.getByText("Transfers")).toBeInTheDocument();
-    expect(screen.getByText("Audit Log")).toBeInTheDocument();
+    expect(await screen.findByText("Activity")).toBeInTheDocument();
+    expect(screen.getByText("Recurring")).toBeInTheDocument();
+    expect(screen.getByText("Settle")).toBeInTheDocument();
   });
 
-  it("renders the Finance Hub header without full-page spinner", async () => {
-    render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
-
-    expect(await screen.findByText("Finance Hub")).toBeInTheDocument();
-    expect(screen.getByText("New Entry")).toBeInTheDocument();
-  });
-
-  it("shows per-tab inline loading indicators", async () => {
-    // 1. First call for members: not loading, has data
-    // 2. Second call for expenses: loading
+  it("renders the activity overview with 4 stream cards", async () => {
     const mockedUsePaginatedData = usePaginatedData as jest.Mock;
 
     mockedUsePaginatedData
       .mockReturnValueOnce({
-        // members
         items: [{ id: "m1", name: "Member 1" }],
         totalPages: 1,
         loading: false,
@@ -240,7 +243,87 @@ describe("FinancePage", () => {
         refresh: jest.fn(),
       })
       .mockReturnValueOnce({
-        // expenses
+        items: [
+          { id: "e1", title: "Court", total_amount: 100000, status: "open", created_at: new Date().toISOString() },
+        ],
+        totalPages: 1,
+        loading: false,
+        page: 1,
+        pageSize: 5,
+        setPage: jest.fn(),
+        setPageSize: jest.fn(),
+        refresh: jest.fn(),
+      })
+      .mockReturnValueOnce({
+        items: [
+          { id: "p1", amount: 50000, status: "verified", created_at: new Date().toISOString() },
+        ],
+        totalPages: 1,
+        loading: false,
+        page: 1,
+        pageSize: 5,
+        setPage: jest.fn(),
+        setPageSize: jest.fn(),
+        refresh: jest.fn(),
+      })
+      .mockReturnValueOnce({
+        items: [
+          { id: "t1", amount: 25000, status: "pending", created_at: new Date().toISOString() },
+        ],
+        totalPages: 1,
+        loading: false,
+        page: 1,
+        pageSize: 5,
+        setPage: jest.fn(),
+        setPageSize: jest.fn(),
+        refresh: jest.fn(),
+      })
+      .mockReturnValueOnce({
+        items: [
+          { id: "a1", action: "CREATE_CASH_OUT", entity_type: "cash_out", member_id: "u1", created_at: new Date().toISOString() },
+        ],
+        totalPages: 1,
+        loading: false,
+        page: 1,
+        pageSize: 5,
+        setPage: jest.fn(),
+        setPageSize: jest.fn(),
+        refresh: jest.fn(),
+      });
+
+    render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
+
+    expect(await screen.findByText("Activity")).toBeInTheDocument();
+    // Activity overview shows per-stream cards (the filter chips share the same
+    // labels, so use getAllByText to assert at least one occurrence)
+    expect(screen.getAllByText("Expenses").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Payments").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Transfers").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Audit").length).toBeGreaterThan(0);
+  });
+
+  it("renders the Finance Hub header without full-page spinner", async () => {
+    render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
+
+    expect(await screen.findByText("Finance Hub")).toBeInTheDocument();
+    expect(screen.getByText("New Entry")).toBeInTheDocument();
+  });
+
+  it("shows per-tab inline loading indicators", async () => {
+    const mockedUsePaginatedData = usePaginatedData as jest.Mock;
+
+    mockedUsePaginatedData
+      .mockReturnValueOnce({
+        items: [{ id: "m1", name: "Member 1" }],
+        totalPages: 1,
+        loading: false,
+        page: 1,
+        pageSize: 100,
+        setPage: jest.fn(),
+        setPageSize: jest.fn(),
+        refresh: jest.fn(),
+      })
+      .mockReturnValueOnce({
         items: [],
         totalPages: 0,
         loading: true,
@@ -253,16 +336,11 @@ describe("FinancePage", () => {
 
     render(<FinancePage params={Promise.resolve({ tenantId: "tenant-1" })} />);
 
-    // Header should be visible now
     expect(await screen.findByText("Finance Hub")).toBeInTheDocument();
-
-    // Inline loader for expenses should be present
-    // The loader is a Loader2 icon with animate-spin
-    // Based on page.tsx line 425: <Loader2 className="h-6 w-6 animate-spin text-primary" />
-    // We can't easily find by text, but we can look for the container or use a test-id if we had one.
-    // For now, let's just check that it doesn't show the empty message
+    expect(await screen.findByText("Activity")).toBeInTheDocument();
+    // Overview shows zero counts while loading instead of an empty-state message
     expect(
-      screen.queryByText("finance.empty.expenses"),
+      screen.queryByText("finance.activity.empty"),
     ).not.toBeInTheDocument();
   });
 });

@@ -67,4 +67,14 @@ export const finance: Dictionary = {
   'finance.transfers.empty.body': 'Members can settle debts directly with the QR action or settle the group from the Settle tab.',
   'finance.history.summary.count': 'Recent activity',
   'finance.history.summary.last24h': 'In the last 24h',
+  // Activity tab (consolidated Expenses/Payments/Transfers/Audit)
+  'finance.tabs.activity': 'Activity',
+  'finance.activity.filter.all': 'All',
+  'finance.activity.filter.expenses': 'Expenses',
+  'finance.activity.filter.payments': 'Payments',
+  'finance.activity.filter.transfers': 'Transfers',
+  'finance.activity.filter.audit': 'Audit',
+  'finance.activity.summary.total': '{count} records total',
+  'finance.activity.open': 'Tap to open',
+  'finance.activity.empty': 'Nothing yet',
 };

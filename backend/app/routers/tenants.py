@@ -14,6 +14,7 @@ from app.schemas.tenant import (
 )
 from app.services.tenants.service import TenantService
 from app.shared.dependencies import get_current_user, get_admin_member
+from app.shared.repository import SQLAlchemyRepository
 from app.models import User, TenantMember
 
 router = APIRouter(prefix="/api/tenants", tags=["tenants"])
@@ -215,9 +216,6 @@ async def leave_tenant(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Leave a tenant."""
-    from app.shared.repository import SQLAlchemyRepository
-    from app.models.tenant_member import TenantMember
-
     member_repo = SQLAlchemyRepository(TenantMember, db)
     members = await member_repo.get_all(tenant_id=tenant_id, user_id=current_user.id)
     if not members:

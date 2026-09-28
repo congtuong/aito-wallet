@@ -27,7 +27,6 @@ async def _resolve_member(repo: MemberRepo, tenant_uuid: uuid.UUID, identifier: 
 
 async def list_notes(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict:
     """List notes/comments on an expense."""
-    tenant_uuid = uuid.UUID(tenant_id)
     cash_out_uuid = uuid.UUID(cash_out_id)
 
     stmt = (

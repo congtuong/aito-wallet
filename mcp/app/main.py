@@ -7,7 +7,6 @@ even through prompt injection.
 from contextlib import asynccontextmanager
 
 from mcp.server.mcpserver import MCPServer
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 

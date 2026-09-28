@@ -722,7 +722,6 @@ async def create_multi_line_expense(
             }
         )
 
-    total_amount = sum(item['amount'] for item in prepared_line_items)
     line_item_share_maps = [
         _apply_discount_to_share_maps([share_map], prepared_item['discount_amount'])[0]
         for prepared_item, share_map in zip(prepared_line_items, line_item_share_maps, strict=False)
@@ -732,7 +731,6 @@ async def create_multi_line_expense(
             uuid.UUID(pid): amount for pid, amount in share_map.items()
         }
     participant_shares = _aggregate_shares(line_item_share_maps)
-    ordered_participants = list(overall_participants.values())
 
     # Create with line items
     cash_out = await cash_out_repo.create_with_line_items(

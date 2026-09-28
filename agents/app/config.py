@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     # LLM Provider
     LLM_PROVIDER: str = "azure"  # azure | gemini | openai | anthropic | openrouter | zai
-    LLM_MODEL: str = "azure/gpt-5.6-luna"
+    LLM_MODEL: str = "azure/gpt-6-luna"
 
     # System API Keys (fallback when user has no own key)
     GEMINI_API_KEY: str | None = None

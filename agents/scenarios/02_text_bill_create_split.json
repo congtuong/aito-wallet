@@ -1,0 +1,12 @@
+{
+  "id": "text_bill_create_split",
+  "description": "Text-only expense: create 200k booking, split across 4 known members (cashout-pipeline sub-workflow B).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "Tạo expense 200,000 VND tiêu đề 'cầu sân tối nay', chia đều cho Alice, Bob, Cuong, Dung. Người trả là Alice.",
+      "must_call": ["create_expense"],
+      "must_call_in_order": true
+    }
+  ]
+}

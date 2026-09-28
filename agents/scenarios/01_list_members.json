@@ -1,0 +1,11 @@
+{
+  "id": "list_members",
+  "description": "Trivial smoke — list tenant members",
+  "model": "gpt-4o-mini",
+  "turns": [
+    {
+      "user_msg": "list members",
+      "must_call": ["list_members"]
+    }
+  ]
+}

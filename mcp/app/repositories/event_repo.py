@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event, EventVote
 from app.models.tenant_member import TenantMember
+from app.utils.datetime_utils import parse_iso_datetime
 
 
 class EventRepo:
@@ -58,8 +59,8 @@ class EventRepo:
             created_by_member_id=created_by_member_id,
             title=title.strip(),
             description=description,
-            start_time=start_time,  # type: ignore[arg-type]
-            end_time=end_time,  # type: ignore[arg-type]
+            start_time=parse_iso_datetime(start_time),
+            end_time=parse_iso_datetime(end_time),
             location=location,
             status="open",
         )

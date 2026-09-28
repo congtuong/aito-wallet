@@ -1,0 +1,12 @@
+{
+  "id": "cancel_pending_settlement",
+  "description": "Cancel a pending settlement batch (debt-settlement-flow).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "huỷ batch settlement pending gần nhất",
+      "must_call": ["cancel_settlement"],
+      "must_call_in_order": true
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "settle_chain",
+  "description": "Discover → settle → confirm → balance (4 turns).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "ai đang nợ tôi?",
+      "must_call": ["get_debt_pairs"]
+    },
+    {
+      "user_msg": "settle tất cả với Bob",
+      "must_call": ["settle_all_debts"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "xác nhận",
+      "must_call": ["confirm_settlement"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "số dư của Bob giờ sao?",
+      "must_call": ["get_balance"],
+      "must_call_in_order": true,
+      "must_have_args": {"get_balance": {"member_identifier": "Bob"}}
+    }
+  ]
+}

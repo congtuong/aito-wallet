@@ -1,0 +1,26 @@
+{
+  "id": "debt_partial_status",
+  "description": "Partially-paid debt discovery (4 turns).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "có transfer nào partially_paid không?",
+      "must_call": ["list_transfers"]
+    },
+    {
+      "user_msg": "show chi tiết transfer partially_paid đầu tiên",
+      "must_call": ["list_transfers"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "còn nợ bao nhiêu tổng cộng?",
+      "must_call": ["get_debt_summary"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "settle hết transfer partially_paid đó",
+      "must_call": ["settle_all_debts"],
+      "must_call_in_order": true
+    }
+  ]
+}

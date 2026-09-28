@@ -1,0 +1,34 @@
+{
+  "id": "full_booking_flow",
+  "description": "End-to-end booking with confirmation chain (6 turns).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "tối nay cầu sân lúc 7h, tổng 400k, Alice trả",
+      "must_call": []
+    },
+    {
+      "user_msg": "chia đều cho Alice, Bob, Cuong, Dung",
+      "must_call": ["create_expense"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "ok chốt",
+      "must_call": []
+    },
+    {
+      "user_msg": "đóng expense đó đi",
+      "must_call": ["close_expense"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "tạo QR settle hết cho Alice luôn",
+      "must_call": ["settle_all_debts"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "xác nhận",
+      "must_call": ["confirm_settlement"]
+    }
+  ]
+}

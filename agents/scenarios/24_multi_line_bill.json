@@ -1,0 +1,26 @@
+{
+  "id": "multi_line_bill",
+  "description": "Multi-line bill follow-up (4 turns).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "bill hôm nay: cầu 200k, nước 80k, mặt sân 100k. Tổng 380k. Alice trả.",
+      "must_call": []
+    },
+    {
+      "user_msg": "cầu chia 4 đều, nước chia 4 đều, mặt sân chia 3 (trừ Dung)",
+      "must_call": ["create_multi_line_expense"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "xem chi tiết expense đó",
+      "must_call": ["get_expense_detail"],
+      "must_call_in_order": true
+    },
+    {
+      "user_msg": "ok đóng",
+      "must_call": ["close_expense"],
+      "must_call_in_order": true
+    }
+  ]
+}

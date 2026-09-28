@@ -1,0 +1,12 @@
+{
+  "id": "get_summary_overview",
+  "description": "Reporting: get high-level summary (member-operations sub-workflow C).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "cho tôi tổng quan chi phí tuần này",
+      "must_call": ["get_summary"],
+      "must_call_in_order": true
+    }
+  ]
+}

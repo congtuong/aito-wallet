@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { CalendarClock, ListChecks, QrCode, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useLocale } from "@/lib/locale-context";
 import type {
   RecurringCashOutResponse,
@@ -53,14 +54,19 @@ export function ActionQueue({
   if (total === 0) {
     return (
       <Card className="rounded-xl border border-border bg-card">
-        <CardContent className="p-5">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+        <CardContent className="p-5 space-y-3">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5" />
             {t("dashboard.queue.title")}
           </p>
-          <p className="text-sm text-muted-foreground">
-            {t("dashboard.queue.empty")}
-          </p>
+          <EmptyState
+            title={t("dashboard.queue.empty")}
+            primaryCta={{
+              label: t("dashboard.queue.settleCta"),
+              href: `/t/${tenantId}/finance`,
+            }}
+            icon={<Sparkles className="h-6 w-6" />}
+          />
         </CardContent>
       </Card>
     );

@@ -50,6 +50,15 @@
 
 @layer base {
   :root {
+    /* motion-craft §1+§2 tokens */
+    --ease-quart: cubic-bezier(0.25, 1, 0.5, 1);
+    --ease-quint: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --d-fast: 100ms;
+    --d-base: 300ms;
+    --d-layout: 400ms;
+    --d-entrance: 600ms;
+
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0 / 0.7);
@@ -123,6 +132,16 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-outfit), system-ui, sans-serif;
+  }
+
+  /* motion-craft §8: required @media for every animated build */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 

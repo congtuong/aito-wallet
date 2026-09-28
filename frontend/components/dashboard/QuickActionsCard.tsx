@@ -7,6 +7,7 @@ import {
   Wallet,
   UserPlus,
   Settings,
+  CalendarDays,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useQuickAction } from "@/lib/quick-action-context";
@@ -98,6 +99,23 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
             </div>
           </button>
         )}
+
+        <Link
+          href={`/t/${tenantId}/calendar`}
+          className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
+        >
+          <div className="h-8 w-8 rounded-md bg-violet-500/10 flex items-center justify-center text-violet-600 shrink-0">
+            <CalendarDays className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-medium truncate">
+              {t("dashboard.actions.createEvent")}
+            </p>
+            <p className="text-xs text-muted-foreground truncate">
+              {t("dashboard.actions.collectRsvps")}
+            </p>
+          </div>
+        </Link>
 
         <Link
           href={`/t/${tenantId}/settings`}

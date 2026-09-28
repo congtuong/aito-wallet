@@ -1,13 +1,7 @@
 import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
 import { Toaster } from "sonner";
 import { AppProviders } from "@/components/AppProviders";
 import "./globals.css";
-
-const outfit = Outfit({
-  variable: "--font-outfit",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "CourtPay - Badminton Fee Management",
@@ -20,11 +14,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="vi"
-      className={`${outfit.variable} h-full antialiased`}
-      suppressHydrationWarning
-    >
+    <html lang="vi" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         {/* Luminous Background System (Shared across all pages) */}
         <div className="fixed inset-0 z-[-1] pointer-events-none overflow-hidden">

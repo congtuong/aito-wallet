@@ -1,4 +1,5 @@
 """Convert a closed event into a shared CashOut."""
+
 from __future__ import annotations
 
 import uuid
@@ -28,12 +29,8 @@ async def _build_event_detail(
     creator_stmt = select(TenantMember.name).where(
         TenantMember.id == event.created_by_member_id
     )
-    created_by_name = (
-        (await db.execute(creator_stmt)).scalar_one_or_none() or "Unknown"
-    )
-    votes = [
-        EventVoteResponse.model_validate(v) for v in event.votes
-    ]
+    created_by_name = (await db.execute(creator_stmt)).scalar_one_or_none() or "Unknown"
+    votes = [EventVoteResponse.model_validate(v) for v in event.votes]
     is_joined = any(v.voter_member_id == viewer_member_id for v in event.votes)
     return EventDetailResponse(
         id=event.id,
@@ -66,11 +63,7 @@ async def convert_to_cash_out(
 
     Returns (event detail, cash_out_id).
     """
-    stmt = (
-        select(Event)
-        .where(Event.id == event_id)
-        .options(selectinload(Event.votes))
-    )
+    stmt = select(Event).where(Event.id == event_id).options(selectinload(Event.votes))
     event = (await db.execute(stmt)).scalar_one_or_none()
     if not event or event.tenant_id != requester_member.tenant_id:
         raise HTTPException(
@@ -201,9 +194,7 @@ async def convert_to_cash_out(
 
     # Re-fetch with votes eager-loaded
     event_stmt = (
-        select(Event)
-        .where(Event.id == event_id)
-        .options(selectinload(Event.votes))
+        select(Event).where(Event.id == event_id).options(selectinload(Event.votes))
     )
     event = (await db.execute(event_stmt)).scalar_one()
 

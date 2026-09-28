@@ -1,4 +1,5 @@
 """iCal feed endpoints — read-only public feed + admin token rotation."""
+
 from __future__ import annotations
 
 import uuid
@@ -18,9 +19,7 @@ from app.shared.dependencies import get_tenant_member
 router = APIRouter(prefix="/api/tenants", tags=["ical"])
 
 
-async def _load_active_events(
-    db: AsyncSession, tenant_id: uuid.UUID
-) -> list[Event]:
+async def _load_active_events(db: AsyncSession, tenant_id: uuid.UUID) -> list[Event]:
     stmt = (
         select(Event)
         .where(

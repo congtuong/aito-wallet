@@ -63,3 +63,35 @@ State: `.omc/state/`, `.omc/state/sessions/{sessionId}/`, `.omc/notepad.md`, `.o
 Say "setup omc" or run `/oh-my-claudecode:omc-setup`.
 
 <!-- OMC:END -->
+
+<!-- PROJECT_RULES:START — preserved across OMC updates -->
+## Project rules (courtpay)
+
+### Git staging — never use `git add -A` or `git add .`
+
+`git add -A` and `git add .` are **banned** in this repo. They sweep unrelated work (other agents' in-progress changes, plans/reports from other sessions, build artifacts, secrets, large binaries) into the same commit, making commits unreviewable and recovery painful.
+
+**Always stage explicitly.** Use one of:
+
+```bash
+# Single file
+git add path/to/file.ts
+
+# Multiple specific files (space-separated)
+git add path/to/a.ts path/to/b.tsx path/to/c.md
+
+# By glob with explicit prefix (never from repo root with a bare pattern)
+git add frontend/app/\(app\)/notifications/page.tsx
+```
+
+**Recovery if too much got staged:**
+
+```bash
+git restore --staged .                 # unstage everything (preserves working tree)
+git restore --staged path/to/file.ts   # unstage one file
+git status                             # verify before re-staging
+```
+
+**Confirm before committing.** After `git add`, run `git diff --staged --name-only` and verify the list matches the work you actually did. Do not commit if the staged set contains unrelated files.
+
+<!-- PROJECT_RULES:END -->

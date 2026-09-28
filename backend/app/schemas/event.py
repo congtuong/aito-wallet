@@ -1,4 +1,5 @@
 """Pydantic schemas for the events feature."""
+
 from __future__ import annotations
 
 import uuid

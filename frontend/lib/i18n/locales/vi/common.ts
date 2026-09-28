@@ -17,4 +17,5 @@ export const common: Dictionary = {
   'common.unknown': 'Không xác định',
   'common.cancel': 'Huỷ',
   'common.delete': 'Xoá',
+  'common.events': 'Sự kiện',
 };

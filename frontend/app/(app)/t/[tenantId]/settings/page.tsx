@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
-import { Settings, Building2, Key, Bot, Send, ShieldAlert } from "lucide-react";
+import { Settings } from "lucide-react";
 import { tenantApi, memberApi } from "@/lib/api";
 import type {
   TenantResponse,
@@ -15,12 +15,12 @@ import type {
 import { useLocale } from "@/lib/locale-context";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
-import { GroupInfoForm } from "@/components/settings/group/GroupInfoForm";
-import { InvitePinForm } from "@/components/settings/group/InvitePinForm";
-import { AiSettingsForm } from "@/components/settings/group/AiSettingsForm";
-import { TelegramSettingsForm } from "@/components/settings/group/TelegramSettingsForm";
-import { DangerZoneForm } from "@/components/settings/group/DangerZoneForm";
+import {
+  SettingsGroupView,
+  SettingsAiView,
+  SettingsTelegramView,
+  SettingsDangerView,
+} from "@/components/settings/SettingsSectionViews";
 import gsap from "gsap";
 
 export default function SettingsPage() {
@@ -129,77 +129,23 @@ export default function SettingsPage() {
     );
   }
 
-  // Summary helper renderers
-  const renderGroupSummary = () => {
-    if (!tenant) return null;
-    return (
-      <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40 max-w-[240px] truncate">
-        {tenantName || "—"} • Invite: {tenant.invite_code || "—"}
-      </span>
-    );
-  };
-
-  const renderPinSummary = () => {
-    const hasPin = tenant?.has_pin;
-    return (
-      <div className="flex items-center gap-2">
-        {hasPin ? (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            {t("settings.pin.enabled")}
-          </span>
-        ) : (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20 px-3 py-1 rounded-full border border-amber-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            {t("settings.pin.disabled")}
-          </span>
-        )}
-      </div>
-    );
-  };
-
-  const renderAISummary = () => {
-    const isCustom = aiSettings?.has_custom_key;
-    const providerLabel =
-      selectedProvider === "gemini"
-        ? "Google Gemini"
-        : selectedProvider === "openai"
-          ? "OpenAI"
-          : selectedProvider === "anthropic"
-            ? "Anthropic"
-            : "OpenRouter";
-    return (
-      <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
-        {providerLabel} •{" "}
-        {isCustom ? t("settings.ai.hasCustom") : t("settings.ai.usingSystem")}
-      </span>
-    );
-  };
-
-  const renderTelegramSummary = () => {
-    const isLinked = telegramStatus?.is_linked;
-    return (
-      <div className="flex items-center gap-2">
-        {isLinked ? (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            {t("settings.telegram.linked")}
-          </span>
-        ) : (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
-            {t("settings.telegram.notLinked")}
-          </span>
-        )}
-      </div>
-    );
-  };
-
-  const renderDangerSummary = () => {
-    return (
-      <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-500/20 px-3 py-1 rounded-full border border-rose-500/20">
-        {t("settings.danger.title")}
-      </span>
-    );
+  // Bundle state + handlers into one object passed to each section view.
+  const sectionProps = {
+    tenantId,
+    tenant,
+    members,
+    currentTenantMember,
+    openSection,
+    onToggle: toggleSection,
+    tenantName,
+    setTenantName,
+    setTenant,
+    aiSettings,
+    setAiSettings,
+    selectedProvider,
+    setSelectedProvider,
+    telegramStatus,
+    setTelegramStatus,
   };
 
   return (
@@ -222,104 +168,10 @@ export default function SettingsPage() {
       </div>
 
       <div className="space-y-6">
-        {/* Group Information Card */}
-        {tenant && (
-          <div className="animate-item">
-            <CollapsibleSettingCard
-              id="group"
-              isOpen={openSection === "group"}
-              onToggle={() => toggleSection("group")}
-              title={t("settings.group.title")}
-              description={t("settings.group.desc")}
-              icon={Building2}
-              summary={renderGroupSummary()}
-            >
-              <GroupInfoForm
-                tenant={tenant}
-                tenantId={tenantId}
-                onNameUpdate={setTenantName}
-              />
-            </CollapsibleSettingCard>
-          </div>
-        )}
-
-        {/* Invite PIN Protection Card */}
-        {canManageTenantPin && tenant && (
-          <div className="animate-item">
-            <CollapsibleSettingCard
-              id="pin"
-              isOpen={openSection === "pin"}
-              onToggle={() => toggleSection("pin")}
-              title={t("settings.pin.title")}
-              description={t("settings.pin.desc")}
-              icon={Key}
-              summary={renderPinSummary()}
-            >
-              <InvitePinForm
-                tenant={tenant}
-                tenantId={tenantId}
-                onPinUpdate={setTenant}
-              />
-            </CollapsibleSettingCard>
-          </div>
-        )}
-
-        {/* AI Settings Card */}
-        <div className="animate-item">
-          <CollapsibleSettingCard
-            id="ai"
-            isOpen={openSection === "ai"}
-            onToggle={() => toggleSection("ai")}
-            title={t("settings.ai.title")}
-            description={t("settings.ai.desc")}
-            icon={Bot}
-            summary={renderAISummary()}
-          >
-            <AiSettingsForm
-              onConfigChange={(settings, activeProvider) => {
-                setAiSettings(settings);
-                setSelectedProvider(activeProvider);
-              }}
-            />
-          </CollapsibleSettingCard>
-        </div>
-
-        {/* Telegram Integration Card */}
-        <div className="animate-item">
-          <CollapsibleSettingCard
-            id="telegram"
-            isOpen={openSection === "telegram"}
-            onToggle={() => toggleSection("telegram")}
-            title={t("settings.telegram.title")}
-            description={t("settings.telegram.desc")}
-            icon={Send}
-            summary={renderTelegramSummary()}
-          >
-            <TelegramSettingsForm
-              tenantId={tenantId}
-              onStatusChange={setTelegramStatus}
-            />
-          </CollapsibleSettingCard>
-        </div>
-
-        {/* Danger Zone Card */}
-        <div className="animate-item">
-          <CollapsibleSettingCard
-            id="danger"
-            isOpen={openSection === "danger"}
-            onToggle={() => toggleSection("danger")}
-            title={t("settings.danger.title")}
-            description={t("settings.danger.desc")}
-            icon={ShieldAlert}
-            summary={renderDangerSummary()}
-            isDestructive={true}
-          >
-            <DangerZoneForm
-              tenantId={tenantId}
-              currentTenantMember={currentTenantMember}
-            />
-          </CollapsibleSettingCard>
-        </div>
+        <SettingsGroupView {...sectionProps} />
+        <SettingsAiView {...sectionProps} />
+        <SettingsTelegramView {...sectionProps} />
+        <SettingsDangerView {...sectionProps} />
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ Revision ID: 016_add_events_tables
 Revises: 015_add_cash_out_discounts
 Create Date: 2026-09-27
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -29,12 +30,16 @@ def upgrade() -> None:
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("event_date", sa.DateTime(timezone=True), nullable=True),
         sa.Column("location", sa.String(length=200), nullable=True),
-        sa.Column("created_by_member_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column(
+            "created_by_member_id", postgresql.UUID(as_uuid=True), nullable=False
+        ),
         sa.Column(
             "host_paid_by_member_id", postgresql.UUID(as_uuid=True), nullable=True
         ),
         sa.Column("cash_out_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("status", sa.String(length=20), nullable=False, server_default="open"),
+        sa.Column(
+            "status", sa.String(length=20), nullable=False, server_default="open"
+        ),
         sa.Column("voting_closed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("converted_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
@@ -51,9 +56,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_events_tenant_status", "events", ["tenant_id", "status"])
     op.create_index("ix_events_tenant_date", "events", ["tenant_id", "event_date"])
-    op.create_index(
-        "ix_events_tenant_id", "events", ["tenant_id"]
-    )
+    op.create_index("ix_events_tenant_id", "events", ["tenant_id"])
 
     op.create_table(
         "event_votes",
@@ -75,9 +78,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["event_id"], ["events.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["event_id"], ["events.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["voter_member_id"], ["tenant_members.id"]),
         sa.ForeignKeyConstraint(["voter_user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),

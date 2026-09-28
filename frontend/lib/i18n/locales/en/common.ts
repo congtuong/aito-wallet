@@ -18,4 +18,5 @@ export const common: Dictionary = {
   'common.unknown': 'Unknown',
   'common.cancel': 'Cancel',
   'common.delete': 'Delete',
+  'common.events': 'Events',
 };

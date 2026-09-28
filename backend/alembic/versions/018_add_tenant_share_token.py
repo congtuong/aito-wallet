@@ -4,6 +4,7 @@ Revision ID: 018_add_tenant_share_token
 Revises: 017_replace_event_date
 Create Date: 2026-09-27
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -27,13 +28,10 @@ def upgrade() -> None:
             unique=True,
         ),
     )
-    op.create_index(
-        "ix_tenants_share_token", "tenants", ["share_token"], unique=True
-    )
+    op.create_index("ix_tenants_share_token", "tenants", ["share_token"], unique=True)
     # Backfill any existing tenants with a stable per-row share_token.
     op.execute(
-        "UPDATE tenants SET share_token = gen_random_uuid() "
-        "WHERE share_token IS NULL"
+        "UPDATE tenants SET share_token = gen_random_uuid() WHERE share_token IS NULL"
     )
 
 

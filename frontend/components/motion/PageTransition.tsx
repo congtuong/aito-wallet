@@ -1,0 +1,29 @@
+"use client";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { D, E, EXIT_RATIO } from "@/lib/motion/tokens";
+import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion";
+
+// motion-craft §8 reveal-safe: content visible by default; JS adds `from` state, animates back.
+export function PageTransition({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const reduced = usePrefersReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (reduced || !ref.current) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ref.current,
+        { opacity: 0, y: 8 },                                       // from state (added by JS)
+        { opacity: 1, y: 0, duration: D.entrance, ease: E.expo },   // entrance
+      );
+    }, ref);
+    return () => ctx.revert();
+  }, [pathname, reduced]);
+
+  // Base state visible (motion-craft §8). JS only adds the `from` state.
+  return <div ref={ref}>{children}</div>;
+}

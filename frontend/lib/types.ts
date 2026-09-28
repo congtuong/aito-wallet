@@ -633,3 +633,83 @@ export interface AgentSessionListResponse {
   items: AgentSessionResponse[]
   total: number
 }
+
+// --- Events ---
+
+export interface EventCreate {
+  title: string
+  description?: string | null
+  start_time?: string | null
+  end_time?: string | null
+  location?: string | null
+}
+
+export interface EventUpdate {
+  title?: string
+  description?: string | null
+  start_time?: string | null
+  end_time?: string | null
+  location?: string | null
+}
+
+export interface EventVoteResponse {
+  id: string
+  event_id: string
+  voter_member_id: string
+  voter_name_snapshot: string
+  voter_kind: 'member' | 'ghost'
+  voted_at: string
+}
+
+export interface EventListResponse {
+  id: string
+  title: string
+  start_time: string | null
+  end_time: string | null
+  location: string | null
+  status: 'open' | 'voting_closed' | 'converted' | 'cancelled'
+  vote_count: number
+  is_joined: boolean
+  created_by_name: string
+  created_at: string
+}
+
+export interface EventDetailResponse extends EventListResponse {
+  description: string | null
+  voting_closed_at: string | null
+  converted_at: string | null
+  cash_out_id: string | null
+  host_paid_by_member_id: string | null
+  votes: EventVoteResponse[]
+}
+
+export type EventSplitType = 'equal' | 'custom' | 'percentage' | 'host_pays_all'
+
+export interface EventConvertRequest {
+  paid_by_member_id: string
+  title?: string | null
+  category: CashOutCategory
+  total_amount: number
+  split_type: EventSplitType
+  line_item_description?: string
+  custom_amounts?: Record<string, number> | null
+  percentages?: Record<string, number> | null
+  notes?: string | null
+}
+
+export interface EventConvertResponse {
+  event: EventDetailResponse
+  cash_out_id: string
+}
+
+export interface EventPublicView {
+  id: string
+  title: string
+  description: string | null
+  start_time: string | null
+  end_time: string | null
+  location: string | null
+  status: EventListResponse['status']
+  vote_count: number
+  my_vote: EventVoteResponse | null
+}

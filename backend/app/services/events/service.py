@@ -2,6 +2,7 @@
 
 Manages event CRUD, host authorization, and vote count lookups.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -25,19 +26,18 @@ from app.shared.repository import SQLAlchemyRepository
 
 
 def _ensure_host_or_admin(event: Event, member: TenantMember) -> None:
-    if (
-        event.created_by_member_id != member.id
-        and member.role not in {"owner", "admin", "tenant_admin"}
-    ):
+    if event.created_by_member_id != member.id and member.role not in {
+        "owner",
+        "admin",
+        "tenant_admin",
+    }:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the host or an admin can perform this action",
         )
 
 
-def _validate_time_range(
-    start: datetime | None, end: datetime | None
-) -> None:
+def _validate_time_range(start: datetime | None, end: datetime | None) -> None:
     """Reject events where end_time is set but precedes start_time."""
     if start is not None and end is not None and end < start:
         raise HTTPException(
@@ -118,19 +118,13 @@ class EventService:
                 joined_event_ids = {
                     row[0] for row in (await self.session.execute(joined_stmt)).all()
                 }
-                joined_by_event = {
-                    eid: (eid in joined_event_ids) for eid in event_ids
-                }
+                joined_by_event = {eid: (eid in joined_event_ids) for eid in event_ids}
 
         return events, total, vote_count_by_event, joined_by_event
 
-    async def get(
-        self, *, event_id: uuid.UUID
-    ) -> Event | None:
+    async def get(self, *, event_id: uuid.UUID) -> Event | None:
         stmt = (
-            select(Event)
-            .where(Event.id == event_id)
-            .options(selectinload(Event.votes))
+            select(Event).where(Event.id == event_id).options(selectinload(Event.votes))
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
@@ -151,12 +145,10 @@ class EventService:
             TenantMember.id == event.created_by_member_id
         )
         created_by_name = (
-            (await self.session.execute(creator_stmt)).scalar_one_or_none() or "Unknown"
-        )
+            await self.session.execute(creator_stmt)
+        ).scalar_one_or_none() or "Unknown"
 
-        votes = [
-            EventVoteResponse.model_validate(v) for v in event.votes
-        ]
+        votes = [EventVoteResponse.model_validate(v) for v in event.votes]
         is_joined = any(v.voter_member_id == member.id for v in event.votes)
 
         return EventDetailResponse(
@@ -219,7 +211,9 @@ class EventService:
             )
 
         # Validate time range when either field is being updated
-        new_start = payload.start_time if payload.start_time is not None else event.start_time
+        new_start = (
+            payload.start_time if payload.start_time is not None else event.start_time
+        )
         new_end = payload.end_time if payload.end_time is not None else event.end_time
         _validate_time_range(new_start, new_end)
 

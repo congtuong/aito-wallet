@@ -100,14 +100,20 @@ jest.mock("@/lib/quick-action-context", () => ({
   useQuickAction: () => ({ open: jest.fn() }),
 }));
 
-jest.mock("gsap", () => ({
-  __esModule: true,
-  default: {
-    from: jest.fn(),
-    fromTo: jest.fn(),
-    context: jest.fn(() => ({ revert: jest.fn() })),
-  },
-}));
+jest.mock("gsap", () => {
+  const tweenLike = { kill: jest.fn(), pause: jest.fn(), resume: jest.fn() };
+  return {
+    __esModule: true,
+    default: {
+      from: jest.fn(),
+      fromTo: jest.fn(),
+      to: jest.fn(() => tweenLike),
+      set: jest.fn(),
+      timeline: jest.fn(() => ({ ...tweenLike, to: jest.fn(() => tweenLike), from: jest.fn(() => tweenLike), fromTo: jest.fn(() => tweenLike) })),
+      context: jest.fn(() => ({ revert: jest.fn() })),
+    },
+  };
+});
 
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { id: "user-1", name: "Tester One" } }),

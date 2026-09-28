@@ -1,4 +1,5 @@
 """Vote casting / retraction logic for events."""
+
 from __future__ import annotations
 
 import uuid
@@ -20,10 +21,7 @@ async def cast_vote(
     kind: Literal["member", "ghost"],
 ) -> EventVote:
     """Insert a vote row; idempotent on duplicate (event_id, voter_member_id)."""
-    stmt = (
-        select(Event)
-        .where(Event.id == event_id)
-    )
+    stmt = select(Event).where(Event.id == event_id)
     event = (await db.execute(stmt)).scalar_one_or_none()
     if not event or event.tenant_id != voter_member.tenant_id:
         raise HTTPException(

@@ -1,4 +1,5 @@
 """Authenticated event endpoints."""
+
 from __future__ import annotations
 
 import uuid
@@ -22,12 +23,12 @@ from app.services.events.service import EventService
 from app.shared.dependencies import get_tenant_member
 
 
-router = APIRouter(
-    prefix="/api/tenants/{tenant_id}/events", tags=["events"]
+router = APIRouter(prefix="/api/tenants/{tenant_id}/events", tags=["events"])
+
+
+@router.post(
+    "", response_model=EventDetailResponse, status_code=status.HTTP_201_CREATED
 )
-
-
-@router.post("", response_model=EventDetailResponse, status_code=status.HTTP_201_CREATED)
 async def create_event(
     tenant_id: uuid.UUID,
     data: EventCreate,
@@ -123,9 +124,7 @@ async def delete_event(
     await service.delete(event_id=event_id, requester_member=member)
 
 
-@router.post(
-    "/{event_id}/close-voting", response_model=EventDetailResponse
-)
+@router.post("/{event_id}/close-voting", response_model=EventDetailResponse)
 async def close_voting(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
@@ -156,23 +155,17 @@ async def cast_vote(
     return EventVoteResponse.model_validate(vote).model_dump(mode="json")
 
 
-@router.delete(
-    "/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT)
 async def retract_vote(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    await votes.retract_vote(
-        db, event_id=event_id, voter_member=member
-    )
+    await votes.retract_vote(db, event_id=event_id, voter_member=member)
 
 
-@router.post(
-    "/{event_id}/convert", response_model=EventConvertResponse
-)
+@router.post("/{event_id}/convert", response_model=EventConvertResponse)
 async def convert_event(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,

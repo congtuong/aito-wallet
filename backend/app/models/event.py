@@ -4,6 +4,7 @@ An event is a planned activity that lets tenant members and ghost guests
 RSVP before the cost is committed. Once voting closes, the host can
 convert the event into a CashOut with the voter pool as participants.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -92,6 +93,8 @@ class EventVote(Base, BaseMixin):
     event: Mapped[Event] = relationship(back_populates="votes")
 
     __table_args__ = (
-        UniqueConstraint("event_id", "voter_member_id", name="uq_event_vote_event_member"),
+        UniqueConstraint(
+            "event_id", "voter_member_id", name="uq_event_vote_event_member"
+        ),
         Index("ix_event_votes_event", "event_id"),
     )

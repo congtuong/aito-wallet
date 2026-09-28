@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatVnd } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
+import { NumberTicker } from "@/components/motion/NumberTicker";
 
 interface MyPositionCardProps {
   tenantId: string;
@@ -45,9 +46,14 @@ export function MyPositionCard({
                     : "text-destructive"
               }`}
             >
-              {isEven
-                ? t("dashboard.myPosition.allSettled")
-                : `${isOwed ? "+" : "-"}${formatVnd(Math.abs(myNetPosition))}`}
+              {isEven ? (
+                t("dashboard.myPosition.allSettled")
+              ) : (
+                <>
+                  {isOwed ? "+" : "-"}
+                  <NumberTicker value={Math.abs(myNetPosition)} format={formatVnd} />
+                </>
+              )}
             </p>
             {!isEven && (
               <p className="text-sm text-muted-foreground">

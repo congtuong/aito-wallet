@@ -4,6 +4,7 @@ Auth = share_token (query param) + ghost JWT (Authorization header). share_token
 is the tenant-level gate so a single rotation invalidates all ghost surfaces
 in lockstep with the iCal feed. Tenant identity is derived from the JWT member.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -29,11 +30,7 @@ router = APIRouter(prefix="/api/ghost/events", tags=["ghost-events"])
 async def _load_event_for_ghost(
     db: AsyncSession, event_id: uuid.UUID, member: TenantMember
 ) -> Event:
-    stmt = (
-        select(Event)
-        .where(Event.id == event_id)
-        .options(selectinload(Event.votes))
-    )
+    stmt = select(Event).where(Event.id == event_id).options(selectinload(Event.votes))
     event = (await db.execute(stmt)).scalar_one_or_none()
     if not event or event.tenant_id != member.tenant_id:
         raise HTTPException(status_code=404, detail="Event not found")
@@ -84,9 +81,7 @@ async def get_event_for_ghost(
         location=event.location,
         status=event.status,
         vote_count=len(event.votes),
-        my_vote=(
-            EventVoteResponse.model_validate(my_vote) if my_vote else None
-        ),
+        my_vote=(EventVoteResponse.model_validate(my_vote) if my_vote else None),
     )
 
 
@@ -108,9 +103,7 @@ async def cast_ghost_vote(
     return EventVoteResponse.model_validate(vote)
 
 
-@router.delete(
-    "/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT
-)
+@router.delete("/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT)
 async def retract_ghost_vote(
     event_id: uuid.UUID,
     share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],

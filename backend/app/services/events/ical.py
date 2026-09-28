@@ -3,6 +3,7 @@
 Pure builder — no DB access. Caller is responsible for querying events
 and stamping DTSTAMP/UID.
 """
+
 from __future__ import annotations
 
 import uuid

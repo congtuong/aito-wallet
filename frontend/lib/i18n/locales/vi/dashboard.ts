@@ -17,6 +17,8 @@ export const dashboard: Dictionary = {
   'dashboard.actions.manageGroup': 'Quản lý nhóm',
   'dashboard.actions.sendP2P': 'Chuyển P2P',
   'dashboard.actions.directTransfer': 'Chuyển trực tiếp',
+  'dashboard.actions.createEvent': 'Tạo sự kiện',
+  'dashboard.actions.collectRsvps': 'Lên kế hoạch + nhận RSVP',
 
   // My Position
   'dashboard.myPosition.title': 'Vị thế của bạn',

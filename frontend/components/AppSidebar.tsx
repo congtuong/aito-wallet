@@ -5,10 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import gsap from "gsap";
 import {
-  LayoutDashboard,
-  Users,
-  Wallet,
-  Settings,
   Trophy,
   ChevronDown,
   Building2,
@@ -17,7 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  HelpCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -25,6 +20,7 @@ import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-context";
+import { allNavItems } from "@/lib/nav-config";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -63,17 +59,12 @@ export function AppSidebar({
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
-  const navItems = [
-    ...(tenantId
-      ? [
-          { href: `/t/${tenantId}/dashboard`, label: t('common.dashboard'), icon: LayoutDashboard },
-          { href: `/t/${tenantId}/finance`, label: t('common.finance'), icon: Wallet },
-          { href: `/t/${tenantId}/members`, label: t('common.community'), icon: Users },
-          { href: `/t/${tenantId}/settings`, label: t('common.settings'), icon: Settings },
-        ]
-      : []),
-    { href: "/guide", label: t('common.userGuide'), icon: HelpCircle },
-  ];
+  // Single source of truth from lib/nav-config (P2 dedupe).
+  const navItems = allNavItems(tenantId, t).map((it) => ({
+    href: it.href,
+    label: t(it.labelKey),
+    icon: it.icon,
+  }));
 
   useEffect(() => {
     const ctx = gsap.context(() => {

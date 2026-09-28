@@ -67,7 +67,9 @@ export default function CalendarPage({
   const [subscribeOpen, setSubscribeOpen] = useState(false);
 
   const [modalMode, setModalMode] = useState<"create" | "view" | null>(null);
-  const [modalEvent, setModalEvent] = useState<EventDetailResponse | null>(null);
+  const [modalEvent, setModalEvent] = useState<EventDetailResponse | null>(
+    null,
+  );
   const [modalPrefill, setModalPrefill] = useState<Date | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
 
@@ -78,7 +80,8 @@ export default function CalendarPage({
 
   // null = no filter when all 4 selected; otherwise subset.
   const statusesForHook: StatusKey[] | null = useMemo(
-    () => (statusFilter.size === ALL_STATUSES.length ? null : [...statusFilter]),
+    () =>
+      statusFilter.size === ALL_STATUSES.length ? null : [...statusFilter],
     [statusFilter],
   );
 

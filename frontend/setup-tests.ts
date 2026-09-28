@@ -44,6 +44,24 @@ if (!(global as any).document) {
     Object.defineProperty(globalThis, key, { value, writable: true, configurable: false });
   });
 
+  // motion-craft §8: stub matchMedia for usePrefersReducedMotion hook
+  const matchMediaStub = (query: string): MediaQueryList =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }) as unknown as MediaQueryList;
+  if (typeof dom.window.matchMedia !== 'function') {
+    Object.defineProperty(dom.window, 'matchMedia', { value: matchMediaStub, writable: true, configurable: true });
+  }
+  Object.defineProperty(global, 'matchMedia', { value: matchMediaStub, writable: true, configurable: false });
+  Object.defineProperty(globalThis, 'matchMedia', { value: matchMediaStub, writable: true, configurable: false });
+
   (global as any).localStorage = dom.window.localStorage;
   (global as any).sessionStorage = dom.window.sessionStorage;
   (globalThis as any).localStorage = (global as any).localStorage;
@@ -121,12 +139,14 @@ mock.module('next/navigation', () => ({
 }));
 
 mock.module('gsap', () => {
+  const tweenLike = { kill: () => {}, pause: () => {}, resume: () => {}, progress: () => 0 };
   const gsapMock = {
-    to: () => ({}),
-    from: () => ({}),
-    fromTo: () => ({}),
-    timeline: () => ({ to: () => ({}), from: () => ({}), fromTo: () => ({}) }),
-    context: (fn: any) => { fn(); return { revert: () => {} }; },
+    to: (_t: any, _v: any) => ({ ...tweenLike }),
+    from: (_t: any, _v: any) => ({ ...tweenLike }),
+    fromTo: (_t: any, _f: any, _v: any) => ({ ...tweenLike }),
+    set: () => ({ ...tweenLike }),
+    timeline: () => ({ to: () => tweenLike, from: () => tweenLike, fromTo: () => tweenLike, kill: () => {}, pause: () => {} }),
+    context: (fn: any) => { if (typeof fn === 'function') fn({}); return { revert: () => {} }; },
     registerPlugin: () => {},
   };
   return { __esModule: true, default: gsapMock, gsap: gsapMock };

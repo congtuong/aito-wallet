@@ -17,6 +17,8 @@ export const dashboard: Dictionary = {
   'dashboard.actions.manageGroup': 'Manage group',
   'dashboard.actions.sendP2P': 'Send P2P',
   'dashboard.actions.directTransfer': 'Direct transfer',
+  'dashboard.actions.createEvent': 'Create Event',
+  'dashboard.actions.collectRsvps': 'Plan + collect RSVPs',
 
   // My Position
   'dashboard.myPosition.title': 'Your Position',

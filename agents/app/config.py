@@ -1,13 +1,20 @@
 """Configuration settings for agents service."""
 from functools import lru_cache
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# Root .env is the project source of truth (infra + all provider keys);
+# resolve relative to this file so the service reads it from any CWD.
+_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
     """Application settings."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_ROOT_ENV) if _ROOT_ENV.exists() else ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -17,8 +24,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/badminton"
 
     # LLM Provider
-    LLM_PROVIDER: str = "gemini"  # gemini | openai | anthropic | openrouter | zai
-    LLM_MODEL: str = "gemini-2.0-flash"
+    LLM_PROVIDER: str = "azure"  # azure | gemini | openai | anthropic | openrouter | zai
+    LLM_MODEL: str = "azure/gpt-5.6-luna"
 
     # System API Keys (fallback when user has no own key)
     GEMINI_API_KEY: str | None = None
@@ -26,6 +33,16 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
     ZAI_API_KEY: str | None = None
+
+    # Azure OpenAI (LiteLLM-backed)
+    AZURE_OPENAI_API_KEY: str | None = None
+    AZURE_OPENAI_ENDPOINT: str | None = None
+    AZURE_OPENAI_DEPLOYMENT: str | None = None
+    AZURE_OPENAI_API_VERSION: str = "2024-12-01-preview"
+
+    # Cortexmem (A-Mem vector store + backend selection)
+    QDRANT_URL: str = "http://qdrant:6333"
+    PROFILE_BACKEND: str = "postgres"  # "postgres" (prod) | "file" (test/dev)
 
     # Encryption for user API keys
     SYSTEM_ENCRYPTION_KEY: str | None = None

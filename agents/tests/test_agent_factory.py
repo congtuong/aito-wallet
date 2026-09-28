@@ -66,10 +66,12 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         assert call_kwargs["store_events"] is True
         # Agno 3.x Learning subsystem: per-user memory + session context +
         # entity memory + learned knowledge + decision log, all in the same db.
-        # Mode "agentic" gives the model save-memory tools so it self-curates
-        # what to keep; namespace defaults to "user" → scoped to user_id.
+        # `learning=True` creates a default LearningMachine with user-profile +
+        # user-memory stores; namespace defaults to "user" → scoped to user_id.
+        # Note: `learning_mode="agentic"` was removed — Agno 3.x does not
+        # document that kwarg on the Agent constructor; the default machine
+        # provides the same agentic self-curation via its MemoryManager.
         assert call_kwargs["learning"] is True
-        assert call_kwargs["learning_mode"] == "agentic"
 
 
 @pytest.mark.asyncio
@@ -181,7 +183,8 @@ def test_system_prompt_keeps_stable_universal_policy():
 def test_config_has_mcp_api_key():
     """Test that config has MCP_API_KEY setting."""
     assert hasattr(settings, "MCP_API_KEY")
-    assert settings.MCP_API_KEY == "dev-mcp-key-change-in-production"
+    # Effective value comes from .env (root or local) — only require it to be set.
+    assert isinstance(settings.MCP_API_KEY, str) and len(settings.MCP_API_KEY) > 0
 
 
 @pytest.mark.asyncio

@@ -26,6 +26,44 @@ from app.auth_context import auth_token_var
 
 logger = logging.getLogger(__name__)
 
+
+def _attach_memory_context(
+    user_id: str | None,
+    tenant_id: str,
+    member_id: str,
+) -> dict:
+    """Build the per-request cortexmem context.
+
+    Adds MemoryManager (Qdrant + OpenAI embedder) and UserProfileStore
+    (Postgres JSONB blob) into agent.context so reflection / interceptor /
+    loop can write notes, ingest ghosts, and render personalized facts.
+
+    Both helpers are lru_cache singletons — first call may ping Qdrant/OpenAI
+    to warm caches; subsequent calls are O(1). If OPENAI_API_KEY is missing,
+    MemoryManager is None and the loop runs in pure-Agno mode.
+    """
+    ctx: dict = {
+        "tenant_id": tenant_id,
+        "member_id": member_id,
+        "user_id": user_id,
+    }
+    try:
+        from app.agent.memory.setup import get_llm_extractor, get_memory_manager, get_profile_store
+
+        ctx["memory_manager"] = get_memory_manager()
+        ctx["profile_store"] = get_profile_store()
+        ctx["llm_extractor"] = get_llm_extractor()
+    except Exception as exc:
+        # Hot path: cortexmem unavailability must NEVER block chat.
+        # Run reflection/interceptor without memory side-effects.
+        logger.warning(
+            "cortexmem context unavailable, continuing without memory: %s", exc
+        )
+        ctx.setdefault("memory_manager", None)
+        ctx.setdefault("profile_store", None)
+        ctx.setdefault("llm_extractor", None)
+    return ctx
+
 async def create_agent(
     session_id: str,
     tenant_id: str,
@@ -119,10 +157,13 @@ async def create_agent(
         user_id=user_id,
         # Agno 3.x Learning subsystem: per-user memory + session context +
         # entity memory + learned knowledge + decision log, all in the same db.
-        # Mode "agentic" gives the model save-memory tools so it self-curates
-        # what to keep; namespace defaults to "user" → scoped to user_id.
+        # `learning=True` creates a default LearningMachine with user-profile
+        # and user-memory stores; namespace defaults to "user" → scoped to user_id.
+        # NOTE: Agno 3.x Agent constructor accepts only `learning=` (bool|LearningMachine).
+        # `learning_mode="agentic"` was removed — not in the documented kwarg list
+        # (https://docs.agno.com/reference/agents/agent). The default machine provides
+        # the same agentic self-curation via its MemoryManager.
         learning=True,
-        learning_mode="agentic",
         session_state={
             "tenant_id": tenant_id,
             "member_id": member_id,
@@ -140,7 +181,13 @@ async def create_agent(
         add_datetime_to_context=True,
         debug_mode=True,
     )
-    # Per-request context: only `user_id` is needed now (reflection reads
-    # tenant/member from session_state). Memory lives in the Learning subsystem.
-    agent.context = {"user_id": user_id}
+    # Per-request context: user_id (for Learning subsystem, keyed by user) +
+    # cortexmem MemoryManager + ProfileStore + LLMExtractor for reflection,
+    # interceptor retry, and prompt injection. Helpers are lru_cache so the
+    # factory stays cheap on subsequent calls.
+    agent.context = _attach_memory_context(
+        user_id=user_id,
+        tenant_id=tenant_id,
+        member_id=member_id,
+    )
     return agent

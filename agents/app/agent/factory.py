@@ -109,7 +109,6 @@ async def create_agent(
             "X-MCP-API-Key": settings.MCP_API_KEY,
             "X-Tenant-Id": tenant_id,
             "X-Member-Id": member_id,
-            "Host": "localhost:8002",
             **({"Authorization": f"Bearer {token}"} if (token := auth_token_var.get()) else {}),
         },
         timeout=datetime.timedelta(seconds=settings.MCP_TIMEOUT_SECONDS),
@@ -119,11 +118,69 @@ async def create_agent(
         server_params=mcp_server_params,
     )
 
-    # Load Agno Skills from local directory
-    skills_path = os.path.join(os.path.dirname(__file__), "skills")
-    logger.info(f"Loading skills from {skills_path}")
-    skills = Skills(loaders=[LocalSkills(skills_path)])
-    logger.info(f"Skills loaded: {skills}")
+    # Inline skill content as static instructions.
+    # Rationale: Agno Skills (skills=) exposes get_skill_instructions as a tool,
+    # which makes the model "study" skill text via 10+ retrievals then describe
+    # intent in text without ever calling mutation tools. Inlining the skill
+    # body into instructions forces the model to act on what it sees upfront.
+    skills_dir = os.path.join(os.path.dirname(__file__), "skills")
+    skill_sections: list[str] = []
+
+    def _strip_yaml_frontmatter(md: str) -> str:
+        """Strip leading YAML frontmatter block (--- ... ---) from markdown.
+
+        The frontmatter holds routing metadata (name, description, tools_used,
+        examples) used by skill discovery. When inlined into the system prompt
+        it becomes noise — keep only the body that teaches the model.
+        """
+        if md.startswith("---"):
+            end = md.find("\n---", 3)
+            if end != -1:
+                # Skip closing --- line and the newline after it.
+                close = md.find("\n", end + 4)
+                return md[close + 1 :] if close != -1 else ""
+        return md
+
+    # Conductor first (routing), then 6 module skills ordered by pha number
+    # (expense → debt → member → recurring → reporting → event).
+    skill_order = (
+        "courtpay-conductor",
+        "module-expense",
+        "module-debt",
+        "module-member",
+        "module-recurring",
+        "module-reporting",
+        "module-event",
+    )
+    for skill_name in skill_order:
+        skill_file = os.path.join(skills_dir, skill_name, "SKILL.md")
+        if os.path.isfile(skill_file):
+            # Inline only the frontmatter routing metadata (name, description,
+            # tools_used, examples). The body content was biasing the LLM toward
+            # certain modules regardless of user intent — keep system prompt
+            # + frontmatter as routing signal only.
+            with open(skill_file, encoding="utf-8") as fh:
+                raw = fh.read()
+            # Extract frontmatter only
+            if raw.startswith("---"):
+                end = raw.find("\n---", 3)
+                if end != -1:
+                    close = raw.find("\n", end + 4)
+                    frontmatter = raw[: close + 1] if close != -1 else raw[: end]
+                    skill_sections.append(f"\n\n{frontmatter.strip()}")
+                else:
+                    pass
+            else:
+                pass
+    logger.info(
+        "Inlined %d skill frontmatters (no body, to avoid LLM bias)",
+        len(skill_sections),
+    )
+    full_instructions = SYSTEM_PROMPT + "\n\n# SKILL FRONTMATTERS (routing signal only)\n" + "".join(skill_sections)
+    logger.info(
+        "Inlined %d skills into instructions (%d chars total)",
+        len(skill_sections), len(full_instructions),
+    )
 
     from agno.tools.telegram import TelegramTools
     from app.tools.telegram_qr import TelegramQRTools
@@ -148,11 +205,10 @@ async def create_agent(
         model=model,
         db=get_agno_db(),
         tools=tools,
-        skills=skills,
         pre_hooks=[PromptInjectionGuardrail()],
         tool_hooks=[intercept_tool_result],
         post_hooks=[reflect_on_run],
-        instructions=[SYSTEM_PROMPT],
+        instructions=[full_instructions],
         session_id=session_id,
         user_id=user_id,
         # Agno 3.x Learning subsystem: per-user memory + session context +

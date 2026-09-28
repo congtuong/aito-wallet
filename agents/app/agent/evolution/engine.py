@@ -92,8 +92,6 @@ class EvolutionEngine:
         result = await session.execute(stmt)
         avg_tokens, avg_latency = result.one_or_none() or (0, 0)
 
-        baseline_success = await self._baseline_success_rate(session, tid, cutoff)
-
         scored: list[ProposedMutation] = []
         for mutation in mutations:
             # Token delta: rough estimate based on proposed value length
@@ -133,7 +131,7 @@ class EvolutionEngine:
             select(func.count())
             .where(ExecutionTrace.tenant_id == tid)
             .where(ExecutionTrace.created_at >= cutoff)
-            .where(ExecutionTrace.success == True)
+            .where(ExecutionTrace.success.is_(True))
         )
         total_result = await session.execute(stmt_total)
         success_result = await session.execute(stmt_success)

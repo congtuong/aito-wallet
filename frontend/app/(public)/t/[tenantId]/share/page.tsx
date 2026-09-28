@@ -3,6 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ghostApi, formatVnd, setTokens } from "@/lib/api";
+import {
+  captureShareTokenFromUrl,
+  getShareToken,
+  clearShareToken,
+} from "@/lib/share-token";
 import { PublicMemberResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,8 +47,12 @@ export default function TenantSharePage() {
   const listRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
+  // Capture ?share_token=... from the URL on mount so it's available for every
+  // ghost API call on this page. The param is stripped from the URL after capture.
   useEffect(() => {
+    captureShareTokenFromUrl(tenantId);
     loadMembers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId]);
 
   useEffect(() => {
@@ -73,11 +82,18 @@ export default function TenantSharePage() {
   }, [step]);
 
   async function loadMembers() {
+    const shareToken = getShareToken(tenantId);
     try {
-      const data = await ghostApi.listMembers(tenantId);
+      const data = await ghostApi.listMembers(tenantId, shareToken);
       setMembers(data);
-    } catch (err) {
-      toast.error(t("ghost.share.couldNotLoadMembers"));
+    } catch (err: unknown) {
+      const error = err as { status?: number };
+      if (error?.status === 401) {
+        clearShareToken(tenantId);
+        toast.error(t("events.subscribe.invalidLink"));
+      } else {
+        toast.error(t("ghost.share.couldNotLoadMembers"));
+      }
     } finally {
       setLoading(false);
     }
@@ -99,21 +115,28 @@ export default function TenantSharePage() {
     e.preventDefault();
     if (!selectedMember) return;
 
+    const shareToken = getShareToken(tenantId);
     setIsAuthLoading(true);
     try {
       if (isVerifyingPhone) {
-        await ghostApi.setPin({
-          member_id: selectedMember.id,
-          phone,
-          pin,
-        });
+        await ghostApi.setPin(
+          {
+            member_id: selectedMember.id,
+            phone,
+            pin,
+          },
+          shareToken,
+        );
         toast.success(t("ghost.share.pinSetSuccess"));
       }
 
-      const res = await ghostApi.verify({
-        member_id: selectedMember.id,
-        pin,
-      });
+      const res = await ghostApi.verify(
+        {
+          member_id: selectedMember.id,
+          pin,
+        },
+        shareToken,
+      );
 
       setTokens(res.access_token, undefined, { skipEvent: true, ghost: true });
 
@@ -124,6 +147,9 @@ export default function TenantSharePage() {
       if (error.status === 400 && error.message?.includes("PIN not set")) {
         setIsVerifyingPhone(true);
         toast.info(t("ghost.share.pinNotSet"));
+      } else if (error.status === 401) {
+        clearShareToken(tenantId);
+        toast.error(t("events.subscribe.invalidLink"));
       } else {
         toast.error(t("ghost.share.invalidInfo"));
       }

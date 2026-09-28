@@ -10,6 +10,11 @@ import {
   formatVnd,
 } from "@/lib/api";
 import {
+  captureShareTokenFromUrl,
+  getShareToken,
+  clearShareToken,
+} from "@/lib/share-token";
+import {
   MemberResponse,
   TransferResponse,
   BankTransferQRResponse,
@@ -78,6 +83,7 @@ export default function GhostDashboard() {
   const dataLoaded = useRef(false);
 
   useEffect(() => {
+    captureShareTokenFromUrl(tenantId);
     if (dataLoaded.current) return;
     dataLoaded.current = true;
     loadData();
@@ -113,8 +119,9 @@ export default function GhostDashboard() {
   }, [loading]);
 
   async function loadData() {
+    const shareToken = getShareToken(tenantId);
     try {
-      const me = await ghostApi.getMe(tenantId);
+      const me = await ghostApi.getMe(tenantId, shareToken);
       setMember(me);
 
       const transfersData = await transferApi.list(tenantId, page, pageSize);
@@ -125,9 +132,15 @@ export default function GhostDashboard() {
         .debtPairs(tenantId)
         .then(setDebtPairs)
         .catch(() => {});
-    } catch (err) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(t("ghost.portal.couldNotLoad"));
+      const error = err as { status?: number };
+      if (error?.status === 401) {
+        clearShareToken(tenantId);
+        toast.error(t("events.subscribe.invalidLink"));
+      } else {
+        toast.error(t("ghost.portal.couldNotLoad"));
+      }
       router.push(`/t/${tenantId}/share`);
     } finally {
       setLoading(false);

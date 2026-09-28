@@ -24,6 +24,9 @@ from app.routers import (
     webhooks,
     ghost,
     agents,
+    events,
+    ghost_events,
+    ical,
 )
 
 
@@ -63,6 +66,9 @@ app.include_router(notes.router)
 app.include_router(recurring.router)
 app.include_router(reports.router)
 app.include_router(agents.router)
+app.include_router(events.router)
+app.include_router(ghost_events.router)
+app.include_router(ical.router)
 
 
 @app.get("/health")

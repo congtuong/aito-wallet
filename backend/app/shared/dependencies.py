@@ -3,11 +3,12 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import verify_token
 from app.database import get_db
-from app.models import TenantMember, User
+from app.models import TenantMember, Tenant, User
 from app.shared.repository import SQLAlchemyRepository
 
 
@@ -57,7 +58,6 @@ async def get_tenant_member(
     db: Annotated[AsyncSession, Depends(get_db)],
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ) -> TenantMember:
-    """Get the tenant member record for the current user or ghost user."""
     try:
         payload = verify_token(credentials.credentials)
     except Exception:
@@ -98,6 +98,61 @@ async def get_tenant_member(
         )
 
     return members[0]
+
+
+async def get_tenant_member_from_token(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+) -> TenantMember:
+    """Resolve the tenant member from a JWT only — used by ghost endpoints that
+    do not have `tenant_id` in the URL.
+    """
+    try:
+        payload = verify_token(credentials.credentials)
+    except Exception:
+        raise _unauthorized("Invalid token")
+
+    role = payload.get("role")
+    member_id = payload.get("member_id")
+    if role == "ghost" and member_id:
+        repo = SQLAlchemyRepository(TenantMember, db)
+        member = await repo.get_by_id(uuid.UUID(member_id))
+        if not member:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid ghost session",
+            )
+        return member
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Token does not provide a tenant member",
+    )
+
+
+async def verify_share_token(
+    tenant_id: uuid.UUID,
+    share_token: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Tenant:
+    """Validate the per-tenant share_token UUID. Used by all public-by-URL
+    surfaces (iCal feed, ghost portal) so a single rotation invalidates them
+    all. Returns the loaded Tenant row for downstream use.
+    """
+    tenant = (
+        await db.execute(
+            select(Tenant).where(
+                Tenant.id == tenant_id,
+                Tenant.share_token == share_token,
+            )
+        )
+    ).scalar_one_or_none()
+    if tenant is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing share token",
+        )
+    return tenant
 
 
 async def get_admin_member(

@@ -64,7 +64,7 @@ async def setup_db():
     from app.models import (
         tenant, tenant_member, cash_out, transfer, user,
         bank_config, notification, activity_log, cash_out_note,
-        recurring_cash_out, settlement,
+        recurring_cash_out, settlement, event,
     )
 
     # Replace Uuid with our custom UUID type for SQLite

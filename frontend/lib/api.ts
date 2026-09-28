@@ -63,6 +63,14 @@ import type {
   AgentSessionUpdate,
   AgentSessionResponse,
   AgentSessionListResponse,
+  EventCreate,
+  EventUpdate,
+  EventListResponse,
+  EventDetailResponse,
+  EventVoteResponse,
+  EventConvertRequest,
+  EventConvertResponse,
+  EventPublicView,
 } from './types'
 
 export interface PaginatedData<T> {
@@ -939,27 +947,43 @@ export const bankListApi = {
 
 // --- Ghost ---
 
+function _shareQS(shareToken?: string | null): string {
+  return shareToken ? `?share_token=${encodeURIComponent(shareToken)}` : ''
+}
+
 export const ghostApi = {
-  listMembers(tenantId: string): Promise<PublicMemberResponse[]> {
-    return request(`/api/ghost/tenants/${tenantId}/members`)
+  listMembers(
+    tenantId: string,
+    shareToken?: string | null,
+  ): Promise<PublicMemberResponse[]> {
+    return request(`/api/ghost/tenants/${tenantId}/members${_shareQS(shareToken)}`)
   },
 
-  verify(data: GhostVerifyRequest): Promise<GhostAuthResponse> {
-    return request('/api/ghost/verify', {
+  verify(
+    data: GhostVerifyRequest,
+    shareToken?: string | null,
+  ): Promise<GhostAuthResponse> {
+    return request(`/api/ghost/verify${_shareQS(shareToken)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  setPin(data: GhostSetPinRequest): Promise<void> {
-    return request('/api/ghost/set-pin', {
+  setPin(
+    data: GhostSetPinRequest,
+    shareToken?: string | null,
+  ): Promise<void> {
+    return request(`/api/ghost/set-pin${_shareQS(shareToken)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  getMe(tenantId: string): Promise<MemberResponse> {
-    return request(`/api/ghost/tenants/${tenantId}/me`)
+  getMe(
+    tenantId: string,
+    shareToken?: string | null,
+  ): Promise<MemberResponse> {
+    return request(`/api/ghost/tenants/${tenantId}/me${_shareQS(shareToken)}`)
   },
 }
 
@@ -990,5 +1014,86 @@ export const agentSessionApi = {
 
   delete(tenantId: string, id: string): Promise<void> {
     return request(`/api/t/${tenantId}/agents/sessions/${id}`, { method: 'DELETE' })
+  },
+}
+
+// --- Events ---
+
+export const eventApi = {
+  list(
+    tenantId: string,
+    params?: Record<string, string | number | boolean>,
+  ): Promise<PaginatedData<EventListResponse>> {
+    const allParams = new URLSearchParams()
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) allParams.append(key, String(value))
+      })
+    }
+    return request(`/api/tenants/${tenantId}/events?${allParams.toString()}`)
+  },
+  create(tenantId: string, data: EventCreate): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  get(tenantId: string, id: string): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}`)
+  },
+  update(tenantId: string, id: string, data: EventUpdate): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+  delete(tenantId: string, id: string): Promise<void> {
+    return request(`/api/tenants/${tenantId}/events/${id}`, { method: 'DELETE' })
+  },
+  closeVoting(tenantId: string, id: string): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/close-voting`, { method: 'POST' })
+  },
+  vote(tenantId: string, id: string): Promise<EventVoteResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/vote`, { method: 'POST' })
+  },
+  unvote(tenantId: string, id: string): Promise<void> {
+    return request(`/api/tenants/${tenantId}/events/${id}/vote`, { method: 'DELETE' })
+  },
+  convert(tenantId: string, id: string, data: EventConvertRequest): Promise<EventConvertResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/convert`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+}
+
+// --- Ghost Events ---
+
+export const ghostEventApi = {
+  get(eventId: string, shareToken?: string | null): Promise<EventPublicView> {
+    return request(`/api/ghost/events/${eventId}${_shareQS(shareToken)}`)
+  },
+  vote(eventId: string, shareToken?: string | null): Promise<EventVoteResponse> {
+    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
+      method: 'POST',
+    })
+  },
+  unvote(eventId: string, shareToken?: string | null): Promise<void> {
+    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
+      method: 'DELETE',
+    })
+  },
+}
+
+// --- iCal share token ---
+
+export const shareTokenApi = {
+  get(tenantId: string): Promise<{ share_token: string | null }> {
+    return request(`/api/tenants/${tenantId}/share-token`)
+  },
+  rotate(tenantId: string): Promise<{ share_token: string }> {
+    return request(`/api/tenants/${tenantId}/share-token/rotate`, {
+      method: 'POST',
+    })
   },
 }

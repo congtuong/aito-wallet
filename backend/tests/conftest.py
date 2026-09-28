@@ -277,7 +277,12 @@ async def test_user(db_session: AsyncSession) -> User:
 @pytest_asyncio.fixture
 async def test_tenant(db_session: AsyncSession) -> Tenant:
     """Create a test tenant"""
-    tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+    tenant = Tenant(
+        id=uuid.uuid4(),
+        name="Test Tenant",
+        invite_code="test123",
+        share_token=uuid.uuid4(),
+    )
     db_session.add(tenant)
     await db_session.commit()
     await db_session.refresh(tenant)

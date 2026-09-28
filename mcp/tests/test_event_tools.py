@@ -1,0 +1,371 @@
+"""TDD tests for event MCP tools."""
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from app.models.tenant import Tenant
+from app.models.tenant_member import TenantMember
+from app.tools.event_tools import (
+    create_event,
+    event_close_voting,
+    event_convert,
+    event_vote,
+    get_or_create_share_token,
+    list_events,
+)
+
+
+@pytest.fixture
+async def host_tenant(db_session):
+    """Create a tenant with one host member."""
+    tenant = Tenant(name="Event Court", invite_code="EVENT123")
+    db_session.add(tenant)
+    await db_session.flush()
+    host = TenantMember(tenant_id=tenant.id, name="Host", role="owner", balance=0)
+    db_session.add(host)
+    await db_session.flush()
+    return tenant, host
+
+
+@pytest.fixture
+async def multi_tenant(db_session):
+    """Tenant with host + 3 voters."""
+    tenant = Tenant(name="Multi Court", invite_code="MULTI123")
+    db_session.add(tenant)
+    await db_session.flush()
+    host = TenantMember(tenant_id=tenant.id, name="Host", role="owner", balance=0)
+    v1 = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    v2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    v3 = TenantMember(tenant_id=tenant.id, name="Carol", balance=0)
+    db_session.add_all([host, v1, v2, v3])
+    await db_session.flush()
+    return tenant, host, v1, v2, v3
+
+
+@pytest.mark.asyncio
+async def test_create_event(db_session, host_tenant):
+    tenant, host = host_tenant
+    result = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Sunday Match",
+        description="Badminton 7pm",
+        location="Court A",
+        requester_member_id=str(host.id),
+    )
+    assert result["success"] is True
+    assert result["data"]["title"] == "Sunday Match"
+    assert result["data"]["status"] == "open"
+    assert "event_id" in result["data"]
+    assert result["data"]["created_by_name"] == "Host"
+
+
+@pytest.mark.asyncio
+async def test_create_event_rejects_blank_title(db_session, host_tenant):
+    tenant, host = host_tenant
+    with pytest.raises(ValueError, match="title must be"):
+        await create_event(
+            db_session,
+            str(tenant.id),
+            title="   ",
+            requester_member_id=str(host.id),
+        )
+
+
+@pytest.mark.asyncio
+async def test_list_events_empty(db_session, host_tenant):
+    tenant, _ = host_tenant
+    result = await list_events(db_session, str(tenant.id))
+    assert result["success"] is True
+    assert result["data"]["events"] == []
+
+
+@pytest.mark.asyncio
+async def test_list_events_with_vote_counts(db_session, multi_tenant):
+    tenant, host, v1, v2, _v3 = multi_tenant
+    await create_event(
+        db_session,
+        str(tenant.id),
+        title="Open Day",
+        requester_member_id=str(host.id),
+    )
+    await create_event(
+        db_session,
+        str(tenant.id),
+        title="Closed Soon",
+        requester_member_id=str(host.id),
+    )
+    # Vote twice on first event
+    await event_vote(
+        db_session,
+        str(tenant.id),
+        event_id=str(
+            (await list_events(db_session, str(tenant.id)))["data"]["events"][0]["id"]
+        ),
+        requester_member_id=str(v1.id),
+    )
+
+    result = await list_events(db_session, str(tenant.id))
+    assert result["success"] is True
+    assert len(result["data"]["events"]) == 2
+    counts = {e["title"]: e["vote_count"] for e in result["data"]["events"]}
+    assert counts["Open Day"] == 1
+    assert counts["Closed Soon"] == 0
+
+
+@pytest.mark.asyncio
+async def test_event_vote_idempotent(db_session, multi_tenant):
+    tenant, host, v1, _v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="RSVP",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+
+    first = await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id)
+    )
+    second = await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id)
+    )
+    assert first["success"] and second["success"]
+    # Idempotent — same vote_id
+    assert first["data"]["vote_id"] == second["data"]["vote_id"]
+
+
+@pytest.mark.asyncio
+async def test_event_close_voting_requires_host(db_session, multi_tenant):
+    tenant, host, v1, _v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Close Me",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    with pytest.raises(ValueError, match="Only the host"):
+        await event_close_voting(
+            db_session,
+            str(tenant.id),
+            event_id=eid,
+            requester_member_id=str(v1.id),
+        )
+
+    closed = await event_close_voting(
+        db_session,
+        str(tenant.id),
+        event_id=eid,
+        requester_member_id=str(host.id),
+    )
+    assert closed["success"] is True
+    assert closed["data"]["status"] == "voting_closed"
+
+
+@pytest.mark.asyncio
+async def test_event_convert_host_pays_all(db_session, multi_tenant):
+    tenant, host, v1, v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Host pays",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id)
+    )
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v2.id)
+    )
+    await event_close_voting(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(host.id)
+    )
+
+    result = await event_convert(
+        db_session,
+        str(tenant.id),
+        event_id=eid,
+        paid_by_member_id=str(host.id),
+        category="booking",
+        total_amount=500000,
+        split_type="host_pays_all",
+        requester_member_id=str(host.id),
+    )
+    assert result["success"] is True
+    assert result["data"]["voter_count"] == 2
+    assert "next_step" in result["data"]
+
+
+@pytest.mark.asyncio
+async def test_event_convert_equal_split_payload(db_session, multi_tenant):
+    tenant, host, v1, v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Equal",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id)
+    )
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v2.id)
+    )
+    await event_close_voting(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(host.id)
+    )
+
+    result = await event_convert(
+        db_session,
+        str(tenant.id),
+        event_id=eid,
+        paid_by_member_id=str(v1.id),
+        category="ministop",
+        total_amount=300000,
+        split_type="equal",
+        requester_member_id=str(host.id),
+    )
+    assert result["success"] is True
+    payload = result["data"]["ready_payload"]
+    assert payload["total_amount"] == 300000
+    assert payload["split_type"] == "equal"
+    assert payload["category"] == "ministop"
+
+
+@pytest.mark.asyncio
+async def test_event_convert_rejects_wrong_status(db_session, multi_tenant):
+    tenant, host, _v1, _v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Not closed",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    with pytest.raises(ValueError, match="voting_closed"):
+        await event_convert(
+            db_session,
+            str(tenant.id),
+            event_id=eid,
+            paid_by_member_id=str(host.id),
+            category="booking",
+            total_amount=100000,
+            split_type="equal",
+            requester_member_id=str(host.id),
+        )
+
+
+@pytest.mark.asyncio
+async def test_event_convert_percentage_math_invalid(db_session, multi_tenant):
+    tenant, host, v1, _v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Bad pct",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    await event_vote(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id)
+    )
+    await event_close_voting(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(host.id)
+    )
+    with pytest.raises(ValueError, match="percentages sum"):
+        await event_convert(
+            db_session,
+            str(tenant.id),
+            event_id=eid,
+            paid_by_member_id=str(host.id),
+            category="booking",
+            total_amount=100000,
+            split_type="percentage",
+            percentages={str(host.id): 50, str(v1.id): 30},  # 80 != 100
+            requester_member_id=str(host.id),
+        )
+
+
+@pytest.mark.asyncio
+async def test_list_events_status_filter(db_session, multi_tenant):
+    tenant, host, _v1, _v2, _v3 = multi_tenant
+    await create_event(
+        db_session,
+        str(tenant.id),
+        title="Filter open",
+        requester_member_id=str(host.id),
+    )
+    closed = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Filter closed",
+        requester_member_id=str(host.id),
+    )
+    await event_close_voting(
+        db_session,
+        str(tenant.id),
+        event_id=closed["data"]["event_id"],
+        requester_member_id=str(host.id),
+    )
+    result = await list_events(db_session, str(tenant.id), status_filter="open")
+    titles = [e["title"] for e in result["data"]["events"]]
+    assert titles == ["Filter open"]
+
+
+@pytest.mark.asyncio
+async def test_get_or_create_share_token_auto_mints(db_session, host_tenant):
+    """Admin can get the token; auto-mints a UUID on first call."""
+    tenant, host = host_tenant
+    assert tenant.share_token is None  # fixture starts fresh
+
+    result = await get_or_create_share_token(
+        db_session, str(tenant.id), requester_member_id=str(host.id)
+    )
+    assert result["success"] is True
+    token_str = result["data"]["share_token"]
+    assert uuid.UUID(token_str)  # valid UUID
+    assert result["data"]["rotated"] is True  # first mint = rotated=True
+
+    # Idempotent: second call returns same token without rotating.
+    result2 = await get_or_create_share_token(
+        db_session, str(tenant.id), requester_member_id=str(host.id)
+    )
+    assert result2["data"]["share_token"] == token_str
+    assert result2["data"]["rotated"] is False
+
+
+@pytest.mark.asyncio
+async def test_get_or_create_share_token_rejects_non_admin(db_session, multi_tenant):
+    """Non-admin members cannot manage the share token."""
+    tenant, _host, v1, _v2, _v3 = multi_tenant
+
+    with pytest.raises(ValueError, match="Only admins"):
+        await get_or_create_share_token(
+            db_session, str(tenant.id), requester_member_id=str(v1.id)
+        )
+
+
+@pytest.mark.asyncio
+async def test_rotate_share_token_invalidates_old(db_session, host_tenant):
+    """Rotating mints a fresh UUID; old one is no longer current."""
+    tenant, host = host_tenant
+
+    first = await get_or_create_share_token(
+        db_session, str(tenant.id), requester_member_id=str(host.id)
+    )
+    old = uuid.UUID(first["data"]["share_token"])
+
+    second = await get_or_create_share_token(
+        db_session,
+        str(tenant.id),
+        rotate=True,
+        requester_member_id=str(host.id),
+    )
+    new = uuid.UUID(second["data"]["share_token"])
+
+    assert old != new
+    assert second["data"]["rotated"] is True

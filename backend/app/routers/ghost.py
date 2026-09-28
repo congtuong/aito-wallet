@@ -1,16 +1,17 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.schemas.member import MemberResponse
 from app.auth.jwt import create_token
-from app.shared.dependencies import get_tenant_member
+from app.shared.dependencies import get_tenant_member, verify_share_token
 
 
 router = APIRouter(prefix="/api/ghost", tags=["ghost"])
@@ -35,9 +36,11 @@ class PublicMemberResponse(BaseModel):
 @router.get("/tenants/{tenant_id}/members", response_model=list[PublicMemberResponse])
 async def list_tenant_members_public(
     tenant_id: uuid.UUID,
+    _tenant: Annotated[Tenant, Depends(verify_share_token)],
+    share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     db: AsyncSession = Depends(get_db),
 ):
-    """List member names for public selection."""
+    """List member names for public selection. Requires share_token query param."""
     stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
     result = await db.execute(stmt)
     members = result.scalars().all()
@@ -53,9 +56,11 @@ async def list_tenant_members_public(
 @router.post("/verify", response_model=GhostAuthResponse)
 async def verify_ghost_pin(
     data: GhostVerifyRequest,
+    _tenant: Annotated[Tenant, Depends(verify_share_token)],
+    share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     db: AsyncSession = Depends(get_db),
 ):
-    """Verify PIN and return a restricted JWT."""
+    """Verify PIN and return a restricted JWT. Requires share_token query param."""
     stmt = select(TenantMember).where(TenantMember.id == data.member_id)
     result = await db.execute(stmt)
     member = result.scalar_one_or_none()
@@ -99,9 +104,11 @@ class GhostSetPinRequest(BaseModel):
 @router.post("/set-pin")
 async def set_initial_pin(
     data: GhostSetPinRequest,
+    _tenant: Annotated[Tenant, Depends(verify_share_token)],
+    share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     db: AsyncSession = Depends(get_db),
 ):
-    """Set initial PIN after phone verification."""
+    """Set initial PIN after phone verification. Requires share_token query param."""
     stmt = select(TenantMember).where(TenantMember.id == data.member_id)
     result = await db.execute(stmt)
     member = result.scalar_one_or_none()
@@ -126,6 +133,7 @@ async def set_initial_pin(
 async def get_ghost_me(
     tenant_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
+    share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
 ):
-    """Get current ghost member info."""
+    """Get current ghost member info. Requires JWT + share_token query param."""
     return member

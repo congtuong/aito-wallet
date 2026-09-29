@@ -26,6 +26,10 @@ dependencies = [
     "numpy>=1.26.0",
     "scikit-learn>=1.5.0",
     "litellm>=1.103.0",
+    # Agno's MCPTools streamable-http transport requires fastmcp client.
+    "fastmcp>=4.0.0,<5",
+    # Local workspace member for the cortexmem vector store.
+    "cortexmem",
 ]
 
 [tool.uv]
@@ -37,6 +41,9 @@ dev-dependencies = [
     "pytest-mock>=3.14.0",
     "aiosqlite>=0.22.0",
 ]
+
+[tool.uv.sources]
+cortexmem = { path = "./cortexmem" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

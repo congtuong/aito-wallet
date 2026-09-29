@@ -72,14 +72,19 @@ async def patch_prefs(
         k: v for k, v in (updates or {}).items() if k in _EDITABLE_FIELDS
     }
     if safe_updates:
+        # Always provide a profile blob so sqlite/aiosqlite doesn't try to
+        # bind `dict` for NOT NULL JSON columns during the column-list path
+        # of pg_insert (column-list path doesn't pick up Python defaults).
+        insert_values = {**safe_updates, "profile": {}}
+        update_values = {**safe_updates}
         try:
             async with _db.async_session_maker() as session:
                 stmt = (
                     pg_insert(UserSkillProfile)
-                    .values(user_id=uid, **safe_updates)
+                    .values(user_id=uid, **insert_values)
                     .on_conflict_do_update(
                         index_elements=[UserSkillProfile.user_id],
-                        set_=safe_updates,
+                        set_=update_values,
                     )
                 )
                 await session.execute(stmt)

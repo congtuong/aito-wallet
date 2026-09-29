@@ -4,11 +4,17 @@ Tool hook that:
   - pre-validates cash-out tool args (LLM-proof safety net)
   - auto-saves retryable plans on failure (LLM-bypass)
   - auto-advances task plans on success (LLM-bypass)
+  - annotates retryable plans with the failure's error_class + error_hint
+    so the lesson-aware retry path in `loop.py` can match against the user's
+    `learned_lessons` from the cortexmem `UserProfileStore`.
 
-The lesson-aware retry branch was removed when cortexmem A-Mem was replaced
-by agno's Learning subsystem — there is no per-user lessons store any more.
-The retry path now relies entirely on the auto-saved retryable plan + bounded
-attempt counter in `execution_state.pending_action`.
+The retry path is two-stage:
+  1. Lesson-aware (loop.py): if `learned_lessons` contains an entry whose text
+     matches the failure's error_class, prompt LLM with the lesson + failed
+     call to obtain corrected args (`app/agent/execution/retry.py`).
+  2. Blind retry: if no lesson (or LLM unavailable), re-execute original
+     args once to catch deterministic errors (e.g. member created between
+     calls). Bounded by `attempts`/`max_attempts` in the plan.
 """
 
 import asyncio
@@ -48,6 +54,28 @@ def _extract_failure_reason(result: Any) -> str | None:
     return None
 
 
+# ---- error classification (lesson matching lives downstream in loop.py) ----
+
+_ERROR_TOKENS: list[tuple[str, tuple[str, ...]]] = [
+    ("validation", ("validation", "must be", "invalid", "missing", "khong hop le")),
+    ("not_found", ("not found", "does not exist", "khong tim thay", "404")),
+    ("auth", ("forbidden", "unauthorized", "khong co quyen", "401", "403", "permission")),
+    ("conflict", ("already exists", "duplicate", "conflict", "409")),
+]
+
+
+def _classify_error(reason: str | None) -> str:
+    """Map failure reason to a coarse error_class used for lesson matching."""
+    if not reason:
+        return "unknown"
+    h = reason.lower()
+    for cls, tokens in _ERROR_TOKENS:
+        for t in tokens:
+            if t in h:
+                return cls
+    return "unknown"
+
+
 def _get_execution_state(agent) -> dict:
     """Get or create execution_state dict inside agent.session_state."""
     if not hasattr(agent, "session_state") or agent.session_state is None:
@@ -69,6 +97,14 @@ def _maybe_save_retryable_plan(
 
     execution_state = _get_execution_state(agent)
     reason = _extract_failure_reason(result)
+    error_class = _classify_error(reason)
+
+    failed_call = {
+        "name": tool_name,
+        "args": tool_args,
+        "error_class": error_class,
+        "error_hint": reason,
+    }
 
     # Check for existing retryable plan
     existing = execution_state.get("pending_action")
@@ -83,6 +119,8 @@ def _maybe_save_retryable_plan(
         execution_state["pending_action"] = {
             "type": PendingActionType.RETRYABLE_TOOL_PLAN.value,
             "reason": reason,
+            "error_class": error_class,
+            "failed_call": failed_call,
             "payload": {
                 **existing.get("payload", {}),
                 "failed_tool": tool_name,
@@ -97,6 +135,8 @@ def _maybe_save_retryable_plan(
     execution_state["pending_action"] = {
         "type": PendingActionType.RETRYABLE_TOOL_PLAN.value,
         "reason": reason,
+        "error_class": error_class,
+        "failed_call": failed_call,
         "payload": {
             "failed_tool": tool_name,
             "failed_args": tool_args,

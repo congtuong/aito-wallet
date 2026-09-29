@@ -1,8 +1,6 @@
-"""Post-run reflection — slim.
+"""Post-run reflection — slim + cortexmem side-effect.
 
-Episodic / semantic learning now lives in agno's Learning subsystem
-(`Agent(learning=True, learning_mode="agentic")`), which extracts and stores
-memories automatically. This hook keeps three responsibilities:
+Three responsibilities:
 
   1. Append a structured reflection record to `agent.session_state
      ["execution_state"]["reflections"]` — consumed by the front-end
@@ -11,20 +9,37 @@ memories automatically. This hook keeps three responsibilities:
      `last_used_bank_config_id` on bank-tool success, and the
      `auto_settle_*` accept/reject counters on close_expense reply.
   3. Persist a trace via `TraceLogger` for ops + post-mortem analysis.
+  4. cortexmem side-effect (best-effort, fail-silent):
+       a. Ingest the run as an engram (Qdrant: semantic/episodic/procedural).
+       b. On tool failure with a recovery plan in session_state, record a
+          GhostMemory (failure → recovery pattern).
+       c. Append a `learned_lesson` note to UserSkillProfile.blob.
+       d. Write `MemoryNote(kind="failure")` per failed tool call (episodic,
+          dedup by `tool::args_fingerprint`; bumps importance on repeat).
+       e. Write `MemoryNote(kind="workflow")` for multi-tool success sequences
+          (procedural, bumps `success_count` on repeat).
+       f. Append `[ghost] failure → recovery` to `observed_patterns` so the
+          retry strategy rides into the prompt without a Qdrant round-trip.
 
-All cortexmem / note-evolution / lessons / patterns / linked-note graph code
-is gone. Profile writes are best-effort: a failure here MUST NOT break the run.
+Reflection always runs (so reflection-record + trace + prefs are guaranteed).
+cortexmem layer is opt-in via `agent.context["memory_manager"]` and never
+breaks the run.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 from app.agent.execution.types import PendingActionType
 from app.agent.preferences.store import get_prefs, patch_prefs
 from app.agent.evolution.tracer import TraceLogger
 from app.database import async_session_maker
+
+_log = logging.getLogger(__name__)
 
 
 # ---- Tool-call summary helpers (unchanged shape — front-end consumes the dict) ----
@@ -277,7 +292,7 @@ async def reflect_on_run(
     session: Any = None,
     **kwargs: Any,
 ) -> None:
-    """Post-hook: append reflection, patch prefs, write trace."""
+    """Post-hook: append reflection, patch prefs, write trace, ingest cortexmem."""
     if agent is None:
         return
     if not hasattr(agent, "session_state") or agent.session_state is None:
@@ -298,6 +313,246 @@ async def reflect_on_run(
 
     # 3. Persist trace.
     await _trace_log(agent, session, reflection, final_response)
+
+    # 4. cortexmem side-effect (best-effort, fail-silent).
+    await _cortexmem_ingest(agent, tool_summary, reflection)
+
+
+# ---- cortexmem ingest ----
+
+async def _cortexmem_ingest(
+    agent: Any,
+    tool_summary: list[dict[str, Any]],
+    reflection: dict[str, Any],
+) -> None:
+    """Ingest run into cortexmem (Qdrant + UserSkillProfile blob)."""
+    ctx = getattr(agent, "context", None) or {}
+    memory_manager = ctx.get("memory_manager")
+    profile_store = ctx.get("profile_store")
+    llm_extractor = ctx.get("llm_extractor")
+    user_id = ctx.get("user_id") or _get_user_id(agent)
+    tenant_id = ctx.get("tenant_id") or _get_tenant_id(agent)
+    member_id = ctx.get("member_id") or _get_member_id(agent)
+    if not user_id:
+        return
+
+    try:
+        # a. Engram (semantic / episodic / procedural) — Qdrant
+        if memory_manager is not None:
+            run_data: dict[str, Any] = {
+                "user_intent": reflection.get("user_intent") or "",
+                "tool_calls": tool_summary,
+                "final_response": reflection.get("final_response") or "",
+                "success": reflection.get("success", True),
+                "session_id": str(reflection.get("session_id") or ""),
+            }
+            await memory_manager.ingest(
+                run_data=run_data,
+                member_id=str(member_id or ""),
+                tenant_id=str(tenant_id or ""),
+                llm_extract=llm_extractor,
+            )
+
+        # b. GhostMemory for failure → recovery (only if plan exists)
+        if memory_manager is not None:
+            pending = (agent.session_state or {}).get("execution_state", {}).get(
+                "pending_action"
+            )
+            if pending and pending.get("type") == PendingActionType.RETRYABLE_TOOL_PLAN.value:
+                failure = pending.get("failure") or {}
+                if isinstance(failure, dict) and failure.get("tool"):
+                    await memory_manager.ingest_ghost(
+                        session_id=str(reflection.get("session_id") or ""),
+                        member_id=str(member_id or ""),
+                        tenant_id=str(tenant_id or ""),
+                        failure_tool={"name": failure.get("tool"), "args": failure.get("args", {})},
+                        recovery_tools=[
+                            {"name": s.get("name"), "args": s.get("args", {})}
+                            for s in pending.get("steps") or []
+                        ],
+                        ghost_type="retry",
+                    )
+
+        # c. Append learned_lesson to UserSkillProfile
+        if profile_store is not None:
+            outcome = "ok" if reflection.get("success") else "failed"
+            intent = (reflection.get("user_intent") or "").strip()
+            failures = reflection.get("failures") or []
+            if intent:
+                lesson = f"[{outcome}] {intent[:160]}"
+                if failures:
+                    first = failures[0]
+                    if isinstance(first, dict):
+                        tool = first.get("tool") or ""
+                        reason = (first.get("reason") or "")[:80]
+                        if tool:
+                            lesson += f" | {tool}: {reason}"
+                add_lesson = getattr(profile_store, "add_lesson", None)
+                if callable(add_lesson):
+                    await add_lesson(str(user_id), lesson)
+
+        # d/e/f. Failure + workflow + ghost-pattern notes — batched single save.
+        # Single profile read at top, in-memory mutation, single save at bottom.
+        # Avoids N+1 Postgres round-trips when many tool calls fail.
+        if profile_store is not None:
+            try:
+                profile = await profile_store.get(str(user_id))
+            except Exception as exc:
+                _log.warning("cortexmem profile read failed for user=%s: %s", user_id, exc)
+                profile = None
+            if profile is not None:
+                _record_failure_notes(profile, tool_summary)
+                _record_workflow_note(profile, tool_summary)
+                await _record_ghost_pattern(profile, agent)
+                try:
+                    await profile_store.save(str(user_id), profile)
+                except Exception as exc:
+                    _log.warning(
+                        "cortexmem profile save failed for user=%s: %s", user_id, exc
+                    )
+    except Exception as exc:
+        # cortexmem failure is non-fatal: log + continue
+        _log.warning("cortexmem ingest failed for user=%s: %s", user_id, exc)
+
+
+# ---- cortexmem failure / workflow / ghost-pattern helpers ----
+
+def _args_fingerprint(args: Any) -> str:
+    """Stable 16-char hash for tool-args dedup across reordering.
+
+    `args` may be a dict, None, or anything (best-effort). Non-dict inputs are
+    coerced via `repr()` so the function never raises.
+    """
+    if not isinstance(args, dict):
+        canon = repr(args)
+    else:
+        canon = json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(canon.encode("utf-8")).hexdigest()[:16]
+
+
+def _record_failure_notes(profile: Any, tool_summary: list[dict[str, Any]] | None) -> None:
+    """Write one `MemoryNote(kind='failure')` per failed tool call.
+
+    Dedup via `name = "{tool}::{args_fingerprint}"`. Existing active note →
+    bump `importance` + `last_seen_at`. New note → `decay_profile='episodic'`
+    so one-off failures fade in ~7 days while recurring failures climb.
+
+    Best-effort: malformed entries are skipped, never raise. Walks the notes
+    list directly (not `get_note`) because `note_index` is rebuilt only at
+    `save()` time — calling `get_note` on a freshly-loaded profile would
+    miss existing active notes.
+    """
+    from cortexmem.profile_store import MemoryNote
+
+    now = datetime.now(timezone.utc)
+    active_failures = {n.name: n for n in profile.notes
+                       if n.kind == "failure" and n.is_active()}
+    for call in tool_summary or []:
+        try:
+            if call.get("success"):
+                continue
+            name = call.get("name") or "unknown"
+            args = call.get("args") or {}
+            fingerprint = _args_fingerprint(args)
+            note_name = f"{name}::{fingerprint}"
+            error_class = call.get("error_class") or "unknown"
+            error_hint = (call.get("error_hint") or "")[:200]
+
+            existing = active_failures.get(note_name)
+            if existing is not None:
+                existing.last_seen_at = now
+                existing.importance = min(1.0, existing.importance + 0.05)
+                continue
+            note = MemoryNote(
+                kind="failure",
+                name=note_name,
+                content=f"{name} failed: {(error_hint or '')[:160]}",
+                tags=[name, error_class],
+                error_class=error_class,
+                error_signature=error_hint,
+                args_fingerprint=fingerprint,
+                decay_profile="episodic",
+                importance=0.6,
+            )
+            profile.notes.append(note)
+            active_failures[note_name] = note
+        except Exception as exc:
+            _log.warning("failure note skipped: %s", exc)
+            continue
+
+
+def _record_workflow_note(profile: Any, tool_summary: list[dict[str, Any]] | None) -> None:
+    """Write `MemoryNote(kind='workflow')` for successful multi-tool sequences.
+
+    Sequence = ordered list of successful tool names. ≥ 2 successes required
+    (single tool runs don't carry workflow signal). Dedup by `name =
+    'tool1::tool2::...'`. Repeat → bump `success_count` + `importance`.
+    `decay_profile='procedural'` keeps wisdom for ~693 days.
+    """
+    from cortexmem.profile_store import MemoryNote
+
+    successful = [
+        t.get("name")
+        for t in (tool_summary or [])
+        if t.get("success") and t.get("name")
+    ]
+    if len(successful) < 2:
+        return
+
+    fingerprint = "::".join(successful)
+    now = datetime.now(timezone.utc)
+    try:
+        existing = next(
+            (n for n in profile.notes
+             if n.kind == "workflow" and n.name == fingerprint and n.is_active()),
+            None,
+        )
+        if existing is not None:
+            existing.success_count += 1
+            existing.importance = min(1.0, existing.importance + 0.05)
+            existing.last_seen_at = now
+            return
+        profile.notes.append(MemoryNote(
+            kind="workflow",
+            name=fingerprint,
+            content=f"Proven sequence: {' → '.join(successful)}",
+            tags=list(successful),
+            workflow_steps=successful,
+            success_count=1,
+            decay_profile="procedural",
+            importance=0.5,
+        ))
+    except Exception as exc:
+        _log.warning("workflow note skipped: %s", exc)
+
+
+async def _record_ghost_pattern(profile: Any, agent: Any) -> None:
+    """Append `[ghost] failure → recovery` to `observed_patterns`.
+
+    Only fires when `execution_state.pending_action.type ==
+    RETRYABLE_TOOL_PLAN`. Pattern is capped at 10 (matches FileUserProfileStore
+    convention). Dedup via string match so repeated retries of the same
+    failure→recovery don't accumulate duplicates.
+    """
+    state = getattr(agent, "session_state", {}) or {}
+    pending = (state.get("execution_state") or {}).get("pending_action")
+    if not pending or pending.get("type") != PendingActionType.RETRYABLE_TOOL_PLAN.value:
+        return
+    failure = pending.get("failed_call") or {}
+    failure_name = failure.get("name")
+    if not failure_name:
+        return
+    steps = (pending.get("payload") or {}).get("steps") or []
+    recovery_names = [
+        s.get("name") for s in steps if isinstance(s, dict) and s.get("name")
+    ]
+    recovery = " → ".join(recovery_names) or "unknown"
+    pattern = f"[ghost] {failure_name} → {recovery}"[:200]
+
+    existing = list(getattr(profile, "observed_patterns", []) or [])
+    if pattern in existing:
+        return
+    profile.observed_patterns = [pattern, *existing][:10]
 
 
 # ---- Helpers (used by tests + legacy callers) ----

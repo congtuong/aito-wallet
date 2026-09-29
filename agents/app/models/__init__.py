@@ -13,5 +13,21 @@ from app.models.tenant_telegram_group import (
     TenantGroupLinkToken,
     TenantTelegramGroup,
 )
+from app.models.event import Event, EventVote
 
-__all__ = ["Base", "BaseMixin", "AgentSession", "TelegramLink", "UserApiKey", "Tenant", "TenantMember", "TelegramLinkToken", "ExecutionTrace", "ProposedMutation", "TenantGroupLinkToken", "TenantTelegramGroup"]
+__all__ = [
+    "Base",
+    "BaseMixin",
+    "AgentSession",
+    "TelegramLink",
+    "UserApiKey",
+    "Tenant",
+    "TenantMember",
+    "TelegramLinkToken",
+    "ExecutionTrace",
+    "ProposedMutation",
+    "TenantGroupLinkToken",
+    "TenantTelegramGroup",
+    "Event",
+    "EventVote",
+]

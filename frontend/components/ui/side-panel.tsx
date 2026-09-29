@@ -257,4 +257,3 @@ export {
 };
 
 export type { SidePanelSize };
-// SidePanelProps is internal — callers compose via `open` / `onClose`.

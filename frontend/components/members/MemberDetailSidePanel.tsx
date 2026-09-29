@@ -46,12 +46,15 @@ export function MemberDetailSidePanel({
 
   useEffect(() => {
     if (!open || !memberId) return;
+    // Capture once — TS narrows the const to `string` for the rest of the
+    // effect body, no need for `!` assertions on every call.
+    const id = memberId;
     let cancelled = false;
     setLoading(true);
 
     async function load() {
       try {
-        const memberResp = await memberApi.getById(tenantId, memberId!);
+        const memberResp = await memberApi.getById(tenantId, id);
         if (cancelled) return;
         setMember(memberResp);
 
@@ -60,22 +63,21 @@ export function MemberDetailSidePanel({
             activityApi.list(tenantId, { page: 1, page_size: 20 }),
             transferApi.list(tenantId, 1, 20),
             eventApi.list(tenantId, { page: 1, page_size: 20 }),
-            settlementApi.debtPairs(tenantId, memberId!),
+            settlementApi.debtPairs(tenantId, id),
           ]);
 
         if (cancelled) return;
         if (activityResp.status === "fulfilled") {
           setActivity(
             (activityResp.value.items ?? []).filter(
-              (entry) => entry.member_id === memberId,
+              (entry) => entry.member_id === id,
             ),
           );
         }
         if (transfersResp.status === "fulfilled") {
           setTransfers(
             (transfersResp.value.items ?? []).filter(
-              (t) =>
-                t.from_member_id === memberId || t.to_member_id === memberId,
+              (t) => t.from_member_id === id || t.to_member_id === id,
             ),
           );
         }

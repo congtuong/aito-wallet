@@ -33,11 +33,11 @@ class SettlementBatch(Base, BaseMixin):
     __tablename__ = "settlement_batches"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
-    from_member_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("tenant_members.id"), index=True
+    from_member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), index=True, nullable=True
     )
-    to_member_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("tenant_members.id"), index=True
+    to_member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), index=True, nullable=True
     )
     total_amount: Mapped[int] = mapped_column(Integer)
     transfer_count: Mapped[int] = mapped_column(Integer)
@@ -51,7 +51,9 @@ class SettlementBatch(Base, BaseMixin):
     paid_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
+    )
 
     @property
     def remaining_amount(self) -> int:

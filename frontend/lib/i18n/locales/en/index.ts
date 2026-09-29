@@ -22,6 +22,7 @@ import { settlement } from "./settlement";
 import { ghost } from "./ghost";
 import { events } from "./events";
 import { joinQr } from "./join-qr";
+import { onboarding } from "./onboarding";
 import { Dictionary } from "../../types";
 
 export const enMessages: Dictionary = {
@@ -49,4 +50,5 @@ export const enMessages: Dictionary = {
   ...ghost,
   ...events,
   ...joinQr,
+  ...onboarding,
 };

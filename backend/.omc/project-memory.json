@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1790523294074,
+  "lastScanned": 1790682929859,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1790523294066,
+      "lastAccessed": 1790682929846,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -67,7 +67,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1790523294069,
+      "lastAccessed": 1790682929850,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -80,7 +80,7 @@
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1790523294070,
+      "lastAccessed": 1790682929852,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -90,176 +90,97 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 47,
-      "lastAccessed": 1790523294070,
+      "fileCount": 58,
+      "lastAccessed": 1790682929853,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
         "conftest.py",
-        "test_arq_queue.py",
-        "test_auth.py"
+        "test_activity_log.py",
+        "test_arq_queue.py"
+      ]
+    },
+    "app/middleware": {
+      "path": "app/middleware",
+      "purpose": "Middleware",
+      "fileCount": 2,
+      "lastAccessed": 1790682929855,
+      "keyFiles": [
+        "__init__.py",
+        "ghost_rate_limit.py"
       ]
     },
     "app/models": {
       "path": "app/models",
       "purpose": "Data models",
-      "fileCount": 18,
-      "lastAccessed": 1790523294071,
+      "fileCount": 19,
+      "lastAccessed": 1790682929857,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
         "activity_log.py"
       ]
-    },
-    "app/schemas": {
-      "path": "app/schemas",
-      "purpose": "Schema definitions",
-      "fileCount": 18,
-      "lastAccessed": 1790523294072,
-      "keyFiles": [
-        "AGENTS.md",
-        "__init__.py",
-        "agents.py"
-      ]
     }
   },
   "hotPaths": [
     {
-      "path": "tests/test_events.py",
-      "accessCount": 10,
-      "lastAccessed": 1790525986873,
-      "type": "file"
-    },
-    {
-      "path": "app/services/events/service.py",
-      "accessCount": 6,
-      "lastAccessed": 1790525969100,
-      "type": "file"
-    },
-    {
-      "path": "tests/conftest.py",
-      "accessCount": 5,
-      "lastAccessed": 1790528125165,
-      "type": "file"
-    },
-    {
-      "path": "alembic/versions/016_add_events_tables.py",
-      "accessCount": 4,
-      "lastAccessed": 1790525940910,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/event.py",
-      "accessCount": 4,
-      "lastAccessed": 1790525956963,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/ghost_events.py",
-      "accessCount": 4,
-      "lastAccessed": 1790582803065,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/tenants.py",
-      "accessCount": 4,
-      "lastAccessed": 1790584303991,
-      "type": "file"
-    },
-    {
-      "path": "app/models/event.py",
-      "accessCount": 3,
-      "lastAccessed": 1790525947465,
-      "type": "file"
-    },
-    {
-      "path": "app/services/events/conversion.py",
-      "accessCount": 3,
-      "lastAccessed": 1790584647555,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/ghost.py",
+      "path": "alembic/versions/020_archived_at_and_fk_set_null.py",
       "accessCount": 2,
-      "lastAccessed": 1790582802231,
+      "lastAccessed": 1790684828220,
       "type": "file"
     },
     {
-      "path": "tests/test_ghost_events.py",
+      "path": "alembic/versions/023_add_agent_tables.py",
       "accessCount": 2,
-      "lastAccessed": 1790582998851,
+      "lastAccessed": 1790684828616,
       "type": "file"
     },
     {
-      "path": "alembic/versions/017_replace_event_date_with_start_end.py",
-      "accessCount": 1,
-      "lastAccessed": 1790525949987,
+      "path": "alembic/versions/024_add_telegram_link_tokens_table.py",
+      "accessCount": 2,
+      "lastAccessed": 1790684828982,
       "type": "file"
     },
     {
-      "path": "app/main.py",
-      "accessCount": 1,
-      "lastAccessed": 1790528012208,
+      "path": "alembic/versions/025_add_pin_to_tenant_members.py",
+      "accessCount": 2,
+      "lastAccessed": 1790684829358,
       "type": "file"
     },
     {
-      "path": "pytest.ini",
-      "accessCount": 1,
-      "lastAccessed": 1790528032967,
+      "path": "alembic/versions/026_add_notif_metadata_to_notifications.py",
+      "accessCount": 2,
+      "lastAccessed": 1790684829741,
       "type": "file"
     },
     {
-      "path": "app/shared/dependencies.py",
-      "accessCount": 1,
-      "lastAccessed": 1790528091909,
+      "path": "alembic/versions/027_add_transfer_paid_amount.py",
+      "accessCount": 2,
+      "lastAccessed": 1790684857200,
       "type": "file"
     },
     {
-      "path": "tests/test_cash_outs_router.py",
-      "accessCount": 1,
-      "lastAccessed": 1790528100754,
+      "path": "alembic/versions/028_set_null_on_cashout_delete.py",
+      "accessCount": 2,
+      "lastAccessed": 1790684857579,
       "type": "file"
     },
     {
-      "path": "tests/test_ical.py",
-      "accessCount": 1,
-      "lastAccessed": 1790528139906,
+      "path": "alembic/versions/029_settlement_unique_pending_pair.py",
+      "accessCount": 2,
+      "lastAccessed": 1790684858023,
       "type": "file"
     },
     {
-      "path": "app/services/agents/service.py",
+      "path": "app/models/agents.py",
       "accessCount": 1,
-      "lastAccessed": 1790584308584,
+      "lastAccessed": 1790682936736,
       "type": "file"
     },
     {
-      "path": "app/services/payments/protocols.py",
+      "path": "alembic/versions/020_add_used_at_to_telegram_link_tokens.py",
       "accessCount": 1,
-      "lastAccessed": 1790584616520,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/cash_out.py",
-      "accessCount": 1,
-      "lastAccessed": 1790585102905,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/recurring.py",
-      "accessCount": 1,
-      "lastAccessed": 1790585102974,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/agents.py",
-      "accessCount": 1,
-      "lastAccessed": 1790585102999,
-      "type": "file"
-    },
-    {
-      "path": "app/schemas/settlement.py",
-      "accessCount": 1,
-      "lastAccessed": 1790585103049,
+      "lastAccessed": 1790683010544,
       "type": "file"
     }
   ],

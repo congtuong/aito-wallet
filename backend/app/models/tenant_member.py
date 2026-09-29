@@ -24,6 +24,15 @@ class TenantMember(Base, BaseMixin):
         DateTime, default=lambda: datetime.now()
     )
     pin: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Phase 02: soft delete. ``archived_at`` flips from NULL to a
+    # timestamp when a member is removed; rows are kept so historical
+    # transfers / events still resolve. ``archived_reason`` carries an
+    # optional machine-readable reason such as ``merged_into:{id}`` or
+    # ``user_requested``.
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, index=True
+    )
+    archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)
 
     @property
     def has_pin(self) -> bool:

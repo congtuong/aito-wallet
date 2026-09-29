@@ -76,6 +76,8 @@ import type {
   EventConvertRequest,
   EventConvertResponse,
   EventPublicView,
+  MergePreview,
+  MergeResult,
 } from './types'
 
 export interface PaginatedData<T> {
@@ -417,6 +419,61 @@ export const memberApi = {
   delete(tenantId: string, memberId: string): Promise<void> {
     return request(`/api/tenants/${tenantId}/members/${memberId}`, {
       method: 'DELETE',
+    })
+  },
+
+  listArchived(
+    tenantId: string,
+    params?: Record<string, string | number | boolean>,
+  ): Promise<PaginatedData<MemberResponse>> {
+    const allParams = new URLSearchParams()
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          allParams.append(key, String(value))
+        }
+      })
+    }
+    return request(`/api/tenants/${tenantId}/members/archived?${allParams.toString()}`)
+  },
+
+  restore(tenantId: string, memberId: string): Promise<MemberResponse> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}/restore`, {
+      method: 'POST',
+    })
+  },
+
+  mergePreview(
+    tenantId: string,
+    survivorId: string,
+    absorbedId: string,
+  ): Promise<MergePreview> {
+    return request(
+      `/api/tenants/${tenantId}/members/${survivorId}/merge-preview`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ absorbed_id: absorbedId }),
+      },
+    )
+  },
+
+  merge(
+    tenantId: string,
+    survivorId: string,
+    absorbedId: string,
+  ): Promise<MergeResult> {
+    return request(
+      `/api/tenants/${tenantId}/members/${survivorId}/merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ absorbed_id: absorbedId, confirm: true }),
+      },
+    )
+  },
+
+  undoMerge(tenantId: string, auditId: string): Promise<MergeResult> {
+    return request(`/api/tenants/${tenantId}/merge-audit/${auditId}/undo`, {
+      method: 'POST',
     })
   },
 }
@@ -778,9 +835,36 @@ export const reportApi = {
 
 // --- Activity Log ---
 
+export interface ActivityListParams {
+  page?: number
+  page_size?: number
+  event?: string
+  actor?: string
+  from?: string
+  to?: string
+}
+
 export const activityApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<ActivityLogResponse>> {
-    return request(`/api/activity/${tenantId}?page=${page}&page_size=${page_size}`)
+  list(
+    tenantId: string,
+    params: ActivityListParams | number = {},
+    page_size: number = 20,
+  ): Promise<PaginatedData<ActivityLogResponse>> {
+    if (typeof params === 'number') {
+      const qs = new URLSearchParams({
+        page: String(params),
+        page_size: String(page_size),
+      })
+      return request(`/api/activity/${tenantId}?${qs.toString()}`)
+    }
+    const allParams = new URLSearchParams()
+    allParams.set('page', String(params.page ?? 1))
+    allParams.set('page_size', String(params.page_size ?? page_size))
+    if (params.event) allParams.set('event', params.event)
+    if (params.actor) allParams.set('actor', params.actor)
+    if (params.from) allParams.set('from', params.from)
+    if (params.to) allParams.set('to', params.to)
+    return request(`/api/activity/${tenantId}?${allParams.toString()}`)
   },
 }
 

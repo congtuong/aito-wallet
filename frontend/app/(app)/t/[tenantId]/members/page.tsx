@@ -26,14 +26,20 @@ import { SlideOver } from "@/components/motion/SlideOver";
 import { MembersListView } from "@/components/members/MembersListView";
 import { MembersBalancesView } from "@/components/members/MembersBalancesView";
 import { MemberEditForm } from "@/components/members/MemberEditForm";
+import {
+  MemberListToolbar,
+  type MemberFilter,
+} from "@/components/members/MemberListToolbar";
+import { MergeMemberDialog } from "@/components/members/MergeMemberDialog";
 import { DebtListPanel } from "@/components/members/DebtListPanel";
+import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import { useLocale } from "@/lib/locale-context";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { memberApi, settlementApi, formatVnd } from "@/lib/api";
-import type { MemberResponse, DebtPair } from "@/lib/types";
+import type { MemberResponse, DebtPair, MergeResult } from "@/lib/types";
 
 type View = "list" | "balances";
 
@@ -50,6 +56,7 @@ export default function MembersPage({
 
   const [view, setView] = useState<View>("list");
   const [searchQuery, setSearchQuery] = useState("");
+  const [filter, setFilter] = useState<MemberFilter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [debtPanelOpen, setDebtPanelOpen] = useState(false);
   const [debtPanelMemberId, setDebtPanelMemberId] = useState<string | null>(
@@ -65,6 +72,14 @@ export default function MembersPage({
   const [selectedDebtPair, setSelectedDebtPair] = useState<DebtPair | null>(
     null,
   );
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  // Phase 06 merge flow: track which two members are selected, hold the pair
+  // currently inside the dialog so we can show "Undo" on the toast, and
+  // remember the absorbed id so we can optimistically hide it from the list
+  // until the user either undoes or the next refresh confirms.
+  const [mergeSelectedIds, setMergeSelectedIds] = useState<string[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [hiddenAbsorbedId, setHiddenAbsorbedId] = useState<string | null>(null);
 
   // Deep-link: /members?edit={id} opens slide-over on mount.
   useEffect(() => {
@@ -77,6 +92,16 @@ export default function MembersPage({
       router.replace(qs ? `?${qs}` : window.location.pathname, {
         scroll: false,
       });
+    }
+    const filterParam = searchParams?.get("filter");
+    if (
+      filterParam === "all" ||
+      filterParam === "members" ||
+      filterParam === "ghost" ||
+      filterParam === "linked" ||
+      filterParam === "archived"
+    ) {
+      setFilter(filterParam);
     }
   }, [searchParams, router]);
 
@@ -93,11 +118,24 @@ export default function MembersPage({
     [members.items, user?.id],
   );
 
-  const filteredMembers = members.items.filter(
-    (m) =>
-      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.phone?.includes(searchQuery),
-  );
+  const filteredMembers = members.items
+    .filter((m) => {
+      // Phase 06 optimistic update: the absorbed member is hidden immediately
+      // after a successful merge and only restored if the user undoes.
+      if (hiddenAbsorbedId && m.id === hiddenAbsorbedId) {
+        return false;
+      }
+      if (filter === "members") return m.user_id !== null;
+      if (filter === "ghost") return m.user_id === null;
+      if (filter === "linked") return m.linked_user != null;
+      if (filter === "archived") return m.archived_at != null;
+      return true;
+    })
+    .filter(
+      (m) =>
+        m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        m.phone?.includes(searchQuery),
+    );
 
   const fetchDebtPairs = useCallback(
     async (memberId: string) => {
@@ -150,6 +188,61 @@ export default function MembersPage({
     toast.success(t("members.pin.resetSuccess"));
     members.refresh();
   };
+
+  // Phase 06 merge handlers
+  const toggleMergeSelection = useCallback((memberId: string) => {
+    setMergeSelectedIds((prev) => {
+      if (prev.includes(memberId)) return prev.filter((id) => id !== memberId);
+      // Cap at 2 so the action button stays deterministic. Drop the oldest
+      // selection to make room for the new one.
+      if (prev.length >= 2) return [prev[1], memberId];
+      return [...prev, memberId];
+    });
+  }, []);
+
+  const handleMerged = useCallback(
+    (result: MergeResult) => {
+      // Optimistic: hide the absorbed row from the list immediately so the
+      // user sees the effect of the merge without waiting for the refresh.
+      // If the user undoes, we restore the row.
+      setHiddenAbsorbedId(result.absorbed_id);
+      setMergeSelectedIds([]);
+      members.refresh();
+      toast.success(
+        t("members.merge.merged") || "Members merged",
+        {
+          duration: 60_000,
+          action: {
+            label: t("members.merge.undo") || "Undo",
+            onClick: async () => {
+              try {
+                await memberApi.undoMerge(tenantId, result.audit_id);
+                setHiddenAbsorbedId(null);
+                members.refresh();
+                toast.success(t("members.merge.undoSuccess") || "Merge undone");
+              } catch (err: unknown) {
+                const message =
+                  (err as { message?: string })?.message ||
+                  t("members.merge.undoFailed") ||
+                  "Cannot undo: new activity since merge";
+                toast.error(message);
+              }
+            },
+          },
+        },
+      );
+    },
+    [members, t, tenantId],
+  );
+
+  const mergeSurvivor =
+    mergeSelectedIds.length === 2
+      ? (members.items.find((m) => m.id === mergeSelectedIds[0]) ?? null)
+      : null;
+  const mergeAbsorbed =
+    mergeSelectedIds.length === 2
+      ? (members.items.find((m) => m.id === mergeSelectedIds[1]) ?? null)
+      : null;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
@@ -246,14 +339,17 @@ export default function MembersPage({
 
       {/* Search — list view only, sits in its own compact row. */}
       {view === "list" && (
-        <div className="animate-section relative w-full md:w-80">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder={t("members.searchPlaceholder")}
-            className="pl-9 h-9 rounded-lg border-border bg-card"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <div className="animate-section flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full md:w-80">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder={t("members.searchPlaceholder")}
+              className="pl-9 h-9 rounded-lg border-border bg-card"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <MemberListToolbar value={filter} onChange={setFilter} />
         </div>
       )}
 
@@ -269,6 +365,10 @@ export default function MembersPage({
               onSettle={openSettleModal}
               onResetPin={handleResetPin}
               onDelete={handleDelete}
+              onViewArchived={() => setArchiveOpen(true)}
+              selectedIds={mergeSelectedIds}
+              onToggleSelect={toggleMergeSelection}
+              onMergeSelected={() => setMergeOpen(true)}
             />
           ) : (
             <MembersBalancesView
@@ -403,6 +503,27 @@ export default function MembersPage({
           if (!o) members.refresh();
         }}
       />
+
+      <ArchiveSidePanel
+        tenantId={tenantId}
+        open={archiveOpen}
+        onOpenChange={setArchiveOpen}
+        onRestored={() => members.refresh()}
+      />
+
+      {mergeSurvivor && mergeAbsorbed && (
+        <MergeMemberDialog
+          tenantId={tenantId}
+          survivor={mergeSurvivor}
+          absorbed={mergeAbsorbed}
+          open={mergeOpen}
+          onOpenChange={(o) => {
+            setMergeOpen(o);
+            if (!o) setMergeSelectedIds([]);
+          }}
+          onMerged={handleMerged}
+        />
+      )}
 
       <SlideOver
         open={editingId !== null}

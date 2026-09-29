@@ -16,7 +16,9 @@ from alembic import op
 
 
 revision: str = "029_settlement_unique_pending_pair"  # pragma: allowlist secret
-down_revision: Union[str, None] = "028_set_null_on_cashout_delete"  # pragma: allowlist secret
+down_revision: Union[str, None] = (
+    "028_set_null_on_cashout_delete"  # pragma: allowlist secret
+)
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

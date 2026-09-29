@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models.event import Event
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
+from app.services.activity_log import write_activity
 from app.services.events.ical import build_feed
 from app.shared.dependencies import get_tenant_member
 
@@ -115,4 +116,11 @@ async def rotate_share_token(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     tenant.share_token = uuid.uuid4()
     await db.flush()
+    await write_activity(
+        db=db,
+        tenant_id=tenant_id,
+        actor_id=member.id,
+        event="share_token.rotated",
+        payload={"tenant_id": str(tenant_id)},
+    )
     return {"share_token": str(tenant.share_token)}

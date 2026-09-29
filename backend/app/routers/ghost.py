@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.schemas.member import MemberResponse
 from app.auth.jwt import create_token
+from app.services.activity_log import write_activity
 from app.shared.dependencies import get_tenant_member, verify_share_token
 
 
@@ -137,3 +138,60 @@ async def get_ghost_me(
 ):
     """Get current ghost member info. Requires JWT + share_token query param."""
     return member
+
+
+class GhostChangePinRequest(BaseModel):
+    old_pin: str
+    new_pin: str
+
+
+@router.post("/change-pin")
+async def change_pin(
+    data: GhostChangePinRequest,
+    tenant_id: Annotated[uuid.UUID, Query(description="Owning tenant UUID")],
+    share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
+    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Change a ghost member's PIN. Phase 04 endpoint + Phase 09 audit.
+
+    Requires the ghost JWT (so the active member is known) plus the
+    share-token query param. Writes a ``pin.changed`` audit row on
+    success.
+    """
+    tenant = (
+        await db.execute(
+            select(Tenant).where(
+                Tenant.id == tenant_id,
+                Tenant.share_token == share_token,
+            )
+        )
+    ).scalar_one_or_none()
+    if tenant is None or member.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing share token",
+        )
+
+    db_member = await db.get(TenantMember, member.id)
+    if db_member is None or db_member.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+        )
+
+    if not db_member.pin or db_member.pin != data.old_pin:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid current PIN",
+        )
+
+    db_member.pin = data.new_pin
+    await db.flush()
+    await write_activity(
+        db=db,
+        tenant_id=tenant_id,
+        actor_id=db_member.id,
+        event="pin.changed",
+        payload={"member_id": str(db_member.id)},
+    )
+    return {"message": "PIN changed successfully"}

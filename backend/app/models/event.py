@@ -43,8 +43,8 @@ class Event(Base, BaseMixin):
         DateTime(timezone=True), nullable=True
     )
     location: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    created_by_member_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("tenant_members.id"), nullable=False
+    created_by_member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
     )
     host_paid_by_member_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("tenant_members.id"), nullable=True
@@ -78,8 +78,8 @@ class EventVote(Base, BaseMixin):
     event_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("events.id", ondelete="CASCADE"), nullable=False
     )
-    voter_member_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("tenant_members.id"), nullable=False
+    voter_member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
     )
     voter_kind: Mapped[str] = mapped_column(String(10), nullable=False)
     voter_name_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)

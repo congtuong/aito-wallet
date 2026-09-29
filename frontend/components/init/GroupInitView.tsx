@@ -14,6 +14,7 @@ import { useLocale } from "@/lib/locale-context";
 import { useAuth } from "@/lib/auth";
 import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
 import { Card, CardContent } from "@/components/ui/card";
+import { E } from "@/lib/motion/tokens";
 
 export function GroupInitView() {
   const router = useRouter();
@@ -80,7 +81,7 @@ export function GroupInitView() {
           y: 0,
           opacity: 1,
           duration: 0.6,
-          ease: "power3.out",
+          ease: E.expo,
           clearProps: "opacity,transform",
         }
       );
@@ -92,7 +93,7 @@ export function GroupInitView() {
           y: 0,
           stagger: 0.1,
           duration: 0.4,
-          ease: "power2.out",
+          ease: E.quart,
           delay: 0.2,
           clearProps: "opacity,transform",
         }

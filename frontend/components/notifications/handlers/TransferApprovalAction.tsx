@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import gsap from 'gsap';
+import { E } from '@/lib/motion/tokens';
 import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { notificationApi } from '@/lib/api';
@@ -23,7 +24,7 @@ export function TransferApprovalAction({ notification, onActionComplete, compact
       gsap.fromTo(
         containerRef.current,
         { opacity: 0, y: 12 },
-        { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' },
+        { opacity: 1, y: 0, duration: 0.35, ease: E.quart },
       );
     });
     return () => ctx.revert();

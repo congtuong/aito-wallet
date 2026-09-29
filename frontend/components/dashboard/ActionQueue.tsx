@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
 import type {
   RecurringCashOutResponse,
   TransferResponse,
@@ -44,7 +45,7 @@ export function ActionQueue({
         gsap.fromTo(
           items,
           { x: -8, opacity: 0 },
-          { x: 0, opacity: 1, stagger: 0.04, duration: 0.35, ease: "power2.out" },
+          { x: 0, opacity: 1, stagger: 0.04, duration: 0.35, ease: E.quart },
         );
       }
     }, ref);

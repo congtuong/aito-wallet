@@ -29,6 +29,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import dynamic from "next/dynamic";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
 
 // Mermaid (~250KB min+gzip) loads on demand; render placeholder until then.
 const Mermaid = dynamic(
@@ -76,7 +77,7 @@ export default function GuidePage() {
             grid: [2, 3],
             from: "start",
           },
-          ease: "elastic.out(1, 0.75)",
+          ease: E.quart,
           delay: 0.2,
           clearProps: "transform",
         },
@@ -108,7 +109,7 @@ export default function GuidePage() {
             x: xPos,
             y: yPos,
             duration: 1,
-            ease: "power2.out",
+            ease: E.quart,
             overwrite: "auto",
           });
         });
@@ -129,7 +130,7 @@ export default function GuidePage() {
           x: x * 0.3,
           y: y * 0.3,
           duration: 0.4,
-          ease: "power2.out",
+          ease: E.quart,
           overwrite: "auto",
         });
       };
@@ -139,7 +140,7 @@ export default function GuidePage() {
           x: 0,
           y: 0,
           duration: 0.6,
-          ease: "elastic.out(1, 0.3)",
+          ease: E.quart,
           overwrite: "auto",
         });
       };

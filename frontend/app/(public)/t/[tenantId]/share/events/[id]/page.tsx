@@ -29,6 +29,7 @@ import { toIntlLocale } from "@/lib/i18n";
 import type { AppLocale } from "@/lib/i18n";
 import type { EventPublicView, MemberResponse } from "@/lib/types";
 import { EventStatusPill } from "@/components/events/EventStatusPill";
+import { E } from "@/lib/motion/tokens";
 
 function GhostEventInner({
   tenantId,
@@ -93,24 +94,24 @@ function GhostEventInner({
       tl.fromTo(
         headerRef.current,
         { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+        { opacity: 1, y: 0, duration: 0.5, ease: E.expo },
       )
         .fromTo(
           cardRef.current,
           { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+          { opacity: 1, y: 0, duration: 0.5, ease: E.expo },
           "-=0.3",
         )
         .fromTo(
           votersRef.current,
           { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+          { opacity: 1, y: 0, duration: 0.5, ease: E.expo },
           "-=0.3",
         )
         .fromTo(
           actionsRef.current,
           { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+          { opacity: 1, y: 0, duration: 0.5, ease: E.expo },
           "-=0.3",
         );
     }, containerRef);

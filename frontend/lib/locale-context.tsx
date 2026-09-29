@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import gsap from 'gsap'
 
 import { AppLocale, createTranslator, isAppLocale } from '@/lib/i18n'
+import { E } from '@/lib/motion/tokens'
 
 const LOCALE_STORAGE_KEY = 'courtpay.locale'
 
@@ -38,7 +39,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
         opacity: 0,
         y: -10,
         duration: 0.2,
-        ease: 'power2.in',
+        ease: E.quint,
         onComplete: () => {
           setLocaleState(nextLocale)
           setDisplayLocale(nextLocale)
@@ -49,7 +50,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
             opacity: 1,
             y: 0,
             duration: 0.3,
-            ease: 'power2.out',
+            ease: E.quart,
             delay: 0.1
           })
         }

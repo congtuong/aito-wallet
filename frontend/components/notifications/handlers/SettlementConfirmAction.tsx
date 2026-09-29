@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import gsap from 'gsap';
+import { E } from '@/lib/motion/tokens';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, CheckCircle2, Wallet, User } from 'lucide-react';
@@ -50,7 +51,7 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
       gsap.fromTo(
         containerRef.current,
         { opacity: 0, y: 16, scale: 0.95 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: 'power3.out' },
+        { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: E.expo },
       );
     });
     return () => ctx.revert();

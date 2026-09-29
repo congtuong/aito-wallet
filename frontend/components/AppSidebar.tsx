@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { TenantResponse } from "@/lib/types";
+import { E } from "@/lib/motion/tokens";
 
 import { NotificationPopover } from "@/components/NotificationPopover";
 
@@ -86,7 +87,7 @@ export function AppSidebar({
             opacity: 1,
             stagger: 0.05,
             duration: 0.4,
-            ease: "power2.out",
+            ease: E.quart,
             clearProps: "transform,opacity",
           }
         );

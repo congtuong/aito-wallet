@@ -7,6 +7,7 @@ import { ArrowRight } from 'lucide-react'
 import gsap from 'gsap'
 import { useLocale } from '@/lib/locale-context'
 import type { DebtEntry } from '@/lib/types'
+import { E } from '@/lib/motion/tokens'
 
 interface DebtGraphProps {
   debts: DebtEntry[]
@@ -20,7 +21,7 @@ export function DebtGraph({ debts }: DebtGraphProps) {
   useEffect(() => {
     if (!containerRef.current) return
 
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    const tl = gsap.timeline({ defaults: { ease: E.expo } })
 
     tl.from(containerRef.current, {
       opacity: 0,

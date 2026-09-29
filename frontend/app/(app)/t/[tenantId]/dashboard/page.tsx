@@ -48,6 +48,7 @@ const DashboardCharts = dynamic(
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { cn } from "@/lib/utils";
+import { E } from "@/lib/motion/tokens";
 
 export default function DashboardPage({
   params,
@@ -90,7 +91,7 @@ export default function DashboardPage({
           opacity: 1,
           duration: 0.4,
           stagger: 0.06,
-          ease: "power2.out",
+          ease: E.quart,
         },
       );
     }, containerRef);

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 type GsapAnimationProps = {
   y?: number;
@@ -15,7 +16,7 @@ type GsapAnimationProps = {
  */
 export function useInitialAnimation(
   ref: React.RefObject<HTMLElement | null>,
-  animation: GsapAnimationProps = { y: -20, opacity: 0, duration: 0.6, ease: "power3.out" },
+  animation: GsapAnimationProps = { y: -20, opacity: 0, duration: 0.6, ease: E.expo },
   deps: unknown[] = [],
 ) {
   useEffect(() => {

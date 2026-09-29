@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 /**
  * Animates list items when the `items` array reference changes (e.g. pagination).
@@ -25,7 +26,7 @@ export function useListAnimation(
         y: 10,
         stagger: 0.05,
         duration: 0.3,
-        ease: "power2.out",
+        ease: E.quart,
       });
     }, ref);
 

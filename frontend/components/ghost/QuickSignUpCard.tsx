@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, Sparkles } from "lucide-react";
+import { E } from "@/lib/motion/tokens";
 
 interface QuickSignUpCardProps {
   memberName: string;
@@ -43,7 +44,7 @@ export default function QuickSignUpCard({
       gsap.fromTo(
         cardRef.current,
         { opacity: 0, y: 15 },
-        { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+        { opacity: 1, y: 0, duration: 0.5, ease: E.expo },
       );
     }
   }, []);

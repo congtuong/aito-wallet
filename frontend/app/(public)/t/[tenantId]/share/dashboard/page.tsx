@@ -49,6 +49,7 @@ import QRCode from "qrcode";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import QuickSignUpCard from "@/components/ghost/QuickSignUpCard";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
 
 export default function GhostDashboard() {
   const params = useParams();
@@ -95,24 +96,24 @@ export default function GhostDashboard() {
       tl.fromTo(
         statsRef.current,
         { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
+        { opacity: 1, y: 0, duration: 0.6, ease: E.expo },
       )
         .fromTo(
           signupRef.current,
           { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
+          { opacity: 1, y: 0, duration: 0.6, ease: E.expo },
           "-=0.4",
         )
         .fromTo(
           pendingRef.current,
           { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
+          { opacity: 1, y: 0, duration: 0.6, ease: E.expo },
           "-=0.4",
         )
         .fromTo(
           historyRef.current,
           { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
+          { opacity: 1, y: 0, duration: 0.6, ease: E.expo },
           "-=0.4",
         );
     }

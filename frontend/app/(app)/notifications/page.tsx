@@ -24,6 +24,7 @@ import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
+import { E } from "@/lib/motion/tokens";
 
 export default function GlobalNotificationsPage() {
   const { t, locale } = useLocale();
@@ -49,7 +50,7 @@ export default function GlobalNotificationsPage() {
       gsap.fromTo(
         containerRef.current!.querySelectorAll("[data-notification-card]"),
         { opacity: 0, y: 16 },
-        { opacity: 1, y: 0, duration: 0.35, stagger: 0.08, ease: "power2.out" },
+        { opacity: 1, y: 0, duration: 0.35, stagger: 0.08, ease: E.quart },
       );
     }, containerRef);
     return () => ctx.revert();

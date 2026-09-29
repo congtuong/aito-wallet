@@ -40,6 +40,7 @@ import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { memberApi, settlementApi, formatVnd } from "@/lib/api";
 import type { MemberResponse, DebtPair, MergeResult } from "@/lib/types";
+import { E } from "@/lib/motion/tokens";
 
 type View = "list" | "balances";
 
@@ -260,14 +261,14 @@ export default function MembersPage({
         y: -20,
         opacity: 0,
         duration: 0.6,
-        ease: "power3.out",
+        ease: E.expo,
       });
       gsap.from(".animate-section", {
         y: 20,
         opacity: 0,
         duration: 0.6,
         delay: 0.15,
-        ease: "power3.out",
+        ease: E.expo,
         stagger: 0.08,
       });
     }, containerRef);

@@ -51,6 +51,7 @@ import {
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 export default function FinancePage({
   params,
@@ -178,12 +179,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       gsap.fromTo(
         headerRef.current!,
         { y: -20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
+        { y: 0, opacity: 1, duration: 0.6, ease: E.expo },
       );
       gsap.fromTo(
         contentRef.current!,
         { y: 20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: "power3.out" },
+        { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: E.expo },
       );
     });
     return () => ctx.revert();

@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { E } from "@/lib/motion/tokens";
 
 /**
  * Responsive side panel: bottom sheet on mobile, right-side panel on desktop.
@@ -95,13 +96,13 @@ export function SidePanel({
           y: 16,
           opacity: 0,
           duration: 0.2,
-          ease: "power2.in",
+          ease: E.quint,
         }),
       );
     }
     if (backdrop) {
       tweens.push(
-        gsap.to(backdrop, { opacity: 0, duration: 0.2, ease: "power2.in" }),
+        gsap.to(backdrop, { opacity: 0, duration: 0.2, ease: E.quint }),
       );
     }
     const killTimer = window.setTimeout(() => setMounted(false), 220);
@@ -126,7 +127,7 @@ export function SidePanel({
           y: 0,
           opacity: 1,
           duration: 0.25,
-          ease: "power2.out",
+          ease: E.quart,
           clearProps: "transform",
         },
       );
@@ -134,7 +135,7 @@ export function SidePanel({
         gsap.fromTo(
           backdrop,
           { opacity: 0 },
-          { opacity: 1, duration: 0.2, ease: "power2.out" },
+          { opacity: 1, duration: 0.2, ease: E.quart },
         );
       }
     }, panel);

@@ -10,6 +10,7 @@ import { AccountDetailsCard } from "@/components/settings/profile/AccountDetails
 import { BankConfigForm } from "@/components/settings/profile/BankConfigForm";
 import { WebhookConfigForm } from "@/components/settings/profile/WebhookConfigForm";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 export default function ProfilePage() {
   const { user, accessToken } = useAuth();
@@ -33,7 +34,7 @@ export default function ProfilePage() {
         y: 20,
         stagger: 0.1,
         duration: 0.4,
-        ease: "power2.out",
+        ease: E.quart,
       });
     }, containerRef);
     return () => ctx.revert();

@@ -9,6 +9,7 @@ import {
   DialogDescription
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { E } from "@/lib/motion/tokens";
 import { Button } from "@/components/ui/button";
 import {
   PlusCircle,
@@ -97,7 +98,7 @@ export function QuickActionOverlay({
       gsap.fromTo(
         ".action-card",
         { y: 30, opacity: 0, scale: 0.9 },
-        { y: 0, opacity: 1, scale: 1, stagger: 0.1, duration: 0.5, ease: "power4.out", delay: 0.1 }
+        { y: 0, opacity: 1, scale: 1, stagger: 0.1, duration: 0.5, ease: E.expo, delay: 0.1 }
       );
     }
   }, [isOpen, activeAction]);
@@ -110,14 +111,14 @@ export function QuickActionOverlay({
     gsap.to(contentWrapperRef.current, {
       height: "auto",
       duration: 0.5,
-      ease: "power3.inOut",
+      ease: E.expo,
       overwrite: true
     });
 
     if (activeAction !== "none" && formsRef.current) {
       gsap.fromTo(formsRef.current,
         { y: 20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.4, ease: "power3.out", delay: 0.1 }
+        { y: 0, opacity: 1, duration: 0.4, ease: E.expo, delay: 0.1 }
       );
     }
   }, [activeAction]);
@@ -131,7 +132,7 @@ export function QuickActionOverlay({
       opacity: 0,
       stagger: 0.05,
       duration: 0.25,
-      ease: "power2.in",
+      ease: E.quint,
       onComplete: () => {
         if (wrapper) gsap.set(wrapper, { height: currentHeight });
         setActiveAction(type);
@@ -148,7 +149,7 @@ export function QuickActionOverlay({
         y: 20,
         opacity: 0,
         duration: 0.25,
-        ease: "power2.in",
+        ease: E.quint,
         onComplete: () => {
           if (wrapper) gsap.set(wrapper, { height: currentHeight });
           setActiveAction("none");

@@ -3,6 +3,7 @@
 import { useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import { NotificationActionFactory } from './NotificationActionFactory';
+import { E } from '@/lib/motion/tokens';
 import type { NotificationActionProps } from './types';
 import type { NotificationResponse } from '@/lib/types';
 import { notificationApi } from '@/lib/api';
@@ -64,7 +65,7 @@ function LegacyActionButtons({
       gsap.fromTo(
         containerRef.current,
         { opacity: 0, y: 12 },
-        { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' },
+        { opacity: 1, y: 0, duration: 0.35, ease: E.quart },
       );
     });
     return () => ctx.revert();

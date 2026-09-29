@@ -22,6 +22,7 @@ import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQ
 import { CashOutForm } from "@/components/CashOutForm";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
+import { E } from "@/lib/motion/tokens";
 import {
   getCashOutMemberShares,
   getLineItemParticipantIds,
@@ -130,28 +131,28 @@ export function CashOutDetailPanel({
           y: -20,
           opacity: 0,
           duration: 0.6,
-          ease: "power3.out",
+          ease: E.expo,
         });
         gsap.from(".animate-stats", {
           y: 20,
           opacity: 0,
           duration: 0.6,
           delay: 0.15,
-          ease: "power3.out",
+          ease: E.expo,
         });
         gsap.from(".animate-content-left", {
           y: 20,
           opacity: 0,
           duration: 0.6,
           delay: 0.3,
-          ease: "power3.out",
+          ease: E.expo,
         });
         gsap.from(".animate-content-right", {
           y: 20,
           opacity: 0,
           duration: 0.6,
           delay: 0.3,
-          ease: "power3.out",
+          ease: E.expo,
         });
       }, containerRef);
       return () => ctx.revert();

@@ -9,6 +9,7 @@ import { toIntlLocale } from "@/lib/i18n";
 import type { AppLocale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { Button } from "@/components/ui/button";
+import { E } from "@/lib/motion/tokens";
 import type { EventListResponse } from "@/lib/types";
 
 // Monday-first weekday labels per locale. Intl.DateTimeFormat yields
@@ -148,7 +149,7 @@ export function EventsCalendar({
         y: 6,
         opacity: 0,
         duration: 0.35,
-        ease: "power2.out",
+        ease: E.quart,
         stagger: 0.03,
       });
     }, root);

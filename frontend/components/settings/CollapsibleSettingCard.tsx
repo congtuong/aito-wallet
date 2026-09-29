@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { ChevronDown, LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 interface CollapsibleSettingCardProps {
   id: string;
@@ -53,7 +54,7 @@ export function CollapsibleSettingCard({
           height: "auto",
           opacity: 1,
           duration: 0.4,
-          ease: "power2.out",
+          ease: E.quart,
           overwrite: "auto",
         }
       );
@@ -62,7 +63,7 @@ export function CollapsibleSettingCard({
         height: 0,
         opacity: 0,
         duration: 0.3,
-        ease: "power2.in",
+        ease: E.quint,
         overwrite: "auto",
       });
     }

@@ -19,6 +19,7 @@ import { calculateLineItemsTotal, createEmptyLineItem } from '@/lib/cash-out-hel
 import type { CashOutLineItemCreate, MemberResponse, SplitType } from '@/lib/types'
 import { useLocale } from '@/lib/locale-context'
 import { cn } from '@/lib/utils'
+import { E } from '@/lib/motion/tokens'
 
 export interface LineItemFieldErrors {
   description?: boolean
@@ -60,7 +61,7 @@ export function LineItemsForm({
     gsap.fromTo(
       cards,
       { opacity: 0, y: 10 },
-      { opacity: 1, y: 0, duration: 0.28, stagger: 0.05, ease: 'power2.out', overwrite: 'auto' },
+      { opacity: 1, y: 0, duration: 0.28, stagger: 0.05, ease: E.quart, overwrite: 'auto' },
     )
   }, [items.length])
 

@@ -6,6 +6,7 @@ import { CopilotSessionManager } from "@/components/CopilotSessionManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { History } from "lucide-react";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 export default function ChatPage({
   params,
@@ -21,7 +22,7 @@ export default function ChatPage({
         opacity: 0,
         y: 20,
         duration: 0.5,
-        ease: "power2.out",
+        ease: E.quart,
       });
     }
   }, []);

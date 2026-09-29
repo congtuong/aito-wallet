@@ -28,6 +28,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { useLocale } from "@/lib/locale-context";
 import { useAuth } from "@/lib/auth";
+import { E } from "@/lib/motion/tokens";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { memberApi, settlementApi, transferApi, formatVnd } from "@/lib/api";
 import { statusLabel, statusTone } from "@/lib/finance-status";
@@ -194,14 +195,14 @@ export function SettleTab({ tenantId }: SettleTabProps) {
         y: 20,
         opacity: 0,
         duration: 0.6,
-        ease: "power3.out",
+        ease: E.expo,
       });
       gsap.from(".animate-panel", {
         y: 20,
         opacity: 0,
         duration: 0.6,
         delay: 0.15,
-        ease: "power3.out",
+        ease: E.expo,
         stagger: 0.1,
       });
       gsap.from(".animate-batches", {
@@ -209,7 +210,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
         opacity: 0,
         duration: 0.6,
         delay: 0.3,
-        ease: "power3.out",
+        ease: E.expo,
       });
     }, containerRef);
     return () => ctx.revert();

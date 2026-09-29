@@ -8,6 +8,7 @@ import { CopilotSessionManager } from '@/components/CopilotSessionManager'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { usePrefersReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
+import { E } from '@/lib/motion/tokens'
 import {
   getInitialCopilotPanelOpen,
   persistCopilotPanelOpen,
@@ -58,7 +59,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
     gsap.to(desktopPanelRef.current, {
       width: isOpen ? 420 : 76,
       duration: 0.35,
-      ease: 'power3.out',
+      ease: E.expo,
       overwrite: 'auto',
     })
 
@@ -70,14 +71,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
       gsap.fromTo(
         desktopContentRef.current,
         { opacity: 0, x: 20 },
-        { opacity: 1, x: 0, duration: 0.28, ease: 'power2.out', delay: 0.08, overwrite: 'auto' },
+        { opacity: 1, x: 0, duration: 0.28, ease: E.quart, delay: 0.08, overwrite: 'auto' },
       )
     } else {
       gsap.to(desktopContentRef.current, {
         opacity: 0,
         x: 12,
         duration: 0.18,
-        ease: 'power2.in',
+        ease: E.quint,
         overwrite: 'auto',
       })
     }
@@ -93,21 +94,21 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
       gsap.to(mobileBackdropRef.current, {
         opacity: 1,
         duration: 0.25,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(mobilePanelRef.current, {
         xPercent: 0,
         opacity: 1,
         duration: 0.45,
-        ease: 'power3.out',
+        ease: E.expo,
         overwrite: 'auto',
       })
     } else {
       gsap.to(mobileBackdropRef.current, {
         opacity: 0,
         duration: 0.22,
-        ease: 'power2.in',
+        ease: E.quint,
         overwrite: 'auto',
         onComplete: () => {
           if (mobileBackdropRef.current) {
@@ -119,7 +120,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         xPercent: 100,
         opacity: 0.85,
         duration: 0.25,
-        ease: 'power2.in',
+        ease: E.quint,
         overwrite: 'auto',
       })
     }
@@ -151,14 +152,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: -2,
         scale: 1.04,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1.12,
         opacity: 1,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -168,7 +169,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: 0,
         scale: 1,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -196,14 +197,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: -2,
         scale: 1.04,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1.08,
         opacity: 0.95,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -213,14 +214,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: 0,
         scale: 1,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1,
         opacity: 0.8,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -251,14 +252,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: -3,
         scale: 1.04,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1.08,
         opacity: 0.95,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -268,14 +269,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: 0,
         scale: 1,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1,
         opacity: 0.8,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -306,14 +307,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: -2,
         scale: 1.05,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1.1,
         opacity: 0.95,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }
@@ -323,14 +324,14 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         y: 0,
         scale: 1,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
       gsap.to(halo, {
         scale: 1,
         opacity: 0.8,
         duration: 0.22,
-        ease: 'power2.out',
+        ease: E.quart,
         overwrite: 'auto',
       })
     }

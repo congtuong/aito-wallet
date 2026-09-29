@@ -17,6 +17,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -68,7 +69,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       gsap.to(hero3DRef.current, {
         rotateY: xPos,
         rotateX: -yPos,
-        ease: "power2.out",
+        ease: E.quart,
         duration: 1
       });
     };
@@ -131,7 +132,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       ).fromTo(
         ".hero-desc",
         { opacity: 0, y: 30, rotateX: 45, filter: "blur(10px)" },
-        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.2, ease: "power4.out" },
+        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.2, ease: E.expo },
         "-=1.2"
       ).fromTo(
         ".hero-cta",
@@ -141,7 +142,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       ).fromTo(
         ".hero-scroll",
         { opacity: 0 },
-        { opacity: 1, duration: 2, ease: "power2.inOut" },
+        { opacity: 1, duration: 2, ease: E.quint },
         "-=0.5"
       );
 
@@ -187,7 +188,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             y: -20,
             opacity: 1,
             boxShadow: "0 40px 100px -20px rgba(0,0,0,0.15), 0 20px 40px -20px rgba(0,0,0,0.1)",
-            ease: "power2.out",
+            ease: E.quart,
             scrollTrigger: {
               trigger: mockupSectionRef.current,
               start: "top 80%",
@@ -270,7 +271,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           y: 0,
           scale: 1,
           rotateX: 0,
-          ease: "power2.out",
+          ease: E.quart,
           scrollTrigger: {
             trigger: bentoSectionRef.current,
             start: "top 60%",
@@ -392,9 +393,9 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         start: 'top top',
         onUpdate: (self) => {
           if (self.direction === 1) { // Scrolling down
-            gsap.to("header", { y: -100, xPercent: -50, opacity: 0, duration: 0.4, ease: "power2.inOut" });
+            gsap.to("header", { y: -100, xPercent: -50, opacity: 0, duration: 0.4, ease: E.quint });
           } else { // Scrolling up
-            gsap.to("header", { y: 0, xPercent: -50, opacity: 1, duration: 0.4, ease: "power2.inOut" });
+            gsap.to("header", { y: 0, xPercent: -50, opacity: 1, duration: 0.4, ease: E.quint });
           }
         }
       });

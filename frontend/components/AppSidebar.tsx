@@ -182,12 +182,12 @@ export function AppSidebar({
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator className="opacity-50" />
-            <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-accent/10 group">
+            <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-primary/10 group">
               <Link href="/init" className="flex items-center gap-3">
-                <div className="h-8 w-8 rounded-xl bg-accent/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Plus className="h-4 w-4 text-accent" />
+                <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <Plus className="h-4 w-4 text-primary" />
                 </div>
-                <span className="font-bold text-foreground group-hover:text-accent transition-colors">{t('app.nav.joinGroup')}</span>
+                <span className="font-bold text-foreground group-hover:text-primary transition-colors">{t('app.nav.joinGroup')}</span>
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>

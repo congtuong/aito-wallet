@@ -1,0 +1,38 @@
+// W1.2c — root 404. Reached when notFound() is thrown or the URL doesn't
+// match any route (since v13.3.0 the root not-found handles unmatched URLs).
+
+import Link from "next/link";
+import { Home, Search } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export default function RootNotFound() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center p-6">
+      <Card variant="elevated" className="w-full max-w-md text-center">
+        <CardHeader className="items-center">
+          <div className="mb-2 text-5xl font-bold text-primary">404</div>
+          <CardTitle>Page not found</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            The link you followed is broken or the page has been moved.
+          </p>
+          <div className="flex justify-center gap-2">
+            <Link href="/" className={buttonVariants({ variant: "outline" })}>
+              <Home className="mr-2 h-4 w-4" />
+              Home
+            </Link>
+            <Link
+              href="/init"
+              className={buttonVariants({ variant: "primary-glow" })}
+            >
+              <Search className="mr-2 h-4 w-4" />
+              Find a group
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

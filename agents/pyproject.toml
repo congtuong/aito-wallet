@@ -48,3 +48,6 @@ cortexmem = { path = "./cortexmem" }
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "integration: end-to-end tests against real DB (CI deploy job).",
+]

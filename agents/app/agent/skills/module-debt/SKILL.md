@@ -36,3 +36,14 @@ allowed-tools: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summar
 - KHÔNG hiển thị raw EMV `qr_payload`. KHÔNG duyệt khi chưa có "đã chuyển".
 - `not_linked` (bank config thiếu) → DỪNG.
 - Retry cùng tool cùng args tối đa 2 lần.
+
+## CHAIN FOLLOW-UP (NO skip, NO re-prompt)
+MỖI lượt có tool action: KẾT THÚC turn = EMIT tool call, KHÔNG chỉ text. Sau khi user xác nhận 1 step (câu "ok X" / "xác nhận" / "đóng luôn" / "settle luôn" / "Tạo đi" / "chạy đi" / "settle hết" / "huỷ batch"):
+- Nếu `execution_state` có `last_batch_id` → gọi tool tiếp theo NGAY TRONG CÙNG turn. KHÔNG hỏi lại. KHÔNG chờ.
+- BẮT BUỘC chain này emit tool_call block (không phải text mô tả):
+  - `settle_all_debts` / `bulk_create_net_settlements` → `confirm_settlement(batch_id=<id vừa nhận>)` NGAY turn kế tiếp khi user nói "ok"/"xác nhận"/"xong".
+  - `list_settlements(status=pending)` → `cancel_settlement(batch_id=<id vừa nhận>)` NGAY cùng turn khi user nói "huỷ batch".
+- Hành vi CẤM: text-only response mô tả "đã tạo xong, bạn muốn gì tiếp" mà KHÔNG emit tool_call.
+
+## AMBIGUITY RULE (NO default to debt)
+Nếu user message KHÔNG match trigger rõ ràng của bất kỳ skill nào (vd: "Bob 200k", "trả nợ", "thì", "thế", "xong", "ok", fragment rời rạc không rõ intent) → TEXT hỏi 1 câu ngắn. KHÔNG gọi bất kỳ tool nào. KHÔNG default sang `settle_all_debts` hay `get_debt_pairs`. Hỏi "Bạn muốn tạo expense, settle, hay gì khác?".

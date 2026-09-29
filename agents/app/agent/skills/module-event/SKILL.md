@@ -27,3 +27,9 @@ allowed-tools: [list_events, create_event, event_vote, event_close_voting, event
 - `cancel_event` event đã scheduled có nhiều vote → LUÔN hỏi confirm.
 - LƯU `event_id` → `execution_state.last_event_id` sau create/list/vote/close_voting/convert.
 - Retry cùng tool cùng args tối đa 2 lần.
+
+## CHAIN FOLLOW-UP (NO skip, NO re-prompt)
+MỖI lượt có tool action: KẾT THÚC turn = EMIT tool call, KHÔNG chỉ text.
+- `event_close_voting` → `event_convert(event_id=last_event_id)` NGAY cùng turn khi user nói "chuyển thành expense".
+- Sau create/list/vote/close_voting/convert → LƯU `event_id` vào `execution_state.last_event_id`. Turn sau dùng `last_event_id`, KHÔNG list lại.
+- Hành vi CẤM: text-only response mô tả "đã đóng voting, bạn muốn gì tiếp" mà KHÔNG emit tool_call.

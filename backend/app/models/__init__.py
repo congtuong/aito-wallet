@@ -13,6 +13,10 @@ from app.models.settlement import SettlementBatch
 from app.models.agents import UserApiKey, AgentSession, TelegramLink, TelegramLinkToken
 from app.models.password_reset_token import PasswordResetToken
 from app.models.event import Event, EventVote
+from app.models.tenant_telegram_group import (
+    TenantGroupLinkToken,
+    TenantTelegramGroup,
+)
 
 __all__ = [
     "User",
@@ -36,4 +40,6 @@ __all__ = [
     "PasswordResetToken",
     "Event",
     "EventVote",
+    "TenantGroupLinkToken",
+    "TenantTelegramGroup",
 ]

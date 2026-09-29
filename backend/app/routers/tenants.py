@@ -15,7 +15,8 @@ from app.schemas.tenant import (
 from app.services.tenants.service import TenantService
 from app.shared.dependencies import get_current_user, get_admin_member
 from app.shared.repository import SQLAlchemyRepository
-from app.models import User, TenantMember
+from app.models import User, TenantMember, TenantGroupLinkToken
+from app.schemas.tenant_telegram_group import TenantGroupLinkTokenResponse
 
 router = APIRouter(prefix="/api/tenants", tags=["tenants"])
 
@@ -240,3 +241,48 @@ async def delete_tenant(
         await service.delete(tenant_id, admin_member.id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+
+
+@router.post(
+    "/{tenant_id}/telegram/group-link-token",
+    response_model=TenantGroupLinkTokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_group_link_token(
+    tenant_id: uuid.UUID,
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Generate a single-use 10-minute token for `/link_group` in Telegram.
+
+    Owner/admin only. The token is consumed by the bot's `/link_group`
+    command to bind the current Telegram chat to this tenant. Each token
+    is bound to the issuing `admin_member` so audit logs can show who
+    triggered the link.
+    """
+    import secrets
+    from datetime import datetime, timedelta, timezone
+
+    if admin_member.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin member does not belong to this tenant",
+        )
+
+    token = secrets.token_urlsafe(24)
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+
+    link_token = TenantGroupLinkToken(
+        tenant_id=tenant_id,
+        token=token,
+        created_by_user_id=admin_member.user_id,
+        expires_at=expires_at,
+    )
+    db.add(link_token)
+    await db.commit()
+    await db.refresh(link_token)
+
+    return TenantGroupLinkTokenResponse(
+        token=link_token.token,
+        expires_at=link_token.expires_at,
+    )

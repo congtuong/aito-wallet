@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
 
     WEB_URL: str = "http://localhost"
+    WEB_APP_BASE_URL: str = "http://localhost"  # Deep-link root for /events/{id}
 
 
 @lru_cache

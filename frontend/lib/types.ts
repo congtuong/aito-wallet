@@ -584,6 +584,13 @@ export interface TelegramStatusResponse {
   telegram_user_id?: string | null
   telegram_chat_id?: string | null
 }
+
+// --- Telegram Group Link ---
+
+export interface TenantGroupLinkTokenResponse {
+  token: string
+  expires_at: string
+}
 // --- Ghost ---
 
 export interface GhostVerifyRequest {
@@ -605,6 +612,41 @@ export interface PublicMemberResponse {
   id: string
   name: string
   has_pin: boolean
+}
+
+// --- QR Join ---
+
+export interface JoinGhostMatch {
+  member_id: string
+  name: string
+  tenant_id: string
+  tenant_name: string
+  has_pin: boolean
+}
+
+export interface JoinPhoneCheckRequest {
+  phone: string
+}
+
+export interface JoinPhoneCheckResponse {
+  matches: JoinGhostMatch[]
+}
+
+export interface JoinVerifyPinRequest {
+  member_id: string
+  pin: string
+}
+
+export interface JoinVerifyPinResponse {
+  verified: boolean
+}
+
+export interface JoinClaimRequest {
+  member_id: string
+  email: string
+  password: string
+  name: string
+  pin?: string
 }
 
 // --- Agent Sessions ---

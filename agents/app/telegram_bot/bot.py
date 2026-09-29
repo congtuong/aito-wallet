@@ -15,6 +15,7 @@ from app.telegram_bot.handlers import (
     handle_photo_message,
     handle_unregistered_or_non_text,
 )
+from app.telegram_bot.group_link import handle_link_group
 from app.telegram_bot.manual_commands import register as register_manual_commands
 from app.config import settings
 
@@ -65,6 +66,7 @@ def create_telegram_bot() -> Application | None:
     application.add_handler(CommandHandler("sessions", handle_sessions))
     application.add_handler(CommandHandler("new", handle_new_session))
     application.add_handler(CommandHandler("delete", handle_delete_session))
+    application.add_handler(CommandHandler("link_group", handle_link_group))
     application.add_handler(CallbackQueryHandler(handle_callback))
 
     # Manual commands: /balance, /debt, /settle — bypass LLM agent (P9).

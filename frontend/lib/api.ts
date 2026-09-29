@@ -15,6 +15,11 @@ import type {
   CashOutUpdate,
   DebtEntry,
   ExportResponse,
+  JoinClaimRequest,
+  JoinPhoneCheckRequest,
+  JoinPhoneCheckResponse,
+  JoinVerifyPinRequest,
+  JoinVerifyPinResponse,
   LoginRequest,
   MemberCreate,
   MemberResponse,
@@ -898,6 +903,18 @@ export const telegramApi = {
   },
 }
 
+export const tenantGroupApi = {
+  /** Generate a single-use 10-minute token for `/link_group <token>`. */
+  createGroupLinkToken(
+    tenantId: string,
+  ): Promise<TenantGroupLinkTokenResponse> {
+    return request(
+      `/api/tenants/${tenantId}/telegram/group-link-token`,
+      { method: 'POST' },
+    )
+  },
+}
+
 // --- Helpers ---
 
 export function formatVnd(amount: number | string | undefined): string {
@@ -951,6 +968,11 @@ function _shareQS(shareToken?: string | null): string {
   return shareToken ? `?share_token=${encodeURIComponent(shareToken)}` : ''
 }
 
+function _joinQS(tenantId: string, shareToken: string): string {
+  const p = new URLSearchParams({ tenant_id: tenantId, share_token: shareToken })
+  return `?${p.toString()}`
+}
+
 export const ghostApi = {
   listMembers(
     tenantId: string,
@@ -984,6 +1006,43 @@ export const ghostApi = {
     shareToken?: string | null,
   ): Promise<MemberResponse> {
     return request(`/api/ghost/tenants/${tenantId}/me${_shareQS(shareToken)}`)
+  },
+}
+
+// --- Anonymous QR Join ---
+
+export const joinApi = {
+  checkPhone(
+    data: JoinPhoneCheckRequest,
+    tenantId: string,
+    shareToken: string,
+  ): Promise<JoinPhoneCheckResponse> {
+    return request(`/api/join/check-phone${_joinQS(tenantId, shareToken)}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  verifyPin(
+    data: JoinVerifyPinRequest,
+    tenantId: string,
+    shareToken: string,
+  ): Promise<JoinVerifyPinResponse> {
+    return request(`/api/join/verify-pin${_joinQS(tenantId, shareToken)}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  claim(
+    data: JoinClaimRequest,
+    tenantId: string,
+    shareToken: string,
+  ): Promise<AuthResponse> {
+    return request(`/api/join/claim${_joinQS(tenantId, shareToken)}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
   },
 }
 

@@ -5,6 +5,7 @@ import { GroupInfoForm } from "@/components/settings/group/GroupInfoForm";
 import { InvitePinForm } from "@/components/settings/group/InvitePinForm";
 import { AiSettingsForm } from "@/components/settings/group/AiSettingsForm";
 import { TelegramSettingsForm } from "@/components/settings/group/TelegramSettingsForm";
+import { TelegramGroupLinkForm } from "@/components/settings/group/TelegramGroupLinkForm";
 import { DangerZoneForm } from "@/components/settings/group/DangerZoneForm";
 import { useLocale } from "@/lib/locale-context";
 import type {
@@ -140,8 +141,11 @@ export function SettingsAiView(props: SettingsSectionProps) {
 
 export function SettingsTelegramView(props: SettingsSectionProps) {
   const { t } = useLocale();
-  const { tenantId, openSection, onToggle, telegramStatus, setTelegramStatus } = props;
+  const { tenantId, openSection, onToggle, telegramStatus, setTelegramStatus, currentTenantMember } = props;
   const isLinked = telegramStatus?.is_linked;
+  const canManageGroup =
+    currentTenantMember?.role === "owner" ||
+    currentTenantMember?.role === "admin";
 
   return (
     <div className="animate-item">
@@ -167,6 +171,11 @@ export function SettingsTelegramView(props: SettingsSectionProps) {
           tenantId={tenantId}
           onStatusChange={setTelegramStatus}
         />
+        {canManageGroup && (
+          <div className="mt-6 pt-6 border-t border-border/40">
+            <TelegramGroupLinkForm tenantId={tenantId} />
+          </div>
+        )}
       </CollapsibleSettingCard>
     </div>
   );

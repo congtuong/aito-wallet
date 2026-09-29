@@ -15,6 +15,11 @@ const badgeVariants = cva(
         destructive:
           "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
         outline: "text-foreground",
+        // W1 design system: semantic status badges.
+        success: "border-transparent bg-accent/15 text-accent dark:bg-accent/20",
+        warning:
+          "border-transparent bg-[oklch(0.85_0.15_80)]/20 text-[oklch(0.55_0.15_70)] dark:bg-[oklch(0.4_0.15_70)]/30 dark:text-[oklch(0.85_0.18_85)]",
+        info: "border-transparent bg-primary/10 text-primary dark:bg-primary/15",
       },
     },
     defaultVariants: {

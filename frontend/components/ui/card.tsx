@@ -1,12 +1,34 @@
-import { cn } from "@/lib/utils"
+import * as React from "react"
 
-function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+import { cn } from "@/lib/utils"
+import { cva, type VariantProps } from "class-variance-authority"
+
+const cardVariants = cva(
+  "text-card-foreground transition-colors",
+  {
+    variants: {
+      variant: {
+        default: "rounded-2xl border bg-card shadow-sm",
+        glass: "rounded-2xl border border-border/40 bg-card/60 backdrop-blur-md supports-[backdrop-filter]:bg-card/50",
+        elevated: "rounded-2xl border bg-card shadow-lg",
+        "glow-primary": "rounded-2xl border border-primary/20 bg-card shadow-glow-primary",
+        "glow-accent": "rounded-2xl border border-accent/20 bg-card shadow-glow-accent",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+)
+
+export interface CardProps
+  extends React.HTMLAttributes<HTMLDivElement>,
+    VariantProps<typeof cardVariants> {}
+
+function Card({ className, variant, ...props }: CardProps) {
   return (
     <div
-      className={cn(
-        "rounded-xl border bg-card text-card-foreground shadow",
-        className
-      )}
+      data-slot="card"
+      data-variant={variant ?? "default"}
+      className={cn(cardVariants({ variant }), className)}
       {...props}
     />
   )
@@ -43,4 +65,4 @@ function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement
   )
 }
 
-export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent }
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent, cardVariants }

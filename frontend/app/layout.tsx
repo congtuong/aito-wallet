@@ -1,7 +1,17 @@
 import type { Metadata } from "next";
+import { Outfit } from "next/font/google";
 import { Toaster } from "sonner";
 import { AppProviders } from "@/components/AppProviders";
 import "./globals.css";
+
+// W1 design system: bind Outfit so `--font-outfit` resolves. Outfit exposes
+// only `latin` + `latin-ext` via next/font; vi locale glyphs fall through to
+// the system stack declared in globals.css.
+const outfit = Outfit({
+  subsets: ["latin"],
+  variable: "--font-outfit",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "CourtPay - Badminton Fee Management",
@@ -14,8 +24,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className="h-full antialiased" suppressHydrationWarning>
+    <html
+      lang="vi"
+      className={`${outfit.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
+        {/* W1 a11y: skip-link surfaces only when keyboard-focused. */}
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:shadow-glow-primary"
+        >
+          Skip to main content
+        </a>
+
         {/* Luminous Background System (Shared across all pages) */}
         <div className="fixed inset-0 z-[-1] pointer-events-none overflow-hidden">
           {/* Base Layer */}

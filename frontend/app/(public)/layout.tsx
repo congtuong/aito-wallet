@@ -10,7 +10,7 @@ export default function PublicLayout({
 }) {
   return (
     <>
-      {children}
+      <main id="main">{children}</main>
       <div className="fixed top-4 right-4 z-50 flex items-center gap-1">
         <LocaleToggle isCollapsed />
         <ThemeToggle isCollapsed />

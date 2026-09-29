@@ -311,7 +311,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0">
+        <main id="main" className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0">
           <div className="max-w-6xl mx-auto overflow-x-hidden">
             <PageTransition>{children}</PageTransition>
           </div>

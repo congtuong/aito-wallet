@@ -46,6 +46,10 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --breakpoint-xs: 380px;
+
+  /* W1: glow shadow tokens (consumed as `shadow-glow-primary`/`shadow-glow-accent`). */
+  --shadow-glow-primary: var(--shadow-glow-primary);
+  --shadow-glow-accent: var(--shadow-glow-accent);
 }
 
 @layer base {
@@ -59,25 +63,58 @@
     --d-layout: 400ms;
     --d-entrance: 600ms;
 
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0 / 0.7);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.145 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.65 0.2 160); /* Emerald accent */
-    --accent-foreground: oklch(1 0 0);
+    --background: oklch(0.985 0.005 250);
+    --foreground: oklch(0.18 0.02 260);
+    --card: oklch(1 0 0 / 0.78);
+    --card-foreground: oklch(0.18 0.02 260);
+    --popover: oklch(1 0 0 / 0.92);
+    --popover-foreground: oklch(0.18 0.02 260);
+    /* W1 design system: cobalt indigo primary — financial trust + sport energy. */
+    --primary: oklch(0.55 0.18 265);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.96 0.01 260);
+    --secondary-foreground: oklch(0.22 0.02 260);
+    --muted: oklch(0.95 0.008 260);
+    /* AA contrast on --muted in light mode (4.5:1 verified). */
+    --muted-foreground: oklch(0.5 0.02 260);
+    /* Emerald accent preserved as positive / CTA signal. */
+    --accent: oklch(0.65 0.2 160);
+    --accent-foreground: oklch(0.15 0.02 160);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0 / 0.5);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --radius: 1rem;
+    --destructive-foreground: oklch(0.99 0 0);
+    --border: oklch(0.9 0.01 260 / 0.6);
+    --input: oklch(0.92 0.008 260 / 0.9);
+    --ring: oklch(0.55 0.18 265 / 0.6);
+    --radius: 0.875rem;
+
+    /* Chart series — bound to brand + accent for dashboard visualizations. */
+    --chart-1: oklch(0.55 0.18 265);
+    --chart-2: oklch(0.65 0.2 160);
+    --chart-3: oklch(0.7 0.15 70);
+    --chart-4: oklch(0.55 0.2 320);
+    --chart-5: oklch(0.6 0.18 30);
+
+    /* Sidebar tokens — bound to brand so sidebar feels part of the system. */
+    --sidebar: oklch(0.99 0.005 260 / 0.85);
+    --sidebar-foreground: oklch(0.18 0.02 260);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-border: var(--border);
+
+    /* W1 design system: shadow tokens (named) + glow variants for CTAs. */
+    --shadow-color: oklch(0.18 0.02 260 / 0.08);
+    --shadow-sm: 0 1px 2px var(--shadow-color);
+    --shadow-md: 0 4px 12px var(--shadow-color);
+    --shadow-lg: 0 12px 32px oklch(0.18 0.02 260 / 0.12);
+    --shadow-xl: 0 24px 64px oklch(0.18 0.02 260 / 0.18);
+    --shadow-glow-primary:
+      0 0 0 1px oklch(0.55 0.18 265 / 0.18),
+      0 8px 32px oklch(0.55 0.18 265 / 0.2);
+    --shadow-glow-accent:
+      0 0 0 1px oklch(0.65 0.2 160 / 0.18),
+      0 8px 32px oklch(0.65 0.2 160 / 0.2);
 
     /* Luminous Background System Tokens */
     --luminous-base: radial-gradient(
@@ -92,21 +129,24 @@
   }
 
   .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0 / 0.88);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.145 0 0);
-    --secondary: oklch(0.26 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.26 0 0);
-    --muted-foreground: oklch(0.72 0 0);
-    --border: oklch(0.3 0 0 / 0.7);
-    --input: oklch(0.3 0 0 / 0.9);
-    --ring: oklch(0.7 0 0);
+    --background: oklch(0.16 0.02 260);
+    --foreground: oklch(0.97 0.005 250);
+    --card: oklch(0.21 0.02 260 / 0.88);
+    --card-foreground: oklch(0.97 0.005 250);
+    --popover: oklch(0.22 0.02 260 / 0.95);
+    --popover-foreground: oklch(0.97 0.005 250);
+    /* Lifted cobalt for AA contrast on dark surfaces. */
+    --primary: oklch(0.7 0.16 265);
+    --primary-foreground: oklch(0.16 0.02 260);
+    --secondary: oklch(0.26 0.02 260);
+    --secondary-foreground: oklch(0.97 0.005 250);
+    --muted: oklch(0.25 0.02 260);
+    --muted-foreground: oklch(0.72 0.02 260);
+    --accent: oklch(0.7 0.2 160);
+    --accent-foreground: oklch(0.16 0.02 160);
+    --border: oklch(0.32 0.02 260 / 0.7);
+    --input: oklch(0.3 0.02 260 / 0.9);
+    --ring: oklch(0.7 0.16 265 / 0.7);
 
     /* Luminous Background System Tokens - Dark Mode */
     --luminous-base: radial-gradient(

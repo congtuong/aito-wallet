@@ -8,11 +8,18 @@ interface Props {
   tabKey: string;
   direction?: "forward" | "back";
   children: React.ReactNode;
+  /**
+   * Optional accessibility wiring. When `panelId` and `tabId` are provided the
+   * wrapper renders with `role="tabpanel"` + `aria-labelledby={tabId}` so AT
+   * users hear the panel switch announced.
+   */
+  panelId?: string;
+  tabId?: string;
 }
 
 // <Activity> preserves DOM/state when tab is hidden (react-best-practices/rendering-activity.md).
 // Key keeps content unique per tab.
-export function TabTransition({ tabKey, direction = "forward", children }: Props) {
+export function TabTransition({ tabKey, direction = "forward", children, panelId, tabId }: Props) {
   const reduced = usePrefersReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -31,9 +38,16 @@ export function TabTransition({ tabKey, direction = "forward", children }: Props
     return () => ctx.revert();
   }, [tabKey, direction, reduced]);
 
+  const a11yProps =
+    panelId && tabId
+      ? ({ role: "tabpanel", id: panelId, "aria-labelledby": tabId } as const)
+      : ({} as const);
+
   return (
     <Activity mode={tabKey ? "visible" : "hidden"}>
-      <div ref={ref} key={tabKey}>{children}</div>
+      <div ref={ref} key={tabKey} {...a11yProps}>
+        {children}
+      </div>
     </Activity>
   );
 }

@@ -59,6 +59,7 @@ import type {
   UserBankAccountUpdate,
   WebhookSecretResponse,
   TelegramLinkTokenResponse,
+  TenantGroupLinkTokenResponse,
   TelegramStatusResponse,
   GhostVerifyRequest,
   GhostSetPinRequest,

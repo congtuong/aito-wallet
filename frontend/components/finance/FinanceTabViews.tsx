@@ -93,11 +93,11 @@ export interface FinanceTabState {
 function getTransferStatusColor(status: string) {
   switch (status) {
     case "pending":
-      return "bg-accent/10 text-accent border-amber-500/20";
+      return "bg-accent/10 text-accent border-accent/20";
     case "progressing":
       return "bg-blue-500/10 text-blue-600 border-blue-500/20";
     case "completed":
-      return "bg-accent/10 text-accent border-emerald-500/20";
+      return "bg-accent/10 text-accent border-accent/20";
     case "rejected":
       return "bg-destructive/10 text-destructive border-destructive/20";
     default:
@@ -457,7 +457,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                     <>
                       <Button
                         size="sm"
-                        className="rounded-md h-7 px-2 text-xs bg-emerald-600 text-white"
+                        className="rounded-md h-7 px-2 text-xs bg-accent text-accent-foreground"
                         disabled={isProcessing === transfer?.id}
                         onClick={() => handlers.onApprove(transfer.id)}
                       >

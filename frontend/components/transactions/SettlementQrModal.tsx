@@ -125,7 +125,7 @@ export function SettlementQrModal({
             <X className="h-4 w-4 text-muted-foreground" />
           </button>
         </div>
-        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-accent/10 border border-emerald-500/20 w-full">
+        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-accent/10 border border-accent/20 w-full">
           <CheckCircle2 className="h-10 w-10 text-accent" />
           <span className="font-bold text-accent">
             {t("settlement.qr.paid")}
@@ -184,7 +184,7 @@ export function SettlementQrModal({
         {(isCreditor || isDebtor) && (
           <>
             <Button
-              className="w-full h-14 rounded-2xl bg-emerald-600 text-white font-bold text-lg shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all"
+              className="w-full h-14 rounded-2xl bg-accent text-accent-foreground font-bold text-lg shadow-xl shadow-accent/20 hover:scale-[1.02] active:scale-95 transition-all"
               onClick={() =>
                 handleConfirm(batch?.remaining_amount ?? totalAmount)
               }
@@ -250,7 +250,7 @@ export function SettlementQrModal({
                   const over = parseAmountInput(customAmount) - remaining;
                   if (customAmount && over > 0) {
                     return (
-                      <div className="rounded-xl bg-accent/10 border border-amber-500/20 p-3 text-xs text-accent">
+                      <div className="rounded-xl bg-accent/10 border border-accent/20 p-3 text-xs text-accent">
                         <p className="font-bold">
                           {t("settlement.qr.overpaymentWarning")}
                         </p>

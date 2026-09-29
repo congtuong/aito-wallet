@@ -96,7 +96,7 @@ export function SimpleTransferQrModal({
             {t("transfer.qr.sendRequest")}
           </Button>
         ) : (
-          <div className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-accent/10 text-accent border border-emerald-500/20">
+          <div className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-accent/10 text-accent border border-accent/20">
             <CheckCircle2 className="h-5 w-5" />
             <span className="font-bold">{t("transfer.qr.requestSent")}</span>
           </div>

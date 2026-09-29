@@ -88,8 +88,8 @@ export function ActionQueue({
               className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-                  <QrCode className="h-4 w-4 text-amber-600" />
+                <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <QrCode className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
@@ -113,8 +113,8 @@ export function ActionQueue({
               className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                  <ListChecks className="h-4 w-4 text-blue-600" />
+                <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <ListChecks className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
@@ -142,8 +142,8 @@ export function ActionQueue({
               className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
-                  <CalendarClock className="h-4 w-4 text-violet-600" />
+                <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <CalendarClock className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">

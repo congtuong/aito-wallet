@@ -49,7 +49,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
           onClick={() => openQuickAction("transfer")}
           className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
         >
-          <div className="h-8 w-8 rounded-md bg-sky-500/10 flex items-center justify-center text-sky-600 shrink-0">
+          <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center text-muted-foreground shrink-0">
             <Send className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -67,7 +67,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
             onClick={() => openQuickAction("topup")}
             className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
           >
-            <div className="h-8 w-8 rounded-md bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
+            <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center text-muted-foreground shrink-0">
               <Wallet className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -86,7 +86,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
             onClick={() => openQuickAction("member")}
             className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
           >
-            <div className="h-8 w-8 rounded-md bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
+            <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center text-muted-foreground shrink-0">
               <UserPlus className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -104,7 +104,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
           href={`/t/${tenantId}/calendar`}
           className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
         >
-          <div className="h-8 w-8 rounded-md bg-violet-500/10 flex items-center justify-center text-violet-600 shrink-0">
+          <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center text-muted-foreground shrink-0">
             <CalendarDays className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -121,7 +121,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
           href={`/t/${tenantId}/settings`}
           className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
         >
-          <div className="h-8 w-8 rounded-md bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
+          <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center text-muted-foreground shrink-0">
             <Settings className="h-4 w-4" />
           </div>
           <div className="min-w-0">

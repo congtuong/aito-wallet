@@ -21,9 +21,9 @@ type IslandState = 'COMPACT' | 'INPUT'
 // compositor can paint without touching layout.
 const STATE_CLASSES: Record<IslandState, string> = {
   COMPACT:
-    'w-12 h-12 rounded-full bg-slate-950/90 border border-white/10',
+    'w-12 h-12 rounded-full bg-foreground/90 border border-border/10',
   INPUT:
-    'w-80 max-w-[calc(100vw-3rem)] h-[52px] rounded-2xl bg-slate-950/95 border border-white/10',
+    'w-80 max-w-[calc(100vw-3rem)] h-[52px] rounded-2xl bg-foreground/95 border border-border/10',
 }
 
 export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
@@ -89,7 +89,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
       <div
         ref={containerRef}
         className={cn(
-          'relative flex items-center justify-center overflow-hidden shadow-2xl backdrop-blur-xl transition-colors duration-300 hover:border-white/20',
+          'relative flex items-center justify-center overflow-hidden shadow-2xl backdrop-blur-xl transition-colors duration-300 hover:border-border/20',
           STATE_CLASSES[state],
         )}
         onClick={() => state === 'COMPACT' && setState('INPUT')}
@@ -98,7 +98,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
           {state === 'COMPACT' && (
             <div className="flex h-12 w-12 items-center justify-center text-primary">
               {/* Static icon — animate-pulse would force continuous repaints. */}
-              <Sparkles className="h-5 w-5 text-white" />
+              <Sparkles className="h-5 w-5 text-foreground" />
             </div>
           )}
 
@@ -107,11 +107,11 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
               onSubmit={handleInputSubmit}
               className="flex w-full items-center gap-2"
             >
-              <Sparkles className="h-4 w-4 text-primary shrink-0 text-white" />
+              <Sparkles className="h-4 w-4 text-primary shrink-0 text-foreground" />
               <input
                 ref={inputRef}
                 autoFocus
-                className="flex-1 bg-transparent text-sm text-white placeholder:text-white/40 outline-none"
+                className="flex-1 bg-transparent text-sm text-foreground placeholder:text-foreground/40 outline-none"
                 placeholder="Ask AI assistant..."
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -122,7 +122,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
                   type="submit"
                   size="icon"
                   variant="ghost"
-                  className="h-8 w-8 rounded-full text-white/70 hover:text-white hover:bg-white/10"
+                  className="h-8 w-8 rounded-full text-foreground/70 hover:text-foreground hover:bg-foreground/10"
                 >
                   {inputValue.trim() ? <Send className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
                 </Button>

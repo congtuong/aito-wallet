@@ -28,8 +28,8 @@ export function ThisMonthStats({
       value: formatVnd(inflow),
       helper: t("dashboard.month.helperInflow"),
       icon: ArrowDownLeft,
-      tone: "text-emerald-600",
-      bg: "bg-emerald-500/10",
+      tone: "text-accent",
+      bg: "bg-accent/10",
     },
     {
       key: "outflow",
@@ -46,8 +46,8 @@ export function ThisMonthStats({
       value: formatVnd(net),
       helper: t("dashboard.month.helperNet"),
       icon: TrendingUp,
-      tone: net >= 0 ? "text-emerald-600" : "text-destructive",
-      bg: net >= 0 ? "bg-emerald-500/10" : "bg-destructive/10",
+      tone: net >= 0 ? "text-accent" : "text-destructive",
+      bg: net >= 0 ? "bg-accent/10" : "bg-destructive/10",
     },
     {
       key: "members",
@@ -55,8 +55,8 @@ export function ThisMonthStats({
       value: String(memberCount),
       helper: t("dashboard.month.helperMembers"),
       icon: Users,
-      tone: "text-blue-600",
-      bg: "bg-blue-500/10",
+      tone: "text-muted-foreground",
+      bg: "bg-muted",
     },
   ];
 

@@ -489,7 +489,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
 
       <div
         ref={mobileBackdropRef}
-        className="fixed inset-0 z-[100] bg-slate-950/45 opacity-0 pointer-events-none xl:hidden"
+        className="fixed inset-0 z-[100] bg-foreground/45 opacity-0 pointer-events-none xl:hidden"
         onClick={() => setIsMobileOpen(false)}
       />
 

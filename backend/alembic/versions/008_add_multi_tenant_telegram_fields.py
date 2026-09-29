@@ -1,7 +1,7 @@
 """add multi-tenant telegram fields
 
 Revision ID: 008_multi_tenant_tg
-Revises: 5221c2c7cc43
+Revises: 026_add_notif_metadata_to_notifications
 Create Date: 2026-05-03
 
 """
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = "008_multi_tenant_tg"
-down_revision: Union[str, None] = "5221c2c7cc43"
+down_revision: Union[str, None] = "026_add_notif_metadata_to_notifications"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

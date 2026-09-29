@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql
 revision: str = "016_add_events_tables"
 down_revision: Union[str, Sequence[str], None] = (
     "015_add_cash_out_discounts",
-    "d9e3f1c8a402",
+    "029_settlement_unique_pending_pair",
 )
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

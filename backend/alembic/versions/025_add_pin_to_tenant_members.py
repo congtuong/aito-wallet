@@ -1,7 +1,7 @@
 """add pin to tenant members
 
-Revision ID: 188e84f2ac53
-Revises: d7ae3a3dacfc
+Revision ID: 025_add_pin_to_tenant_members
+Revises: 024_add_telegram_link_tokens_table
 Create Date: 2026-04-24 14:33:16.498299
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = "188e84f2ac53"  # pragma: allowlist secret
-down_revision: Union[str, None] = "d7ae3a3dacfc"
+revision: str = "025_add_pin_to_tenant_members"  # pragma: allowlist secret
+down_revision: Union[str, None] = "024_add_telegram_link_tokens_table"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

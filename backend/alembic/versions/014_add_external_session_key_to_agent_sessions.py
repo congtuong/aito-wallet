@@ -1,7 +1,7 @@
 """add external session key to agent sessions
 
 Revision ID: 014_agent_session_external_key
-Revises: d7ae3a3dacfc, 013_add_password_reset_tokens
+Revises: 024_add_telegram_link_tokens_table, 013_add_password_reset_tokens
 Create Date: 2026-05-24 00:00:00.000000
 
 """
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 # revision identifiers, used by Alembic.
 revision: str = "014_agent_session_external_key"
 down_revision: Union[str, Sequence[str], None] = (
-    "d7ae3a3dacfc",
+    "024_add_telegram_link_tokens_table",
     "013_add_password_reset_tokens",
 )
 branch_labels: Union[str, Sequence[str], None] = None

@@ -67,3 +67,4 @@ class TelegramLinkToken(Base, BaseMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(index=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
     expires_at: Mapped[DateTime] = mapped_column(DateTime)
+    used_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)

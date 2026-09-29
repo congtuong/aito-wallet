@@ -1,6 +1,6 @@
 """add paid_amount column to transfers
 
-Revision ID: 216de024c5f7 # pragma: allowlist secret
+Revision ID: 027_add_transfer_paid_amount
 Revises: 015_add_cash_out_discounts
 Create Date: 2026-06-15
 
@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "216de024c5f7"  # pragma: allowlist secret
+revision: str = "027_add_transfer_paid_amount"  # pragma: allowlist secret
 down_revision: Union[str, None] = "015_add_cash_out_discounts"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

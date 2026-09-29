@@ -1,7 +1,7 @@
 """set null on cashout delete for transfers
 
-Revision ID: c4f1d8e9a2b3
-Revises: 216de024c5f7_add_transfer_paid_amount
+Revision ID: 028_set_null_on_cashout_delete
+Revises: 027_add_transfer_paid_amount
 Create Date: 2026-06-21
 
 Allows deleting an open cash-out even when pending transfers reference it.
@@ -14,8 +14,10 @@ from typing import Sequence, Union
 from alembic import op
 
 
-revision: str = "c4f1d8e9a2b3"  # pragma: allowlist secret
-down_revision: Union[str, None] = "216de024c5f7"  # pragma: allowlist secret
+revision: str = "028_set_null_on_cashout_delete"  # pragma: allowlist secret
+down_revision: Union[str, None] = (
+    "027_add_transfer_paid_amount"  # pragma: allowlist secret
+)
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

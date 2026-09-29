@@ -1,7 +1,7 @@
 """add_notif_metadata_to_notifications
 
-Revision ID: 5221c2c7cc43
-Revises: 188e84f2ac53
+Revision ID: 026_add_notif_metadata_to_notifications
+Revises: 025_add_pin_to_tenant_members
 Create Date: 2026-04-28 22:50:23.717748
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "5221c2c7cc43"
-down_revision: Union[str, None] = "188e84f2ac53"
+revision: str = "026_add_notif_metadata_to_notifications"
+down_revision: Union[str, None] = "025_add_pin_to_tenant_members"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

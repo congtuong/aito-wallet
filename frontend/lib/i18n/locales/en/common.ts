@@ -19,4 +19,6 @@ export const common: Dictionary = {
   'common.cancel': 'Cancel',
   'common.delete': 'Delete',
   'common.events': 'Events',
+  'common.skip': 'Skip',
+  'common.later': 'Later',
 };

@@ -1,6 +1,6 @@
 """add agent tables
 
-Revision ID: b22d0388bf56
+Revision ID: 023_add_agent_tables
 Revises: 007_add_bank_config_table
 Create Date: 2026-04-19 17:20:34.749548
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = "b22d0388bf56"  # pragma: allowlist secret
+revision: str = "023_add_agent_tables"  # pragma: allowlist secret
 down_revision: Union[str, None] = "007_add_bank_config_table"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

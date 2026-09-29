@@ -13,6 +13,7 @@ class TelegramLinkToken(Base, BaseMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(index=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
     def is_expired(self) -> bool:

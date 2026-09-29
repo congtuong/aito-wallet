@@ -1,7 +1,7 @@
 """add telegram link tokens table
 
-Revision ID: d7ae3a3dacfc
-Revises: b22d0388bf56
+Revision ID: 024_add_telegram_link_tokens_table
+Revises: 023_add_agent_tables
 Create Date: 2026-04-24 13:42:37.197425
 
 """
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = "d7ae3a3dacfc"
-down_revision: Union[str, None] = "b22d0388bf56"
+revision: str = "024_add_telegram_link_tokens_table"
+down_revision: Union[str, None] = "023_add_agent_tables"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

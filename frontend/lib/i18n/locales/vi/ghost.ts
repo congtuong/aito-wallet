@@ -68,6 +68,9 @@ export const ghost: Dictionary = {
   'ghost.share.pinSetSuccess': 'Đặt mã PIN thành công!',
   'ghost.share.loginSuccess': 'Đăng nhập thành công',
   'ghost.share.couldNotLoadMembers': 'Không thể tải danh sách thành viên',
+  'ghost.share.missingLink': 'Cần liên kết mời',
+  'ghost.share.missingLinkDesc': 'Trang này cần liên kết mời để tải danh sách thành viên. Vui lòng mở liên kết chia sẻ mà quản trị viên nhóm đã gửi cho bạn.',
+  'ghost.share.missingLinkCta': 'Về trang chủ',
   // Đăng ký nhanh
   'ghost.signup.title': 'Tạo tài khoản của bạn',
   'ghost.signup.subtitle': 'Đăng ký để theo dõi số dư trong tất cả nhóm và mở khóa đầy đủ tính năng.',

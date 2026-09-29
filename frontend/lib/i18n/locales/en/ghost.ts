@@ -68,6 +68,9 @@ export const ghost: Dictionary = {
   'ghost.share.pinSetSuccess': 'PIN set successfully!',
   'ghost.share.loginSuccess': 'Logged in successfully',
   'ghost.share.couldNotLoadMembers': 'Could not load member list',
+  'ghost.share.missingLink': 'Invite link required',
+  'ghost.share.missingLinkDesc': 'This page needs an invite link to load members. Please open the share link your group admin sent you.',
+  'ghost.share.missingLinkCta': 'Back to home',
   // Quick Sign Up
   'ghost.signup.title': 'Create Your Account',
   'ghost.signup.subtitle': 'Sign up to track balances across all groups and unlock full features.',

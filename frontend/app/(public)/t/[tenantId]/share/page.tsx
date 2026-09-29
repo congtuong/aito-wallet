@@ -33,6 +33,10 @@ export default function TenantSharePage() {
 
   const [members, setMembers] = useState<PublicMemberResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  // True when neither the URL nor localStorage provided a share_token for this
+  // tenant. Drives the dedicated "missing invite link" UI; prevents a 422 from
+  // the ghost API (which requires `share_token` as a UUID query param).
+  const [hasToken, setHasToken] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedMember, setSelectedMember] =
     useState<PublicMemberResponse | null>(null);
@@ -50,7 +54,14 @@ export default function TenantSharePage() {
   // Capture ?share_token=... from the URL on mount so it's available for every
   // ghost API call on this page. The param is stripped from the URL after capture.
   useEffect(() => {
-    captureShareTokenFromUrl(tenantId);
+    const captured = captureShareTokenFromUrl(tenantId);
+    // captured is null when URL had no ?share_token= AND localStorage is empty.
+    // In that case, skip the API call entirely and surface the missing-link UI.
+    setHasToken(captured !== null || getShareToken(tenantId) !== null);
+    if (captured === null && getShareToken(tenantId) === null) {
+      setLoading(false);
+      return;
+    }
     loadMembers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId]);
@@ -83,12 +94,20 @@ export default function TenantSharePage() {
 
   async function loadMembers() {
     const shareToken = getShareToken(tenantId);
+    // Guard: missing token would trigger a 422 (FastAPI UUID validation on
+    // required query). Treat it as "no link" UX instead of a broken API call.
+    if (!shareToken) {
+      setLoading(false);
+      return;
+    }
     try {
       const data = await ghostApi.listMembers(tenantId, shareToken);
       setMembers(data);
     } catch (err: unknown) {
       const error = err as { status?: number };
-      if (error?.status === 401) {
+      if (error?.status === 401 || error?.status === 422) {
+        // 401: token revoked server-side (rotation).
+        // 422: token missing or malformed (defensive — should be guarded above).
         clearShareToken(tenantId);
         toast.error(t("events.subscribe.invalidLink"));
       } else {
@@ -165,6 +184,30 @@ export default function TenantSharePage() {
         <p className="text-muted-foreground animate-pulse">
           {t("ghost.share.loadingData")}
         </p>
+      </div>
+    );
+  }
+
+  if (!hasToken) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-6">
+        <div className="max-w-md w-full text-center space-y-6">
+          <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/5 border border-primary/10 mx-auto">
+            <Lock className="h-8 w-8 text-primary" />
+          </div>
+          <h1 className="text-3xl font-heading font-bold tracking-tight">
+            {t("ghost.share.missingLink")}
+          </h1>
+          <p className="text-muted-foreground">
+            {t("ghost.share.missingLinkDesc")}
+          </p>
+          <Button
+            onClick={() => router.push("/")}
+            className="h-12 px-6 rounded-xl"
+          >
+            {t("ghost.share.missingLinkCta")}
+          </Button>
+        </div>
       </div>
     );
   }

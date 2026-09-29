@@ -32,43 +32,14 @@ logging.getLogger("mcp").setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-async def ensure_agent_session_columns() -> None:
-    """Backfill additive AgentSession columns for existing databases."""
-    statements_by_dialect = {
-        "postgresql": [
-            "ALTER TABLE agent_sessions ADD COLUMN IF NOT EXISTS external_session_key TEXT",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_sessions_external_session_scope ON agent_sessions (tenant_id, channel, external_session_key)",
-            "CREATE INDEX IF NOT EXISTS ix_agent_sessions_external_session_key ON agent_sessions (external_session_key)",
-        ],
-        "sqlite": [
-            "ALTER TABLE agent_sessions ADD COLUMN external_session_key TEXT",
-            "CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_sessions_external_session_scope ON agent_sessions (tenant_id, channel, external_session_key)",
-            "CREATE INDEX IF NOT EXISTS ix_agent_sessions_external_session_key ON agent_sessions (external_session_key)",
-        ],
-    }
-
-    async with engine.begin() as conn:
-        dialect = conn.dialect.name
-        statements = statements_by_dialect.get(dialect, statements_by_dialect["postgresql"])
-        for statement in statements:
-            try:
-                await conn.exec_driver_sql(statement)
-            except Exception as exc:
-                message = str(exc).lower()
-                if dialect == "sqlite" and (
-                    "duplicate column name" in message or "already exists" in message
-                ):
-                    continue
-                raise
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
-    # Create all SQLAlchemy tables (idempotent — safe to run alongside backend)
+    # Create all SQLAlchemy tables (idempotent — safe to run alongside backend).
+    # Additive column changes for tables owned by the agents service live in
+    # the backend alembic migrations (see 030_add_agent_skill_profile_columns).
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    await ensure_agent_session_columns()
 
     # Verify Agno DB is healthy on startup
     await verify_agno_db()

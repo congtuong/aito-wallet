@@ -154,29 +154,27 @@ class MemoryManager:
 
         for query_type, collection in collection_map.items():
             try:
-                results = await self.retrieve(
-                    query="*",
-                    member_id=member_id,
-                    tenant_id=tenant_id,
-                    query_type=query_type,
-                    k=k,
+                results = await self._store.list_recent(
+                    collection=collection,
+                    filter={"member_id": member_id, "tenant_id": tenant_id},
+                    limit=k,
                 )
             except Exception:
                 continue
 
             for doc in results:
-                created_at_str = doc.get("metadata", {}).get("created_at")
+                created_at_str = doc.metadata.get("created_at")
                 if not created_at_str:
                     continue
                 try:
                     created_at = datetime.fromisoformat(created_at_str)
-                    profile_str = doc.get("metadata", {}).get(
+                    profile_str = doc.metadata.get(
                         "decay_profile", DecayProfile.EPISODIC.value
                     )
                     profile = DecayProfile(profile_str)
                     score = DecayEngine.compute_decay_score(created_at, profile, now)
                     if score < threshold:
-                        await self._store.delete_by_id(collection, doc["id"])
+                        await self._store.delete_by_id(collection, doc.id)
                         total_deleted += 1
                 except (ValueError, TypeError):
                     continue

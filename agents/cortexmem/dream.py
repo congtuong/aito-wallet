@@ -31,13 +31,25 @@ class DreamPhase:
         """Run nightly consolidation."""
         now = datetime.now(timezone.utc)
 
-        # 1. Replay: retrieve recent engrams across channels
+        # 1. Replay: enumerate recent engrams across channels (no embedding
+        # search — we want the actual set, not semantic neighbours of
+        # "replay").
         engrams_replayed = 0
-        for channel in ("semantic", "episodic", "procedural"):
-            results = await self._manager.retrieve(
-                query="replay", member_id=member_id, tenant_id=tenant_id, query_type=channel, k=100
-            )
-            engrams_replayed += len(results)
+        collection_map = {
+            "semantic": "cortex_semantic",
+            "episodic": "cortex_episodic",
+            "procedural": "cortex_procedural",
+        }
+        for collection in collection_map.values():
+            try:
+                docs = await self._manager._store.list_recent(
+                    collection=collection,
+                    filter={"member_id": member_id, "tenant_id": tenant_id},
+                    limit=100,
+                )
+                engrams_replayed += len(docs)
+            except Exception:
+                continue
 
         # 2. Prune decayed memories
         memories_pruned = await self._manager.prune(member_id, tenant_id, threshold=0.1)

@@ -359,19 +359,29 @@ async def _cortexmem_ingest(
                 "pending_action"
             )
             if pending and pending.get("type") == PendingActionType.RETRYABLE_TOOL_PLAN.value:
-                failure = pending.get("failure") or {}
-                if isinstance(failure, dict) and failure.get("tool"):
-                    await memory_manager.ingest_ghost(
-                        session_id=str(reflection.get("session_id") or ""),
-                        member_id=str(member_id or ""),
-                        tenant_id=str(tenant_id or ""),
-                        failure_tool={"name": failure.get("tool"), "args": failure.get("args", {})},
-                        recovery_tools=[
-                            {"name": s.get("name"), "args": s.get("args", {})}
-                            for s in pending.get("steps") or []
-                        ],
-                        ghost_type="retry",
-                    )
+                # Interceptor writes the failed tool under `failed_call`
+                # (not `failure`); recovery steps live at top-level `pending.steps`
+                # (set by the retry-plan generator, if any). Missing recovery
+                # steps → skip ingest (don't write a misleading ghost).
+                failure = pending.get("failed_call") or {}
+                if isinstance(failure, dict) and failure.get("name"):
+                    recovery_steps = pending.get("steps") or []
+                    if recovery_steps:
+                        await memory_manager.ingest_ghost(
+                            session_id=str(reflection.get("session_id") or ""),
+                            member_id=str(member_id or ""),
+                            tenant_id=str(tenant_id or ""),
+                            failure_tool={
+                                "name": failure.get("name"),
+                                "args": failure.get("args", {}),
+                            },
+                            recovery_tools=[
+                                {"name": s.get("name"), "args": s.get("args", {})}
+                                for s in recovery_steps
+                                if isinstance(s, dict) and s.get("name")
+                            ],
+                            ghost_type="retry",
+                        )
 
         # c. Append learned_lesson to UserSkillProfile
         if profile_store is not None:
@@ -542,7 +552,9 @@ async def _record_ghost_pattern(profile: Any, agent: Any) -> None:
     failure_name = failure.get("name")
     if not failure_name:
         return
-    steps = (pending.get("payload") or {}).get("steps") or []
+    # Recovery steps live at top-level `pending.steps` (set by retry-plan
+    # generator). Fall back to payload.steps for legacy plans.
+    steps = pending.get("steps") or (pending.get("payload") or {}).get("steps") or []
     recovery_names = [
         s.get("name") for s in steps if isinstance(s, dict) and s.get("name")
     ]

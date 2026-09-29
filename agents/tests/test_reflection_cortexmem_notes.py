@@ -163,12 +163,10 @@ async def test_ghost_pattern_appended_on_retry_plan():
     agent = _StubAgent({
         "type": "retryable_tool_plan",
         "failed_call": {"name": "settle_all_debts"},
-        "payload": {
-            "steps": [
-                {"name": "settle_all_debts"},
-                {"name": "confirm_settlement"},
-            ]
-        },
+        "steps": [
+            {"name": "settle_all_debts"},
+            {"name": "confirm_settlement"},
+        ],
     })
     await _record_ghost_pattern(profile, agent)
     assert profile.observed_patterns, "expected at least one pattern"
@@ -191,11 +189,23 @@ async def test_ghost_pattern_caps_at_10():
     agent = _StubAgent({
         "type": "retryable_tool_plan",
         "failed_call": {"name": "x"},
-        "payload": {"steps": [{"name": "y"}]},
+        "steps": [{"name": "y"}],
     })
     await _record_ghost_pattern(profile, agent)
     assert len(profile.observed_patterns) == 10
     assert profile.observed_patterns[0].startswith("[ghost] x")
+
+
+@pytest.mark.asyncio
+async def test_ghost_pattern_falls_back_to_unknown_when_steps_missing():
+    """No recovery steps set → pattern still recorded but recovery='unknown'."""
+    profile = UserSkillProfile()
+    agent = _StubAgent({
+        "type": "retryable_tool_plan",
+        "failed_call": {"name": "create_expense"},
+    })
+    await _record_ghost_pattern(profile, agent)
+    assert profile.observed_patterns[0] == "[ghost] create_expense → unknown"
 
 
 # ---- render integration ----

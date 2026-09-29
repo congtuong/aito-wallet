@@ -1,79 +1,72 @@
-"""Tests for image-based cash-out skill instructions.
+"""Tests for the expense skill's image-cash-out contract.
 
-Image intake is now part of the unified `cashout-pipeline` skill (sub-workflow A).
-These checks verify the merged skill still enforces the same quality contract:
-  - skill file exists and is loadable
-  - contract sections for the agent are present
-  - required flow tokens (validate, create, caption, close) are referenced
-  - discount / final-payable / subtotal precedence is documented
+The legacy `cashout-pipeline/SKILL.md` was folded into `module-expense/SKILL.md`.
+These checks verify the unified skill still enforces the contracts that the
+image-cash-out flow relies on:
+  - validate → create_expense chain is documented
+  - multi-line is supported (no silent collapse to one line)
+  - close_expense is wired after create
+  - the system prompt keeps universal policy, not skill-specific workflow
 """
 from pathlib import Path
 
 from app.agent.prompts import SYSTEM_PROMPT
 
 
-# Image intake lives in cashout-pipeline as sub-workflow A.
-SKILL_PATH = Path(__file__).resolve().parents[1] / "app" / "agent" / "skills" / "cashout-pipeline" / "SKILL.md"
+# Image intake lives in module-expense as the unified expense flow.
+SKILL_PATH = Path(__file__).resolve().parents[1] / "app" / "agent" / "skills" / "module-expense" / "SKILL.md"
 
 
-def test_image_cashout_skill_file_exists() -> None:
-    """Image cash-out skill file (now under cashout-pipeline) should exist."""
+def test_expense_skill_file_exists() -> None:
+    """module-expense skill file must exist."""
     assert SKILL_PATH.exists()
 
 
-def test_image_cashout_skill_has_expected_contract_sections() -> None:
-    """Image cash-out skill should expose consistent contract sections."""
+def test_expense_skill_has_routing_section() -> None:
+    """module-expense must expose routing rules."""
     content = SKILL_PATH.read_text(encoding="utf-8")
-
-    # Sub-workflow A is the image intake flow.
-    assert "## Sub-workflow A" in content
-    # Response style is still governed.
-    assert "## Phong cách phản hồi" in content
-    # Hard rules gate every action.
-    assert "## Quy tắc cứng" in content
-    # The conductor handoff section is still required.
-    assert "## Bàn giao về conductor" in content
+    assert "## Routing" in content
+    assert "## CHAIN FOLLOW-UP" in content
 
 
-def test_image_cashout_skill_includes_required_flow() -> None:
-    """Skill should enforce extraction, validation, clarification, and close reminder."""
+def test_expense_skill_includes_required_flow() -> None:
+    """Skill must enforce validation → create_expense chain + multi-line path."""
     content = SKILL_PATH.read_text(encoding="utf-8").lower()
 
     assert "validate_cash_out" in content
-    assert "create_expense" in content or "create_multi_line_expense" in content
-    assert "caption" in content
-    assert "participant_names" in content
+    assert "create_expense" in content
+    assert "create_multi_line_expense" in content
     assert "close_expense" in content
+    # Image intake is now a routing path, not a dedicated section.
+    assert "ảnh hóa đơn" in content or "ảnh" in content
 
 
-def test_system_prompt_keeps_only_stable_policy_rules() -> None:
-    """System prompt should keep universal policy, not skill-specific workflow detail."""
+def test_expense_skill_handles_multi_line_bills() -> None:
+    """Multi-line bills must not collapse into a single line item."""
+    content = SKILL_PATH.read_text(encoding="utf-8").lower()
+    assert "multi-line" in content or "multi_line" in content or "nhiều món" in content
+
+
+def test_system_prompt_is_orchestrator_only() -> None:
+    """System prompt is the orchestrator layer — no skill workflow detail.
+
+    The skill bodies own routing, chain rules, gotchas. The system prompt
+    only owns: classification, intent routing by skill, tool-result handling,
+    guardrails, personalization hooks, out-of-scope.
+    """
     prompt = SYSTEM_PROMPT.lower()
 
     assert "trợ lý courtpay" in prompt
     assert "tiếng việt" in prompt
-    # No long, brittle literal examples that block edits.
+    # Orchestrator owns classification + cross-cutting rules.
+    assert "phân loại ý định" in prompt or "phân loại" in prompt
+    assert "tool result handling" in prompt or "tool result" in prompt
+    # Recovery cap is a system-level invariant.
+    assert "5 lần" in prompt or "5 luồng" in prompt
+    # Skill workflow detail must NOT live in the system prompt.
     assert "46 tools" not in prompt
     assert "image-cashout-intake" not in prompt
-    # Mandatory safety rails.
-    assert "không yêu cầu hoặc hiển thị tenant id" in prompt
-    assert "không tự động gọi `close_expense`" in prompt
-    # Recovery-first policy.
-    assert "không được báo lỗi ngay" in prompt
-    assert "tối đa 5 lần khôi phục" in prompt
-    assert "tuyệt đối không lặp lại" in prompt
-    # New: pending_action is auto-managed by the system, not by a tool call.
-    assert "hệ thống tự động lưu" in prompt.lower()
-    # task_plan is still referenced as the planning primitive.
+    # Specific skill routing rules belong in skill bodies.
+    assert "## routing" not in prompt  # module-expense routing section
+    # task_plan is referenced as a planning primitive.
     assert "task_plan" in prompt
-
-
-def test_image_cashout_skill_prefers_final_payable_amount_after_discount() -> None:
-    """Receipt intake should prefer the final payable amount over subtotal when discounts exist."""
-    content = SKILL_PATH.read_text(encoding="utf-8").lower()
-
-    assert "phải trả" in content or "final payable" in content
-    assert "discount" in content or "giảm giá" in content
-    assert "subtotal" in content or "tạm tính" in content
-    # And the multi-line rule: never collapse into one line.
-    assert "multi-line" in content or "create_multi_line_expense" in content

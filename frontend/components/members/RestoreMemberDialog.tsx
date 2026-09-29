@@ -1,17 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw, Loader2 } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { MemberActionDialog } from "@/components/ui/member-action-dialog";
 import { memberApi } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
 
@@ -57,42 +49,23 @@ export function RestoreMemberDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-xl border-border">
-        <DialogHeader>
-          <DialogTitle className="text-base font-semibold flex items-center gap-2">
-            <RotateCcw className="h-4 w-4 text-primary" />
-            {t("members.archive.restoreTitle") || "Restore member"}
-          </DialogTitle>
-          <DialogDescription>
-            {t("members.archive.restoreConfirm") ||
-              "Restore this member? All history will be available again."}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm font-medium">
-          {memberName}
-        </div>
-
-        <DialogFooter className="gap-2">
-          <Button
-            variant="outline"
-            className="h-9 rounded-md"
-            onClick={() => onOpenChange(false)}
-            disabled={submitting}
-          >
-            {t("members.archive.cancel") || "Cancel"}
-          </Button>
-          <Button
-            className="h-9 rounded-md"
-            onClick={handleConfirm}
-            disabled={submitting}
-          >
-            {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t("members.archive.confirm") || "Restore"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <MemberActionDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("members.archive.restoreTitle") || "Restore member"}
+      description={
+        t("members.archive.restoreConfirm") ||
+        "Restore this member? All history will be available again."
+      }
+      icon={RotateCcw}
+      confirmLabel={t("members.archive.confirm") || "Restore"}
+      cancelLabel={t("members.archive.cancel")}
+      onConfirm={handleConfirm}
+      isPending={submitting}
+    >
+      <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm font-medium">
+        {memberName}
+      </div>
+    </MemberActionDialog>
   );
 }

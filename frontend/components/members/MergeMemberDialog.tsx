@@ -3,14 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, ChevronLeft, GitMerge, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { MemberActionDialog } from "@/components/ui/member-action-dialog";
 import { Button } from "@/components/ui/button";
 import { memberApi } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
@@ -127,160 +120,135 @@ export function MergeMemberDialog({
     }
   };
 
+  const handleConfirm = async () => {
+    if (step < 3) {
+      await goNext();
+    } else {
+      await handleMerge();
+    }
+  };
+
+  const isPending = previewLoading || submitting;
+  const description =
+    step === 1
+      ? t("members.merge.pickSurvivor") ||
+        "Pick the survivor — the other member is absorbed."
+      : step === 2
+        ? t("members.merge.preview") || "Preview"
+        : t("members.merge.confirm") || "Merge";
+  const confirmLabel =
+    step < 3
+      ? t("members.merge.next") || "Next"
+      : t("members.merge.confirm") || "Merge";
+  // Step 1 requires a survivor pick; step 2 requires a loaded preview.
+  const confirmDisabled =
+    (step === 1 && !chosenSurvivorId) ||
+    (step === 2 && !preview);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg rounded-xl border-border">
-        <DialogHeader>
-          <DialogTitle className="text-base font-semibold flex items-center gap-2">
-            <GitMerge className="h-4 w-4 text-primary" />
-            {t("members.merge.title") || "Merge members"}
-          </DialogTitle>
-          <DialogDescription>
-            {step === 1
-              ? t("members.merge.pickSurvivor") ||
-                "Pick the survivor — the other member is absorbed."
-              : step === 2
-                ? t("members.merge.preview") || "Preview"
-                : t("members.merge.confirm") || "Merge"}
-          </DialogDescription>
-        </DialogHeader>
+    <MemberActionDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("members.merge.title") || "Merge members"}
+      description={description}
+      icon={GitMerge}
+      confirmLabel={confirmLabel}
+      cancelLabel={t("members.merge.cancel")}
+      onConfirm={handleConfirm}
+      isPending={isPending}
+      confirmDisabled={confirmDisabled}
+    >
+      {/* Step indicator: dots + labels so admins know where they are. */}
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span
+          className={
+            step >= 1 ? "text-primary font-medium" : "text-muted-foreground"
+          }
+        >
+          1. {t("members.merge.pickSurvivor") || "Pick"}
+        </span>
+        <ChevronRight className="h-3 w-3" />
+        <span
+          className={
+            step >= 2 ? "text-primary font-medium" : "text-muted-foreground"
+          }
+        >
+          2. {t("members.merge.preview") || "Preview"}
+        </span>
+        <ChevronRight className="h-3 w-3" />
+        <span
+          className={
+            step >= 3 ? "text-primary font-medium" : "text-muted-foreground"
+          }
+        >
+          3. {t("members.merge.confirm") || "Confirm"}
+        </span>
+      </div>
 
-        {/* Step indicator: dots + labels so admins know where they are. */}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span
-            className={
-              step >= 1 ? "text-primary font-medium" : "text-muted-foreground"
-            }
-          >
-            1. {t("members.merge.pickSurvivor") || "Pick"}
-          </span>
-          <ChevronRight className="h-3 w-3" />
-          <span
-            className={
-              step >= 2 ? "text-primary font-medium" : "text-muted-foreground"
-            }
-          >
-            2. {t("members.merge.preview") || "Preview"}
-          </span>
-          <ChevronRight className="h-3 w-3" />
-          <span
-            className={
-              step >= 3 ? "text-primary font-medium" : "text-muted-foreground"
-            }
-          >
-            3. {t("members.merge.confirm") || "Confirm"}
-          </span>
+      {step === 1 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {t("members.merge.survivorHelp") ||
+              "The survivor keeps its identity; the absorbed is archived and its transactions reassigned."}
+          </p>
+          <div className="space-y-2">
+            <SurvivorRow
+              member={survivor}
+              label={t("members.merge.keep") || "Keep"}
+              checked={chosenSurvivorId === survivor.id}
+              onChange={() => setChosenSurvivorId(survivor.id)}
+            />
+            <SurvivorRow
+              member={absorbed}
+              label={t("members.merge.absorbInto") || "Absorb into"}
+              checked={chosenSurvivorId === absorbed.id}
+              onChange={() => setChosenSurvivorId(absorbed.id)}
+            />
+          </div>
         </div>
+      )}
 
-        {step === 1 && (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {t("members.merge.survivorHelp") ||
-                "The survivor keeps its identity; the absorbed is archived and its transactions reassigned."}
-            </p>
-            <div className="space-y-2">
-              <SurvivorRow
-                member={survivor}
-                label={t("members.merge.keep") || "Keep"}
-                checked={chosenSurvivorId === survivor.id}
-                onChange={() => setChosenSurvivorId(survivor.id)}
-              />
-              <SurvivorRow
-                member={absorbed}
-                label={t("members.merge.absorbInto") || "Absorb into"}
-                checked={chosenSurvivorId === absorbed.id}
-                onChange={() => setChosenSurvivorId(absorbed.id)}
-              />
+      {step === 2 && (
+        <div className="space-y-3">
+          {previewLoading ? (
+            <div className="flex flex-col items-center justify-center py-8 space-y-2">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <p className="text-sm text-muted-foreground">
+                {t("members.merge.previewLoading") || "Calculating impact…"}
+              </p>
             </div>
-          </div>
-        )}
+          ) : preview ? (
+            <MergePreviewCard preview={preview} />
+          ) : null}
+        </div>
+      )}
 
-        {step === 2 && (
-          <div className="space-y-3">
-            {previewLoading ? (
-              <div className="flex flex-col items-center justify-center py-8 space-y-2">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <p className="text-sm text-muted-foreground">
-                  {t("members.merge.previewLoading") || "Calculating impact…"}
-                </p>
-              </div>
-            ) : preview ? (
-              <MergePreviewCard preview={preview} />
-            ) : null}
-          </div>
-        )}
+      {step === 3 && preview && chosenAbsorbed && (
+        <div className="rounded-md border border-border bg-muted/30 p-3 text-sm space-y-1">
+          <p>
+            <span className="font-medium">{chosenAbsorbed.name}</span>{" "}
+            {t("members.merge.absorbedInto") || "absorbed into"}{" "}
+            <span className="font-medium">{chosenSurvivor.name}</span>.
+          </p>
+          <p className="text-muted-foreground">
+            {t("members.merge.confirmHelp") ||
+              "This action can be undone within 24 hours."}
+          </p>
+        </div>
+      )}
 
-        {step === 3 && preview && chosenAbsorbed && (
-          <div className="rounded-md border border-border bg-muted/30 p-3 text-sm space-y-1">
-            <p>
-              <span className="font-medium">{chosenAbsorbed.name}</span>{" "}
-              {t("members.merge.absorbedInto") || "absorbed into"}{" "}
-              <span className="font-medium">{chosenSurvivor.name}</span>.
-            </p>
-            <p className="text-muted-foreground">
-              {t("members.merge.confirmHelp") ||
-                "This action can be undone within 24 hours."}
-            </p>
-          </div>
-        )}
-
-        <DialogFooter className="gap-2">
-          <Button
-            variant="outline"
-            className="h-9 rounded-md"
-            onClick={() => onOpenChange(false)}
-            disabled={submitting}
-          >
-            {t("members.merge.cancel") || "Cancel"}
-          </Button>
-
-          {step > 1 && (
-            <Button
-              variant="outline"
-              className="h-9 rounded-md"
-              onClick={goBack}
-              disabled={submitting}
-            >
-              <ChevronLeft className="mr-1 h-4 w-4" />
-              {t("members.merge.back") || "Back"}
-            </Button>
-          )}
-
-          {step === 1 && (
-            <Button
-              className="h-9 rounded-md"
-              onClick={goNext}
-              disabled={!chosenSurvivorId}
-            >
-              {t("members.merge.next") || "Next"}
-              <ChevronRight className="ml-1 h-4 w-4" />
-            </Button>
-          )}
-
-          {step === 2 && (
-            <Button
-              className="h-9 rounded-md"
-              onClick={goNext}
-              disabled={!preview || submitting}
-            >
-              {t("members.merge.next") || "Next"}
-              <ChevronRight className="ml-1 h-4 w-4" />
-            </Button>
-          )}
-
-          {step === 3 && (
-            <Button
-              className="h-9 rounded-md"
-              onClick={handleMerge}
-              disabled={submitting}
-            >
-              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t("members.merge.confirm") || "Merge"}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {/* The primitive footer has no Back slot; render Back here on steps 2/3. */}
+      {step > 1 && !isPending && (
+        <Button
+          variant="outline"
+          className="h-9 rounded-md"
+          onClick={goBack}
+        >
+          <ChevronLeft className="mr-1 h-4 w-4" />
+          {t("members.merge.back") || "Back"}
+        </Button>
+      )}
+    </MemberActionDialog>
   );
 }
 

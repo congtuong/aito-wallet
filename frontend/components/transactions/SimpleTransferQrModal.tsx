@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import { toast } from "sonner";
-import QRCode from "qrcode";
+import { Loader2, Send, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { QrModal } from "@/components/ui/qr-modal";
 import { formatVnd, paymentApi } from "@/lib/api";
 import { isMissingBankConfigError } from "@/lib/qr-bank-config";
-import { Button } from "@/components/ui/button";
-import { Loader2, Send, CheckCircle2 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
 
 interface SimpleTransferQrModalProps {
@@ -28,7 +27,7 @@ export function SimpleTransferQrModal({
   const { t } = useLocale();
   const [isGenerating, setIsGenerating] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrPayload, setQrPayload] = useState<string>("");
   const [status, setStatus] = useState<string>("pending");
 
   useEffect(() => {
@@ -39,18 +38,7 @@ export function SimpleTransferQrModal({
           transfer_id: transferId,
         });
         setStatus(response.status);
-
-        if (response.qr_payload) {
-          const dataUrl = await QRCode.toDataURL(response.qr_payload, {
-            width: 400,
-            margin: 2,
-            color: {
-              dark: "#0f172a",
-              light: "#ffffff",
-            },
-          });
-          setQrDataUrl(dataUrl);
-        }
+        setQrPayload(response.qr_payload ?? "");
       } catch (error) {
         console.error(error);
         toast.error(
@@ -84,40 +72,15 @@ export function SimpleTransferQrModal({
     return (
       <div className="flex flex-col items-center justify-center p-12 space-y-4">
         <Loader2 className="h-12 w-12 animate-spin text-primary opacity-20" />
-        <p className="text-sm font-medium text-muted-foreground animate-pulse">{t("transfer.qr.generating")}</p>
+        <p className="text-sm font-medium text-muted-foreground animate-pulse">
+          {t("transfer.qr.generating")}
+        </p>
       </div>
     );
   }
 
-  return (
-    <div className="flex flex-col items-center p-8 space-y-8 bg-card rounded-[2.5rem]">
-      <div className="text-center space-y-2">
-        <h2 className="text-2xl font-black tracking-tight text-foreground">{t("transfer.qr.scanToPay")}</h2>
-        <p className="text-sm text-muted-foreground font-medium">
-          {t("transfer.qr.transferAmount", { amount: formatVnd(amount), name: receiverName })}
-        </p>
-      </div>
-
-      <div className="relative group">
-        <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
-        <div className="relative bg-card p-6 rounded-[2rem] shadow-2xl border border-primary/10">
-          {qrDataUrl ? (
-            <Image
-              src={qrDataUrl}
-              alt="VietQR"
-              width={300}
-              height={300}
-              className="rounded-xl"
-              unoptimized
-            />
-          ) : (
-            <div className="w-[300px] h-[300px] flex items-center justify-center bg-muted rounded-xl">
-              <p className="text-xs text-muted-foreground">{t("transfer.qr.missing")}</p>
-            </div>
-          )}
-        </div>
-      </div>
-
+  const footer = (
+    <>
       <div className="w-full space-y-4">
         {status === "pending" ? (
           <Button
@@ -143,6 +106,24 @@ export function SimpleTransferQrModal({
           {t("transfer.qr.footer")}
         </p>
       </div>
-    </div>
+    </>
+  );
+
+  return (
+    <QrModal
+      open
+      onOpenChange={() => {
+        // Outer Dialog (caller) owns open state; this modal is content.
+      }}
+      title={t("transfer.qr.scanToPay")}
+      description={t("transfer.qr.transferAmount", {
+        amount: formatVnd(amount),
+        name: receiverName,
+      })}
+      amount={amount}
+      recipient={{ name: receiverName }}
+      qrPayload={qrPayload}
+      footer={footer}
+    />
   );
 }

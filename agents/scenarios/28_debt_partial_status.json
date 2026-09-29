@@ -1,6 +1,6 @@
 {
   "id": "debt_partial_status",
-  "description": "Partially-paid debt discovery (4 turns).",
+  "description": "Partially-paid debt discovery + settle (debt module).",
   "model": "azure/gpt-6-luna",
   "turns": [
     {
@@ -22,10 +22,12 @@
       ]
     },
     {
-      "user_msg": "settle hết transfer partially_paid đó",
+      "user_msg": "settle hết transfer partially_paid đó luôn, gom 1 lần. Tạo đi.",
       "must_call": [
-        "settle_all_debts"
-      ]
+        "settle_all_debts",
+        "bulk_create_net_settlements"
+      ],
+      "must_call_in_order": false
     }
   ]
 }

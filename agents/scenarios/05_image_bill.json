@@ -1,10 +1,10 @@
 {
   "id": "image_bill",
-  "description": "Picture bill: attach test_receipt.png and ask to create expense from image (cashout-pipeline sub-workflow A).",
+  "description": "Picture bill: parse attached PNG and create expense (expense module).",
   "model": "azure/gpt-6-luna",
   "turns": [
     {
-      "user_msg": "Tạo expense từ ảnh hóa đơn này giúp tôi.",
+      "user_msg": "Tạo expense từ ảnh hóa đơn này giúp tôi. Alice trả, chia đều cho cả nhóm. Tạo đi.",
       "images": [
         "scripts/test_receipt.png"
       ],

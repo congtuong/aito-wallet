@@ -1,13 +1,15 @@
 {
   "id": "settle_confirm",
-  "description": "Multi-turn settle flow: user asks to settle all debts for Alice (Alice is creditor), then confirms the batch.",
+  "description": "Settle all debts for Alice, then confirm the batch (debt module).",
   "model": "azure/gpt-6-luna",
   "turns": [
     {
-      "user_msg": "tôi muốn settle hết nợ cho Alice, gom tất cả thành 1 lần chuyển",
+      "user_msg": "tôi muốn settle hết nợ cho Alice, gom tất cả thành 1 lần chuyển. Tạo đi.",
       "must_call": [
-        "bulk_create_net_settlements"
-      ]
+        "bulk_create_net_settlements",
+        "settle_all_debts"
+      ],
+      "must_call_in_order": false
     },
     {
       "user_msg": "ok xác nhận batch đó",

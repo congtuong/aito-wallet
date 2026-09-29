@@ -155,7 +155,7 @@ def assert_trace(trace: dict, scenario: Scenario) -> list[AssertionFailure]:
       - `must_call` aggregated across all turns of the scenario: any required tool
         must appear in any turn's trace. This tolerates LLM grouping tools across
         turn boundaries (e.g., skill load + action tool in same arun).
-      - `must_call_in_order` honored when all required tools appear in same turn.
+      - `must_call_in_order` honored per-turn when all required tools appear in same turn.
     """
     failures: list[AssertionFailure] = []
 
@@ -217,24 +217,9 @@ def assert_trace(trace: dict, scenario: Scenario) -> list[AssertionFailure]:
                             turn_index=turn_idx,
                         ))
 
-    # must_call: aggregate across all turns of the scenario
-    all_names_set = set(all_tool_names)
-    for turn_idx, turn in enumerate(scenario.turns):
-        for required in turn.must_call:
-            if required not in all_names_set:
-                failures.append(AssertionFailure(
-                    kind="missing_tool",
-                    tool=required,
-                    detail=(
-                        f"scenario {scenario.id!r}: required tool {required!r} "
-                        f"never called. actual={all_tool_names}"
-                    ),
-                    turn_index=turn_idx,
-                ))
-
-        # ordering: only check if all required tools present in same turn
+        # ordering: only check if all required tools present in same turn AND
+        # scenario explicitly set must_call_in_order (default true).
         if turn.must_call_in_order and len(turn.must_call) > 1:
-            names = per_turn_names[turn_idx] if turn_idx < len(per_turn_names) else []
             seen_positions = [names.index(n) for n in turn.must_call if n in names]
             if (
                 len(seen_positions) == len(turn.must_call)
@@ -248,6 +233,21 @@ def assert_trace(trace: dict, scenario: Scenario) -> list[AssertionFailure]:
                     detail=(
                         f"turn #{turn_idx}: required order {turn.must_call!r} violated. "
                         f"actual={names}"
+                    ),
+                    turn_index=turn_idx,
+                ))
+
+    # must_call: aggregate across all turns of the scenario
+    all_names_set = set(all_tool_names)
+    for turn_idx, turn in enumerate(scenario.turns):
+        for required in turn.must_call:
+            if required not in all_names_set:
+                failures.append(AssertionFailure(
+                    kind="missing_tool",
+                    tool=required,
+                    detail=(
+                        f"scenario {scenario.id!r}: required tool {required!r} "
+                        f"never called. actual={all_tool_names}"
                     ),
                     turn_index=turn_idx,
                 ))

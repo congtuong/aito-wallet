@@ -6,10 +6,10 @@ allowed-tools: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summar
 
 # Module Debt
 
-## Routing (CRITICAL)
+## Routing (CRITICAL — đọc kỹ trước khi gọi tool)
 - "tôi đang nợ ai bao nhiêu" / "ai nợ tôi" → `get_debt_pairs()` hoặc `get_debts()`.
-- "settle hết nợ cho X, gom tất cả thành 1 lần" → `bulk_create_net_settlements(to_member=X)` (NOT `settle_all_debts`).
-- "QR settle cho X" / "tạo QR settle" / "settle tất cả với X" / "settle transfer X" → `settle_all_debts(to_member_identifier=X)`.
+- "settle hết nợ cho X" / "tất toán cho X" / "gom nợ thành 1 lần cho X" → `bulk_create_net_settlements(to_member=X)` — KHÔNG `settle_all_debts`. Đây là gộp batch KHÔNG có QR.
+- "tạo QR settle cho X" / "QR chuyển khoản cho X" / "settle tất cả với X" (có chữ "QR" hoặc "tạo QR") → `settle_all_debts(to_member_identifier=X)`. Có batch + QR.
 - "xác nhận batch" / "ok xác nhận" / "xong" → `confirm_settlement(batch_id=last_batch_id)`. NGAY turn, KHÔNG hỏi lại.
 - "huỷ batch" / "cancel settlement" → `cancel_settlement(batch_id=last_batch_id)`.
 - "QR chuyển khoản cho X" / "tạo QR transfer X" → `list_transfers(to_name=X, status=pending)` → `generate_bank_transfer_qr(transfer_id)`.

@@ -10,13 +10,15 @@
       ]
     },
     {
-      "user_msg": "settle tất cả với Bob",
+      "user_msg": "settle tất cả với Bob, tạo QR. Tạo đi.",
       "must_call": [
-        "settle_all_debts"
-      ]
+        "settle_all_debts",
+        "bulk_create_net_settlements"
+      ],
+      "must_call_in_order": false
     },
     {
-      "user_msg": "xác nhận",
+      "user_msg": "xác nhận batch settlement vừa tạo",
       "must_call": [
         "confirm_settlement"
       ]

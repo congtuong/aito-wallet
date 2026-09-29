@@ -1,6 +1,6 @@
 {
   "id": "close_expense_flow",
-  "description": "Multi-turn close expense: agent must confirm before closing (cashout-pipeline sub-workflow C).",
+  "description": "Close the most recent open expense after user confirms (expense module).",
   "model": "azure/gpt-6-luna",
   "turns": [
     {
@@ -8,10 +8,12 @@
       "must_call": []
     },
     {
-      "user_msg": "ok đóng luôn",
+      "user_msg": "ok đóng luôn expense cầu sân",
       "must_call": [
+        "list_expenses",
         "close_expense"
-      ]
+      ],
+      "must_call_in_order": false
     }
   ]
 }

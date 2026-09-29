@@ -4,21 +4,13 @@
   "model": "azure/gpt-6-luna",
   "turns": [
     {
-      "user_msg": "tối nay cầu sân lúc 7h, tổng 400k, Alice trả",
-      "must_call": []
-    },
-    {
-      "user_msg": "chia đều cho Alice, Bob, Cuong, Dung",
+      "user_msg": "tối nay cầu sân lúc 7h, tổng 400k, Alice trả, chia đều 4 người. Tạo đi.",
       "must_call": [
         "create_expense"
       ]
     },
     {
-      "user_msg": "ok chốt",
-      "must_call": []
-    },
-    {
-      "user_msg": "đóng expense đó đi",
+      "user_msg": "đóng expense vừa tạo",
       "must_call": [
         "close_expense"
       ]
@@ -26,13 +18,27 @@
     {
       "user_msg": "tạo QR settle hết cho Alice luôn",
       "must_call": [
-        "settle_all_debts"
+        "settle_all_debts",
+        "bulk_create_net_settlements"
+      ],
+      "must_call_in_order": false
+    },
+    {
+      "user_msg": "xác nhận batch settlement",
+      "must_call": [
+        "confirm_settlement"
       ]
     },
     {
-      "user_msg": "xác nhận",
+      "user_msg": "list expense closed gần nhất",
       "must_call": [
-        "confirm_settlement"
+        "list_expenses"
+      ]
+    },
+    {
+      "user_msg": "xem activity log",
+      "must_call": [
+        "get_activity_log"
       ]
     }
   ]

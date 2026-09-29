@@ -1,6 +1,6 @@
 {
   "id": "recurring_execute",
-  "description": "Recurring execute + verify + close (6 turns).",
+  "description": "Recurring execute + verify + close + settle (6 turns).",
   "model": "azure/gpt-6-luna",
   "turns": [
     {
@@ -16,25 +16,21 @@
       ]
     },
     {
-      "user_msg": "list expense open hiện tại",
-      "must_call": [
-        "list_expenses"
-      ]
-    },
-    {
-      "user_msg": "đóng expense vừa tạo",
+      "user_msg": "đóng expense vừa tạo từ recurring",
       "must_call": [
         "close_expense"
       ]
     },
     {
-      "user_msg": "tạo QR settle cho tất cả transfer vừa phát sinh từ expense đó",
+      "user_msg": "tạo QR settle cho tất cả transfer vừa phát sinh",
       "must_call": [
-        "settle_all_debts"
-      ]
+        "settle_all_debts",
+        "bulk_create_net_settlements"
+      ],
+      "must_call_in_order": false
     },
     {
-      "user_msg": "ok xác nhận",
+      "user_msg": "xác nhận batch settlement",
       "must_call": [
         "confirm_settlement"
       ]

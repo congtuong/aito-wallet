@@ -95,7 +95,7 @@ function getTransferStatusColor(status: string) {
     case "pending":
       return "bg-accent/10 text-accent border-accent/20";
     case "progressing":
-      return "bg-blue-500/10 text-blue-600 border-blue-500/20";
+      return "bg-primary/10 text-primary border-primary/20";
     case "completed":
       return "bg-accent/10 text-accent border-accent/20";
     case "rejected":

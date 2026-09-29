@@ -41,7 +41,7 @@ const BATCH_LABELS: Record<string, string> = {
 };
 
 const AMBER = "bg-amber-500/10 text-amber-600 border-amber-500/20";
-const BLUE = "bg-blue-500/10 text-blue-600 border-blue-500/20";
+const PRIMARY = "bg-primary/10 text-primary border-primary/20";
 const EMERALD = "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
 const DESTRUCTIVE = "bg-destructive/10 text-destructive border-destructive/20";
 const SLATE = "bg-slate-500/10 text-slate-500 border-slate-500/20";
@@ -99,7 +99,7 @@ const TONES_BY_KIND: Record<string, string> = {
   "payment:rejected": DESTRUCTIVE,
   // transfer
   "transfer:pending": AMBER,
-  "transfer:progressing": BLUE,
+  "transfer:progressing": PRIMARY,
   "transfer:completed": EMERALD,
   "transfer:rejected": DESTRUCTIVE,
   "transfer:cancelled": SLATE,

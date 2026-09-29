@@ -16,7 +16,7 @@ export function ReportRenderer({ status, title, result }: ReportRendererProps) {
       status={status}
       title={title}
       icon={FileText}
-      className="border-blue-500/20 bg-blue-500/5"
+      className="border-primary/20 bg-primary/5"
     >
       {status === 'executing' && (
         <p className="text-muted-foreground italic text-xs animate-pulse">

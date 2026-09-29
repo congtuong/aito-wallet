@@ -263,8 +263,8 @@ export function QuickActionOverlay({
                     onClick={() => handleActionSelect("member")}
                     className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-card/50"
                   >
-                    <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                      <UserPlus className="h-5 w-5 text-blue-500" />
+                    <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                      <UserPlus className="h-5 w-5 text-primary" />
                     </div>
                     <p className="font-black text-base leading-tight mb-1">{t("quickAction.member.cardTitle")}</p>
                     <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.member.cardDesc")}</p>

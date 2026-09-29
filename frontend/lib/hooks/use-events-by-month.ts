@@ -47,8 +47,10 @@ export function useEventsByMonth(
 
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setError(null);
+    // Side-effect only: subscribe to async fetch result. State updates live in the
+    // promise callbacks below (which is "external system → setState" — allowed).
+    // Initial isLoading=true on first render; subsequent refetches will show the
+    // previous data while the new fetch resolves.
 
     eventApi
       .list(tenantId, { page: 1, page_size: 200 })
@@ -70,14 +72,13 @@ export function useEventsByMonth(
           return at - bt;
         });
         setEvents(filtered);
+        setIsLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         setError(err instanceof Error ? err : new Error(String(err)));
         setEvents([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        setIsLoading(false);
       });
 
     return () => {

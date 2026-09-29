@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity as ActivityIcon,
   ClipboardList,
@@ -65,10 +65,14 @@ export function ActivityTab({ s }: Props) {
   };
   const totalCount =
     totals.expenses + totals.payments + totals.transfers + totals.audit;
-  const last24h = s.activities.items.filter((a) => {
-    if (!a?.created_at) return false;
-    return Date.now() - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
-  }).length;
+  const last24h = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity
+    const now = Date.now();
+    return s.activities.items.filter((a) => {
+      if (!a?.created_at) return false;
+      return now - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
+    }).length;
+  }, [s.activities.items]);
 
   // Per-filter loading so the switcher feels snappy: only the first paint of
   // each slice shows a spinner. Switches between already-loaded slices are

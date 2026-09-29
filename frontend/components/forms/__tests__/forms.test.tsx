@@ -1,9 +1,12 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 
+import { AmountInput } from "../AmountInput";
+import { MemberPicker } from "../MemberPicker";
+import { SplitEditor } from "../SplitEditor";
+
 // Smoke tests for form primitives.
 describe("Form primitives", () => {
   it("AmountInput renders with tabular-nums class", () => {
-    const { AmountInput } = require("../AmountInput");
     render(<AmountInput value={1000} onChange={() => {}} />);
     const input = screen.getByRole("spinbutton");
     expect((input as HTMLInputElement).value).toBe("1000");
@@ -11,7 +14,6 @@ describe("Form primitives", () => {
 
   it("AmountInput emits integer on change", () => {
     let received: number | null = null;
-    const { AmountInput } = require("../AmountInput");
     render(<AmountInput value={0} onChange={(n) => { received = n; }} />);
     const input = screen.getByRole("spinbutton");
     fireEvent.change(input, { target: { value: "12345" } });
@@ -21,7 +23,6 @@ describe("Form primitives", () => {
   it("MemberPicker toggles a member via onToggle", () => {
     const selected = new Set<string>();
     let toggledId: string | null = null;
-    const { MemberPicker } = require("../MemberPicker");
     render(
       <MemberPicker
         members={[{ id: "u1", name: "Alice" }, { id: "u2", name: "Bob" }]}
@@ -34,7 +35,6 @@ describe("Form primitives", () => {
   });
 
   it("SplitEditor in exact mode shows total reconciliation", () => {
-    const { SplitEditor } = require("../SplitEditor");
     render(
       <SplitEditor
         members={[{ id: "u1", name: "A" }, { id: "u2", name: "B" }]}

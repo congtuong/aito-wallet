@@ -162,6 +162,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   useEffect(() => {
     const tab = searchParams.get("tab");
     if (tab && tab !== activeTab) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab(tab);
     }
   }, [searchParams, activeTab]);

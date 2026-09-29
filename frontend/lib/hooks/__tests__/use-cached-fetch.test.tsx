@@ -3,6 +3,8 @@
  */
 import { renderHook, act, waitFor } from "@testing-library/react";
 
+import { useCachedFetch, clearCachedFetch } from "../use-cached-fetch";
+
 jest.mock("next/link", () => ({
   __esModule: true,
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
@@ -10,13 +12,17 @@ jest.mock("next/link", () => ({
   ),
 }));
 
-// Module-level cache. Tests must clear between cases to avoid bleed.
-const { useCachedFetch, clearCachedFetch } = require("../use-cached-fetch");
+type FetchMock = jest.Mock<Promise<unknown>, [RequestInfo | URL, RequestInit?]>;
+type GlobalWithFetch = typeof globalThis & { fetch: FetchMock };
 
+// Module-level cache. Tests must clear between cases to avoid bleed.
 describe("useCachedFetch", () => {
+  let fetchMock: FetchMock;
+
   beforeEach(() => {
     // Reset fetch mock + clear cache for each test.
-    (global as any).fetch = jest.fn();
+    fetchMock = jest.fn() as FetchMock;
+    (globalThis as GlobalWithFetch).fetch = fetchMock;
   });
 
   afterEach(() => {
@@ -25,14 +31,14 @@ describe("useCachedFetch", () => {
 
   it("returns cached data instantly on second mount (no loading state)", async () => {
     // Sticky mock: background revalidate fires too and must also resolve.
-    (global as any).fetch.mockResolvedValue({
+    fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({ value: 42 }),
     });
 
     const first = renderHook(() => useCachedFetch<{ value: number }>("/api/test-1"));
     await waitFor(() => expect(first.result.current.data).toEqual({ value: 42 }));
-    const fetchCallsBefore = (global as any).fetch.mock.calls.length;
+    const fetchCallsBefore = fetchMock.mock.calls.length;
 
     // Second mount with same URL: cache hit synchronously, then background revalidate.
     const second = renderHook(() => useCachedFetch<{ value: number }>("/api/test-1"));
@@ -40,7 +46,7 @@ describe("useCachedFetch", () => {
     expect(second.result.current.data).toEqual({ value: 42 });
     expect(second.result.current.isLoading).toBe(false);
     await waitFor(() =>
-      expect((global as any).fetch.mock.calls.length).toBe(fetchCallsBefore + 1),
+      expect(fetchMock.mock.calls.length).toBe(fetchCallsBefore + 1),
     );
 
     first.unmount();
@@ -51,11 +57,11 @@ describe("useCachedFetch", () => {
     const { result } = renderHook(() => useCachedFetch<string>(null));
     expect(result.current.data).toBeNull();
     expect(result.current.isLoading).toBe(false);
-    expect((global as any).fetch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("refresh() bumps tick and triggers re-fetch", async () => {
-    (global as any).fetch.mockResolvedValue({
+    fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({ n: 1 }),
     });
@@ -66,12 +72,12 @@ describe("useCachedFetch", () => {
       result.current.refresh();
     });
     await waitFor(() => {
-      expect((global as any).fetch.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
   });
 
   it("clearCachedFetch removes the entry", async () => {
-    (global as any).fetch.mockResolvedValueOnce({
+    fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ ok: true }),
     });

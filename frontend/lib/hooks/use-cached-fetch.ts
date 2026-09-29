@@ -44,10 +44,12 @@ export function useCachedFetch<T = unknown>(
   const [error, setError] = useState<Error | null>(null);
   const [tick, setTick] = useState(0);
   const onSuccessRef = useRef(onSuccess);
-  onSuccessRef.current = onSuccess;
-
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  });
   useEffect(() => {
     if (skip || !url) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       return;
     }

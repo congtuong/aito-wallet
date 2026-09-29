@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
 
+import { EmptyState } from "../empty-state";
+
 jest.mock("next/link", () => ({
   __esModule: true,
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
@@ -9,7 +11,6 @@ jest.mock("next/link", () => ({
 
 describe("EmptyState", () => {
   it("renders title + body + primary CTA", () => {
-    const { EmptyState } = require("../empty-state");
     render(
       <EmptyState
         title="No expenses yet"
@@ -25,7 +26,6 @@ describe("EmptyState", () => {
   });
 
   it("renders nothing extra when no CTAs provided", () => {
-    const { EmptyState } = require("../empty-state");
     render(<EmptyState title="Quiet here" />);
     expect(screen.getByText("Quiet here")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();

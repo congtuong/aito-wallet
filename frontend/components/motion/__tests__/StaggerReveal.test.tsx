@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
 
+import { StaggerReveal } from "../StaggerReveal";
+
 jest.mock("gsap", () => {
   const tweenLike = { kill: jest.fn(), pause: jest.fn(), resume: jest.fn() };
   return {
@@ -10,7 +12,7 @@ jest.mock("gsap", () => {
       to: jest.fn(() => tweenLike),
       set: jest.fn(),
       timeline: jest.fn(() => ({ ...tweenLike, to: jest.fn(() => tweenLike), from: jest.fn(() => tweenLike), fromTo: jest.fn(() => tweenLike) })),
-      context: jest.fn((fn: any) => { if (typeof fn === "function") fn({}); return { revert: jest.fn() }; }),
+      context: jest.fn((fn: () => void) => { if (typeof fn === "function") fn({}); return { revert: jest.fn() }; }),
     },
   };
 });
@@ -18,7 +20,6 @@ jest.mock("gsap", () => {
 // motion-craft §8: items visible by default. No opacity:0 base style.
 describe("StaggerReveal (reveal-safe)", () => {
   it("renders all children with no opacity:0 base", () => {
-    const { StaggerReveal } = require("../StaggerReveal");
     render(
       <StaggerReveal>
         <div data-testid="i1">1</div>
@@ -36,7 +37,6 @@ describe("StaggerReveal (reveal-safe)", () => {
   });
 
   it("respects custom selector", () => {
-    const { StaggerReveal } = require("../StaggerReveal");
     render(
       <StaggerReveal selector=":scope > [data-card]">
         <span data-card>A</span>

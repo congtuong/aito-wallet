@@ -510,9 +510,11 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
 export function HistoryView({ s }: { s: FinanceTabState }) {
   const { activities, intlLocale, t, helpers } = s;
   const summary = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity
+    const now = Date.now();
     const last24h = activities.items.filter((a) => {
       if (!a?.created_at) return false;
-      return Date.now() - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
+      return now - new Date(a.created_at).getTime() < 24 * 3600 * 1000;
     }).length;
     return { count: activities.items.length, last24h };
   }, [activities.items]);

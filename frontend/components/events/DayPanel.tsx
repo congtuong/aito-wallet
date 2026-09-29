@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarPlus, Clock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -91,12 +91,15 @@ export function DayPanel({
 
   // Capture the last non-null date so the panel can keep rendering its
   // body during the close animation after `selectedDate` is cleared.
-  // React 19: derive from state during render instead of writing to a ref
-  // mid-render, which is an anti-pattern (refs are not part of render output).
+  // Sync via effect — setState-during-render is dropped in React 19 concurrent
+  // paths, which leaves the panel showing stale (null) content.
   const [viewDate, setViewDate] = useState<Date | null>(selectedDate);
-  if (selectedDate && selectedDate !== viewDate) {
-    setViewDate(selectedDate);
-  }
+  useEffect(() => {
+    if (selectedDate !== null && selectedDate !== viewDate) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setViewDate(selectedDate);
+    }
+  }, [selectedDate, viewDate]);
 
   const hours = useMemo(
     () =>

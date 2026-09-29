@@ -65,15 +65,17 @@ export function SidePanel({
   // Mount the panel while `open` is true OR an exit animation is in flight,
   // so the close transition can play out before the nodes unmount.
   const [mounted, setMounted] = useState(open);
-  const [prevOpen, setPrevOpen] = useState(open);
 
-  // React 19: sync `mounted` to `open` during render so flipping open back to
-  // true re-mounts immediately, instead of calling setState synchronously
-  // inside an effect (which cascades renders).
-  if (open !== prevOpen) {
-    setPrevOpen(open);
-    if (open) setMounted(true);
-  }
+  // React 19: setState during render is an anti-pattern (causes cascading
+  // renders; in StrictMode + concurrent rendering it can be silently dropped,
+  // leaving the panel unmounted even when `open` is true). Sync via effect.
+  useEffect(() => {
+    if (open) {
+      // Re-mount immediately when opening back up.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMounted(true);
+    }
+  }, [open]);
 
   // Symmetric open/close — enter tweens in via fromTo, exit tweens out, then
   // unmount once the exit animation finishes (220ms grace). The unmount timer

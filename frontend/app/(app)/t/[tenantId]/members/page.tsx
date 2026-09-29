@@ -32,6 +32,7 @@ import {
 } from "@/components/members/MemberListToolbar";
 import { MergeMemberDialog } from "@/components/members/MergeMemberDialog";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
+import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import { useLocale } from "@/lib/locale-context";
@@ -76,6 +77,9 @@ export default function MembersPage({
   const [mergeSelectedIds, setMergeSelectedIds] = useState<string[]>([]);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [hiddenAbsorbedId, setHiddenAbsorbedId] = useState<string | null>(null);
+  // Row click → open side panel (no navigation). MemberDetailSidePanel owns
+  // the data fetch so the list state stays clean.
+  const [detailMemberId, setDetailMemberId] = useState<string | null>(null);
 
   // Deep-link: /members?edit={id} opens slide-over on mount.
   useEffect(() => {
@@ -168,11 +172,10 @@ export default function MembersPage({
     fetchDebtPairs(memberId);
   };
 
-  // Phase 08: row click now navigates to the dedicated detail page. The
-  // debt panel that previously opened here moved into the detail page's
-  // Settle tab so it stays one click away without overlapping the list.
+  // Row click opens the detail side panel inline; no navigation. Users can
+  // still reach the dedicated detail page via the URL (?member= deep link).
   const handleMemberClick = (memberId: string) => {
-    router.push(`/t/${tenantId}/members/${memberId}`);
+    setDetailMemberId(memberId);
   };
 
   const handleDelete = async (memberId: string) => {
@@ -504,6 +507,13 @@ export default function MembersPage({
         open={archiveOpen}
         onOpenChange={setArchiveOpen}
         onRestored={() => members.refresh()}
+      />
+
+      <MemberDetailSidePanel
+        tenantId={tenantId}
+        memberId={detailMemberId}
+        open={detailMemberId !== null}
+        onClose={() => setDetailMemberId(null)}
       />
 
       {mergeSurvivor && mergeAbsorbed && (

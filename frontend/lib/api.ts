@@ -393,9 +393,37 @@ export const tenantApi = {
 
 // --- Members ---
 
+export interface MemberListFilters {
+  q?: string
+  role?: string
+  is_ghost?: boolean
+  archived?: boolean
+}
+
 export const memberApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<MemberResponse>> {
-    return request(`/api/tenants/${tenantId}/members?page=${page}&page_size=${page_size}`)
+  list(
+    tenantId: string,
+    page: number = 1,
+    page_size: number = 20,
+    filters: MemberListFilters = {},
+  ): Promise<PaginatedData<MemberResponse>> {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(page_size),
+    })
+    if (filters.q) params.set('q', filters.q)
+    if (filters.role) params.set('role', filters.role)
+    if (filters.is_ghost !== undefined && filters.is_ghost !== null) {
+      params.set('is_ghost', String(filters.is_ghost))
+    }
+    if (filters.archived !== undefined && filters.archived !== null) {
+      params.set('archived', String(filters.archived))
+    }
+    return request(`/api/tenants/${tenantId}/members?${params.toString()}`)
+  },
+
+  getById(tenantId: string, memberId: string): Promise<MemberResponse> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}`)
   },
 
   create(tenantId: string, data: MemberCreate): Promise<MemberResponse> {

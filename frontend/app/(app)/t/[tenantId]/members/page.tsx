@@ -31,7 +31,6 @@ import {
   type MemberFilter,
 } from "@/components/members/MemberListToolbar";
 import { MergeMemberDialog } from "@/components/members/MergeMemberDialog";
-import { DebtListPanel } from "@/components/members/DebtListPanel";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
@@ -56,15 +55,12 @@ export default function MembersPage({
 
   const [view, setView] = useState<View>("list");
   const [searchQuery, setSearchQuery] = useState("");
+  // Phase 08 server-side search: a debounced mirror of ``searchQuery`` that
+  // is what we actually send to the API. Keeps typing snappy and avoids one
+  // request per keystroke. 300ms is the spec target.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [filter, setFilter] = useState<MemberFilter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [debtPanelOpen, setDebtPanelOpen] = useState(false);
-  const [debtPanelMemberId, setDebtPanelMemberId] = useState<string | null>(
-    null,
-  );
-  const [debtPanelMemberName, setDebtPanelMemberName] = useState<
-    string | undefined
-  >(undefined);
   const [settleModalOpen, setSettleModalOpen] = useState(false);
   const [targetMemberId, setTargetMemberId] = useState<string | null>(null);
   const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
@@ -105,12 +101,25 @@ export default function MembersPage({
     }
   }, [searchParams, router]);
 
+  // Phase 08: debounce the search input. 300ms matches the plan; the spec
+  // requires <300ms server latency on 5k members so we only need to debounce
+  // the *client* side from typing rapid keystrokes.
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(handle);
+  }, [searchQuery]);
+
   const members = usePaginatedData<MemberResponse>({
     fetcher: useCallback(
-      (page, pageSize) => memberApi.list(tenantId, page, pageSize),
-      [tenantId],
+      (page, pageSize) =>
+        memberApi.list(tenantId, page, pageSize, {
+          q: debouncedQuery || undefined,
+          archived: filter === "archived" ? true : undefined,
+          is_ghost: filter === "ghost" ? true : undefined,
+        }),
+      [tenantId, debouncedQuery, filter],
     ),
-    deps: [tenantId],
+    deps: [tenantId, debouncedQuery, filter],
   });
 
   const currentMember = useMemo(
@@ -118,24 +127,19 @@ export default function MembersPage({
     [members.items, user?.id],
   );
 
-  const filteredMembers = members.items
-    .filter((m) => {
-      // Phase 06 optimistic update: the absorbed member is hidden immediately
-      // after a successful merge and only restored if the user undoes.
-      if (hiddenAbsorbedId && m.id === hiddenAbsorbedId) {
-        return false;
-      }
-      if (filter === "members") return m.user_id !== null;
-      if (filter === "ghost") return m.user_id === null;
-      if (filter === "linked") return m.linked_user != null;
-      if (filter === "archived") return m.archived_at != null;
-      return true;
-    })
-    .filter(
-      (m) =>
-        m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.phone?.includes(searchQuery),
-    );
+  const filteredMembers = members.items.filter((m) => {
+    // Phase 06 optimistic update: the absorbed member is hidden immediately
+    // after a successful merge and only restored if the user undoes.
+    if (hiddenAbsorbedId && m.id === hiddenAbsorbedId) {
+      return false;
+    }
+    // Phase 08: archived and ghost are now server-side filters; only the
+    // purely client-side view (members/linked) still needs to be applied
+    // here. The server already returns the matching rows for archived/ghost.
+    if (filter === "members") return m.user_id !== null;
+    if (filter === "linked") return m.linked_user != null;
+    return true;
+  });
 
   const fetchDebtPairs = useCallback(
     async (memberId: string) => {
@@ -164,10 +168,11 @@ export default function MembersPage({
     fetchDebtPairs(memberId);
   };
 
-  const openDebtPanel = (memberId: string, memberName: string) => {
-    setDebtPanelMemberId(memberId);
-    setDebtPanelMemberName(memberName);
-    setDebtPanelOpen(true);
+  // Phase 08: row click now navigates to the dedicated detail page. The
+  // debt panel that previously opened here moved into the detail page's
+  // Settle tab so it stays one click away without overlapping the list.
+  const handleMemberClick = (memberId: string) => {
+    router.push(`/t/${tenantId}/members/${memberId}`);
   };
 
   const handleDelete = async (memberId: string) => {
@@ -208,29 +213,26 @@ export default function MembersPage({
       setHiddenAbsorbedId(result.absorbed_id);
       setMergeSelectedIds([]);
       members.refresh();
-      toast.success(
-        t("members.merge.merged") || "Members merged",
-        {
-          duration: 60_000,
-          action: {
-            label: t("members.merge.undo") || "Undo",
-            onClick: async () => {
-              try {
-                await memberApi.undoMerge(tenantId, result.audit_id);
-                setHiddenAbsorbedId(null);
-                members.refresh();
-                toast.success(t("members.merge.undoSuccess") || "Merge undone");
-              } catch (err: unknown) {
-                const message =
-                  (err as { message?: string })?.message ||
-                  t("members.merge.undoFailed") ||
-                  "Cannot undo: new activity since merge";
-                toast.error(message);
-              }
-            },
+      toast.success(t("members.merge.merged") || "Members merged", {
+        duration: 60_000,
+        action: {
+          label: t("members.merge.undo") || "Undo",
+          onClick: async () => {
+            try {
+              await memberApi.undoMerge(tenantId, result.audit_id);
+              setHiddenAbsorbedId(null);
+              members.refresh();
+              toast.success(t("members.merge.undoSuccess") || "Merge undone");
+            } catch (err: unknown) {
+              const message =
+                (err as { message?: string })?.message ||
+                t("members.merge.undoFailed") ||
+                "Cannot undo: new activity since merge";
+              toast.error(message);
+            }
           },
         },
-      );
+      });
     },
     [members, t, tenantId],
   );
@@ -360,7 +362,7 @@ export default function MembersPage({
             <MembersListView
               members={filteredMembers}
               loading={members.loading}
-              onMemberClick={openDebtPanel}
+              onMemberClick={handleMemberClick}
               onEdit={setEditingId}
               onSettle={openSettleModal}
               onResetPin={handleResetPin}
@@ -493,16 +495,9 @@ export default function MembersPage({
         </DialogContent>
       </Dialog>
 
-      <DebtListPanel
-        tenantId={tenantId}
-        memberId={debtPanelMemberId}
-        memberName={debtPanelMemberName}
-        open={debtPanelOpen}
-        onOpenChange={(o) => {
-          setDebtPanelOpen(o);
-          if (!o) members.refresh();
-        }}
-      />
+      {/* Phase 08: DebtListPanel removed. The detail page Settle tab now owns
+          the per-counterparty debt breakdown so we no longer pop a side-panel
+          from the list. */}
 
       <ArchiveSidePanel
         tenantId={tenantId}

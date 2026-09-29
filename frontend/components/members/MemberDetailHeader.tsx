@@ -1,7 +1,6 @@
 import { ArrowLeft, Loader2, Phone, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { GhostBadge } from "./GhostBadge";
 import { LinkedUserPill } from "./LinkedUserPill";
 import type { MemberResponse } from "@/lib/types";
@@ -17,17 +16,13 @@ export function MemberDetailHeader({ tenantId, member, loading }: Props) {
   return (
     <header className="space-y-3">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Button
-          asChild
-          variant="ghost"
-          size="sm"
-          className="h-8 rounded-md -ml-2"
+        <Link
+          href={`/t/${tenantId}/members`}
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md hover:bg-muted transition-colors"
         >
-          <Link href={`/t/${tenantId}/members`}>
-            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-            Members
-          </Link>
-        </Button>
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Members
+        </Link>
       </div>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card p-5 md:p-6 rounded-xl border border-border">
         <div className="space-y-2 min-w-0">

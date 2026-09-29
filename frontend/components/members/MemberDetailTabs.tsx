@@ -1,7 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { BalanceBadge } from "@/components/BalanceBadge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GhostBadge } from "./GhostBadge";
 import { LinkedUserPill } from "./LinkedUserPill";
@@ -101,11 +100,22 @@ export function MemberDetailTabs({
               <div className="space-y-1">
                 <dt className="text-muted-foreground">Balance</dt>
                 <dd>
-                  <BalanceBadge
-                    balance={member.balance}
-                    remainingDebt={member.remaining_debt}
-                    credit={member.credit}
-                  />
+                  <Badge
+                    variant="secondary"
+                    className={`rounded-md ${
+                      member.remaining_debt > 0
+                        ? "bg-destructive/10 text-destructive"
+                        : member.credit > 0
+                        ? "bg-emerald-500/10 text-emerald-600"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {member.remaining_debt > 0
+                      ? formatVnd(member.remaining_debt)
+                      : member.credit > 0
+                      ? formatVnd(member.credit)
+                      : formatVnd(member.balance)}
+                  </Badge>
                 </dd>
               </div>
             </dl>

@@ -80,4 +80,16 @@ export const settings: Dictionary = {
   'settings.toast.pinRemoveFailed': 'Gỡ bỏ mã PIN mời thất bại',
   'settings.toast.pinResetSuccess': 'Mã PIN mời đã được đặt lại thành: {{pin}}',
   'settings.toast.pinResetFailed': 'Đặt lại mã PIN mời thất bại',
+
+  'settings.qr.title': 'Chia sẻ qua QR',
+  'settings.qr.description': 'Ai quét mã QR này bằng điện thoại sẽ vào thẳng luồng đăng ký nhanh.',
+  'settings.qr.copied': 'Đã sao chép liên kết tham gia',
+  'settings.qr.copyFailed': 'Sao chép liên kết thất bại',
+  'settings.qr.rotate': 'Xoay mã chia sẻ',
+  'settings.qr.rotating': 'Đang xoay...',
+  'settings.qr.rotated': 'Đã xoay mã chia sẻ. Mã QR cũ không còn dùng được nữa.',
+  'settings.qr.rotateFailed': 'Xoay mã chia sẻ thất bại',
+  'settings.qr.loadFailed': 'Tải mã chia sẻ thất bại',
+  'settings.qr.unavailable': 'Chưa có mã chia sẻ. Bấm xoay để tạo.',
+  'settings.qr.alt': 'Mã QR đăng ký nhanh',
 };

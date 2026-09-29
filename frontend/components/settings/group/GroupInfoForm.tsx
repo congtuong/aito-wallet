@@ -11,6 +11,8 @@ import { tenantApi } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
 import type { TenantResponse } from "@/lib/types";
 
+import { QrCard } from "./QrCard";
+
 interface GroupInfoFormProps {
   tenant: TenantResponse;
   tenantId: string;
@@ -88,6 +90,10 @@ export function GroupInfoForm({
           {t("settings.group.inviteHelp")}
         </p>
       </div>
+
+      <Separator />
+
+      <QrCard tenantId={tenantId} />
     </div>
   );
 }

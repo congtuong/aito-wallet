@@ -80,4 +80,16 @@ export const settings: Dictionary = {
   'settings.toast.pinRemoveFailed': 'Failed to remove invite PIN',
   'settings.toast.pinResetSuccess': 'Invite PIN successfully reset to: {{pin}}',
   'settings.toast.pinResetFailed': 'Failed to reset invite PIN',
+
+  'settings.qr.title': 'Share via QR',
+  'settings.qr.description': 'Anyone scanning this QR with their phone camera lands on the quick-register flow.',
+  'settings.qr.copied': 'Join link copied to clipboard',
+  'settings.qr.copyFailed': 'Failed to copy link',
+  'settings.qr.rotate': 'Rotate share token',
+  'settings.qr.rotating': 'Rotating...',
+  'settings.qr.rotated': 'Share token rotated. Old QR codes no longer work.',
+  'settings.qr.rotateFailed': 'Failed to rotate share token',
+  'settings.qr.loadFailed': 'Failed to load share token',
+  'settings.qr.unavailable': 'Share token unavailable. Rotate to generate one.',
+  'settings.qr.alt': 'Quick-register QR code',
 };

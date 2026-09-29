@@ -23,6 +23,7 @@ interface AuthContextValue {
     name: string,
     phone?: string,
   ) => Promise<void>
+  saveSession: (response: AuthResponse) => Promise<void>
   logout: () => void
 }
 
@@ -135,6 +136,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [handleAuth],
   )
 
+  const saveSession = useCallback(async (response: AuthResponse) => {
+    // Store tokens + fetch me. Used by flows where the backend already
+    // returned an AuthResponse (e.g. /api/join/claim). Mirrors the
+    // shape of `handleAuth` but without re-fetching tokens.
+    setIsLoading(true)
+    try {
+      localStorage.setItem('accessToken', response.access_token)
+      localStorage.setItem('refreshToken', response.refresh_token)
+      setAccessToken(response.access_token)
+      setRefreshToken(response.refresh_token)
+      window.dispatchEvent(new Event('auth-token-updated'))
+      try {
+        const me = await authApi.me()
+        setUser(me)
+      } catch (err) {
+        const status =
+          err instanceof ApiError ? err.status : 0
+        if (status === 401) {
+          localStorage.removeItem('accessToken')
+          localStorage.removeItem('refreshToken')
+          setAccessToken(null)
+          setRefreshToken(null)
+          setUser(null)
+        }
+      }
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
   const logout = useCallback(() => {
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
@@ -155,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, login, register, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, login, register, saveSession, logout }}
     >
       {children}
     </AuthContext.Provider>

@@ -21,6 +21,7 @@ import { guide } from "./guide";
 import { settlement } from "./settlement";
 import { ghost } from "./ghost";
 import { events } from "./events";
+import { joinQr } from "./join-qr";
 import { Dictionary } from "../../types";
 
 export const enMessages: Dictionary = {
@@ -47,4 +48,5 @@ export const enMessages: Dictionary = {
   ...settlement,
   ...ghost,
   ...events,
+  ...joinQr,
 };

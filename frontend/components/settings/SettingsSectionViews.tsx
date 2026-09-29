@@ -53,6 +53,7 @@ export function SettingsGroupView(props: SettingsSectionProps) {
             title={t("settings.group.title")}
             description={t("settings.group.desc")}
             icon={Building2}
+            tone="primary"
             summary={
               <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40 max-w-[240px] truncate">
                 {tenantName || "—"} • Invite: {tenant.invite_code || "—"}
@@ -76,6 +77,7 @@ export function SettingsGroupView(props: SettingsSectionProps) {
             title={t("settings.pin.title")}
             description={t("settings.pin.desc")}
             icon={Key}
+            tone="amber"
             summary={
               <span
                 className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${tenant.has_pin ? "text-accent bg-accent/10 border-emerald-500/20" : "text-accent bg-accent/10 border-amber-500/20"}`}
@@ -121,6 +123,7 @@ export function SettingsAiView(props: SettingsSectionProps) {
         title={t("settings.ai.title")}
         description={t("settings.ai.desc")}
         icon={Bot}
+        tone="violet"
         summary={
           <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
             {providerLabel} •{" "}
@@ -156,6 +159,7 @@ export function SettingsTelegramView(props: SettingsSectionProps) {
         title={t("settings.telegram.title")}
         description={t("settings.telegram.desc")}
         icon={Send}
+        tone="accent"
         summary={
           <span
             className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${isLinked ? "text-accent bg-accent/10 border-emerald-500/20" : "text-muted-foreground bg-muted/60 dark:bg-muted/30 border-border/40"}`}

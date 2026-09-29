@@ -106,7 +106,7 @@ export function MemberDetailTabs({
                       member.remaining_debt > 0
                         ? "bg-destructive/10 text-destructive"
                         : member.credit > 0
-                        ? "bg-emerald-500/10 text-emerald-600"
+                        ? "bg-accent/10 text-accent"
                         : "bg-muted text-muted-foreground"
                     }`}
                   >

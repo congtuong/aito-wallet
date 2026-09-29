@@ -67,7 +67,7 @@ export function MembersBalancesView({ members, onSettlePair }: Props) {
                     <div className="absolute left-1/2 top-0 bottom-0 w-px bg-border" />
                     {positive ? (
                       <div
-                        className="absolute right-1/2 top-0 bottom-0 bg-emerald-500 rounded-l-sm"
+                        className="absolute right-1/2 top-0 bottom-0 bg-accent rounded-l-sm"
                         style={{ width: `${pct}%` }}
                       />
                     ) : (
@@ -78,7 +78,7 @@ export function MembersBalancesView({ members, onSettlePair }: Props) {
                     )}
                   </div>
                   <span
-                    className={`tabular-nums text-xs font-semibold ${positive ? "text-emerald-600" : "text-destructive"}`}
+                    className={`tabular-nums text-xs font-semibold ${positive ? "text-accent" : "text-destructive"}`}
                   >
                     {positive ? "+" : "−"}
                     {formatVnd(Math.abs(b.netPosition))}

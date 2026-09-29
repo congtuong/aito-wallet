@@ -240,7 +240,7 @@ function SummaryTile({
   const toneClass =
     tone === "destructive"
       ? "text-destructive"
-      : "text-emerald-600 dark:text-emerald-400";
+      : "text-accent dark:text-accent";
   return (
     <div className="rounded-lg border border-border bg-card p-3 space-y-1">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -327,7 +327,7 @@ function PairRow({
   const toneClass =
     direction === "owe"
       ? "text-destructive"
-      : "text-emerald-600 dark:text-emerald-400";
+      : "text-accent dark:text-accent";
   const amountPrefix = direction === "owe" ? "-" : "+";
   const hasTransfers = pair.transfers && pair.transfers.length > 0;
 
@@ -357,7 +357,7 @@ function PairRow({
               {pair.paid_amount > 0 && (
                 <>
                   {" · "}
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-accent dark:text-accent">
                     {formatVnd(pair.paid_amount)} paid
                   </span>
                 </>
@@ -415,7 +415,7 @@ function TransferLine({
   const toneClass =
     direction === "owe"
       ? "text-destructive"
-      : "text-emerald-600 dark:text-emerald-400";
+      : "text-accent dark:text-accent";
   const amountPrefix = direction === "owe" ? "-" : "+";
   const dateLabel = new Date(transfer.created_at).toLocaleDateString();
   const statusBadge = <StatusBadge status={transfer.status} />;
@@ -454,7 +454,7 @@ function StatusBadge({ status }: { status: string }) {
     return (
       <Badge
         variant="secondary"
-        className="bg-amber-500/10 text-amber-700 dark:text-amber-400 rounded-md"
+        className="bg-accent/10 text-accent dark:text-accent rounded-md"
         title="Pending"
       >
         <CircleDashed className="h-3 w-3" />
@@ -465,7 +465,7 @@ function StatusBadge({ status }: { status: string }) {
     return (
       <Badge
         variant="secondary"
-        className="bg-sky-500/10 text-sky-700 dark:text-sky-400 rounded-md"
+        className="bg-accent/10 text-accent dark:text-accent rounded-md"
         title="In review"
       >
         <Loader2 className="h-3 w-3" />

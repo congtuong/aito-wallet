@@ -71,7 +71,7 @@ export function CollapsibleSettingCard({
 
   const borderClass = isDestructive
     ? isOpen
-      ? "ring-1 ring-rose-500/20 border-rose-500/30 shadow-lg shadow-rose-500/5 bg-card/95"
+      ? "ring-1 ring-rose-500/20 border-destructive/30 shadow-lg shadow-rose-500/5 bg-card/95"
       : "border-border shadow-sm hover:border-rose-500/20 bg-card hover:bg-card/90"
     : isOpen
     ? "ring-1 ring-primary/20 border-primary/30 shadow-lg shadow-primary/5 bg-card/95"
@@ -79,13 +79,13 @@ export function CollapsibleSettingCard({
 
   const iconContainerClass = isDestructive
     ? isOpen
-      ? "bg-rose-500/20 text-rose-600 dark:text-rose-400"
+      ? "bg-rose-500/20 text-destructive"
       : "bg-muted text-muted-foreground"
     : isOpen
     ? "bg-primary/20 text-primary"
     : "bg-muted text-muted-foreground";
 
-  const titleClass = isDestructive && isOpen ? "text-rose-600 dark:text-rose-400" : "text-foreground";
+  const titleClass = isDestructive && isOpen ? "text-destructive" : "text-foreground";
 
   return (
     <Card className={`transition-all duration-300 border ${borderClass}`}>

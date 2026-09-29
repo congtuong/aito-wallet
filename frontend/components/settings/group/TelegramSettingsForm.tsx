@@ -62,7 +62,7 @@ export function TelegramSettingsForm({
         <div>
           <p className="text-sm font-medium">{t("settings.telegram.status")}</p>
           {telegramStatus?.is_linked ? (
-            <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+            <p className="text-sm text-accent font-medium">
               {t("settings.telegram.linked")} ✅
             </p>
           ) : (

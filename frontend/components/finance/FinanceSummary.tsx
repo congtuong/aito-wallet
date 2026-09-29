@@ -96,7 +96,7 @@ export function FinanceSummary({ tenantId, currentMemberId }: Props) {
                   netIsZero
                     ? "text-foreground"
                     : netIsPositive
-                      ? "text-emerald-600 dark:text-emerald-400"
+                      ? "text-accent dark:text-accent"
                       : "text-destructive"
                 }`}
               >
@@ -125,7 +125,7 @@ export function FinanceSummary({ tenantId, currentMemberId }: Props) {
                 netIsZero
                   ? "bg-muted text-muted-foreground"
                   : netIsPositive
-                    ? "bg-emerald-500/10 text-emerald-600"
+                    ? "bg-accent/10 text-accent"
                     : "bg-destructive/10 text-destructive"
               }`}
             >
@@ -141,7 +141,7 @@ export function FinanceSummary({ tenantId, currentMemberId }: Props) {
                 <span className="tabular-nums">{formatVnd(myRemaining)}</span>
               </span>
               <span className="h-3 w-px bg-border" />
-              <span className="flex items-center gap-1 text-emerald-600">
+              <span className="flex items-center gap-1 text-accent">
                 <ArrowDownRight className="h-3 w-3" />
                 <span className="tabular-nums">{formatVnd(myCredit)}</span>
               </span>
@@ -167,7 +167,7 @@ export function FinanceSummary({ tenantId, currentMemberId }: Props) {
                   : t("finance.summary.outgoingHint")}
               </p>
             </div>
-            <div className="h-9 w-9 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+            <div className="h-9 w-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
               <Receipt className="h-4 w-4" />
             </div>
           </div>

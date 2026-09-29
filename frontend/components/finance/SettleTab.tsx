@@ -508,8 +508,8 @@ function DebtPanel({
       amount: "text-destructive",
     },
     emerald: {
-      icon: "bg-emerald-500/10 text-emerald-600",
-      amount: "text-emerald-600",
+      icon: "bg-accent/10 text-accent",
+      amount: "text-accent",
     },
   }[tone];
 
@@ -595,8 +595,8 @@ const MetricChip = memo(function MetricChip({
 }) {
   const toneClasses = {
     destructive: "text-destructive",
-    emerald: "text-emerald-600",
-    amber: "text-amber-600",
+    emerald: "text-accent",
+    amber: "text-accent",
   }[tone];
   return (
     <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-card p-3">

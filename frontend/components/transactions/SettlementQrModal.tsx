@@ -154,9 +154,9 @@ export function SettlementQrModal({
 
       {isPaid ? (
         /* Paid State */
-        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 w-full">
-          <CheckCircle2 className="h-10 w-10 text-emerald-600" />
-          <span className="font-bold text-emerald-600">
+        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-accent/10 border border-emerald-500/20 w-full">
+          <CheckCircle2 className="h-10 w-10 text-accent" />
+          <span className="font-bold text-accent">
             {t("settlement.qr.paid")}
           </span>
         </div>
@@ -165,7 +165,7 @@ export function SettlementQrModal({
           {/* QR Code */}
           <div className="relative group">
             <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
-            <div className="relative bg-white p-6 rounded-[2rem] shadow-2xl border border-primary/10">
+            <div className="relative bg-card p-6 rounded-[2rem] shadow-2xl border border-primary/10">
               {qrDataUrl ? (
                 <Image
                   src={qrDataUrl}
@@ -276,7 +276,7 @@ export function SettlementQrModal({
                       const over = parseAmountInput(customAmount) - remaining;
                       if (customAmount && over > 0) {
                         return (
-                          <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-300">
+                          <div className="rounded-xl bg-accent/10 border border-amber-500/20 p-3 text-xs text-accent">
                             <p className="font-bold">{t("settlement.qr.overpaymentWarning")}</p>
                             <p className="mt-1">
                               {t("settlement.qr.creditCreated", {

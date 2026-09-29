@@ -93,11 +93,11 @@ export interface FinanceTabState {
 function getTransferStatusColor(status: string) {
   switch (status) {
     case "pending":
-      return "bg-amber-500/10 text-amber-600 border-amber-500/20";
+      return "bg-accent/10 text-accent border-amber-500/20";
     case "progressing":
       return "bg-blue-500/10 text-blue-600 border-blue-500/20";
     case "completed":
-      return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
+      return "bg-accent/10 text-accent border-emerald-500/20";
     case "rejected":
       return "bg-destructive/10 text-destructive border-destructive/20";
     default:
@@ -124,7 +124,7 @@ function TabSummary({
 }) {
   const tones = {
     destructive: "text-destructive",
-    emerald: "text-emerald-600 dark:text-emerald-400",
+    emerald: "text-accent dark:text-accent",
     primary: "text-foreground",
   } as const;
   return (
@@ -284,8 +284,8 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
               <CardContent className="p-0">
                 <div className="flex items-center justify-between p-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-9 w-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                      <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+                    <div className="h-9 w-9 rounded-lg bg-accent/10 flex items-center justify-center shrink-0">
+                      <ArrowDownLeft className="h-4 w-4 text-accent" />
                     </div>
                     <div className="min-w-0">
                       <p className="font-medium truncate">
@@ -305,7 +305,7 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <div className="text-right shrink-0">
-                      <p className="font-semibold text-emerald-600">
+                      <p className="font-semibold text-accent">
                         +{formatVnd(payment?.amount || 0)}
                       </p>
                       <Badge

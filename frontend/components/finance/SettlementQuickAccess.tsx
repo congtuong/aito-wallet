@@ -38,7 +38,7 @@ export function SettlementQuickAccess({
   return (
     <div className="bg-card border border-primary/40 p-5 rounded-xl flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="space-y-1 text-center md:text-left">
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 text-xs font-medium">
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-accent/10 text-accent text-xs font-medium">
           <QrCode className="h-3 w-3" />
           {t("finance.settlement.actionRequired")}
         </div>

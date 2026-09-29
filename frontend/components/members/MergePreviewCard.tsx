@@ -88,7 +88,7 @@ export function MergePreviewCard({ preview }: Props) {
       {preview.ghost_link_will_absorb && (
         <div
           data-testid="merge-ghost-warning"
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400"
+          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-accent/10 px-3 py-2 text-sm text-accent dark:text-accent"
         >
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
           <span>
@@ -102,7 +102,7 @@ export function MergePreviewCard({ preview }: Props) {
         <ul className="space-y-1 text-sm text-muted-foreground">
           {preview.warnings.map((warning, idx) => (
             <li key={idx} className="flex items-start gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 mt-1 shrink-0 text-amber-500" />
+              <AlertTriangle className="h-3.5 w-3.5 mt-1 shrink-0 text-accent" />
               <span>{warning}</span>
             </li>
           ))}

@@ -78,7 +78,7 @@ export function SettingsGroupView(props: SettingsSectionProps) {
             icon={Key}
             summary={
               <span
-                className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${tenant.has_pin ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500/20" : "text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20 border-amber-500/20"}`}
+                className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${tenant.has_pin ? "text-accent bg-accent/10 border-emerald-500/20" : "text-accent bg-accent/10 border-amber-500/20"}`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${tenant.has_pin ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`}
@@ -158,7 +158,7 @@ export function SettingsTelegramView(props: SettingsSectionProps) {
         icon={Send}
         summary={
           <span
-            className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${isLinked ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 border-emerald-500/20" : "text-muted-foreground bg-muted/60 dark:bg-muted/30 border-border/40"}`}
+            className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${isLinked ? "text-accent bg-accent/10 border-emerald-500/20" : "text-muted-foreground bg-muted/60 dark:bg-muted/30 border-border/40"}`}
           >
             {isLinked && (
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -195,7 +195,7 @@ export function SettingsDangerView(props: SettingsSectionProps) {
         description={t("settings.danger.desc")}
         icon={ShieldAlert}
         summary={
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-500/20 px-3 py-1 rounded-full border border-rose-500/20">
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-destructive bg-destructive/10 px-3 py-1 rounded-full border border-rose-500/20">
             {t("settings.danger.title")}
           </span>
         }

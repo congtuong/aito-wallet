@@ -152,13 +152,13 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
             {t("recurring.summary.total", { count: summary.total })}
           </span>
           <span className="h-3 w-px bg-border" />
-          <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+          <span className="text-accent dark:text-accent font-medium">
             {t("recurring.summary.active", { count: summary.active })}
           </span>
           {summary.paused > 0 && (
             <>
               <span className="h-3 w-px bg-border" />
-              <span className="text-amber-600 dark:text-amber-400 font-medium">
+              <span className="text-accent dark:text-accent font-medium">
                 {t("recurring.summary.paused", { count: summary.paused })}
               </span>
             </>
@@ -200,7 +200,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
                       <div
                         className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
                           item.is_active
-                            ? "bg-emerald-500/10 text-emerald-600"
+                            ? "bg-accent/10 text-accent"
                             : "bg-muted text-muted-foreground"
                         }`}
                       >
@@ -270,7 +270,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
                           className={`h-3 w-3 mr-1 ${
                             item.is_active
                               ? "text-orange-500"
-                              : "text-emerald-600"
+                              : "text-accent"
                           }`}
                         />
                         {item.is_active

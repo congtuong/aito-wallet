@@ -115,7 +115,7 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
 
       {/* Actions */}
       {isPaid ? (
-        <div className="flex items-center gap-2 text-sm text-emerald-600 font-medium">
+        <div className="flex items-center gap-2 text-sm text-accent font-medium">
           <CheckCircle2 className="h-4 w-4" />
           {t('notifications.actions.settlement.alreadyPaid')}
         </div>

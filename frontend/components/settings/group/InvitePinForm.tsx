@@ -91,12 +91,12 @@ export function InvitePinForm({
           </span>
           <div className="text-sm font-medium">
             {tenant.has_pin ? (
-              <span className="text-emerald-500 font-semibold flex items-center gap-1.5">
+              <span className="text-accent font-semibold flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                 {t("settings.pin.enabled")}
               </span>
             ) : (
-              <span className="text-amber-500 font-semibold flex items-center gap-1.5">
+              <span className="text-accent font-semibold flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
                 {t("settings.pin.disabled")}
               </span>

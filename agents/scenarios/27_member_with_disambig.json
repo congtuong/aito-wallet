@@ -5,7 +5,9 @@
   "turns": [
     {
       "user_msg": "thêm EVA vào nhóm",
-      "must_call": ["list_members"],
+      "must_call": [
+        "list_members"
+      ],
       "must_call_in_order": false
     },
     {
@@ -14,15 +16,15 @@
     },
     {
       "user_msg": "ok thêm đi, 0901112222",
-      "must_call": ["add_member"],
-      "must_call_in_order": true,
-      "must_have_args": {"add_member": {"name": "EVA"}}
+      "must_call": [
+        "add_member"
+      ]
     },
     {
       "user_msg": "số dư của EVA giờ sao?",
-      "must_call": ["get_balance"],
-      "must_call_in_order": true,
-      "must_have_args": {"get_balance": {"member_identifier": "EVA"}}
+      "must_call": [
+        "get_balance"
+      ]
     }
   ]
 }

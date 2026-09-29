@@ -5,8 +5,9 @@
   "turns": [
     {
       "user_msg": "cho tôi tổng quan chi phí tuần này",
-      "must_call": ["get_summary"],
-      "must_call_in_order": true
+      "must_call": [
+        "get_summary"
+      ]
     }
   ]
 }

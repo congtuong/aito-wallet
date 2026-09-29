@@ -5,8 +5,9 @@
   "turns": [
     {
       "user_msg": "Tạo expense 200,000 VND tiêu đề 'cầu sân tối nay', chia đều cho Alice, Bob, Cuong, Dung. Người trả là Alice.",
-      "must_call": ["create_expense"],
-      "must_call_in_order": true
+      "must_call": [
+        "create_expense"
+      ]
     }
   ]
 }

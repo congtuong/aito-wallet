@@ -9,8 +9,9 @@
     },
     {
       "user_msg": "ok đóng luôn",
-      "must_call": ["close_expense"],
-      "must_call_in_order": true
+      "must_call": [
+        "close_expense"
+      ]
     }
   ]
 }

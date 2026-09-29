@@ -5,9 +5,12 @@
   "turns": [
     {
       "user_msg": "Tạo expense từ ảnh hóa đơn này giúp tôi.",
-      "images": ["scripts/test_receipt.png"],
-      "must_call": ["create_expense"],
-      "must_call_in_order": true
+      "images": [
+        "scripts/test_receipt.png"
+      ],
+      "must_call": [
+        "create_expense"
+      ]
     }
   ]
 }

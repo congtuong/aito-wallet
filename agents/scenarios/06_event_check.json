@@ -5,8 +5,9 @@
   "turns": [
     {
       "user_msg": "event tuần này có gì?",
-      "must_call": ["list_events"],
-      "must_call_in_order": true
+      "must_call": [
+        "list_events"
+      ]
     }
   ]
 }

@@ -5,8 +5,9 @@
   "turns": [
     {
       "user_msg": "liệt kê các khoản chi booking tháng này",
-      "must_call": ["list_expenses"],
-      "must_call_in_order": true
+      "must_call": [
+        "list_expenses"
+      ]
     }
   ]
 }

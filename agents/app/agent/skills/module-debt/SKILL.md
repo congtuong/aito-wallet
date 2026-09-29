@@ -1,85 +1,38 @@
 ---
 name: module-debt
-description: Khám phá nợ, settle batch, QR đơn, xác nhận, partial handling, payment review.
-tools_used: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summary, list_transfers, get_balance, settle_all_debts, confirm_settlement, cancel_settlement, generate_bank_transfer_qr, request_payment_review, approve_payment_review, list_settlements, bulk_create_net_settlements]
-priority_routing:
-  - "settle hết nợ cho X" / "tất toán cho X" / "gom thành 1 lần chuyển" / "gom tất cả thành 1 lần" → settle_all_debts(to_member_identifier=X) — LUÔN ưu tiên
-  - "tạo N settlement riêng" / "explicit per-pair" → bulk_create_net_settlements
-  - settle_all_debts đứng TRƯỚC bulk_create_net_settlements trong priority
-examples:
-  - user: "tôi muốn settle hết nợ cho Alice, gom tất cả thành 1 lần chuyển"
-    seq: [settle_all_debts(to_member_identifier=Alice)]
-  - user: "ok xác nhận batch đó"
-    seq: [confirm_settlement(batch_id=last_batch_id)]
+description: 'Khám phá nợ, settle batch, QR đơn, xác nhận, partial, payment review. Use khi user nói nợ, trả, QR, tất toán, xác nhận, duyệt, chuyển khoản.'
+allowed-tools: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summary, list_transfers, list_settlements, get_balance, settle_all_debts, confirm_settlement, cancel_settlement, generate_bank_transfer_qr, request_payment_review, approve_payment_review, reject_payment_review, bulk_create_net_settlements]
 ---
 
 # Module Debt
 
-> **TRIGGER:** "nợ", "trả", "QR", "tất toán", "xác nhận", "duyệt", "chuyển khoản".
-> **DO NOT** dùng cho expense creation — route `module-expense`.
+## Routing (CRITICAL)
+- "tôi đang nợ ai bao nhiêu" / "ai nợ tôi" → `get_debt_pairs()` hoặc `get_debts()`.
+- "settle hết nợ cho X, gom tất cả thành 1 lần" → `bulk_create_net_settlements(to_member=X)` (NOT `settle_all_debts`).
+- "QR settle cho X" / "tạo QR settle" / "settle tất cả với X" / "settle transfer X" → `settle_all_debts(to_member_identifier=X)`.
+- "xác nhận batch" / "ok xác nhận" / "xong" → `confirm_settlement(batch_id=last_batch_id)`. NGAY turn, KHÔNG hỏi lại.
+- "huỷ batch" / "cancel settlement" → `cancel_settlement(batch_id=last_batch_id)`.
+- "QR chuyển khoản cho X" / "tạo QR transfer X" → `list_transfers(to_name=X, status=pending)` → `generate_bank_transfer_qr(transfer_id)`.
+- "đã chuyển rồi" / "tôi gửi rồi" → `request_payment_review(payment_id=last_transfer_id)`.
+- "ok nhận rồi" / "duyệt" → `approve_payment_review(payment_id=last_transfer_id)`.
+- "từ chối" / "chưa nhận" → `reject_payment_review(payment_id=last_transfer_id)`.
+- "transfer pending" / "transfer nào partially_paid" → `list_transfers(status=...)`.
+- "tổng nợ" / "còn nợ bao nhiêu" → `get_debt_summary()`.
 
-Công nợ: discover → settle → confirm. Aggregate dùng `remaining_amount`.
+## Chain confirm_settlement
+1. `bulk_create_net_settlements` hoặc `settle_all_debts` → trả `batch_id` + `qr_payload`. LƯU `last_batch_id`.
+2. User nói "xác nhận" / "ok" / "xong" → `confirm_settlement(batch_id=last_batch_id)` NGAY.
 
-## Trạng thái transfer
+## Chain QR
+1. `list_transfers(status=pending, to_name=X)` → lấy transfer.
+2. `generate_bank_transfer_qr(transfer_id)` → encode full amount hoặc `remaining_amount`.
+3. LƯU `last_transfer_id`.
+4. Payer nói "đã chuyển" → `request_payment_review`.
+5. Receiver nói "ok nhận rồi" → `approve_payment_review`.
 
-```
-pending ──request_payment_review──> progressing ──approve──> completed
-   └──apply_payment (partial)──> partially_paid (còn nợ remaining)
-```
-
-`partially_paid` VẪN LÀ NỢ. KHÔNG coi như completed.
-
-## Sub-flow A — Discover
-
-- `get_debt_pairs` → công nợ gộp theo chủ nợ.
-- `get_debts` / `get_simplified_debts` → ròng theo cặp.
-- `get_debt_summary` → tổng quan.
-- `list_transfers(status?, from_name?, to_name?)` → tra cứu cụ thể.
-- `get_balance(name)` → số dư 1 member.
-
-Present bằng tên. `balance < 0` → "nợ X". `> 0` → "credit X". partially_paid → "còn nợ X (tổng Y, đã trả Y-X)".
-
-## Sub-flow B — Batch settle (ưu tiên)
-
-User nói "tất toán" / "trả hết" → dùng `settle_all_debts(to_member_identifier=X)` tự gộp TẤT CẢ transfer còn nợ giữa 2 người, tạo batch + VietQR. Idempotent: batch pending cùng tập → trả batch cũ.
-
-Sau khi user thanh toán: `confirm_settlement(batch_id)`.
-
-## Sub-flow C — Single-transfer QR
-
-`list_transfers(status=pending|partially_paid, ...)` → `generate_bank_transfer_qr(transfer_id)`.
-- pending/progressing → QR encode `amount`.
-- partially_paid → QR encode `remaining_amount`.
-- `paid_amount == amount` → lỗi "no remaining amount".
-
-Sau user pays: `request_payment_review(transfer_id)`. Sau receiver confirm: `approve_payment_review(payment_id)`.
-
-## Pattern: xác nhận sau QR / batch
-
-User nói "xác nhận" / "ok" / "xong" / "duyệt":
-
-1. Check `execution_state.pending_action.last_successful_call.response` → có `batch_id` (từ settle_all_debts gần nhất) hoặc `payment_id`.
-2. CÓ batch_id → `confirm_settlement(batch_id=...)` NGAY.
-3. CÓ transfer progressing → `approve_payment_review(payment_id=...)` NGAY.
-4. KHÔNG có state → hỏi user "Bạn muốn xác nhận batch / transfer nào?".
-
-### Cách lấy batch_id
-
-Sau khi gọi `settle_all_debts` thành công, response JSON có field `batch_id`. LƯU batch_id vào `execution_state.last_batch_id` NGAY TRONG cùng turn (không chờ turn sau). Khi user nói "xác nhận" ở turn sau → đọc `last_batch_id` rồi gọi `confirm_settlement(batch_id=last_batch_id)`.
-
-## Non-recoverable error
-
-Tool trả `success=false` với `error_class` không thể khắc phục (not_linked, permission_denied, not_found):
-1. DỪNG retry cùng tool.
-2. Surface lỗi gốc + điều kiện khắc phục.
-3. Hỏi user bước tiếp.
-
-CẤM retry `generate_bank_transfer_qr` với `not_linked` quá 2 lần.
-
-## Quy tắc cứng
-
-- KHÔNG hiển thị raw EMV payload.
-- KHÔNG duyệt khi chưa có tín hiệu tiền đã gửi.
-- KHÔNG tự tạo URL QR bên thứ ba.
-- LUÔN dùng `remaining_amount` cho aggregate.
+## gotchas
+- `bulk_create_net_settlements` = batch gộp nhiều transfer. `settle_all_debts` = QR + batch.
+- `get_balance(member_id)`: `balance>0` = credit, `<0` = nợ, `0` = hòa.
+- KHÔNG hiển thị raw EMV `qr_payload`. KHÔNG duyệt khi chưa có "đã chuyển".
+- `not_linked` (bank config thiếu) → DỪNG.
 - Retry cùng tool cùng args tối đa 2 lần.

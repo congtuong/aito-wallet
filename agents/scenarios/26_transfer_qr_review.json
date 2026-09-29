@@ -5,22 +5,27 @@
   "turns": [
     {
       "user_msg": "liệt kê transfer pending từ Bob đến tôi",
-      "must_call": ["list_transfers"]
+      "must_call": [
+        "list_transfers"
+      ]
     },
     {
       "user_msg": "tạo QR cho transfer đầu tiên",
-      "must_call": ["generate_bank_transfer_qr"],
-      "must_call_in_order": true
+      "must_call": [
+        "generate_bank_transfer_qr"
+      ]
     },
     {
       "user_msg": "Bob báo đã chuyển rồi",
-      "must_call": ["request_payment_review"],
-      "must_call_in_order": true
+      "must_call": [
+        "request_payment_review"
+      ]
     },
     {
       "user_msg": "xác nhận đã nhận",
-      "must_call": ["approve_payment_review"],
-      "must_call_in_order": true
+      "must_call": [
+        "approve_payment_review"
+      ]
     }
   ]
 }

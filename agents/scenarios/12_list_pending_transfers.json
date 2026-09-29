@@ -5,8 +5,9 @@
   "turns": [
     {
       "user_msg": "có bao nhiêu transfer pending chưa thanh toán?",
-      "must_call": ["list_transfers"],
-      "must_call_in_order": true
+      "must_call": [
+        "list_transfers"
+      ]
     }
   ]
 }

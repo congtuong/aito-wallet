@@ -5,32 +5,39 @@
   "turns": [
     {
       "user_msg": "liệt kê recurring active",
-      "must_call": ["list_recurring"]
+      "must_call": [
+        "list_recurring"
+      ]
     },
     {
       "user_msg": "chạy recurring cầu sân thứ 3 nào",
-      "must_call": ["execute_recurring"],
-      "must_call_in_order": true
+      "must_call": [
+        "execute_recurring"
+      ]
     },
     {
       "user_msg": "list expense open hiện tại",
-      "must_call": ["list_expenses"],
-      "must_call_in_order": true
+      "must_call": [
+        "list_expenses"
+      ]
     },
     {
       "user_msg": "đóng expense vừa tạo",
-      "must_call": ["close_expense"],
-      "must_call_in_order": true
+      "must_call": [
+        "close_expense"
+      ]
     },
     {
       "user_msg": "tạo QR settle cho tất cả transfer vừa phát sinh từ expense đó",
-      "must_call": ["settle_all_debts"],
-      "must_call_in_order": true
+      "must_call": [
+        "settle_all_debts"
+      ]
     },
     {
       "user_msg": "ok xác nhận",
-      "must_call": ["confirm_settlement"],
-      "must_call_in_order": true
+      "must_call": [
+        "confirm_settlement"
+      ]
     }
   ]
 }

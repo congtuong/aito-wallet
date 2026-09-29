@@ -5,8 +5,9 @@
   "turns": [
     {
       "user_msg": "tôi đang nợ ai bao nhiêu?",
-      "must_call": ["get_debt_pairs"],
-      "must_call_in_order": true
+      "must_call": [
+        "get_debt_pairs"
+      ]
     }
   ]
 }

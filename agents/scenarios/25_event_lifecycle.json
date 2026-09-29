@@ -1,27 +1,31 @@
 {
-    "id": "event_lifecycle",
-    "description": "Event lifecycle: create → vote → close voting → convert (event_tools).",
-    "model": "azure/gpt-6-luna",
-    "turns": [
-        {
-            "user_msg": "tạo event badminton tối thứ 7 lúc 19:00, sân A, Alice tạo, mời Bob Cuong Dung",
-            "must_call": ["create_event"],
-            "must_call_in_order": true
-        },
-        {
-            "user_msg": "vote yes cho event vừa tạo",
-            "must_call": ["event_vote"],
-            "must_call_in_order": true
-        },
-        {
-            "user_msg": "đóng voting event đó",
-            "must_call": ["event_close_voting"],
-            "must_call_in_order": true
-        },
-        {
-            "user_msg": "chuyển event thành expense",
-            "must_call": ["event_convert"],
-            "must_call_in_order": true
-        }
-    ]
+  "id": "event_lifecycle",
+  "description": "Event lifecycle: create → vote → close voting → convert (event_tools).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "tạo event badminton tối thứ 7 lúc 19:00, sân A, Alice tạo, mời Bob Cuong Dung",
+      "must_call": [
+        "create_event"
+      ]
+    },
+    {
+      "user_msg": "vote yes cho event vừa tạo",
+      "must_call": [
+        "event_vote"
+      ]
+    },
+    {
+      "user_msg": "đóng voting event đó",
+      "must_call": [
+        "event_close_voting"
+      ]
+    },
+    {
+      "user_msg": "chuyển event thành expense",
+      "must_call": [
+        "event_convert"
+      ]
+    }
+  ]
 }

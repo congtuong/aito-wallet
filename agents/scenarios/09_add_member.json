@@ -9,8 +9,9 @@
     },
     {
       "user_msg": "ok thêm đi",
-      "must_call": ["add_member"],
-      "must_call_in_order": true
+      "must_call": [
+        "add_member"
+      ]
     }
   ]
 }

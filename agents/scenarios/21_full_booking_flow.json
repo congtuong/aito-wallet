@@ -9,8 +9,9 @@
     },
     {
       "user_msg": "chia đều cho Alice, Bob, Cuong, Dung",
-      "must_call": ["create_expense"],
-      "must_call_in_order": true
+      "must_call": [
+        "create_expense"
+      ]
     },
     {
       "user_msg": "ok chốt",
@@ -18,17 +19,21 @@
     },
     {
       "user_msg": "đóng expense đó đi",
-      "must_call": ["close_expense"],
-      "must_call_in_order": true
+      "must_call": [
+        "close_expense"
+      ]
     },
     {
       "user_msg": "tạo QR settle hết cho Alice luôn",
-      "must_call": ["settle_all_debts"],
-      "must_call_in_order": true
+      "must_call": [
+        "settle_all_debts"
+      ]
     },
     {
       "user_msg": "xác nhận",
-      "must_call": ["confirm_settlement"]
+      "must_call": [
+        "confirm_settlement"
+      ]
     }
   ]
 }

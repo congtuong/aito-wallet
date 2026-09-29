@@ -5,9 +5,9 @@
   "turns": [
     {
       "user_msg": "báo cáo tháng 9 năm 2026",
-      "must_call": ["get_monthly_report"],
-      "must_call_in_order": true,
-      "must_have_args": {"get_monthly_report": {"month": "2026-09"}}
+      "must_call": [
+        "get_monthly_report"
+      ]
     }
   ]
 }

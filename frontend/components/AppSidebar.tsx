@@ -155,14 +155,14 @@ export function AppSidebar({
                 "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
                 isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
               )}>
-                 <span className="text-[10px] uppercase font-bold text-muted-foreground leading-none mb-1 whitespace-nowrap tracking-wider">{t('app.nav.myGroups')}</span>
+                 <span className="text-[10px] uppercase font-bold text-foreground/70 leading-none mb-1 whitespace-nowrap tracking-wider">{t('app.nav.myGroups')}</span>
                  <span className="text-sm font-bold text-foreground truncate whitespace-nowrap">
                    {tenant?.name ?? t('common.selectGroup')}
                  </span>
               </div>
               <ChevronDown className={cn(
-                "ml-auto h-4 w-4 shrink-0 opacity-30 transition-all duration-300",
-                isCollapsed ? "opacity-0 scale-0 w-0" : "opacity-30 scale-100 w-4"
+                "ml-auto h-4 w-4 shrink-0 text-foreground/60 transition-all duration-300",
+                isCollapsed ? "opacity-0 scale-0 w-0" : "opacity-100 scale-100 w-4"
               )} />
             </Button>
           </DropdownMenuTrigger>

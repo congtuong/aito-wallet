@@ -5,6 +5,8 @@ export const members: Dictionary = {
   'members.subtitle': 'Manage your team members, roles, and group balances.',
   'members.shareLink': 'Share Link',
   'members.shareCopied': 'Copied group share link!',
+  'members.shareMissing': 'No share token available for this group.',
+  'members.shareFailed': 'Could not copy share link. Try again.',
   'members.addMember': 'Add Member',
   'members.searchPlaceholder': 'Search members by name or phone...',
   'members.total': '{{count}} Total',

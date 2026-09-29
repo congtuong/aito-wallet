@@ -5,6 +5,8 @@ export const members: Dictionary = {
   'members.subtitle': 'Quản lý thành viên, vai trò và số dư trong nhóm.',
   'members.shareLink': 'Chia sẻ liên kết',
   'members.shareCopied': 'Đã sao chép liên kết chia sẻ nhóm!',
+  'members.shareMissing': 'Nhóm chưa có mã chia sẻ. Vui lòng tạo trong Cài đặt.',
+  'members.shareFailed': 'Không thể sao chép liên kết. Vui lòng thử lại.',
   'members.addMember': 'Thêm thành viên',
   'members.searchPlaceholder': 'Tìm thành viên theo tên hoặc số điện thoại...',
   'members.total': '{{count}} tổng',

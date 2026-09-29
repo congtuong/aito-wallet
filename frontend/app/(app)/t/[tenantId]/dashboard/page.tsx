@@ -14,7 +14,7 @@ import {
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { formatVnd } from "@/lib/api";
+import { formatVnd, shareTokenApi } from "@/lib/api";
 import { useTenantDashboardData } from "@/lib/hooks/use-tenant-dashboard-data";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
@@ -129,10 +129,19 @@ export default function DashboardPage({
         <Button
           variant="outline"
           className="h-9 rounded-lg"
-          onClick={() => {
-            const url = `${window.location.origin}/t/${tenantId}/share`;
-            navigator.clipboard.writeText(url);
-            toast.success(t("dashboard.shareCopied"));
+          onClick={async () => {
+            try {
+              const res = await shareTokenApi.get(tenantId);
+              if (!res.share_token) {
+                toast.error(t("dashboard.shareMissing"));
+                return;
+              }
+              const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
+              await navigator.clipboard.writeText(url);
+              toast.success(t("dashboard.shareCopied"));
+            } catch {
+              toast.error(t("dashboard.shareFailed"));
+            }
           }}
         >
           <Share2 className="mr-2 h-4 w-4" />

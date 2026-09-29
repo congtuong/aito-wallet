@@ -38,7 +38,7 @@ import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
 import { useLocale } from "@/lib/locale-context";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { memberApi, settlementApi, formatVnd } from "@/lib/api";
+import { memberApi, settlementApi, formatVnd, shareTokenApi } from "@/lib/api";
 import type { MemberResponse, DebtPair, MergeResult } from "@/lib/types";
 import { E } from "@/lib/motion/tokens";
 
@@ -324,10 +324,19 @@ export default function MembersPage({
           <Button
             variant="outline"
             className="h-9 rounded-lg"
-            onClick={() => {
-              const url = `${window.location.origin}/t/${tenantId}/share`;
-              navigator.clipboard.writeText(url);
-              toast.success(t("members.shareCopied"));
+            onClick={async () => {
+              try {
+                const res = await shareTokenApi.get(tenantId);
+                if (!res.share_token) {
+                  toast.error(t("members.shareMissing"));
+                  return;
+                }
+                const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
+                await navigator.clipboard.writeText(url);
+                toast.success(t("members.shareCopied"));
+              } catch {
+                toast.error(t("members.shareFailed"));
+              }
             }}
           >
             <Share2 className="mr-2 h-4 w-4" />

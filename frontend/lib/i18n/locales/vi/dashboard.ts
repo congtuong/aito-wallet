@@ -7,6 +7,8 @@ export const dashboard: Dictionary = {
   'dashboard.heroSubtitle': 'Đây là bức tranh tài chính của bạn.',
   'dashboard.shareGroup': 'Chia sẻ nhóm',
   'dashboard.shareCopied': 'Đã sao chép liên kết chia sẻ nhóm!',
+  'dashboard.shareMissing': 'Nhóm chưa có mã chia sẻ. Vui lòng tạo trong Cài đặt.',
+  'dashboard.shareFailed': 'Không thể sao chép liên kết. Vui lòng thử lại.',
   'dashboard.actions.splitExpense': 'Tách khoản chi',
   'dashboard.actions.instantRecording': 'Ghi nhận tức thì',
   'dashboard.actions.recordTopup': 'Ghi nhận nạp tiền',

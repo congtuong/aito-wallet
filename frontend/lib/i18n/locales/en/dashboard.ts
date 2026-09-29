@@ -7,6 +7,8 @@ export const dashboard: Dictionary = {
   'dashboard.heroSubtitle': "Here's your financial snapshot.",
   'dashboard.shareGroup': 'Share Group',
   'dashboard.shareCopied': 'Copied group share link!',
+  'dashboard.shareMissing': 'No share token available for this group.',
+  'dashboard.shareFailed': 'Could not copy share link. Try again.',
   'dashboard.actions.splitExpense': 'Split Expense',
   'dashboard.actions.instantRecording': 'Instant recording',
   'dashboard.actions.recordTopup': 'Record Top-up',

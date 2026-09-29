@@ -446,25 +446,29 @@ class FileUserProfileStore:
         return await self.get(user_id)
 
     async def apply_decay(self, user_id: str) -> UserSkillProfile:
-        """Multiply importance of all active notes by 0.5^(days/half_life)."""
+        """Multiply importance of all active notes by half-life decay factor."""
+        from cortexmem.base import DecayProfile
         from cortexmem.decay import DecayEngine
 
         profile = await self.get(user_id)
         now = datetime.now(timezone.utc)
+        profile_map: dict[str, DecayProfile] = {
+            "episodic": DecayProfile.EPISODIC,
+            "semantic": DecayProfile.SEMANTIC,
+            "procedural": DecayProfile.PROCEDURAL,
+        }
         for n in profile.notes:
-            if not n.is_active():
+            if not n.is_active() or n.decay_profile == "permanent":
                 continue
-            if n.decay_profile == "permanent":
+            profile_enum = profile_map.get(n.decay_profile or "")
+            if profile_enum is None:
                 continue
-            half_life_map = {
-                "episodic": 7,
-                "semantic": 69,
-                "procedural": 693,
-            }
-            half_life_days = half_life_map.get(n.decay_profile, 69)
-            elapsed_days = max(0, (now - n.last_seen_at).days)
-            decay = 0.5 ** (elapsed_days / half_life_days)
-            n.importance = max(0.0, n.importance * decay)
+            score = DecayEngine.compute_decay_score(
+                created_at=n.last_seen_at,
+                profile=profile_enum,
+                reference_time=now,
+            )
+            n.importance = max(0.0, n.importance * score)
         profile.last_decay_at = now
         return await self.save(user_id, profile)
 

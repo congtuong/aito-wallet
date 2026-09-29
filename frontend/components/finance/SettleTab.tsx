@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { toast } from "sonner";
 import {
@@ -579,7 +579,9 @@ function DebtPanel({
   );
 }
 
-function MetricChip({
+// Memoized so the dashboard can re-render without re-painting every chip.
+// Props are scalars (string/number/node identity) — stable equality is cheap.
+const MetricChip = memo(function MetricChip({
   label,
   value,
   tone,
@@ -604,7 +606,7 @@ function MetricChip({
       <p className={`text-sm font-semibold tabular-nums ${toneClasses}`}>{value}</p>
     </div>
   );
-}
+});
 
 function FilterChip({
   active,

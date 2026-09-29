@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import gsap from "gsap";
+import { useEffect, useState } from "react";
 import {
   CalendarDays,
   CalendarPlus,
@@ -12,20 +10,20 @@ import {
   Trash2,
   UserCheck,
   Users,
-  X,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { SidePanel } from "@/components/ui/side-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import { EventStatusPill } from "@/components/events/EventStatusPill";
 import { eventApi } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
+import { useDelayedUnmount } from "@/lib/hooks/use-delayed-unmount";
 import type { AppLocale } from "@/lib/i18n";
 import type { EventDetailResponse, MemberResponse } from "@/lib/types";
 
@@ -98,7 +96,6 @@ export function EventModal({
 }: Props) {
   const { t } = useLocale();
   const intlLocale = toIntlLocale(locale);
-  const panelRef = useRef<HTMLDivElement>(null);
 
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -120,20 +117,8 @@ export function EventModal({
     }
   }, [open, mode, event?.id, prefillDate?.toISOString()]);
 
-  // Slide-in animation matching DayPanel.
-  useEffect(() => {
-    const el = panelRef.current;
-    if (!el || !open) return;
-    const ctx = gsap.context(() => {
-      gsap.from(el, {
-        x: 24,
-        opacity: 0,
-        duration: 0.25,
-        ease: "power2.out",
-      });
-    }, el);
-    return () => ctx.revert();
-  }, [open, mode, event?.id]);
+  // Subtle slide-in on the form contents (SidePanel already animates the shell).
+  useEffect(() => {}, [open, mode, event?.id]);
 
   // Permission gates
   const isHost = !!(event && currentMember && event.created_by_name === currentMember.name);
@@ -147,8 +132,9 @@ export function EventModal({
   const isOpen = event?.status === "open";
   const isVotingClosed = event?.status === "voting_closed";
 
-  if (!open) return null;
-  if (typeof document === "undefined") return null;
+  // Defer unmount so SidePanel can play its close animation.
+  const keepMounted = useDelayedUnmount(open);
+  if (!keepMounted) return null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -277,312 +263,286 @@ export function EventModal({
     titleText = event?.title ?? "";
   }
 
-  const panel = (
-    <>
-      {/* Mobile backdrop (matches DayPanel behaviour). */}
-      <button
-        type="button"
-        aria-label={t("common.cancel")}
-        onClick={onClose}
-        className="md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm animate-in fade-in"
-      />
-      <aside
-        ref={panelRef}
-        className={cn(
-          "fixed z-[60] bg-card border-border shadow-xl",
-          // Mobile: bottom sheet
-          "inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl border-t",
-          "flex flex-col",
-          // Desktop: right side panel — same width as DayPanel (360px)
-          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:w-[360px] md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l md:border-t-0",
-        )}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-2 p-4 border-b border-border">
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-              {eyebrow}
-            </p>
-            <h3 className="text-base font-semibold capitalize truncate flex items-center gap-2">
-              <span className="truncate">{titleText}</span>
-              {mode === "view" && !editing && event && (
-                <EventStatusPill status={event.status} />
-              )}
-            </h3>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0"
-            onClick={onClose}
-            aria-label={t("common.cancel")}
-            disabled={isMutating}
-          >
-            <X className="h-4 w-4" />
-          </Button>
+  return (
+    <SidePanel
+      open={open}
+      onClose={onClose}
+      size="sm"
+      showBackdrop
+      ariaLabel={titleText}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2 p-4 border-b border-border">
+        <div className="min-w-0 flex-1 pr-10">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            {eyebrow}
+          </p>
+          <h3 className="text-base font-semibold capitalize truncate flex items-center gap-2">
+            <span className="truncate">{titleText}</span>
+            {mode === "view" && !editing && event && (
+              <EventStatusPill status={event.status} />
+            )}
+          </h3>
         </div>
+      </div>
 
-        <form
-          onSubmit={submit}
-          className="flex flex-col flex-1 min-h-0"
-        >
-          {/* Scrollable body */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
-            {/* Meta card (view mode) — same card aesthetic as DayPanel events */}
-            {mode === "view" && event && !editing && (
-              <div className="rounded-lg border border-border bg-background p-3 space-y-2">
+      <form
+        onSubmit={submit}
+        className="flex flex-col flex-1 min-h-0"
+      >
+        {/* Scrollable body */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {/* Meta card (view mode) — same card aesthetic as DayPanel events */}
+          {mode === "view" && event && !editing && (
+            <div className="rounded-lg border border-border bg-background p-3 space-y-2">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Users className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {t("events.detail.host")} {event.created_by_name} ·{" "}
+                  {event.vote_count} {t("events.detail.voters")}
+                </span>
+              </div>
+              {event.start_time && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Users className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">
-                    {t("events.detail.host")} {event.created_by_name} ·{" "}
-                    {event.vote_count} {t("events.detail.voters")}
+                  <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {new Date(event.start_time).toLocaleString(intlLocale, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                    {event.end_time
+                      ? ` – ${new Date(event.end_time).toLocaleTimeString(
+                          intlLocale,
+                          { timeStyle: "short" },
+                        )}`
+                      : ""}
                   </span>
                 </div>
-                {event.start_time && (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {new Date(event.start_time).toLocaleString(intlLocale, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                      {event.end_time
-                        ? ` – ${new Date(event.end_time).toLocaleTimeString(
-                            intlLocale,
-                            { timeStyle: "short" },
-                          )}`
-                        : ""}
-                    </span>
-                  </div>
-                )}
-                {event.location && (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{event.location}</span>
-                  </div>
-                )}
-                {event.status === "converted" && event.cash_out_id && (
-                  <a
-                    href={`/t/${tenantId}/finance?cashOut=${event.cash_out_id}`}
-                    className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    {t("events.modal.viewExpense")}
-                  </a>
-                )}
-                {event.description && (
-                  <p className="text-sm text-foreground/90 whitespace-pre-wrap pt-1 border-t border-border/60">
-                    {event.description}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Form fields — rendered as compact card rows */}
-            <div className="rounded-lg border border-border bg-background p-3 space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="ev-title" className="text-xs text-muted-foreground">
-                  {t("events.form.title")}
-                  {!readOnly && " *"}
-                </Label>
-                <Input
-                  id="ev-title"
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  disabled={readOnly || isMutating}
-                  required
-                  maxLength={200}
-                  className="bg-background h-9"
-                />
-              </div>
-
-              {!readOnly && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="ev-desc" className="text-xs text-muted-foreground">
-                    {t("events.form.description")}
-                  </Label>
-                  <Textarea
-                    id="ev-desc"
-                    value={form.description}
-                    onChange={(e) =>
-                      setForm({ ...form, description: e.target.value })
-                    }
-                    disabled={isMutating}
-                    rows={2}
-                    className="bg-background text-sm"
-                  />
+              )}
+              {event.location && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{event.location}</span>
                 </div>
               )}
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="ev-start" className="text-xs text-muted-foreground">
-                    {t("events.form.startTime")}
-                  </Label>
-                  <Input
-                    id="ev-start"
-                    type="datetime-local"
-                    value={form.start_time}
-                    onChange={(e) =>
-                      setForm({ ...form, start_time: e.target.value })
-                    }
-                    disabled={readOnly || isMutating}
-                    className="bg-background h-9 text-xs"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="ev-end" className="text-xs text-muted-foreground">
-                    {t("events.form.endTime")}
-                  </Label>
-                  <Input
-                    id="ev-end"
-                    type="datetime-local"
-                    value={form.end_time}
-                    onChange={(e) =>
-                      setForm({ ...form, end_time: e.target.value })
-                    }
-                    disabled={readOnly || isMutating}
-                    className="bg-background h-9 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="ev-loc" className="text-xs text-muted-foreground">
-                  {t("events.form.location")}
-                </Label>
-                <Input
-                  id="ev-loc"
-                  value={form.location}
-                  onChange={(e) => setForm({ ...form, location: e.target.value })}
-                  disabled={readOnly || isMutating}
-                  maxLength={200}
-                  className="bg-background h-9"
-                />
-              </div>
-
-              {error && (
-                <p className="text-sm text-destructive" role="alert">
-                  {error}
+              {event.status === "converted" && event.cash_out_id && (
+                <a
+                  href={`/t/${tenantId}/finance?cashOut=${event.cash_out_id}`}
+                  className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  {t("events.modal.viewExpense")}
+                </a>
+              )}
+              {event.description && (
+                <p className="text-sm text-foreground/90 whitespace-pre-wrap pt-1 border-t border-border/60">
+                  {event.description}
                 </p>
               )}
             </div>
-          </div>
+          )}
 
-          {/* Footer actions */}
-          <div className="border-t border-border p-3 space-y-2">
-            {/* View-mode actions */}
-            {mode === "view" && event && !editing && (
-              <div className="flex flex-wrap items-center gap-2">
-                {isOpen && (
-                  <Button
-                    type="button"
-                    variant={event.is_joined ? "outline" : "default"}
-                    onClick={handleToggleVote}
-                    disabled={isMutating}
-                    size="sm"
-                    className="h-8"
-                  >
-                    {acting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : event.is_joined ? (
-                      <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                    ) : (
-                      <UserCheck className="mr-1.5 h-3.5 w-3.5" />
-                    )}
-                    {event.is_joined
-                      ? t("events.vote.retract")
-                      : t("events.vote.join")}
-                  </Button>
-                )}
-                {canManage && isOpen && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCloseVoting}
-                    disabled={isMutating}
-                    size="sm"
-                    className="h-8"
-                  >
-                    {t("events.detail.closeVoting")}
-                  </Button>
-                )}
-                {canManage && isVotingClosed && (
-                  <Button
-                    type="button"
-                    onClick={() => onRequestConvert(event.id)}
-                    disabled={isMutating}
-                    size="sm"
-                    className="h-8"
-                  >
-                    {t("events.detail.convert")}
-                  </Button>
-                )}
-                {canManage && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={() => setEditing(true)}
-                  >
-                    {t("events.modal.edit")}
-                  </Button>
-                )}
-                {canManage && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={handleDelete}
-                    disabled={isMutating}
-                    size="sm"
-                    className="h-8 text-destructive hover:text-destructive ml-auto"
-                  >
-                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                    {t("events.detail.delete")}
-                  </Button>
-                )}
+          {/* Form fields — rendered as compact card rows */}
+          <div className="rounded-lg border border-border bg-background p-3 space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="ev-title" className="text-xs text-muted-foreground">
+                {t("events.form.title")}
+                {!readOnly && " *"}
+              </Label>
+              <Input
+                id="ev-title"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                disabled={readOnly || isMutating}
+                required
+                maxLength={200}
+                className="bg-background h-9"
+              />
+            </div>
+
+            {!readOnly && (
+              <div className="space-y-1.5">
+                <Label htmlFor="ev-desc" className="text-xs text-muted-foreground">
+                  {t("events.form.description")}
+                </Label>
+                <Textarea
+                  id="ev-desc"
+                  value={form.description}
+                  onChange={(e) =>
+                    setForm({ ...form, description: e.target.value })
+                  }
+                  disabled={isMutating}
+                  rows={2}
+                  className="bg-background text-sm"
+                />
               </div>
             )}
 
-            {/* Cancel / Save row */}
-            <div className="flex items-center gap-2 justify-end pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={onClose}
-                disabled={isMutating}
-                size="sm"
-                className="h-8"
-              >
-                {t("common.cancel")}
-              </Button>
-              {!readOnly && (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="ev-start" className="text-xs text-muted-foreground">
+                  {t("events.form.startTime")}
+                </Label>
+                <Input
+                  id="ev-start"
+                  type="datetime-local"
+                  value={form.start_time}
+                  onChange={(e) =>
+                    setForm({ ...form, start_time: e.target.value })
+                  }
+                  disabled={readOnly || isMutating}
+                  className="bg-background h-9 text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ev-end" className="text-xs text-muted-foreground">
+                  {t("events.form.endTime")}
+                </Label>
+                <Input
+                  id="ev-end"
+                  type="datetime-local"
+                  value={form.end_time}
+                  onChange={(e) =>
+                    setForm({ ...form, end_time: e.target.value })
+                  }
+                  disabled={readOnly || isMutating}
+                  className="bg-background h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="ev-loc" className="text-xs text-muted-foreground">
+                {t("events.form.location")}
+              </Label>
+              <Input
+                id="ev-loc"
+                value={form.location}
+                onChange={(e) => setForm({ ...form, location: e.target.value })}
+                disabled={readOnly || isMutating}
+                maxLength={200}
+                className="bg-background h-9"
+              />
+            </div>
+
+            {error && (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Footer actions */}
+        <div className="border-t border-border p-3 space-y-2">
+          {/* View-mode actions */}
+          {mode === "view" && event && !editing && (
+            <div className="flex flex-wrap items-center gap-2">
+              {isOpen && (
                 <Button
-                  type="submit"
+                  type="button"
+                  variant={event.is_joined ? "outline" : "default"}
+                  onClick={handleToggleVote}
                   disabled={isMutating}
                   size="sm"
                   className="h-8"
                 >
-                  {submitting ? (
+                  {acting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : mode === "create" ? (
-                    <>
-                      <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
-                      {t("events.form.submitCreate")}
-                    </>
+                  ) : event.is_joined ? (
+                    <XCircle className="mr-1.5 h-3.5 w-3.5" />
                   ) : (
-                    t("events.form.submitUpdate")
+                    <UserCheck className="mr-1.5 h-3.5 w-3.5" />
                   )}
+                  {event.is_joined
+                    ? t("events.vote.retract")
+                    : t("events.vote.join")}
+                </Button>
+              )}
+              {canManage && isOpen && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCloseVoting}
+                  disabled={isMutating}
+                  size="sm"
+                  className="h-8"
+                >
+                  {t("events.detail.closeVoting")}
+                </Button>
+              )}
+              {canManage && isVotingClosed && (
+                <Button
+                  type="button"
+                  onClick={() => onRequestConvert(event.id)}
+                  disabled={isMutating}
+                  size="sm"
+                  className="h-8"
+                >
+                  {t("events.detail.convert")}
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8"
+                  onClick={() => setEditing(true)}
+                >
+                  {t("events.modal.edit")}
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleDelete}
+                  disabled={isMutating}
+                  size="sm"
+                  className="h-8 text-destructive hover:text-destructive ml-auto"
+                >
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                  {t("events.detail.delete")}
                 </Button>
               )}
             </div>
-          </div>
-        </form>
-      </aside>
-    </>
-  );
+          )}
 
-  return createPortal(panel, document.body);
+          {/* Cancel / Save row */}
+          <div className="flex items-center gap-2 justify-end pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onClose}
+              disabled={isMutating}
+              size="sm"
+              className="h-8"
+            >
+              {t("common.cancel")}
+            </Button>
+            {!readOnly && (
+              <Button
+                type="submit"
+                disabled={isMutating}
+                size="sm"
+                className="h-8"
+              >
+                {submitting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : mode === "create" ? (
+                  <>
+                    <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
+                    {t("events.form.submitCreate")}
+                  </>
+                ) : (
+                  t("events.form.submitUpdate")
+                )}
+              </Button>
+            )}
+          </div>
+        </div>
+      </form>
+    </SidePanel>
+  );
 }

@@ -7,6 +7,7 @@ import { CopilotChat } from '@/components/CopilotChat'
 import { CopilotSessionManager } from '@/components/CopilotSessionManager'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
+import { usePrefersReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
 import {
   getInitialCopilotPanelOpen,
   persistCopilotPanelOpen,
@@ -18,6 +19,7 @@ interface CopilotSidePanelProps {
 
 export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
   const { user } = useAuth()
+  const reduced = usePrefersReducedMotion()
   const [isOpen, setIsOpen] = useState(getInitialCopilotPanelOpen)
   const [isMobileOpen, setIsMobileOpen] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -131,14 +133,18 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
     const icon = desktopHeaderIconRef.current
     const halo = desktopHeaderHaloRef.current
 
-    const idleTween = gsap.to(halo, {
-      scale: 1.06,
-      opacity: 0.9,
-      duration: 1.8,
-      repeat: -1,
-      yoyo: true,
-      ease: 'sine.inOut',
-    })
+    // Skip the idle pulse when the user prefers reduced motion — an infinite
+    // yoyo tween keeps the compositor busy even when nothing is happening.
+    const idleTween = reduced
+      ? null
+      : gsap.to(halo, {
+          scale: 1.06,
+          opacity: 0.9,
+          duration: 1.8,
+          repeat: -1,
+          yoyo: true,
+          ease: 'sine.inOut',
+        })
 
     const handleEnter = () => {
       gsap.to(icon, {
@@ -171,11 +177,11 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
     icon.addEventListener('mouseleave', handleLeave)
 
     return () => {
-      idleTween.kill()
+      idleTween?.kill()
       icon.removeEventListener('mouseenter', handleEnter)
       icon.removeEventListener('mouseleave', handleLeave)
     }
-  }, [])
+  }, [reduced])
 
   useEffect(() => {
     if (!desktopHeaderToggleRef.current || !desktopHeaderToggleHaloRef.current) {

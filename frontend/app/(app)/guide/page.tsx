@@ -27,8 +27,21 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Mermaid } from "@/components/Mermaid";
+import dynamic from "next/dynamic";
 import { useLocale } from "@/lib/locale-context";
+
+// Mermaid (~250KB min+gzip) loads on demand; render placeholder until then.
+const Mermaid = dynamic(
+  () => import("@/components/Mermaid").then((m) => m.Mermaid),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex justify-center bg-white p-8 rounded-3xl border border-slate-200 shadow-inner">
+        <div className="h-24 w-24 animate-pulse rounded bg-muted" />
+      </div>
+    ),
+  },
+);
 
 export default function GuidePage() {
   const { t } = useLocale();

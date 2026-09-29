@@ -21,11 +21,13 @@ export default function RootLayout({
           {/* Base Layer */}
           <div className="absolute inset-0 bg-[var(--luminous-base)]" />
 
-          {/* Animated Orbs */}
+          {/* Orbs — static. Animated pulse + heavy blur kept the GPU compositor
+              repainting every tick; static gradient looks the same and costs
+              zero paint time. */}
           <div className="absolute inset-0 opacity-[0.45] dark:opacity-[0.25] mix-blend-multiply dark:mix-blend-screen">
-            <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-[var(--orb-blue)]/30 blur-[120px] animate-pulse" />
-            <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-[var(--orb-emerald)]/30 blur-[150px] animate-pulse [animation-delay:2s]" />
-            <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-full bg-[var(--orb-purple)]/30 blur-[130px] animate-pulse [animation-delay:4s]" />
+            <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-[var(--orb-blue)]/30 blur-[120px]" />
+            <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-[var(--orb-emerald)]/30 blur-[150px]" />
+            <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-full bg-[var(--orb-purple)]/30 blur-[130px]" />
           </div>
 
           {/* Grid & Noise */}

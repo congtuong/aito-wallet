@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { tenantApi } from "@/lib/api";
 import type { TenantResponse } from "@/lib/types";
-import { CopilotSidePanel } from "@/components/CopilotSidePanel";
 import { Button } from "@/components/ui/button";
 import { shouldShowCopilotPanel } from "@/lib/copilot-panel";
 import {
@@ -16,17 +16,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Menu,
-  LogOut,
-  User,
-  Trophy,
-  Building2,
-  Plus,
-} from "lucide-react";
+import { Menu, LogOut, User, Trophy, Building2, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DynamicIslandCopilot } from "@/components/DynamicIslandCopilot";
+
+// CopilotKit runtime (~80KB+ for graphql client + chat UI) loads on demand.
+// First paint ships a tiny stub until the user actually opens the panel.
+const CopilotSidePanel = dynamic(
+  () => import("@/components/CopilotSidePanel").then((m) => m.CopilotSidePanel),
+  { ssr: false },
+);
+const DynamicIslandCopilot = dynamic(
+  () =>
+    import("@/components/DynamicIslandCopilot").then(
+      (m) => m.DynamicIslandCopilot,
+    ),
+  { ssr: false },
+);
 import { AppSidebar } from "@/components/AppSidebar";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -119,9 +125,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const currentTenant = tenants.find((t) => t.id === requestedTenantId);
   const tenantId = currentTenant?.id;
   const showCopilotPanel =
-    mounted &&
-    shouldShowCopilotPanel(pathname) &&
-    !!tenantId;
+    mounted && shouldShowCopilotPanel(pathname) && !!tenantId;
 
   // Only block rendering for tenant-scoped routes while tenant metadata is still loading.
   const isWaitingForTenant = isTenantScopedRoute && !hasLoadedTenants;
@@ -134,7 +138,14 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     if (!currentTenant) {
       router.push("/init");
     }
-  }, [currentTenant, isTenantScopedRoute, isWaitingForTenant, mounted, router, user]);
+  }, [
+    currentTenant,
+    isTenantScopedRoute,
+    isWaitingForTenant,
+    mounted,
+    router,
+    user,
+  ]);
 
   if (!mounted || isLoading || !user || isWaitingForTenant) {
     return (

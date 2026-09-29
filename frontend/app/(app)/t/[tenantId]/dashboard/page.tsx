@@ -21,8 +21,30 @@ import { toIntlLocale } from "@/lib/i18n";
 import { MyPositionCard } from "@/components/dashboard/MyPositionCard";
 import { ThisMonthStats } from "@/components/dashboard/ThisMonthStats";
 import { ActionQueue } from "@/components/dashboard/ActionQueue";
-import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
+import dynamic from "next/dynamic";
 import { QuickActionsCard } from "@/components/dashboard/QuickActionsCard";
+
+// Recharts (~150KB min+gzip + d3 deps) loads on demand; charts render below
+// the fold and are not needed for first paint.
+const DashboardCharts = dynamic(
+  () =>
+    import("@/components/dashboard/DashboardCharts").then(
+      (m) => m.DashboardCharts,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid gap-4 md:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div
+            key={i}
+            className="h-64 rounded-xl border border-border bg-card animate-pulse"
+          />
+        ))}
+      </div>
+    ),
+  },
+);
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { cn } from "@/lib/utils";

@@ -6,6 +6,8 @@ import { Sparkles, Send, PanelRightOpen } from 'lucide-react'
 import { useCopilotChat } from '@copilotkit/react-core'
 import { Button } from '@/components/ui/button'
 import { TextMessage, Role } from '@copilotkit/runtime-client-gql'
+import { usePrefersReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
+import { cn } from '@/lib/utils'
 
 interface DynamicIslandCopilotProps {
   tenantId?: string
@@ -13,43 +15,47 @@ interface DynamicIslandCopilotProps {
 
 type IslandState = 'COMPACT' | 'INPUT'
 
+// Real sizes are CSS-driven. The previous build animated width/height/padding
+// directly via GSAP, which forced a layout reflow every state change. We
+// now keep the layout static and animate only transform/opacity, which the
+// compositor can paint without touching layout.
+const STATE_CLASSES: Record<IslandState, string> = {
+  COMPACT:
+    'w-12 h-12 rounded-full bg-slate-950/90 border border-white/10',
+  INPUT:
+    'w-80 max-w-[calc(100vw-3rem)] h-[52px] rounded-2xl bg-slate-950/95 border border-white/10',
+}
+
 export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
   const { appendMessage } = useCopilotChat()
   const [state, setState] = useState<IslandState>('COMPACT')
   const [inputValue, setInputValue] = useState('')
+  const reduced = usePrefersReducedMotion()
 
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const animateToState = useCallback((nextState: IslandState) => {
-    if (!containerRef.current) return
-
-    const tl = gsap.timeline({
-      defaults: { duration: 0.5, ease: 'expo.out' }
-    })
-
-    if (nextState === 'COMPACT') {
-      tl.to(containerRef.current, {
-        width: '48px',
-        height: '48px',
-        borderRadius: '24px',
-        padding: '0px',
-        backgroundColor: 'rgb(2, 6, 23, 0.9)', // slate-950/90
-      })
-    } else if (nextState === 'INPUT') {
-      tl.to(containerRef.current, {
-        width: '320px',
-        height: '52px',
-        borderRadius: '16px',
-        padding: '0 12px',
-        backgroundColor: 'rgb(2, 6, 23, 0.95)',
-      })
-    }
-  }, [])
-
   useEffect(() => {
-    animateToState(state)
-  }, [state, animateToState])
+    const el = containerRef.current;
+    if (!el) return;
+    if (reduced) {
+      // No motion — let CSS handle the snap.
+      gsap.set(el, { clearProps: "transform,opacity" });
+      return;
+    }
+    // Reveal only — no layout-affecting properties.
+    gsap.fromTo(
+      el,
+      { scale: 0.92, opacity: 0 },
+      {
+        scale: 1,
+        opacity: 1,
+        duration: 0.35,
+        ease: 'expo.out',
+        clearProps: 'transform,opacity',
+      },
+    );
+  }, [state, reduced])
 
   const handleOpenPanel = useCallback(() => {
     window.dispatchEvent(new CustomEvent('copilot-panel-open'))
@@ -82,13 +88,17 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
     <div className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 select-none">
       <div
         ref={containerRef}
-        className="relative flex items-center justify-center overflow-hidden border border-white/10 shadow-2xl backdrop-blur-xl transition-colors duration-300 hover:border-white/20"
+        className={cn(
+          'relative flex items-center justify-center overflow-hidden shadow-2xl backdrop-blur-xl transition-colors duration-300 hover:border-white/20',
+          STATE_CLASSES[state],
+        )}
         onClick={() => state === 'COMPACT' && setState('INPUT')}
       >
         <div className="flex h-full w-full items-center">
           {state === 'COMPACT' && (
             <div className="flex h-12 w-12 items-center justify-center text-primary">
-              <Sparkles className="h-5 w-5 animate-pulse text-white" />
+              {/* Static icon — animate-pulse would force continuous repaints. */}
+              <Sparkles className="h-5 w-5 text-white" />
             </div>
           )}
 

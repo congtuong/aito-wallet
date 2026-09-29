@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { createPortal } from "react-dom";
-import gsap from "gsap";
-import { CalendarPlus, Clock, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CalendarPlus, Clock } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { toIntlLocale } from "@/lib/i18n";
 import type { AppLocale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { EventStatusPill } from "@/components/events/EventStatusPill";
+import { SidePanel } from "@/components/ui/side-panel";
 import { Button } from "@/components/ui/button";
+import { useDelayedUnmount } from "@/lib/hooks/use-delayed-unmount";
 import type { EventListResponse } from "@/lib/types";
 
 interface Props {
@@ -84,22 +84,19 @@ export function DayPanel({
 }: Props) {
   const { t } = useLocale();
   const intlLocale = toIntlLocale(locale);
-  const panelRef = useRef<HTMLDivElement>(null);
 
-  // Slide-in animation.
-  useEffect(() => {
-    const el = panelRef.current;
-    if (!el || !selectedDate) return;
-    const ctx = gsap.context(() => {
-      gsap.from(el, {
-        x: 24,
-        opacity: 0,
-        duration: 0.25,
-        ease: "power2.out",
-      });
-    }, el);
-    return () => ctx.revert();
-  }, [selectedDate?.toISOString()]);
+  // Keep the panel mounted through the exit animation; SidePanel handles the
+  // actual open/close tweens.
+  const keepMounted = useDelayedUnmount(selectedDate != null);
+
+  // Capture the last non-null date so the panel can keep rendering its
+  // body during the close animation after `selectedDate` is cleared.
+  // React 19: derive from state during render instead of writing to a ref
+  // mid-render, which is an anti-pattern (refs are not part of render output).
+  const [viewDate, setViewDate] = useState<Date | null>(selectedDate);
+  if (selectedDate && selectedDate !== viewDate) {
+    setViewDate(selectedDate);
+  }
 
   const hours = useMemo(
     () =>
@@ -124,28 +121,27 @@ export function DayPanel({
 
     // Current-time indicator (if viewing today).
     let y: number | null = null;
-    if (selectedDate) {
+    if (viewDate) {
       const now = new Date();
       const sameDay =
-        now.getFullYear() === selectedDate.getFullYear() &&
-        now.getMonth() === selectedDate.getMonth() &&
-        now.getDate() === selectedDate.getDate();
+        now.getFullYear() === viewDate.getFullYear() &&
+        now.getMonth() === viewDate.getMonth() &&
+        now.getDate() === viewDate.getDate();
       if (sameDay) {
         const mins = (now.getHours() - START_HOUR) * 60 + now.getMinutes();
         if (mins >= 0 && mins <= totalHeight) y = mins;
       }
     }
     return { timed: timedLayouts, allDay: allDayList, nowY: y };
-  }, [events, selectedDate, totalHeight]);
+  }, [events, viewDate, totalHeight]);
 
-  if (!selectedDate) return null;
-  if (typeof document === "undefined") return null;
+  if (!keepMounted || !viewDate) return null;
 
-  const headerLabel = fmtDayHeader(selectedDate, intlLocale);
+  const headerLabel = fmtDayHeader(viewDate, intlLocale);
 
   // Click on an empty hour row → open create modal at that hour.
   const handleHourClick = (hour: number, minute: number) => {
-    const d = new Date(selectedDate);
+    const d = new Date(viewDate);
     d.setHours(hour, minute, 0, 0);
     onCreateClick(d);
   };
@@ -161,180 +157,155 @@ export function DayPanel({
     cancelled: "bg-destructive/10 border-destructive/30 border-l-destructive hover:bg-destructive/20 line-through",
   };
 
-  const panel = (
-    <>
-      {/* Mobile backdrop */}
-      <button
-        type="button"
-        aria-label={t("common.cancel")}
-        onClick={onClose}
-        className="md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm animate-in fade-in"
-      />
-      <aside
-        ref={panelRef}
-        className={cn(
-          "fixed z-50 bg-background border-border shadow-2xl",
-          // Mobile: bottom sheet
-          "inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl border-t",
-          "flex flex-col",
-          // Desktop: right-side panel — matches DebtListPanel sizing (wider).
-          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:w-full md:max-w-2xl md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l md:border-t-0",
-          "xl:max-w-3xl",
-        )}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 p-5 border-b border-border bg-card">
-          <div className="min-w-0">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-              {t("events.dayPanel.heading")}
-            </p>
-            <h3 className="text-base font-semibold truncate">
-              {headerLabel}
-            </h3>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0"
-            onClick={onClose}
-            aria-label={t("common.cancel")}
-          >
-            <X className="h-4 w-4" />
-          </Button>
+  return (
+    <SidePanel
+      open={selectedDate != null}
+      onClose={onClose}
+      size="lg"
+      showBackdrop
+      ariaLabel={t("events.dayPanel.heading")}
+      className="overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 p-5 border-b border-border">
+        <div className="min-w-0 pr-10">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            {t("events.dayPanel.heading")}
+          </p>
+          <h3 className="text-base font-semibold truncate">
+            {headerLabel}
+          </h3>
         </div>
+      </div>
 
-        {/* Quick-create row */}
-        <div className="p-4 border-b border-border bg-card">
-          <Button
-            type="button"
-            className="w-full h-10"
-            onClick={() => handleHourClick(new Date().getHours(), 0)}
-          >
-            <CalendarPlus className="mr-2 h-4 w-4" />
-            {t("events.dayPanel.create")}
-          </Button>
-        </div>
+      {/* Quick-create row */}
+      <div className="p-4 border-b border-border">
+        <Button
+          type="button"
+          className="w-full h-10"
+          onClick={() => handleHourClick(new Date().getHours(), 0)}
+        >
+          <CalendarPlus className="mr-2 h-4 w-4" />
+          {t("events.dayPanel.create")}
+        </Button>
+      </div>
 
-        {/* All-day strip (events without start_time) */}
-        {allDay.length > 0 && (
-          <div className="border-b border-border bg-muted/30 px-4 py-2 space-y-1.5">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
-              {t("events.dayPanel.allDay")}
-            </p>
-            {allDay.map((ev) => (
-              <button
-                key={ev.id}
-                type="button"
-                onClick={() => onEventClick(ev)}
-                className={cn(
-                  "w-full text-left rounded-md border p-2 flex items-center justify-between gap-2 transition-colors",
-                  statusClasses[ev.status],
-                )}
-              >
-                <span className="truncate font-medium text-xs">{ev.title}</span>
-                <EventStatusPill status={ev.status} />
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Timeline body */}
-        <div className="flex-1 overflow-y-auto bg-background">
-          {timed.length === 0 && allDay.length === 0 ? (
-            <div className="text-sm text-muted-foreground text-center py-16 px-6">
-              <Clock className="mx-auto h-8 w-8 mb-2 opacity-40" />
-              {t("events.calendar.emptyDay")}
-            </div>
-          ) : (
-            <div
-              className="relative"
-              style={{ height: `${totalHeight}px` }}
-            >
-              {/* Hour grid */}
-              {hours.map((h, i) => (
-                <div
-                  key={h}
-                  className="absolute left-0 right-0 flex border-t border-border/60"
-                  style={{
-                    top: `${i * HOUR_HEIGHT}px`,
-                    height: `${HOUR_HEIGHT}px`,
-                  }}
-                >
-                  {/* Hour label */}
-                  <button
-                    type="button"
-                    onClick={() => handleHourClick(h, 0)}
-                    className="shrink-0 text-[11px] text-muted-foreground pr-3 pt-1 text-right tabular-nums font-medium hover:text-foreground transition-colors"
-                    style={{ width: `${LABEL_COL}px` }}
-                  >
-                    {i === 0 ? "" : fmtHour(h, intlLocale)}
-                  </button>
-                  {/* Click target for that hour */}
-                  <button
-                    type="button"
-                    onClick={() => handleHourClick(h, 0)}
-                    className="flex-1 hover:bg-muted/30 transition-colors"
-                    aria-label={`Create event at ${fmtHour(h, intlLocale)}`}
-                  />
-                </div>
-              ))}
-
-              {/* Now-indicator */}
-              {nowY != null && (
-                <div
-                  className="absolute left-0 right-0 z-10 pointer-events-none flex items-center"
-                  style={{ top: `${nowY}px` }}
-                >
-                  <div className="shrink-0 flex justify-end pr-3" style={{ width: `${LABEL_COL}px` }}>
-                    <span className="h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background" />
-                  </div>
-                  <div className="flex-1 h-0.5 bg-destructive" />
-                </div>
+      {/* All-day strip (events without start_time) */}
+      {allDay.length > 0 && (
+        <div className="border-b border-border bg-muted/30 px-4 py-2 space-y-1.5">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
+            {t("events.dayPanel.allDay")}
+          </p>
+          {allDay.map((ev) => (
+            <button
+              key={ev.id}
+              type="button"
+              onClick={() => onEventClick(ev)}
+              className={cn(
+                "w-full text-left rounded-md border p-2 flex items-center justify-between gap-2 transition-colors",
+                statusClasses[ev.status],
               )}
+            >
+              <span className="truncate font-medium text-xs">{ev.title}</span>
+              <EventStatusPill status={ev.status} />
+            </button>
+          ))}
+        </div>
+      )}
 
-              {/* Positioned event blocks */}
+      {/* Timeline body */}
+      <div className="flex-1 overflow-y-auto bg-transparent">
+        {timed.length === 0 && allDay.length === 0 ? (
+          <div className="text-sm text-muted-foreground text-center py-16 px-6">
+            <Clock className="mx-auto h-8 w-8 mb-2 opacity-40" />
+            {t("events.calendar.emptyDay")}
+          </div>
+        ) : (
+          <div
+            className="relative"
+            style={{ height: `${totalHeight}px` }}
+          >
+            {/* Hour grid */}
+            {hours.map((h, i) => (
               <div
-                className="absolute"
+                key={h}
+                className="absolute left-0 right-0 flex border-t border-border/60"
                 style={{
-                  top: 0,
-                  left: `${LABEL_COL}px`,
-                  right: 6,
-                  bottom: 0,
+                  top: `${i * HOUR_HEIGHT}px`,
+                  height: `${HOUR_HEIGHT}px`,
                 }}
               >
-                {timed.map(({ ev, top, height }) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() => onEventClick(ev)}
-                    className={cn(
-                      "absolute left-0 right-0 rounded-md border border-l-4 p-1.5 pl-2 text-left overflow-hidden transition-all hover:shadow-md leading-tight text-foreground",
-                      statusClasses[ev.status],
-                    )}
-                    style={{ top: `${top}px`, height: `${height}px` }}
-                  >
-                    <div className="flex items-start justify-between gap-1.5 min-w-0">
-                      <span className="text-xs font-semibold truncate">
-                        {ev.title}
-                      </span>
-                      <EventStatusPill status={ev.status} />
-                    </div>
-                    <div className="text-[10px] text-muted-foreground mt-0.5 font-medium tabular-nums">
-                      {fmtTime(ev.start_time!, intlLocale)}
-                      {ev.end_time
-                        ? ` – ${fmtTime(ev.end_time, intlLocale)}`
-                        : ""}
-                    </div>
-                  </button>
-                ))}
+                {/* Hour label */}
+                <button
+                  type="button"
+                  onClick={() => handleHourClick(h, 0)}
+                  className="shrink-0 text-[11px] text-muted-foreground pr-3 pt-1 text-right tabular-nums font-medium hover:text-foreground transition-colors"
+                  style={{ width: `${LABEL_COL}px` }}
+                >
+                  {i === 0 ? "" : fmtHour(h, intlLocale)}
+                </button>
+                {/* Click target for that hour */}
+                <button
+                  type="button"
+                  onClick={() => handleHourClick(h, 0)}
+                  className="flex-1 hover:bg-muted/30 transition-colors"
+                  aria-label={`Create event at ${fmtHour(h, intlLocale)}`}
+                />
               </div>
-            </div>
-          )}
-        </div>
-      </aside>
-    </>
-  );
+            ))}
 
-  return createPortal(panel, document.body);
+            {/* Now-indicator */}
+            {nowY != null && (
+              <div
+                className="absolute left-0 right-0 z-10 pointer-events-none flex items-center"
+                style={{ top: `${nowY}px` }}
+              >
+                <div className="shrink-0 flex justify-end pr-3" style={{ width: `${LABEL_COL}px` }}>
+                  <span className="h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card" />
+                </div>
+                <div className="flex-1 h-0.5 bg-destructive" />
+              </div>
+            )}
+
+            {/* Positioned event blocks */}
+            <div
+              className="absolute"
+              style={{
+                top: 0,
+                left: `${LABEL_COL}px`,
+                right: 6,
+                bottom: 0,
+              }}
+            >
+              {timed.map(({ ev, top, height }) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => onEventClick(ev)}
+                  className={cn(
+                    "absolute left-0 right-0 rounded-md border border-l-4 p-1.5 pl-2 text-left overflow-hidden transition-all hover:shadow-md leading-tight text-foreground",
+                    statusClasses[ev.status],
+                  )}
+                  style={{ top: `${top}px`, height: `${height}px` }}
+                >
+                  <div className="flex items-start justify-between gap-1.5 min-w-0">
+                    <span className="text-xs font-semibold truncate">
+                      {ev.title}
+                    </span>
+                    <EventStatusPill status={ev.status} />
+                  </div>
+                  <div className="text-[10px] text-muted-foreground mt-0.5 font-medium tabular-nums">
+                    {fmtTime(ev.start_time!, intlLocale)}
+                    {ev.end_time
+                      ? ` – ${fmtTime(ev.end_time, intlLocale)}`
+                      : ""}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
 }

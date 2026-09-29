@@ -1,0 +1,258 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import gsap from "gsap";
+import { X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/**
+ * Responsive side panel: bottom sheet on mobile, right-side panel on desktop.
+ *
+ * Visual style — the "event sheet" look applied app-wide:
+ * - translucent `bg-card/95` with `backdrop-blur-md` so the page bleeds through
+ * - all four corners rounded (mobile); leading edge rounded on desktop
+ * - subtle border + soft shadow
+ * - slide-in animation, body scroll lock, escape-to-close
+ *
+ * Sized via `size` prop so consumers pick their width without touching className:
+ *   sm  → compact, e.g. event create/view modal (w-[360px])
+ *   md  → standard side panel
+ *   lg  → calendar day timeline (md:max-w-2xl)
+ *   xl  → wide detail views (debt list, cash-out detail)
+ */
+
+type SidePanelSize = "sm" | "md" | "lg" | "xl";
+
+const SIZE_CLASSES: Record<SidePanelSize, string> = {
+  sm: "md:w-[360px]",
+  md: "md:max-w-md",
+  lg: "md:max-w-2xl xl:max-w-3xl",
+  xl: "md:max-w-3xl xl:max-w-[90rem]",
+};
+
+interface SidePanelProps {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+  size?: SidePanelSize;
+  /** Show the default close button (top-right). Default true. */
+  showCloseButton?: boolean;
+  /** Render the dimmed + blurred backdrop overlay. Default true. Clicking
+   *  it (or pressing Escape) closes the panel — that's how the user dismisses
+   *  by clicking "outside" the panel. */
+  showBackdrop?: boolean;
+  /** Aria label for the close button / region. */
+  ariaLabel?: string;
+  /** Extra className applied to the panel surface. */
+  className?: string;
+}
+
+export function SidePanel({
+  open,
+  onClose,
+  children,
+  size = "md",
+  showCloseButton = true,
+  showBackdrop = true,
+  ariaLabel,
+  className,
+}: SidePanelProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLButtonElement | null>(null);
+  // Mount the panel while `open` is true OR an exit animation is in flight,
+  // so the close transition can play out before the nodes unmount.
+  const [mounted, setMounted] = useState(open);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  // React 19: sync `mounted` to `open` during render so flipping open back to
+  // true re-mounts immediately, instead of calling setState synchronously
+  // inside an effect (which cascades renders).
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setMounted(true);
+  }
+
+  // Symmetric open/close — enter tweens in via fromTo, exit tweens out, then
+  // unmount once the exit animation finishes (220ms grace). The unmount timer
+  // is scheduled even if the panel ref isn't available yet, so we never get
+  // stuck in a "mounted but invisible" state when the ref is null.
+  useEffect(() => {
+    if (open) {
+      return;
+    }
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    const tweens: gsap.core.Tween[] = [];
+    if (panel) {
+      tweens.push(
+        gsap.to(panel, {
+          x: 24,
+          y: 16,
+          opacity: 0,
+          duration: 0.2,
+          ease: "power2.in",
+        }),
+      );
+    }
+    if (backdrop) {
+      tweens.push(
+        gsap.to(backdrop, { opacity: 0, duration: 0.2, ease: "power2.in" }),
+      );
+    }
+    const killTimer = window.setTimeout(() => setMounted(false), 220);
+    return () => {
+      window.clearTimeout(killTimer);
+      tweens.forEach((t) => t.kill());
+    };
+  }, [open]);
+
+  // After mount with open=true, run the enter animation.
+  useEffect(() => {
+    if (!mounted || !open) return;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!panel) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        panel,
+        { x: 24, y: 16, opacity: 0 },
+        {
+          x: 0,
+          y: 0,
+          opacity: 1,
+          duration: 0.25,
+          ease: "power2.out",
+          clearProps: "transform",
+        },
+      );
+      if (backdrop) {
+        gsap.fromTo(
+          backdrop,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.2, ease: "power2.out" },
+        );
+      }
+    }, panel);
+    return () => ctx.revert();
+  }, [mounted, open]);
+
+  // Escape closes the panel — consistent across all sheet-like surfaces.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  // Body scroll lock while open.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  if (!mounted) return null;
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <>
+      {showBackdrop && (
+        <button
+          ref={backdropRef}
+          type="button"
+          aria-label="Dismiss panel"
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm cursor-default"
+        />
+      )}
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={ariaLabel}
+        className={cn(
+          // Base + mobile bottom-sheet styling
+          "fixed z-50 flex flex-col bg-card/95 supports-[backdrop-filter]:bg-card/80 supports-[backdrop-filter]:backdrop-blur-md border border-border shadow-xl",
+          "inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl border-t",
+          // Desktop right-side panel
+          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l md:border-t-0",
+          SIZE_CLASSES[size],
+          className,
+        )}
+      >
+        {children}
+        {showCloseButton && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute top-3 right-3 h-8 w-8 shrink-0 z-10"
+            onClick={onClose}
+            aria-label={ariaLabel ?? "Close"}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+// Header / title / description helpers — match the visual chrome used by
+// sheets that need labelled sections (e.g. DebtListPanel).
+function SidePanelHeader({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      data-slot="side-panel-header"
+      className={cn("flex flex-col gap-0.5 p-4 border-b border-border", className)}
+      {...props}
+    />
+  );
+}
+
+function SidePanelTitle({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLHeadingElement>) {
+  return (
+    <h2
+      data-slot="side-panel-title"
+      className={cn("font-heading text-base font-medium text-foreground", className)}
+      {...props}
+    />
+  );
+}
+
+function SidePanelDescription({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <p
+      data-slot="side-panel-description"
+      className={cn("text-sm text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
+
+export {
+  SidePanelHeader,
+  SidePanelTitle,
+  SidePanelDescription,
+};
+
+export type { SidePanelSize };
+// SidePanelProps is internal — callers compose via `open` / `onClose`.

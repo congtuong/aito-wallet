@@ -20,6 +20,7 @@ import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/lib/locale-context";
+import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion";
 import { allNavItems } from "@/lib/nav-config";
 import {
   DropdownMenu,
@@ -54,6 +55,7 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { t } = useLocale();
   const pathname = usePathname();
+  const reduced = usePrefersReducedMotion();
   const navRef = useRef<HTMLElement>(null);
   const itemsRef = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -66,20 +68,13 @@ export function AppSidebar({
     icon: it.icon,
   }));
 
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      if (navRef.current) {
-        gsap.to(navRef.current, {
-          width: isCollapsed ? "5rem" : "18rem",
-          duration: 0.4,
-          ease: "power3.inOut"
-        });
-      }
-    });
-    return () => ctx.revert();
-  }, [isCollapsed]);
+  // Width transition now driven by Tailwind (transition-all + w-* classes on
+  // the <aside>); GSAP was reading layout every collapse toggle and forcing
+  // a reflow of every child. Pure CSS handles it in a single paint.
+  // (GSAP width tween removed.)
 
   useEffect(() => {
+    if (reduced) return; // motion-craft §8
     const ctx = gsap.context(() => {
       const targets = itemsRef.current.filter(Boolean);
       if (targets.length > 0) {
@@ -91,13 +86,14 @@ export function AppSidebar({
             opacity: 1,
             stagger: 0.05,
             duration: 0.4,
-            ease: "power2.out"
+            ease: "power2.out",
+            clearProps: "transform,opacity",
           }
         );
       }
     });
     return () => ctx.revert();
-  }, [tenantId]);
+  }, [tenantId, reduced]);
 
   return (
     <aside

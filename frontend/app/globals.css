@@ -69,27 +69,27 @@
     --card-foreground: oklch(0.18 0.02 260);
     --popover: oklch(1 0 0 / 0.92);
     --popover-foreground: oklch(0.18 0.02 260);
-    /* W1 design system: cobalt indigo primary — financial trust + sport energy. */
-    --primary: oklch(0.55 0.18 265);
-    --primary-foreground: oklch(0.99 0 0);
+    /* Brand: vibrant emerald #00C271. Dark foreground for AA contrast on bright primary. */
+    --primary: oklch(0.7 0.165 155);
+    --primary-foreground: oklch(0.18 0.04 155);
     --secondary: oklch(0.96 0.01 260);
     --secondary-foreground: oklch(0.22 0.02 260);
     --muted: oklch(0.95 0.008 260);
     /* AA contrast on --muted in light mode (4.5:1 verified). */
     --muted-foreground: oklch(0.5 0.02 260);
-    /* Emerald accent preserved as positive / CTA signal. */
-    --accent: oklch(0.65 0.2 160);
-    --accent-foreground: oklch(0.15 0.02 160);
+    /* Cobalt indigo demoted to accent — used sparingly for secondary signals. */
+    --accent: oklch(0.55 0.18 265);
+    --accent-foreground: oklch(0.99 0 0);
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.99 0 0);
     --border: oklch(0.9 0.01 260 / 0.6);
     --input: oklch(0.92 0.008 260 / 0.9);
-    --ring: oklch(0.55 0.18 265 / 0.6);
+    --ring: oklch(0.7 0.165 155 / 0.6);
     --radius: 0.875rem;
 
-    /* Chart series — bound to brand + accent for dashboard visualizations. */
-    --chart-1: oklch(0.55 0.18 265);
-    --chart-2: oklch(0.65 0.2 160);
+    /* Chart series — bound to brand (emerald) + accent (cobalt). */
+    --chart-1: oklch(0.7 0.165 155);
+    --chart-2: oklch(0.55 0.18 265);
     --chart-3: oklch(0.7 0.15 70);
     --chart-4: oklch(0.55 0.2 320);
     --chart-5: oklch(0.6 0.18 30);
@@ -110,11 +110,11 @@
     --shadow-lg: 0 12px 32px oklch(0.18 0.02 260 / 0.12);
     --shadow-xl: 0 24px 64px oklch(0.18 0.02 260 / 0.18);
     --shadow-glow-primary:
+      0 0 0 1px oklch(0.7 0.165 155 / 0.22),
+      0 8px 32px oklch(0.7 0.165 155 / 0.25);
+    --shadow-glow-accent:
       0 0 0 1px oklch(0.55 0.18 265 / 0.18),
       0 8px 32px oklch(0.55 0.18 265 / 0.2);
-    --shadow-glow-accent:
-      0 0 0 1px oklch(0.65 0.2 160 / 0.18),
-      0 8px 32px oklch(0.65 0.2 160 / 0.2);
 
     /* Luminous Background System Tokens */
     --luminous-base: radial-gradient(
@@ -135,18 +135,19 @@
     --card-foreground: oklch(0.97 0.005 250);
     --popover: oklch(0.22 0.02 260 / 0.95);
     --popover-foreground: oklch(0.97 0.005 250);
-    /* Lifted cobalt for AA contrast on dark surfaces. */
-    --primary: oklch(0.7 0.16 265);
-    --primary-foreground: oklch(0.16 0.02 260);
+    /* Lifted emerald for AA contrast on dark surfaces. */
+    --primary: oklch(0.78 0.15 155);
+    --primary-foreground: oklch(0.16 0.04 155);
     --secondary: oklch(0.26 0.02 260);
     --secondary-foreground: oklch(0.97 0.005 250);
     --muted: oklch(0.25 0.02 260);
     --muted-foreground: oklch(0.72 0.02 260);
-    --accent: oklch(0.7 0.2 160);
-    --accent-foreground: oklch(0.16 0.02 160);
+    /* Cobalt lifted for dark surfaces. */
+    --accent: oklch(0.7 0.18 265);
+    --accent-foreground: oklch(0.99 0 0);
     --border: oklch(0.32 0.02 260 / 0.7);
     --input: oklch(0.3 0.02 260 / 0.9);
-    --ring: oklch(0.7 0.16 265 / 0.7);
+    --ring: oklch(0.78 0.15 155 / 0.7);
 
     /* Luminous Background System Tokens - Dark Mode */
     --luminous-base: radial-gradient(

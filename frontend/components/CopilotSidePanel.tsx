@@ -362,7 +362,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
       <div className="hidden xl:flex">
         <aside
           ref={desktopPanelRef}
-          className="relative flex h-screen shrink-0 flex-col border-l border-border/70 bg-[linear-gradient(180deg,rgba(248,250,252,0.92),rgba(241,245,249,0.8))] shadow-[-30px_0_80px_-65px_rgba(15,23,42,0.75)] backdrop-blur-md dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.96),rgba(15,23,42,0.88))]"
+          className="relative flex h-screen shrink-0 flex-col border-l border-border/60 bg-card/80 shadow-xl backdrop-blur-md"
           style={{ width: 420 }}
         >
           <div className="flex items-center justify-between border-b border-border/70 px-4 py-4">
@@ -372,11 +372,11 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                   <span
                     ref={desktopHeaderHaloRef}
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-primary/15 ring-8 ring-primary/10 shadow-[0_18px_50px_-30px_rgba(14,165,233,0.65)]"
+                    className="absolute inset-0 rounded-full bg-primary/10 ring-8 ring-primary/5 shadow-glow-primary"
                   />
                   <div
                     ref={desktopHeaderIconRef}
-                    className="relative flex h-10 w-10 items-center justify-center rounded-full border border-primary/20 bg-background/95 text-primary shadow-lg backdrop-blur"
+                    className="relative flex h-10 w-10 items-center justify-center rounded-full border border-primary/20 bg-card text-primary shadow-md backdrop-blur"
                   >
                     <Sparkles className="h-4 w-4" />
                   </div>
@@ -395,7 +395,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowHistory((prev) => !prev)}
-                  className={`h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur transition-colors ${
+                  className={`h-11 w-11 rounded-full border border-primary/20 bg-card shadow-md backdrop-blur transition-colors ${
                     showHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground'
                   }`}
                   title={showHistory ? 'Back to Chat' : 'Chat History'}
@@ -407,7 +407,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                 <span
                   ref={desktopHeaderToggleHaloRef}
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-primary/15 ring-8 ring-primary/10 shadow-[0_18px_50px_-28px_rgba(14,165,233,0.6)]"
+                  className="absolute inset-0 rounded-full bg-primary/10 ring-8 ring-primary/5 shadow-glow-primary"
                 />
                 <Button
                   ref={desktopHeaderToggleRef}
@@ -415,7 +415,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                   variant="ghost"
                   size="icon"
                   onClick={() => setIsOpen((current) => !current)}
-                  className="relative h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur"
+                  className="relative h-11 w-11 rounded-full border border-primary/20 bg-card shadow-md backdrop-blur"
                   aria-label={isOpen ? 'Collapse assistant panel' : 'Expand assistant panel'}
                 >
                   {isOpen ? <PanelRightClose className="h-4 w-4 text-primary" /> : <PanelRightOpen className="h-4 w-4 text-primary" />}
@@ -438,7 +438,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
           ) : (
             <div className="flex flex-1 flex-col items-center justify-between py-6">
               <div className="flex flex-col items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-background/70 text-primary shadow-sm">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-card/70 text-primary shadow-sm">
                   <MessageSquareText className="h-5 w-5" />
                 </div>
                 <div className="[writing-mode:vertical-rl] rotate-180 text-xs font-medium uppercase tracking-[0.35em] text-muted-foreground">
@@ -449,7 +449,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                 <span
                   ref={desktopCollapsedHaloRef}
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-primary/15 ring-8 ring-primary/10 shadow-[0_18px_50px_-28px_rgba(14,165,233,0.7)]"
+                  className="absolute inset-0 rounded-full bg-primary/10 ring-8 ring-primary/5 shadow-glow-primary"
                 />
                 <Button
                   ref={desktopCollapsedButtonRef}
@@ -457,7 +457,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
                   variant="secondary"
                   size="icon"
                   onClick={() => setIsOpen(true)}
-                  className="relative h-14 w-14 rounded-full border border-primary/20 bg-background/95 shadow-xl backdrop-blur"
+                  className="relative h-14 w-14 rounded-full border border-primary/20 bg-card shadow-lg backdrop-blur"
                   aria-label="Open assistant panel"
                 >
                   <PanelRightOpen className="h-4 w-4 text-primary" />
@@ -472,7 +472,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
         <span
           ref={mobileTriggerHaloRef}
           aria-hidden="true"
-          className="absolute inset-0 rounded-full bg-primary/15 ring-8 ring-primary/10 shadow-[0_18px_60px_-28px_rgba(14,165,233,0.8)]"
+          className="absolute inset-0 rounded-full bg-primary/10 ring-8 ring-primary/5 shadow-glow-primary"
         />
         <Button
           ref={mobileTriggerRef}
@@ -480,7 +480,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
           variant="secondary"
           size="icon"
           onClick={() => setIsMobileOpen(true)}
-          className="relative h-14 w-14 rounded-full border border-primary/20 bg-background/95 shadow-xl backdrop-blur"
+          className="relative h-14 w-14 rounded-full border border-primary/20 bg-card shadow-lg backdrop-blur"
           aria-label="Open assistant panel"
         >
           <Sparkles className="h-5 w-5 text-primary" />
@@ -495,7 +495,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
 
       <div
         ref={mobilePanelRef}
-        className="fixed inset-y-0 right-0 z-[101] flex w-full max-w-[92vw] flex-col border-l border-border/70 bg-background shadow-[-40px_0_120px_-70px_rgba(15,23,42,0.75)] xl:hidden"
+        className="fixed inset-y-0 right-0 z-[101] flex w-full max-w-[92vw] flex-col border-l border-border/60 bg-card shadow-xl xl:hidden"
       >
         <div className="flex items-center justify-between border-b border-border/70 px-4 py-4">
           <div className="flex items-center gap-3">
@@ -513,7 +513,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
               variant="ghost"
               size="icon"
               onClick={() => setShowHistory((prev) => !prev)}
-              className={`h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur transition-colors ${
+              className={`h-11 w-11 rounded-full border border-primary/20 bg-card shadow-md backdrop-blur transition-colors ${
                 showHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground'
               }`}
             >
@@ -524,7 +524,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
               variant="ghost"
               size="icon"
               onClick={() => setIsMobileOpen(false)}
-              className="relative h-11 w-11 rounded-full border border-primary/20 bg-background/95 shadow-lg backdrop-blur"
+              className="relative h-11 w-11 rounded-full border border-primary/20 bg-card shadow-md backdrop-blur"
               aria-label="Close assistant panel"
             >
               <PanelRightClose className="h-4 w-4 text-primary" />

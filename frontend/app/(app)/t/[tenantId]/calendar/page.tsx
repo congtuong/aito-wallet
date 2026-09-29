@@ -157,7 +157,13 @@ export default function CalendarPage({
   const handleCreateFromHeader = () => {
     setSelectedDate(null);
     setModalEvent(null);
-    setModalPrefill(selectedDate ?? new Date());
+    // Default to tomorrow at 19:00 — most events are scheduled for an
+    // evening slot, and starting from a future date makes the picker
+    // affordance obvious (vs. always opening on "now").
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(19, 0, 0, 0);
+    setModalPrefill(selectedDate ?? tomorrow);
     setModalMode("create");
   };
 

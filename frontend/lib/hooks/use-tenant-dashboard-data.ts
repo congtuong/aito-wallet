@@ -47,18 +47,16 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
   const [reportSummary, setReportSummary] = useState<ReportSummary | null>(null);
   const [debtSummary, setDebtSummary] = useState<DebtSummaryResponse | null>(null);
   const [upcomingRecurring, setUpcomingRecurring] = useState<RecurringCashOutResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !!tenantId);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const refresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
   useEffect(() => {
-    if (!tenantId) {
-      setIsLoading(false);
-      return;
-    }
+    if (!tenantId) return;
     let cancelled = false;
-    setIsLoading(true);
+    setIsLoading(true); // eslint-disable-line react-hooks/set-state-in-effect
+    // isLoading flips false in the .then below.
 
     Promise.allSettled([
       tenantApi.get(tenantId),

@@ -50,6 +50,9 @@
   /* W1: glow shadow tokens (consumed as `shadow-glow-primary`/`shadow-glow-accent`). */
   --shadow-glow-primary: var(--shadow-glow-primary);
   --shadow-glow-accent: var(--shadow-glow-accent);
+
+  /* Soft pulse for idle copilot icon — gentler than Tailwind's animate-pulse. */
+  --animate-pulse-soft: pulse-soft 2.4s ease-in-out infinite;
 }
 
 @layer base {
@@ -177,7 +180,9 @@
 
   /* motion-craft §8: required @media for every animated build */
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
@@ -200,6 +205,19 @@
 
 .animate-page-in {
   animation: page-fade-in 0.25s ease-out;
+}
+
+/* Idle pulse — slower + gentler than Tailwind's default animate-pulse. */
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
 }
 
 /* Hide scrollbar but keep functionality */

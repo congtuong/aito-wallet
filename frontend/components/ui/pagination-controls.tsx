@@ -111,7 +111,7 @@ export function PaginationControls({
             value={pageSize.toString()}
             onValueChange={(val) => onPageSizeChange(parseInt(val))}
           >
-            <SelectTrigger className="w-[70px] h-10 rounded-xl border-primary/10 bg-white font-bold">
+            <SelectTrigger className="w-[70px] h-10 rounded-xl border-primary/10 bg-card font-bold text-foreground">
               <SelectValue placeholder={pageSize.toString()} />
             </SelectTrigger>
             <SelectContent className="rounded-xl border-primary/5">

@@ -85,7 +85,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
   }
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 select-none">
+    <div className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 select-none hidden md:block">
       <div
         ref={containerRef}
         className={cn(
@@ -97,8 +97,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
         <div className="flex h-full w-full items-center">
           {state === 'COMPACT' && (
             <div className="flex h-12 w-12 items-center justify-center">
-              {/* Static icon — animate-pulse would force continuous repaints. */}
-              <Sparkles className="h-5 w-5 text-primary" />
+              <Sparkles className="h-5 w-5 text-primary animate-pulse-soft" />
             </div>
           )}
 

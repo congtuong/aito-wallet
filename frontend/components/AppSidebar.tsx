@@ -187,7 +187,7 @@ export function AppSidebar({
                 <div className="h-8 w-8 rounded-xl bg-accent/10 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Plus className="h-4 w-4 text-accent" />
                 </div>
-                <span className="font-bold text-accent">{t('app.nav.joinGroup')}</span>
+                <span className="font-bold text-foreground group-hover:text-accent transition-colors">{t('app.nav.joinGroup')}</span>
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>

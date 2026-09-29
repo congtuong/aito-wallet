@@ -50,16 +50,23 @@ def _status_chip(status: str) -> str:
     return _STATUS_EMOJI.get(status, "❔") + f" <i>{status}</i>"
 
 
-def event_detail_url(event_id: uuid.UUID) -> str:
-    """Deep-link to the web app's event detail page."""
+def event_detail_url(event_id: uuid.UUID, tenant_id: uuid.UUID | None = None) -> str:
+    """Deep-link to the web app's event detail page.
+
+    Includes tenantId so the route resolves — the canonical public event
+    surface lives at `/t/{tenantId}/share/events/{id}`. share_token bootstrap
+    happens client-side via localStorage; Telegram deep-link doesn't carry it.
+    """
     base = settings.WEB_APP_BASE_URL.rstrip("/")
+    if tenant_id is not None:
+        return f"{base}/t/{tenant_id}/share/events/{event_id}"
     return f"{base}/events/{event_id}"
 
 
-def event_open_button(event_id: uuid.UUID) -> InlineKeyboardMarkup:
-    """Single inline button: 'Mở trong CourtPay' → /events/{id}."""
+def event_open_button(event_id: uuid.UUID, tenant_id: uuid.UUID | None = None) -> InlineKeyboardMarkup:
+    """Single inline button: 'Mở trong CourtPay' → /t/{tenantId}/share/events/{id}."""
     return InlineKeyboardMarkup(
-        [[InlineKeyboardButton("Mở trong CourtPay 🌐", url=event_detail_url(event_id))]]
+        [[InlineKeyboardButton("Mở trong CourtPay 🌐", url=event_detail_url(event_id, tenant_id))]]
     )
 
 

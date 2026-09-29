@@ -75,9 +75,14 @@ def _build_text(event: Event, kind: str, votes: dict | None) -> str:
     )
 
 
-def _build_markup(event_id: uuid.UUID) -> InlineKeyboardMarkup:
+def _build_markup(event_id: uuid.UUID, tenant_id: uuid.UUID | None = None) -> InlineKeyboardMarkup:
+    base = settings.WEB_APP_BASE_URL.rstrip("/")
+    if tenant_id is not None:
+        url = f"{base}/t/{tenant_id}/share/events/{event_id}"
+    else:
+        url = f"{base}/events/{event_id}"
     return InlineKeyboardMarkup(
-        [[InlineKeyboardButton("Mở trong CourtPay ↗", url=_event_url(event_id))]]
+        [[InlineKeyboardButton("Mở trong CourtPay ↗", url=url)]]
     )
 
 
@@ -205,7 +210,7 @@ async def notify_event_attendees(
         return
 
     text = _build_text(event, kind, votes)
-    markup = _build_markup(event.id)
+    markup = _build_markup(event.id, event.tenant_id)
 
     # Phase 1: fan out to ALL groups for the tenant.
     for group in groups:

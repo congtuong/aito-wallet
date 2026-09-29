@@ -141,7 +141,12 @@ async def handle_event(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         counts = await _vote_counts(db, [event.id])
         text = format_event_card(event, vote_count=counts.get(event.id, 0))
         await _reply(update, context, text, parse_mode=ParseMode.HTML)
-        await _reply(update, context, " ", reply_markup=event_open_button(event.id))
+        await _reply(
+            update,
+            context,
+            " ",
+            reply_markup=event_open_button(event.id, event.tenant_id),
+        )
         break
 
 
@@ -174,7 +179,7 @@ async def handle_events(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 update,
                 context,
                 " ",
-                reply_markup=event_open_button(events[0].id),
+                reply_markup=event_open_button(events[0].id, events[0].tenant_id),
             )
         break
 
@@ -213,7 +218,7 @@ async def handle_events_week(
                 update,
                 context,
                 " ",
-                reply_markup=event_open_button(events[0].id),
+                reply_markup=event_open_button(events[0].id, events[0].tenant_id),
             )
         break
 

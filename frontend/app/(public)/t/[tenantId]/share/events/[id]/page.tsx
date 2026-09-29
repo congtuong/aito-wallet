@@ -279,7 +279,7 @@ function GhostEventInner({
           </div>
         ) : view.my_vote ? (
           <div className="space-y-2">
-            <div className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-300">
+            <div className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-accent flex items-center gap-2 dark:bg-accent/10 dark:border-emerald-500/30 dark:text-emerald-300">
               <CheckCircle2 className="h-4 w-4" />
               {t("events.ghost.joinedCta")}
             </div>

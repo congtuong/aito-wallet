@@ -95,7 +95,7 @@ export function LinkTelegramStep({
         <p className="text-sm font-medium">{t("settings.telegram.status")}</p>
         {status === "linked" ? (
           <p
-            className="text-sm text-emerald-600 dark:text-emerald-400 font-medium"
+            className="text-sm text-accent font-medium"
             data-testid="status-linked"
           >
             {t("settings.telegram.linked")} ✅

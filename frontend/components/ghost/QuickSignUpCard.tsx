@@ -158,7 +158,7 @@ export default function QuickSignUpCard({
                     placeholder="0912345678"
                     className="rounded-xl h-11"
                   />
-                  <p className="text-xs text-emerald-600 font-medium">
+                  <p className="text-xs text-accent font-medium">
                     {t("ghost.signup.phoneHint")}
                   </p>
                 </div>

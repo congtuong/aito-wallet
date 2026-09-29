@@ -272,7 +272,7 @@ export default function GhostDashboard() {
         {/* Balance Card */}
         <div ref={statsRef}>
           <Card className="border-primary/10 shadow-2xl shadow-primary/5 bg-primary p-8 rounded-[2.5rem] relative overflow-hidden group">
-            <div className="absolute top-[-20%] right-[-10%] w-[50%] h-[150%] bg-white/5 skew-x-[-20deg] group-hover:translate-x-[-10%] transition-transform duration-1000" />
+            <div className="absolute top-[-20%] right-[-10%] w-[50%] h-[150%] bg-card/5 skew-x-[-20deg] group-hover:translate-x-[-10%] transition-transform duration-1000" />
             <CardContent className="p-0 relative z-10 space-y-6">
               <div className="flex justify-between items-start">
                 <div className="space-y-1">
@@ -283,7 +283,7 @@ export default function GhostDashboard() {
                     {formatVnd(member?.balance ?? 0)}
                   </h3>
                 </div>
-                <div className="h-14 w-14 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center">
+                <div className="h-14 w-14 rounded-2xl bg-card/10 backdrop-blur-md flex items-center justify-center">
                   <Wallet className="h-7 w-7 text-primary-foreground" />
                 </div>
               </div>
@@ -488,10 +488,10 @@ export default function GhostDashboard() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <p className="text-sm font-bold text-emerald-600">
+                          <p className="text-sm font-bold text-accent">
                             +{formatVnd(transfer.amount)}
                           </p>
-                          <span className="text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full">
+                          <span className="text-[9px] font-black uppercase bg-accent/10 text-accent px-2 py-0.5 rounded-full">
                             {transfer.status === "progressing"
                               ? t("ghost.portal.verifying")
                               : t("ghost.portal.pending")}
@@ -500,7 +500,7 @@ export default function GhostDashboard() {
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="h-10 w-10 rounded-xl bg-emerald-500/5 text-emerald-600 hover:bg-emerald-500/10 transition-all opacity-0 group-hover/card:opacity-100"
+                          className="h-10 w-10 rounded-xl bg-emerald-500/5 text-accent hover:bg-accent/10 transition-all opacity-0 group-hover/card:opacity-100"
                           onClick={() => handleGenerateQR(transfer.id)}
                           disabled={isGeneratingQr}
                           title={t("ghost.portal.showQr")}
@@ -511,7 +511,7 @@ export default function GhostDashboard() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-10 px-4 rounded-xl border-emerald-500/20 text-emerald-600 hover:bg-emerald-500/5 font-bold animate-in fade-in slide-in-from-right-2"
+                            className="h-10 px-4 rounded-xl border-emerald-500/20 text-accent hover:bg-emerald-500/5 font-bold animate-in fade-in slide-in-from-right-2"
                             onClick={() => handleApprove(transfer.id)}
                           >
                             {t("ghost.portal.iHaveReceived")}
@@ -604,7 +604,7 @@ export default function GhostDashboard() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col items-center justify-center p-6 space-y-6">
-            <div className="bg-white p-4 rounded-2xl shadow-inner border border-primary/5">
+            <div className="bg-card p-4 rounded-2xl shadow-inner border border-primary/5">
               {qrData?.qr_payload && (
                 <img
                   src={qrData.qr_payload}

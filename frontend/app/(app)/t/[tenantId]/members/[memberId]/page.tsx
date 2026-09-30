@@ -46,6 +46,7 @@ export default function MemberDetailPage({ params }: Props) {
         const memberResp = await memberApi.getById(tenantId, memberId);
         if (cancelled) return;
         setMember(memberResp);
+        setLoading(false);
 
         // Lazy-load the tab data in parallel — the detail page renders the
         // header immediately and the tabs hydrate as each tab is opened, but
@@ -88,9 +89,8 @@ export default function MemberDetailPage({ params }: Props) {
         const message =
           (err as { message?: string })?.message || "Failed to load member";
         setError(message);
+        setLoading(false);
         toast.error(message);
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     }
 

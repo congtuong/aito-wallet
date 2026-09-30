@@ -27,7 +27,7 @@ export function InvitePinForm({
   async function handleSetPin() {
     if (
       !invitePin.trim() ||
-      invitePin.length !== 4 ||
+      invitePin.length !== 6 ||
       !/^\d+$/.test(invitePin)
     ) {
       toast.error(t("home.pinHelp"));
@@ -63,7 +63,7 @@ export function InvitePinForm({
   }
 
   async function handleResetPin() {
-    const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
+    const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
     try {
       setIsSaving(true);
       const updated = await tenantApi.setPin(tenantId, randomPin);
@@ -122,12 +122,12 @@ export function InvitePinForm({
             id="invitePin"
             value={invitePin}
             onValueChange={setInvitePin}
-            placeholder="••••"
-            className="h-12 w-full max-w-[220px] font-mono text-center text-xl tracking-[0.45em] sm:flex-1"
+            placeholder="••••••"
+            className="h-12 w-full max-w-[260px] font-mono text-center text-xl tracking-[0.45em] sm:flex-1"
           />
           <Button
             onClick={handleSetPin}
-            disabled={isSaving || invitePin.length !== 4}
+            disabled={isSaving || invitePin.length !== 6}
             className="sm:w-auto"
           >
             {isSaving ? t("settings.common.saving") : t("settings.pin.save")}

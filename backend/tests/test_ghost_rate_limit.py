@@ -39,7 +39,7 @@ class TestGhostVerifyRateLimit:
             tenant_id=test_tenant.id,
             name="Rate Limit Ghost",
             phone="0909000001",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost)
         await db_session.flush()

@@ -8,6 +8,7 @@ from app.database import get_db
 from app.schemas.tenant import (
     TenantCreate,
     TenantResponse,
+    TenantListResponse,
     TenantJoin,
     TenantUpdate,
     TenantSetPin,
@@ -39,19 +40,24 @@ async def create_tenant(
     )
 
 
-@router.get("", response_model=list[TenantResponse])
+@router.get("", response_model=list[TenantListResponse])
 async def list_my_tenants(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """List all tenants the current user is a member of."""
+    """List all tenants the current user is a member of.
+
+    `invite_code` is intentionally NOT returned here — anyone with a valid
+    session can call this endpoint, so exposing every tenant's invite code
+    would let a member enumerate other tenants' join codes. Use the
+    single-tenant GET (`/api/tenants/{id}`) when the invite code is needed.
+    """
     service = TenantService(db)
     tenants = await service.list_for_user(current_user.id)
     return [
-        TenantResponse(
+        TenantListResponse(
             id=t.id,
             name=t.name,
-            invite_code=t.invite_code,
             has_pin=t.invite_pin is not None,
             created_at=t.created_at.isoformat(),
         )

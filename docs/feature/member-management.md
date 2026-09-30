@@ -3,6 +3,21 @@
 Admin guide for managing tenant members, ghost records, merges, archives, and the
 activity log. Phase 01–10 of the ghost-portal matching & merge plan.
 
+## Overview
+
+The member module now supports:
+
+- **Soft-delete + restore** — members are archived (not removed) when deleted.
+  Default lists hide them; the side panel exposes them for restore.
+- **Member merge** — two rows combine into one survivor. Transfers, events, and
+  activity reassign to the survivor; the absorbed row archives. Merge is
+  reversible for 24h via the audit entry.
+- **Ghost badge** — every row shows whether it is a *ghost* (no linked user)
+  or *linked* (a portal account is attached). Auto-linking runs after every
+  portal join based on phone match.
+- **Audit log** — every mutation touching members, ghost accounts, PINs, and
+  share tokens records an immutable activity row at `/t/{tid}/activity`.
+
 ## Concepts
 
 - **Member** — a tenant roster row with a display name and optional E.164 phone.
@@ -65,6 +80,23 @@ Filterable event names:
 Filter by event chip, by actor (member UUID), or by date range. Rows are
 immutable: there is no PATCH/PUT/DELETE endpoint.
 
+## Phone format
+
+Member rows store phone numbers in **E.164** form: a leading `+`, country
+code, then national number with no spaces or dashes. Examples:
+
+- Vietnam: `+84912345678`
+- US: `+14155552671`
+- UK: `+442071838750`
+
+The normalizer at `app/utils/phone.py` accepts common local forms
+(`0912345678`, `84912345678`, `+84 91 234 56 78`) and rewrites them to E.164
+on write. Stored values are always canonical, so downstream match logic
+(ghost auto-link, phone search) sees a single normalized form.
+
+When migrating legacy rows, run the one-shot normalization script — see
+"Phone format errors" below.
+
 ## Troubleshooting
 
 ### "Phone format invalid"
@@ -89,3 +121,29 @@ undo toast appears for 60s.
 
 Default filters hide archived rows. Open the **View archived** side panel from
 the toolbar, or pass `archived=true` to `GET /api/tenants/{tid}/members`.
+
+### "Phone format errors on legacy data"
+
+Pre-Migration entries may already be partially normalized. The safe recovery
+is to run the normalization pass against existing rows:
+
+```bash
+cd backend && uv run python -m app.utils.phone --rewrite-all
+```
+
+This re-parses each `tenant_member.phone` value through the E.164
+canonicalizer and writes back. Audit entries are written for every change so
+the run is reversible.
+
+### "Ghost link silent failure"
+
+A portal join silently fails to auto-link a ghost row when the phone on the
+user record (`user.register.phone`) does **not** match the ghost row's
+canonical E.164. The user gets a fresh member row instead. Check:
+
+1. Both phone values pass `app.utils/phone.normalize()` (same E.164).
+2. The ghost row's `user_id` is still NULL (no manual link already).
+3. The phone search query runs in the same transaction as the join.
+
+If mismatch is confirmed, manually link via
+`POST /api/tenants/{tid}/members/{member_id}/link-user/{user_id}`.

@@ -31,7 +31,10 @@ async def _build_event_detail(
     )
     created_by_name = (await db.execute(creator_stmt)).scalar_one_or_none() or "Unknown"
     votes = [EventVoteResponse.model_validate(v) for v in event.votes]
-    is_joined = any(v.voter_member_id == viewer_member_id for v in event.votes)
+    is_joined = any(
+        v.voter_member_id == viewer_member_id and v.vote_kind == "yes"
+        for v in event.votes
+    )
     return EventDetailResponse(
         id=event.id,
         title=event.title,

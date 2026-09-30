@@ -51,8 +51,8 @@ describe("statusTone", () => {
   it("returns emerald for completed", () => {
     expect(statusTone("completed", "transfer")).toContain("emerald");
   });
-  it("returns blue for progressing", () => {
-    expect(statusTone("progressing", "transfer")).toContain("blue");
+  it("returns primary for progressing", () => {
+    expect(statusTone("progressing", "transfer")).toContain("primary");
   });
   it("returns destructive for cancelled/rejected", () => {
     expect(statusTone("cancelled", "cashout")).toContain("destructive");

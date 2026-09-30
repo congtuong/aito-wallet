@@ -15,7 +15,9 @@ from app.schemas.event import (
     EventConvertResponse,
     EventCreate,
     EventDetailResponse,
+    EventMemberRosterResponse,
     EventUpdate,
+    EventVoteRequest,
 )
 from app.schemas.pagination import PaginatedData, PaginatedResponse
 from app.services.events import conversion, votes
@@ -144,11 +146,16 @@ async def close_voting(
 async def cast_vote(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
-    member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    payload: EventVoteRequest = EventVoteRequest(),
+    member: Annotated[TenantMember, Depends(get_tenant_member)] = ...,
+    db: Annotated[AsyncSession, Depends(get_db)] = ...,
 ) -> dict:
     vote = await votes.cast_vote(
-        db, event_id=event_id, voter_member=member, kind="member"
+        db,
+        event_id=event_id,
+        voter_member=member,
+        kind="member",
+        vote_kind=payload.vote_kind,
     )
     from app.schemas.event import EventVoteResponse
 
@@ -163,6 +170,26 @@ async def retract_vote(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
     await votes.retract_vote(db, event_id=event_id, voter_member=member)
+
+
+@router.get(
+    "/{event_id}/members",
+    response_model=EventMemberRosterResponse,
+)
+async def list_event_members(
+    tenant_id: uuid.UUID,
+    event_id: uuid.UUID,
+    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> EventMemberRosterResponse:
+    """Per-member RSVP roster for one event.
+
+    Returns every active tenant member with their vote on the event
+    (or null vote_kind / voted_at for non-responders). Used by the
+    detail modal to render the Going / Declined / No-response buckets.
+    """
+    service = EventService(db)
+    return await service.list_member_roster(event_id=event_id, requester_member=member)
 
 
 @router.post("/{event_id}/convert", response_model=EventConvertResponse)

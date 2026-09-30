@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import gsap from "gsap";
 import { X } from "lucide-react";
@@ -18,27 +18,16 @@ import { E } from "@/lib/motion/tokens";
  * - subtle border + soft shadow
  * - slide-in animation, body scroll lock, escape-to-close
  *
- * Sized via `size` prop so consumers pick their width without touching className:
- *   sm  → compact, e.g. event create/view modal (w-[360px])
- *   md  → standard side panel
- *   lg  → calendar day timeline (md:max-w-2xl)
- *   xl  → wide detail views (debt list, cash-out detail)
+ * One consistent width across the app — desktop-only, sourced from
+ * `--side-panel-width` in globals.css. Mobile collapses to a full-width
+ * bottom sheet (separate layout, not a width variant). Override the CSS
+ * var to resize every panel globally.
  */
-
-type SidePanelSize = "sm" | "md" | "lg" | "xl";
-
-const SIZE_CLASSES: Record<SidePanelSize, string> = {
-  sm: "md:w-[360px]",
-  md: "md:max-w-md",
-  lg: "md:max-w-2xl xl:max-w-3xl",
-  xl: "md:max-w-3xl xl:max-w-[90rem]",
-};
 
 interface SidePanelProps {
   open: boolean;
   onClose: () => void;
   children: React.ReactNode;
-  size?: SidePanelSize;
   /** Show the default close button (top-right). Default true. */
   showCloseButton?: boolean;
   /** Render the dimmed + blurred backdrop overlay. Default true. Clicking
@@ -55,7 +44,6 @@ export function SidePanel({
   open,
   onClose,
   children,
-  size = "md",
   showCloseButton = true,
   showBackdrop = true,
   ariaLabel,
@@ -82,7 +70,12 @@ export function SidePanel({
   // unmount once the exit animation finishes (220ms grace). The unmount timer
   // is scheduled even if the panel ref isn't available yet, so we never get
   // stuck in a "mounted but invisible" state when the ref is null.
-  useEffect(() => {
+  //
+  // `useLayoutEffect` (not `useEffect`) so the exit tween starts BEFORE the
+  // next paint — otherwise the user sees the fully-visible panel flash for
+  // one frame before it begins animating away. Same root cause as the
+  // enter-blink, same fix.
+  useLayoutEffect(() => {
     if (open) {
       return;
     }
@@ -113,7 +106,16 @@ export function SidePanel({
   }, [open]);
 
   // After mount with open=true, run the enter animation.
-  useEffect(() => {
+  //
+  // CRITICAL: must be `useLayoutEffect`, not `useEffect`. The panel renders
+  // into a portal during commit; the browser then paints the panel at its
+  // default state (opacity 1, no transform) before the effect fires. With a
+  // regular `useEffect`, the user sees a ~16ms flash of the fully-visible
+  // panel at its final position — the "blink" bug. `useLayoutEffect` runs
+  // synchronously after commit but BEFORE paint, so gsap.fromTo snaps the
+  // panel to its "from" state (opacity 0, offset) and the very first paint
+  // is already at the animation's starting frame.
+  useLayoutEffect(() => {
     if (!mounted || !open) return;
     const panel = panelRef.current;
     const backdrop = backdropRef.current;
@@ -187,7 +189,10 @@ export function SidePanel({
           "inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl border-t",
           // Desktop right-side panel
           "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l md:border-t-0",
-          SIZE_CLASSES[size],
+          // Desktop width — sourced from --side-panel-width in globals.css.
+          // Belt-and-suspenders `max-w-[var(...)]` so the panel never
+          // overflows the variable even if a parent constrains the box.
+          "md:w-[var(--side-panel-width)] md:max-w-[var(--side-panel-width)]",
           className,
         )}
       >
@@ -256,5 +261,3 @@ export {
   SidePanelTitle,
   SidePanelDescription,
 };
-
-export type { SidePanelSize };

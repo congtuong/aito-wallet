@@ -34,9 +34,16 @@ class EventVoteResponse(BaseModel):
     voter_member_id: uuid.UUID
     voter_name_snapshot: str
     voter_kind: str
+    vote_kind: Literal["yes", "no"] = "yes"
     voted_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class EventVoteRequest(BaseModel):
+    """Body for POST /events/{id}/vote — explicit RSVP."""
+
+    vote_kind: Literal["yes", "no"] = "yes"
 
 
 class EventListResponse(BaseModel):
@@ -88,3 +95,23 @@ class EventPublicView(BaseModel):
     status: str
     vote_count: int
     my_vote: EventVoteResponse | None
+
+
+class EventMemberRosterItem(BaseModel):
+    """One row in the event-member roster.
+
+    `vote_kind` is null when the member has not voted yet; otherwise it
+    is the cast RSVP ("yes" attending, "no" declined). `voted_at` mirrors
+    the same null semantics so the UI can render the "no response" bucket.
+    """
+
+    member_id: uuid.UUID
+    name: str
+    is_ghost: bool
+    vote_kind: Literal["yes", "no"] | None = None
+    voted_at: datetime | None = None
+
+
+class EventMemberRosterResponse(BaseModel):
+    event_id: uuid.UUID
+    members: list[EventMemberRosterItem]

@@ -52,7 +52,7 @@ export function QrEmailStep({
       onError(t("join.qr.passwordMin"));
       return;
     }
-    if (pinNeeded && pin.length !== 4) {
+    if (pinNeeded && pin.length !== 6) {
       onError(t("join.qr.pinInvalid"));
       return;
     }
@@ -137,16 +137,16 @@ export function QrEmailStep({
           <Label htmlFor="qr-email-pin" className="flex justify-between">
             <span>{t("join.qr.pinTitle")}</span>
             <span className="text-xs text-muted-foreground font-mono">
-              {pin.length}/4
+              {pin.length}/6
             </span>
           </Label>
           <Input
             id="qr-email-pin"
             type="password"
             inputMode="numeric"
-            maxLength={4}
+            maxLength={6}
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
             disabled={isLoading}
             className="font-mono text-center text-xl tracking-[1em] h-11"
           />

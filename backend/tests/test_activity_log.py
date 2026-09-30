@@ -62,7 +62,7 @@ class TestPinChangedAudit:
             tenant_id=test_tenant.id,
             name="Pin Change Ghost",
             phone="0909000101",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost)
         await db_session.flush()
@@ -74,7 +74,7 @@ class TestPinChangedAudit:
                 "tenant_id": str(test_tenant.id),
                 "share_token": str(test_tenant.share_token),
             },
-            json={"old_pin": "1234", "new_pin": "5678"},
+            json={"old_pin": "123456", "new_pin": "567890"},
         )
         assert r.status_code == 200, r.text
 
@@ -107,7 +107,7 @@ class TestPinResetAudit:
             tenant_id=test_tenant.id,
             name="Reset Target",
             phone="0909000202",
-            pin="1111",
+            pin="111111",
         )
         db_session.add(target)
         await db_session.flush()
@@ -132,7 +132,7 @@ class TestPinResetAudit:
                 }
                 r = await client.post(
                     f"/api/tenants/{test_tenant.id}/members/{target.id}/pin/reset",
-                    json={"pin": "2222"},
+                    json={"pin": "222222"},
                 )
             assert r.status_code in (200, 204), r.text
         finally:

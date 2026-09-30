@@ -85,6 +85,15 @@ export interface TenantResponse {
   created_at: string
 }
 
+/** Shape returned by `GET /api/tenants`. `invite_code` is intentionally
+ * omitted — fetch single tenant for it. */
+export interface TenantListResponse {
+  id: string
+  name: string
+  has_pin: boolean
+  created_at: string
+}
+
 // --- Members ---
 
 export interface MemberCreate {
@@ -746,6 +755,7 @@ export interface EventVoteResponse {
   voter_member_id: string
   voter_name_snapshot: string
   voter_kind: 'member' | 'ghost'
+  vote_kind: 'yes' | 'no'
   voted_at: string
 }
 
@@ -769,6 +779,21 @@ export interface EventDetailResponse extends EventListResponse {
   cash_out_id: string | null
   host_paid_by_member_id: string | null
   votes: EventVoteResponse[]
+}
+
+/** One row of the per-event RSVP roster returned by
+ * GET /api/tenants/{tenantId}/events/{eventId}/members. */
+export interface EventMemberRosterItem {
+  member_id: string
+  name: string
+  is_ghost: boolean
+  vote_kind: 'yes' | 'no' | null
+  voted_at: string | null
+}
+
+export interface EventMemberRosterResponse {
+  event_id: string
+  members: EventMemberRosterItem[]
 }
 
 export type EventSplitType = 'equal' | 'custom' | 'percentage' | 'host_pays_all'

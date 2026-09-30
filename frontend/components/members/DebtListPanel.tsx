@@ -129,7 +129,6 @@ export function DebtListPanel({
       <SidePanel
         open={open}
         onClose={() => onOpenChange(false)}
-        size="xl"
         ariaLabel={t("debts.panelTitle") || "Debt pairs"}
       >
         <SidePanelHeader className="p-6">

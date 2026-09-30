@@ -157,9 +157,7 @@ def upgrade() -> None:
         for name, column_type in _AGENT_SESSIONS_COLUMNS:
             if name in existing:
                 continue
-            batch_op.add_column(
-                sa.Column(name, column_type, nullable=True)
-            )
+            batch_op.add_column(sa.Column(name, column_type, nullable=True))
 
     existing_idx = _existing_indexes(_AGENT_SESSIONS_TABLE)
     for spec in _AGENT_SESSIONS_INDEXES:

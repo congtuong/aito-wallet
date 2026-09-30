@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -24,17 +24,13 @@ async def list_members(
     params: Annotated[PaginationParams, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)],
     q: Annotated[str | None, Query(description="Fuzzy match on name or phone")] = None,
-    role: Annotated[
-        str | None, Query(description="Exact match on member role")
-    ] = None,
+    role: Annotated[str | None, Query(description="Exact match on member role")] = None,
     is_ghost: Annotated[
         bool | None, Query(description="Filter to ghost (true) or linked (false)")
     ] = None,
     archived: Annotated[
         bool | None,
-        Query(
-            description="Include archived members. Default false (active only)."
-        ),
+        Query(description="Include archived members. Default false (active only)."),
     ] = None,
 ):
     """List members of a tenant with their balances.
@@ -80,9 +76,10 @@ async def get_member(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
         )
-    if (
-        current_member.id != member.id
-        and current_member.role not in ("admin", "owner", "tenant_admin")
+    if current_member.id != member.id and current_member.role not in (
+        "admin",
+        "owner",
+        "tenant_admin",
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -159,7 +156,7 @@ async def remove_member(
 
 
 class MemberPinResetRequest(BaseModel):
-    pin: str
+    pin: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 @router.post(

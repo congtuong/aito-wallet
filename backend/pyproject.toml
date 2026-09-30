@@ -21,6 +21,7 @@ dependencies = [
     "arq>=0.26.1",
     "redis>=5.0.1",
     "icalendar>=6.0",
+    "phonenumbers>=8.13",
 ]
 
 [dependency-groups]

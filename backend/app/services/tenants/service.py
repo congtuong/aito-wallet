@@ -37,8 +37,8 @@ class TenantService:
 
         hashed_pin = None
         if invite_pin:
-            if not invite_pin.isdigit() or len(invite_pin) != 4:
-                raise ValueError("PIN must be exactly 4 digits")
+            if not invite_pin.isdigit() or len(invite_pin) != 6:
+                raise ValueError("PIN must be exactly 6 digits")
             from app.auth.password import hash_password
 
             hashed_pin = hash_password(invite_pin)
@@ -135,8 +135,8 @@ class TenantService:
         ):
             raise ValueError("Only admins or owners can update tenant")
 
-        if not pin.isdigit() or len(pin) != 4:
-            raise ValueError("PIN must be exactly 4 digits")
+        if not pin.isdigit() or len(pin) != 6:
+            raise ValueError("PIN must be exactly 6 digits")
 
         from app.auth.password import hash_password
 

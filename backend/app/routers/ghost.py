@@ -1,12 +1,17 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.middleware.ghost_rate_limit import (
+    check_change_pin,
+    check_set_pin,
+    check_verify,
+)
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.schemas.member import MemberResponse
@@ -16,6 +21,17 @@ from app.shared.dependencies import get_tenant_member, verify_share_token
 
 
 router = APIRouter(prefix="/api/ghost", tags=["ghost"])
+
+
+def _client_ip(request: Request) -> str:
+    """Return the real client IP. Honor X-Forwarded-For (first hop) since
+    the app runs behind nginx/Caddy; fall back to the socket peer so direct
+    exposure still rate-limits per address.
+    """
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 class GhostVerifyRequest(BaseModel):
@@ -32,6 +48,26 @@ class PublicMemberResponse(BaseModel):
     id: uuid.UUID
     name: str
     has_pin: bool
+
+
+class PublicTenantResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+@router.get("/tenants/{tenant_id}", response_model=PublicTenantResponse)
+async def get_public_tenant(
+    tenant_id: uuid.UUID,
+    tenant: Annotated[Tenant, Depends(verify_share_token)],
+):
+    """Return the tenant's display name for the share-portal brand panel.
+
+    Guarded by the same share_token middleware as `/members` — name is
+    not sensitive (it's already echoed in the share link recipients' UI),
+    but we still gate it to keep the endpoint consistent with the rest
+    of `/api/ghost/*`.
+    """
+    return PublicTenantResponse(id=tenant.id, name=tenant.name)
 
 
 @router.get("/tenants/{tenant_id}/members", response_model=list[PublicMemberResponse])
@@ -57,11 +93,18 @@ async def list_tenant_members_public(
 @router.post("/verify", response_model=GhostAuthResponse)
 async def verify_ghost_pin(
     data: GhostVerifyRequest,
+    request: Request,
     _tenant: Annotated[Tenant, Depends(verify_share_token)],
     share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     db: AsyncSession = Depends(get_db),
 ):
     """Verify PIN and return a restricted JWT. Requires share_token query param."""
+    if not check_verify(_client_ip(request)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many verify attempts. Try again later.",
+        )
+
     stmt = select(TenantMember).where(TenantMember.id == data.member_id)
     result = await db.execute(stmt)
     member = result.scalar_one_or_none()
@@ -99,17 +142,24 @@ async def verify_ghost_pin(
 class GhostSetPinRequest(BaseModel):
     member_id: uuid.UUID
     phone: str
-    pin: str
+    pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 @router.post("/set-pin")
 async def set_initial_pin(
     data: GhostSetPinRequest,
+    request: Request,
     _tenant: Annotated[Tenant, Depends(verify_share_token)],
     share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     db: AsyncSession = Depends(get_db),
 ):
     """Set initial PIN after phone verification. Requires share_token query param."""
+    if not check_set_pin(_client_ip(request)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many set-pin attempts. Try again later.",
+        )
+
     stmt = select(TenantMember).where(TenantMember.id == data.member_id)
     result = await db.execute(stmt)
     member = result.scalar_one_or_none()
@@ -142,7 +192,7 @@ async def get_ghost_me(
 
 class GhostChangePinRequest(BaseModel):
     old_pin: str
-    new_pin: str
+    new_pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 @router.post("/change-pin")
@@ -159,6 +209,12 @@ async def change_pin(
     share-token query param. Writes a ``pin.changed`` audit row on
     success.
     """
+    if not check_change_pin(str(member.id)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many change-pin attempts. Try again later.",
+        )
+
     tenant = (
         await db.execute(
             select(Tenant).where(

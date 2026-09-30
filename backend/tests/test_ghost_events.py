@@ -44,7 +44,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Ghost Bobby",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()
@@ -90,7 +90,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Idempotent Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()
@@ -126,7 +126,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Late Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()
@@ -181,7 +181,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=tenant_b.id,
             name="Cross Ghost",
-            pin="0000",
+            pin="000000",
         )
         db_session.add(ghost_b)
         await db_session.flush()
@@ -214,7 +214,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Retract Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()
@@ -261,7 +261,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Wrong Token Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()
@@ -295,7 +295,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Missing Token Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()
@@ -331,7 +331,7 @@ class TestGhostEvents:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Rotate Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()

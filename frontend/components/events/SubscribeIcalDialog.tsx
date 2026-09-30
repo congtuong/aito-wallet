@@ -104,7 +104,7 @@ export function SubscribeIcalDialog({ open, onOpenChange, tenantId }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Rss className="h-4 w-4 text-primary" />

@@ -19,6 +19,8 @@ from app.schemas.event import (
     EventCreate,
     EventDetailResponse,
     EventListResponse,
+    EventMemberRosterItem,
+    EventMemberRosterResponse,
     EventUpdate,
     EventVoteResponse,
 )
@@ -149,7 +151,9 @@ class EventService:
         ).scalar_one_or_none() or "Unknown"
 
         votes = [EventVoteResponse.model_validate(v) for v in event.votes]
-        is_joined = any(v.voter_member_id == member.id for v in event.votes)
+        is_joined = any(
+            v.voter_member_id == member.id and v.vote_kind == "yes" for v in event.votes
+        )
 
         return EventDetailResponse(
             id=event.id,
@@ -267,3 +271,57 @@ class EventService:
         await self.session.flush()
         await self.session.refresh(event)
         return event
+
+    async def list_member_roster(
+        self,
+        *,
+        event_id: uuid.UUID,
+        requester_member: TenantMember,
+    ) -> EventMemberRosterResponse:
+        """Build a per-member RSVP roster for one event.
+
+        Returns every active tenant member plus their vote on this event
+        (or null vote_kind for non-responders). Ghost members that haven't
+        registered as tenant members won't appear — only accounts that can
+        actually be billed show up here.
+        """
+        event = await self.get(event_id=event_id)
+        if not event or event.tenant_id != requester_member.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
+            )
+
+        members_result = await self.session.execute(
+            select(TenantMember)
+            .where(
+                TenantMember.tenant_id == requester_member.tenant_id,
+                TenantMember.archived_at.is_(None),
+            )
+            .order_by(TenantMember.name.asc())
+        )
+        members = list(members_result.scalars().all())
+
+        votes_result = await self.session.execute(
+            select(EventVote).where(EventVote.event_id == event_id)
+        )
+        votes_by_member = {
+            v.voter_member_id: v
+            for v in votes_result.scalars().all()
+            if v.voter_member_id is not None
+        }
+
+        items = [
+            EventMemberRosterItem(
+                member_id=m.id,
+                name=m.name,
+                is_ghost=m.user_id is None,
+                vote_kind=votes_by_member[m.id].vote_kind
+                if m.id in votes_by_member
+                else None,
+                voted_at=votes_by_member[m.id].voted_at
+                if m.id in votes_by_member
+                else None,
+            )
+            for m in members
+        ]
+        return EventMemberRosterResponse(event_id=event.id, members=items)

@@ -86,6 +86,11 @@ class EventVote(Base, BaseMixin):
     voter_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id"), nullable=True
     )
+    # RSVP answer: 'yes' = attending, 'no' = explicit decline. Defaults to
+    # 'yes' for legacy rows that pre-date this column.
+    vote_kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default="yes"
+    )
     voted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -97,4 +102,5 @@ class EventVote(Base, BaseMixin):
             "event_id", "voter_member_id", name="uq_event_vote_event_member"
         ),
         Index("ix_event_votes_event", "event_id"),
+        Index("ix_event_votes_event_kind", "event_id", "vote_kind"),
     )

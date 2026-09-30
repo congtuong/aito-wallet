@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { tenantApi } from "@/lib/api";
-import type { TenantResponse } from "@/lib/types";
+import type { TenantListResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { shouldShowCopilotPanel } from "@/lib/copilot-panel";
 import {
@@ -70,7 +70,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
-  const [tenants, setTenants] = useState<TenantResponse[]>([]);
+  const [tenants, setTenants] = useState<TenantListResponse[]>([]);
   const [hasLoadedTenants, setHasLoadedTenants] = useState(false);
   const { t } = useLocale();
   const { urlTenantId, tenantId: resolvedTenantId } = useCurrentTenant();
@@ -311,7 +311,10 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Main Content */}
-        <main id="main" className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0">
+        <main
+          id="main"
+          className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0"
+        >
           <div className="max-w-6xl mx-auto overflow-x-hidden">
             <PageTransition>{children}</PageTransition>
           </div>

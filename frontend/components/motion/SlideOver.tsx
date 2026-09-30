@@ -63,7 +63,7 @@ export function SlideOver({ open, onClose, side = "right", children }: Props) {
           />
           <div
             ref={ref}
-            className={`fixed z-50 bg-card border shadow-lg ${side === "right" ? "right-0 top-0 bottom-0 w-full max-w-md" : "bottom-0 left-0 right-0 max-h-[80vh]"} rounded-l-lg rounded-r-none`}
+            className={`fixed z-50 bg-card border shadow-lg w-full max-w-[56rem] ${side === "right" ? "right-0 top-0 bottom-0" : "bottom-0 left-0 right-0 max-h-[80vh]"} rounded-l-lg rounded-r-none`}
             role="dialog"
             aria-modal="true"
           >

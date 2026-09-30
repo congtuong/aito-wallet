@@ -17,10 +17,12 @@ function formatTime(iso: string): string {
 export function MemberActivityTimeline({ activity }: Props) {
   if (activity.length === 0) {
     return (
-      <EmptyState
-        title="No activity yet"
-        icon={<History className="h-10 w-10" />}
-      />
+      <div data-testid="detail-activity">
+        <EmptyState
+          title="No activity yet"
+          icon={<History className="h-10 w-10" />}
+        />
+      </div>
     );
   }
 

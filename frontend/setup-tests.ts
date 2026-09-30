@@ -102,6 +102,16 @@ mock.module('@/lib/locale-context', () => ({
         'settings.bank.default': 'Default',
         'settings.bank.accountNumber': 'Account Number',
         'settings.bank.accountName': 'Account Name',
+        // Member detail tab labels — Radix tabs need accessible names; the
+        // real dictionary values come from lib/i18n/locales/*/members.ts.
+        'members.detail.tab.profile': 'Profile',
+        'members.detail.tab.activity': 'Activity',
+        'members.detail.tab.transfers': 'Transfers',
+        'members.detail.tab.events': 'Events',
+        'members.detail.tab.settle': 'Settle',
+        'members.profile.phone': 'Phone',
+        'members.profile.role': 'Role',
+        'members.activity.empty': 'No activity yet',
       };
       // For tabs, sometimes it uses capitalized keys
       if (key === 'Expenses') return 'Expenses';
@@ -150,6 +160,81 @@ mock.module('gsap', () => {
     registerPlugin: () => {},
   };
   return { __esModule: true, default: gsapMock, gsap: gsapMock };
+});
+
+// Generic stub for the api module — every method on every *Api namespace
+// returns a safe empty value (array for list-shaped methods, object for
+// single-item getters, primitive for scalar getters). Individual tests
+// can still override specific methods by writing into the namespace's
+// backing store (e.g. `memberApi.getById = mock(...)`) since the proxy
+// checks the backing object before falling back to the default stub.
+mock.module('@/lib/api', () => {
+  const noopFn = () => undefined;
+  const looksLikeList = (key: string) =>
+    /(list|recent|feed|^all$|search|month|day|range)/i.test(key);
+  const apiNamespace = (_name: string) => {
+    const store: Record<string, any> = {};
+    const defaultMethod = (key: string) => (..._args: any[]) => {
+      if (looksLikeList(key)) {
+        return Promise.resolve({ items: [], value: [], ok: true });
+      }
+      return Promise.resolve({});
+    };
+    return new Proxy(store, {
+      get: (target, prop) => {
+        if (typeof prop === 'symbol') return undefined;
+        if (prop in target) return target[prop as string];
+        if (
+          prop === 'inspect' ||
+          prop === 'toJSON' ||
+          prop === 'then' ||
+          prop === 'catch'
+        ) {
+          return undefined;
+        }
+        if (typeof prop === 'string') {
+          return defaultMethod(prop);
+        }
+        return undefined;
+      },
+      set: (target, prop, value) => {
+        if (typeof prop === 'string') {
+          target[prop] = value;
+        }
+        return true;
+      },
+    });
+  };
+  return {
+    authApi: apiNamespace('authApi'),
+    userBankAccountApi: apiNamespace('userBankAccountApi'),
+    webhookSecretApi: apiNamespace('webhookSecretApi'),
+    tenantApi: apiNamespace('tenantApi'),
+    memberApi: apiNamespace('memberApi'),
+    paymentApi: apiNamespace('paymentApi'),
+    cashOutApi: apiNamespace('cashOutApi'),
+    noteApi: apiNamespace('noteApi'),
+    transferApi: apiNamespace('transferApi'),
+    settlementApi: apiNamespace('settlementApi'),
+    recurringApi: apiNamespace('recurringApi'),
+    notificationApi: apiNamespace('notificationApi'),
+    reportApi: apiNamespace('reportApi'),
+    activityApi: apiNamespace('activityApi'),
+    aiSettingsApi: apiNamespace('aiSettingsApi'),
+    telegramApi: apiNamespace('telegramApi'),
+    tenantGroupApi: apiNamespace('tenantGroupApi'),
+    bankConfigApi: apiNamespace('bankConfigApi'),
+    bankListApi: apiNamespace('bankListApi'),
+    ghostApi: apiNamespace('ghostApi'),
+    joinApi: apiNamespace('joinApi'),
+    agentSessionApi: apiNamespace('agentSessionApi'),
+    eventApi: apiNamespace('eventApi'),
+    shareTokenApi: apiNamespace('shareTokenApi'),
+    setTokens: noopFn,
+    formatVnd: (n: number | string | undefined) => `${n ?? 0} ₫`,
+    calculateLineItemsTotal: noopFn,
+    ApiError: class ApiError extends Error {},
+  };
 });
 
 // 4. Jest Polyfill Singleton

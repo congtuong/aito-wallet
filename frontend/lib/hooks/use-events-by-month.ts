@@ -22,6 +22,8 @@ export function useEventsByMonth(
   monthAnchor: Date,
   // `null` = no filter (return all statuses). Empty array also = no filter.
   statuses: ReadonlyArray<EventListResponse["status"]> | null = null,
+  // Bump to force a refetch (e.g. after creating/updating an event).
+  refreshKey: number = 0,
 ): UseEventsByMonthResult {
   const [events, setEvents] = useState<EventListResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,9 +33,17 @@ export function useEventsByMonth(
   const month = monthAnchor.getMonth();
 
   const { start, end } = useMemo(() => {
-    const s = new Date(year, month, 1);
-    const e = new Date(year, month + 1, 1);
-    return { start: s, end: e };
+    // Match the 42-cell grid in EventsCalendar.buildMonthGrid so events on
+    // spillover days (previous/next month shown at the edges of the grid)
+    // still render. Without this, an event on Oct 1 would be hidden when
+    // viewing September because the filter range starts at Sep 1.
+    const first = new Date(year, month, 1);
+    const mondayIndex = (first.getDay() + 6) % 7;
+    const gridStart = new Date(first);
+    gridStart.setDate(first.getDate() - mondayIndex);
+    const gridEnd = new Date(gridStart);
+    gridEnd.setDate(gridStart.getDate() + 42);
+    return { start: gridStart, end: gridEnd };
   }, [year, month]);
 
   // Stable signature so useEffect only re-runs when the set actually changes.
@@ -84,7 +94,7 @@ export function useEventsByMonth(
     return () => {
       cancelled = true;
     };
-  }, [tenantId, year, month, start, end, statusKey, statuses]);
+  }, [tenantId, year, month, start, end, statusKey, statuses, refreshKey]);
 
   return { events, isLoading, error };
 }

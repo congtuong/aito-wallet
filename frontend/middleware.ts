@@ -1,18 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Redirect legacy routes that were merged into single-page views.
-// `/t/{tenantId}/members/{memberId}/edit` is now a slide-over on `/members`,
-// opened via `?edit={memberId}`.
+// Edge-layer checks (cheap, no DB / no JWT signature verification):
+//   1. Auth gating — `(app)` route tree + `/profile` requires a `token`
+//      cookie. Presence only; backend still re-verifies on every request.
+//      This stops anonymous SSR from rendering nav chrome + copy + page
+//      metadata, and prevents route-tree enumeration.
+//   2. Legacy redirects — `/t/{tenantId}/members/{memberId}/edit` is now
+//      a slide-over on `/members`, opened via `?edit={memberId}`.
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const match = pathname.match(/^\/t\/([^/]+)\/members\/([^/]+)\/edit$/);
-  if (match) {
-    const [, tenantId, memberId] = match;
+
+  // Legacy edit URL → members list with slide-over query param.
+  const editMatch = pathname.match(/^\/t\/([^/]+)\/members\/([^/]+)\/edit$/);
+  if (editMatch) {
+    const [, tenantId, memberId] = editMatch;
     const url = request.nextUrl.clone();
     url.pathname = `/t/${tenantId}/members`;
     url.search = `?edit=${memberId}`;
     return NextResponse.redirect(url);
   }
+
+  // Auth gating. Only run for `(app)` and `/profile` — leave `(public)`
+  // and `(auth)` groups alone so login / register / share / join / onboard
+  // work without a cookie.
+  const needsAuth =
+    pathname.startsWith("/t/") || pathname === "/profile";
+  if (needsAuth && !request.cookies.get("token")) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
+    return NextResponse.redirect(loginUrl);
+  }
+
   return NextResponse.next();
 }
 

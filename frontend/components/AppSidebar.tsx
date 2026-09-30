@@ -30,15 +30,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { TenantResponse } from "@/lib/types";
+import type { TenantListResponse } from "@/lib/types";
 import { E } from "@/lib/motion/tokens";
 
 import { NotificationPopover } from "@/components/NotificationPopover";
 
 interface AppSidebarProps {
   tenantId?: string;
-  tenant?: TenantResponse | null;
-  tenants?: TenantResponse[];
+  tenant?: TenantListResponse | null;
+  tenants?: TenantListResponse[];
   user?: { id?: string; name?: string; email?: string } | null;
   onLogout?: () => void;
   isCollapsed: boolean;

@@ -61,7 +61,7 @@ export function SettlementQuickAccess({
           {t("finance.settlement.settleNow")}
         </Button>
 
-        <DialogContent className="max-w-md p-0 overflow-hidden">
+        <DialogContent className="p-0 overflow-hidden">
           {selectedTransferId && (
             <SimpleTransferQrModal
               tenantId={tenantId}

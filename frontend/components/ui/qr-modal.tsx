@@ -93,7 +93,6 @@ export function QrModal({
       <DialogContent
         className={cn(
           "p-0 overflow-hidden",
-          isCompact ? "max-w-sm" : "max-w-md",
         )}
       >
         <div

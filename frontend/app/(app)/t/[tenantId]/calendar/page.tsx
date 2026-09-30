@@ -71,7 +71,12 @@ export default function CalendarPage({
     null,
   );
   const [modalPrefill, setModalPrefill] = useState<Date | null>(null);
+  const [modalPrefillEnd, setModalPrefillEnd] = useState<Date | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
+  // The day the user was on when they kicked off the create flow. The
+  // modal's back button restores this day so the user lands back in the
+  // DayPanel they came from, not the bare month grid.
+  const [modalSourceDate, setModalSourceDate] = useState<Date | null>(null);
 
   const [convertOpen, setConvertOpen] = useState(false);
   const [convertEvent, setConvertEvent] = useState<EventDetailResponse | null>(
@@ -87,12 +92,9 @@ export default function CalendarPage({
 
   const { events, isLoading, error } = useEventsByMonth(
     tenantId,
-    // Bump the anchor's identity via `|| tick` to make month+tick drive the effect.
-    useMemo(
-      () => new Date(monthAnchor.getTime() + refreshTick),
-      [monthAnchor, refreshTick],
-    ),
+    monthAnchor,
     statusesForHook,
+    refreshTick,
   );
 
   const members = usePaginatedData<MemberResponse>({
@@ -132,12 +134,20 @@ export default function CalendarPage({
   }, [events, selectedDate]);
 
   // If user navigates to a different month, drop the day panel.
+  // Only react to monthAnchor changes — NOT to selectedDate changes —
+  // otherwise clicking a day in the next-month spillover of the grid
+  // (rendered for visual continuity) immediately clears the selection
+  // and the side panel never opens.
   useEffect(() => {
     if (!selectedDate) return;
-    if (selectedDate.getMonth() !== monthAnchor.getMonth()) {
+    if (
+      selectedDate.getFullYear() !== monthAnchor.getFullYear() ||
+      selectedDate.getMonth() !== monthAnchor.getMonth()
+    ) {
       setSelectedDate(null);
     }
-  }, [monthAnchor, selectedDate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthAnchor.getFullYear(), monthAnchor.getMonth()]);
 
   const refresh = useCallback(() => {
     setRefreshTick((n) => n + 1);
@@ -147,10 +157,12 @@ export default function CalendarPage({
     setSelectedDate(startOfDay(date));
   };
 
-  const handleCreateClick = (date: Date) => {
+  const handleCreateClick = (start: Date, end?: Date) => {
     setSelectedDate(null); // close DayPanel so modal gets the right edge
     setModalEvent(null);
-    setModalPrefill(date);
+    setModalPrefill(start);
+    setModalPrefillEnd(end ?? null);
+    setModalSourceDate(selectedDate);
     setModalMode("create");
   };
 
@@ -164,6 +176,8 @@ export default function CalendarPage({
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(19, 0, 0, 0);
     setModalPrefill(selectedDate ?? tomorrow);
+    setModalPrefillEnd(null);
+    setModalSourceDate(selectedDate);
     setModalMode("create");
   };
 
@@ -175,6 +189,8 @@ export default function CalendarPage({
         const detail = await eventApi.get(tenantId, ev.id);
         setModalEvent(detail);
         setModalPrefill(null);
+        setModalPrefillEnd(null);
+        setModalSourceDate(selectedDate);
         setModalMode("view");
       } catch (err) {
         console.error(err);
@@ -183,8 +199,26 @@ export default function CalendarPage({
         setModalLoading(false);
       }
     },
-    [tenantId, t],
+    [tenantId, t, selectedDate],
   );
+
+  const closeModal = useCallback(() => {
+    setModalMode(null);
+    setModalEvent(null);
+    setModalPrefill(null);
+    setModalPrefillEnd(null);
+    setModalSourceDate(null);
+  }, []);
+
+  const backFromModal = useCallback(() => {
+    // Restore the day panel the user came from, then drop the modal.
+    if (modalSourceDate) setSelectedDate(modalSourceDate);
+    setModalMode(null);
+    setModalEvent(null);
+    setModalPrefill(null);
+    setModalPrefillEnd(null);
+    setModalSourceDate(null);
+  }, [modalSourceDate]);
 
   const handleRequestConvert = (eventId: string) => {
     if (!modalEvent || modalEvent.id !== eventId) return;
@@ -315,14 +349,13 @@ export default function CalendarPage({
         tenantId={tenantId}
         event={modalEvent}
         prefillDate={modalPrefill}
+        prefillEnd={modalPrefillEnd}
         currentMember={currentMember}
+        memberLookup={memberLookup}
         locale={locale}
         onChanged={refresh}
-        onClose={() => {
-          setModalMode(null);
-          setModalEvent(null);
-          setModalPrefill(null);
-        }}
+        onClose={closeModal}
+        onBack={modalSourceDate ? backFromModal : undefined}
         onRequestConvert={handleRequestConvert}
       />
 

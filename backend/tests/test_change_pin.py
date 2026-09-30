@@ -48,7 +48,7 @@ class TestChangePin:
             tenant_id=test_tenant.id,
             name="Old Pin Ghost",
             phone="0909000011",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost)
         await db_session.flush()
@@ -60,13 +60,13 @@ class TestChangePin:
                 "tenant_id": str(test_tenant.id),
                 "share_token": str(test_tenant.share_token),
             },
-            json={"old_pin": "9999", "new_pin": "5678"},
+            json={"old_pin": "999999", "new_pin": "567890"},
         )
         assert r.status_code == 401
         assert "Invalid current PIN" in r.json()["detail"]
 
         await db_session.refresh(ghost)
-        assert ghost.pin == "1234"
+        assert ghost.pin == "123456"
 
     async def test_correct_old_pin_succeeds(
         self,
@@ -80,7 +80,7 @@ class TestChangePin:
             tenant_id=test_tenant.id,
             name="Happy Path Ghost",
             phone="0909000012",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost)
         await db_session.flush()
@@ -92,13 +92,13 @@ class TestChangePin:
                 "tenant_id": str(test_tenant.id),
                 "share_token": str(test_tenant.share_token),
             },
-            json={"old_pin": "1234", "new_pin": "5678"},
+            json={"old_pin": "123456", "new_pin": "567890"},
         )
         assert r.status_code == 200, r.text
         assert r.json()["message"] == "PIN changed successfully"
 
         await db_session.refresh(ghost)
-        assert ghost.pin == "5678"
+        assert ghost.pin == "567890"
 
     async def test_change_pin_requires_ghost_jwt(
         self,
@@ -112,6 +112,6 @@ class TestChangePin:
                 "tenant_id": str(test_tenant.id),
                 "share_token": str(test_tenant.share_token),
             },
-            json={"old_pin": "1234", "new_pin": "5678"},
+            json={"old_pin": "123456", "new_pin": "567890"},
         )
         assert r.status_code in (401, 403)

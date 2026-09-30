@@ -124,6 +124,48 @@
   },
   "hotPaths": [
     {
+      "path": "app/config.py",
+      "accessCount": 9,
+      "lastAccessed": 1790776607804,
+      "type": "file"
+    },
+    {
+      "path": "tests/conftest.py",
+      "accessCount": 9,
+      "lastAccessed": 1790776731633,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/ghost.py",
+      "accessCount": 9,
+      "lastAccessed": 1790776786808,
+      "type": "file"
+    },
+    {
+      "path": "alembic/versions/030_add_agent_skill_profile_columns.py",
+      "accessCount": 7,
+      "lastAccessed": 1790707576801,
+      "type": "file"
+    },
+    {
+      "path": "app/auth/jwt.py",
+      "accessCount": 6,
+      "lastAccessed": 1790773748236,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/ghost_events.py",
+      "accessCount": 3,
+      "lastAccessed": 1790776748706,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_join_qr.py",
+      "accessCount": 3,
+      "lastAccessed": 1790783704606,
+      "type": "file"
+    },
+    {
       "path": "alembic/versions/020_archived_at_and_fk_set_null.py",
       "accessCount": 2,
       "lastAccessed": 1790684828220,
@@ -172,6 +214,54 @@
       "type": "file"
     },
     {
+      "path": "alembic/versions/030_agent_profile_cols.py",
+      "accessCount": 2,
+      "lastAccessed": 1790707623754,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_events.py",
+      "accessCount": 2,
+      "lastAccessed": 1790742989926,
+      "type": "file"
+    },
+    {
+      "path": "alembic/versions/032_fix_event_votes_voter_user_fk.py",
+      "accessCount": 2,
+      "lastAccessed": 1790749008148,
+      "type": "file"
+    },
+    {
+      "path": "app/services/auth/service.py",
+      "accessCount": 2,
+      "lastAccessed": 1790773731135,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_change_pin.py",
+      "accessCount": 2,
+      "lastAccessed": 1790776723644,
+      "type": "file"
+    },
+    {
+      "path": "app/middleware/ghost_rate_limit.py",
+      "accessCount": 2,
+      "lastAccessed": 1790776762190,
+      "type": "file"
+    },
+    {
+      "path": "app/shared/dependencies.py",
+      "accessCount": 2,
+      "lastAccessed": 1790776791153,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_security_integration.py",
+      "accessCount": 2,
+      "lastAccessed": 1790776793879,
+      "type": "file"
+    },
+    {
       "path": "app/models/agents.py",
       "accessCount": 1,
       "lastAccessed": 1790682936736,
@@ -181,6 +271,54 @@
       "path": "alembic/versions/020_add_used_at_to_telegram_link_tokens.py",
       "accessCount": 1,
       "lastAccessed": 1790683010544,
+      "type": "file"
+    },
+    {
+      "path": "alembic/versions/014_add_external_session_key_to_agent_sessions.py",
+      "accessCount": 1,
+      "lastAccessed": 1790707493975,
+      "type": "file"
+    },
+    {
+      "path": "app/auth/AGENTS.md",
+      "accessCount": 1,
+      "lastAccessed": 1790772269009,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/join.py",
+      "accessCount": 1,
+      "lastAccessed": 1790773419424,
+      "type": "file"
+    },
+    {
+      "path": "app/services/cache/service.py",
+      "accessCount": 1,
+      "lastAccessed": 1790773688932,
+      "type": "file"
+    },
+    {
+      "path": "app/main.py",
+      "accessCount": 1,
+      "lastAccessed": 1790775101918,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_ghost_rate_limit.py",
+      "accessCount": 1,
+      "lastAccessed": 1790776715618,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_auth_refresh.py",
+      "accessCount": 1,
+      "lastAccessed": 1790776746449,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_ghost_events.py",
+      "accessCount": 1,
+      "lastAccessed": 1790776753248,
       "type": "file"
     }
   ],

@@ -8,6 +8,7 @@ Different limits apply to different actions:
 State is kept in process memory (a single dict). For multi-worker deploys,
 swap the storage backend with Redis — the public API stays the same.
 """
+
 from __future__ import annotations
 
 import time
@@ -73,6 +74,8 @@ SET_PIN_LIMIT = 10
 SET_PIN_WINDOW = 3600
 CHANGE_PIN_LIMIT = 5
 CHANGE_PIN_WINDOW = 3600
+VOTE_LIMIT = 30
+VOTE_WINDOW = 3600
 JOIN_PHONE_MATCH_LIMIT = 10
 JOIN_PHONE_MATCH_WINDOW = 3600
 JOIN_PIN_VERIFY_LIMIT = 5
@@ -91,6 +94,10 @@ def check_set_pin(client_ip: str) -> bool:
 
 def check_change_pin(member_id: str) -> bool:
     return limiter.check("change_pin", member_id, CHANGE_PIN_LIMIT, CHANGE_PIN_WINDOW)
+
+
+def check_vote(client_ip: str) -> bool:
+    return limiter.check("vote", client_ip, VOTE_LIMIT, VOTE_WINDOW)
 
 
 def check_join_phone_match(client_ip: str) -> bool:

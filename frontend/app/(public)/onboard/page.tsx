@@ -100,7 +100,7 @@ export default function OnboardPage() {
     }
     if (
       inviteStep === "pin" &&
-      (!invitePin.trim() || invitePin.length !== 4 || !/^\d+$/.test(invitePin))
+      (!invitePin.trim() || invitePin.length !== 6 || !/^\d+$/.test(invitePin))
     ) {
       toast.error(t("home.pinHelp"));
       return;
@@ -295,7 +295,7 @@ function InviteWizard({
               <KeyRound size={14} /> {t("home.pinLabel")}
             </span>
             <span className="text-xs text-muted-foreground font-mono">
-              {invitePin.length}/4
+              {invitePin.length}/6
             </span>
           </label>
           <Input
@@ -303,10 +303,10 @@ function InviteWizard({
             type="password"
             inputMode="numeric"
             pattern="[0-9]*"
-            maxLength={4}
+            maxLength={6}
             value={invitePin}
             onChange={(e) =>
-              setInvitePin(e.target.value.replace(/\D/g, "").slice(0, 4))
+              setInvitePin(e.target.value.replace(/\D/g, "").slice(0, 6))
             }
             placeholder={t("home.pinPlaceholder")}
             className="font-mono text-center text-2xl tracking-[1em] pl-[1em] h-12"
@@ -333,7 +333,7 @@ function InviteWizard({
           type="submit"
           className="flex-1 h-11"
           disabled={
-            inviteLoading || (inviteStep === "pin" && invitePin.length !== 4)
+            inviteLoading || (inviteStep === "pin" && invitePin.length !== 6)
           }
         >
           {inviteLoading

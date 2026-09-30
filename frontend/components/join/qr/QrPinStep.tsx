@@ -30,12 +30,12 @@ export function QrPinStep({
   const [isLoading, setIsLoading] = useState(false);
 
   function handlePinChange(value: string) {
-    setPin(value.replace(/\D/g, "").slice(0, 4));
+    setPin(value.replace(/\D/g, "").slice(0, 6));
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (pin.length !== 4) {
+    if (pin.length !== 6) {
       onError(t("join.qr.pinInvalid"));
       return;
     }
@@ -63,14 +63,14 @@ export function QrPinStep({
         <Label htmlFor="qr-pin" className="flex justify-between">
           <span>{t("join.qr.pinTitle")}</span>
           <span className="text-xs text-muted-foreground font-mono">
-            {pin.length}/4
+            {pin.length}/6
           </span>
         </Label>
         <Input
           id="qr-pin"
           type="password"
           inputMode="numeric"
-          maxLength={4}
+          maxLength={6}
           autoFocus
           value={pin}
           onChange={(e) => handlePinChange(e.target.value)}
@@ -95,7 +95,7 @@ export function QrPinStep({
         <Button
           type="submit"
           className="flex-1"
-          disabled={isLoading || pin.length !== 4}
+          disabled={isLoading || pin.length !== 6}
         >
           {isLoading ? t("join.qr.checking") : t("join.qr.continue")}
         </Button>

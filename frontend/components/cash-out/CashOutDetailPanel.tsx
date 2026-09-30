@@ -414,7 +414,7 @@ export function CashOutDetailPanel({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:md:max-w-3xl data-[side=right]:xl:max-w-[90rem] gap-0 p-0 overflow-y-auto"
+        className="data-[side=right]:w-full gap-0 p-0 overflow-y-auto"
       >
         {isLoading || !cashOut ? (
           <div className="flex h-full items-center justify-center">
@@ -1010,7 +1010,7 @@ export function CashOutDetailPanel({
             </Dialog>
 
             <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
-              <DialogContent className="max-w-md p-0 overflow-hidden">
+              <DialogContent className="p-0 overflow-hidden">
                 {selectedTransferId && (
                   <SimpleTransferQrModal
                     tenantId={tenantId}
@@ -1037,7 +1037,7 @@ export function CashOutDetailPanel({
       </SheetContent>
 
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl p-0">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-xl p-0">
           <DialogHeader className="p-6 pb-0">
             <DialogTitle>{t("cashOut.detail.editDialogTitle")}</DialogTitle>
             <DialogDescription>

@@ -1,4 +1,5 @@
 """Schemas for the anonymous QR-join endpoints."""
+
 from __future__ import annotations
 
 import uuid
@@ -24,7 +25,7 @@ class JoinPhoneCheckResponse(BaseModel):
 
 class JoinVerifyPinRequest(BaseModel):
     member_id: uuid.UUID
-    pin: str = Field(..., min_length=4, max_length=8)
+    pin: str = Field(..., min_length=6, max_length=6)
 
 
 class JoinVerifyPinResponse(BaseModel):

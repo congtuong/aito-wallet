@@ -146,7 +146,7 @@ export function ConvertEventDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg rounded-xl p-0 overflow-hidden border-border">
+      <DialogContent className="rounded-xl p-0 overflow-hidden border-border">
         <form onSubmit={submit} className="space-y-4 p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-semibold">

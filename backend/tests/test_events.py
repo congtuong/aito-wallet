@@ -112,7 +112,7 @@ class TestEventLifecycle:
             id=uuid.uuid4(),
             tenant_id=test_tenant.id,
             name="Spectator Ghost",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost_member)
         await db_session.flush()

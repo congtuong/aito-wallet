@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -19,8 +20,13 @@ async def cast_vote(
     event_id: uuid.UUID,
     voter_member: TenantMember,
     kind: Literal["member", "ghost"],
+    vote_kind: Literal["yes", "no"] = "yes",
 ) -> EventVote:
-    """Insert a vote row; idempotent on duplicate (event_id, voter_member_id)."""
+    """Insert a vote row; idempotent on duplicate (event_id, voter_member_id).
+
+    If the voter already has a row, flip its `vote_kind` to the new answer
+    instead of inserting a duplicate.
+    """
     stmt = select(Event).where(Event.id == event_id)
     event = (await db.execute(stmt)).scalar_one_or_none()
     if not event or event.tenant_id != voter_member.tenant_id:
@@ -38,6 +44,10 @@ async def cast_vote(
     )
     existing = (await db.execute(existing_stmt)).scalar_one_or_none()
     if existing:
+        existing.vote_kind = vote_kind
+        existing.voted_at = datetime.now(timezone.utc)
+        await db.flush()
+        await db.refresh(existing)
         return existing
 
     vote = EventVote(
@@ -46,6 +56,7 @@ async def cast_vote(
         voter_kind=kind,
         voter_name_snapshot=voter_member.name,
         voter_user_id=voter_member.user_id,
+        vote_kind=vote_kind,
     )
     db.add(vote)
     await db.flush()

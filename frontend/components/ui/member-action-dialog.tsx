@@ -58,7 +58,7 @@ export function MemberActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-xl border-border">
+      <DialogContent className="rounded-xl border-border">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold flex items-center gap-2">
             {Icon ? <Icon className="h-4 w-4 text-primary" /> : null}

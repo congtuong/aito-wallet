@@ -36,7 +36,7 @@ class TestPreviewLink:
             user_id=uuid.uuid4(),
             name="Linked Member",
             phone="0909000021",
-            pin="1234",
+            pin="123456",
         )
         # A ghost with matching phone in test_tenant.
         ghost_in_tenant = TenantMember(
@@ -44,7 +44,7 @@ class TestPreviewLink:
             tenant_id=test_tenant.id,
             name="Ghost In Tenant",
             phone="0909000022",
-            pin="1234",
+            pin="123456",
         )
         # A ghost with matching phone in another tenant.
         other_tenant = Tenant(
@@ -60,7 +60,7 @@ class TestPreviewLink:
             tenant_id=other_tenant.id,
             name="Ghost In Other",
             phone="0909000022",
-            pin="1234",
+            pin="123456",
         )
         # A ghost with a different phone — must NOT match.
         ghost_unrelated = TenantMember(
@@ -68,7 +68,7 @@ class TestPreviewLink:
             tenant_id=test_tenant.id,
             name="Unrelated Ghost",
             phone="0909000099",
-            pin="1234",
+            pin="123456",
         )
 
         for m in (linked_member, ghost_in_tenant, ghost_in_other, ghost_unrelated):

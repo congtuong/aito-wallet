@@ -49,6 +49,7 @@ import type {
   ReportSummary,
   TenantCreate,
   TenantJoin,
+  TenantListResponse,
   TenantResponse,
   TenantUpdate,
   TransferCreate,
@@ -77,6 +78,7 @@ import type {
   EventConvertRequest,
   EventConvertResponse,
   EventPublicView,
+  EventMemberRosterResponse,
   MergePreview,
   MergeResult,
 } from './types'
@@ -154,16 +156,10 @@ function getCookie(name: string): string | null {
   return null
 }
 
-function isGhostPath(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.location.pathname.includes('/share/')
-}
-
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
-  if (isGhostPath()) {
-    return localStorage.getItem('ghostAccessToken') || localStorage.getItem('accessToken') || getCookie('token')
-  }
+  // Single slot for admin + ghost JWTs. Backend distinguishes via the `role`
+  // claim inside the token; frontend doesn't need separate storage.
   return localStorage.getItem('accessToken') || getCookie('token')
 }
 
@@ -172,19 +168,15 @@ function getRefreshToken(): string | null {
   return localStorage.getItem('refreshToken')
 }
 
-export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean, ghost?: boolean }) {
-  if (options?.ghost) {
-    localStorage.setItem('ghostAccessToken', access)
-  } else {
-    localStorage.setItem('accessToken', access)
-    if (refresh) {
-      localStorage.setItem('refreshToken', refresh)
-    }
-    if (typeof document !== 'undefined') {
-      document.cookie = `token=${access}; path=/; SameSite=Lax`
-      if (!options?.skipEvent) {
-        window.dispatchEvent(new Event('auth-token-updated'))
-      }
+export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean }) {
+  localStorage.setItem('accessToken', access)
+  if (refresh) {
+    localStorage.setItem('refreshToken', refresh)
+  }
+  if (typeof document !== 'undefined') {
+    document.cookie = `token=${access}; path=/; SameSite=Lax`
+    if (!options?.skipEvent) {
+      window.dispatchEvent(new Event('auth-token-updated'))
     }
   }
 }
@@ -348,7 +340,7 @@ export const tenantApi = {
     })
   },
 
-  list(): Promise<TenantResponse[]> {
+  list(): Promise<TenantListResponse[]> {
     return request('/api/tenants')
   },
 
@@ -1087,6 +1079,13 @@ function _joinQS(tenantId: string, shareToken: string): string {
 }
 
 export const ghostApi = {
+  getPublicTenant(
+    tenantId: string,
+    shareToken?: string | null,
+  ): Promise<{ id: string; name: string }> {
+    return request(`/api/ghost/tenants/${tenantId}${_shareQS(shareToken)}`)
+  },
+
   listMembers(
     tenantId: string,
     shareToken?: string | null,
@@ -1225,11 +1224,22 @@ export const eventApi = {
   closeVoting(tenantId: string, id: string): Promise<EventDetailResponse> {
     return request(`/api/tenants/${tenantId}/events/${id}/close-voting`, { method: 'POST' })
   },
-  vote(tenantId: string, id: string): Promise<EventVoteResponse> {
-    return request(`/api/tenants/${tenantId}/events/${id}/vote`, { method: 'POST' })
+  vote(
+    tenantId: string,
+    id: string,
+    voteKind: 'yes' | 'no' = 'yes',
+  ): Promise<EventVoteResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ vote_kind: voteKind }),
+    })
   },
   unvote(tenantId: string, id: string): Promise<void> {
     return request(`/api/tenants/${tenantId}/events/${id}/vote`, { method: 'DELETE' })
+  },
+  /** Per-member RSVP roster for one event. */
+  listMembers(tenantId: string, eventId: string): Promise<EventMemberRosterResponse> {
+    return request(`/api/tenants/${tenantId}/events/${eventId}/members`)
   },
   convert(tenantId: string, id: string, data: EventConvertRequest): Promise<EventConvertResponse> {
     return request(`/api/tenants/${tenantId}/events/${id}/convert`, {

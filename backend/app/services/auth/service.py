@@ -8,7 +8,12 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import create_token, verify_token
+from app.auth.jwt import (
+    assert_refresh_not_revoked,
+    create_token,
+    revoke_refresh_token,
+    verify_token,
+)
 from app.auth.password import hash_password, verify_password
 from app.config import settings
 from app.models.password_reset_token import PasswordResetToken
@@ -108,12 +113,23 @@ class AuthService:
         except Exception:
             raise ValueError("Invalid refresh token")
 
+        # Reject already-rotated refresh tokens (one-time-use guarantee).
+        try:
+            await assert_refresh_not_revoked(payload)
+        except Exception:
+            raise ValueError("Invalid refresh token")
+
         user = await self._repository.get_by_id(user_id)
         if (
             user is None
             or _password_version_from_payload(payload) != user.password_version
         ):
             raise ValueError("Invalid refresh token")
+
+        # Rotate: revoke the old refresh-token jti before minting the new
+        # pair. Even if the new mint fails after this point, the old token
+        # is already dead — replaying it returns 401.
+        revoke_refresh_token(refresh_token)
 
         extra_payload = {"password_version": user.password_version}
         return {

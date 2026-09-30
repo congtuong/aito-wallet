@@ -102,7 +102,6 @@ export function MemberDetailSidePanel({
     <SidePanel
       open={open}
       onClose={onClose}
-      size="xl"
       showBackdrop
       ariaLabel="Member detail"
     >

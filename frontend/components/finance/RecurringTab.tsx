@@ -304,7 +304,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
 
       {/* Dialogs */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-xl">
           <DialogHeader>
             <DialogTitle>{t("recurring.dialog.createTitle")}</DialogTitle>
             <DialogDescription>
@@ -320,7 +320,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       </Dialog>
 
       <Dialog open={editing != null} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-xl">
           <DialogHeader>
             <DialogTitle>{t("recurring.edit.title")}</DialogTitle>
             <DialogDescription>
@@ -342,7 +342,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
         open={deletingId !== null}
         onOpenChange={(o) => !o && setDeletingId(null)}
       >
-        <DialogContent className="max-w-sm rounded-xl">
+        <DialogContent className="rounded-xl">
           <DialogHeader>
             <DialogTitle>{t("recurring.confirm.deleteTitle")}</DialogTitle>
             <DialogDescription>

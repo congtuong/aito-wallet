@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1790578641597,
+  "lastScanned": 1790783136433,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/frontend",
   "techStack": {
     "languages": [
@@ -78,7 +78,7 @@
       "path": "__tests__",
       "purpose": "Test files",
       "fileCount": 1,
-      "lastAccessed": 1790578641574,
+      "lastAccessed": 1790783136408,
       "keyFiles": [
         "profile-webhook.test.ts"
       ]
@@ -86,21 +86,21 @@
     "app": {
       "path": "app",
       "purpose": "Application code",
-      "fileCount": 5,
-      "lastAccessed": 1790578641584,
+      "fileCount": 8,
+      "lastAccessed": 1790783136418,
       "keyFiles": [
         "AGENTS.md",
+        "error.tsx",
         "favicon.ico",
         "globals.css",
-        "layout.tsx",
-        "page.tsx"
+        "layout.tsx"
       ]
     },
     "components": {
       "path": "components",
       "purpose": "UI components",
       "fileCount": 22,
-      "lastAccessed": 1790578641586,
+      "lastAccessed": 1790783136421,
       "keyFiles": [
         "AGENTS.md",
         "AppProviders.tsx",
@@ -112,8 +112,8 @@
     "lib": {
       "path": "lib",
       "purpose": "Library code",
-      "fileCount": 33,
-      "lastAccessed": 1790578641587,
+      "fileCount": 34,
+      "lastAccessed": 1790783136425,
       "keyFiles": [
         "AGENTS.md",
         "api.ts",
@@ -126,14 +126,14 @@
       "path": "plans",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1790578641588,
+      "lastAccessed": 1790783136426,
       "keyFiles": []
     },
     "public": {
       "path": "public",
       "purpose": "Public files",
       "fileCount": 5,
-      "lastAccessed": 1790578641589,
+      "lastAccessed": 1790783136429,
       "keyFiles": [
         "file.svg",
         "globe.svg",
@@ -142,18 +142,27 @@
         "window.svg"
       ]
     },
+    "app/__tests__": {
+      "path": "app/__tests__",
+      "purpose": "Test files",
+      "fileCount": 1,
+      "lastAccessed": 1790783136431,
+      "keyFiles": [
+        "boundaries.test.tsx"
+      ]
+    },
     "app/api": {
       "path": "app/api",
       "purpose": "API routes",
       "fileCount": 0,
-      "lastAccessed": 1790578641593,
+      "lastAccessed": 1790783136431,
       "keyFiles": []
     },
     "lib/__tests__": {
       "path": "lib/__tests__",
       "purpose": "Test files",
       "fileCount": 2,
-      "lastAccessed": 1790578641596,
+      "lastAccessed": 1790783136433,
       "keyFiles": [
         "copilot-actions.test.tsx",
         "env.test.ts"
@@ -162,303 +171,117 @@
   },
   "hotPaths": [
     {
-      "path": "app/(app)/t/[tenantId]/finance/FinancePage.test.tsx",
-      "accessCount": 10,
-      "lastAccessed": 1790505889655,
+      "path": "components/ghost/GhostCalendarSection.tsx",
+      "accessCount": 8,
+      "lastAccessed": 1790795714935,
       "type": "file"
     },
     {
-      "path": "app/(app)/t/[tenantId]/finance/page.tsx",
-      "accessCount": 9,
-      "lastAccessed": 1790523672125,
-      "type": "file"
-    },
-    {
-      "path": "components/finance/SettleTab.tsx",
+      "path": "app/(public)/t/[tenantId]/share/dashboard/page.tsx",
       "accessCount": 7,
-      "lastAccessed": 1790506453564,
+      "lastAccessed": 1790795723191,
       "type": "file"
     },
     {
-      "path": "app/(app)/t/[tenantId]/members/page.tsx",
-      "accessCount": 6,
-      "lastAccessed": 1790524162202,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/dashboard/page.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1790442659722,
-      "type": "file"
-    },
-    {
-      "path": "components/finance/FinanceSummary.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1790505785776,
-      "type": "file"
-    },
-    {
-      "path": "package.json",
-      "accessCount": 5,
-      "lastAccessed": 1790514986103,
-      "type": "file"
-    },
-    {
-      "path": "components/finance/RecurringTab.tsx",
-      "accessCount": 5,
-      "lastAccessed": 1790523677563,
-      "type": "file"
-    },
-    {
-      "path": "CLAUDE.md",
-      "accessCount": 4,
-      "lastAccessed": 1790491719487,
-      "type": "file"
-    },
-    {
-      "path": "components/finance/FinanceTabViews.tsx",
-      "accessCount": 4,
-      "lastAccessed": 1790497757336,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/finance.ts",
-      "accessCount": 4,
-      "lastAccessed": 1790505817354,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/finance.ts",
-      "accessCount": 4,
-      "lastAccessed": 1790505830019,
-      "type": "file"
-    },
-    {
-      "path": "lib/hooks/use-tenant-dashboard-data.ts",
-      "accessCount": 3,
-      "lastAccessed": 1790440303592,
-      "type": "file"
-    },
-    {
-      "path": "lib/settlement-transfers.test.ts",
-      "accessCount": 3,
-      "lastAccessed": 1790442556232,
-      "type": "file"
-    },
-    {
-      "path": "components/settings/SettingsSectionViews.tsx",
-      "accessCount": 3,
-      "lastAccessed": 1790492585015,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/settlement.ts",
-      "accessCount": 3,
-      "lastAccessed": 1790502600562,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/settlement.ts",
-      "accessCount": 3,
-      "lastAccessed": 1790502614330,
-      "type": "file"
-    },
-    {
-      "path": "app/api/copilotkit/route.ts",
-      "accessCount": 3,
-      "lastAccessed": 1790515138885,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/common.ts",
-      "accessCount": 3,
-      "lastAccessed": 1790528362988,
-      "type": "file"
-    },
-    {
-      "path": "lib/hooks/__tests__/use-cached-fetch.test.tsx",
+      "path": "components/ui/pin-input.tsx",
       "accessCount": 2,
-      "lastAccessed": 1790440264071,
+      "lastAccessed": 1790783321714,
       "type": "file"
     },
     {
-      "path": "components/dashboard/ActionQueue.tsx",
+      "path": "components/ui/side-panel.tsx",
       "accessCount": 2,
-      "lastAccessed": 1790440344543,
+      "lastAccessed": 1790793741160,
       "type": "file"
     },
     {
-      "path": "lib/settlement-transfers.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790442541118,
-      "type": "file"
-    },
-    {
-      "path": "README.md",
-      "accessCount": 2,
-      "lastAccessed": 1790491769828,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/recurring.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790497893782,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/recurring.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790497908653,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/common.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790497939080,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/debts.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790498017699,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/transactions.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790498033474,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/debts.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790498040875,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/transactions.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790498055068,
-      "type": "file"
-    },
-    {
-      "path": "components/finance/ActivityTab.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1790500753041,
-      "type": "file"
-    },
-    {
-      "path": "components/finance/FinanceTabs.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1790500827561,
-      "type": "file"
-    },
-    {
-      "path": "components/members/MembersListView.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1790506443532,
-      "type": "file"
-    },
-    {
-      "path": "components/members/MembersBalancesView.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1790506443571,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/members.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790506497629,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/members.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790506510306,
-      "type": "file"
-    },
-    {
-      "path": "app/(app)/t/[tenantId]/members/new/page.tsx",
-      "accessCount": 2,
-      "lastAccessed": 1790524165577,
-      "type": "file"
-    },
-    {
-      "path": "lib/format.ts",
-      "accessCount": 2,
-      "lastAccessed": 1790524166582,
-      "type": "file"
-    },
-    {
-      "path": "components/motion/SlideOver.tsx",
+      "path": "components/settings/group/InvitePinForm.tsx",
       "accessCount": 1,
-      "lastAccessed": 1790442487878,
+      "lastAccessed": 1790783220280,
       "type": "file"
     },
     {
-      "path": "app/(app)/notifications/page.tsx",
+      "path": "components/init/GroupInitView.tsx",
       "accessCount": 1,
-      "lastAccessed": 1790442492553,
+      "lastAccessed": 1790783220354,
       "type": "file"
     },
     {
-      "path": "components/motion/TabTransition.tsx",
+      "path": "lib/i18n/locales/vi/home.ts",
       "accessCount": 1,
-      "lastAccessed": 1790442532149,
+      "lastAccessed": 1790783220449,
       "type": "file"
     },
     {
-      "path": "components/dashboard/QuickActionsCard.tsx",
+      "path": "lib/i18n/locales/en/join-qr.ts",
       "accessCount": 1,
-      "lastAccessed": 1790442636397,
+      "lastAccessed": 1790783220539,
       "type": "file"
     },
     {
-      "path": "lib/locale-context.tsx",
+      "path": "lib/i18n/locales/en/home.ts",
       "accessCount": 1,
-      "lastAccessed": 1790492533347,
+      "lastAccessed": 1790783220583,
       "type": "file"
     },
     {
-      "path": "components/settings/group/AiSettingsForm.tsx",
+      "path": "components/join/qr/QrPinStep.tsx",
       "accessCount": 1,
-      "lastAccessed": 1790492533535,
+      "lastAccessed": 1790783220642,
       "type": "file"
     },
     {
-      "path": "setup-tests.ts",
+      "path": "app/(public)/onboard/page.tsx",
       "accessCount": 1,
-      "lastAccessed": 1790496426302,
+      "lastAccessed": 1790783220705,
       "type": "file"
     },
     {
-      "path": "components/motion/NumberTicker.tsx",
+      "path": "components/join/qr/QrEmailStep.tsx",
       "accessCount": 1,
-      "lastAccessed": 1790496426676,
+      "lastAccessed": 1790783220759,
       "type": "file"
     },
     {
-      "path": "components/finance/SettlementQuickAccess.tsx",
+      "path": "lib/i18n/locales/vi/join-qr.ts",
       "accessCount": 1,
-      "lastAccessed": 1790500738718,
+      "lastAccessed": 1790783220813,
       "type": "file"
     },
     {
-      "path": "components/transactions/SettlementQrModal.tsx",
+      "path": "lib/i18n/locales/vi/settings.ts",
       "accessCount": 1,
-      "lastAccessed": 1790506447953,
+      "lastAccessed": 1790783220901,
       "type": "file"
     },
     {
-      "path": "components/members/MemberEditForm.tsx",
+      "path": "lib/i18n/locales/en/settings.ts",
       "accessCount": 1,
-      "lastAccessed": 1790506463090,
+      "lastAccessed": 1790783220968,
       "type": "file"
     },
     {
-      "path": "components/transactions/SettlementQrModal.test.tsx",
+      "path": "lib/motion/tokens.ts",
       "accessCount": 1,
-      "lastAccessed": 1790514787639,
+      "lastAccessed": 1790793621509,
+      "type": "file"
+    },
+    {
+      "path": "lib/motion/easings.ts",
+      "accessCount": 1,
+      "lastAccessed": 1790793623443,
+      "type": "file"
+    },
+    {
+      "path": "components/ghost/QuickSignUpCard.tsx",
+      "accessCount": 1,
+      "lastAccessed": 1790793655932,
+      "type": "file"
+    },
+    {
+      "path": "middleware.ts",
+      "accessCount": 1,
+      "lastAccessed": 1790793665335,
       "type": "file"
     }
   ],

@@ -125,6 +125,11 @@
       rgba(255, 255, 255, 0.8) 0%,
       rgba(250, 250, 250, 1) 100%
     );
+
+    /* Side panel width — single source of truth for every side-panel
+     * consumer (DayPanel, EventModal, ArchiveSidePanel, DebtListPanel,
+     * MemberDetailSidePanel). Override here for a global width tweak. */
+    --side-panel-width: 56rem;
     --orb-blue: var(--color-blue-300);
     --orb-emerald: var(--color-emerald-200);
     --orb-purple: var(--color-purple-300);

@@ -10,12 +10,13 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
+from app.middleware.ghost_rate_limit import check_vote
 from app.models.event import Event, EventVote
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
@@ -25,6 +26,15 @@ from app.shared.dependencies import get_tenant_member_from_token
 
 
 router = APIRouter(prefix="/api/ghost/events", tags=["ghost-events"])
+
+
+def _client_ip(request: Request) -> str:
+    """Honor X-Forwarded-For first (behind nginx/Caddy); fall back to the
+    socket peer for direct exposure. Mirrors routers/ghost.py."""
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 async def _load_event_for_ghost(
@@ -92,10 +102,16 @@ async def get_event_for_ghost(
 )
 async def cast_ghost_vote(
     event_id: uuid.UUID,
+    request: Request,
     share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     member: Annotated[TenantMember, Depends(get_tenant_member_from_token)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> EventVoteResponse:
+    if not check_vote(_client_ip(request)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many vote attempts. Try again later.",
+        )
     await _assert_share_token(db, member, share_token)
     vote = await votes.cast_vote(
         db, event_id=event_id, voter_member=member, kind="ghost"
@@ -106,9 +122,15 @@ async def cast_ghost_vote(
 @router.delete("/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT)
 async def retract_ghost_vote(
     event_id: uuid.UUID,
+    request: Request,
     share_token: Annotated[uuid.UUID, Query(description="Per-tenant share token UUID")],
     member: Annotated[TenantMember, Depends(get_tenant_member_from_token)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
+    if not check_vote(_client_ip(request)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many vote attempts. Try again later.",
+        )
     await _assert_share_token(db, member, share_token)
     await votes.retract_vote(db, event_id=event_id, voter_member=member)

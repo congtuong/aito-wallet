@@ -7,7 +7,7 @@ import { Trophy, Users, ArrowRight, Loader2, Plus, LogIn } from "lucide-react";
 import { toast } from "sonner";
 import { tenantApi } from "@/lib/api";
 import { clearLastTenantId, getLastTenantId } from "@/lib/storage";
-import type { TenantResponse } from "@/lib/types";
+import type { TenantListResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/lib/locale-context";
@@ -20,7 +20,7 @@ export function GroupInitView() {
   const router = useRouter();
   const { user } = useAuth();
   const { t } = useLocale();
-  const [tenants, setTenants] = useState<TenantResponse[]>([]);
+  const [tenants, setTenants] = useState<TenantListResponse[]>([]);
   const [isLoadingTenants, setIsLoadingTenants] = useState(true);
   const [newTenantName, setNewTenantName] = useState("");
   const [groupPin, setGroupPin] = useState("");
@@ -105,8 +105,8 @@ export function GroupInitView() {
   async function handleCreateTenant(e: React.FormEvent) {
     e.preventDefault();
     if (!newTenantName.trim()) return;
-    if (groupPin.length > 0 && groupPin.length !== 4) {
-      toast.error(t("home.pinHelp") || "PIN must be exactly 4 digits");
+    if (groupPin.length > 0 && groupPin.length !== 6) {
+      toast.error(t("home.pinHelp") || "PIN must be exactly 6 digits");
       return;
     }
 
@@ -207,11 +207,6 @@ export function GroupInitView() {
                           </div>
                           <div>
                             <p className="font-medium">{tenant.name}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {t("home.inviteCode", {
-                                code: tenant.invite_code,
-                              })}
-                            </p>
                           </div>
                         </div>
                         <ArrowRight className="h-5 w-5 text-muted-foreground transition-transform duration-300 group-hover:translate-x-1 group-hover:text-primary" />
@@ -265,7 +260,7 @@ export function GroupInitView() {
                   </span>
                   {groupPin.length > 0 && (
                     <span className="text-xs text-muted-foreground font-mono">
-                      {groupPin.length}/4
+                      {groupPin.length}/6
                     </span>
                   )}
                 </label>
@@ -274,21 +269,21 @@ export function GroupInitView() {
                   type="password"
                   inputMode="numeric"
                   pattern="[0-9]*"
-                  maxLength={4}
+                  maxLength={6}
                   placeholder={
-                    t("home.pinPlaceholder") || "4-digit PIN (e.g. 1234)"
+                    t("home.pinPlaceholder") || "6-digit PIN (e.g. 123456)"
                   }
                   value={groupPin}
                   onChange={(e) => {
-                    const value = e.target.value.replace(/\D/g, "").slice(0, 4);
+                    const value = e.target.value.replace(/\D/g, "").slice(0, 6);
                     setGroupPin(value);
                   }}
                   disabled={isCreating}
-                  className="font-mono text-center tracking-[0.5em] text-lg h-11 max-w-[200px]"
+                  className="font-mono text-center tracking-[0.5em] text-lg h-11 max-w-[220px]"
                 />
                 <p className="text-xs text-muted-foreground">
                   {t("settings.pin.desc") ||
-                    "Add an extra layer of security by requiring a 4-digit PIN for new members joining the group."}
+                    "Add an extra layer of security by requiring a 6-digit PIN for new members joining the group."}
                 </p>
               </div>
 
@@ -298,7 +293,7 @@ export function GroupInitView() {
                 disabled={
                   isCreating ||
                   !newTenantName.trim() ||
-                  (groupPin.length > 0 && groupPin.length !== 4)
+                  (groupPin.length > 0 && groupPin.length !== 6)
                 }
               >
                 {isCreating ? (

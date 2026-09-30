@@ -103,7 +103,6 @@ export function ArchiveSidePanel({
       <SidePanel
         open={open}
         onClose={() => onOpenChange(false)}
-        size="lg"
         ariaLabel={t("members.archive.title") || "Archived members"}
       >
         <SidePanelHeader className="p-6">

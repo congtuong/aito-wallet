@@ -659,7 +659,7 @@ function SettlementDialog({
   if (!subject) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-0 overflow-hidden">
+      <DialogContent className="p-0 overflow-hidden">
         {target && (
           <SettlementQrModal
             tenantId={tenantId}

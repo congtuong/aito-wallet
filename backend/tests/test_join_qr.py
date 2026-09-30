@@ -223,7 +223,7 @@ class TestJoinVerifyPin:
         db_session: AsyncSession,
         tenant: Tenant,
         phone: str = "+84901234567",
-        pin: str = "1234",
+        pin: str = "123456",
     ) -> TenantMember:
         ghost = TenantMember(
             id=uuid.uuid4(),
@@ -248,7 +248,7 @@ class TestJoinVerifyPin:
         r = await client.post(
             "/api/join/verify-pin",
             params=_share_params(test_tenant),
-            json={"member_id": str(ghost.id), "pin": "1234"},
+            json={"member_id": str(ghost.id), "pin": "123456"},
         )
         assert r.status_code == 200
         assert r.json() == {"verified": True}
@@ -263,7 +263,7 @@ class TestJoinVerifyPin:
         r = await client.post(
             "/api/join/verify-pin",
             params=_share_params(test_tenant),
-            json={"member_id": str(ghost.id), "pin": "9999"},
+            json={"member_id": str(ghost.id), "pin": "999999"},
         )
         assert r.status_code == 401
 
@@ -287,7 +287,7 @@ class TestJoinVerifyPin:
         r = await client.post(
             "/api/join/verify-pin",
             params=_share_params(test_tenant),
-            json={"member_id": str(ghost.id), "pin": "1234"},
+            json={"member_id": str(ghost.id), "pin": "123456"},
         )
         assert r.status_code == 400
 
@@ -305,7 +305,7 @@ class TestJoinVerifyPin:
             name="Claimed",
             phone="+84901234567",
             role="member",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost)
         await db_session.flush()
@@ -313,7 +313,7 @@ class TestJoinVerifyPin:
         r = await client.post(
             "/api/join/verify-pin",
             params=_share_params(test_tenant),
-            json={"member_id": str(ghost.id), "pin": "1234"},
+            json={"member_id": str(ghost.id), "pin": "123456"},
         )
         assert r.status_code == 404
 
@@ -333,13 +333,13 @@ class TestJoinVerifyPin:
         await db_session.flush()
 
         ghost = await self._seed_ghost_with_pin(
-            db_session, other_tenant, pin="1234"
+            db_session, other_tenant, pin="123456"
         )
 
         r = await client.post(
             "/api/join/verify-pin",
             params=_share_params(test_tenant),
-            json={"member_id": str(ghost.id), "pin": "1234"},
+            json={"member_id": str(ghost.id), "pin": "123456"},
         )
         assert r.status_code == 404
 
@@ -362,7 +362,7 @@ class TestJoinClaim:
         return ghost
 
     async def _seed_pinned_ghost(
-        self, db_session: AsyncSession, tenant: Tenant, pin: str = "1234"
+        self, db_session: AsyncSession, tenant: Tenant, pin: str = "123456"
     ) -> TenantMember:
         ghost = TenantMember(
             id=uuid.uuid4(),
@@ -391,7 +391,7 @@ class TestJoinClaim:
             json={
                 "member_id": str(ghost.id),
                 "email": "claim@example.com",
-                "password": "secret123",
+                "password": "secret123",  # pragma: allowlist secret
                 "name": "Claimed Name",
             },
         )
@@ -412,7 +412,7 @@ class TestJoinClaim:
         db_session: AsyncSession,
         test_tenant: Tenant,
     ):
-        ghost = await self._seed_pinned_ghost(db_session, test_tenant, pin="1234")
+        ghost = await self._seed_pinned_ghost(db_session, test_tenant, pin="123456")
 
         r = await client.post(
             "/api/join/claim",
@@ -422,7 +422,7 @@ class TestJoinClaim:
                 "email": "pinned@example.com",
                 "password": "secret123",
                 "name": "Pinned User",
-                "pin": "1234",
+                "pin": "123456",
             },
         )
         assert r.status_code == 201
@@ -433,7 +433,7 @@ class TestJoinClaim:
         db_session: AsyncSession,
         test_tenant: Tenant,
     ):
-        ghost = await self._seed_pinned_ghost(db_session, test_tenant, pin="1234")
+        ghost = await self._seed_pinned_ghost(db_session, test_tenant, pin="123456")
 
         r = await client.post(
             "/api/join/claim",
@@ -443,7 +443,7 @@ class TestJoinClaim:
                 "email": "wrongpin@example.com",
                 "password": "secret123",
                 "name": "Wrong Pin",
-                "pin": "9999",
+                "pin": "999999",
             },
         )
         assert r.status_code == 401
@@ -887,7 +887,7 @@ class TestJoinRateLimitIntegration:
             name="Limit Ghost",
             phone="+84988888888",
             role="member",
-            pin="1234",
+            pin="123456",
         )
         db_session.add(ghost)
         await db_session.flush()
@@ -898,7 +898,7 @@ class TestJoinRateLimitIntegration:
         r = await client.post(
             "/api/join/verify-pin",
             params=_share_params(test_tenant),
-            json={"member_id": str(ghost.id), "pin": "9999"},
+            json={"member_id": str(ghost.id), "pin": "999999"},
         )
         assert r.status_code == 429
 

@@ -43,6 +43,7 @@ export default function TenantSharePage() {
 
   const [members, setMembers] = useState<PublicMemberResponse[]>([]);
   const [tenantName, setTenantName] = useState<string | null>(null);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [hasToken, setHasToken] = useState(true);
   const [search, setSearch] = useState("");
@@ -66,7 +67,10 @@ export default function TenantSharePage() {
     // we keep the raw id as a fallback so the page still renders.
     ghostApi
       .getPublicTenant(tenantId, shareToken)
-      .then((res) => setTenantName(res.name))
+      .then((res) => {
+        setTenantName(res.name);
+        setInviteCode(res.invite_code);
+      })
       .catch(() => {});
     loadMembers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -271,6 +275,33 @@ export default function TenantSharePage() {
                           icon={<Search className="h-8 w-8" />}
                           title={t("ghost.share.noMatching")}
                         />
+                      )}
+
+                      {members.length === 0 && inviteCode && (
+                        <div className="rounded-2xl border border-primary/10 bg-primary/[0.03] p-4 space-y-3">
+                          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
+                            {t("ghost.share.onboardBadge")}
+                          </p>
+                          <p className="text-sm text-foreground leading-relaxed">
+                            {t("ghost.share.onboardBody")}
+                          </p>
+                          <Button
+                            type="button"
+                            variant="primary-glow"
+                            className="w-full h-11 rounded-xl"
+                            onClick={() => {
+                              const params = new URLSearchParams({
+                                code: inviteCode,
+                                t: getShareToken(tenantId) ?? "",
+                                tid: tenantId,
+                                return: `/t/${tenantId}/share/dashboard`,
+                              });
+                              router.push(`/onboard?${params.toString()}`);
+                            }}
+                          >
+                            {t("ghost.share.onboardCta")}
+                          </Button>
+                        </div>
                       )}
                     </CardContent>
                   </Card>

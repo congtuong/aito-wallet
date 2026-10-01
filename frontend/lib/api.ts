@@ -1082,7 +1082,7 @@ export const ghostApi = {
   getPublicTenant(
     tenantId: string,
     shareToken?: string | null,
-  ): Promise<{ id: string; name: string }> {
+  ): Promise<{ id: string; name: string; invite_code: string }> {
     return request(`/api/ghost/tenants/${tenantId}${_shareQS(shareToken)}`)
   },
 

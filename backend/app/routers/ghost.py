@@ -59,6 +59,7 @@ class PublicMemberResponse(BaseModel):
 class PublicTenantResponse(BaseModel):
     id: uuid.UUID
     name: str
+    invite_code: str
 
 
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> GhostService:
@@ -100,7 +101,9 @@ async def get_public_tenant(
     tenant: Annotated[Tenant, Depends(verify_share_token)],
 ):
     """Return the tenant's display name for the share-portal brand panel."""
-    return PublicTenantResponse(id=tenant.id, name=tenant.name)
+    return PublicTenantResponse(
+        id=tenant.id, name=tenant.name, invite_code=tenant.invite_code
+    )
 
 
 @router.get("/tenants/{tenant_id}/members", response_model=list[PublicMemberResponse])

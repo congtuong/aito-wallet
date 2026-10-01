@@ -46,6 +46,14 @@ import type { JoinGhostMatch } from "@/lib/types";
 type InviteStep = "code" | "pin";
 type QrStep = "phone" | "tenant" | "pin" | "confirm" | "email";
 
+function isSafeReturnUrl(returnUrl: string | null, tenantId: string): boolean {
+  // Reject anything that isn't a same-origin /t/<id>/share/* path. Prevents
+  // open-redirect to phishing hosts. Owner controls tenantId so this is fine.
+  if (!returnUrl) return false;
+  if (!returnUrl.startsWith("/")) return false;
+  return returnUrl.startsWith(`/t/${tenantId}/share/`);
+}
+
 function classifyMode(
   code: string | null,
   shareToken: string | null,
@@ -64,6 +72,7 @@ export default function OnboardPage() {
   const code = params.get("code");
   const shareToken = params.get("t");
   const tenantIdParam = params.get("tid");
+  const returnParam = params.get("return");
   const mode = classifyMode(code, shareToken);
 
   // ---- Invite-code state ----
@@ -112,6 +121,11 @@ export default function OnboardPage() {
         pin: inviteStep === "pin" ? invitePin : undefined,
       });
       setJoinedTenantId(tenant.id);
+      const target =
+        returnParam && isSafeReturnUrl(returnParam, tenant.id)
+          ? returnParam
+          : `/t/${tenant.id}`;
+      void target;
       toast.success(t("home.toast.groupJoined"));
     } catch (err: unknown) {
       const e = err as { status?: number; message?: string };
@@ -140,6 +154,12 @@ export default function OnboardPage() {
     }
     if (tenantIdParam) setJoinedTenantId(tenantIdParam);
     toast.success(t("join.qr.success"));
+  }
+
+  function postJoinTarget(tenantId: string): string {
+    return returnParam && isSafeReturnUrl(returnParam, tenantId)
+      ? returnParam
+      : `/t/${tenantId}`;
   }
 
   // ---- Shared render: error card ----
@@ -208,8 +228,8 @@ export default function OnboardPage() {
             {joinedTenantId ? (
               <LinkTelegramStep
                 tenantId={joinedTenantId}
-                onLinked={() => router.push(`/t/${joinedTenantId}`)}
-                onSkip={() => router.push(`/t/${joinedTenantId}`)}
+                onLinked={() => router.push(postJoinTarget(joinedTenantId))}
+                onSkip={() => router.push(postJoinTarget(joinedTenantId))}
               />
             ) : mode === "qr" ? (
               <QrWizard

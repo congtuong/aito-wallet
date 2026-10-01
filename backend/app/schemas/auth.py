@@ -3,12 +3,14 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr
 
+from app.schemas.phone import PhoneStr
+
 
 class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
     name: str
-    phone: str | None = None
+    phone: PhoneStr = None
 
 
 class LoginRequest(BaseModel):

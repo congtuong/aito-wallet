@@ -3,16 +3,18 @@ from datetime import datetime
 
 from pydantic import BaseModel, computed_field
 
+from app.schemas.phone import PhoneStr
+
 
 class MemberCreate(BaseModel):
     name: str
-    phone: str | None = None
+    phone: PhoneStr = None
     role: str = "member"
 
 
 class MemberUpdate(BaseModel):
     name: str | None = None
-    phone: str | None = None
+    phone: PhoneStr = None
     role: str | None = None
     pin: str | None = None
 

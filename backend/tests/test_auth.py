@@ -213,7 +213,7 @@ class TestAuthRouter:
                     "email": "test@example.com",
                     "password": "password123",  # pragma: allowlist secret
                     "name": "Test User",
-                    "phone": "1234567890"
+                    "phone": "0912345678"
                 }
             )
             assert response.status_code == 200

@@ -244,6 +244,24 @@ export default function TenantSharePage() {
                         />
                       </div>
 
+                      {inviteCode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const params = new URLSearchParams({
+                              code: inviteCode,
+                              t: getShareToken(tenantId) ?? "",
+                              tid: tenantId,
+                              return: `/t/${tenantId}/share/dashboard`,
+                            });
+                            router.push(`/onboard?${params.toString()}`);
+                          }}
+                          className="text-xs font-medium text-primary hover:underline underline-offset-4 self-start"
+                        >
+                          {t("ghost.share.onboardHelper")}
+                        </button>
+                      )}
+
                       {filteredMembers.length > 0 ? (
                         <ul className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
                           {filteredMembers.map((member) => (

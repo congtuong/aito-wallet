@@ -194,6 +194,21 @@ async def setup_db():
         await conn.run_sync(Base.metadata.drop_all)
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_ghost_rate_limiter():
+    """Reset the in-process rate limiter between tests.
+
+    The limiter is process-local — without this reset, register/verify
+    counters from one test bleed into the next and unrelated tests fail
+    with 429s.
+    """
+    from app.middleware.ghost_rate_limit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
 @pytest_asyncio.fixture
 async def db_session():
     async with TestSession() as session:

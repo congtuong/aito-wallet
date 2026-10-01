@@ -1,14 +1,14 @@
-"""API-level phone validation surfaces a 422 for bad input.
+"""API-level phone normalisation is silent on bad input.
 
-The ``PhoneStr`` BeforeValidator runs at the Pydantic request body, normalising
-free-form input to canonical E.164 and rejecting anything the libphonenumber
-parser can't read. Behaviour locked here so silent-shape drift doesn't reach
-the database layer.
+``PhoneStr`` collapses anything libphonenumber can't parse to ``None``
+instead of raising 422. This avoids leaking which phone values are valid
+VN numbers — an attacker iterating the phone space would otherwise get
+an oracle from the HTTP status code.
 """
 from __future__ import annotations
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from app.schemas.auth import RegisterRequest
 from app.schemas.member import MemberCreate, MemberUpdate
@@ -52,17 +52,22 @@ class TestPhoneStrType:
         m = M(phone="")
         assert m.phone is None
 
-    def test_unparseable_raises_422(self):
+    def test_unparseable_silently_collapses_to_none(self):
+        """Invalid input silently returns None — no 422 oracle."""
         M = _model_with_phone()
-        with pytest.raises(ValidationError) as exc:
-            M(phone="not-a-phone")
-        assert "Invalid phone number" in str(exc.value)
+        m = M(phone="not-a-phone")
+        assert m.phone is None
 
-    def test_too_short_raises_422(self):
+    def test_too_short_silently_collapses(self):
         M = _model_with_phone()
-        with pytest.raises(ValidationError) as exc:
-            M(phone="1234")
-        assert "Invalid phone number" in str(exc.value)
+        m = M(phone="1234")
+        assert m.phone is None
+
+    def test_invalid_format_no_exception(self):
+        """Invalid input must not raise — silent collapse is the contract."""
+        M = _model_with_phone()
+        # Just exercising that no exception escapes.
+        M(phone="garbage")
 
 
 class TestRegisterRequest:
@@ -75,14 +80,15 @@ class TestRegisterRequest:
         )
         assert r.phone == "+84912345678"
 
-    def test_invalid_phone_rejected(self):
-        with pytest.raises(ValidationError):
-            RegisterRequest(
-                email="bob@example.com",
-                password="password123",
-                name="Bob",
-                phone="1234567890",
-            )
+    def test_invalid_phone_silently_collapses_in_register(self):
+        """No 422 — invalid input becomes None so the response shape is the same."""
+        r = RegisterRequest(
+            email="bob@example.com",
+            password="password123",
+            name="Bob",
+            phone="1234567890",
+        )
+        assert r.phone is None
 
     def test_missing_phone_optional(self):
         r = RegisterRequest(
@@ -98,9 +104,9 @@ class TestMemberCreate:
         m = MemberCreate(name="Dave", phone="0987654321")
         assert m.phone == "+84987654321"
 
-    def test_invalid_phone_rejected(self):
-        with pytest.raises(ValidationError):
-            MemberCreate(name="Eve", phone="garbage")
+    def test_invalid_phone_collapses_silently(self):
+        m = MemberCreate(name="Eve", phone="garbage")
+        assert m.phone is None
 
 
 class TestMemberUpdate:
@@ -114,8 +120,14 @@ class TestMemberUpdate:
 
 
 @pytest.mark.asyncio
-class TestRegisterEndpointRejects:
-    async def test_register_endpoint_rejects_invalid_phone_with_422(
+class TestRegisterEndpointOracle:
+    """Verify the endpoint returns the same status regardless of phone shape.
+
+    Without this guarantee an attacker can iterate ``0912345678`` through
+    ``0912345699`` and map the phone space by HTTP status code.
+    """
+
+    async def test_register_endpoint_accepts_invalid_phone_with_200(
         self, async_client
     ):
         r = await async_client.post(
@@ -127,13 +139,9 @@ class TestRegisterEndpointRejects:
                 "phone": "1234567890",
             },
         )
-        assert r.status_code == 422
-        body = r.json()
-        joined = str(body)
-        assert "phone" in joined
-        assert "Invalid phone number" in joined
+        assert r.status_code == 200, r.text
 
-    async def test_register_endpoint_accepts_raw_phone(
+    async def test_register_endpoint_accepts_raw_phone_with_200(
         self, async_client
     ):
         r = await async_client.post(
@@ -146,3 +154,22 @@ class TestRegisterEndpointRejects:
             },
         )
         assert r.status_code == 200, r.text
+
+    async def test_register_endpoint_omits_phone_from_response(
+        self, async_client
+    ):
+        """The response body must not leak whether the phone was stored."""
+        r = await async_client.post(
+            "/api/auth/register",
+            json={
+                "email": "henry@example.com",
+                "password": "password123",
+                "name": "Henry",
+                "phone": "0912345678",
+            },
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert "phone" not in body
+        assert "user_id" in body
+        assert "access_token" in body

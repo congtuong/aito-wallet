@@ -1,11 +1,12 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.jwt import verify_token
 from app.database import get_db
+from app.middleware.ghost_rate_limit import check_register
 from app.models.user import User
 from app.schemas.auth import (
     AuthResponse,
@@ -58,9 +59,18 @@ async def get_current_user(
 @router.post("/register", response_model=AuthResponse)
 async def register(
     data: RegisterRequest,
+    request: Request,
     service: Annotated[AuthService, Depends(get_auth_service)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
+    # Bound bulk account creation so the silent phone collapse does not become
+    # an oracle — the limiter is the throughput brake.
+    client_ip = request.client.host if request.client else "unknown"
+    if not check_register(client_ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many registration attempts. Try again later.",
+        )
     user = await service.register(
         email=data.email,
         password=data.password,

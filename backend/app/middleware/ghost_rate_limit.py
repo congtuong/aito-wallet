@@ -82,6 +82,11 @@ JOIN_PIN_VERIFY_LIMIT = 5
 JOIN_PIN_VERIFY_WINDOW = 3600
 JOIN_CLAIM_LIMIT = 5
 JOIN_CLAIM_WINDOW = 3600
+# `POST /api/auth/register` — bound bulk account creation that an attacker
+# would otherwise use for phone/identity reconnaissance (the schema is silent
+# on bad input, so the limiter is the throughput brake).
+REGISTER_LIMIT = 5
+REGISTER_WINDOW = 3600
 
 
 def check_verify(client_ip: str) -> bool:
@@ -124,6 +129,15 @@ def check_join_claim(member_id: str) -> bool:
         member_id,
         JOIN_CLAIM_LIMIT,
         JOIN_CLAIM_WINDOW,
+    )
+
+
+def check_register(client_ip: str) -> bool:
+    return limiter.check(
+        "register",
+        client_ip,
+        REGISTER_LIMIT,
+        REGISTER_WINDOW,
     )
 
 

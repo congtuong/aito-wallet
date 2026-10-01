@@ -183,7 +183,13 @@ class TestJoinPhoneCheck:
             json={"phone": "0901234567"},
         )
         assert r.status_code == 200
-        assert r.json()["matches"] == []
+        # Linked members surface with ``is_linked=true`` so the wizard can
+        # show "you already have an account, log in" instead of routing
+        # the user back through register.
+        matches = r.json()["matches"]
+        assert len(matches) == 1
+        assert matches[0]["is_linked"] is True
+        assert matches[0]["name"] == "Linked"
 
     async def test_invalid_share_token_returns_401(
         self, client: AsyncClient, test_tenant: Tenant
@@ -583,7 +589,13 @@ class TestJoinIntegrationE2E:
             json={"phone": "0911111111"},
         )
         assert check.status_code == 200
-        assert check.json() == {"matches": []}
+        # Claimed ghost is still in the table but now linked. Lookup
+        # surfaces it with ``is_linked=true`` so the wizard can offer
+        # login instead of routing the user back to register.
+        matches = check.json()["matches"]
+        assert len(matches) == 1
+        assert matches[0]["is_linked"] is True
+        assert matches[0]["name"] == "Vanish"
 
     async def test_no_pin_ghost_skips_verify_step(
         self,

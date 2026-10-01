@@ -17,6 +17,7 @@ class JoinGhostMatch(BaseModel):
     tenant_id: uuid.UUID
     tenant_name: str
     has_pin: bool
+    is_linked: bool = False
 
 
 class JoinPhoneCheckResponse(BaseModel):

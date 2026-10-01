@@ -96,12 +96,17 @@ class GhostService:
         return member
 
     async def find_ghost_matches(self, phone: str) -> list[dict]:
-        """Return ghost members across tenants whose phone matches.
+        """Return members across tenants whose phone matches.
 
         A ghost is a TenantMember whose `user_id` is NULL — i.e. a member
         created via PIN flow with no linked app account. Used by the
         preview-link endpoint so a member sees ghost-status pages they could
         link back into once they sign up.
+
+        Linked members (already paired with a User) are also returned so the
+        share-portal can show "you already have an account, log in" instead
+        of looping the user back through register. ``is_linked`` distinguishes
+        them.
         """
         normalized = normalize_or_none(phone)
         if normalized is None:
@@ -119,7 +124,7 @@ class GhostService:
             select(TenantMember, Tenant)
             .join(Tenant, Tenant.id == TenantMember.tenant_id)
             .where(or_(*phone_clauses))
-            .where(TenantMember.user_id.is_(None))
+            .where(TenantMember.archived_at.is_(None))
         )
         rows = (await self.session.execute(stmt)).all()
         return [
@@ -129,6 +134,7 @@ class GhostService:
                 "member_id": str(member.id),
                 "name": member.name,
                 "ghost_for": member.phone,
+                "is_linked": member.user_id is not None,
             }
             for member, tenant in rows
         ]

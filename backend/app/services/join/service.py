@@ -58,7 +58,6 @@ class JoinService:
             .join(Tenant, TenantMember.tenant_id == Tenant.id)
             .where(
                 or_(*phone_clauses),
-                TenantMember.user_id.is_(None),
                 TenantMember.archived_at.is_(None),
             )
         )
@@ -74,6 +73,11 @@ class JoinService:
                 "tenant_id": member.tenant_id,
                 "tenant_name": tenant_name,
                 "has_pin": member.has_pin,
+                # ``is_linked`` lets the wizard distinguish ghost records
+                # (unlinked — onboarding flow) from members that already
+                # have a user account (routed to login). The share_token
+                # gate already limits who can run this query.
+                "is_linked": member.user_id is not None,
             }
             for member, tenant_name in rows
         ]

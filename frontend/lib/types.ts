@@ -677,6 +677,12 @@ export interface JoinGhostMatch {
   tenant_id: string
   tenant_name: string
   has_pin: boolean
+  /**
+   * True when the phone matches a tenant_member that is already paired
+   * with a registered user. The wizard routes these to a "log in" CTA
+   * instead of the onboarding flow.
+   */
+  is_linked?: boolean
 }
 
 export interface JoinPhoneCheckRequest {

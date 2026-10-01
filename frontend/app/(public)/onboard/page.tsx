@@ -44,7 +44,7 @@ import { useLocale } from "@/lib/locale-context";
 import type { JoinGhostMatch } from "@/lib/types";
 
 type InviteStep = "code" | "pin";
-type QrStep = "phone" | "tenant" | "pin" | "confirm" | "email";
+type QrStep = "phone" | "tenant" | "pin" | "confirm" | "email" | "linked";
 
 function isSafeReturnUrl(returnUrl: string | null, tenantId: string): boolean {
   // Reject anything that isn't a same-origin /t/<id>/share/* path. Prevents
@@ -405,10 +405,20 @@ function QrWizard({
           tenantId={tenantId}
           onMatches={(m) => {
             setMatches(m);
+            // No record at all → route to register (user has never been
+            // added to this tenant by anyone).
             if (m.length === 0) {
               router.push(
                 `/register?return=/onboard?t=${shareToken}&tid=${tenantId}`,
               );
+              return;
+            }
+            // All matches linked → already-registered users. Show the
+            // "log in instead" CTA instead of looping them through
+            // claim/confirm.
+            const linkedOnly = m.every((x) => x.is_linked);
+            if (linkedOnly) {
+              setQrStep("linked");
               return;
             }
             if (m.length === 1) {
@@ -445,6 +455,50 @@ function QrWizard({
           onError={(msg) => toast.error(msg)}
           onBack={() => setQrStep(matches.length > 1 ? "tenant" : "phone")}
         />
+      )}
+
+      {qrStep === "linked" && (
+        <Card className="border-primary/10 shadow-2xl shadow-primary/5 bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
+          <CardContent className="p-6 lg:p-8 space-y-5 text-center">
+            <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+              <ShieldAlert size={24} />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl lg:text-2xl font-serif font-black tracking-tighter">
+                {t("join.qr.linkedTitle")}
+              </h2>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                {t("join.qr.linkedBody")}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Button
+                type="button"
+                className="w-full h-11 rounded-xl"
+                onClick={() => {
+                  const params = new URLSearchParams({});
+                  if (tenantIdParam) params.set("tid", tenantIdParam);
+                  if (shareToken) params.set("t", shareToken);
+                  if (returnParam) params.set("return", returnParam);
+                  router.push(`/login?${params.toString()}`);
+                }}
+              >
+                {t("join.qr.linkedLogin")}
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMatches([]);
+                  setSelected(null);
+                  setQrStep("phone");
+                }}
+                className="text-xs font-medium italic text-primary hover:underline underline-offset-4"
+              >
+                {t("join.qr.linkedDifferentPhone")}
+              </button>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {qrStep === "confirm" && selected && (

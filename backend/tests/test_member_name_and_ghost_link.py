@@ -22,7 +22,7 @@ async def test_create_tenant_sets_member_name_from_user(db_session: AsyncSession
         email="owner@example.com",
         password_hash="hash",  # pragma: allowlist secret
         name="John Doe",
-        phone="1234567890",
+        phone="0912345678",
     )
 
     tenant_service = TenantService(db_session)
@@ -32,7 +32,7 @@ async def test_create_tenant_sets_member_name_from_user(db_session: AsyncSession
     members = await member_repo.get_all(tenant_id=tenant.id, user_id=user.id)
     assert len(members) == 1
     assert members[0].name == "John Doe"
-    assert members[0].phone == "1234567890"
+    assert members[0].phone == "+84912345678"
 
 
 @pytest.mark.asyncio
@@ -59,7 +59,7 @@ async def test_join_tenant_sets_member_name_from_user(db_session: AsyncSession):
     member = await tenant_service.join(new_user.id, tenant.invite_code)
 
     assert member.name == "Jane Doe"
-    assert member.phone == "0987654321"
+    assert member.phone == "+84987654321"
 
 
 @pytest.mark.asyncio
@@ -77,7 +77,7 @@ async def test_join_links_existing_ghost_when_phone_matches(db_session: AsyncSes
         email="new@example.com",
         password_hash="hash",  # pragma: allowlist secret
         name="Real User",
-        phone="1234567890",
+        phone="0912345678",
     )
 
     tenant_service = TenantService(db_session)
@@ -87,7 +87,7 @@ async def test_join_links_existing_ghost_when_phone_matches(db_session: AsyncSes
     ghost = await member_service.add(
         tenant_id=tenant.id,
         name="Ghost Name",
-        phone="1234567890",
+        phone="0912345678",
         role="member",
     )
 
@@ -98,7 +98,7 @@ async def test_join_links_existing_ghost_when_phone_matches(db_session: AsyncSes
     assert member.id == ghost.id
     assert member.user_id == new_user.id
     assert member.name == "Real User"  # Updated from user's name
-    assert member.phone == "1234567890"
+    assert member.phone == "+84912345678"
     assert member.role == "member"
 
     # Verify no duplicate member was created
@@ -122,7 +122,7 @@ async def test_join_creates_new_member_when_no_ghost_exists(db_session: AsyncSes
         email="new@example.com",
         password_hash="hash",  # pragma: allowlist secret
         name="New User",
-        phone="1111111111",
+        phone="0931111111",
     )
 
     tenant_service = TenantService(db_session)
@@ -133,7 +133,7 @@ async def test_join_creates_new_member_when_no_ghost_exists(db_session: AsyncSes
     await member_service.add(
         tenant_id=tenant.id,
         name="Ghost",
-        phone="9999999999",
+        phone="0939999999",
         role="member",
     )
 
@@ -142,7 +142,7 @@ async def test_join_creates_new_member_when_no_ghost_exists(db_session: AsyncSes
 
     assert member.user_id == new_user.id
     assert member.name == "New User"
-    assert member.phone == "1111111111"
+    assert member.phone == "+84931111111"
 
     # Verify we have 3 members (Owner + Ghost + New User)
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
@@ -168,7 +168,7 @@ async def test_auto_link_ghost_updates_name_from_user(db_session: AsyncSession):
     ghost = await member_service.add(
         tenant_id=tenant.id,
         name="Old Ghost Name",
-        phone="1234567890",
+        phone="0912345678",
         role="member",
     )
 
@@ -177,11 +177,11 @@ async def test_auto_link_ghost_updates_name_from_user(db_session: AsyncSession):
         email="new@example.com",
         password_hash="hash",  # pragma: allowlist secret
         name="Real User Name",
-        phone="1234567890",
+        phone="0912345678",
     )
 
     # Link ghost
-    await member_service.auto_link_ghost(new_user.id, "1234567890", new_user.name)
+    await member_service.auto_link_ghost(new_user.id, "+84912345678", new_user.name)
 
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     linked_member = await member_repo.get_by_id(ghost.id)
@@ -219,7 +219,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
         headers={"Authorization": f"Bearer {owner_token}"},
         json={
             "name": "Ghost Member",
-            "phone": "5555555555",
+            "phone": "0935555555",
         },
     )
     assert ghost_response.status_code == 201
@@ -231,7 +231,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
             "email": "newuser@example.com",
             "password": "SecurePass123!",  # pragma: allowlist secret
             "name": "Real User",
-            "phone": "5555555555",
+            "phone": "0935555555",
         },
     )
     assert register_response.status_code == 200
@@ -246,7 +246,7 @@ async def test_register_calls_auto_link_ghost(async_client: AsyncClient):
     members = members_response.json()["items"]
 
     # Ghost should be linked (renamed to "Real User")
-    ghost_member = next((m for m in members if m["phone"] == "5555555555"), None)
+    ghost_member = next((m for m in members if m["phone"] == "+84935555555"), None)
     assert ghost_member is not None
     assert ghost_member["name"] == "Real User"
     assert ghost_member["user_id"] is not None

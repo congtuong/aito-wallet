@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant_member import TenantMember
 from app.shared.activity import log_activity
+from app.utils.phone import normalize_or_none
 
 
 async def auto_link_ghost(
@@ -36,8 +37,15 @@ async def auto_link_ghost(
 
     Returns the number of ghosts linked.
     """
+    normalized = normalize_or_none(phone)
+    if normalized is None:
+        return 0
+    trimmed = phone.strip()
+    phone_clauses = [TenantMember.phone == normalized]
+    if trimmed and trimmed != normalized:
+        phone_clauses.append(TenantMember.phone == trimmed)
     stmt = select(TenantMember).where(
-        TenantMember.phone == phone,
+        or_(*phone_clauses),
         TenantMember.user_id.is_(None),
     )
     result = await db.execute(stmt)

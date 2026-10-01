@@ -29,14 +29,14 @@ async def test_add_ghost_member(db_session: AsyncSession):
     member = await member_service.add(
         tenant_id=tenant.id,
         name="Ghost Member",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
     assert member.id is not None
     assert member.tenant_id == tenant.id
     assert member.name == "Ghost Member"
-    assert member.phone == "123456789"
+    assert member.phone == "+84912345678"
     assert member.user_id is None  # Ghost member has no user_id
     assert member.role == "member"
 
@@ -59,7 +59,7 @@ async def test_add_member_duplicate_phone_raises(db_session: AsyncSession):
     await member_service.add(
         tenant_id=tenant.id,
         name="Member One",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
@@ -67,7 +67,7 @@ async def test_add_member_duplicate_phone_raises(db_session: AsyncSession):
         await member_service.add(
             tenant_id=tenant.id,
             name="Member Two",
-            phone="123456789",
+            phone="0912345678",
             role="member",
         )
 
@@ -90,13 +90,13 @@ async def test_list_members_with_balances(db_session: AsyncSession):
     await member_service.add(
         tenant_id=tenant.id,
         name="Member One",
-        phone="111",
+        phone="0911111111",
         role="member",
     )
     await member_service.add(
         tenant_id=tenant.id,
         name="Member Two",
-        phone="222",
+        phone="0922222222",
         role="member",
     )
 
@@ -131,14 +131,14 @@ async def test_edit_member_name(db_session: AsyncSession):
     member = await member_service.add(
         tenant_id=tenant.id,
         name="Original Name",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
     updated = await member_service.update(tenant.id, member.id, name="Updated Name")
 
     assert updated.name == "Updated Name"
-    assert updated.phone == "123456789"  # Phone unchanged
+    assert updated.phone == "+84912345678"  # Phone unchanged
 
 
 @pytest.mark.asyncio
@@ -160,7 +160,7 @@ async def test_remove_member(db_session: AsyncSession):
     member = await member_service.add(
         tenant_id=tenant.id,
         name="To Remove",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
@@ -196,7 +196,7 @@ async def test_edit_member_requires_matching_tenant(db_session: AsyncSession):
     member = await member_service.add(
         tenant_id=tenant.id,
         name="Original Name",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
@@ -225,7 +225,7 @@ async def test_remove_member_requires_matching_tenant(db_session: AsyncSession):
     member = await member_service.add(
         tenant_id=tenant.id,
         name="To Remove",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
@@ -251,7 +251,7 @@ async def test_auto_link_ghost_on_register(db_session: AsyncSession):
     ghost = await member_service.add(
         tenant_id=tenant.id,
         name="Ghost",
-        phone="123456789",
+        phone="0912345678",
         role="member",
     )
 
@@ -265,10 +265,10 @@ async def test_auto_link_ghost_on_register(db_session: AsyncSession):
         name="New User",
     )
     # Simulate updating the user's phone
-    await user_repo.update(new_user.id, phone="123456789")
+    await user_repo.update(new_user.id, phone="0912345678")
 
     # Auto-link ghost members
-    await member_service.auto_link_ghost(new_user.id, "123456789", new_user.name)
+    await member_service.auto_link_ghost(new_user.id, "0912345678", new_user.name)
 
     # Verify ghost member is now linked
     member_repo = SQLAlchemyRepository(TenantMember, db_session)

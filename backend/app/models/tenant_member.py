@@ -2,9 +2,10 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import ForeignKey, Integer, String, DateTime
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.models.base import Base, BaseMixin
+from app.utils.phone import to_e164
 
 
 class TenantMember(Base, BaseMixin):
@@ -33,6 +34,12 @@ class TenantMember(Base, BaseMixin):
         DateTime, nullable=True, index=True
     )
     archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    @validates("phone")
+    def _normalize_phone(self, _key: str, value: str | None) -> str | None:
+        # Persist phones in canonical E.164 form only. Unparseable input
+        # collapses to NULL rather than store a half-baked raw value.
+        return to_e164(value)
 
     @property
     def has_pin(self) -> bool:

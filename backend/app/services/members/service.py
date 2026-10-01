@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.tenant_member import TenantMember
 from app.shared.activity import log_activity
 from app.shared.repository import SQLAlchemyRepository
+from app.utils.phone import normalize_or_none
 
 
 class MemberService:
@@ -29,11 +30,18 @@ class MemberService:
         role: str = "member",
     ) -> TenantMember:
         """Add a new member to a tenant. If no user_id provided, creates a ghost member."""
-        # Check for duplicate phone within the tenant
+        # Check for duplicate phone within the tenant. Stored phones are
+        # canonical E.164 (model validator); compare against both forms so a
+        # caller passing raw ``0912345678`` still hits the duplicate guard.
         if phone:
+            normalized = normalize_or_none(phone)
+            trimmed = phone.strip()
+            phone_clauses = [TenantMember.phone == normalized]
+            if trimmed and trimmed != normalized:
+                phone_clauses.append(TenantMember.phone == trimmed)
             stmt = select(TenantMember).where(
                 TenantMember.tenant_id == tenant_id,
-                TenantMember.phone == phone,
+                or_(*phone_clauses),
                 TenantMember.archived_at.is_(None),
             )
             result = await self.db.execute(stmt)
@@ -86,10 +94,26 @@ class MemberService:
 
         if q:
             pattern = f"%{q}%"
+            # Stored phones are canonical E.164, so a raw ``0912`` query
+            # would miss the stored ``+84912345678``. Search the raw form,
+            # the E.164-normalized form, and a digit-stripped local form
+            # (drop leading 0) so users can still find a member by typing
+            # a familiar local fragment.
+            phone_patterns = [TenantMember.phone.ilike(pattern)]
+            if q.isdigit():
+                e164_q = normalize_or_none(q)
+                if e164_q and e164_q != q:
+                    phone_patterns.append(
+                        TenantMember.phone.ilike(f"%{e164_q}%")
+                    )
+                if q.startswith("0") and len(q) > 1:
+                    phone_patterns.append(
+                        TenantMember.phone.ilike(f"%{q[1:]}%")
+                    )
             stmt = stmt.where(
                 or_(
                     TenantMember.name.ilike(pattern),
-                    TenantMember.phone.ilike(pattern),
+                    *phone_patterns,
                 )
             )
 
@@ -211,8 +235,15 @@ class MemberService:
     ) -> None:
         """Link ghost members with matching phone to a newly registered user."""
 
+        normalized = normalize_or_none(phone)
+        if normalized is None:
+            return
+        trimmed = phone.strip()
+        phone_clauses = [TenantMember.phone == normalized]
+        if trimmed and trimmed != normalized:
+            phone_clauses.append(TenantMember.phone == trimmed)
         stmt = select(TenantMember).where(
-            TenantMember.phone == phone,
+            or_(*phone_clauses),
             TenantMember.user_id.is_(None),
         )
         result = await self.db.execute(stmt)

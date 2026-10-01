@@ -87,13 +87,13 @@ class TestAuthService:
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
-            phone="1234567890"
+            phone="0912345678"
         )
 
         assert user.id is not None
         assert user.email == "test@example.com"
         assert user.name == "Test User"
-        assert user.phone == "1234567890"
+        assert user.phone == "+84912345678"
         assert user.password_hash != "password123"
 
     @pytest.mark.asyncio

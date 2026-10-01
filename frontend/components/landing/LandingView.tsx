@@ -8,12 +8,15 @@ import { ArrowUpRight, ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Wal
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { MotionPathPlugin } from "gsap/MotionPathPlugin";
+import { CustomEase } from "gsap/CustomEase";
+import { E } from "@/lib/motion/tokens";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import { useLocale } from "@/lib/locale-context";
 import { formatVnd } from "@/lib/api";
 import type { UserResponse } from "@/lib/types";
 import { WalletScene } from "./WalletScene";
+import { useLandingHydrated } from "./use-landing-hydrated";
 import { showcaseCopy, contributionAmounts, contributionArrival, receivedAt } from "./showcase-copy";
 import "./showcase.css";
 
@@ -22,7 +25,9 @@ const sans = Open_Sans({ subsets: ["latin", "vietnamese"], weight: ["400", "600"
 const sum = 1620000;
 
 export function LandingView({ user, onLogout }: { user?: UserResponse | null; onLogout?: () => void }) {
-  const { locale, setLocale } = useLocale();
+  const { locale: preferredLocale, setLocale } = useLocale();
+  const hydrated = useLandingHydrated();
+  const locale = hydrated ? preferredLocale : "vi";
   const c = showcaseCopy[locale];
   const rootRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -40,7 +45,7 @@ export function LandingView({ user, onLogout }: { user?: UserResponse | null; on
   }, []);
 
   useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger, MotionPathPlugin);
+    gsap.registerPlugin(ScrollTrigger, MotionPathPlugin, CustomEase);
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tick = (time: number) => lenisRef.current?.raf(time * 1000);
     const change = () => {
@@ -57,6 +62,8 @@ export function LandingView({ user, onLogout }: { user?: UserResponse | null; on
     const root = rootRef.current;
     if (!root) return;
     const mm = gsap.matchMedia();
+    const settle = CustomEase.create("landing-settle", E.quart.match(/[\d.]+/g)!.join(","));
+    const absorb = (progress: number) => 1 - settle(1 - progress);
     const ctx = gsap.context(() => {
       mm.add({ all: "all", desktop: "(min-width: 1000px) and (min-height: 700px)", reduced: "(prefers-reduced-motion: reduce)" }, (context) => {
         const animated = context.conditions?.desktop && !context.conditions?.reduced;
@@ -75,9 +82,9 @@ export function LandingView({ user, onLogout }: { user?: UserResponse | null; on
               { x: direction * innerWidth * 0.28, y: i === 2 ? 115 : -110 },
               { x: direction * 180, y: -25 }, { x: 0, y: 0 },
             ], { curviness: 1 })), duration: 0.32, ease: "none",
-          }, start).to(card, { scale: 0.72, opacity: 0, duration: 0.075, ease: "power2.in" }, start + 0.245);
+          }, start).to(card, { scale: 0.72, opacity: 0, duration: 0.075, ease: absorb }, start + 0.245);
         });
-        tl.to(".wallet-result-mark", { scale: 1, opacity: 1, duration: 0.08, ease: "power2.out" }, 0.76).to({}, { duration: 0.16 }, 0.84);
+        tl.to(".wallet-result-mark", { scale: 1, opacity: 1, duration: 0.08, ease: settle }, 0.76).to({}, { duration: 0.16 }, 0.84);
         ScrollTrigger.refresh();
         return () => { stageTrigger.current = null; root.classList.remove("exhibit-animated"); };
       }, root);
@@ -129,9 +136,9 @@ export function LandingView({ user, onLogout }: { user?: UserResponse | null; on
             <div className="wallet-front">
               <div className="wallet-front-top"><span>{c.wallet}</span><Wallet size={24} strokeWidth={1.5} /></div>
               <span className="wallet-group">{c.group}</span>
-              <div className="wallet-total"><span>{c.total}</span><strong>{formatVnd(received)}</strong></div>
+              <div className="wallet-total" aria-live="polite" aria-atomic="true"><span>{c.total}</span><strong>{formatVnd(received)}</strong></div>
               <div className="wallet-meter"><i style={{ transform: `scaleX(${received / sum})` }} /></div>
-              <div className="wallet-front-bottom"><span>{count}/3 {c.received}</span><span className="wallet-result-mark"><Check size={16} />{c.complete}</span></div>
+              <div className="wallet-front-bottom"><span>{count}/3 {c.received}</span><span className="wallet-result-mark" aria-hidden={received < sum}><Check size={16} />{c.complete}</span></div>
             </div>
             <div className="contribution-layer" aria-hidden="true">{contributionAmounts.map((amount, i) => <div className={`contribution contribution-${i}`} key={amount}><div className="contribution-top"><span>{c.names[i]}</span><span>{String(i + 1).padStart(2, "0")}</span></div><div className="contribution-rule" /><span className="contribution-label">{c.contributions[i]}</span><strong>{formatVnd(amount)}</strong><div className="contribution-signature">CourtPay<ArrowUpRight size={22} /></div></div>)}</div>
           </div>

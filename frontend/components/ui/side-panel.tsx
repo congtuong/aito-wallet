@@ -190,7 +190,7 @@ export function SidePanel({
           // Desktop right-side panel
           "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l md:border-t-0",
           // Desktop width — sourced from --side-panel-width in globals.css.
-          // Belt-and-suspenders `max-w-[var(...)]` so the panel never
+          // The explicit maximum width uses the same custom property, so the panel never
           // overflows the variable even if a parent constrains the box.
           "md:w-[var(--side-panel-width)] md:max-w-[var(--side-panel-width)]",
           className,

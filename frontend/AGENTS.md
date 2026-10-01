@@ -36,7 +36,6 @@ Next.js 16 + React 19 frontend for CourtPay. It provides the authenticated tenan
 ## For AI Agents
 
 ### Working In This Directory
-- Before changing landing layout, motion, copy/i18n, or shared styles/providers for the landing, read `design_plan/landing_page_upgrade_plan.md`. Match the batch to its issue IDs and acceptance gates, preserve its baseline identity, and record evidence and tradeoffs in its decision log. Treat the older landing plans as historical context.
 - Read the current Next.js 16 docs before framework-specific edits
 - Use `bun run dev`, `bun run build`, `bun run lint`, and `bun test` for local validation
 - The root layout uses `Outfit` (`--font-outfit`), not PT Serif

@@ -11,6 +11,7 @@ from app.middleware.ghost_rate_limit import (
     check_change_pin,
     check_set_pin,
     check_verify,
+    status_for,
 )
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
@@ -62,6 +63,35 @@ class PublicTenantResponse(BaseModel):
 
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> GhostService:
     return GhostService(db)
+
+
+@router.get("/rate-limit-status")
+async def get_rate_limit_status(
+    request: Request,
+    _tenant: Annotated[Tenant, Depends(verify_share_token)],
+):
+    """Report remaining quota per action. Requires share_token only;
+    change-pin bucket defaults to the client IP when unauthenticated.
+    """
+    return status_for(_client_ip(request), None)
+
+
+class GhostPreviewLinkRequest(BaseModel):
+    phone: str
+
+
+@router.post("/preview-link")
+async def preview_link(
+    data: GhostPreviewLinkRequest,
+    _tenant: Annotated[Tenant, Depends(verify_share_token)],
+    service: GhostService = Depends(_get_service),
+):
+    """Return ghost members across tenants matching the supplied phone. Used
+    by the share-portal link-back flow so a member sees the ghost pages they
+    could claim once they sign up.
+    """
+    matches = await service.find_ghost_matches(data.phone)
+    return {"matches": matches}
 
 
 @router.get("/tenants/{tenant_id}", response_model=PublicTenantResponse)

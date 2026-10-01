@@ -93,3 +93,29 @@ class GhostService:
         member.pin = new_pin
         await self.session.flush()
         return member
+
+    async def find_ghost_matches(self, phone: str) -> list[dict]:
+        """Return ghost members across tenants whose phone matches.
+
+        A ghost is a TenantMember whose `user_id` is NULL — i.e. a member
+        created via PIN flow with no linked app account. Used by the
+        preview-link endpoint so a member sees ghost-status pages they could
+        link back into once they sign up.
+        """
+        stmt = (
+            select(TenantMember, Tenant)
+            .join(Tenant, Tenant.id == TenantMember.tenant_id)
+            .where(TenantMember.phone == phone)
+            .where(TenantMember.user_id.is_(None))
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return [
+            {
+                "tenant_id": str(member.tenant_id),
+                "tenant_name": tenant.name,
+                "member_id": str(member.id),
+                "name": member.name,
+                "ghost_for": member.phone,
+            }
+            for member, tenant in rows
+        ]

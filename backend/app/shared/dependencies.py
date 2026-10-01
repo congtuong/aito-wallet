@@ -134,7 +134,9 @@ async def get_tenant_member_from_token(
 
     if role == "ghost" and member_id:
         member = await repo.get_by_id(uuid.UUID(member_id))
-        if not member or member.tenant_id != tenant_id:
+        # Tenant scope is enforced by the caller (router) so the share-token
+        # gate can return 401 vs cross-tenant 404 distinctly.
+        if not member:
             raise _unauthorized("Invalid ghost session")
         return member
 

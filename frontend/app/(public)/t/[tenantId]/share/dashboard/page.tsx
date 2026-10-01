@@ -436,6 +436,90 @@ export default function GhostDashboard() {
             </CardContent>
           </Card>
 
+          {/* History — moved here from the bottom of the page; sits
+           *  directly under the actionable transfers card. */}
+          <Card className="border-2 border-border rounded-xl">
+            <CardContent className="p-0">
+              <div className="px-4 lg:px-5 pt-4 lg:pt-5 pb-3 border-b border-border flex items-center gap-2">
+                <History className="h-4 w-4 text-muted-foreground" />
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t("ghost.portal.transactionHistory")}
+                </h3>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {transfers.length}
+                </span>
+              </div>
+              {transfers.length === 0 ? (
+                <EmptyState
+                  icon={<History className="h-8 w-8" />}
+                  title={t("ghost.portal.noHistory")}
+                />
+              ) : (
+                <>
+                  <ul className="divide-y divide-border">
+                    {transfers.map((tItem) => {
+                      const isOutgoing = tItem.from_member_id === member?.id;
+                      const sign = isOutgoing ? "-" : "+";
+                      const amountColor =
+                        tItem.status === "completed"
+                          ? "text-foreground"
+                          : "text-muted-foreground";
+                      return (
+                        <li
+                          key={tItem.id}
+                          className="px-5 py-4 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
+                                tItem.status === "completed"
+                                  ? "bg-emerald-500/10 text-emerald-600"
+                                  : "bg-amber-500/10 text-amber-600"
+                              }`}
+                            >
+                              <ArrowUpRight className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-medium text-sm leading-tight truncate">
+                                {tItem.description ||
+                                  t("ghost.portal.transaction")}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {isOutgoing
+                                  ? `${t("ghost.portal.to")}: ${tItem.to_member_name}`
+                                  : `${t("ghost.portal.from")}: ${tItem.from_member_name}`}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p
+                              className={`text-sm font-semibold tabular-nums ${amountColor}`}
+                            >
+                              {sign}
+                              {formatVnd(tItem.amount)}
+                            </p>
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              {new Date(tItem.created_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="px-5 py-4 border-t border-border">
+                    <PaginationControls
+                      currentPage={page}
+                      totalPages={totalPages}
+                      onPageChange={setPage}
+                      pageSize={pageSize}
+                      onPageSizeChange={setPageSize}
+                    />
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Settle-all pairs — own bordered Card. */}
           {debtPairs.length > 0 && (
             <Card className="border-2 border-border rounded-xl">
@@ -501,90 +585,6 @@ export default function GhostDashboard() {
         <div className="space-y-4 lg:space-y-5">
           <GhostCalendarSection tenantId={tenantId} />
         </div>
-
-        {/* History — full visible list with pagination. Spans both columns
-         *  on lg+ so wide descriptions don't truncate. */}
-        <Card className="border-2 border-border rounded-xl lg:col-span-2">
-          <CardContent className="p-0">
-            <div className="px-4 lg:px-5 pt-4 lg:pt-5 pb-3 border-b border-border flex items-center gap-2">
-              <History className="h-4 w-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold text-foreground">
-                {t("ghost.portal.transactionHistory")}
-              </h3>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {transfers.length}
-              </span>
-            </div>
-            {transfers.length === 0 ? (
-              <EmptyState
-                icon={<History className="h-8 w-8" />}
-                title={t("ghost.portal.noHistory")}
-              />
-            ) : (
-              <>
-                <ul className="divide-y divide-border">
-                  {transfers.map((tItem) => {
-                    const isOutgoing = tItem.from_member_id === member?.id;
-                    const sign = isOutgoing ? "-" : "+";
-                    const amountColor =
-                      tItem.status === "completed"
-                        ? "text-foreground"
-                        : "text-muted-foreground";
-                    return (
-                      <li
-                        key={tItem.id}
-                        className="px-5 py-4 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
-                              tItem.status === "completed"
-                                ? "bg-emerald-500/10 text-emerald-600"
-                                : "bg-amber-500/10 text-amber-600"
-                            }`}
-                          >
-                            <ArrowUpRight className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-medium text-sm leading-tight truncate">
-                              {tItem.description ||
-                                t("ghost.portal.transaction")}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {isOutgoing
-                                ? `${t("ghost.portal.to")}: ${tItem.to_member_name}`
-                                : `${t("ghost.portal.from")}: ${tItem.from_member_name}`}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p
-                            className={`text-sm font-semibold tabular-nums ${amountColor}`}
-                          >
-                            {sign}
-                            {formatVnd(tItem.amount)}
-                          </p>
-                          <p className="text-xs text-muted-foreground tabular-nums">
-                            {new Date(tItem.created_at).toLocaleDateString()}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <div className="px-5 py-4 border-t border-border">
-                  <PaginationControls
-                    currentPage={page}
-                    totalPages={totalPages}
-                    onPageChange={setPage}
-                    pageSize={pageSize}
-                    onPageSizeChange={setPageSize}
-                  />
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
 
         <p className="text-center text-xs text-muted-foreground py-2 lg:col-span-2">
           {t("ghost.portal.live")}

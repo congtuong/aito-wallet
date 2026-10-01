@@ -55,6 +55,7 @@ export const ghost: Dictionary = {
   'ghost.share.searchMember': 'Tìm kiếm tên thành viên...',
   'ghost.share.member': 'Thành viên',
   'ghost.share.noMatching': 'Không tìm thấy thành viên phù hợp',
+  'ghost.share.notInList': 'Không thấy tên bạn?',
   'ghost.share.onboardBadge': 'Chưa có tài khoản?',
   'ghost.share.onboardBody': 'Lần đầu tham gia? Tạo tài khoản và tham gia nhóm bằng mã mời.',
   'ghost.share.onboardCta': 'Tạo tài khoản bằng mã mời',

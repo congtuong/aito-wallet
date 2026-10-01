@@ -55,6 +55,7 @@ export const ghost: Dictionary = {
   'ghost.share.searchMember': 'Search member name...',
   'ghost.share.member': 'Member',
   'ghost.share.noMatching': 'No matching members found',
+  'ghost.share.notInList': "Can't find your name?",
   'ghost.share.onboardBadge': 'No account?',
   'ghost.share.onboardBody': 'First time here? Create an account and join this group with an invite code.',
   'ghost.share.onboardCta': 'Onboard with invite code',

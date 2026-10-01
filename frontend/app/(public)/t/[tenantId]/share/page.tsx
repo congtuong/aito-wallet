@@ -256,7 +256,7 @@ export default function TenantSharePage() {
                             });
                             router.push(`/onboard?${params.toString()}`);
                           }}
-                          className="text-xs font-medium text-primary hover:underline underline-offset-4 self-start"
+                          className="text-xs font-medium italic text-primary hover:underline underline-offset-4 self-start"
                         >
                           {t("ghost.share.onboardHelper")}
                         </button>
@@ -289,10 +289,30 @@ export default function TenantSharePage() {
                           ))}
                         </ul>
                       ) : (
-                        <EmptyState
-                          icon={<Search className="h-8 w-8" />}
-                          title={t("ghost.share.noMatching")}
-                        />
+                        <div className="space-y-3">
+                          <EmptyState
+                            icon={<Search className="h-8 w-8" />}
+                            title={t("ghost.share.noMatching")}
+                          />
+                          {search.trim().length > 0 && inviteCode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const params = new URLSearchParams({
+                                  code: inviteCode,
+                                  t: getShareToken(tenantId) ?? "",
+                                  tid: tenantId,
+                                  return: `/t/${tenantId}/share/dashboard`,
+                                });
+                                router.push(`/onboard?${params.toString()}`);
+                              }}
+                              className="text-xs font-medium italic text-primary hover:underline underline-offset-4 self-start block"
+                            >
+                              {t("ghost.share.notInList")}{" "}
+                              {t("ghost.share.onboardCta").toLowerCase()}
+                            </button>
+                          )}
+                        </div>
                       )}
 
                       {members.length === 0 && inviteCode && (

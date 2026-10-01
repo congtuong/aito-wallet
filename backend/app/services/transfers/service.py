@@ -130,25 +130,15 @@ class TransferService:
             )
 
         if from_id is not None and status in ("pending", "progressing"):
-            if self.queue:
-                await self.queue.enqueue(
-                    "send_debt_notification_job",
-                    str(tenant_id),
-                    str(from_id),
-                    str(to_id),
-                    amount,
-                    description,
-                    str(created_by) if created_by else None,
-                )
-            else:
-                await self._notify_debtor_batch_settlement(
-                    tenant_id=tenant_id,
-                    from_id=from_id,
-                    to_id=to_id,
-                    transfer_amount=amount,
-                    transfer_desc=description,
-                    created_by=created_by,
-                )
+            # Outbox writes happen in this same TX; worker cron drains later.
+            await self._notify_debtor_batch_settlement(
+                tenant_id=tenant_id,
+                from_id=from_id,
+                to_id=to_id,
+                transfer_amount=amount,
+                transfer_desc=description,
+                created_by=created_by,
+            )
 
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
@@ -197,24 +187,17 @@ class TransferService:
             f"Tổng dư nợ cần tất toán hiện tại: {batch.total_amount:,} VND."
         )
 
-        # Construct composite notification channel (in-app inline; telegram/email deferred to worker)
-        from app.services.notifications.factory import (
-            build_default_notification_channels,
-        )
-        from app.services.notifications.service import NotificationService
+        # Outbox: write notification row in same TX; worker cron drains.
+        from app.services.notifications.outbox import NotificationOutbox
 
-        notif_service = NotificationService(
-            build_default_notification_channels(self.session, self.queue)
-        )
-
-        # Dispatch notification
-        await notif_service.create(
+        await NotificationOutbox(self.session).enqueue(
             tenant_id=tenant_id,
             member_id=from_id,
             type="debt_transfer_created",
             title=title,
             message=message,
             notif_metadata={"batch_id": str(batch.id)},
+            channels=("in_app", "telegram", "email"),
         )
 
     async def list_for_cash_out(self, cash_out_id: uuid.UUID) -> list[Transfer]:

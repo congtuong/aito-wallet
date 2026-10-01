@@ -1,47 +1,55 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-04-13 | Updated: 2026-04-29 -->
+<!-- Generated: 2026-10-01 | Updated: 2026-10-01 -->
 
 # Notifications Service
 
 ## Purpose
-Orchestrates notification delivery to tenant members using the Strategy pattern. Defines a `NotificationChannel` protocol that abstracts how notifications are delivered. Currently implements an in-app channel that persists notifications to the database. The service creates notifications for key events (payments verified, cash outs closed, transfers received) and provides query operations for listing and marking notifications as read.
+Transactional outbox for cross-channel notification delivery. Writes happen in the same DB transaction as the triggering business event; an ARQ cron drains pending rows and dispatches to channels.
 
 ## Key Files
 | File | Description |
 |------|-------------|
-| `service.py` | `NotificationService` — send notification to member(s), list by member, mark read, mark all read. Delegates actual delivery to `NotificationChannel` implementation |
-| `protocols.py` | `NotificationChannel` protocol — `async def send(member_id, title, message, tenant_id, type) -> uuid.UUID | None`. Returns notification ID if stored |
-| `in_app.py` | `InAppChannel` — stores `Notification` record in database with `is_read=False`. Takes `AsyncSession` in constructor |
-| `actions.py` | `NotificationAction` dataclass (id, label, url, method, variant, payload) for interactive notification buttons. `NotificationMetadata` class wrapping a list of actions with dict serialization |
-| `__init__.py` | Package init |
+| `outbox.py` | `NotificationOutbox` — `enqueue()` writes a `Notification` row with per-channel `delivery_status`; `claim_pending()` + `mark_status()` used by the worker |
+| `dispatchers.py` | Channel implementations: `InAppDispatcher`, `TelegramDispatcher`, `EmailDispatcher`. All inherit `NotificationDispatcher` ABC. Subclass `ExternalMemberDispatcher` for channels that resolve a member + user |
+| `worker.py` | `process_notification_outbox` — ARQ cron (every 5s) that claims rows with `FOR UPDATE SKIP LOCKED`, dispatches pending channels, marks status, applies exponential backoff |
+| `service.py` | `NotificationService` — read-side (list/mark-read) via `SQLAlchemyRepository`. Used by the router |
+| `actions.py` | `NotificationAction` dataclass + `NotificationMetadata` wrapper for interactive notification buttons (serialized into `notification.notif_metadata`) |
+| `__init__.py` | Package docstring only |
 
 ## For AI Agents
 
 ### Working In This Directory
-- The service can use multiple channels in the future (email, push, SMS) by adding new `NotificationChannel` implementations.
-- `InAppChannel` is the current default. It creates a `Notification` model instance and flushes to the session.
-- Notification types are strings: "payment", "cash_out", "transfer", "member", etc.
-- The service is called by other domain services after key events, not directly by routers (except for list/mark-read).
-- **Action metadata**: Notifications can carry interactive action metadata (via `NotificationMetadata` / `NotificationAction` from `actions.py`) enabling UI buttons like "Verify Payment" directly in the notification. Actions are serialized as dicts into the notification's metadata field.
+- Writes go through `NotificationOutbox.enqueue()` — never insert `Notification` rows directly in domain code
+- Channels dispatch from `Notification` rows (not loose args) so the outbox is the single source of truth
+- All dispatchers RAISE on failure; the worker captures the error, marks the channel `pending`/`failed`, and schedules retry via backoff schedule in `worker.py`
+- Dispatchers inherit `NotificationDispatcher` ABC. For channels targeting a real user, inherit `ExternalMemberDispatcher` — provides `preflight()` + `send_to_user(notification, member)` contract
+- Notification types are strings: `"cash_out_created"`, `"cash_out_closed"`, `"event_converted"`, `"payment_received"`, etc.
+- Read-side (`NotificationService`) uses `SQLAlchemyRepository` — do NOT call `db.execute` from the router
 
 ### Testing Requirements
-- Test notification creation, listing by member, mark read, mark all read.
-- Test that `InAppChannel.send()` creates a notification with `is_read=False`.
-- See `tests/test_notifications.py` for coverage.
+- Outbox writer: row created with correct `delivery_status` per channel
+- Dispatchers: each channel raises on misconfig + on missing recipient
+- Worker: pending → sent, retry path with backoff, dead-letter after 5 attempts, parallel channels
+- See `tests/test_notification_*.py`
 
 ### Common Patterns
-- **Sending a notification**: `channel = InAppChannel(db); notification_id = await channel.send(member_id, title, message, tenant_id, type)`.
-- **Listing**: Query `Notification` filtered by `member_id`, ordered by `created_at` descending.
-- **Mark read**: Update `is_read = True` on specific notification or all for a member.
+- **Enqueue**: `NotificationOutbox(db).enqueue(tenant_id=..., member_id=..., type=..., title=..., channels=("in_app", "telegram"))`
+- **Add new channel**: subclass `NotificationDispatcher` (or `ExternalMemberDispatcher`); register in `worker.CHANNEL_DISPATCHERS`
+- **Action metadata**: pass `notif_metadata={"actions": [NotificationAction(...).to_dict()]}` to `enqueue()`
 
 ## Dependencies
 
 ### Internal
-- `../../models/notification.py` — `Notification` model
+- `../../models/notification.py` — `Notification` model + `delivery_status` JSONB column
+- `../../models/tenant_member.py` — `TenantMember`
+- `../../models/user.py` — `User`
+- `../../models/agents.py` — `TelegramLink`
 - `../../shared/repository.py` — `SQLAlchemyRepository`
 
 ### External
-- sqlalchemy (AsyncSession)
-- uuid
+- sqlalchemy (AsyncSession, JSONB)
+- arq (cron job registry in `tasks/worker.py`)
+- httpx (Telegram Bot API)
+- smtplib / email.message (SMTP)
 
 <!-- MANUAL: Any manually added notes below this line are preserved on regeneration -->

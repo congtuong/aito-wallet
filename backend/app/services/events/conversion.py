@@ -19,8 +19,7 @@ from app.schemas.event import (
     EventVoteResponse,
 )
 from app.services.cash_outs.service import CashOutService
-from app.services.notifications.factory import build_default_notification_channels
-from app.services.notifications.service import NotificationService
+from app.services.notifications.outbox import NotificationOutbox
 from app.tasks.queue import TaskQueue
 
 
@@ -207,9 +206,7 @@ async def convert_to_cash_out(
 
     # Dispatch notifications (best-effort, do not block conversion)
     try:
-        notif_service = NotificationService(
-            build_default_notification_channels(db, queue)
-        )
+        outbox = NotificationOutbox(db)
         deep_link = f"/t/{event.tenant_id}/finance?cashOut={cash_out.id}"
         notified: set[uuid.UUID] = set()
         voter_member_ids = {v.voter_member_id for v in event.votes}
@@ -218,7 +215,7 @@ async def convert_to_cash_out(
             if member_id in notified:
                 continue
             notified.add(member_id)
-            await notif_service.create(
+            await outbox.enqueue(
                 tenant_id=event.tenant_id,
                 member_id=member_id,
                 type="event_converted",
@@ -228,6 +225,7 @@ async def convert_to_cash_out(
                     f"expense. Tap to view."
                 ),
                 notif_metadata={"deep_link": deep_link},
+                channels=("in_app", "telegram", "email"),
             )
     except Exception:
         # Notifications are best-effort; conversion has already been persisted

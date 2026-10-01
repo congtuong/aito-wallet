@@ -18,7 +18,6 @@ from app.schemas.settlement import (
     SettlementQrResponse,
 )
 from app.services.debt_calculation import DebtCalculationService
-from app.services.payments.bankqr import build_bank_qr_payload
 from app.services.settlements.service import SettlementService
 from app.shared.dependencies import get_tenant_member
 from app.tasks.queue import ArqQueue
@@ -144,15 +143,14 @@ async def list_settlements(
     """List settlement batches for current participant by default."""
     service = SettlementService(db, queue=ArqQueue())
     member_id = _resolve_settlement_scope_member_id(current_member, scope)
-    batches = await service.list_batches(tenant_id, member_id=member_id, status=status)
-
+    rows = await service.list_batches_with_member_names(
+        tenant_id, member_id=member_id, status=status
+    )
     responses = []
-    for batch in batches:
+    for batch, from_name, to_name in rows:
         resp = _batch_to_response(batch)
-        from_member = await db.get(TenantMember, batch.from_member_id)
-        to_member = await db.get(TenantMember, batch.to_member_id)
-        resp.from_member_name = from_member.name if from_member else ""
-        resp.to_member_name = to_member.name if to_member else ""
+        resp.from_member_name = from_name
+        resp.to_member_name = to_name
         responses.append(resp)
     return responses
 
@@ -187,9 +185,7 @@ async def get_or_create_settlement(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    # Generate QR
-    qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
-
+    qr_payload, bank_details = await service.generate_qr(batch)
     return SettlementQrResponse(
         batch=_batch_to_response(batch),
         qr_payload=qr_payload,
@@ -232,7 +228,7 @@ async def bulk_create_settlements(
 
     responses = []
     for batch in batches:
-        qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
+        qr_payload, bank_details = await service.generate_qr(batch)
         responses.append(
             SettlementQrResponse(
                 batch=_batch_to_response(batch),
@@ -252,17 +248,17 @@ async def get_settlement(
     scope: SettlementScope = "participant",
 ):
     """Get settlement batch details with participant visibility by default."""
-    batch = await db.get(SettlementBatch, batch_id)
-    if not batch or batch.tenant_id != tenant_id:
+    service = SettlementService(db, queue=ArqQueue())
+    triple = await service.get_batch_with_members(batch_id, tenant_id)
+    if triple is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
         )
+    batch, from_member, to_member = triple
     _ensure_settlement_batch_visible(batch, current_member, scope)
 
-    qr_payload, bank_details = await _generate_qr_for_batch(db, batch)
+    qr_payload, bank_details = await service.generate_qr(batch)
     batch_resp = _batch_to_response(batch)
-    from_member = await db.get(TenantMember, batch.from_member_id)
-    to_member = await db.get(TenantMember, batch.to_member_id)
     batch_resp.from_member_name = from_member.name if from_member else ""
     batch_resp.to_member_name = to_member.name if to_member else ""
     return SettlementQrResponse(
@@ -284,8 +280,9 @@ async def confirm_settlement(
     db: AsyncSession = Depends(get_db),
 ):
     """Manual confirm settlement (debtor, creditor, or admin)."""
-    batch = await db.get(SettlementBatch, batch_id)
-    if not batch or batch.tenant_id != tenant_id:
+    service = SettlementService(db, queue=ArqQueue())
+    batch = await service.get_batch_for_tenant(batch_id, tenant_id)
+    if batch is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
         )
@@ -301,7 +298,6 @@ async def confirm_settlement(
             detail="Only the debtor, creditor, or an admin can confirm settlement",
         )
 
-    service = SettlementService(db, queue=ArqQueue())
     try:
         updated = await service.apply_payment(
             batch_id=batch_id,
@@ -313,102 +309,6 @@ async def confirm_settlement(
 
 
 # --- Helpers ---
-
-
-async def _generate_qr_for_batch(
-    db: AsyncSession,
-    batch: SettlementBatch,
-) -> tuple[str | None, dict | None]:
-    """Generate VietQR EMV for a settlement batch.
-
-    Fallback chain: specific bank_config_id → tenant default → creditor's user bank → any tenant config.
-    """
-    from app.models.bank_config import BankConfig
-    from app.models.user import User
-    from sqlalchemy import select
-
-    bank_bin = None
-    bank_account_number = None
-    bank_account_name = None
-
-    # 1. Specific bank config
-    if batch.bank_config_id:
-        config = await db.get(BankConfig, batch.bank_config_id)
-        if config:
-            bank_bin = config.bank_bin
-            bank_account_number = config.bank_account_number
-            bank_account_name = config.bank_account_name
-
-    # 2. Tenant default bank config
-    if not bank_bin:
-        stmt = select(BankConfig).where(
-            BankConfig.tenant_id == batch.tenant_id,
-            BankConfig.is_default.is_(True),
-        )
-        result = await db.execute(stmt)
-        config = result.scalar_one_or_none()
-        if config:
-            bank_bin = config.bank_bin
-            bank_account_number = config.bank_account_number
-            bank_account_name = config.bank_account_name
-
-    # 3. Creditor's (to_member) personal user bank fields
-    if not bank_bin:
-        member = await db.get(TenantMember, batch.to_member_id)
-        if member and member.user_id:
-            user = await db.get(User, member.user_id)
-            if user and all(
-                [user.bank_bin, user.bank_account_number, user.bank_account_name]
-            ):
-                bank_bin = user.bank_bin
-                bank_account_number = user.bank_account_number
-                bank_account_name = user.bank_account_name
-
-    # 4. Any tenant bank config
-    if not bank_bin:
-        stmt = (
-            select(BankConfig)
-            .where(
-                BankConfig.tenant_id == batch.tenant_id,
-            )
-            .limit(1)
-        )
-        result = await db.execute(stmt)
-        config = result.scalar_one_or_none()
-        if config:
-            bank_bin = config.bank_bin
-            bank_account_number = config.bank_account_number
-            bank_account_name = config.bank_account_name
-
-    if not bank_bin:
-        return None, None
-
-    # Compute remaining amount from linked transfers (live sum, not batch.total_amount
-    # which can be stale if a transfer was paid outside the batch flow).
-    remaining_amount = sum(
-        t.remaining_amount
-        for t in (batch.transfers or [])
-        if t.status in ("pending", "progressing", "partially_paid")
-    )
-    if remaining_amount <= 0:
-        return None, None
-
-    transfer_content = f"STL{batch.id.hex.upper()}"
-    qr_payload = build_bank_qr_payload(
-        bank_bin,
-        bank_account_number,
-        remaining_amount,
-        transfer_content,
-        bank_account_name=bank_account_name,
-    )
-
-    bank_details = {
-        "bank_bin": bank_bin,
-        "bank_account_number": bank_account_number,
-        "bank_account_name": bank_account_name,
-    }
-
-    return qr_payload, bank_details
 
 
 def _resolve_settlement_scope_member_id(

@@ -1,21 +1,21 @@
 import uuid
-
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.database import get_db
-from app.models.bank_config import BankConfig
 from app.models.tenant_member import TenantMember
 from app.schemas.bank_config import (
     BankConfigCreate,
-    BankConfigUpdate,
     BankConfigResponse,
+    BankConfigUpdate,
     BankOption,
 )
+from app.services.bank_configs.service import BankConfigService
 from app.services.payments.bankqr import BANK_LIST
-from app.shared.dependencies import get_tenant_member, get_admin_member
+from app.shared.dependencies import get_admin_member, get_tenant_member
+
 
 router = APIRouter(
     prefix="/api/tenants/{tenant_id}/bank-configs", tags=["bank-configs"]
@@ -29,16 +29,18 @@ async def list_banks():
     return BANK_LIST
 
 
+def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BankConfigService:
+    return BankConfigService(db)
+
+
 @router.get("", response_model=list[BankConfigResponse])
 async def list_bank_configs(
     tenant_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[BankConfigService, Depends(_get_service)],
 ):
     """List all bank configs for a tenant (all members can read)."""
-    stmt = select(BankConfig).where(BankConfig.tenant_id == tenant_id)
-    result = await db.execute(stmt)
-    return result.scalars().all()
+    return await service.list_for_tenant(tenant_id)
 
 
 @router.get("/{bank_config_id}", response_model=BankConfigResponse)
@@ -46,44 +48,13 @@ async def get_bank_config(
     tenant_id: uuid.UUID,
     bank_config_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[BankConfigService, Depends(_get_service)],
 ):
     """Get a specific bank config (all members can read)."""
-    stmt = select(BankConfig).where(
-        BankConfig.id == bank_config_id,
-        BankConfig.tenant_id == tenant_id,
-    )
-    result = await db.execute(stmt)
-    config = result.scalar_one_or_none()
-    if not config:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Bank config not found"
-        )
-    return config
-
-
-async def _get_bank_info(bin_code: str) -> tuple[str, str] | None:
-    """Get bank name and short name from bin code."""
-    for bank in BANK_LIST:
-        if bank["bin"] == bin_code:
-            return bank["name"], bank["shortName"]
-    return None
-
-
-async def _ensure_single_default(
-    tenant_id: uuid.UUID, db: AsyncSession, exclude_id: uuid.UUID | None = None
-) -> None:
-    """Unset any existing default bank config for the tenant (except exclude_id)."""
-    stmt = select(BankConfig).where(
-        BankConfig.tenant_id == tenant_id,
-        BankConfig.is_default.is_(True),
-    )
-    if exclude_id:
-        stmt = stmt.where(BankConfig.id != exclude_id)
-    result = await db.execute(stmt)
-    defaults = result.scalars().all()
-    for default in defaults:
-        default.is_default = False
+    try:
+        return await service.get_for_tenant(tenant_id, bank_config_id)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post("", response_model=BankConfigResponse, status_code=status.HTTP_201_CREATED)
@@ -91,34 +62,20 @@ async def create_bank_config(
     tenant_id: uuid.UUID,
     data: BankConfigCreate,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[BankConfigService, Depends(_get_service)],
 ):
     """Create a new bank config (admin/owner only)."""
-
-    bank_info = await _get_bank_info(data.bank_bin)
-    if not bank_info:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid bank bin code"
+    try:
+        return await service.create(
+            tenant_id=tenant_id,
+            bank_bin=data.bank_bin,
+            bank_account_number=data.bank_account_number,
+            bank_account_name=data.bank_account_name,
+            label=data.label,
+            is_default=data.is_default,
         )
-    bank_name, bank_short_name = bank_info
-
-    if data.is_default:
-        await _ensure_single_default(tenant_id, db)
-
-    config = BankConfig(
-        tenant_id=tenant_id,
-        bank_bin=data.bank_bin,
-        bank_name=bank_name,
-        bank_short_name=bank_short_name,
-        bank_account_number=data.bank_account_number,
-        bank_account_name=data.bank_account_name,
-        label=data.label,
-        is_default=data.is_default,
-    )
-    db.add(config)
-    await db.commit()
-    await db.refresh(config)
-    return config
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.patch("/{bank_config_id}", response_model=BankConfigResponse)
@@ -127,46 +84,19 @@ async def update_bank_config(
     bank_config_id: uuid.UUID,
     data: BankConfigUpdate,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[BankConfigService, Depends(_get_service)],
 ):
     """Update a bank config (admin/owner only)."""
-
-    stmt = select(BankConfig).where(
-        BankConfig.id == bank_config_id,
-        BankConfig.tenant_id == tenant_id,
-    )
-    result = await db.execute(stmt)
-    config = result.scalar_one_or_none()
-    if not config:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Bank config not found"
+    try:
+        return await service.update(
+            tenant_id=tenant_id,
+            bank_config_id=bank_config_id,
+            changes=data.model_dump(exclude_unset=True),
         )
-
-    update_data = data.model_dump(exclude_unset=True)
-
-    if "bank_bin" in update_data:
-        bank_info = await _get_bank_info(update_data["bank_bin"])
-        if not bank_info:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid bank bin code"
-            )
-        config.bank_name, config.bank_short_name = bank_info
-
-    if data.is_default:
-        await _ensure_single_default(tenant_id, db, exclude_id=bank_config_id)
-
-    for field, value in update_data.items():
-        if field == "bank_bin":
-            config.bank_bin = value
-        elif field not in ("is_default",):
-            setattr(config, field, value)
-
-    if data.is_default is not None:
-        config.is_default = data.is_default
-
-    await db.commit()
-    await db.refresh(config)
-    return config
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.delete("/{bank_config_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -174,20 +104,10 @@ async def delete_bank_config(
     tenant_id: uuid.UUID,
     bank_config_id: uuid.UUID,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    service: Annotated[BankConfigService, Depends(_get_service)],
 ):
     """Delete a bank config (admin/owner only)."""
-
-    stmt = select(BankConfig).where(
-        BankConfig.id == bank_config_id,
-        BankConfig.tenant_id == tenant_id,
-    )
-    result = await db.execute(stmt)
-    config = result.scalar_one_or_none()
-    if not config:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Bank config not found"
-        )
-
-    await db.delete(config)
-    await db.commit()
+    try:
+        await service.delete(tenant_id, bank_config_id)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

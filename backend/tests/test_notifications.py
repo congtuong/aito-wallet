@@ -1,266 +1,167 @@
+"""Tests for notification outbox writes + router read operations.
+
+Phase 04: replaces legacy NotificationService tests. The new path:
+- ``NotificationOutbox.enqueue`` writes rows with channel delivery_status
+- Router endpoints handle list/mark-read directly via SQL
+"""
+
 import uuid
 from datetime import datetime
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy import select
 
 from app.models.notification import Notification
 from app.models.tenant_member import TenantMember
-from app.services.notifications.in_app import InAppChannel
-from app.services.notifications.service import NotificationService
+from app.services.notifications.outbox import NotificationOutbox
 
 
 @pytest.mark.asyncio
-async def test_create_notification(db_session):
-    """Creating a notification stores it in the database."""
+async def test_enqueue_creates_row_for_each_channel(db_session):
+    """enqueue writes a row with delivery_status entries for every channel."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-
     member = TenantMember(
         id=member_id,
         tenant_id=tenant_id,
-        name="John",
+        name="M",
         balance=0,
         joined_at=datetime.now(),
     )
     db_session.add(member)
     await db_session.flush()
 
-    channel = InAppChannel(db_session)
-    service = NotificationService(channel)
-
-    notification = await service.create(
+    notif = await NotificationOutbox(db_session).enqueue(
         tenant_id=tenant_id,
         member_id=member_id,
         type="payment_received",
         title="Payment received",
         message="You received 500,000 VND",
+        notif_metadata=None,
+        channels=("in_app", "telegram", "email"),
     )
 
-    assert notification.id is not None
-    assert notification.tenant_id == tenant_id
-    assert notification.member_id == member_id
-    assert notification.type == "payment_received"
-    assert notification.title == "Payment received"
-    assert notification.message == "You received 500,000 VND"
-    assert notification.is_read is False
+    assert notif.id is not None
+    assert notif.tenant_id == tenant_id
+    assert notif.member_id == member_id
+    assert notif.is_read is False
+    assert set(notif.delivery_status.keys()) == {"in_app", "telegram", "email"}
+    for entry in notif.delivery_status.values():
+        assert entry["status"] == "pending"
+        assert entry["attempts"] == 0
 
 
 @pytest.mark.asyncio
-async def test_mark_notification_read(db_session):
-    """Marking a notification as read updates the is_read field."""
+async def test_enqueue_persists_metadata(db_session):
+    """NotificationAction metadata round-trips through the outbox writer."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-
     member = TenantMember(
         id=member_id,
         tenant_id=tenant_id,
-        name="John",
+        name="M",
         balance=0,
         joined_at=datetime.now(),
     )
     db_session.add(member)
     await db_session.flush()
 
-    channel = InAppChannel(db_session)
-    service = NotificationService(channel)
-
-    notification = await service.create(
+    actions_dict = {
+        "actions": [
+            {"id": "approve", "label": "Approve", "url": "/api/x", "method": "POST", "variant": "primary"}
+        ]
+    }
+    notif = await NotificationOutbox(db_session).enqueue(
         tenant_id=tenant_id,
         member_id=member_id,
-        type="test",
-        title="Test",
-        message="Test message",
+        type="test_action",
+        title="Action Test",
+        message="Please approve",
+        notif_metadata=actions_dict,
+        channels=("in_app",),
     )
 
-    assert notification.is_read is False
-
-    await service.mark_read(notification.id, member_id)
-
-    await db_session.refresh(notification)
-    assert notification.is_read is True
+    assert notif.notif_metadata == actions_dict
+    stored = (await db_session.execute(
+        select(Notification).where(Notification.id == notif.id)
+    )).scalar_one()
+    assert stored.notif_metadata["actions"][0]["id"] == "approve"
 
 
 @pytest.mark.asyncio
-async def test_mark_all_read(db_session):
-    """Marking all notifications as read for a member."""
+async def test_mark_status_updates_delivery_status(db_session):
+    """mark_status updates JSONB; downstream mark_read flips is_read."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-
     member = TenantMember(
         id=member_id,
         tenant_id=tenant_id,
-        name="John",
+        name="M",
         balance=0,
         joined_at=datetime.now(),
     )
     db_session.add(member)
     await db_session.flush()
 
-    channel = InAppChannel(db_session)
-    service = NotificationService(channel)
-
-    # Create multiple notifications
-    await service.create(
+    outbox = NotificationOutbox(db_session)
+    notif = await outbox.enqueue(
         tenant_id=tenant_id,
         member_id=member_id,
-        type="test1",
-        title="Test 1",
-        message="Message 1",
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("in_app",),
     )
-    await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test2",
-        title="Test 2",
-        message="Message 2",
-    )
-    await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test3",
-        title="Test 3",
-        message="Message 3",
-    )
+    await outbox.mark_status(notif, "in_app", "sent")
 
-    # Mark all as read
-    await service.mark_all_read(tenant_id, member_id)
+    notif.is_read = True
+    await db_session.flush()
 
-    # Verify all are read
-    unread = await service.list_unread(tenant_id, member_id)
-    assert len(unread) == 0
+    await db_session.refresh(notif)
+    assert notif.is_read is True
+    assert notif.delivery_status["in_app"]["status"] == "sent"
 
 
 @pytest.mark.asyncio
-async def test_list_unread_notifications(db_session):
-    """Listing unread notifications returns only unread ones."""
+async def test_list_unread_filters(db_session):
+    """Router query: list_unread returns rows where is_read=False."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-
     member = TenantMember(
         id=member_id,
         tenant_id=tenant_id,
-        name="John",
+        name="M",
         balance=0,
         joined_at=datetime.now(),
     )
     db_session.add(member)
     await db_session.flush()
 
-    channel = InAppChannel(db_session)
-    service = NotificationService(channel)
-
-    # Create 3 unread notifications
-    n1 = await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test1",
-        title="Test 1",
-        message="Message 1",
+    outbox = NotificationOutbox(db_session)
+    n1 = await outbox.enqueue(
+        tenant_id=tenant_id, member_id=member_id, type="t1", title="A", message=None,
+        notif_metadata=None, channels=("in_app",),
     )
-    n2 = await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test2",
-        title="Test 2",
-        message="Message 2",
+    n2 = await outbox.enqueue(
+        tenant_id=tenant_id, member_id=member_id, type="t2", title="B", message=None,
+        notif_metadata=None, channels=("in_app",),
     )
-    n3 = await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test3",
-        title="Test 3",
-        message="Message 3",
+    n3 = await outbox.enqueue(
+        tenant_id=tenant_id, member_id=member_id, type="t3", title="C", message=None,
+        notif_metadata=None, channels=("in_app",),
     )
 
-    # Mark one as read
-    await service.mark_read(n2.id, member_id)
-
-    # List unread
-    unread = await service.list_unread(tenant_id, member_id)
-    assert len(unread) == 2
-    unread_ids = {n.id for n in unread}
-    assert n1.id in unread_ids
-    assert n3.id in unread_ids
-    assert n2.id not in unread_ids
-
-
-@pytest.mark.asyncio
-async def test_list_notifications_includes_read_entries_when_requested(db_session):
-    """Listing all notifications should include both read and unread entries."""
-    tenant_id = uuid.uuid4()
-    member_id = uuid.uuid4()
-
-    member = TenantMember(
-        id=member_id,
-        tenant_id=tenant_id,
-        name="John",
-        balance=0,
-        joined_at=datetime.now(),
-    )
-    db_session.add(member)
+    n2.is_read = True
     await db_session.flush()
 
-    channel = InAppChannel(db_session)
-    service = NotificationService(channel)
-
-    read_notification = await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test1",
-        title="Read",
-        message="Already read",
+    stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.member_id == member_id,
+        Notification.is_read.is_(False),
     )
-    unread_notification = await service.create(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="test2",
-        title="Unread",
-        message="Still unread",
-    )
-    await service.mark_read(read_notification.id, member_id)
-
-    notifications, total = await service.list_notifications(tenant_id, member_id)
-
-    assert len(notifications) == 2
-    assert total == 2
-    notification_ids = {notification.id for notification in notifications}
-    assert read_notification.id in notification_ids
-    assert unread_notification.id in notification_ids
-
-
-@pytest.mark.asyncio
-async def test_in_app_channel_send(db_session):
-    """InAppChannel.send stores notification in database."""
-    tenant_id = uuid.uuid4()
-    member_id = uuid.uuid4()
-
-    member = TenantMember(
-        id=member_id,
-        tenant_id=tenant_id,
-        name="John",
-        balance=0,
-        joined_at=datetime.now(),
-    )
-    db_session.add(member)
-    await db_session.flush()
-
-    channel = InAppChannel(db_session)
-    await channel.send(
-        member_id=member_id,
-        tenant_id=tenant_id,
-        title="Test notification",
-        message="Test message",
-        type="test",
-    )
-
-    # Verify it was stored
-    from sqlalchemy import select
-    stmt = select(Notification).where(Notification.member_id == member_id)
-    result = await db_session.execute(stmt)
-    notifications = list(result.scalars().all())
-
-    assert len(notifications) == 1
-    assert notifications[0].title == "Test notification"
-    assert notifications[0].message == "Test message"
-    assert notifications[0].type == "test"
+    rows = list((await db_session.execute(stmt)).scalars().all())
+    ids = {n.id for n in rows}
+    assert n1.id in ids
+    assert n2.id not in ids
+    assert n3.id in ids

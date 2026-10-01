@@ -13,10 +13,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.settlement import SettlementBatch, settlement_batch_transfers
+from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
-from app.services.notifications.factory import build_default_notification_channels
-from app.services.notifications.service import NotificationService
+from app.services.notifications.outbox import NotificationOutbox
 from app.shared.activity import log_activity
 from app.tasks.queue import TaskQueue
 
@@ -730,15 +730,150 @@ class SettlementService:
         message: str,
         metadata: dict | None = None,
     ) -> None:
-        """Send an in-app notification to a member."""
-        service = NotificationService(
-            build_default_notification_channels(self.session, self.queue)
-        )
-        await service.create(
+        """Enqueue a notification through the outbox."""
+        await NotificationOutbox(self.session).enqueue(
             tenant_id=tenant_id,
             member_id=member_id,
             type=type,
             title=title,
             message=message,
             notif_metadata=metadata,
+            channels=("in_app", "telegram", "email"),
         )
+
+    async def get_batch_for_tenant(
+        self, batch_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> SettlementBatch | None:
+        """Fetch a batch by id, scoped to a tenant. Returns None if missing."""
+        batch = await self.session.get(SettlementBatch, batch_id)
+        if batch is None or batch.tenant_id != tenant_id:
+            return None
+        return batch
+
+    async def get_batch_with_members(
+        self, batch_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> tuple[SettlementBatch, TenantMember | None, TenantMember | None] | None:
+        """Fetch a batch + its from/to members, tenant-scoped. None if missing."""
+        batch = await self.get_batch_for_tenant(batch_id, tenant_id)
+        if batch is None:
+            return None
+        from_member = await self.session.get(TenantMember, batch.from_member_id)
+        to_member = await self.session.get(TenantMember, batch.to_member_id)
+        return batch, from_member, to_member
+
+    async def list_batches_with_member_names(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID | None,
+        status: str | None = None,
+    ) -> list[tuple[SettlementBatch, str, str]]:
+        """List batches with from/to member names hydrated in one query pass.
+
+        Returns tuples of ``(batch, from_member_name, to_member_name)``.
+        Empty strings when member is missing.
+        """
+        batches = await self.list_batches(tenant_id, member_id=member_id, status=status)
+        if not batches:
+            return []
+        member_ids = {b.from_member_id for b in batches} | {
+            b.to_member_id for b in batches
+        }
+        stmt = select(TenantMember.id, TenantMember.name).where(
+            TenantMember.id.in_(member_ids)
+        )
+        name_map = {row[0]: row[1] for row in (await self.session.execute(stmt)).all()}
+        return [
+            (
+                batch,
+                name_map.get(batch.from_member_id, ""),
+                name_map.get(batch.to_member_id, ""),
+            )
+            for batch in batches
+        ]
+
+    async def generate_qr(
+        self, batch: SettlementBatch
+    ) -> tuple[str | None, dict | None]:
+        """Generate a VietQR EMV payload + bank details for a settlement batch.
+
+        Fallback chain: explicit bank_config_id → tenant default → creditor's
+        user bank fields → any tenant config.
+        """
+        from app.models.bank_config import BankConfig
+        from app.models.user import User
+
+        bank_bin: str | None = None
+        bank_account_number: str | None = None
+        bank_account_name: str | None = None
+
+        if batch.bank_config_id:
+            config = await self.session.get(BankConfig, batch.bank_config_id)
+            if config:
+                bank_bin = config.bank_bin
+                bank_account_number = config.bank_account_number
+                bank_account_name = config.bank_account_name
+
+        if not bank_bin:
+            stmt = select(BankConfig).where(
+                BankConfig.tenant_id == batch.tenant_id,
+                BankConfig.is_default.is_(True),
+            )
+            config = (await self.session.execute(stmt)).scalar_one_or_none()
+            if config:
+                bank_bin = config.bank_bin
+                bank_account_number = config.bank_account_number
+                bank_account_name = config.bank_account_name
+
+        if not bank_bin:
+            from app.models.tenant_member import TenantMember
+
+            member = await self.session.get(TenantMember, batch.to_member_id)
+            if member and member.user_id:
+                user = await self.session.get(User, member.user_id)
+                if user and all(
+                    [user.bank_bin, user.bank_account_number, user.bank_account_name]
+                ):
+                    bank_bin = user.bank_bin
+                    bank_account_number = user.bank_account_number
+                    bank_account_name = user.bank_account_name
+
+        if not bank_bin:
+            stmt = (
+                select(BankConfig)
+                .where(BankConfig.tenant_id == batch.tenant_id)
+                .limit(1)
+            )
+            config = (await self.session.execute(stmt)).scalar_one_or_none()
+            if config:
+                bank_bin = config.bank_bin
+                bank_account_number = config.bank_account_number
+                bank_account_name = config.bank_account_name
+
+        if not bank_bin:
+            return None, None
+
+        remaining_amount = sum(
+            t.remaining_amount
+            for t in (batch.transfers or [])
+            if t.status in ("pending", "progressing", "partially_paid")
+        )
+        if remaining_amount <= 0:
+            return None, None
+
+        # Late import — build_bank_qr_payload pulls in cryptography optionally.
+        from app.services.payments.bankqr import build_bank_qr_payload
+
+        transfer_content = f"STL{batch.id.hex.upper()}"
+        qr_payload = build_bank_qr_payload(
+            bank_bin,
+            bank_account_number,
+            remaining_amount,
+            transfer_content,
+            bank_account_name=bank_account_name,
+        )
+        bank_details = {
+            "bank_bin": bank_bin,
+            "bank_account_number": bank_account_number,
+            "bank_account_name": bank_account_name,
+        }
+        return qr_payload, bank_details

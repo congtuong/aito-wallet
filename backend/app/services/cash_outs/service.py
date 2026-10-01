@@ -16,7 +16,7 @@ from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
-from app.services.notifications.factory import build_worker_channels
+from app.services.notifications.outbox import NotificationOutbox
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
@@ -136,14 +136,19 @@ class CashOutService:
             {"title": effective_title, "amount": total_amount},
         )
 
-        # Enqueue background notification dispatch (worker fires in-app + deferred channels)
-        if self.queue is not None:
-            await self.queue.enqueue(
-                "send_bill_notification_job",
-                str(cash_out.tenant_id),
-                str(cash_out.id),
-                "created",
-            )
+        # Outbox: insert notification row(s) in same TX. Worker cron drains.
+        await NotificationOutbox(self.session).enqueue(
+            tenant_id=cash_out.tenant_id,
+            member_id=cash_out.paid_by,
+            type="cash_out_created",
+            title=f"Hóa đơn mới: {cash_out.title}",
+            message=(
+                f"Bạn đã tạo hóa đơn '{cash_out.title}' "
+                f"với tổng {cash_out.total_amount:,} VND."
+            ),
+            notif_metadata={"cash_out_id": str(cash_out.id)},
+            channels=("in_app", "telegram", "email"),
+        )
 
         return cash_out
 
@@ -173,13 +178,52 @@ class CashOutService:
             cash_out.id,
         )
 
-        # Enqueue background notification dispatch (worker fires in-app + deferred channels)
-        if self.queue is not None:
-            await self.queue.enqueue(
-                "send_bill_notification_job",
-                str(cash_out.tenant_id),
-                str(cash_out.id),
-                "closed",
+        # Outbox: enqueue per-debtor notifications with sepay-matching QR.
+        from sqlalchemy import select
+
+        from app.models.transfer import Transfer
+
+        transfer_stmt = select(Transfer).where(
+            Transfer.cash_out_id == cash_out.id,
+            Transfer.to_member_id == cash_out.paid_by,
+            Transfer.from_member_id.isnot(None),
+        )
+        transfers_by_debtor = {
+            t.from_member_id: t
+            for t in (await self.session.execute(transfer_stmt)).scalars().all()
+        }
+
+        outbox = NotificationOutbox(self.session)
+        for share_row in self.get_member_shares(cash_out):
+            member_id = share_row["member_id"]
+            if member_id == cash_out.paid_by:
+                continue
+            share = share_row["share_amount"]
+            transfer = transfers_by_debtor.get(member_id)
+            qr_payload, bank_details = await self._build_share_qr(
+                tenant_id=cash_out.tenant_id,
+                transfer=transfer,
+                amount=share,
+            )
+            notif_metadata: dict = {
+                "cash_out_id": str(cash_out.id),
+                "share_amount": share,
+            }
+            if qr_payload is not None:
+                notif_metadata["qr_payload"] = qr_payload
+            if bank_details is not None:
+                notif_metadata["bank_details"] = bank_details
+            await outbox.enqueue(
+                tenant_id=cash_out.tenant_id,
+                member_id=member_id,
+                type="cash_out_closed",
+                title=f"Hóa đơn đã đóng: {cash_out.title}",
+                message=(
+                    f"Hóa đơn '{cash_out.title}' đã đóng. "
+                    f"Bạn cần thanh toán {share:,} VND."
+                ),
+                notif_metadata=notif_metadata,
+                channels=("in_app", "telegram", "email"),
             )
 
         return cash_out
@@ -190,87 +234,13 @@ class CashOutService:
         cash_out_id: uuid.UUID,
         event: str,
     ) -> None:
-        """Worker-side dispatch for bill notifications.
-
-        Called by the ARQ worker job send_bill_notification_job. Uses
-        build_worker_channels — the worker IS the async background boundary,
-        so in-app + telegram + email all fire inline (no re-enqueue loop).
-
-        event: "created" or "closed".
-
-        For "closed", each non-paid_by participant gets their share amount,
-        a VietQR payload matching the existing `BM{transfer.id.hex.upper()}`
-        sepay-webhook pattern, and the tenant's default bank details.
+        """Deprecated: bill notifications are now written via the outbox in
+        ``create``/``close`` and drained by the worker cron. Kept as a no-op
+        so legacy callers (if any survive) don't crash.
         """
-        from app.models.transfer import Transfer
-        from app.services.notifications.service import NotificationService
-
-        cash_out = await self._get_with_details(cash_out_id)
-        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
-            logger.warning(
-                "Cash out %s not found or tenant mismatch, skipping notify",
-                cash_out_id,
-            )
-            return
-
-        notif = NotificationService(build_worker_channels(self.session))
-
-        if event == "created":
-            await notif.create(
-                tenant_id=cash_out.tenant_id,
-                member_id=cash_out.paid_by,
-                type="cash_out_created",
-                title=f"Hóa đơn mới: {cash_out.title}",
-                message=(
-                    f"Bạn đã tạo hóa đơn '{cash_out.title}' "
-                    f"với tổng {cash_out.total_amount:,} VND."
-                ),
-                notif_metadata={"cash_out_id": str(cash_out.id)},
-            )
-        elif event == "closed":
-            from sqlalchemy import select
-
-            # Index pending transfers by debtor so we can attach a sepay-matching QR.
-            transfer_stmt = select(Transfer).where(
-                Transfer.cash_out_id == cash_out.id,
-                Transfer.to_member_id == cash_out.paid_by,
-                Transfer.from_member_id.isnot(None),
-            )
-            transfers_by_debtor = {
-                t.from_member_id: t
-                for t in (await self.session.execute(transfer_stmt)).scalars().all()
-            }
-
-            for share_row in self.get_member_shares(cash_out):
-                member_id = share_row["member_id"]
-                if member_id == cash_out.paid_by:
-                    continue
-                share = share_row["share_amount"]
-                transfer = transfers_by_debtor.get(member_id)
-                qr_payload, bank_details = await self._build_share_qr(
-                    tenant_id=cash_out.tenant_id,
-                    transfer=transfer,
-                    amount=share,
-                )
-                notif_metadata: dict = {
-                    "cash_out_id": str(cash_out.id),
-                    "share_amount": share,
-                }
-                if qr_payload is not None:
-                    notif_metadata["qr_payload"] = qr_payload
-                if bank_details is not None:
-                    notif_metadata["bank_details"] = bank_details
-                await notif.create(
-                    tenant_id=cash_out.tenant_id,
-                    member_id=member_id,
-                    type="cash_out_closed",
-                    title=f"Hóa đơn đã đóng: {cash_out.title}",
-                    message=(
-                        f"Hóa đơn '{cash_out.title}' đã đóng. "
-                        f"Bạn cần thanh toán {share:,} VND."
-                    ),
-                    notif_metadata=notif_metadata,
-                )
+        logger.debug(
+            "dispatch_bill_notifications no-op: outbox worker handles bill notifs"
+        )
 
     async def _build_share_qr(
         self,

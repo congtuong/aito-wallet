@@ -20,8 +20,7 @@ from app.services.payments.bankqr import (
     parse_settlement_content,
 )
 from app.services.payments.protocols import PaymentParser
-from app.services.notifications.factory import build_default_notification_channels
-from app.services.notifications.service import NotificationService
+from app.services.notifications.outbox import NotificationOutbox
 from app.services.settlements.service import SettlementService
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
@@ -411,9 +410,7 @@ class PaymentService:
 
         # Create notification for the receiver
 
-        notif_service = NotificationService(
-            build_default_notification_channels(self.db, self.queue)
-        )
+        outbox = NotificationOutbox(self.db)
 
         # Get sender name
         sender = await self.member_repo.get_by_id(requester_id)
@@ -443,13 +440,14 @@ class PaymentService:
             ]
         )
 
-        await notif_service.create(
+        await outbox.enqueue(
             tenant_id=transfer.tenant_id,
             member_id=transfer.to_member_id,
             type="transfer_approval",
             title="Yêu cầu xác nhận thanh toán",
             message=f"{sender_name} đã gửi yêu cầu xác nhận thanh toán {transfer.amount:,} VND",
             notif_metadata=actions.to_dict(),
+            channels=("in_app", "telegram", "email"),
         )
 
         if self.cache:

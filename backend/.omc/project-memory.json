@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1790682929859,
+  "lastScanned": 1790834531551,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1790682929846,
+      "lastAccessed": 1790834531539,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -67,7 +67,7 @@
       "path": "app",
       "purpose": "Application code",
       "fileCount": 5,
-      "lastAccessed": 1790682929850,
+      "lastAccessed": 1790834531540,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -80,7 +80,7 @@
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1790682929852,
+      "lastAccessed": 1790834531540,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -90,8 +90,8 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 58,
-      "lastAccessed": 1790682929853,
+      "fileCount": 65,
+      "lastAccessed": 1790834531541,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -104,7 +104,7 @@
       "path": "app/middleware",
       "purpose": "Middleware",
       "fileCount": 2,
-      "lastAccessed": 1790682929855,
+      "lastAccessed": 1790834531542,
       "keyFiles": [
         "__init__.py",
         "ghost_rate_limit.py"
@@ -114,7 +114,7 @@
       "path": "app/models",
       "purpose": "Data models",
       "fileCount": 19,
-      "lastAccessed": 1790682929857,
+      "lastAccessed": 1790834531543,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -123,6 +123,24 @@
     }
   },
   "hotPaths": [
+    {
+      "path": "app/services/cash_outs/service.py",
+      "accessCount": 16,
+      "lastAccessed": 1790839679915,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/ghost.py",
+      "accessCount": 11,
+      "lastAccessed": 1790842784979,
+      "type": "file"
+    },
+    {
+      "path": "app/tasks/worker.py",
+      "accessCount": 10,
+      "lastAccessed": 1790839734458,
+      "type": "file"
+    },
     {
       "path": "app/config.py",
       "accessCount": 9,
@@ -136,9 +154,9 @@
       "type": "file"
     },
     {
-      "path": "app/routers/ghost.py",
+      "path": "tests/test_events.py",
       "accessCount": 9,
-      "lastAccessed": 1790776786808,
+      "lastAccessed": 1790840599833,
       "type": "file"
     },
     {
@@ -154,6 +172,36 @@
       "type": "file"
     },
     {
+      "path": "tests/test_email_channel.py",
+      "accessCount": 4,
+      "lastAccessed": 1790835014549,
+      "type": "file"
+    },
+    {
+      "path": "app/tasks/queue.py",
+      "accessCount": 4,
+      "lastAccessed": 1790835519587,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/__init__.py",
+      "accessCount": 4,
+      "lastAccessed": 1790839734126,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/service.py",
+      "accessCount": 4,
+      "lastAccessed": 1790841047282,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/AGENTS.md",
+      "accessCount": 4,
+      "lastAccessed": 1790841447277,
+      "type": "file"
+    },
+    {
       "path": "app/routers/ghost_events.py",
       "accessCount": 3,
       "lastAccessed": 1790776748706,
@@ -163,6 +211,18 @@
       "path": "tests/test_join_qr.py",
       "accessCount": 3,
       "lastAccessed": 1790783704606,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_notification_factory.py",
+      "accessCount": 3,
+      "lastAccessed": 1790835021988,
+      "type": "file"
+    },
+    {
+      "path": "app/middleware/ghost_rate_limit.py",
+      "accessCount": 3,
+      "lastAccessed": 1790843386823,
       "type": "file"
     },
     {
@@ -220,12 +280,6 @@
       "type": "file"
     },
     {
-      "path": "tests/test_events.py",
-      "accessCount": 2,
-      "lastAccessed": 1790742989926,
-      "type": "file"
-    },
-    {
       "path": "alembic/versions/032_fix_event_votes_voter_user_fk.py",
       "accessCount": 2,
       "lastAccessed": 1790749008148,
@@ -244,12 +298,6 @@
       "type": "file"
     },
     {
-      "path": "app/middleware/ghost_rate_limit.py",
-      "accessCount": 2,
-      "lastAccessed": 1790776762190,
-      "type": "file"
-    },
-    {
       "path": "app/shared/dependencies.py",
       "accessCount": 2,
       "lastAccessed": 1790776791153,
@@ -259,6 +307,24 @@
       "path": "tests/test_security_integration.py",
       "accessCount": 2,
       "lastAccessed": 1790776793879,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_composite_notifications.py",
+      "accessCount": 2,
+      "lastAccessed": 1790833724530,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/actions.py",
+      "accessCount": 2,
+      "lastAccessed": 1790841315694,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/protocols.py",
+      "accessCount": 2,
+      "lastAccessed": 1790841315841,
       "type": "file"
     },
     {
@@ -319,6 +385,42 @@
       "path": "tests/test_ghost_events.py",
       "accessCount": 1,
       "lastAccessed": 1790776753248,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/transfers.py",
+      "accessCount": 1,
+      "lastAccessed": 1790832729852,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/composite.py",
+      "accessCount": 1,
+      "lastAccessed": 1790833333177,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/telegram.py",
+      "accessCount": 1,
+      "lastAccessed": 1790833342019,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/in_app.py",
+      "accessCount": 1,
+      "lastAccessed": 1790833342130,
+      "type": "file"
+    },
+    {
+      "path": "app/services/notifications/email.py",
+      "accessCount": 1,
+      "lastAccessed": 1790833792664,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_deferred_channel.py",
+      "accessCount": 1,
+      "lastAccessed": 1790833871900,
       "type": "file"
     }
   ],

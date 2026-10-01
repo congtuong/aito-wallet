@@ -1,0 +1,229 @@
+"""Tests for pure channel dispatchers.
+
+Phase 02: each channel exposes ``dispatch(notification) -> None`` that raises
+on failure. InAppChannel is a no-op (the row was already inserted by the
+outbox writer); TelegramChannel/EmailChannel raise when delivery fails so the
+worker can mark status and retry.
+"""
+
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import pytest
+
+from app.models.notification import Notification
+from app.models.tenant_member import TenantMember
+from app.models.user import User
+from app.models.agents import TelegramLink
+from app.services.notifications.dispatchers import (
+    InAppDispatcher,
+    TelegramDispatcher,
+    EmailDispatcher,
+)
+
+
+async def _make_notification(db_session, **kwargs) -> Notification:
+    """Insert a Notification row directly (skip outbox writer)."""
+    defaults = dict(
+        tenant_id=uuid.uuid4(),
+        member_id=None,
+        type="test",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        is_read=False,
+        delivery_status={"in_app": {"status": "pending"}},
+    )
+    defaults.update(kwargs)
+    notif = Notification(**defaults)
+    db_session.add(notif)
+    await db_session.flush()
+    return notif
+
+
+# --- InAppDispatcher ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_in_app_dispatch_is_noop(db_session):
+    """InApp row already inserted by outbox writer — dispatcher marks sent only."""
+    notif = await _make_notification(
+        db_session,
+        delivery_status={"in_app": {"status": "pending", "attempts": 0}},
+    )
+    dispatcher = InAppDispatcher(db_session)
+    await dispatcher.dispatch(notif)  # must not raise
+
+
+# --- TelegramDispatcher ------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_telegram_dispatch_succeeds_when_member_linked(db_session):
+    """TelegramDispatcher sends via Bot API when member has TelegramLink."""
+    tenant_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    member = TenantMember(
+        id=member_id, tenant_id=tenant_id, user_id=user_id, name="P", balance=0
+    )
+    link = TelegramLink(
+        user_id=user_id, telegram_chat_id="123", telegram_user_id="456"
+    )
+    db_session.add_all([member, link])
+    await db_session.flush()
+
+    notif = await _make_notification(
+        db_session,
+        tenant_id=tenant_id,
+        member_id=member_id,
+        delivery_status={"telegram": {"status": "pending"}},
+    )
+
+    mock_resp = MagicMock(spec=httpx.Response)
+    mock_resp.status_code = 200
+
+    with (
+        patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
+    ):
+        mock_post.return_value = mock_resp
+        await TelegramDispatcher(db_session).dispatch(notif)
+
+    mock_post.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_telegram_dispatch_raises_when_bot_token_missing(db_session):
+    """TelegramDispatcher raises RuntimeError when TELEGRAM_BOT_TOKEN unset."""
+    notif = await _make_notification(
+        db_session,
+        delivery_status={"telegram": {"status": "pending"}},
+    )
+    with patch("app.config.settings.TELEGRAM_BOT_TOKEN", None):
+        with pytest.raises(RuntimeError, match="TELEGRAM_BOT_TOKEN"):
+            await TelegramDispatcher(db_session).dispatch(notif)
+
+
+@pytest.mark.asyncio
+async def test_telegram_dispatch_raises_when_member_not_linked(db_session):
+    """TelegramDispatcher raises when member has linked user but no TelegramLink."""
+    tenant_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    user = User(id=user_id, email="u@example.com", password_hash="x", name="U")
+    member = TenantMember(
+        id=member_id, tenant_id=tenant_id, user_id=user_id, name="NoTg", balance=0
+    )
+    db_session.add_all([user, member])
+    await db_session.flush()
+
+    notif = await _make_notification(
+        db_session,
+        tenant_id=tenant_id,
+        member_id=member_id,
+        delivery_status={"telegram": {"status": "pending"}},
+    )
+    with patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"):
+        with pytest.raises(RuntimeError, match="telegram link"):
+            await TelegramDispatcher(db_session).dispatch(notif)
+
+
+@pytest.mark.asyncio
+async def test_telegram_dispatch_raises_on_non_200_response(db_session):
+    """TelegramDispatcher raises when Telegram API returns non-200."""
+    tenant_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    member = TenantMember(
+        id=member_id, tenant_id=tenant_id, user_id=user_id, name="P", balance=0
+    )
+    link = TelegramLink(
+        user_id=user_id, telegram_chat_id="123", telegram_user_id="456"
+    )
+    db_session.add_all([member, link])
+    await db_session.flush()
+
+    notif = await _make_notification(
+        db_session,
+        tenant_id=tenant_id,
+        member_id=member_id,
+        delivery_status={"telegram": {"status": "pending"}},
+    )
+
+    mock_resp = MagicMock(spec=httpx.Response)
+    mock_resp.status_code = 400
+    mock_resp.text = "bad request"
+
+    with (
+        patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
+    ):
+        mock_post.return_value = mock_resp
+        with pytest.raises(RuntimeError, match="Telegram API"):
+            await TelegramDispatcher(db_session).dispatch(notif)
+
+
+# --- EmailDispatcher ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_email_dispatch_succeeds_when_user_has_email(db_session):
+    """EmailDispatcher calls SMTP send when member's user has email."""
+    tenant_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    user = User(
+        id=user_id, email="u@example.com", password_hash="x", name="U"
+    )
+    member = TenantMember(
+        id=member_id, tenant_id=tenant_id, user_id=user_id, name="U", balance=0
+    )
+    db_session.add_all([user, member])
+    await db_session.flush()
+
+    notif = await _make_notification(
+        db_session,
+        tenant_id=tenant_id,
+        member_id=member_id,
+        delivery_status={"email": {"status": "pending"}},
+    )
+
+    with (
+        patch("app.config.settings.EMAIL_ENABLED", True),
+        patch("app.config.settings.SMTP_HOST", "smtp.example.com"),
+    ):
+        dispatcher = EmailDispatcher(db_session)
+        dispatcher._send_sync = MagicMock()  # block SMTP
+        await dispatcher.dispatch(notif)
+
+    dispatcher._send_sync.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_email_dispatch_raises_when_disabled(db_session):
+    """EmailDispatcher raises when EMAIL_ENABLED=False."""
+    notif = await _make_notification(
+        db_session,
+        delivery_status={"email": {"status": "pending"}},
+    )
+    with patch("app.config.settings.EMAIL_ENABLED", False):
+        with pytest.raises(RuntimeError, match="email disabled"):
+            await EmailDispatcher(db_session).dispatch(notif)
+
+
+@pytest.mark.asyncio
+async def test_email_dispatch_raises_when_member_missing(db_session):
+    """EmailDispatcher raises when the notification's member cannot be loaded."""
+    notif = await _make_notification(
+        db_session,
+        member_id=uuid.uuid4(),  # non-existent member
+        delivery_status={"email": {"status": "pending"}},
+    )
+    with (
+        patch("app.config.settings.EMAIL_ENABLED", True),
+        patch("app.config.settings.SMTP_HOST", "smtp.example.com"),
+    ):
+        with pytest.raises(RuntimeError, match="has no linked user"):
+            await EmailDispatcher(db_session).dispatch(notif)

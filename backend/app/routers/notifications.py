@@ -1,22 +1,31 @@
+"""Notification read-side endpoints.
+
+Phase 04 cleanup: writes go through ``NotificationOutbox.enqueue`` (in
+domain services); reads go through ``NotificationService`` which owns
+the SQL via the shared ``SQLAlchemyRepository``. The router no longer
+touches ``db.execute`` directly.
+"""
+
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.tenant_member import TenantMember
 from app.models.user import User
 from app.schemas.notification import NotificationResponse
-from app.services.notifications.in_app import InAppChannel
-from app.services.notifications.service import NotificationService
 from app.schemas.pagination import PaginationParams, PaginatedResponse
+from app.services.notifications.outbox import NotificationOutbox
+from app.services.notifications.service import NotificationService
 from app.shared.dependencies import (
-    get_tenant_member,
     get_admin_member,
     get_current_user,
+    get_tenant_member,
 )
-from app.models.tenant_member import TenantMember
-from typing import Annotated
+
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
@@ -33,27 +42,30 @@ class MarkReadResponse(BaseModel):
     count: int = 0
 
 
+def _service(db: AsyncSession = Depends(get_db)) -> NotificationService:
+    return NotificationService(db)
+
+
 @router.get("/me", response_model=PaginatedResponse[NotificationResponse])
 async def list_global_notifications(
     params: Annotated[PaginationParams, Depends()],
     current_user: Annotated[User, Depends(get_current_user)],
     unread_only: bool = False,
-    db: AsyncSession = Depends(get_db),
+    service: NotificationService = Depends(_service),
 ):
     """List notifications for the current user across all tenants."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    items, total = await service.list_global_notifications(
+    rows, total = await service.list_for_user(
         current_user.id,
         unread_only=unread_only,
         page=params.page,
         page_size=params.page_size,
     )
+    items: list[NotificationResponse] = []
+    for notification, tenant_name in rows:
+        notification.tenant_name = tenant_name
+        items.append(NotificationResponse.model_validate(notification))
     return PaginatedResponse.create(
-        items=[NotificationResponse.model_validate(n) for n in items],
-        total=total,
-        page=params.page,
-        page_size=params.page_size,
+        items=items, total=total, page=params.page, page_size=params.page_size
     )
 
 
@@ -61,24 +73,20 @@ async def list_global_notifications(
 async def mark_global_notification_read(
     notification_id: uuid.UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: AsyncSession = Depends(get_db),
+    service: NotificationService = Depends(_service),
 ):
     """Mark a notification as read (global, user-scoped)."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    success = await service.mark_read_global(notification_id, current_user.id)
+    success = await service.mark_read_for_user(current_user.id, notification_id)
     return MarkReadResponse(success=success)
 
 
 @router.post("/me/read-all", response_model=MarkReadResponse)
 async def mark_all_global_read(
     current_user: Annotated[User, Depends(get_current_user)],
-    db: AsyncSession = Depends(get_db),
+    service: NotificationService = Depends(_service),
 ):
     """Mark all notifications as read for the current user across all tenants."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    count = await service.mark_all_read_global(current_user.id)
+    count = await service.mark_all_read_for_user(current_user.id)
     return MarkReadResponse(success=True, count=count)
 
 
@@ -89,16 +97,17 @@ async def create_notification(
     admin: Annotated[TenantMember, Depends(get_admin_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new notification."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    return await service.create(
+    """Enqueue a new notification via the outbox."""
+    notification = await NotificationOutbox(db).enqueue(
         tenant_id=tenant_id,
         member_id=data.member_id,
         type=data.type,
         title=data.title,
         message=data.message,
+        notif_metadata=None,
+        channels=("in_app", "telegram", "email"),
     )
+    return NotificationResponse.model_validate(notification)
 
 
 @router.get("/{tenant_id}", response_model=PaginatedResponse[NotificationResponse])
@@ -107,14 +116,12 @@ async def list_unread_notifications(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
     unread_only: bool = False,
-    db: AsyncSession = Depends(get_db),
+    service: NotificationService = Depends(_service),
 ):
     """List notifications for the current member."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    items, total = await service.list_notifications(
-        tenant_id,
+    items, total = await service.list_for_member(
         current_member.id,
+        tenant_id,
         unread_only=unread_only,
         page=params.page,
         page_size=params.page_size,
@@ -132,12 +139,10 @@ async def mark_notification_read(
     tenant_id: uuid.UUID,
     notification_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    service: NotificationService = Depends(_service),
 ):
     """Mark a notification as read."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    success = await service.mark_read(notification_id, current_member.id)
+    success = await service.mark_read_for_member(current_member.id, notification_id)
     return MarkReadResponse(success=success)
 
 
@@ -145,10 +150,8 @@ async def mark_notification_read(
 async def mark_all_read(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    service: NotificationService = Depends(_service),
 ):
     """Mark all notifications as read for the current member."""
-    channel = InAppChannel(db)
-    service = NotificationService(channel)
-    count = await service.mark_all_read(tenant_id, current_member.id)
+    count = await service.mark_all_read_for_member(tenant_id, current_member.id)
     return MarkReadResponse(success=True, count=count)

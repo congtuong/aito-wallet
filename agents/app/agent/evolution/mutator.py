@@ -1,6 +1,5 @@
 """Mutation generation for self-evolution."""
 
-import json
 from typing import Any
 
 from app.models.evolution import ProposedMutation

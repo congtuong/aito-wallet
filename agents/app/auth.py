@@ -1,6 +1,5 @@
 """JWT authentication and authorization utilities."""
 import uuid
-from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException

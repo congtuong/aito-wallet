@@ -134,6 +134,52 @@ class QdrantVectorStore(VectorStore):
         except Exception:
             pass
 
+    async def list_recent(
+        self,
+        collection: str,
+        filter: dict[str, Any] | None = None,
+        limit: int = 1000,
+    ) -> list[VectorDocument]:
+        """Enumerate documents in a collection, paginated by created_at desc.
+
+        Used by prune + dream to scan a member's engrams without an embedding
+        query (the previous `query="*"` path returned semantically-near
+        neighbours, not the actual set).
+        """
+        qdrant_filter = self._build_filter(filter) if filter else None
+        docs: list[VectorDocument] = []
+        offset: Any = None
+        try:
+            while len(docs) < limit:
+                batch, next_offset = await self._client.scroll(
+                    collection_name=collection,
+                    scroll_filter=qdrant_filter,
+                    limit=min(100, limit - len(docs)),
+                    offset=offset,
+                    with_payload=True,
+                    with_vectors=False,
+                )
+                for r in batch:
+                    docs.append(
+                        VectorDocument(
+                            id=r.payload.get("_original_id", str(r.id)),
+                            content=r.payload.get("content", ""),
+                            metadata={
+                                k: v
+                                for k, v in r.payload.items()
+                                if k not in ("content", "_original_id")
+                            },
+                            embedding=[],
+                        )
+                    )
+                if next_offset is None:
+                    break
+                offset = next_offset
+        except Exception:
+            # Collection missing or transient error — return whatever we got.
+            return docs
+        return docs
+
     @staticmethod
     def _build_filter(metadata_filter: dict[str, Any]) -> Filter:
         conditions = [

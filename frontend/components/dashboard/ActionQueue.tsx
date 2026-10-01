@@ -7,7 +7,9 @@ import { useEffect } from "react";
 import { CalendarClock, ListChecks, QrCode, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
 import type {
   RecurringCashOutResponse,
   TransferResponse,
@@ -43,7 +45,7 @@ export function ActionQueue({
         gsap.fromTo(
           items,
           { x: -8, opacity: 0 },
-          { x: 0, opacity: 1, stagger: 0.04, duration: 0.35, ease: "power2.out" },
+          { x: 0, opacity: 1, stagger: 0.04, duration: 0.35, ease: E.quart },
         );
       }
     }, ref);
@@ -53,14 +55,19 @@ export function ActionQueue({
   if (total === 0) {
     return (
       <Card className="rounded-xl border border-border bg-card">
-        <CardContent className="p-5">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
+        <CardContent className="p-5 space-y-3">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5" />
             {t("dashboard.queue.title")}
           </p>
-          <p className="text-sm text-muted-foreground">
-            {t("dashboard.queue.empty")}
-          </p>
+          <EmptyState
+            title={t("dashboard.queue.empty")}
+            primaryCta={{
+              label: t("dashboard.queue.settleCta"),
+              href: `/t/${tenantId}/finance`,
+            }}
+            icon={<Sparkles className="h-6 w-6" />}
+          />
         </CardContent>
       </Card>
     );
@@ -81,8 +88,8 @@ export function ActionQueue({
               className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-                  <QrCode className="h-4 w-4 text-amber-600" />
+                <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <QrCode className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
@@ -106,8 +113,8 @@ export function ActionQueue({
               className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                  <ListChecks className="h-4 w-4 text-blue-600" />
+                <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <ListChecks className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
@@ -135,8 +142,8 @@ export function ActionQueue({
               className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/30 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
-                  <CalendarClock className="h-4 w-4 text-violet-600" />
+                <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-muted-foreground shrink-0">
+                  <CalendarClock className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">

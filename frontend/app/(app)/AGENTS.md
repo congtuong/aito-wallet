@@ -29,11 +29,15 @@ Route group for authenticated application flows. The layout provides auth guardi
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `page.tsx`                     | Redirect shim to `/t/[tenantId]/dashboard`                                                                              |
 | `dashboard/page.tsx`           | Main tenant dashboard — hero, quick actions, summary cards, attention state, and recent cash-outs                       |
+| `activity/page.tsx`            | Activity feed — chronological member / cash-out / event events for the tenant                                          |
+| `calendar/page.tsx`            | Calendar view — month grid of events with filter chips and day-panel side drawer                                        |
+| `events/page.tsx`              | Events hub — list / calendar toggle, create event dialog, settle-all flow                                               |
 | `finance/page.tsx`             | Finance hub — tabbed expenses/payments/transfers/audit log with settlement QR support                                   |
 | `debts/page.tsx`               | Debt registry — summary cards, filters, debt pairs, settlement-batch flows, and QR settlement actions                   |
 | `members/page.tsx`             | Member directory — searchable members list with balances and PIN reset actions                                          |
 | `members/new/page.tsx`         | Member creation page — supports linked and ghost-member creation via `MemberForm`                                       |
-| `members/[id]/edit/page.tsx`   | Member edit page                                                                                                        |
+| `members/[memberId]/page.tsx`  | Member detail — profile / activity / transfers / events / settle tabs in a side panel                                   |
+| `members/archive/page.tsx`      | Archived members — restore + permanent-delete actions                                                                   |
 | `cash-outs/[id]/page.tsx`      | Cash-out detail — line items, shares, notes, transfer/payment actions, approvals, and status management                 |
 | `cash-outs/[id]/edit/page.tsx` | Cash-out edit page with authorization checks and `CashOutForm`                                                          |
 | `recurring/page.tsx`           | Recurring expense management — list, create dialog, toggle, delete, pagination                                          |
@@ -41,6 +45,9 @@ Route group for authenticated application flows. The layout provides auth guardi
 | `notifications/page.tsx`       | Tenant-scoped notifications center with action handlers                                                                 |
 | `settings/page.tsx`            | Tenant settings — group metadata, invite code, AI provider configuration, Telegram integration, and danger zone actions |
 | `chat/page.tsx`                | Tenant copilot chat page with session manager                                                                           |
+
+> Note: ghost-member share routes (`share`, `share/dashboard`, `share/events/[id]`) live
+> under `app/(public)/t/[tenantId]/share/`, NOT here — they are unauthenticated.
 
 ## For AI Agents
 

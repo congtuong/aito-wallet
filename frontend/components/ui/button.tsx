@@ -18,6 +18,15 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // W1 design system: glowing CTA for high-emphasis primary actions.
+        "primary-glow":
+          "bg-primary text-primary-foreground hover:bg-primary/90 shadow-glow-primary focus-visible:ring-primary/40",
+        // Emerald accent — used sparingly for positive CTAs.
+        accent:
+          "bg-accent text-accent-foreground hover:bg-accent/90 focus-visible:ring-accent/40",
+        // Soft tinted background — for secondary actions in dense lists.
+        soft:
+          "bg-primary/10 text-primary hover:bg-primary/15 focus-visible:ring-primary/30 dark:bg-primary/15 dark:hover:bg-primary/20",
       },
       size: {
         default:

@@ -12,7 +12,7 @@ from app.agent.execution.planner import (
     get_current_task_hint,
     should_generate_task_plan,
 )
-from app.agent.execution.types import ExecutionState, Task, TaskPlan, TaskStatus
+from app.agent.execution.types import ExecutionState, Task, TaskPlan
 
 
 def _make_run_input(*, state: dict, content: str = "tạo khoản chi cầu lông 500k") -> RunAgentInput:

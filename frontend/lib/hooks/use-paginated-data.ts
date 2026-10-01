@@ -30,14 +30,6 @@ export function usePaginatedData<T>({
   const [pageSize, setPageSizeState] = useState(initialPageSize);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Sync loading state when dependencies change to avoid cascading renders in useEffect
-  const currentDeps = [page, pageSize, refreshKey, ...deps];
-  const [prevDeps, setPrevDeps] = useState(currentDeps);
-  if (currentDeps.length !== prevDeps.length || currentDeps.some((d, i) => d !== prevDeps[i])) {
-    setPrevDeps(currentDeps);
-    setLoading(true);
-  }
-
   const fetcherRef = useRef(fetcher);
   useEffect(() => {
     fetcherRef.current = fetcher;
@@ -46,6 +38,11 @@ export function usePaginatedData<T>({
 
   useEffect(() => {
     let cancelled = false;
+    // Flip loading synchronously inside the effect — the previous version did
+    // this during render, which React 19 concurrent rendering may drop,
+    // leaving the list looking "done" while a refetch is actually in flight.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true);
 
     fetcherRef
       .current(page, pageSize)
@@ -70,6 +67,9 @@ export function usePaginatedData<T>({
     return () => {
       cancelled = true;
     };
+    // The fetcher is captured via ref above; the deps array intentionally
+    // mirrors the consumer-provided keys so any change triggers a refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize, refreshKey, ...deps]);
 
   const setPageSize = useCallback((size: number) => {

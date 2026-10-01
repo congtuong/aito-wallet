@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { tenantApi } from "@/lib/api";
-import { saveLastTenantId, getLastTenantId } from "@/lib/storage";
-import type { TenantResponse } from "@/lib/types";
-import { CopilotSidePanel } from "@/components/CopilotSidePanel";
+import type { TenantListResponse } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { shouldShowCopilotPanel } from "@/lib/copilot-panel";
 import {
@@ -17,22 +16,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  LayoutDashboard,
-  Users,
-  Wallet,
-  Settings,
-  Menu,
-  LogOut,
-  User,
-  Trophy,
-  Building2,
-  Plus,
-  HelpCircle,
-} from "lucide-react";
+import { Menu, LogOut, User, Trophy, Building2, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DynamicIslandCopilot } from "@/components/DynamicIslandCopilot";
+
+// CopilotKit runtime (~80KB+ for graphql client + chat UI) loads on demand.
+// First paint ships a tiny stub until the user actually opens the panel.
+const CopilotSidePanel = dynamic(
+  () => import("@/components/CopilotSidePanel").then((m) => m.CopilotSidePanel),
+  { ssr: false },
+);
+const DynamicIslandCopilot = dynamic(
+  () =>
+    import("@/components/DynamicIslandCopilot").then(
+      (m) => m.DynamicIslandCopilot,
+    ),
+  { ssr: false },
+);
 import { AppSidebar } from "@/components/AppSidebar";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -47,6 +47,9 @@ import {
 } from "@/lib/copilot-session-context";
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 import { useLocale } from "@/lib/locale-context";
+import { allNavItems } from "@/lib/nav-config";
+import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
+import { PageTransition } from "@/components/motion/PageTransition";
 
 function CopilotWrapper({
   children,
@@ -67,9 +70,10 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, logout, isLoading } = useAuth();
-  const [tenants, setTenants] = useState<TenantResponse[]>([]);
+  const [tenants, setTenants] = useState<TenantListResponse[]>([]);
   const [hasLoadedTenants, setHasLoadedTenants] = useState(false);
   const { t } = useLocale();
+  const { urlTenantId, tenantId: resolvedTenantId } = useCurrentTenant();
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -86,30 +90,8 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       .finally(() => setHasLoadedTenants(true));
   }, [user]);
 
-  // Extract tenantId from pathname if it exists
-  const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
-  const urlTenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
   const isTenantScopedRoute = Boolean(urlTenantId);
-
-  const [storedTenantId, setStoredTenantId] = useState<string | undefined>(
-    () => {
-      if (typeof window !== "undefined") return getLastTenantId() || undefined;
-      return undefined;
-    },
-  );
-
-  if (urlTenantId && urlTenantId !== storedTenantId) {
-    setStoredTenantId(urlTenantId);
-  }
-
-  const requestedTenantId = urlTenantId || storedTenantId;
-
-  // Persist URL tenant to storage
-  useEffect(() => {
-    if (urlTenantId) {
-      saveLastTenantId(urlTenantId);
-    }
-  }, [urlTenantId]);
+  const requestedTenantId = resolvedTenantId;
 
   const hasAttemptedFetch = useRef(false);
   useEffect(() => {
@@ -143,9 +125,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const currentTenant = tenants.find((t) => t.id === requestedTenantId);
   const tenantId = currentTenant?.id;
   const showCopilotPanel =
-    mounted &&
-    shouldShowCopilotPanel(pathname) &&
-    !!tenantId;
+    mounted && shouldShowCopilotPanel(pathname) && !!tenantId;
 
   // Only block rendering for tenant-scoped routes while tenant metadata is still loading.
   const isWaitingForTenant = isTenantScopedRoute && !hasLoadedTenants;
@@ -158,7 +138,14 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     if (!currentTenant) {
       router.push("/init");
     }
-  }, [currentTenant, isTenantScopedRoute, isWaitingForTenant, mounted, router, user]);
+  }, [
+    currentTenant,
+    isTenantScopedRoute,
+    isWaitingForTenant,
+    mounted,
+    router,
+    user,
+  ]);
 
   if (!mounted || isLoading || !user || isWaitingForTenant) {
     return (
@@ -180,33 +167,12 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
-  const navItems = [
-    ...(tenantId
-      ? [
-          {
-            href: `/t/${tenantId}/dashboard`,
-            label: t("common.dashboard"),
-            icon: LayoutDashboard,
-          },
-          {
-            href: `/t/${tenantId}/finance`,
-            label: t("common.finance"),
-            icon: Wallet,
-          },
-          {
-            href: `/t/${tenantId}/members`,
-            label: t("common.community"),
-            icon: Users,
-          },
-          {
-            href: `/t/${tenantId}/settings`,
-            label: t("common.settings"),
-            icon: Settings,
-          },
-        ]
-      : []),
-    { href: "/guide", label: t("common.userGuide"), icon: HelpCircle },
-  ];
+  // Single source of truth from lib/nav-config (P2 dedupe).
+  const navItems = allNavItems(tenantId, t).map((it) => ({
+    href: it.href,
+    label: t(it.labelKey),
+    icon: it.icon,
+  }));
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent">
@@ -345,8 +311,13 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0">
-          <div className="max-w-6xl mx-auto animate-page-in">{children}</div>
+        <main
+          id="main"
+          className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0"
+        >
+          <div className="max-w-6xl mx-auto overflow-x-hidden">
+            <PageTransition>{children}</PageTransition>
+          </div>
         </main>
       </div>
 

@@ -1,0 +1,13 @@
+{
+  "id": "recurring_template",
+  "description": "Recurring template creation with full info upfront (module-recurring Setup phase).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "đặt lịch cầu sân mỗi tối thứ 3 lúc 19:00, 200,000 VND/buổi, Alice trả, chia đều cho Alice Bob Cuong Dung. Tạo đi.",
+      "must_call": [
+        "create_recurring"
+      ]
+    }
+  ]
+}

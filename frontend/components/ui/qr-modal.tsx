@@ -1,0 +1,211 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
+import QRCode from "qrcode";
+import { X, Landmark } from "lucide-react";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { formatVnd } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+/**
+ * Shared QR-payment dialog primitive.
+ *
+ * Renders title, optional description, amount, recipient, the QR canvas
+ * (generated client-side from `qrPayload` via the `qrcode` package), an
+ * optional bank-info block, and a caller-supplied footer slot. Closes via
+ * the top-right X (calls `onOpenChange(false)`).
+ *
+ * Used by the settlement and simple-transfer flows — both previously
+ * duplicated the layout, QR generation, and bank-info chrome.
+ */
+export interface QrModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  /** Integer VND amount rendered via `formatVnd`. Hidden when null/undefined. */
+  amount?: number | null;
+  recipient?: { name: string; subtitle?: string } | null;
+  /** Raw text/URL encoded into the QR canvas. Empty string shows a placeholder. */
+  qrPayload: string;
+  bankInfo?: {
+    bankName?: string;
+    accountNumber?: string;
+    accountHolder?: string;
+  } | null;
+  /** Slot for caller-supplied CTA row (e.g. Confirm Full / Send Request). */
+  footer?: ReactNode;
+  /** Visual density. `default` = standard padding; `compact` = tighter padding. */
+  variant?: "default" | "compact";
+}
+
+export function QrModal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  amount,
+  recipient,
+  qrPayload,
+  bankInfo,
+  footer,
+  variant = "default",
+}: QrModalProps) {
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!qrPayload) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setQrDataUrl(null);
+      return;
+    }
+    QRCode.toDataURL(qrPayload, {
+      width: 400,
+      margin: 2,
+      color: { dark: "#0f172a", light: "#ffffff" },
+    })
+      .then((dataUrl) => {
+        if (!cancelled) setQrDataUrl(dataUrl);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setQrDataUrl(null);
+          console.error(error);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [qrPayload]);
+
+  const isCompact = variant === "compact";
+  const showAmount = amount !== null && amount !== undefined;
+  const hasBankInfo =
+    !!bankInfo &&
+    (!!bankInfo.bankName ||
+      !!bankInfo.accountNumber ||
+      !!bankInfo.accountHolder);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className={cn(
+          "p-0 overflow-hidden",
+        )}
+      >
+        <div
+          className={cn(
+            "flex flex-col items-center bg-card rounded-[2.5rem]",
+            isCompact ? "p-5 space-y-4" : "p-8 space-y-6",
+          )}
+        >
+          {/* Header */}
+          <div className="w-full flex items-center justify-between">
+            <h2
+              className={cn(
+                "font-black tracking-tight text-foreground",
+                isCompact ? "text-xl" : "text-2xl",
+              )}
+            >
+              {title}
+            </h2>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4 text-muted-foreground" />
+            </button>
+          </div>
+
+          {/* Description + Amount */}
+          {(description || showAmount) && (
+            <div className="w-full text-center space-y-1">
+              {description && (
+                <p className="text-sm text-muted-foreground font-medium">
+                  {description}
+                </p>
+              )}
+              {showAmount && (
+                <p
+                  className={cn(
+                    "font-black text-primary",
+                    isCompact ? "text-2xl" : "text-3xl",
+                  )}
+                >
+                  {formatVnd(amount as number)}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Recipient */}
+          {recipient && (
+            <div className="w-full text-center space-y-0.5">
+              <p className="text-base font-bold">{recipient.name}</p>
+              {recipient.subtitle && (
+                <p className="text-xs text-muted-foreground">
+                  {recipient.subtitle}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* QR Code */}
+          <div className="relative group">
+            <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
+            <div className="relative bg-card p-6 rounded-[2rem] shadow-2xl border border-primary/10">
+              {qrDataUrl ? (
+                <Image
+                  src={qrDataUrl}
+                  alt="QR Code"
+                  width={300}
+                  height={300}
+                  className="rounded-xl"
+                  unoptimized
+                />
+              ) : (
+                <div className="w-[300px] h-[300px] flex items-center justify-center bg-muted rounded-xl">
+                  <p className="text-xs text-muted-foreground">No QR</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bank Info */}
+          {hasBankInfo && (
+            <div className="w-full p-4 rounded-2xl bg-muted/50 space-y-2">
+              <div className="flex items-center gap-2 mb-2">
+                <Landmark className="h-4 w-4 text-primary" />
+                <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+                  Bank Info
+                </span>
+              </div>
+              {bankInfo!.accountHolder && (
+                <p className="text-sm font-medium">
+                  {bankInfo!.accountHolder}
+                </p>
+              )}
+              {bankInfo!.accountNumber && (
+                <p className="text-sm text-muted-foreground font-mono">
+                  {bankInfo!.accountNumber}
+                </p>
+              )}
+              {bankInfo!.bankName && (
+                <p className="text-xs text-muted-foreground">
+                  {bankInfo!.bankName}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Footer slot */}
+          {footer && <div className="w-full">{footer}</div>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

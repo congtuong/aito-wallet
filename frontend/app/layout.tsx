@@ -4,9 +4,13 @@ import { Toaster } from "sonner";
 import { AppProviders } from "@/components/AppProviders";
 import "./globals.css";
 
+// W1 design system: bind Outfit so `--font-outfit` resolves. Outfit exposes
+// only `latin` + `latin-ext` via next/font; vi locale glyphs fall through to
+// the system stack declared in globals.css.
 const outfit = Outfit({
-  variable: "--font-outfit",
   subsets: ["latin"],
+  variable: "--font-outfit",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -26,16 +30,26 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
+        {/* W1 a11y: skip-link surfaces only when keyboard-focused. */}
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:shadow-glow-primary"
+        >
+          Skip to main content
+        </a>
+
         {/* Luminous Background System (Shared across all pages) */}
         <div className="fixed inset-0 z-[-1] pointer-events-none overflow-hidden">
           {/* Base Layer */}
           <div className="absolute inset-0 bg-[var(--luminous-base)]" />
 
-          {/* Animated Orbs */}
+          {/* Orbs — static. Animated pulse + heavy blur kept the GPU compositor
+              repainting every tick; static gradient looks the same and costs
+              zero paint time. */}
           <div className="absolute inset-0 opacity-[0.45] dark:opacity-[0.25] mix-blend-multiply dark:mix-blend-screen">
-            <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-[var(--orb-blue)]/30 blur-[120px] animate-pulse" />
-            <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-[var(--orb-emerald)]/30 blur-[150px] animate-pulse [animation-delay:2s]" />
-            <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-full bg-[var(--orb-purple)]/30 blur-[130px] animate-pulse [animation-delay:4s]" />
+            <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-[var(--orb-blue)]/30 blur-[120px]" />
+            <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-[var(--orb-emerald)]/30 blur-[150px]" />
+            <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-full bg-[var(--orb-purple)]/30 blur-[130px]" />
           </div>
 
           {/* Grid & Noise */}

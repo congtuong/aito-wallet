@@ -165,21 +165,25 @@ class PostgresUserProfileStore:
 
         profile = await self.get(user_id)
         now = datetime.now(timezone.utc)
+        # Map string decay_profile → DecayProfile enum. Unknown values are
+        # skipped (matches file-backend behaviour where half_life_map.get
+        # falls back to a no-op).
+        profile_map: dict[str, DecayProfile] = {
+            "episodic": DecayProfile.EPISODIC,
+            "semantic": DecayProfile.SEMANTIC,
+            "procedural": DecayProfile.PROCEDURAL,
+        }
         for n in profile.notes:
             if not n.is_active() or n.decay_profile == "permanent":
                 continue
-            try:
-                profile_enum = DecayEngine.HALF_LIFE_SECONDS and {
-                    "episodic": DecayProfile.EPISODIC,
-                    "semantic": DecayProfile.SEMANTIC,
-                    "procedural": DecayProfile.PROCEDURAL,
-                }.get(n.decay_profile)
-            except Exception:
-                profile_enum = None
+            profile_enum = profile_map.get(n.decay_profile or "")
             if profile_enum is None:
                 continue
+            # Anchor decay to last_seen_at (matches file backend in
+            # profile_store.py). Using first_seen_at made recurring-touch
+            # notes decay as if untouched since creation.
             score = DecayEngine.compute_decay_score(
-                created_at=n.first_seen_at,
+                created_at=n.last_seen_at,
                 profile=profile_enum,
                 reference_time=now,
             )

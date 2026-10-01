@@ -310,8 +310,8 @@ async def test_join_tenant_with_pin(db_session: AsyncSession):
     owner_members = await member_repo.get_all(tenant_id=tenant.id, user_id=owner.id)
     owner_member_id = owner_members[0].id
 
-    # Set PIN to 1234
-    await tenant_service.set_pin(tenant.id, "1234", requester_member_id=owner_member_id)
+    # Set PIN to 123456
+    await tenant_service.set_pin(tenant.id, "123456", requester_member_id=owner_member_id)
 
     # Try to join without PIN - should raise ValueError
     with pytest.raises(ValueError, match="PIN is required"):
@@ -319,10 +319,10 @@ async def test_join_tenant_with_pin(db_session: AsyncSession):
 
     # Try to join with wrong PIN - should raise ValueError
     with pytest.raises(ValueError, match="Invalid PIN"):
-        await tenant_service.join(new_user.id, tenant.invite_code, pin="4321")
+        await tenant_service.join(new_user.id, tenant.invite_code, pin="432112")
 
     # Join with correct PIN - should succeed
-    member = await tenant_service.join(new_user.id, tenant.invite_code, pin="1234")
+    member = await tenant_service.join(new_user.id, tenant.invite_code, pin="123456")
     assert member.user_id == new_user.id
     assert member.role == "member"
 
@@ -377,11 +377,11 @@ async def test_create_tenant_with_pin(db_session: AsyncSession):
     )
 
     tenant_service = TenantService(db_session)
-    tenant = await tenant_service.create(user.id, "Direct PIN Club", invite_pin="4321")
+    tenant = await tenant_service.create(user.id, "Direct PIN Club", invite_pin="432112")
 
     assert tenant.id is not None
     assert tenant.invite_pin is not None
-    assert tenant.invite_pin != "4321"  # must be hashed
+    assert tenant.invite_pin != "432112"  # must be hashed
 
     # Verify join requires this PIN
     new_user = await user_repo.create(
@@ -393,7 +393,7 @@ async def test_create_tenant_with_pin(db_session: AsyncSession):
     with pytest.raises(ValueError, match="PIN is required"):
         await tenant_service.join(new_user.id, tenant.invite_code)
 
-    member = await tenant_service.join(new_user.id, tenant.invite_code, pin="4321")
+    member = await tenant_service.join(new_user.id, tenant.invite_code, pin="432112")
     assert member.user_id == new_user.id
 
 
@@ -415,7 +415,7 @@ async def test_create_tenant_with_pin_endpoint(async_client: AsyncClient):
     tenant_response = await async_client.post(
         "/api/tenants",
         headers=headers,
-        json={"name": "API PIN Club", "pin": "9999"},
+        json={"name": "API PIN Club", "pin": "999999"},
     )
     assert tenant_response.status_code == 201
     data = tenant_response.json()

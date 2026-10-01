@@ -85,6 +85,15 @@ export interface TenantResponse {
   created_at: string
 }
 
+/** Shape returned by `GET /api/tenants`. `invite_code` is intentionally
+ * omitted — fetch single tenant for it. */
+export interface TenantListResponse {
+  id: string
+  name: string
+  has_pin: boolean
+  created_at: string
+}
+
 // --- Members ---
 
 export interface MemberCreate {
@@ -100,10 +109,19 @@ export interface MemberUpdate {
   pin?: string | null
 }
 
+export interface LinkedUserSummary {
+  id: string
+  name: string
+  email: string
+  avatar_url?: string | null
+}
+
 export interface MemberResponse {
   id: string
   tenant_id: string
   user_id?: string | null
+  /** Computed by backend: true when no user account is linked yet. */
+  is_ghost?: boolean
   name: string
   phone?: string | null
   balance: number
@@ -112,6 +130,43 @@ export interface MemberResponse {
   role: string
   joined_at: string
   has_pin: boolean
+  /** Populated when the member is linked to a user account. */
+  linked_user?: LinkedUserSummary | null
+  /** ISO timestamp if the member has been soft-archived. */
+  archived_at?: string | null
+  /** Optional reason captured at archive time. */
+  archived_reason?: string | null
+}
+
+// --- Merge ---
+
+export interface MergeAbsorbedCount {
+  transfers_in: number
+  transfers_out: number
+  transfers_created: number
+  event_votes: number
+  events_created: number
+  events_host_paid: number
+  cash_outs_paid: number
+  cash_outs_participated: number
+  settlements_in: number
+  settlements_out: number
+  notifications: number
+  activity_log: number
+}
+
+export interface MergePreview {
+  absorbed_count: MergeAbsorbedCount
+  balance_delta: number
+  ghost_link_will_absorb: boolean
+  warnings: string[]
+}
+
+export interface MergeResult {
+  survivor_id: string
+  absorbed_id: string
+  reassigned: MergeAbsorbedCount
+  audit_id: string
 }
 
 // --- Payments ---
@@ -584,6 +639,13 @@ export interface TelegramStatusResponse {
   telegram_user_id?: string | null
   telegram_chat_id?: string | null
 }
+
+// --- Telegram Group Link ---
+
+export interface TenantGroupLinkTokenResponse {
+  token: string
+  expires_at: string
+}
 // --- Ghost ---
 
 export interface GhostVerifyRequest {
@@ -605,6 +667,41 @@ export interface PublicMemberResponse {
   id: string
   name: string
   has_pin: boolean
+}
+
+// --- QR Join ---
+
+export interface JoinGhostMatch {
+  member_id: string
+  name: string
+  tenant_id: string
+  tenant_name: string
+  has_pin: boolean
+}
+
+export interface JoinPhoneCheckRequest {
+  phone: string
+}
+
+export interface JoinPhoneCheckResponse {
+  matches: JoinGhostMatch[]
+}
+
+export interface JoinVerifyPinRequest {
+  member_id: string
+  pin: string
+}
+
+export interface JoinVerifyPinResponse {
+  verified: boolean
+}
+
+export interface JoinClaimRequest {
+  member_id: string
+  email: string
+  password: string
+  name: string
+  pin?: string
 }
 
 // --- Agent Sessions ---
@@ -632,4 +729,100 @@ export interface AgentSessionResponse {
 export interface AgentSessionListResponse {
   items: AgentSessionResponse[]
   total: number
+}
+
+// --- Events ---
+
+export interface EventCreate {
+  title: string
+  description?: string | null
+  start_time?: string | null
+  end_time?: string | null
+  location?: string | null
+}
+
+export interface EventUpdate {
+  title?: string
+  description?: string | null
+  start_time?: string | null
+  end_time?: string | null
+  location?: string | null
+}
+
+export interface EventVoteResponse {
+  id: string
+  event_id: string
+  voter_member_id: string
+  voter_name_snapshot: string
+  voter_kind: 'member' | 'ghost'
+  vote_kind: 'yes' | 'no'
+  voted_at: string
+}
+
+export interface EventListResponse {
+  id: string
+  title: string
+  start_time: string | null
+  end_time: string | null
+  location: string | null
+  status: 'open' | 'voting_closed' | 'converted' | 'cancelled'
+  vote_count: number
+  is_joined: boolean
+  created_by_name: string
+  created_at: string
+}
+
+export interface EventDetailResponse extends EventListResponse {
+  description: string | null
+  voting_closed_at: string | null
+  converted_at: string | null
+  cash_out_id: string | null
+  host_paid_by_member_id: string | null
+  votes: EventVoteResponse[]
+}
+
+/** One row of the per-event RSVP roster returned by
+ * GET /api/tenants/{tenantId}/events/{eventId}/members. */
+export interface EventMemberRosterItem {
+  member_id: string
+  name: string
+  is_ghost: boolean
+  vote_kind: 'yes' | 'no' | null
+  voted_at: string | null
+}
+
+export interface EventMemberRosterResponse {
+  event_id: string
+  members: EventMemberRosterItem[]
+}
+
+export type EventSplitType = 'equal' | 'custom' | 'percentage' | 'host_pays_all'
+
+export interface EventConvertRequest {
+  paid_by_member_id: string
+  title?: string | null
+  category: CashOutCategory
+  total_amount: number
+  split_type: EventSplitType
+  line_item_description?: string
+  custom_amounts?: Record<string, number> | null
+  percentages?: Record<string, number> | null
+  notes?: string | null
+}
+
+export interface EventConvertResponse {
+  event: EventDetailResponse
+  cash_out_id: string
+}
+
+export interface EventPublicView {
+  id: string
+  title: string
+  description: string | null
+  start_time: string | null
+  end_time: string | null
+  location: string | null
+  status: EventListResponse['status']
+  vote_count: number
+  my_vote: EventVoteResponse | null
 }

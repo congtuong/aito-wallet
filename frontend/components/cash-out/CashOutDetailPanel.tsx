@@ -22,6 +22,7 @@ import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQ
 import { CashOutForm } from "@/components/CashOutForm";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
+import { E } from "@/lib/motion/tokens";
 import {
   getCashOutMemberShares,
   getLineItemParticipantIds,
@@ -130,28 +131,28 @@ export function CashOutDetailPanel({
           y: -20,
           opacity: 0,
           duration: 0.6,
-          ease: "power3.out",
+          ease: E.expo,
         });
         gsap.from(".animate-stats", {
           y: 20,
           opacity: 0,
           duration: 0.6,
           delay: 0.15,
-          ease: "power3.out",
+          ease: E.expo,
         });
         gsap.from(".animate-content-left", {
           y: 20,
           opacity: 0,
           duration: 0.6,
           delay: 0.3,
-          ease: "power3.out",
+          ease: E.expo,
         });
         gsap.from(".animate-content-right", {
           y: 20,
           opacity: 0,
           duration: 0.6,
           delay: 0.3,
-          ease: "power3.out",
+          ease: E.expo,
         });
       }, containerRef);
       return () => ctx.revert();
@@ -179,7 +180,7 @@ export function CashOutDetailPanel({
   const getStatusColor = (status: string) => {
     switch (status) {
       case "open":
-        return "bg-blue-500/10 text-blue-500 border-blue-500/20";
+        return "bg-primary/10 text-primary border-primary/20";
       case "closed":
         return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
       case "cancelled":
@@ -194,7 +195,7 @@ export function CashOutDetailPanel({
       case "pending":
         return "bg-amber-500/10 text-amber-600 border-amber-500/20";
       case "progressing":
-        return "bg-blue-500/10 text-blue-600 border-blue-600/20";
+        return "bg-primary/10 text-primary border-primary/20";
       case "partially_paid":
         return "bg-purple-500/10 text-purple-600 border-purple-500/20";
       case "completed":
@@ -413,7 +414,7 @@ export function CashOutDetailPanel({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:md:max-w-3xl data-[side=right]:xl:max-w-[90rem] gap-0 p-0 overflow-y-auto"
+        className="data-[side=right]:w-full gap-0 p-0 overflow-y-auto"
       >
         {isLoading || !cashOut ? (
           <div className="flex h-full items-center justify-center">
@@ -1009,7 +1010,7 @@ export function CashOutDetailPanel({
             </Dialog>
 
             <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>
-              <DialogContent className="max-w-md p-0 overflow-hidden">
+              <DialogContent className="p-0 overflow-hidden">
                 {selectedTransferId && (
                   <SimpleTransferQrModal
                     tenantId={tenantId}
@@ -1036,7 +1037,7 @@ export function CashOutDetailPanel({
       </SheetContent>
 
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl p-0">
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-xl p-0">
           <DialogHeader className="p-6 pb-0">
             <DialogTitle>{t("cashOut.detail.editDialogTitle")}</DialogTitle>
             <DialogDescription>

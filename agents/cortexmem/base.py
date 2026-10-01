@@ -55,6 +55,19 @@ class VectorStore(ABC):
     async def delete_by_id(self, collection: str, doc_id: str) -> None:
         """Delete a document by id from a collection."""
 
+    async def list_recent(
+        self,
+        collection: str,
+        filter: dict[str, Any] | None = None,
+        limit: int = 1000,
+    ) -> list[VectorDocument]:
+        """List documents in a collection, newest first.
+
+        Default implementation falls back to an empty list — backends that
+        support scroll/iterate (Qdrant) override this for prune/dream use.
+        """
+        return []
+
 
 class Embedder(ABC):
     """Abstract text embedder."""

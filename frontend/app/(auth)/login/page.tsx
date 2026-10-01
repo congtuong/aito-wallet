@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,16 @@ import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { login } = useAuth();
   const { t } = useLocale();
   const [email, setEmail] = useState("");
@@ -30,9 +39,15 @@ export default function LoginPage() {
     try {
       await login(email, password);
       toast.success(t("auth.success.login"));
+      // Honor the ?next= redirect target set by middleware when an
+      // unauthenticated user tried to open an (app) page. Fall back to "/"
+      // for the normal login flow. Only allow same-origin paths so an
+      // attacker can't open-redirect via the query string.
+      const next = searchParams.get("next");
+      const safeNext =
+        next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
       router.refresh();
-
-      router.push("/");
+      router.push(safeNext);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : t("auth.error.loginFailed");

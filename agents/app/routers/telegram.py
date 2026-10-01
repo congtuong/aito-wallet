@@ -11,7 +11,7 @@ from telegram import Update
 from app.auth import get_current_user, verify_tenant_member
 from app.config import settings
 from app.database import get_db
-from app.telegram_bot.auth import create_link_token, get_linked_member
+from app.telegram_bot.auth import create_link_token
 from app.telegram_bot.bot import get_telegram_application
 
 logger = logging.getLogger(__name__)

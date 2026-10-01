@@ -104,7 +104,7 @@ const DialogContent = React.forwardRef<
       <div
         ref={ref}
         className={cn(
-          "relative z-[501] bg-background shadow-2xl rounded-[2.5rem] max-w-lg w-full border border-primary/5 p-6 transition-all duration-300",
+          "relative z-[501] bg-background shadow-2xl rounded-[2.5rem] w-full max-w-[56rem] border border-primary/5 p-6 transition-all duration-300",
           visible ? "opacity-100 scale-100" : "opacity-0 scale-95",
           className
         )}

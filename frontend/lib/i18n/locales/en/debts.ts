@@ -42,4 +42,7 @@ export const debts: Dictionary = {
   'debts.owedToMeEmpty': 'No one owes this member.',
   'debts.netPosition': 'Net',
   'debts.settleSuccess': 'Settlement recorded',
+  'debts.summary.count': '{count} debts',
+  'debts.summary.openCount': '{count} open',
+  'debts.empty.title': 'Nothing to settle here',
 };

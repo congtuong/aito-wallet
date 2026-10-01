@@ -1,9 +1,14 @@
-import uuid
+from __future__ import annotations
 
-from sqlalchemy import select
+import uuid
+from datetime import datetime
+from typing import List
+
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant_member import TenantMember
+from app.shared.activity import log_activity
 from app.shared.repository import SQLAlchemyRepository
 
 
@@ -29,6 +34,7 @@ class MemberService:
             stmt = select(TenantMember).where(
                 TenantMember.tenant_id == tenant_id,
                 TenantMember.phone == phone,
+                TenantMember.archived_at.is_(None),
             )
             result = await self.db.execute(stmt)
             existing = result.scalars().first()
@@ -45,16 +51,70 @@ class MemberService:
         )
 
     async def list(
-        self, tenant_id: uuid.UUID, page: int = 1, page_size: int = 20
-    ) -> tuple[list[TenantMember], int]:
-        """List all members of a tenant with their balances."""
-        stmt = (
-            select(TenantMember)
-            .where(TenantMember.tenant_id == tenant_id)
-            .order_by(TenantMember.name.asc())
-        )
+        self,
+        tenant_id: uuid.UUID,
+        page: int = 1,
+        page_size: int = 20,
+        q: str | None = None,
+        role: str | None = None,
+        is_ghost: bool | None = None,
+        archived: bool | None = None,
+    ) -> tuple[List[TenantMember], int]:
+        """List members of a tenant. Excludes archived by default; pass
+        ``archived=True`` to include them or ``archived=False`` to keep the
+        default exclusion explicit.
+
+        Optional fuzzy filters:
+        - ``q`` matches name OR phone via case-insensitive substring
+        - ``role`` exact-match on role
+        - ``is_ghost`` filters ghost members (``True``) or linked (``False``)
+        """
+        stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
+
+        if archived is None or archived is False:
+            stmt = stmt.where(TenantMember.archived_at.is_(None))
+        else:
+            stmt = stmt.where(TenantMember.archived_at.is_not(None))
+
+        if role is not None:
+            stmt = stmt.where(TenantMember.role == role)
+
+        if is_ghost is True:
+            stmt = stmt.where(TenantMember.user_id.is_(None))
+        elif is_ghost is False:
+            stmt = stmt.where(TenantMember.user_id.is_not(None))
+
+        if q:
+            pattern = f"%{q}%"
+            stmt = stmt.where(
+                or_(
+                    TenantMember.name.ilike(pattern),
+                    TenantMember.phone.ilike(pattern),
+                )
+            )
+
+        stmt = stmt.order_by(TenantMember.name.asc())
         return await self.member_repo.get_paginated(
             stmt=stmt, page=page, page_size=page_size
+        )
+
+    async def list_archived(
+        self,
+        tenant_id: uuid.UUID,
+        page: int = 1,
+        page_size: int = 20,
+        q: str | None = None,
+        role: str | None = None,
+    ) -> tuple[List[TenantMember], int]:
+        """List archived (soft-deleted) members. Same filters as ``list``
+        except the archived scope is fixed."""
+        return await self.list(
+            tenant_id,
+            page=page,
+            page_size=page_size,
+            q=q,
+            role=role,
+            archived=True,
         )
 
     async def update(
@@ -74,14 +134,77 @@ class MemberService:
         await self.db.flush()
         return member
 
-    async def remove(self, tenant_id: uuid.UUID, member_id: uuid.UUID) -> None:
-        """Remove a member from a tenant."""
+    async def remove(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        actor_id: uuid.UUID | None = None,
+        reason: str | None = None,
+    ) -> None:
+        """Soft-delete (archive) a member. Sets ``archived_at`` + writes
+        an ``archived`` activity log entry. Hard delete is no longer
+        supported; the FKs are SET NULL so transfers/events referencing
+        the member are preserved with a null pointer."""
         member = await self._get_member_for_tenant(tenant_id, member_id)
         if member is None:
             raise ValueError("Member not found")
 
-        await self.db.delete(member)
+        member.archived_at = datetime.now()
+        member.archived_reason = reason
         await self.db.flush()
+
+        await log_activity(
+            session=self.db,
+            tenant_id=tenant_id,
+            member_id=actor_id,
+            action="archived",
+            entity_type="member",
+            entity_id=member.id,
+            changes={"reason": reason} if reason else None,
+        )
+
+    async def restore(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        actor_id: uuid.UUID | None = None,
+    ) -> TenantMember:
+        """Restore a soft-archived member. Refuses if a non-archived
+        sibling already owns the same phone number."""
+        member = await self._get_member_for_tenant(tenant_id, member_id)
+        if member is None:
+            raise ValueError("Member not found")
+        if member.archived_at is None:
+            return member
+
+        if member.phone:
+            stmt = select(TenantMember).where(
+                TenantMember.tenant_id == tenant_id,
+                TenantMember.phone == member.phone,
+                TenantMember.id != member.id,
+                TenantMember.archived_at.is_(None),
+            )
+            result = await self.db.execute(stmt)
+            collision = result.scalars().first()
+            if collision is not None:
+                raise ValueError(
+                    f"Phone {member.phone} is already used by another "
+                    f"active member; rename before restoring."
+                )
+
+        member.archived_at = None
+        member.archived_reason = None
+        await self.db.flush()
+
+        await log_activity(
+            session=self.db,
+            tenant_id=tenant_id,
+            member_id=actor_id,
+            action="restored",
+            entity_type="member",
+            entity_id=member.id,
+        )
+        return member
 
     async def auto_link_ghost(
         self, user_id: uuid.UUID, phone: str, user_name: str

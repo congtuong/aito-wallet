@@ -44,7 +44,7 @@ class BankConfigRepo(SQLAlchemyRepository):
         """Get the default bank config for a tenant."""
         stmt = select(BankConfig).where(
             BankConfig.tenant_id == tenant_id,
-            BankConfig.is_default == True,
+            BankConfig.is_default.is_(True),
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()

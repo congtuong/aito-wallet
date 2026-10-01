@@ -27,8 +27,22 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Mermaid } from "@/components/Mermaid";
+import dynamic from "next/dynamic";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
+
+// Mermaid (~250KB min+gzip) loads on demand; render placeholder until then.
+const Mermaid = dynamic(
+  () => import("@/components/Mermaid").then((m) => m.Mermaid),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex justify-center bg-white p-8 rounded-3xl border border-slate-200 shadow-inner">
+        <div className="h-24 w-24 animate-pulse rounded bg-muted" />
+      </div>
+    ),
+  },
+);
 
 export default function GuidePage() {
   const { t } = useLocale();
@@ -63,7 +77,7 @@ export default function GuidePage() {
             grid: [2, 3],
             from: "start",
           },
-          ease: "elastic.out(1, 0.75)",
+          ease: E.quart,
           delay: 0.2,
           clearProps: "transform",
         },
@@ -95,7 +109,7 @@ export default function GuidePage() {
             x: xPos,
             y: yPos,
             duration: 1,
-            ease: "power2.out",
+            ease: E.quart,
             overwrite: "auto",
           });
         });
@@ -116,7 +130,7 @@ export default function GuidePage() {
           x: x * 0.3,
           y: y * 0.3,
           duration: 0.4,
-          ease: "power2.out",
+          ease: E.quart,
           overwrite: "auto",
         });
       };
@@ -126,7 +140,7 @@ export default function GuidePage() {
           x: 0,
           y: 0,
           duration: 0.6,
-          ease: "elastic.out(1, 0.3)",
+          ease: E.quart,
           overwrite: "auto",
         });
       };

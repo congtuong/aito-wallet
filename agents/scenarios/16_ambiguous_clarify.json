@@ -1,0 +1,13 @@
+{
+  "id": "ambiguous_clarify",
+  "description": "Ambiguous user msg. Agent must clarify, not call any tool (rules in SYSTEM_PROMPT line 10).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "trả nợ",
+      "must_call": [],
+      "must_call_in_order": false,
+      "forbid": ["settle_all_debts", "create_expense", "generate_bank_transfer_qr"]
+    }
+  ]
+}

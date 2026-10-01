@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 
 class MemberCreate(BaseModel):
@@ -17,6 +17,15 @@ class MemberUpdate(BaseModel):
     pin: str | None = None
 
 
+class LinkedUserResponse(BaseModel):
+    """Minimal user shape embedded on MemberResponse for ghost linking UI."""
+
+    id: uuid.UUID
+    name: str
+    email: str
+    avatar_url: str | None = None
+
+
 class MemberResponse(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
@@ -29,5 +38,14 @@ class MemberResponse(BaseModel):
     role: str
     joined_at: datetime
     has_pin: bool = False
+    # Phase 05 additive fields — populated by the router for ghost linking.
+    linked_user: LinkedUserResponse | None = None
+    archived_at: datetime | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def is_ghost(self) -> bool:
+        """Computed: a member is a ghost when no user account is linked yet."""
+        return self.user_id is None
 
     model_config = {"from_attributes": True}

@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatVnd } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
+import { NumberTicker } from "@/components/motion/NumberTicker";
 
 interface MyPositionCardProps {
   tenantId: string;
@@ -39,15 +40,20 @@ export function MyPositionCard({
             <p
               className={`text-3xl md:text-4xl font-semibold tracking-tight tabular-nums ${
                 isOwed
-                  ? "text-emerald-600 dark:text-emerald-400"
+                  ? "text-accent"
                   : isEven
                     ? "text-foreground"
                     : "text-destructive"
               }`}
             >
-              {isEven
-                ? t("dashboard.myPosition.allSettled")
-                : `${isOwed ? "+" : "-"}${formatVnd(Math.abs(myNetPosition))}`}
+              {isEven ? (
+                t("dashboard.myPosition.allSettled")
+              ) : (
+                <>
+                  {isOwed ? "+" : "-"}
+                  <NumberTicker value={Math.abs(myNetPosition)} format={formatVnd} />
+                </>
+              )}
             </p>
             {!isEven && (
               <p className="text-sm text-muted-foreground">
@@ -61,7 +67,7 @@ export function MyPositionCard({
           <div
             className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${
               isOwed
-                ? "bg-emerald-500/10 text-emerald-600"
+                ? "bg-accent/10 text-accent"
                 : isEven
                   ? "bg-muted text-muted-foreground"
                   : "bg-destructive/10 text-destructive"
@@ -83,7 +89,7 @@ export function MyPositionCard({
               <p className="text-xs text-muted-foreground">
                 {t("dashboard.myPosition.toReceive", { amount: "" }).trim()}
               </p>
-              <p className="font-medium text-emerald-600 tabular-nums">
+              <p className="font-medium text-accent tabular-nums">
                 {formatVnd(myCredit)}
               </p>
             </div>

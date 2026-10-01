@@ -1,6 +1,5 @@
 """Execution trace logging for self-evolution."""
 
-import time
 import uuid
 from typing import Any
 

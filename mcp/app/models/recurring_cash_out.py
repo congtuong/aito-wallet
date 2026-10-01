@@ -1,8 +1,9 @@
 """RecurringCashOut model aligned with the backend schema."""
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, BaseMixin
@@ -20,5 +21,7 @@ class RecurringCashOut(Base, BaseMixin):
     discount_amount: Mapped[int] = mapped_column(Integer, default=0)
     line_items: Mapped[str] = mapped_column(Text)  # JSON array of line item templates
     cron_pattern: Mapped[str] = mapped_column(String)  # e.g. "weekly:tue", "monthly:1"
-    next_run: Mapped[str | None] = mapped_column(nullable=True)
+    next_run: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=False), nullable=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

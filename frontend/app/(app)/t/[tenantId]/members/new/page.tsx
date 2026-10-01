@@ -10,6 +10,7 @@ import { MemberForm } from "@/components/MemberForm";
 import { memberApi } from "@/lib/api";
 import type { MemberCreate } from "@/lib/types";
 import { useLocale } from "@/lib/locale-context";
+import { E } from "@/lib/motion/tokens";
 
 export default function NewMemberPage({
   params,
@@ -33,14 +34,14 @@ export default function NewMemberPage({
         y: -20,
         opacity: 0,
         duration: 0.6,
-        ease: "power3.out",
+        ease: E.expo,
       });
       gsap.from(".animate-form", {
         y: 20,
         opacity: 0,
         duration: 0.6,
         delay: 0.2,
-        ease: "power3.out",
+        ease: E.expo,
       });
     }, containerRef);
     return () => ctx.revert();

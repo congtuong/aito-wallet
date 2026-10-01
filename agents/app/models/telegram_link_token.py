@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from sqlalchemy import String, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, BaseMixin
@@ -13,6 +13,7 @@ class TelegramLinkToken(Base, BaseMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(index=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     @property
     def is_expired(self) -> bool:

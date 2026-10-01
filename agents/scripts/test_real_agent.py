@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.factory import create_agent
 from app.agent.providers.registry import create_model
-from app.config import settings
 from app.database import async_session_maker
 from app.models.tenant_member import TenantMember
 

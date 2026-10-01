@@ -1,22 +1,27 @@
-"""Code-enforced tool interception for Hermes-style runtime recovery.
+"""Code-enforced tool interception for runtime recovery.
 
-Sync tool hook that auto-saves retryable plans on failure and auto-advances
-task plans on success — bypassing LLM compliance entirely.
+Tool hook that:
+  - pre-validates cash-out tool args (LLM-proof safety net)
+  - auto-saves retryable plans on failure (LLM-bypass)
+  - auto-advances task plans on success (LLM-bypass)
+  - annotates retryable plans with the failure's error_class + error_hint
+    so the lesson-aware retry path in `loop.py` can match against the user's
+    `learned_lessons` from the cortexmem `UserProfileStore`.
+
+The retry path is two-stage:
+  1. Lesson-aware (loop.py): if `learned_lessons` contains an entry whose text
+     matches the failure's error_class, prompt LLM with the lesson + failed
+     call to obtain corrected args (`app/agent/execution/retry.py`).
+  2. Blind retry: if no lesson (or LLM unavailable), re-execute original
+     args once to catch deterministic errors (e.g. member created between
+     calls). Bounded by `attempts`/`max_attempts` in the plan.
 """
 
 import asyncio
 import json
 from typing import Any
 
-from app.agent.execution.reflection import _classify_error
-from app.agent.execution.retry import (
-    build_retry_prompt,
-    find_matching_lesson,
-    parse_corrected_args,
-)
-from app.agent.execution.types import PendingAction, PendingActionType, TaskPlan, TaskStatus
-from app.agent.memory.setup import get_llm_extractor
-from app.config import settings
+from app.agent.execution.types import PendingActionType, TaskPlan
 
 
 def _is_recoverable_failure(result: Any) -> bool:
@@ -34,86 +39,6 @@ def _is_recoverable_failure(result: Any) -> bool:
     return False
 
 
-async def _maybe_retry_with_lesson(
-    name: str,
-    function: Any,
-    args: dict,
-    original_result: Any,
-    agent: Any,
-) -> Any:
-    """Lesson-aware + blind retry. Returns new result if retry succeeded, else original.
-
-    Logic:
-      1. Gate: agent + profile_store + user_id + LLM available + retry not yet used.
-      2. Classify error → look up matching learned_lesson (if any).
-      3. Build prompt (with lesson or blind), call LLM, parse corrected args.
-      4. Re-execute function(**corrected_args). If new result is success, return it.
-      5. Else return original failure (caller records it as before).
-      6. Mark session_state["retry_used"] = True (max 1 retry per turn).
-    """
-    if not settings.ENABLE_LESSON_RETRY or agent is None:
-        return original_result
-
-    ss = getattr(agent, "session_state", None) or {}
-    if ss.get("retry_used"):
-        return original_result
-
-    ctx = getattr(agent, "context", None) or {}
-    store = ctx.get("profile_store")
-    user_id = ctx.get("user_id")
-    if store is None or not user_id:
-        return original_result
-
-    # Fetch profile + lessons
-    try:
-        profile = await store.get(user_id)
-    except Exception:
-        return original_result
-
-    error_hint = _extract_failure_reason(original_result)
-    error_class = _classify_error(error_hint)
-    failed_call = {
-        "name": name,
-        "args": args,
-        "error_class": error_class,
-        "error_hint": error_hint,
-    }
-    lesson = find_matching_lesson(failed_call, profile.learned_lessons or [])
-
-    # Need LLM to parse corrected args
-    llm_extractor = get_llm_extractor()
-    if llm_extractor is None or not hasattr(llm_extractor, "_call"):
-        return original_result
-
-    prompt = build_retry_prompt(failed_call, lesson=lesson)
-    try:
-        raw = await llm_extractor._call(prompt)
-    except Exception:
-        return original_result
-
-    corrected = parse_corrected_args(raw, args)
-    if corrected is None or corrected == args:
-        # LLM said no fix possible, or returned identical args → give up
-        ss["retry_used"] = True
-        return original_result
-
-    # Re-execute with corrected args
-    try:
-        new_result = function(**corrected)
-        if asyncio.iscoroutine(new_result):
-            new_result = await new_result
-    except Exception:
-        # Retry raised — fall back to original failure
-        ss["retry_used"] = True
-        return original_result
-
-    ss["retry_used"] = True
-    # If the retry succeeded, return the new result; else return the original failure
-    if isinstance(new_result, dict) and new_result.get("success") is not False:
-        return new_result
-    return original_result
-
-
 def _extract_failure_reason(result: Any) -> str | None:
     """Extract human-readable failure reason from tool result."""
     if isinstance(result, dict):
@@ -127,6 +52,28 @@ def _extract_failure_reason(result: Any) -> str | None:
             return result[:200] if result else None
 
     return None
+
+
+# ---- error classification (lesson matching lives downstream in loop.py) ----
+
+_ERROR_TOKENS: list[tuple[str, tuple[str, ...]]] = [
+    ("validation", ("validation", "must be", "invalid", "missing", "khong hop le")),
+    ("not_found", ("not found", "does not exist", "khong tim thay", "404")),
+    ("auth", ("forbidden", "unauthorized", "khong co quyen", "401", "403", "permission")),
+    ("conflict", ("already exists", "duplicate", "conflict", "409")),
+]
+
+
+def _classify_error(reason: str | None) -> str:
+    """Map failure reason to a coarse error_class used for lesson matching."""
+    if not reason:
+        return "unknown"
+    h = reason.lower()
+    for cls, tokens in _ERROR_TOKENS:
+        for t in tokens:
+            if t in h:
+                return cls
+    return "unknown"
 
 
 def _get_execution_state(agent) -> dict:
@@ -150,6 +97,14 @@ def _maybe_save_retryable_plan(
 
     execution_state = _get_execution_state(agent)
     reason = _extract_failure_reason(result)
+    error_class = _classify_error(reason)
+
+    failed_call = {
+        "name": tool_name,
+        "args": tool_args,
+        "error_class": error_class,
+        "error_hint": reason,
+    }
 
     # Check for existing retryable plan
     existing = execution_state.get("pending_action")
@@ -164,6 +119,8 @@ def _maybe_save_retryable_plan(
         execution_state["pending_action"] = {
             "type": PendingActionType.RETRYABLE_TOOL_PLAN.value,
             "reason": reason,
+            "error_class": error_class,
+            "failed_call": failed_call,
             "payload": {
                 **existing.get("payload", {}),
                 "failed_tool": tool_name,
@@ -178,6 +135,8 @@ def _maybe_save_retryable_plan(
     execution_state["pending_action"] = {
         "type": PendingActionType.RETRYABLE_TOOL_PLAN.value,
         "reason": reason,
+        "error_class": error_class,
+        "failed_call": failed_call,
         "payload": {
             "failed_tool": tool_name,
             "failed_args": tool_args,
@@ -287,16 +246,8 @@ async def intercept_tool_result(
         result = await result
 
     if _is_recoverable_failure(result):
-        # Try lesson-aware + blind retry before declaring failure
-        retried = await _maybe_retry_with_lesson(name, function, args, result, agent)
-        if retried is not result:
-            # Retry changed the outcome — use the new result for downstream hooks
-            result = retried
-        if _is_recoverable_failure(result):
-            _maybe_save_retryable_plan(name, args, result, agent)
-            _maybe_mark_task_failed(name, agent)
-        else:
-            _maybe_advance_task_plan(name, agent)
+        _maybe_save_retryable_plan(name, args, result, agent)
+        _maybe_mark_task_failed(name, agent)
     else:
         _maybe_advance_task_plan(name, agent)
 

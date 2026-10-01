@@ -3,11 +3,10 @@
 import json
 import uuid
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.recurring_cash_out import RecurringCashOut
-from app.models.tenant_member import TenantMember
 from app.repositories.base import SQLAlchemyRepository
 
 

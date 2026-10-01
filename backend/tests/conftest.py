@@ -9,12 +9,18 @@ from sqlalchemy import Text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.types import UserDefinedType
 
-# Set required environment variables for testing BEFORE importing app modules
-os.environ.setdefault("JWT_SECRET", "test-secret-for-testing")
-os.environ.setdefault("REFRESH_JWT_SECRET", "refresh-test-secret-for-testing")
+# Set required environment variables for testing BEFORE importing app modules.
+# Secrets must satisfy Field(min_length=32) in app.config.Settings.
+os.environ.setdefault("JWT_SECRET", "test-secret-for-testing-32-chars-min-aaaa")
+os.environ.setdefault(
+    "REFRESH_JWT_SECRET", "refresh-test-secret-for-testing-32-chars-min-aaaa"
+)
 os.environ.setdefault("JWT_ALGORITHM", "HS256")
 os.environ.setdefault("JWT_EXPIRE_MINUTES", "1440")
 os.environ.setdefault("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
+os.environ.setdefault(
+    "CORS_ORIGINS", "http://localhost:3000,http://localhost"
+)
 
 # Monkey-patch the settings before app modules are imported
 import app.config
@@ -23,8 +29,12 @@ import app.config
 class _TestSettings:
     def __init__(self):
         self.DATABASE_URL = "sqlite+aiosqlite:///:memory:"
-        self.JWT_SECRET = os.environ.get("JWT_SECRET", "test-secret-for-testing")
-        self.REFRESH_JWT_SECRET = os.environ.get("REFRESH_JWT_SECRET", "refresh-test-secret-for-testing")
+        self.JWT_SECRET = os.environ.get(
+            "JWT_SECRET", "test-secret-for-testing-32-chars-min-aaaa"
+        )
+        self.REFRESH_JWT_SECRET = os.environ.get(
+            "REFRESH_JWT_SECRET", "refresh-test-secret-for-testing-32-chars-min-aaaa"
+        )
         self.JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "1440"))
         self.REFRESH_TOKEN_EXPIRE_MINUTES = int(os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080"))
         self.JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
@@ -277,7 +287,12 @@ async def test_user(db_session: AsyncSession) -> User:
 @pytest_asyncio.fixture
 async def test_tenant(db_session: AsyncSession) -> Tenant:
     """Create a test tenant"""
-    tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+    tenant = Tenant(
+        id=uuid.uuid4(),
+        name="Test Tenant",
+        invite_code="test123",
+        share_token=uuid.uuid4(),
+    )
     db_session.add(tenant)
     await db_session.commit()
     await db_session.refresh(tenant)

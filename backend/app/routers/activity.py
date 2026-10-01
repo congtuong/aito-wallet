@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.activity_log import ActivityLog
 from app.schemas.pagination import PaginationParams, PaginatedResponse
-from app.shared.dependencies import get_tenant_member
+from app.shared.dependencies import get_admin_member
 from app.models.tenant_member import TenantMember
 from typing import Annotated
 from sqlalchemy import func
@@ -33,20 +33,32 @@ class ActivityResponse(BaseModel):
 @router.get("/{tenant_id}", response_model=PaginatedResponse[ActivityResponse])
 async def list_activity(
     tenant_id: uuid.UUID,
-    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    _admin: Annotated[TenantMember, Depends(get_admin_member)],
     params: Annotated[PaginationParams, Depends()],
-    member_id: uuid.UUID | None = None,
+    event: str | None = Query(default=None, alias="event"),
+    actor: uuid.UUID | None = Query(default=None, alias="actor"),
+    date_from: datetime | None = Query(default=None, alias="from"),
+    date_to: datetime | None = Query(default=None, alias="to"),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    List activity logs for a tenant.
+    List activity logs for a tenant (Phase 09 admin feed).
 
-    Optionally filter by member_id.
+    Optional filters:
+    - event: exact match on ``action`` (e.g. ``pin.changed``)
+    - actor: filter by actor member id
+    - from / to: ISO datetime range on ``created_at``
     """
     stmt = select(ActivityLog).where(ActivityLog.tenant_id == tenant_id)
 
-    if member_id:
-        stmt = stmt.where(ActivityLog.member_id == member_id)
+    if event:
+        stmt = stmt.where(ActivityLog.action == event)
+    if actor:
+        stmt = stmt.where(ActivityLog.member_id == actor)
+    if date_from is not None:
+        stmt = stmt.where(ActivityLog.created_at >= date_from)
+    if date_to is not None:
+        stmt = stmt.where(ActivityLog.created_at <= date_to)
 
     stmt = stmt.order_by(ActivityLog.created_at.desc())
 

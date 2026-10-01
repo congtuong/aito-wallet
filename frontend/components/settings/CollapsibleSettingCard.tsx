@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { ChevronDown, LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 interface CollapsibleSettingCardProps {
   id: string;
@@ -15,6 +16,12 @@ interface CollapsibleSettingCardProps {
   summary?: React.ReactNode;
   children: React.ReactNode;
   isDestructive?: boolean;
+  /**
+   * Visual tone for non-destructive cards. Each tone maps to a unique
+   * border/icon container colour so adjacent cards read as distinct
+   * surfaces (group identity, access keys, AI, Telegram, etc.).
+   */
+  tone?: "primary" | "accent" | "amber" | "violet" | "rose";
 }
 
 export function CollapsibleSettingCard({
@@ -27,6 +34,7 @@ export function CollapsibleSettingCard({
   summary,
   children,
   isDestructive = false,
+  tone = "primary",
 }: CollapsibleSettingCardProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const isFirstRender = useRef(true);
@@ -53,7 +61,7 @@ export function CollapsibleSettingCard({
           height: "auto",
           opacity: 1,
           duration: 0.4,
-          ease: "power2.out",
+          ease: E.quart,
           overwrite: "auto",
         }
       );
@@ -62,29 +70,61 @@ export function CollapsibleSettingCard({
         height: 0,
         opacity: 0,
         duration: 0.3,
-        ease: "power2.in",
+        ease: E.quint,
         overwrite: "auto",
       });
     }
   }, [isOpen]);
 
+  // Tone → utility class tables. The default `primary` keeps the previous
+  // brand-emerald look; other tones draw from the Tailwind palette so each
+  // settings card reads as its own domain.
+  const TONE_OPEN_BORDER: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
+    primary: "ring-1 ring-primary/20 border-primary/30 shadow-lg shadow-primary/5 bg-card/95",
+    accent: "ring-1 ring-accent/20 border-accent/30 shadow-lg shadow-accent/5 bg-card/95",
+    amber: "ring-1 ring-amber-500/20 border-amber-500/30 shadow-lg shadow-amber-500/5 bg-card/95",
+    violet: "ring-1 ring-violet-500/20 border-violet-500/30 shadow-lg shadow-violet-500/5 bg-card/95",
+    rose: "ring-1 ring-rose-500/20 border-rose-500/30 shadow-lg shadow-rose-500/5 bg-card/95",
+  };
+  const TONE_OPEN_ICON: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
+    primary: "bg-primary/20 text-primary",
+    accent: "bg-accent/20 text-accent",
+    amber: "bg-amber-500/20 text-amber-600 dark:text-amber-400",
+    violet: "bg-violet-500/20 text-violet-600 dark:text-violet-400",
+    rose: "bg-rose-500/20 text-rose-600 dark:text-rose-400",
+  };
+  const TONE_HOVER_BORDER: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
+    primary: "hover:border-primary/30",
+    accent: "hover:border-accent/30",
+    amber: "hover:border-amber-500/30",
+    violet: "hover:border-violet-500/30",
+    rose: "hover:border-rose-500/30",
+  };
+  const TONE_CHEVRON: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
+    primary: "text-primary",
+    accent: "text-accent",
+    amber: "text-amber-600 dark:text-amber-400",
+    violet: "text-violet-600 dark:text-violet-400",
+    rose: "text-rose-600 dark:text-rose-400",
+  };
+
   const borderClass = isDestructive
     ? isOpen
-      ? "ring-1 ring-rose-500/20 border-rose-500/30 shadow-lg shadow-rose-500/5 bg-card/95"
+      ? "ring-1 ring-rose-500/20 border-destructive/30 shadow-lg shadow-rose-500/5 bg-card/95"
       : "border-border shadow-sm hover:border-rose-500/20 bg-card hover:bg-card/90"
     : isOpen
-    ? "ring-1 ring-primary/20 border-primary/30 shadow-lg shadow-primary/5 bg-card/95"
-    : "border-border shadow-sm hover:border-muted-foreground/20 bg-card hover:bg-card/90";
+    ? TONE_OPEN_BORDER[tone]
+    : `border-border shadow-sm ${TONE_HOVER_BORDER[tone]} bg-card hover:bg-card/90`;
 
   const iconContainerClass = isDestructive
     ? isOpen
-      ? "bg-rose-500/20 text-rose-600 dark:text-rose-400"
+      ? "bg-rose-500/20 text-destructive"
       : "bg-muted text-muted-foreground"
     : isOpen
-    ? "bg-primary/20 text-primary"
+    ? TONE_OPEN_ICON[tone]
     : "bg-muted text-muted-foreground";
 
-  const titleClass = isDestructive && isOpen ? "text-rose-600 dark:text-rose-400" : "text-foreground";
+  const titleClass = isDestructive && isOpen ? "text-destructive" : "text-foreground";
 
   return (
     <Card className={`transition-all duration-300 border ${borderClass}`}>
@@ -106,7 +146,7 @@ export function CollapsibleSettingCard({
           {!isOpen && summary}
           <ChevronDown
             className={`h-5 w-5 text-muted-foreground transition-transform duration-300 ${
-              isOpen ? "rotate-180 text-primary" : ""
+              isOpen ? `rotate-180 ${TONE_CHEVRON[tone]}` : ""
             }`}
           />
         </div>

@@ -46,29 +46,78 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --breakpoint-xs: 380px;
+
+  /* W1: glow shadow tokens (consumed as `shadow-glow-primary`/`shadow-glow-accent`). */
+  --shadow-glow-primary: var(--shadow-glow-primary);
+  --shadow-glow-accent: var(--shadow-glow-accent);
+
+  /* Soft pulse for idle copilot icon — gentler than Tailwind's animate-pulse. */
+  --animate-pulse-soft: pulse-soft 2.4s ease-in-out infinite;
 }
 
 @layer base {
   :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0 / 0.7);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.145 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.65 0.2 160); /* Emerald accent */
-    --accent-foreground: oklch(1 0 0);
+    /* motion-craft §1+§2 tokens */
+    --ease-quart: cubic-bezier(0.25, 1, 0.5, 1);
+    --ease-quint: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --d-fast: 100ms;
+    --d-base: 300ms;
+    --d-layout: 400ms;
+    --d-entrance: 600ms;
+
+    --background: oklch(0.985 0.005 250);
+    --foreground: oklch(0.18 0.02 260);
+    --card: oklch(1 0 0 / 0.78);
+    --card-foreground: oklch(0.18 0.02 260);
+    --popover: oklch(1 0 0 / 0.92);
+    --popover-foreground: oklch(0.18 0.02 260);
+    /* Brand: vibrant emerald #00C271. Dark foreground for AA contrast on bright primary. */
+    --primary: oklch(0.7 0.165 155);
+    --primary-foreground: oklch(0.18 0.04 155);
+    --secondary: oklch(0.96 0.01 260);
+    --secondary-foreground: oklch(0.22 0.02 260);
+    --muted: oklch(0.95 0.008 260);
+    /* AA contrast on --muted in light mode (4.5:1 verified). */
+    --muted-foreground: oklch(0.5 0.02 260);
+    /* Cobalt indigo demoted to accent — used sparingly for secondary signals. */
+    --accent: oklch(0.55 0.18 265);
+    --accent-foreground: oklch(0.99 0 0);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0 / 0.5);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --radius: 1rem;
+    --destructive-foreground: oklch(0.99 0 0);
+    --border: oklch(0.9 0.01 260 / 0.6);
+    --input: oklch(0.92 0.008 260 / 0.9);
+    --ring: oklch(0.7 0.165 155 / 0.6);
+    --radius: 0.875rem;
+
+    /* Chart series — bound to brand (emerald) + accent (cobalt). */
+    --chart-1: oklch(0.7 0.165 155);
+    --chart-2: oklch(0.55 0.18 265);
+    --chart-3: oklch(0.7 0.15 70);
+    --chart-4: oklch(0.55 0.2 320);
+    --chart-5: oklch(0.6 0.18 30);
+
+    /* Sidebar tokens — bound to brand so sidebar feels part of the system. */
+    --sidebar: oklch(0.99 0.005 260 / 0.85);
+    --sidebar-foreground: oklch(0.18 0.02 260);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-border: var(--border);
+
+    /* W1 design system: shadow tokens (named) + glow variants for CTAs. */
+    --shadow-color: oklch(0.18 0.02 260 / 0.08);
+    --shadow-sm: 0 1px 2px var(--shadow-color);
+    --shadow-md: 0 4px 12px var(--shadow-color);
+    --shadow-lg: 0 12px 32px oklch(0.18 0.02 260 / 0.12);
+    --shadow-xl: 0 24px 64px oklch(0.18 0.02 260 / 0.18);
+    --shadow-glow-primary:
+      0 0 0 1px oklch(0.7 0.165 155 / 0.22),
+      0 8px 32px oklch(0.7 0.165 155 / 0.25);
+    --shadow-glow-accent:
+      0 0 0 1px oklch(0.55 0.18 265 / 0.18),
+      0 8px 32px oklch(0.55 0.18 265 / 0.2);
 
     /* Luminous Background System Tokens */
     --luminous-base: radial-gradient(
@@ -76,6 +125,11 @@
       rgba(255, 255, 255, 0.8) 0%,
       rgba(250, 250, 250, 1) 100%
     );
+
+    /* Side panel width — single source of truth for every side-panel
+     * consumer (DayPanel, EventModal, ArchiveSidePanel, DebtListPanel,
+     * MemberDetailSidePanel). Override here for a global width tweak. */
+    --side-panel-width: 56rem;
     --orb-blue: var(--color-blue-300);
     --orb-emerald: var(--color-emerald-200);
     --orb-purple: var(--color-purple-300);
@@ -83,21 +137,25 @@
   }
 
   .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0 / 0.88);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.145 0 0);
-    --secondary: oklch(0.26 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.26 0 0);
-    --muted-foreground: oklch(0.72 0 0);
-    --border: oklch(0.3 0 0 / 0.7);
-    --input: oklch(0.3 0 0 / 0.9);
-    --ring: oklch(0.7 0 0);
+    --background: oklch(0.16 0.02 260);
+    --foreground: oklch(0.97 0.005 250);
+    --card: oklch(0.21 0.02 260 / 0.88);
+    --card-foreground: oklch(0.97 0.005 250);
+    --popover: oklch(0.22 0.02 260 / 0.95);
+    --popover-foreground: oklch(0.97 0.005 250);
+    /* Lifted emerald for AA contrast on dark surfaces. */
+    --primary: oklch(0.78 0.15 155);
+    --primary-foreground: oklch(0.16 0.04 155);
+    --secondary: oklch(0.26 0.02 260);
+    --secondary-foreground: oklch(0.97 0.005 250);
+    --muted: oklch(0.25 0.02 260);
+    --muted-foreground: oklch(0.72 0.02 260);
+    /* Cobalt lifted for dark surfaces. */
+    --accent: oklch(0.7 0.18 265);
+    --accent-foreground: oklch(0.99 0 0);
+    --border: oklch(0.32 0.02 260 / 0.7);
+    --input: oklch(0.3 0.02 260 / 0.9);
+    --ring: oklch(0.78 0.15 155 / 0.7);
 
     /* Luminous Background System Tokens - Dark Mode */
     --luminous-base: radial-gradient(
@@ -124,6 +182,18 @@
     @apply bg-background text-foreground;
     font-family: var(--font-outfit), system-ui, sans-serif;
   }
+
+  /* motion-craft §8: required @media for every animated build */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 /* Page-change animation for paginated lists */
@@ -140,6 +210,19 @@
 
 .animate-page-in {
   animation: page-fade-in 0.25s ease-out;
+}
+
+/* Idle pulse — slower + gentler than Tailwind's default animate-pulse. */
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
 }
 
 /* Hide scrollbar but keep functionality */

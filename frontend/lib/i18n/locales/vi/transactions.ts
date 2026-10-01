@@ -36,4 +36,5 @@ export const transactions: Dictionary = {
   'transactions.toast.deleteFailed': 'Không thể xóa khoản chuyển',
   'transactions.toast.paymentApproved': 'Đã duyệt thanh toán',
   'transactions.toast.approveFailed': 'Không thể duyệt thanh toán',
+  'transactions.confirmDeleteTitle': 'Xoá khoản chuyển này?',
 };

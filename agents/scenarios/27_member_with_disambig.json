@@ -1,0 +1,30 @@
+{
+  "id": "member_with_disambig",
+  "description": "Member not-found resolution (4 turns).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "thêm EVA vào nhóm",
+      "must_call": [
+        "list_members"
+      ],
+      "must_call_in_order": false
+    },
+    {
+      "user_msg": "à ý tôi là thêm mới tên EVA",
+      "must_call": []
+    },
+    {
+      "user_msg": "ok thêm đi, 0901112222",
+      "must_call": [
+        "add_member"
+      ]
+    },
+    {
+      "user_msg": "số dư của EVA giờ sao?",
+      "must_call": [
+        "get_balance"
+      ]
+    }
+  ]
+}

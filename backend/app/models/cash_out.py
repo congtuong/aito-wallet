@@ -18,8 +18,12 @@ class CashOut(Base, BaseMixin):
     __tablename__ = "cash_outs"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
-    paid_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
+    )
+    paid_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
+    )
     title: Mapped[str] = mapped_column(String)
     category: Mapped[str] = mapped_column(
         String
@@ -68,8 +72,8 @@ class CashOutLineSplit(Base, BaseMixin):
     cash_out_line_item_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("cash_out_line_items.id", ondelete="CASCADE"), index=True
     )
-    member_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("tenant_members.id"), index=True
+    member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), index=True, nullable=True
     )
     share_amount: Mapped[int] = mapped_column(Integer)
     line_item: Mapped[CashOutLineItem] = relationship(back_populates="splits")

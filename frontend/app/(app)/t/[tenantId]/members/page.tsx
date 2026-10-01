@@ -1,47 +1,48 @@
 "use client";
 
-import { use, useEffect, useRef, useState, useCallback } from "react";
-import gsap from "gsap";
+import { use, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { memberApi, settlementApi, formatVnd } from "@/lib/api";
-import type { MemberResponse, DebtPair } from "@/lib/types";
-import { BalanceBadge } from "@/components/BalanceBadge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import gsap from "gsap";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import {
-  Plus,
-  Pencil,
-  Trash2,
   Loader2,
-  Lock as LockIcon,
   Share2,
-  Users as UsersIcon,
+  Plus,
   Search,
-  QrCode,
+  Users as UsersIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PaginationControls } from "@/components/ui/pagination-controls";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
-import { useLocale } from "@/lib/locale-context";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { TabTransition } from "@/components/motion/TabTransition";
+import { SlideOver } from "@/components/motion/SlideOver";
+import { MembersListView } from "@/components/members/MembersListView";
+import { MembersBalancesView } from "@/components/members/MembersBalancesView";
+import { MemberEditForm } from "@/components/members/MemberEditForm";
+import {
+  MemberListToolbar,
+  type MemberFilter,
+} from "@/components/members/MemberListToolbar";
+import { MergeMemberDialog } from "@/components/members/MergeMemberDialog";
+import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
+import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
-import { DebtListPanel } from "@/components/members/DebtListPanel";
+import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { useLocale } from "@/lib/locale-context";
+import { useAuth } from "@/lib/auth";
+import { findCurrentTenantMember } from "@/lib/tenant-member";
+import { memberApi, settlementApi, formatVnd, shareTokenApi } from "@/lib/api";
+import type { MemberResponse, DebtPair, MergeResult } from "@/lib/types";
+import { E } from "@/lib/motion/tokens";
+
+type View = "list" | "balances";
 
 export default function MembersPage({
   params,
@@ -49,28 +50,19 @@ export default function MembersPage({
   params: Promise<{ tenantId: string }>;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { tenantId } = use(params);
   const { t } = useLocale();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const hasAnimated = useRef(false);
+  const { user } = useAuth();
 
+  const [view, setView] = useState<View>("list");
   const [searchQuery, setSearchQuery] = useState("");
-
-  const members = usePaginatedData<MemberResponse>({
-    fetcher: useCallback(
-      (page, pageSize) => memberApi.list(tenantId, page, pageSize),
-      [tenantId],
-    ),
-    deps: [tenantId],
-  });
-
-  const filteredMembers = members.items.filter(
-    (m) =>
-      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.phone?.includes(searchQuery),
-  );
-
-  // Settlement modal state
+  // Phase 08 server-side search: a debounced mirror of ``searchQuery`` that
+  // is what we actually send to the API. Keeps typing snappy and avoids one
+  // request per keystroke. 300ms is the spec target.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [filter, setFilter] = useState<MemberFilter>("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [settleModalOpen, setSettleModalOpen] = useState(false);
   const [targetMemberId, setTargetMemberId] = useState<string | null>(null);
   const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
@@ -78,37 +70,100 @@ export default function MembersPage({
   const [selectedDebtPair, setSelectedDebtPair] = useState<DebtPair | null>(
     null,
   );
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  // Phase 06 merge flow: track which two members are selected, hold the pair
+  // currently inside the dialog so we can show "Undo" on the toast, and
+  // remember the absorbed id so we can optimistically hide it from the list
+  // until the user either undoes or the next refresh confirms.
+  const [mergeSelectedIds, setMergeSelectedIds] = useState<string[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [hiddenAbsorbedId, setHiddenAbsorbedId] = useState<string | null>(null);
+  // Row click → open side panel (no navigation). MemberDetailSidePanel owns
+  // the data fetch so the list state stays clean.
+  const [detailMemberId, setDetailMemberId] = useState<string | null>(null);
 
-  // Per-user debt panel state (clicking a row opens a side drawer)
-  const [debtPanelOpen, setDebtPanelOpen] = useState(false);
-  const [debtPanelMemberId, setDebtPanelMemberId] = useState<string | null>(
-    null,
-  );
-  const [debtPanelMemberName, setDebtPanelMemberName] = useState<
-    string | undefined
-  >(undefined);
-
-  const openDebtPanel = (memberId: string, memberName: string) => {
-    setDebtPanelMemberId(memberId);
-    setDebtPanelMemberName(memberName);
-    setDebtPanelOpen(true);
-  };
-
-  const fetchDebtPairs = async (memberId: string) => {
-    setDebtPairsLoading(true);
-    try {
-      const pairs = await settlementApi.debtPairs(tenantId, memberId);
-      setDebtPairs(pairs);
-      if (pairs.length === 1) {
-        setSelectedDebtPair(pairs[0]);
-      }
-    } catch (error) {
-      console.error(error);
-      toast.error(t("members.settleFetchFailed") || "Failed to fetch debts");
-    } finally {
-      setDebtPairsLoading(false);
+  // Deep-link: /members?edit={id} opens slide-over on mount.
+  useEffect(() => {
+    const editParam = searchParams?.get("edit");
+    if (editParam) {
+      setEditingId(editParam);
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("edit");
+      const qs = next.toString();
+      router.replace(qs ? `?${qs}` : window.location.pathname, {
+        scroll: false,
+      });
     }
-  };
+    const filterParam = searchParams?.get("filter");
+    if (
+      filterParam === "all" ||
+      filterParam === "members" ||
+      filterParam === "ghost" ||
+      filterParam === "linked" ||
+      filterParam === "archived"
+    ) {
+      setFilter(filterParam);
+    }
+  }, [searchParams, router]);
+
+  // Phase 08: debounce the search input. 300ms matches the plan; the spec
+  // requires <300ms server latency on 5k members so we only need to debounce
+  // the *client* side from typing rapid keystrokes.
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(handle);
+  }, [searchQuery]);
+
+  const members = usePaginatedData<MemberResponse>({
+    fetcher: useCallback(
+      (page, pageSize) =>
+        memberApi.list(tenantId, page, pageSize, {
+          q: debouncedQuery || undefined,
+          archived: filter === "archived" ? true : undefined,
+          is_ghost: filter === "ghost" ? true : undefined,
+        }),
+      [tenantId, debouncedQuery, filter],
+    ),
+    deps: [tenantId, debouncedQuery, filter],
+  });
+
+  const currentMember = useMemo(
+    () => findCurrentTenantMember(members.items, user?.id),
+    [members.items, user?.id],
+  );
+
+  const filteredMembers = members.items.filter((m) => {
+    // Phase 06 optimistic update: the absorbed member is hidden immediately
+    // after a successful merge and only restored if the user undoes.
+    if (hiddenAbsorbedId && m.id === hiddenAbsorbedId) {
+      return false;
+    }
+    // Phase 08: archived and ghost are now server-side filters; only the
+    // purely client-side view (members/linked) still needs to be applied
+    // here. The server already returns the matching rows for archived/ghost.
+    if (filter === "members") return m.user_id !== null;
+    if (filter === "linked") return m.linked_user != null;
+    return true;
+  });
+
+  const fetchDebtPairs = useCallback(
+    async (memberId: string) => {
+      setDebtPairsLoading(true);
+      try {
+        const pairs = await settlementApi.debtPairs(tenantId, memberId);
+        setDebtPairs(pairs);
+        // Auto-pick the only pair for single-counterparty debtors so the QR
+        // modal opens immediately. Multi-counterparty cases force the picker.
+        if (pairs.length === 1) setSelectedDebtPair(pairs[0]);
+      } catch (error) {
+        console.error(error);
+        toast.error(t("members.settleFetchFailed") || "Failed to fetch debts");
+      } finally {
+        setDebtPairsLoading(false);
+      }
+    },
+    [tenantId, t],
+  );
 
   const openSettleModal = (memberId: string) => {
     setTargetMemberId(memberId);
@@ -118,31 +173,14 @@ export default function MembersPage({
     fetchDebtPairs(memberId);
   };
 
-  useEffect(() => {
-    if (members.loading || hasAnimated.current) return;
-    if (!containerRef.current) return;
-    hasAnimated.current = true;
-    const ctx = gsap.context(() => {
-      gsap.from(".animate-header", {
-        y: -20,
-        opacity: 0,
-        duration: 0.6,
-        ease: "power3.out",
-      });
-      gsap.from(".animate-table", {
-        y: 20,
-        opacity: 0,
-        duration: 0.6,
-        delay: 0.2,
-        ease: "power3.out",
-      });
-    }, containerRef);
-    return () => ctx.revert();
-  }, [members.loading]);
+  // Row click opens the detail side panel inline; no navigation. Users can
+  // still reach the dedicated detail page via the URL (?member= deep link).
+  const handleMemberClick = (memberId: string) => {
+    setDetailMemberId(memberId);
+  };
 
   const handleDelete = async (memberId: string) => {
     if (!confirm(t("members.deleteConfirm"))) return;
-
     try {
       await memberApi.delete(tenantId, memberId);
       members.refresh();
@@ -153,19 +191,101 @@ export default function MembersPage({
     }
   };
 
-  if (members.loading && members.items.length === 0) {
-    return (
-      <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+  const handleResetPin = async (memberId: string, name: string) => {
+    if (!confirm(t("members.pin.resetConfirm", { name }))) return;
+    await memberApi.update(tenantId, memberId, { pin: null });
+    toast.success(t("members.pin.resetSuccess"));
+    members.refresh();
+  };
+
+  // Phase 06 merge handlers
+  const toggleMergeSelection = useCallback((memberId: string) => {
+    setMergeSelectedIds((prev) => {
+      if (prev.includes(memberId)) return prev.filter((id) => id !== memberId);
+      // Cap at 2 so the action button stays deterministic. Drop the oldest
+      // selection to make room for the new one.
+      if (prev.length >= 2) return [prev[1], memberId];
+      return [...prev, memberId];
+    });
+  }, []);
+
+  const handleMerged = useCallback(
+    (result: MergeResult) => {
+      // Optimistic: hide the absorbed row from the list immediately so the
+      // user sees the effect of the merge without waiting for the refresh.
+      // If the user undoes, we restore the row.
+      setHiddenAbsorbedId(result.absorbed_id);
+      setMergeSelectedIds([]);
+      members.refresh();
+      toast.success(t("members.merge.merged") || "Members merged", {
+        duration: 60_000,
+        action: {
+          label: t("members.merge.undo") || "Undo",
+          onClick: async () => {
+            try {
+              await memberApi.undoMerge(tenantId, result.audit_id);
+              setHiddenAbsorbedId(null);
+              members.refresh();
+              toast.success(t("members.merge.undoSuccess") || "Merge undone");
+            } catch (err: unknown) {
+              const message =
+                (err as { message?: string })?.message ||
+                t("members.merge.undoFailed") ||
+                "Cannot undo: new activity since merge";
+              toast.error(message);
+            }
+          },
+        },
+      });
+    },
+    [members, t, tenantId],
+  );
+
+  const mergeSurvivor =
+    mergeSelectedIds.length === 2
+      ? (members.items.find((m) => m.id === mergeSelectedIds[0]) ?? null)
+      : null;
+  const mergeAbsorbed =
+    mergeSelectedIds.length === 2
+      ? (members.items.find((m) => m.id === mergeSelectedIds[1]) ?? null)
+      : null;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const hasAnimated = useRef(false);
+  useEffect(() => {
+    if (members.loading || hasAnimated.current) return;
+    if (!containerRef.current) return;
+    hasAnimated.current = true;
+    const ctx = gsap.context(() => {
+      gsap.from(".animate-header", {
+        y: -20,
+        opacity: 0,
+        duration: 0.6,
+        ease: E.expo,
+      });
+      gsap.from(".animate-section", {
+        y: 20,
+        opacity: 0,
+        duration: 0.6,
+        delay: 0.15,
+        ease: E.expo,
+        stagger: 0.08,
+      });
+    }, containerRef);
+    return () => ctx.revert();
+  }, [members.loading]);
+
+  const direction = view === "balances" ? "forward" : "back";
+  const isAdmin =
+    currentMember?.role === "admin" || currentMember?.role === "owner";
 
   return (
     <div ref={containerRef} className="space-y-6 pb-20">
-      {/* Header */}
+      {/* Header — same compact shape as finance/dashboard: title left, action
+          group right. View toggle lives in the same row so switching contexts
+          never requires leaving the header. */}
       <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 md:p-6 rounded-xl border border-border">
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-3">
             <UsersIcon className="h-5 w-5 text-primary" />
             {t("members.title")}
@@ -176,13 +296,47 @@ export default function MembersPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex gap-1 rounded-lg border border-border bg-muted/30 p-1">
+            <button
+              type="button"
+              onClick={() => setView("list")}
+              className={`px-3 h-7 rounded-md text-xs font-medium transition-colors ${
+                view === "list"
+                  ? "bg-background shadow-sm text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t("members.view.list")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("balances")}
+              className={`px-3 h-7 rounded-md text-xs font-medium transition-colors ${
+                view === "balances"
+                  ? "bg-background shadow-sm text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t("members.view.balances")}
+            </button>
+          </div>
+
           <Button
             variant="outline"
             className="h-9 rounded-lg"
-            onClick={() => {
-              const url = `${window.location.origin}/t/${tenantId}/share`;
-              navigator.clipboard.writeText(url);
-              toast.success(t("members.shareCopied"));
+            onClick={async () => {
+              try {
+                const res = await shareTokenApi.get(tenantId);
+                if (!res.share_token) {
+                  toast.error(t("members.shareMissing"));
+                  return;
+                }
+                const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
+                await navigator.clipboard.writeText(url);
+                toast.success(t("members.shareCopied"));
+              } catch {
+                toast.error(t("members.shareFailed"));
+              }
             }}
           >
             <Share2 className="mr-2 h-4 w-4" />
@@ -198,267 +352,63 @@ export default function MembersPage({
         </div>
       </div>
 
-      {/* Search and Filters */}
-      <div className="animate-table flex flex-col md:flex-row gap-3 items-center justify-between">
-        <div className="relative w-full md:w-80">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder={t("members.searchPlaceholder")}
-            className="pl-9 h-9 rounded-lg border-border bg-card"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+      {/* Search — list view only, sits in its own compact row. */}
+      {view === "list" && (
+        <div className="animate-section flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full md:w-80">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder={t("members.searchPlaceholder")}
+              className="pl-9 h-9 rounded-lg border-border bg-card"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <MemberListToolbar value={filter} onChange={setFilter} />
         </div>
+      )}
+
+      {/* View switcher */}
+      <div className="animate-section">
+        <TabTransition tabKey={view} direction={direction}>
+          {view === "list" ? (
+            <MembersListView
+              members={filteredMembers}
+              loading={members.loading}
+              onMemberClick={handleMemberClick}
+              onEdit={setEditingId}
+              onSettle={openSettleModal}
+              onResetPin={handleResetPin}
+              onDelete={handleDelete}
+              onViewArchived={() => setArchiveOpen(true)}
+              selectedIds={mergeSelectedIds}
+              onToggleSelect={toggleMergeSelection}
+              onMergeSelected={() => setMergeOpen(true)}
+            />
+          ) : (
+            <MembersBalancesView
+              members={filteredMembers}
+              onSettlePair={(fromId) => openSettleModal(fromId)}
+            />
+          )}
+        </TabTransition>
       </div>
 
-      {/* Members List Section */}
-      <Card className="animate-table rounded-xl border border-border overflow-hidden bg-card">
-        <CardContent className="p-0">
-          {/* Desktop Table View */}
-          <div className="hidden md:block max-h-[60vh] overflow-y-auto custom-scrollbar">
-            <div key={members.page} className="overflow-x-auto animate-page-in">
-              <Table>
-                <TableHeader className="bg-muted sticky top-0 z-10">
-                  <TableRow className="border-none">
-                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
-                      {t("members.table.name")}
-                    </TableHead>
-                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
-                      {t("members.table.phone")}
-                    </TableHead>
-                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
-                      {t("members.table.role")}
-                    </TableHead>
-                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground text-right">
-                      {t("members.table.balance")}
-                    </TableHead>
-                    <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground text-right">
-                      {t("members.table.actions")}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredMembers.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="h-48 text-center">
-                        <div className="flex flex-col items-center gap-3">
-                          <UsersIcon className="h-8 w-8 text-muted-foreground/40" />
-                          <p className="text-sm text-muted-foreground">
-                            {t("members.empty.search")}
-                          </p>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredMembers.map((member) => (
-                      <TableRow
-                        key={member.id}
-                        className="hover:bg-muted/40 transition-colors border-border/40 cursor-pointer"
-                        onClick={(e) => {
-                          if ((e.target as HTMLElement).closest("button"))
-                            return;
-                          openDebtPanel(member.id, member.name);
-                        }}
-                      >
-                        <TableCell className="px-6 py-3 font-medium">
-                          {member.name}
-                        </TableCell>
-                        <TableCell className="px-6 py-3 text-muted-foreground">
-                          {member.phone || "-"}
-                        </TableCell>
-                        <TableCell className="px-6 py-3">
-                          <Badge
-                            variant="outline"
-                            className="capitalize rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground"
-                          >
-                            {member.role}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="px-6 py-3 text-right">
-                          <BalanceBadge
-                            balance={member.balance}
-                            remainingDebt={member.remaining_debt}
-                            credit={member.credit}
-                          />
-                        </TableCell>
-                        <TableCell className="px-6 py-3 text-right">
-                          <div className="flex justify-end gap-1">
-                            {member.remaining_debt > 0 && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="rounded-md hover:bg-muted h-8 w-8"
-                                title={t("members.settleDebts")}
-                                onClick={() => openSettleModal(member.id)}
-                              >
-                                <QrCode className="h-4 w-4" />
-                              </Button>
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="rounded-md hover:bg-muted h-8 w-8"
-                              title={t("members.pin.resetTitle")}
-                              onClick={async () => {
-                                if (
-                                  confirm(
-                                    t("members.pin.resetConfirm", {
-                                      name: member.name,
-                                    }),
-                                  )
-                                ) {
-                                  await memberApi.update(tenantId, member.id, {
-                                    pin: null,
-                                  });
-                                  toast.success(t("members.pin.resetSuccess"));
-                                  members.refresh();
-                                }
-                              }}
-                            >
-                              <LockIcon className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="rounded-md hover:bg-muted h-8 w-8"
-                              onClick={() =>
-                                router.push(
-                                  `/t/${tenantId}/members/${member.id}/edit`,
-                                )
-                              }
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="rounded-md hover:bg-muted h-8 w-8 hover:text-destructive"
-                              onClick={() => handleDelete(member.id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+      {view === "list" && (
+        <div className="animate-section">
+          <PaginationControls
+            currentPage={members.page}
+            totalPages={members.totalPages}
+            onPageChange={members.setPage}
+            pageSize={members.pageSize}
+            onPageSizeChange={members.setPageSize}
+          />
+        </div>
+      )}
 
-          {/* Mobile Card View */}
-          <div className="md:hidden divide-y divide-border max-h-[60vh] overflow-y-auto custom-scrollbar p-3 space-y-3">
-            {filteredMembers.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-10">
-                <UsersIcon className="h-8 w-8 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground text-center">
-                  {t("members.empty.search")}
-                </p>
-              </div>
-            ) : (
-              filteredMembers.map((member) => (
-                <div
-                  key={member.id}
-                  className="bg-card rounded-lg p-3 space-y-3 animate-page-in border border-border cursor-pointer hover:border-primary/40 transition-colors"
-                  onClick={(e) => {
-                    if ((e.target as HTMLElement).closest("button")) return;
-                    openDebtPanel(member.id, member.name);
-                  }}
-                >
-                  <div className="flex justify-between items-start">
-                    <div className="min-w-0">
-                      <h3 className="font-medium truncate">{member.name}</h3>
-                      <p className="text-xs text-muted-foreground">
-                        {member.phone || t("members.noPhone")}
-                      </p>
-                    </div>
-                    <BalanceBadge
-                      balance={member.balance}
-                      remainingDebt={member.remaining_debt}
-                      credit={member.credit}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-border">
-                    <Badge
-                      variant="outline"
-                      className="capitalize rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground text-xs"
-                    >
-                      {member.role}
-                    </Badge>
-
-                    <div className="flex gap-1">
-                      {member.remaining_debt > 0 && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 rounded-md hover:bg-muted"
-                          onClick={() => openSettleModal(member.id)}
-                        >
-                          <QrCode className="h-4 w-4" />
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 rounded-md hover:bg-muted"
-                        onClick={async () => {
-                          if (
-                            confirm(
-                              t("members.pin.resetConfirm", {
-                                name: member.name,
-                              }),
-                            )
-                          ) {
-                            await memberApi.update(tenantId, member.id, {
-                              pin: null,
-                            });
-                            toast.success(t("members.pin.resetSuccess"));
-                            members.refresh();
-                          }
-                        }}
-                      >
-                        <LockIcon className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 rounded-md hover:bg-muted"
-                        onClick={() =>
-                          router.push(
-                            `/t/${tenantId}/members/${member.id}/edit`,
-                          )
-                        }
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 rounded-md hover:bg-muted hover:text-destructive"
-                        onClick={() => handleDelete(member.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <PaginationControls
-        currentPage={members.page}
-        totalPages={members.totalPages}
-        onPageChange={members.setPage}
-        pageSize={members.pageSize}
-        onPageSizeChange={members.setPageSize}
-      />
-
-      {/* Settlement Dialog */}
+      {/* Settlement Dialog — picker when multiple counterparties, full QR
+          modal otherwise. The QR modal renders BOTH a confirm-full and
+          partial-paid action because isCreditor / isDebtor are wired here. */}
       <Dialog open={settleModalOpen} onOpenChange={setSettleModalOpen}>
         <DialogContent className="sm:max-w-lg rounded-xl p-0 overflow-hidden border-border">
           {selectedDebtPair ? (
@@ -468,8 +418,18 @@ export default function MembersPage({
               toMemberName={selectedDebtPair.to_member_name}
               totalAmount={selectedDebtPair.total_amount}
               transferCount={selectedDebtPair.transfer_count}
-              isCreditor={false}
-              fromMemberId={targetMemberId ?? undefined}
+              // Debtor view when opening from a member row — current user is
+              // paying. Admin/owner get both flags so they can confirm on
+              // behalf of anyone.
+              isCreditor={isAdmin}
+              isDebtor={
+                currentMember?.id === targetMemberId ||
+                currentMember?.id === selectedDebtPair.from_member_id ||
+                isAdmin
+              }
+              fromMemberId={
+                selectedDebtPair.from_member_id ?? targetMemberId ?? undefined
+              }
               onClose={() => {
                 setSelectedDebtPair(null);
                 setSettleModalOpen(false);
@@ -483,9 +443,8 @@ export default function MembersPage({
           ) : (
             <div className="p-6 space-y-4">
               <DialogHeader>
-                <DialogTitle className="text-xl font-semibold flex items-center gap-2">
-                  <QrCode className="h-5 w-5 text-emerald-600" />
-                  {t("members.settleDebts")}
+                <DialogTitle className="text-lg font-semibold">
+                  {t("members.settle.choosePair")}
                 </DialogTitle>
               </DialogHeader>
 
@@ -509,8 +468,10 @@ export default function MembersPage({
                       key={pair.to_member_id}
                       className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/40 transition-colors"
                     >
-                      <div className="space-y-0.5">
-                        <p className="font-medium">{pair.to_member_name}</p>
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium truncate">
+                          {pair.to_member_name}
+                        </p>
                         <p className="text-xs text-muted-foreground">
                           {pair.transfer_count}{" "}
                           {pair.transfer_count === 1
@@ -518,9 +479,9 @@ export default function MembersPage({
                             : t("debts.settleAll.transfers") || "transfers"}
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 shrink-0">
                         <div className="text-right">
-                          <p className="font-semibold text-destructive">
+                          <p className="font-semibold text-destructive tabular-nums">
                             {formatVnd(pair.remaining_amount)}
                           </p>
                           {pair.paid_amount > 0 && (
@@ -535,7 +496,6 @@ export default function MembersPage({
                           className="h-9 rounded-lg"
                           onClick={() => setSelectedDebtPair(pair)}
                         >
-                          <QrCode className="mr-2 h-4 w-4" />
                           {t("debts.settleAll.settleBtn") || "Settle"}
                         </Button>
                       </div>
@@ -548,18 +508,55 @@ export default function MembersPage({
         </DialogContent>
       </Dialog>
 
-      <DebtListPanel
+      {/* Phase 08: DebtListPanel removed. The detail page Settle tab now owns
+          the per-counterparty debt breakdown so we no longer pop a side-panel
+          from the list. */}
+
+      <ArchiveSidePanel
         tenantId={tenantId}
-        memberId={debtPanelMemberId}
-        memberName={debtPanelMemberName}
-        open={debtPanelOpen}
-        onOpenChange={(o) => {
-          setDebtPanelOpen(o);
-          if (!o) {
-            members.refresh();
-          }
-        }}
+        open={archiveOpen}
+        onOpenChange={setArchiveOpen}
+        onRestored={() => members.refresh()}
       />
+
+      <MemberDetailSidePanel
+        tenantId={tenantId}
+        memberId={detailMemberId}
+        open={detailMemberId !== null}
+        onClose={() => setDetailMemberId(null)}
+      />
+
+      {mergeSurvivor && mergeAbsorbed && (
+        <MergeMemberDialog
+          tenantId={tenantId}
+          survivor={mergeSurvivor}
+          absorbed={mergeAbsorbed}
+          open={mergeOpen}
+          onOpenChange={(o) => {
+            setMergeOpen(o);
+            if (!o) setMergeSelectedIds([]);
+          }}
+          onMerged={handleMerged}
+        />
+      )}
+
+      <SlideOver
+        open={editingId !== null}
+        onClose={() => setEditingId(null)}
+        side="right"
+      >
+        {editingId && (
+          <MemberEditForm
+            tenantId={tenantId}
+            memberId={editingId}
+            onSaved={() => {
+              members.refresh();
+              setEditingId(null);
+            }}
+            onClose={() => setEditingId(null)}
+          />
+        )}
+      </SlideOver>
     </div>
   );
 }

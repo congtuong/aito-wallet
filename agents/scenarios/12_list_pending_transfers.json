@@ -1,0 +1,13 @@
+{
+  "id": "list_pending_transfers",
+  "description": "Filter transfers pending (debt-settlement-flow sub-workflow A).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "có bao nhiêu transfer pending chưa thanh toán?",
+      "must_call": [
+        "list_transfers"
+      ]
+    }
+  ]
+}

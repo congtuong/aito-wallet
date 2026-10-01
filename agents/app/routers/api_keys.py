@@ -7,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
-from app.config import settings
 from app.crypto import encrypt_key
 from app.database import get_db
 from app.models.user_api_key import UserApiKey
@@ -112,7 +111,7 @@ async def list_api_keys(
     return [
         KeyResponse(
             provider=key.provider,
-            masked_key=f"****...****",  # Don't reveal any part of stored key
+            masked_key="****...****",  # Don't reveal any part of stored key
         )
         for key in keys
     ]

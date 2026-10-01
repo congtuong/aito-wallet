@@ -1,14 +1,20 @@
-from pydantic_settings import BaseSettings
+from pydantic import Field, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://app:password@localhost:5432/badminton"
-    JWT_SECRET: str = "dev-secret"
-    REFRESH_JWT_SECRET: str = "refresh-dev-secret"
+    # JWT secrets are required. No defaults — the process must fail to boot
+    # if env vars are missing rather than silently signing tokens with a
+    # publicly known value. Docker-compose is responsible for injecting them.
+    JWT_SECRET: str = Field(min_length=32)
+    REFRESH_JWT_SECRET: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
-    REFRESH_TOKEN_EXPIRE_MINUTES: int = 10080  # 7 days
-    CORS_ORIGINS: str = "http://localhost:3000"
+    REFRESH_TOKEN_EXPIRE_MINUTES: int = 10080
+    # Comma-separated list of allowed CORS origins. Required at boot so a
+    # missing or wildcard config can't silently leak in production.
+    CORS_ORIGINS: str = Field(min_length=1)
     TELEGRAM_BOT_TOKEN: str | None = None
     FRONTEND_URL: str = "http://localhost:3000"
     REDIS_HOST: str = "redis"
@@ -22,7 +28,24 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     RESET_PASSWORD_TOKEN_EXPIRE_MINUTES: int = 30
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+
+try:
+    settings = Settings()
+except ValidationError as exc:
+    missing = [
+        ".".join(str(p) for p in err["loc"])
+        for err in exc.errors()
+        if err["type"] in ("missing", "string_too_short")
+    ]
+    raise SystemExit(
+        "FATAL: required env vars are not set. "
+        "Set the following before booting (docker-compose env_file / .env): "
+        + ", ".join(sorted(set(missing)))
+    ) from exc
 
 
 settings = Settings()

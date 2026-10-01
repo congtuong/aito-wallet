@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import gsap from 'gsap'
 
 import { EffectiveTheme, resolveEffectiveTheme, ThemeMode } from '@/lib/theme-mode'
+import { E } from '@/lib/motion/tokens'
 
 const THEME_STORAGE_KEY = 'courtpay.theme-mode'
 
@@ -76,7 +77,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       tl.to(document.body, {
         opacity: 1,
         duration: 0.4,
-        ease: 'power2.out'
+        ease: E.quart
       })
     } else {
       setModeState(nextMode)

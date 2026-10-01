@@ -15,6 +15,11 @@ import type {
   CashOutUpdate,
   DebtEntry,
   ExportResponse,
+  JoinClaimRequest,
+  JoinPhoneCheckRequest,
+  JoinPhoneCheckResponse,
+  JoinVerifyPinRequest,
+  JoinVerifyPinResponse,
   LoginRequest,
   MemberCreate,
   MemberResponse,
@@ -44,6 +49,7 @@ import type {
   ReportSummary,
   TenantCreate,
   TenantJoin,
+  TenantListResponse,
   TenantResponse,
   TenantUpdate,
   TransferCreate,
@@ -54,6 +60,7 @@ import type {
   UserBankAccountUpdate,
   WebhookSecretResponse,
   TelegramLinkTokenResponse,
+  TenantGroupLinkTokenResponse,
   TelegramStatusResponse,
   GhostVerifyRequest,
   GhostSetPinRequest,
@@ -63,6 +70,17 @@ import type {
   AgentSessionUpdate,
   AgentSessionResponse,
   AgentSessionListResponse,
+  EventCreate,
+  EventUpdate,
+  EventListResponse,
+  EventDetailResponse,
+  EventVoteResponse,
+  EventConvertRequest,
+  EventConvertResponse,
+  EventPublicView,
+  EventMemberRosterResponse,
+  MergePreview,
+  MergeResult,
 } from './types'
 
 export interface PaginatedData<T> {
@@ -138,16 +156,10 @@ function getCookie(name: string): string | null {
   return null
 }
 
-function isGhostPath(): boolean {
-  if (typeof window === 'undefined') return false
-  return window.location.pathname.includes('/share/')
-}
-
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
-  if (isGhostPath()) {
-    return localStorage.getItem('ghostAccessToken') || localStorage.getItem('accessToken') || getCookie('token')
-  }
+  // Single slot for admin + ghost JWTs. Backend distinguishes via the `role`
+  // claim inside the token; frontend doesn't need separate storage.
   return localStorage.getItem('accessToken') || getCookie('token')
 }
 
@@ -156,19 +168,15 @@ function getRefreshToken(): string | null {
   return localStorage.getItem('refreshToken')
 }
 
-export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean, ghost?: boolean }) {
-  if (options?.ghost) {
-    localStorage.setItem('ghostAccessToken', access)
-  } else {
-    localStorage.setItem('accessToken', access)
-    if (refresh) {
-      localStorage.setItem('refreshToken', refresh)
-    }
-    if (typeof document !== 'undefined') {
-      document.cookie = `token=${access}; path=/; SameSite=Lax`
-      if (!options?.skipEvent) {
-        window.dispatchEvent(new Event('auth-token-updated'))
-      }
+export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean }) {
+  localStorage.setItem('accessToken', access)
+  if (refresh) {
+    localStorage.setItem('refreshToken', refresh)
+  }
+  if (typeof document !== 'undefined') {
+    document.cookie = `token=${access}; path=/; SameSite=Lax`
+    if (!options?.skipEvent) {
+      window.dispatchEvent(new Event('auth-token-updated'))
     }
   }
 }
@@ -332,7 +340,7 @@ export const tenantApi = {
     })
   },
 
-  list(): Promise<TenantResponse[]> {
+  list(): Promise<TenantListResponse[]> {
     return request('/api/tenants')
   },
 
@@ -378,9 +386,37 @@ export const tenantApi = {
 
 // --- Members ---
 
+export interface MemberListFilters {
+  q?: string
+  role?: string
+  is_ghost?: boolean
+  archived?: boolean
+}
+
 export const memberApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<MemberResponse>> {
-    return request(`/api/tenants/${tenantId}/members?page=${page}&page_size=${page_size}`)
+  list(
+    tenantId: string,
+    page: number = 1,
+    page_size: number = 20,
+    filters: MemberListFilters = {},
+  ): Promise<PaginatedData<MemberResponse>> {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(page_size),
+    })
+    if (filters.q) params.set('q', filters.q)
+    if (filters.role) params.set('role', filters.role)
+    if (filters.is_ghost !== undefined && filters.is_ghost !== null) {
+      params.set('is_ghost', String(filters.is_ghost))
+    }
+    if (filters.archived !== undefined && filters.archived !== null) {
+      params.set('archived', String(filters.archived))
+    }
+    return request(`/api/tenants/${tenantId}/members?${params.toString()}`)
+  },
+
+  getById(tenantId: string, memberId: string): Promise<MemberResponse> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}`)
   },
 
   create(tenantId: string, data: MemberCreate): Promise<MemberResponse> {
@@ -404,6 +440,61 @@ export const memberApi = {
   delete(tenantId: string, memberId: string): Promise<void> {
     return request(`/api/tenants/${tenantId}/members/${memberId}`, {
       method: 'DELETE',
+    })
+  },
+
+  listArchived(
+    tenantId: string,
+    params?: Record<string, string | number | boolean>,
+  ): Promise<PaginatedData<MemberResponse>> {
+    const allParams = new URLSearchParams()
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          allParams.append(key, String(value))
+        }
+      })
+    }
+    return request(`/api/tenants/${tenantId}/members/archived?${allParams.toString()}`)
+  },
+
+  restore(tenantId: string, memberId: string): Promise<MemberResponse> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}/restore`, {
+      method: 'POST',
+    })
+  },
+
+  mergePreview(
+    tenantId: string,
+    survivorId: string,
+    absorbedId: string,
+  ): Promise<MergePreview> {
+    return request(
+      `/api/tenants/${tenantId}/members/${survivorId}/merge-preview`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ absorbed_id: absorbedId }),
+      },
+    )
+  },
+
+  merge(
+    tenantId: string,
+    survivorId: string,
+    absorbedId: string,
+  ): Promise<MergeResult> {
+    return request(
+      `/api/tenants/${tenantId}/members/${survivorId}/merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ absorbed_id: absorbedId, confirm: true }),
+      },
+    )
+  },
+
+  undoMerge(tenantId: string, auditId: string): Promise<MergeResult> {
+    return request(`/api/tenants/${tenantId}/merge-audit/${auditId}/undo`, {
+      method: 'POST',
     })
   },
 }
@@ -765,9 +856,36 @@ export const reportApi = {
 
 // --- Activity Log ---
 
+export interface ActivityListParams {
+  page?: number
+  page_size?: number
+  event?: string
+  actor?: string
+  from?: string
+  to?: string
+}
+
 export const activityApi = {
-  list(tenantId: string, page: number = 1, page_size: number = 20): Promise<PaginatedData<ActivityLogResponse>> {
-    return request(`/api/activity/${tenantId}?page=${page}&page_size=${page_size}`)
+  list(
+    tenantId: string,
+    params: ActivityListParams | number = {},
+    page_size: number = 20,
+  ): Promise<PaginatedData<ActivityLogResponse>> {
+    if (typeof params === 'number') {
+      const qs = new URLSearchParams({
+        page: String(params),
+        page_size: String(page_size),
+      })
+      return request(`/api/activity/${tenantId}?${qs.toString()}`)
+    }
+    const allParams = new URLSearchParams()
+    allParams.set('page', String(params.page ?? 1))
+    allParams.set('page_size', String(params.page_size ?? page_size))
+    if (params.event) allParams.set('event', params.event)
+    if (params.actor) allParams.set('actor', params.actor)
+    if (params.from) allParams.set('from', params.from)
+    if (params.to) allParams.set('to', params.to)
+    return request(`/api/activity/${tenantId}?${allParams.toString()}`)
   },
 }
 
@@ -890,6 +1008,18 @@ export const telegramApi = {
   },
 }
 
+export const tenantGroupApi = {
+  /** Generate a single-use 10-minute token for `/link_group <token>`. */
+  createGroupLinkToken(
+    tenantId: string,
+  ): Promise<TenantGroupLinkTokenResponse> {
+    return request(
+      `/api/tenants/${tenantId}/telegram/group-link-token`,
+      { method: 'POST' },
+    )
+  },
+}
+
 // --- Helpers ---
 
 export function formatVnd(amount: number | string | undefined): string {
@@ -939,27 +1069,92 @@ export const bankListApi = {
 
 // --- Ghost ---
 
+function _shareQS(shareToken?: string | null): string {
+  return shareToken ? `?share_token=${encodeURIComponent(shareToken)}` : ''
+}
+
+function _joinQS(tenantId: string, shareToken: string): string {
+  const p = new URLSearchParams({ tenant_id: tenantId, share_token: shareToken })
+  return `?${p.toString()}`
+}
+
 export const ghostApi = {
-  listMembers(tenantId: string): Promise<PublicMemberResponse[]> {
-    return request(`/api/ghost/tenants/${tenantId}/members`)
+  getPublicTenant(
+    tenantId: string,
+    shareToken?: string | null,
+  ): Promise<{ id: string; name: string }> {
+    return request(`/api/ghost/tenants/${tenantId}${_shareQS(shareToken)}`)
   },
 
-  verify(data: GhostVerifyRequest): Promise<GhostAuthResponse> {
-    return request('/api/ghost/verify', {
+  listMembers(
+    tenantId: string,
+    shareToken?: string | null,
+  ): Promise<PublicMemberResponse[]> {
+    return request(`/api/ghost/tenants/${tenantId}/members${_shareQS(shareToken)}`)
+  },
+
+  verify(
+    data: GhostVerifyRequest,
+    shareToken?: string | null,
+  ): Promise<GhostAuthResponse> {
+    return request(`/api/ghost/verify${_shareQS(shareToken)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  setPin(data: GhostSetPinRequest): Promise<void> {
-    return request('/api/ghost/set-pin', {
+  setPin(
+    data: GhostSetPinRequest,
+    shareToken?: string | null,
+  ): Promise<void> {
+    return request(`/api/ghost/set-pin${_shareQS(shareToken)}`, {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
-  getMe(tenantId: string): Promise<MemberResponse> {
-    return request(`/api/ghost/tenants/${tenantId}/me`)
+  getMe(
+    tenantId: string,
+    shareToken?: string | null,
+  ): Promise<MemberResponse> {
+    return request(`/api/ghost/tenants/${tenantId}/me${_shareQS(shareToken)}`)
+  },
+}
+
+// --- Anonymous QR Join ---
+
+export const joinApi = {
+  checkPhone(
+    data: JoinPhoneCheckRequest,
+    tenantId: string,
+    shareToken: string,
+  ): Promise<JoinPhoneCheckResponse> {
+    return request(`/api/join/check-phone${_joinQS(tenantId, shareToken)}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  verifyPin(
+    data: JoinVerifyPinRequest,
+    tenantId: string,
+    shareToken: string,
+  ): Promise<JoinVerifyPinResponse> {
+    return request(`/api/join/verify-pin${_joinQS(tenantId, shareToken)}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  claim(
+    data: JoinClaimRequest,
+    tenantId: string,
+    shareToken: string,
+  ): Promise<AuthResponse> {
+    return request(`/api/join/claim${_joinQS(tenantId, shareToken)}`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
   },
 }
 
@@ -990,5 +1185,97 @@ export const agentSessionApi = {
 
   delete(tenantId: string, id: string): Promise<void> {
     return request(`/api/t/${tenantId}/agents/sessions/${id}`, { method: 'DELETE' })
+  },
+}
+
+// --- Events ---
+
+export const eventApi = {
+  list(
+    tenantId: string,
+    params?: Record<string, string | number | boolean>,
+  ): Promise<PaginatedData<EventListResponse>> {
+    const allParams = new URLSearchParams()
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) allParams.append(key, String(value))
+      })
+    }
+    return request(`/api/tenants/${tenantId}/events?${allParams.toString()}`)
+  },
+  create(tenantId: string, data: EventCreate): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+  get(tenantId: string, id: string): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}`)
+  },
+  update(tenantId: string, id: string, data: EventUpdate): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+  },
+  delete(tenantId: string, id: string): Promise<void> {
+    return request(`/api/tenants/${tenantId}/events/${id}`, { method: 'DELETE' })
+  },
+  closeVoting(tenantId: string, id: string): Promise<EventDetailResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/close-voting`, { method: 'POST' })
+  },
+  vote(
+    tenantId: string,
+    id: string,
+    voteKind: 'yes' | 'no' = 'yes',
+  ): Promise<EventVoteResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ vote_kind: voteKind }),
+    })
+  },
+  unvote(tenantId: string, id: string): Promise<void> {
+    return request(`/api/tenants/${tenantId}/events/${id}/vote`, { method: 'DELETE' })
+  },
+  /** Per-member RSVP roster for one event. */
+  listMembers(tenantId: string, eventId: string): Promise<EventMemberRosterResponse> {
+    return request(`/api/tenants/${tenantId}/events/${eventId}/members`)
+  },
+  convert(tenantId: string, id: string, data: EventConvertRequest): Promise<EventConvertResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/convert`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+}
+
+// --- Ghost Events ---
+
+export const ghostEventApi = {
+  get(eventId: string, shareToken?: string | null): Promise<EventPublicView> {
+    return request(`/api/ghost/events/${eventId}${_shareQS(shareToken)}`)
+  },
+  vote(eventId: string, shareToken?: string | null): Promise<EventVoteResponse> {
+    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
+      method: 'POST',
+    })
+  },
+  unvote(eventId: string, shareToken?: string | null): Promise<void> {
+    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
+      method: 'DELETE',
+    })
+  },
+}
+
+// --- iCal share token ---
+
+export const shareTokenApi = {
+  get(tenantId: string): Promise<{ share_token: string | null }> {
+    return request(`/api/tenants/${tenantId}/share-token`)
+  },
+  rotate(tenantId: string): Promise<{ share_token: string }> {
+    return request(`/api/tenants/${tenantId}/share-token/rotate`, {
+      method: 'POST',
+    })
   },
 }

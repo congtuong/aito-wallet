@@ -1,0 +1,56 @@
+import { EmptyState } from "@/components/ui/empty-state";
+import { History } from "lucide-react";
+import type { ActivityLogResponse } from "@/lib/types";
+
+interface Props {
+  activity: ActivityLogResponse[];
+}
+
+function formatTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+export function MemberActivityTimeline({ activity }: Props) {
+  if (activity.length === 0) {
+    return (
+      <div data-testid="detail-activity">
+        <EmptyState
+          title="No activity yet"
+          icon={<History className="h-10 w-10" />}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <ol
+      className="space-y-3"
+      data-testid="detail-activity"
+    >
+      {activity.map((entry) => (
+        <li
+          key={entry.id}
+          className="flex items-start gap-3 p-3 rounded-lg border border-border bg-card"
+        >
+          <div className="mt-1 h-2 w-2 rounded-full bg-primary shrink-0" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-medium capitalize">
+              {entry.action.replace(/_/g, " ")}
+              <span className="text-muted-foreground">
+                {" "}
+                · {entry.entity_type}
+              </span>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {formatTime(entry.created_at)}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}

@@ -28,7 +28,7 @@ class NotificationRepo(SQLAlchemyRepository):
             Notification.member_id == member_id,
         )
         if unread_only:
-            stmt = stmt.where(Notification.is_read == False)
+            stmt = stmt.where(Notification.is_read.is_(False))
         if type:
             stmt = stmt.where(Notification.type == type)
 
@@ -60,7 +60,7 @@ class NotificationRepo(SQLAlchemyRepository):
             .where(
                 Notification.tenant_id == tenant_id,
                 Notification.member_id == member_id,
-                Notification.is_read == False,
+                Notification.is_read.is_(False),
             )
             .values(is_read=True)
         )

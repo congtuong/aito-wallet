@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState, useCallback } from "react";
+import { use, useEffect, useRef } from "react";
 import gsap from "gsap";
 import Link from "next/link";
 import {
@@ -9,44 +9,46 @@ import {
   CalendarClock,
   ChevronRight,
   Loader2,
-  PlusCircle,
-  Send,
-  Settings,
   Share2,
-  UserPlus,
-  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  tenantApi,
-  memberApi,
-  cashOutApi,
-  transferApi,
-  reportApi,
-  recurringApi,
-  formatVnd,
-} from "@/lib/api";
-import type {
-  CashOutResponse,
-  DebtSummaryResponse,
-  MemberResponse,
-  RecurringCashOutResponse,
-  ReportSummary,
-  TenantResponse,
-  TransferResponse,
-} from "@/lib/types";
-import { useQuickAction } from "@/lib/quick-action-context";
+import { formatVnd, shareTokenApi } from "@/lib/api";
+import { useTenantDashboardData } from "@/lib/hooks/use-tenant-dashboard-data";
 import { useLocale } from "@/lib/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { MyPositionCard } from "@/components/dashboard/MyPositionCard";
 import { ThisMonthStats } from "@/components/dashboard/ThisMonthStats";
 import { ActionQueue } from "@/components/dashboard/ActionQueue";
-import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
+import dynamic from "next/dynamic";
+import { QuickActionsCard } from "@/components/dashboard/QuickActionsCard";
+
+// Recharts (~150KB min+gzip + d3 deps) loads on demand; charts render below
+// the fold and are not needed for first paint.
+const DashboardCharts = dynamic(
+  () =>
+    import("@/components/dashboard/DashboardCharts").then(
+      (m) => m.DashboardCharts,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid gap-4 md:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div
+            key={i}
+            className="h-64 rounded-xl border border-border bg-card animate-pulse"
+          />
+        ))}
+      </div>
+    ),
+  },
+);
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { cn } from "@/lib/utils";
+import { E } from "@/lib/motion/tokens";
 
 export default function DashboardPage({
   params,
@@ -57,26 +59,19 @@ export default function DashboardPage({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const { user } = useAuth();
-  const [isLoading, setIsLoading] = useState(true);
-  const [tenant, setTenant] = useState<TenantResponse | null>(null);
-  const [members, setMembers] = useState<MemberResponse[]>([]);
-  const [recentCashOuts, setRecentCashOuts] = useState<CashOutResponse[]>([]);
-  const [chartCashOuts, setChartCashOuts] = useState<CashOutResponse[]>([]);
-  const [allTransfers, setAllTransfers] = useState<TransferResponse[]>([]);
-  const [pendingTransfers, setPendingTransfers] = useState<TransferResponse[]>(
-    [],
-  );
-  const [reportSummary, setReportSummary] = useState<ReportSummary | null>(
-    null,
-  );
-  const [debtSummary, setDebtSummary] = useState<DebtSummaryResponse | null>(
-    null,
-  );
-  const [upcomingRecurring, setUpcomingRecurring] = useState<
-    RecurringCashOutResponse[]
-  >([]);
+  const {
+    tenant,
+    members,
+    recentCashOuts,
+    chartCashOuts,
+    pendingTransfers,
+    allTransfers,
+    reportSummary,
+    debtSummary,
+    upcomingRecurring,
+    isLoading,
+  } = useTenantDashboardData(tenantId);
 
-  const { open: openQuickAction } = useQuickAction();
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
 
@@ -84,109 +79,23 @@ export default function DashboardPage({
   const isAdmin =
     currentMember?.role === "admin" || currentMember?.role === "owner";
 
-  const refreshData = useCallback(() => {
-    Promise.allSettled([
-      tenantApi.get(tenantId),
-      memberApi.list(tenantId),
-      cashOutApi.list(tenantId, { limit: "5" }),
-      cashOutApi.list(tenantId, { limit: "200" }),
-      transferApi.list(tenantId, 1, 100, "progressing"),
-      transferApi.list(tenantId, 1, 200),
-      reportApi.summary(tenantId),
-      transferApi
-        .debtSummary(tenantId)
-        .catch(() => null as unknown as DebtSummaryResponse),
-      recurringApi.list(tenantId, 1, 5).catch(
-        () => ({ items: [] }) as unknown as { items: RecurringCashOutResponse[] },
-      ),
-    ]).then(
-      ([
-        tenantResult,
-        membersResult,
-        cashOutsResult,
-        cashOutsChartResult,
-        transfersResult,
-        transfersAllResult,
-        reportResult,
-        debtResult,
-        recurringResult,
-      ]) => {
-        if (tenantResult.status === "fulfilled" && tenantResult.value) {
-          setTenant(tenantResult.value);
-        }
-        if (membersResult.status === "fulfilled" && membersResult.value) {
-          setMembers(membersResult.value.items);
-        }
-        if (cashOutsResult.status === "fulfilled" && cashOutsResult.value) {
-          setRecentCashOuts(cashOutsResult.value.items);
-        }
-        if (cashOutsChartResult.status === "fulfilled" && cashOutsChartResult.value) {
-          setChartCashOuts(cashOutsChartResult.value.items);
-        }
-        if (transfersResult.status === "fulfilled" && transfersResult.value) {
-          setPendingTransfers(transfersResult.value.items);
-        }
-        if (transfersAllResult.status === "fulfilled" && transfersAllResult.value) {
-          setAllTransfers(transfersAllResult.value.items);
-        }
-        if (reportResult.status === "fulfilled" && reportResult.value) {
-          setReportSummary(reportResult.value);
-        }
-        if (debtResult.status === "fulfilled" && debtResult.value) {
-          setDebtSummary(debtResult.value as DebtSummaryResponse);
-        }
-        if (recurringResult.status === "fulfilled" && recurringResult.value) {
-          const items = (recurringResult.value as { items: RecurringCashOutResponse[] })
-            .items;
-          setUpcomingRecurring(
-            items
-              .filter((r) => r.is_active && r.next_run)
-              .sort(
-                (a, b) =>
-                  new Date(a.next_run ?? 0).getTime() -
-                  new Date(b.next_run ?? 0).getTime(),
-              )
-              .slice(0, 3),
-          );
-        }
-        setIsLoading(false);
-      },
-    );
-  }, [tenantId]);
-
-  const [prevTenantId, setPrevTenantId] = useState(tenantId);
-  if (tenantId !== prevTenantId) {
-    setPrevTenantId(tenantId);
-    setIsLoading(true);
-  }
-
+  // Reveal animation for sections (motion-craft §1 stagger rule, ≤500ms total).
   useEffect(() => {
-    refreshData();
-  }, [refreshData]);
-
-  useEffect(() => {
-    if (!isLoading) {
-      const ctx = gsap.context(() => {
-        gsap.fromTo(
-          ".animate-header",
-          { y: -20, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" },
-        );
-        gsap.fromTo(
-          ".animate-section",
-          { y: 16, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.5,
-            stagger: 0.08,
-            ease: "power2.out",
-            delay: 0.15,
-          },
-        );
-      }, containerRef);
-      return () => ctx.revert();
-    }
+    if (isLoading) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".animate-section",
+        { y: 16, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.4,
+          stagger: 0.06,
+          ease: E.quart,
+        },
+      );
+    }, containerRef);
+    return () => ctx.revert();
   }, [isLoading]);
 
   if (isLoading) {
@@ -220,10 +129,19 @@ export default function DashboardPage({
         <Button
           variant="outline"
           className="h-9 rounded-lg"
-          onClick={() => {
-            const url = `${window.location.origin}/t/${tenantId}/share`;
-            navigator.clipboard.writeText(url);
-            toast.success(t("dashboard.shareCopied"));
+          onClick={async () => {
+            try {
+              const res = await shareTokenApi.get(tenantId);
+              if (!res.share_token) {
+                toast.error(t("dashboard.shareMissing"));
+                return;
+              }
+              const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
+              await navigator.clipboard.writeText(url);
+              toast.success(t("dashboard.shareCopied"));
+            } catch {
+              toast.error(t("dashboard.shareFailed"));
+            }
           }}
         >
           <Share2 className="mr-2 h-4 w-4" />
@@ -243,98 +161,7 @@ export default function DashboardPage({
         </div>
 
         {/* Quick Actions */}
-        <Card className="animate-section rounded-xl border border-border bg-card lg:col-span-2">
-          <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            <button
-              onClick={() => openQuickAction("expense")}
-              className="group flex items-center gap-3 rounded-lg border border-border bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left"
-            >
-              <div className="h-8 w-8 rounded-md bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <PlusCircle className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">
-                  {t("dashboard.actions.splitExpense")}
-                </p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {t("dashboard.actions.instantRecording")}
-                </p>
-              </div>
-            </button>
-
-            <button
-              onClick={() => openQuickAction("transfer")}
-              className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
-            >
-              <div className="h-8 w-8 rounded-md bg-sky-500/10 flex items-center justify-center text-sky-600 shrink-0">
-                <Send className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">
-                  {t("dashboard.actions.sendP2P")}
-                </p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {t("dashboard.actions.directTransfer")}
-                </p>
-              </div>
-            </button>
-
-            {isAdmin && (
-              <button
-                onClick={() => openQuickAction("topup")}
-                className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
-              >
-                <div className="h-8 w-8 rounded-md bg-emerald-500/10 flex items-center justify-center text-emerald-600 shrink-0">
-                  <Wallet className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">
-                    {t("dashboard.actions.recordTopup")}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {t("dashboard.actions.paymentReceived")}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            {isAdmin && (
-              <button
-                onClick={() => openQuickAction("member")}
-                className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
-              >
-                <div className="h-8 w-8 rounded-md bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0">
-                  <UserPlus className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">
-                    {t("dashboard.actions.addMember")}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {t("dashboard.actions.newMember")}
-                  </p>
-                </div>
-              </button>
-            )}
-
-            <Link
-              href={`/t/${tenantId}/settings`}
-              className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
-            >
-              <div className="h-8 w-8 rounded-md bg-amber-500/10 flex items-center justify-center text-amber-600 shrink-0">
-                <Settings className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">
-                  {t("dashboard.actions.settings")}
-                </p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {t("dashboard.actions.manageGroup")}
-                </p>
-              </div>
-            </Link>
-          </CardContent>
-        </Card>
+        <QuickActionsCard tenantId={tenantId} isAdmin={isAdmin} />
       </div>
 
       {/* This Month stats */}
@@ -423,7 +250,9 @@ export default function DashboardPage({
                           <p
                             className={cn(
                               "text-sm font-semibold tabular-nums",
-                              isOut ? "text-destructive" : "text-muted-foreground",
+                              isOut
+                                ? "text-destructive"
+                                : "text-muted-foreground",
                             )}
                           >
                             {isOut ? "-" : "+"}

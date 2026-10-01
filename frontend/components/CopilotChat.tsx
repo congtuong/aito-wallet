@@ -70,7 +70,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
         <ActionRegister key={i} action={action} />
       ))}
 
-      <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[linear-gradient(135deg,rgba(36,76,72,0.18),rgba(14,21,30,0.06))] px-4 py-3 shadow-[0_20px_60px_-40px_rgba(14,165,233,0.6)] backdrop-blur-sm">
+      <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/60 bg-card/80 px-4 py-3 shadow-sm backdrop-blur-sm">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="rounded-full bg-primary/10 text-primary hover:bg-primary/10">
@@ -104,7 +104,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-border/70 bg-card/90 shadow-[0_30px_90px_-50px_rgba(15,23,42,0.75)]">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-border/60 bg-card/95 shadow-lg">
         <CopilotConversation
           instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. When a user asks for a bank transfer QR, generate it with the dedicated tool instead of describing it manually. Always respond in English."
           labels={{

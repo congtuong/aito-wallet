@@ -1,10 +1,8 @@
 """Tests for Telegram authentication (TDD - RED phase)."""
 import uuid
-from datetime import datetime, timezone, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.telegram_bot.auth import (
     get_linked_member,
@@ -122,14 +120,9 @@ async def test_verify_link_token_valid(db_session, sample_user_id):
 
 @pytest.mark.asyncio
 async def test_verify_link_token_expired(mock_db_session):
-    """Test verifying an expired link token."""
-    # Mock expired link record
-    mock_link = MagicMock()
-    mock_link.user_id = uuid.uuid4()
-    mock_link.expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
-
+    """Test verifying an expired link token (UPDATE-claim returns nothing)."""
     mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_link
+    mock_result.first.return_value = None
     mock_db_session.execute.return_value = mock_result
 
     result = await verify_link_token(
@@ -142,9 +135,9 @@ async def test_verify_link_token_expired(mock_db_session):
 
 @pytest.mark.asyncio
 async def test_verify_link_token_not_found(mock_db_session):
-    """Test verifying a non-existent link token."""
+    """Test verifying a non-existent link token (UPDATE-claim returns nothing)."""
     mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = None
+    mock_result.first.return_value = None
     mock_db_session.execute.return_value = mock_result
 
     result = await verify_link_token(

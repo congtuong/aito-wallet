@@ -9,6 +9,7 @@ import {
   DialogDescription
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { E } from "@/lib/motion/tokens";
 import { Button } from "@/components/ui/button";
 import {
   PlusCircle,
@@ -97,7 +98,7 @@ export function QuickActionOverlay({
       gsap.fromTo(
         ".action-card",
         { y: 30, opacity: 0, scale: 0.9 },
-        { y: 0, opacity: 1, scale: 1, stagger: 0.1, duration: 0.5, ease: "power4.out", delay: 0.1 }
+        { y: 0, opacity: 1, scale: 1, stagger: 0.1, duration: 0.5, ease: E.expo, delay: 0.1 }
       );
     }
   }, [isOpen, activeAction]);
@@ -110,14 +111,14 @@ export function QuickActionOverlay({
     gsap.to(contentWrapperRef.current, {
       height: "auto",
       duration: 0.5,
-      ease: "power3.inOut",
+      ease: E.expo,
       overwrite: true
     });
 
     if (activeAction !== "none" && formsRef.current) {
       gsap.fromTo(formsRef.current,
         { y: 20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.4, ease: "power3.out", delay: 0.1 }
+        { y: 0, opacity: 1, duration: 0.4, ease: E.expo, delay: 0.1 }
       );
     }
   }, [activeAction]);
@@ -131,7 +132,7 @@ export function QuickActionOverlay({
       opacity: 0,
       stagger: 0.05,
       duration: 0.25,
-      ease: "power2.in",
+      ease: E.quint,
       onComplete: () => {
         if (wrapper) gsap.set(wrapper, { height: currentHeight });
         setActiveAction(type);
@@ -148,7 +149,7 @@ export function QuickActionOverlay({
         y: 20,
         opacity: 0,
         duration: 0.25,
-        ease: "power2.in",
+        ease: E.quint,
         onComplete: () => {
           if (wrapper) gsap.set(wrapper, { height: currentHeight });
           setActiveAction("none");
@@ -174,7 +175,7 @@ export function QuickActionOverlay({
     <Dialog open={isOpen} onOpenChange={(open) => !open && resetAndClose()}>
       <DialogContent
         className={cn(
-          "rounded-[3rem] border-none shadow-2xl p-0 overflow-hidden bg-background/95 backdrop-blur-2xl transition-all duration-500 ease-in-out dark:bg-slate-900/95",
+          "rounded-[3rem] border-none shadow-2xl p-0 overflow-hidden bg-background/95 backdrop-blur-2xl transition-all duration-500 ease-in-out dark:bg-card/95",
           activeAction === "none" ? "max-w-2xl" : "max-w-4xl"
         )}
       >
@@ -187,21 +188,21 @@ export function QuickActionOverlay({
                     variant="ghost"
                     size="sm"
                     onClick={handleBack}
-                    className="rounded-2xl h-12 w-12 p-0 bg-background/50 hover:bg-background border border-primary/5 hover:border-primary/20 transition-all dark:bg-slate-800/50 dark:hover:bg-slate-800"
+                    className="rounded-2xl h-12 w-12 p-0 bg-background/50 hover:bg-background border border-primary/5 hover:border-primary/20 transition-all dark:bg-card/50 dark:hover:bg-card"
                   >
                     <ChevronLeft className="h-6 w-6" />
                   </Button>
                 )}
               </div>
               <div className="flex-1 text-center">
-                <DialogTitle className="text-2xl md:text-3xl font-heading font-black tracking-tight bg-gradient-to-br from-slate-900 to-slate-600 dark:from-slate-100 dark:to-slate-400 bg-clip-text text-transparent">
+                <DialogTitle className="text-2xl md:text-3xl font-heading font-black tracking-tight bg-gradient-to-br from-foreground to-muted-foreground dark:from-foreground dark:to-muted-foreground bg-clip-text text-transparent">
                   {activeAction === "none" && t("quickAction.title")}
                   {activeAction === "expense" && t("quickAction.expense.title")}
                   {activeAction === "member" && t("quickAction.member.title")}
                   {activeAction === "topup" && t("quickAction.topup.title")}
                   {activeAction === "transfer" && t("quickAction.transfer.title")}
                 </DialogTitle>
-                <DialogDescription className="font-bold text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <DialogDescription className="font-bold text-xs md:text-sm text-muted-foreground dark:text-muted-foreground mt-1">
                   {activeAction === "none" && t("quickAction.desc")}
                   {activeAction === "expense" && t("quickAction.expense.desc")}
                   {activeAction === "member" && t("quickAction.member.desc")}
@@ -221,7 +222,7 @@ export function QuickActionOverlay({
               )}>
                 <button
                   onClick={() => handleActionSelect("expense")}
-                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
+                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/10 p-5 text-left hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10 transition-all duration-300 dark:bg-card/50"
                 >
                   <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <PlusCircle className="h-5 w-5 text-primary" />
@@ -233,10 +234,10 @@ export function QuickActionOverlay({
 
                 <button
                   onClick={() => handleActionSelect("transfer")}
-                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
+                  className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-violet-500/10 p-5 text-left hover:border-violet-500/30 hover:shadow-xl hover:shadow-violet-500/10 transition-all duration-300 dark:bg-card/50"
                 >
-                  <div className="h-10 w-10 rounded-xl bg-sky-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                    <Send className="h-5 w-5 text-sky-500" />
+                  <div className="h-10 w-10 rounded-xl bg-violet-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                    <Send className="h-5 w-5 text-violet-600 dark:text-violet-400" />
                   </div>
                   <p className="font-black text-base leading-tight mb-1">{t("quickAction.transfer.cardTitle")}</p>
                   <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.transfer.cardDesc")}</p>
@@ -246,10 +247,10 @@ export function QuickActionOverlay({
                 {isAdmin && (
                   <button
                     onClick={() => handleActionSelect("topup")}
-                    className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
+                    className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-accent/10 p-5 text-left hover:border-accent/30 hover:shadow-xl hover:shadow-accent/10 transition-all duration-300 dark:bg-card/50"
                   >
-                    <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                      <Wallet className="h-5 w-5 text-emerald-500" />
+                    <div className="h-10 w-10 rounded-xl bg-accent/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                      <Wallet className="h-5 w-5 text-accent" />
                     </div>
                     <p className="font-black text-base leading-tight mb-1">{t("quickAction.topup.cardTitle")}</p>
                     <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.topup.cardDesc")}</p>
@@ -260,10 +261,10 @@ export function QuickActionOverlay({
                 {isAdmin && (
                   <button
                     onClick={() => handleActionSelect("member")}
-                    className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-primary/5 p-5 text-left hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 dark:bg-slate-800/50"
+                    className="action-card opacity-0 translate-y-4 group relative h-40 rounded-[2rem] bg-card border border-amber-500/10 p-5 text-left hover:border-amber-500/30 hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-300 dark:bg-card/50"
                   >
-                    <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                      <UserPlus className="h-5 w-5 text-blue-500" />
+                    <div className="h-10 w-10 rounded-xl bg-amber-500/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                      <UserPlus className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                     </div>
                     <p className="font-black text-base leading-tight mb-1">{t("quickAction.member.cardTitle")}</p>
                     <p className="text-[10px] text-muted-foreground font-medium">{t("quickAction.member.cardDesc")}</p>
@@ -306,7 +307,7 @@ export function QuickActionOverlay({
                   <div className="py-2 pb-6">
                     {isMembersLoading ? (
                       <div className="flex flex-col items-center justify-center py-16 space-y-4">
-                        <Loader2 className="h-8 w-8 animate-spin text-emerald-500 opacity-50" />
+                        <Loader2 className="h-8 w-8 animate-spin text-accent opacity-50" />
                         <p className="text-xs font-bold text-muted-foreground animate-pulse">Fetching members...</p>
                       </div>
                     ) : (
@@ -325,7 +326,7 @@ export function QuickActionOverlay({
                   <div className="py-2 pb-6">
                     {isMembersLoading ? (
                       <div className="flex flex-col items-center justify-center py-16 space-y-4">
-                        <Loader2 className="h-8 w-8 animate-spin text-emerald-500 opacity-50" />
+                        <Loader2 className="h-8 w-8 animate-spin text-accent opacity-50" />
                         <p className="text-xs font-bold text-muted-foreground animate-pulse">Fetching members...</p>
                       </div>
                     ) : (

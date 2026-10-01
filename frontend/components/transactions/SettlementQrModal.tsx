@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import { toast } from "sonner";
-import QRCode from "qrcode";
-import { formatVnd, settlementApi } from "@/lib/api";
-import type { SettlementQrResponse, SettlementScope } from "@/lib/types";
+import { CheckCircle2, Loader2, Banknote, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, X, CheckCircle2, Landmark, Banknote } from "lucide-react";
+import { QrModal } from "@/components/ui/qr-modal";
+import { settlementApi, formatVnd } from "@/lib/api";
+import type { SettlementQrResponse, SettlementScope } from "@/lib/types";
 import { useLocale } from "@/lib/locale-context";
 
 function parseAmountInput(value: string): number {
@@ -49,7 +48,6 @@ export function SettlementQrModal({
   const [isCreating, setIsCreating] = useState(true);
   const [isConfirming, setIsConfirming] = useState(false);
   const [qrResponse, setQrResponse] = useState<SettlementQrResponse | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [customAmount, setCustomAmount] = useState("");
   const [showCustomInput, setShowCustomInput] = useState(false);
 
@@ -67,18 +65,6 @@ export function SettlementQrModal({
           });
         }
         setQrResponse(response);
-
-        if (response.qr_payload) {
-          const dataUrl = await QRCode.toDataURL(response.qr_payload, {
-            width: 400,
-            margin: 2,
-            color: {
-              dark: "#0f172a",
-              light: "#ffffff",
-            },
-          });
-          setQrDataUrl(dataUrl);
-        }
       } catch (error) {
         console.error(error);
         toast.error(t("settlement.qr.toast.createFailed"));
@@ -87,7 +73,7 @@ export function SettlementQrModal({
       }
     }
     init();
-  }, [tenantId, toMemberId, batchId, scope, t]);
+  }, [tenantId, toMemberId, batchId, scope, t, fromMemberId]);
 
   const handleConfirm = async (amount: number) => {
     if (!qrResponse || amount <= 0) return;
@@ -118,189 +104,205 @@ export function SettlementQrModal({
 
   const batch = qrResponse?.batch;
   const bankDetails = qrResponse?.bank_details;
-  const isMissingBankConfig = !qrDataUrl && !bankDetails;
-  const isPaid = batch?.status === "paid" || (batch?.remaining_amount !== undefined && batch.remaining_amount <= 0);
+  const isMissingBankConfig = !qrResponse?.qr_payload && !bankDetails;
+  const isPaid =
+    batch?.status === "paid" ||
+    (batch?.remaining_amount !== undefined && batch.remaining_amount <= 0);
 
-  return (
-    <div className="flex flex-col items-center p-8 space-y-6 bg-card rounded-[2.5rem]">
-      {/* Header */}
-      <div className="w-full flex items-center justify-between">
-        <h2 className="text-2xl font-black tracking-tight text-foreground">
-          {t("settlement.qr.title")}
-        </h2>
-        <button
-          onClick={onClose}
-          className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
-        >
-          <X className="h-4 w-4 text-muted-foreground" />
-        </button>
+  if (isPaid) {
+    return (
+      <div className="flex flex-col items-center p-8 space-y-6 bg-card rounded-[2.5rem]">
+        <div className="w-full flex items-center justify-between">
+          <h2 className="text-2xl font-black tracking-tight text-foreground">
+            {t("settlement.qr.title")}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4 text-muted-foreground" />
+          </button>
+        </div>
+        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-accent/10 border border-accent/20 w-full">
+          <CheckCircle2 className="h-10 w-10 text-accent" />
+          <span className="font-bold text-accent">
+            {t("settlement.qr.paid")}
+          </span>
+        </div>
+        <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+          {t("settlement.qr.footer")}
+        </p>
       </div>
+    );
+  }
 
-      {/* Summary */}
-      <div className="w-full text-center space-y-1">
-        <p className="text-sm text-muted-foreground font-medium">
+  if (isMissingBankConfig) {
+    return (
+      <div className="flex flex-col items-center p-8 space-y-6 bg-card rounded-[2.5rem]">
+        <div className="w-full flex items-center justify-between">
+          <h2 className="text-2xl font-black tracking-tight text-foreground">
+            {t("settlement.qr.title")}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4 text-muted-foreground" />
+          </button>
+        </div>
+        <p className="text-sm text-muted-foreground font-medium text-center">
           {t("settlement.qr.summary", {
             count: transferCount,
             name: toMemberName,
           })}
         </p>
-        {batch && batch.paid_amount > 0 && (
-          <p className="text-xs text-muted-foreground">
-            {t("settlement.qr.alreadyPaid", { amount: formatVnd(batch.paid_amount) })}
+        <p className="text-3xl font-black text-primary">
+          {formatVnd(batch?.remaining_amount ?? totalAmount)}
+        </p>
+        <div className="flex h-[300px] w-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-muted-foreground/30 bg-muted px-6 text-center">
+          <p className="text-sm font-semibold text-foreground">
+            {t("settlement.qr.bankNotConfigured")}
           </p>
-        )}
-        <p className="text-3xl font-black text-primary">{formatVnd(batch?.remaining_amount ?? totalAmount)}</p>
-      </div>
-
-      {isPaid ? (
-        /* Paid State */
-        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 w-full">
-          <CheckCircle2 className="h-10 w-10 text-emerald-600" />
-          <span className="font-bold text-emerald-600">
-            {t("settlement.qr.paid")}
-          </span>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t("settlement.qr.bankNotConfiguredHelp")}
+          </p>
         </div>
-      ) : (
-        <>
-          {/* QR Code */}
-          <div className="relative group">
-            <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
-            <div className="relative bg-white p-6 rounded-[2rem] shadow-2xl border border-primary/10">
-              {qrDataUrl ? (
-                <Image
-                  src={qrDataUrl}
-                  alt="VietQR Settlement"
-                  width={300}
-                  height={300}
-                  className="rounded-xl"
-                  unoptimized
-                />
-              ) : isMissingBankConfig ? (
-                <div className="flex h-[300px] w-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-muted-foreground/30 bg-muted px-6 text-center">
-                  <Landmark className="mb-3 h-8 w-8 text-muted-foreground" />
-                  <p className="text-sm font-semibold text-foreground">
-                    {t("settlement.qr.bankNotConfigured")}
-                  </p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {t("settlement.qr.bankNotConfiguredHelp")}
-                  </p>
-                </div>
+        <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+          {t("settlement.qr.bankNotConfiguredHelp")}
+        </p>
+      </div>
+    );
+  }
+
+  const footer = (
+    <>
+      <div className="w-full space-y-3">
+        {(isCreditor || isDebtor) && (
+          <>
+            <Button
+              className="w-full h-14 rounded-2xl bg-accent text-accent-foreground font-bold text-lg shadow-xl shadow-accent/20 hover:scale-[1.02] active:scale-95 transition-all"
+              onClick={() =>
+                handleConfirm(batch?.remaining_amount ?? totalAmount)
+              }
+              disabled={isConfirming}
+            >
+              {isConfirming ? (
+                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
               ) : (
-                <div className="w-[300px] h-[300px] flex items-center justify-center bg-muted rounded-xl">
-                  <p className="text-xs text-muted-foreground">
-                    {t("settlement.qr.missingQr")}
-                  </p>
-                </div>
+                <CheckCircle2 className="mr-2 h-5 w-5" />
               )}
-            </div>
-          </div>
+              {isDebtor
+                ? t("settlement.qr.markFullPaid")
+                : t("settlement.qr.confirmFull")}
+            </Button>
 
-          {/* Bank Details */}
-          {bankDetails && (
-            <div className="w-full p-4 rounded-2xl bg-muted/50 space-y-2">
-              <div className="flex items-center gap-2 mb-2">
-                <Landmark className="h-4 w-4 text-primary" />
-                <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">
-                  {t("settlement.qr.bankInfo")}
-                </span>
-              </div>
-              <p className="text-sm font-medium">
-                {bankDetails.bank_account_name}
-              </p>
-              <p className="text-sm text-muted-foreground font-mono">
-                {bankDetails.bank_account_number}
-              </p>
-            </div>
-          )}
-
-          {/* Actions */}
-          <div className="w-full space-y-3">
-            {(isCreditor || isDebtor) && (
-              <>
-                <Button
-                  className="w-full h-14 rounded-2xl bg-emerald-600 text-white font-bold text-lg shadow-xl shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition-all"
-                  onClick={() => handleConfirm(batch?.remaining_amount ?? totalAmount)}
-                  disabled={isConfirming}
-                >
-                  {isConfirming ? (
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="mr-2 h-5 w-5" />
-                  )}
-                  {isDebtor
-                    ? t("settlement.qr.markFullPaid")
-                    : t("settlement.qr.confirmFull")}
-                </Button>
-
-                {!showCustomInput ? (
+            {!showCustomInput ? (
+              <Button
+                variant="outline"
+                className="w-full h-12 rounded-2xl font-bold"
+                onClick={() => setShowCustomInput(true)}
+              >
+                <Banknote className="mr-2 h-4 w-4" />
+                {isDebtor
+                  ? t("settlement.qr.markPartialPaid")
+                  : t("settlement.qr.partialPayment")}
+              </Button>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder={t("settlement.qr.enterAmount")}
+                    value={customAmount}
+                    onChange={(e) =>
+                      setCustomAmount(e.target.value.replace(/[^\d]/g, ""))
+                    }
+                    className="h-12 rounded-xl font-mono"
+                  />
                   <Button
-                    variant="outline"
-                    className="w-full h-12 rounded-2xl font-bold"
-                    onClick={() => setShowCustomInput(true)}
+                    className="h-12 rounded-xl px-6 font-bold shrink-0"
+                    onClick={() =>
+                      handleConfirm(parseAmountInput(customAmount))
+                    }
+                    disabled={
+                      isConfirming || parseAmountInput(customAmount) <= 0
+                    }
                   >
-                    <Banknote className="mr-2 h-4 w-4" />
-                    {isDebtor
-                      ? t("settlement.qr.markPartialPaid")
-                      : t("settlement.qr.partialPayment")}
-                  </Button>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder={t("settlement.qr.enterAmount")}
-                        value={customAmount}
-                        onChange={(e) => setCustomAmount(e.target.value.replace(/[^\d]/g, ""))}
-                        className="h-12 rounded-xl font-mono"
-                      />
-                      <Button
-                        className="h-12 rounded-xl px-6 font-bold shrink-0"
-                        onClick={() => handleConfirm(parseAmountInput(customAmount))}
-                        disabled={isConfirming || parseAmountInput(customAmount) <= 0}
-                      >
-                        {isConfirming ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          t("settlement.qr.apply")
-                        )}
-                      </Button>
-                    </div>
-                    {customAmount && parseAmountInput(customAmount) > 0 && (
-                      <p className="text-xs text-muted-foreground">
-                        {formatVnd(parseAmountInput(customAmount))}
-                      </p>
+                    {isConfirming ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      t("settlement.qr.apply")
                     )}
-                    {(() => {
-                      const remaining = batch?.remaining_amount ?? totalAmount;
-                      const over = parseAmountInput(customAmount) - remaining;
-                      if (customAmount && over > 0) {
-                        return (
-                          <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-300">
-                            <p className="font-bold">{t("settlement.qr.overpaymentWarning")}</p>
-                            <p className="mt-1">
-                              {t("settlement.qr.creditCreated", {
-                                amount: formatVnd(over),
-                              })}
-                            </p>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
+                  </Button>
+                </div>
+                {customAmount && parseAmountInput(customAmount) > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {formatVnd(parseAmountInput(customAmount))}
+                  </p>
                 )}
-              </>
+                {(() => {
+                  const remaining = batch?.remaining_amount ?? totalAmount;
+                  const over = parseAmountInput(customAmount) - remaining;
+                  if (customAmount && over > 0) {
+                    return (
+                      <div className="rounded-xl bg-accent/10 border border-accent/20 p-3 text-xs text-accent">
+                        <p className="font-bold">
+                          {t("settlement.qr.overpaymentWarning")}
+                        </p>
+                        <p className="mt-1">
+                          {t("settlement.qr.creditCreated", {
+                            amount: formatVnd(over),
+                          })}
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
             )}
-          </div>
-        </>
-      )}
-
-      <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
-        {isMissingBankConfig
-          ? t("settlement.qr.bankNotConfiguredHelp")
-          : t("settlement.qr.footer")}
+          </>
+        )}
+      </div>
+      <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4 mt-4">
+        {t("settlement.qr.footer")}
       </p>
-    </div>
+    </>
+  );
+
+  return (
+    <QrModal
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title={t("settlement.qr.title")}
+      description={t("settlement.qr.summary", {
+        count: transferCount,
+        name: toMemberName,
+      })}
+      amount={batch?.remaining_amount ?? totalAmount}
+      recipient={{ name: toMemberName }}
+      qrPayload={qrResponse?.qr_payload ?? ""}
+      bankInfo={
+        bankDetails
+          ? {
+              accountHolder: bankDetails.bank_account_name,
+              accountNumber: bankDetails.bank_account_number,
+              bankName: bankDetails.bank_bin,
+            }
+          : null
+      }
+      footer={(isCreditor || isDebtor) ? footer : (
+        <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+          {t("settlement.qr.footer")}
+        </p>
+      )}
+    />
   );
 }

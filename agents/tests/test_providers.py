@@ -69,7 +69,6 @@ class TestKeyResolution:
         from app.agent.providers import resolve_api_key
         from app.models.user_api_key import UserApiKey
         from app.crypto import encrypt_key
-        from sqlalchemy import select
         import uuid
 
         user_id = uuid.uuid4()

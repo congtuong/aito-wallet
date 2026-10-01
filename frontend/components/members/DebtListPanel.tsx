@@ -2,18 +2,18 @@
 
 import { useEffect, useState } from "react";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+  SidePanel,
+  SidePanelHeader,
+  SidePanelTitle,
+  SidePanelDescription,
+} from "@/components/ui/side-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { settlementApi, formatVnd } from "@/lib/api";
 import type { AllPairsResponse, DebtPair, TransferInPair } from "@/lib/types";
 import { useLocale } from "@/lib/locale-context";
+import { useDelayedUnmount } from "@/lib/hooks/use-delayed-unmount";
 import {
   ArrowUpRight,
   ArrowDownLeft,
@@ -49,8 +49,7 @@ export function DebtListPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // QR modal state for "I owe" settle action
-  const [settleOpen, setSettleOpen] = useState(false);
+  // QR modal: open while `settlePair` is non-null; closing clears it.
   const [settlePair, setSettlePair] = useState<DebtPair | null>(null);
 
   const fetchData = async (id: string) => {
@@ -78,17 +77,19 @@ export function DebtListPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, tenantId, memberId]);
 
+  // Defer unmount so SidePanel can play its close animation.
+  const keepMounted = useDelayedUnmount(open);
+  if (!keepMounted) return null;
+
   const totalOwed = data?.owed.reduce((sum, p) => sum + p.remaining_amount, 0) ?? 0;
   const totalOwedBy = data?.owed_by.reduce((sum, p) => sum + p.remaining_amount, 0) ?? 0;
   const net = totalOwedBy - totalOwed;
 
   const handleSettle = (pair: DebtPair) => {
     setSettlePair(pair);
-    setSettleOpen(true);
   };
 
   const handleSettleSuccess = () => {
-    setSettleOpen(false);
     setSettlePair(null);
     toast.success(t("debts.settleSuccess") || "Settlement recorded");
     if (memberId) fetchData(memberId);
@@ -125,89 +126,87 @@ export function DebtListPanel({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent
-          side="right"
-          showCloseButton
-          className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:md:max-w-3xl data-[side=right]:xl:max-w-[90rem] p-0 flex flex-col"
-        >
-          <SheetHeader className="p-6 border-b border-border bg-card/40">
-            <SheetTitle className="text-xl font-semibold flex items-center gap-2">
-              <Receipt className="h-5 w-5 text-primary" />
-              {t("debts.panelTitle") || "Debt pairs"}
-              {memberName && (
-                <span className="text-muted-foreground font-normal">
-                  · {memberName}
-                </span>
-              )}
-            </SheetTitle>
-            <SheetDescription>
-              {t("debts.panelSubtitle") ||
-                "All outstanding debt pairs involving this member, broken out by counterparty."}
-            </SheetDescription>
-            {!loading && data && (
-              <div className="grid grid-cols-3 gap-3 pt-4">
-                <SummaryTile
-                  label={t("debts.iOwe") || "I owe"}
-                  amount={totalOwed}
-                  tone="destructive"
-                  icon={<ArrowUpRight className="h-4 w-4" />}
-                />
-                <SummaryTile
-                  label={t("debts.owedToMe") || "Owed to me"}
-                  amount={totalOwedBy}
-                  tone="emerald"
-                  icon={<ArrowDownLeft className="h-4 w-4" />}
-                />
-                <SummaryTile
-                  label={t("debts.netPosition") || "Net"}
-                  amount={net}
-                  tone={net >= 0 ? "emerald" : "destructive"}
-                  icon={null}
-                />
-              </div>
+      <SidePanel
+        open={open}
+        onClose={() => onOpenChange(false)}
+        ariaLabel={t("debts.panelTitle") || "Debt pairs"}
+      >
+        <SidePanelHeader className="p-6">
+          <SidePanelTitle className="text-xl font-semibold flex items-center gap-2">
+            <Receipt className="h-5 w-5 text-primary" />
+            {t("debts.panelTitle") || "Debt pairs"}
+            {memberName && (
+              <span className="text-muted-foreground font-normal">
+                · {memberName}
+              </span>
             )}
-          </SheetHeader>
+          </SidePanelTitle>
+          <SidePanelDescription>
+            {t("debts.panelSubtitle") ||
+              "All outstanding debt pairs involving this member, broken out by counterparty."}
+          </SidePanelDescription>
+          {!loading && data && (
+            <div className="grid grid-cols-3 gap-3 pt-4">
+              <SummaryTile
+                label={t("debts.iOwe") || "I owe"}
+                amount={totalOwed}
+                tone="destructive"
+                icon={<ArrowUpRight className="h-4 w-4" />}
+              />
+              <SummaryTile
+                label={t("debts.owedToMe") || "Owed to me"}
+                amount={totalOwedBy}
+                tone="emerald"
+                icon={<ArrowDownLeft className="h-4 w-4" />}
+              />
+              <SummaryTile
+                label={t("debts.netPosition") || "Net"}
+                amount={net}
+                tone={net >= 0 ? "emerald" : "destructive"}
+                icon={null}
+              />
+            </div>
+          )}
+        </SidePanelHeader>
 
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-16 gap-3">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">
-                  {t("common.loading") || "Loading..."}
-                </p>
-              </div>
-            ) : error ? (
-              <div className="text-center py-10 text-sm text-destructive">
-                {error}
-              </div>
-            ) : data ? (
-              <>
-                <DebtSection
-                  title={t("debts.iOwe") || "I owe"}
-                  emptyText={t("debts.iOweEmpty") || "No outstanding debts."}
-                  pairs={data.owed}
-                  direction="owe"
-                  onSettle={handleSettle}
-                  onSettleAll={
-                    data.owed.length > 1 ? handleSettleAll : undefined
-                  }
-                />
-                <DebtSection
-                  title={t("debts.owedToMe") || "Owed to me"}
-                  emptyText={
-                    t("debts.owedToMeEmpty") || "No one owes this member."
-                  }
-                  pairs={data.owed_by}
-                  direction="owed"
-                  onSettle={undefined}
-                  onSettleAll={undefined}
-                />
-              </>
-            ) : null}
-          </div>
-        </SheetContent>
-      </Sheet>
+        <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">
+                {t("common.loading") || "Loading..."}
+              </p>
+            </div>
+          ) : error ? (
+            <div className="text-center py-10 text-sm text-destructive">
+              {error}
+            </div>
+          ) : data ? (
+            <>
+              <DebtSection
+                title={t("debts.iOwe") || "I owe"}
+                emptyText={t("debts.iOweEmpty") || "No outstanding debts."}
+                pairs={data.owed}
+                direction="owe"
+                onSettle={handleSettle}
+                onSettleAll={
+                  data.owed.length > 1 ? handleSettleAll : undefined
+                }
+              />
+              <DebtSection
+                title={t("debts.owedToMe") || "Owed to me"}
+                emptyText={
+                  t("debts.owedToMeEmpty") || "No one owes this member."
+                }
+                pairs={data.owed_by}
+                direction="owed"
+                onSettle={undefined}
+                onSettleAll={undefined}
+              />
+            </>
+          ) : null}
+        </div>
+      </SidePanel>
 
       {settlePair && (
         <SettlementQrModal
@@ -219,10 +218,7 @@ export function DebtListPanel({
           isCreditor={false}
           fromMemberId={memberId ?? undefined}
           onSuccess={handleSettleSuccess}
-          onClose={() => {
-            setSettleOpen(false);
-            setSettlePair(null);
-          }}
+          onClose={() => setSettlePair(null)}
         />
       )}
     </>
@@ -243,7 +239,7 @@ function SummaryTile({
   const toneClass =
     tone === "destructive"
       ? "text-destructive"
-      : "text-emerald-600 dark:text-emerald-400";
+      : "text-accent dark:text-accent";
   return (
     <div className="rounded-lg border border-border bg-card p-3 space-y-1">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -330,7 +326,7 @@ function PairRow({
   const toneClass =
     direction === "owe"
       ? "text-destructive"
-      : "text-emerald-600 dark:text-emerald-400";
+      : "text-accent dark:text-accent";
   const amountPrefix = direction === "owe" ? "-" : "+";
   const hasTransfers = pair.transfers && pair.transfers.length > 0;
 
@@ -360,7 +356,7 @@ function PairRow({
               {pair.paid_amount > 0 && (
                 <>
                   {" · "}
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-accent dark:text-accent">
                     {formatVnd(pair.paid_amount)} paid
                   </span>
                 </>
@@ -418,7 +414,7 @@ function TransferLine({
   const toneClass =
     direction === "owe"
       ? "text-destructive"
-      : "text-emerald-600 dark:text-emerald-400";
+      : "text-accent dark:text-accent";
   const amountPrefix = direction === "owe" ? "-" : "+";
   const dateLabel = new Date(transfer.created_at).toLocaleDateString();
   const statusBadge = <StatusBadge status={transfer.status} />;
@@ -457,7 +453,7 @@ function StatusBadge({ status }: { status: string }) {
     return (
       <Badge
         variant="secondary"
-        className="bg-amber-500/10 text-amber-700 dark:text-amber-400 rounded-md"
+        className="bg-accent/10 text-accent dark:text-accent rounded-md"
         title="Pending"
       >
         <CircleDashed className="h-3 w-3" />
@@ -468,7 +464,7 @@ function StatusBadge({ status }: { status: string }) {
     return (
       <Badge
         variant="secondary"
-        className="bg-sky-500/10 text-sky-700 dark:text-sky-400 rounded-md"
+        className="bg-accent/10 text-accent dark:text-accent rounded-md"
         title="In review"
       >
         <Loader2 className="h-3 w-3" />

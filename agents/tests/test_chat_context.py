@@ -2,12 +2,10 @@
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from fastapi import FastAPI
 from httpx import AsyncClient, ASGITransport
 
 from app.auth import get_current_user
 from app.main import app
-from app.database import get_db
 
 
 @pytest.mark.asyncio

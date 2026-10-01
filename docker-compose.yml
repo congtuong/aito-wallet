@@ -112,17 +112,6 @@ services:
     networks:
       - internal
 
-  qdrant:
-    image: qdrant/qdrant:latest
-    restart: always
-    ports:
-      - "6333:6333"
-    volumes:
-      - ./data/qdrant:/qdrant/storage
-    networks:
-      - internal
-      - default
-
   agents:
     build: ./agents
     restart: always
@@ -135,6 +124,7 @@ services:
       - MCP_URL=http://mcp:8002/mcp
       - MCP_API_KEY=${MCP_API_KEY}
       - QDRANT_URL=http://qdrant:6333
+      - PROFILE_BACKEND=postgres
     depends_on:
       db:
         condition: service_healthy
@@ -148,6 +138,23 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    networks:
+      - internal
+      - default
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.0
+    restart: always
+    ports:
+      - "6333:6333"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "exit 0"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - internal
       - default

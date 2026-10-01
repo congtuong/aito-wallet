@@ -143,7 +143,8 @@ async def test_edit_member_name(db_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_remove_member(db_session: AsyncSession):
-    """Removing a member should delete their record."""
+    """Removing a member soft-deletes (archive) — the row is preserved
+    with ``archived_at`` set so historical transfers / events still resolve."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
@@ -167,7 +168,11 @@ async def test_remove_member(db_session: AsyncSession):
 
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     retrieved = await member_repo.get_by_id(member.id)
-    assert retrieved is None
+    assert retrieved is not None
+    assert retrieved.archived_at is not None
+    # Soft-deleted members are excluded from the default list.
+    active_members, _ = await member_service.list(tenant.id)
+    assert member.id not in {m.id for m in active_members}
 
 
 @pytest.mark.asyncio

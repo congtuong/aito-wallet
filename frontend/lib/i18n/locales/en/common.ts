@@ -16,4 +16,9 @@ export const common: Dictionary = {
   'common.selectGroup': 'Select Group',
   'common.goBack': 'Go Back',
   'common.unknown': 'Unknown',
+  'common.cancel': 'Cancel',
+  'common.delete': 'Delete',
+  'common.events': 'Events',
+  'common.skip': 'Skip',
+  'common.later': 'Later',
 };

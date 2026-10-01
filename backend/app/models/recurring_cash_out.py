@@ -11,8 +11,12 @@ class RecurringCashOut(Base, BaseMixin):
     __tablename__ = "recurring_cash_outs"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
-    paid_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
+    )
+    paid_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_members.id"), nullable=True
+    )
     title: Mapped[str] = mapped_column(String)
     category: Mapped[str] = mapped_column(
         String

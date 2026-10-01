@@ -11,6 +11,21 @@ import {
 import { authApi, ApiError } from './api'
 import type { AuthResponse, UserResponse } from './types'
 
+/** Decode the `role` claim from a JWT without verifying it. Used only to
+ * decide which UI fetches to issue (e.g. skip /api/auth/me for ghost
+ * sessions). Trust comes from the server-side signature check. */
+function jwtRole(token: string | null): string | null {
+  if (!token) return null
+  const parts = token.split('.')
+  if (parts.length < 2) return null
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof payload.role === 'string' ? payload.role : null
+  } catch {
+    return null
+  }
+}
+
 interface AuthContextValue {
   user: UserResponse | null
   accessToken: string | null
@@ -23,6 +38,7 @@ interface AuthContextValue {
     name: string,
     phone?: string,
   ) => Promise<void>
+  saveSession: (response: AuthResponse) => Promise<void>
   logout: () => void
 }
 
@@ -50,21 +66,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
 
   useEffect(() => {
-    // Only fetch if we have a token but no user yet
-    // Skip if we're in a ghost portal as ghost tokens are restricted and don't have a regular user profile
-    const isGhostPath = typeof window !== 'undefined' && window.location.pathname.includes('/share/dashboard')
+    // Only fetch /me for non-ghost tokens. Ghost JWTs live in the same
+    // `accessToken` slot but the backend rejects /me for them with 403,
+    // so we skip the call entirely to avoid a wasted round trip + a
+    // confusing log entry.
+    const role = jwtRole(accessToken)
 
-    if (accessToken && !user && !isGhostPath) {
+    if (accessToken && !user && role !== 'ghost') {
       setIsLoading(true)
       authApi
         .me()
         .then(setUser)
         .catch((err) => {
-          // Only clear tokens on 401 (expired/invalid token)
-          // Don't clear on 403 (ghost token is valid but unauthorized for /me)
-          // or network errors (temporary issues shouldn't log user out)
+          // Only clear tokens on 401 (expired/invalid token).
+          // Don't clear on 403 or network errors — those are temporary
+          // and shouldn't log the user out.
           const status = err instanceof ApiError ? err.status : 0
-          if (!isGhostPath && status === 401) {
+          if (status === 401) {
             localStorage.removeItem('accessToken')
             localStorage.removeItem('refreshToken')
             setAccessToken(null)
@@ -135,6 +153,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [handleAuth],
   )
 
+  const saveSession = useCallback(async (response: AuthResponse) => {
+    // Store tokens + fetch me. Used by flows where the backend already
+    // returned an AuthResponse (e.g. /api/join/claim). Mirrors the
+    // shape of `handleAuth` but without re-fetching tokens.
+    setIsLoading(true)
+    try {
+      localStorage.setItem('accessToken', response.access_token)
+      localStorage.setItem('refreshToken', response.refresh_token)
+      setAccessToken(response.access_token)
+      setRefreshToken(response.refresh_token)
+      window.dispatchEvent(new Event('auth-token-updated'))
+      try {
+        const me = await authApi.me()
+        setUser(me)
+      } catch (err) {
+        const status =
+          err instanceof ApiError ? err.status : 0
+        if (status === 401) {
+          localStorage.removeItem('accessToken')
+          localStorage.removeItem('refreshToken')
+          setAccessToken(null)
+          setRefreshToken(null)
+          setUser(null)
+        }
+      }
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
   const logout = useCallback(() => {
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
@@ -155,7 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, login, register, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, login, register, saveSession, logout }}
     >
       {children}
     </AuthContext.Provider>

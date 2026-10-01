@@ -132,7 +132,6 @@ async def settle_all_debts(
 
         # Refresh with selectinload so the transfers relationship is populated
         # for both freshly created and existing batches (avoids async lazy-load).
-        from sqlalchemy.orm import selectinload
         await db.refresh(batch, attribute_names=["transfers"])
 
         if not batch.transfers:
@@ -412,7 +411,7 @@ async def _resolve_bank_details(
     # 2. Tenant default bank config
     stmt = select(BankConfig).where(
         BankConfig.tenant_id == batch.tenant_id,
-        BankConfig.is_default == True,
+        BankConfig.is_default.is_(True),
     )
     result = await db.execute(stmt)
     default_config = result.scalar_one_or_none()

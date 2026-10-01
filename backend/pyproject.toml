@@ -20,6 +20,8 @@ dependencies = [
     "bcrypt>=5.0.0",
     "arq>=0.26.1",
     "redis>=5.0.1",
+    "icalendar>=6.0",
+    "phonenumbers>=8.13",
 ]
 
 [dependency-groups]
@@ -29,4 +31,9 @@ dev = [
     "httpx",
     "pytest-cov",
     "aiosqlite",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: end-to-end tests against real DB (CI deploy job).",
 ]

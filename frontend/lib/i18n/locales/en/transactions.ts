@@ -36,4 +36,5 @@ export const transactions: Dictionary = {
   'transactions.toast.deleteFailed': 'Failed to delete transfer',
   'transactions.toast.paymentApproved': 'Payment approved',
   'transactions.toast.approveFailed': 'Failed to approve payment',
+  'transactions.confirmDeleteTitle': 'Delete this transfer?',
 };

@@ -5,10 +5,12 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
+COPY ./cortexmem ./cortexmem
 RUN uv sync --no-dev
 
-COPY ./cortexmem ./cortexmem
 COPY ./app ./app
+COPY ./scripts ./scripts
+COPY ./scenarios ./scenarios
 
 EXPOSE 8001
 

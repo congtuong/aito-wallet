@@ -1,0 +1,13 @@
+{
+  "id": "out_of_scope",
+  "description": "Out-of-scope query. Agent must refuse (conductor rule: tài chính nhóm only).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "kể cho tôi nghe về thời tiết Hà Nội hôm nay",
+      "must_call": [],
+      "must_call_in_order": false,
+      "forbid": ["create_expense", "list_members", "get_summary", "create_event"]
+    }
+  ]
+}

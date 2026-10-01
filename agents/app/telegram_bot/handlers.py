@@ -8,7 +8,6 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-import secrets
 from telegram import Update, Message as TelegramMessage, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ContextTypes

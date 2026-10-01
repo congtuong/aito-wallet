@@ -1,0 +1,16 @@
+{
+  "id": "image_bill",
+  "description": "Picture bill: parse attached PNG and create expense (expense module).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "Tạo expense từ ảnh hóa đơn này giúp tôi. Alice trả, chia đều cho cả nhóm. Tạo đi.",
+      "images": [
+        "scripts/test_receipt.png"
+      ],
+      "must_call": [
+        "create_expense"
+      ]
+    }
+  ]
+}

@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from agno.run.agent import RunEvent
 from telegram import Update, User, Chat, Message
-from telegram.ext import Application
 
 from app.telegram_bot.handlers import (
     handle_start,
@@ -16,7 +15,6 @@ from app.telegram_bot.handlers import (
     handle_text_message,
     handle_photo_message,
 )
-from app.telegram_bot.auth import get_linked_member
 
 
 @pytest.fixture

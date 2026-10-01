@@ -1,0 +1,17 @@
+{
+  "id": "add_new_member",
+  "description": "Multi-turn add member: agent must confirm before creating (member-operations sub-workflow A).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "thêm Eve vào nhóm, số điện thoại 0901234567",
+      "must_call": []
+    },
+    {
+      "user_msg": "ok thêm đi",
+      "must_call": [
+        "add_member"
+      ]
+    }
+  ]
+}

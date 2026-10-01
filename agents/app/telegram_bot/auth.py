@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.telegram_link import TelegramLink
@@ -125,28 +125,40 @@ async def verify_link_token(
     db: AsyncSession,
     token: str,
 ) -> dict[str, Any] | None:
-    """Verify a link token and return user info.
+    """Atomically claim a link token and return user info.
+
+    Performs a single SQL UPDATE that requires:
+      - token matches
+      - used_at is NULL (not yet consumed)
+      - expires_at is in the future
+
+    Stamps `used_at` on success and returns user/tenant info. Returns
+    None when the token is unknown, expired, or already consumed.
 
     Args:
         db: Database session
         token: Link token
 
     Returns:
-        User info dict or None if invalid/expired
+        User info dict or None if invalid/expired/already-used
     """
     from app.models.telegram_link_token import TelegramLinkToken
 
-    stmt = select(TelegramLinkToken).where(TelegramLinkToken.token == token)
-    result = await db.execute(stmt)
-    link_token = result.scalar_one_or_none()
-
-    if not link_token or link_token.is_expired:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    claim_result = await db.execute(
+        update(TelegramLinkToken)
+        .where(
+            TelegramLinkToken.token == token,
+            TelegramLinkToken.used_at.is_(None),
+            TelegramLinkToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(TelegramLinkToken.user_id, TelegramLinkToken.tenant_id)
+    )
+    row = claim_result.first()
+    if row is None:
         return None
-
-    return {
-        "user_id": link_token.user_id,
-        "tenant_id": link_token.tenant_id,
-    }
+    return {"user_id": row.user_id, "tenant_id": row.tenant_id}
 
 
 async def link_telegram_account(

@@ -1,0 +1,61 @@
+{
+  "id": "long_badminton_night",
+  "description": "Full evening scenario: record → member add → close → settle → confirm → activity log (10 turns).",
+  "model": "azure/gpt-6-luna",
+  "turns": [
+    {
+      "user_msg": "tạo expense cầu sân 400k, Alice trả, chia đều 4 người. Tạo đi.",
+      "must_call": [
+        "create_expense"
+      ]
+    },
+    {
+      "user_msg": "thêm Eve vào nhóm, SĐT 0901112222",
+      "must_call": []
+    },
+    {
+      "user_msg": "ok thêm đi",
+      "must_call": [
+        "add_member"
+      ]
+    },
+    {
+      "user_msg": "ok tiếp tục expense cầu sân, chia 5 người (Alice, Bob, Cuong, Dung, Eve), Alice trả",
+      "must_call": [
+        "validate_cash_out"
+      ]
+    },
+    {
+      "user_msg": "ok tạo expense luôn",
+      "must_call": [
+        "create_expense"
+      ]
+    },
+    {
+      "user_msg": "đóng expense cầu sân vừa tạo",
+      "must_call": [
+        "close_expense"
+      ]
+    },
+    {
+      "user_msg": "tạo QR settle hết nợ cho Alice",
+      "must_call": [
+        "settle_all_debts",
+        "bulk_create_net_settlements"
+      ],
+      "must_call_in_order": false
+    },
+    {
+      "user_msg": "xác nhận batch settlement",
+      "must_call": [
+        "confirm_settlement"
+      ]
+    },
+    {
+      "user_msg": "xem activity log",
+      "must_call": [
+        "get_activity_log"
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import mermaid from "mermaid";
 import gsap from "gsap";
+import { E } from "@/lib/motion/tokens";
 
 mermaid.initialize({
   startOnLoad: true,
@@ -67,7 +68,7 @@ export function Mermaid({ chart }: MermaidProps) {
                 {
                   strokeDashoffset: 0,
                   duration: 0.8,
-                  ease: "power2.inOut",
+                  ease: E.quint,
                   delay: 0.8 // Start after nodes begin to appear
                 }
               );

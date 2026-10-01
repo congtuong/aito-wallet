@@ -42,4 +42,7 @@ export const debts: Dictionary = {
   'debts.owedToMeEmpty': 'Không ai nợ thành viên này.',
   'debts.netPosition': 'Ròng',
   'debts.settleSuccess': 'Đã ghi nhận tất toán',
+  'debts.summary.count': '{count} khoản nợ',
+  'debts.summary.openCount': '{count} chưa đóng',
+  'debts.empty.title': 'Chưa có gì cần tất toán',
 };

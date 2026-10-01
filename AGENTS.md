@@ -68,3 +68,28 @@ CourtPay is a multi-service badminton group finance platform. It combines a Fast
 Production deployment is organized around `docker-compose.prod.yml` plus the `nginx/` reverse proxy. Local `docker-compose.yml` also runs auxiliary `agents` and `mcp` services, so changes to API contracts may affect more than the frontend.
 
 <!-- MANUAL: Custom project notes can be added below -->
+
+## Code conventions
+
+These rules are not derivable from code and are enforced across all service directories (`backend/`, `frontend/`, `agents/`, `mcp/`).
+
+### Git staging — never sweep
+
+`git add -A` and `git add .` are banned. They sweep unrelated work (other agents' in-progress changes, plans/reports from other sessions, build artifacts, secrets, large binaries) into one commit.
+
+Always stage explicit paths. After staging, run `git diff --staged --name-only` and verify the list matches the work you actually did. If too much got staged, recover with `git restore --staged <path>` (or `.` to unstage all, preserving the working tree). Per-area detail lives in the relevant `CLAUDE.md` (e.g. `frontend/CLAUDE.md`).
+
+### File naming
+
+- TypeScript / Python / shell source files: kebab-case (`use-finance-actions.ts`, `bank-transfer.ts`, `build_and_push.sh`).
+- React components: PascalCase exported names, but the file itself stays kebab-case (`MembersListView.tsx`, not `membersListView.tsx`).
+- Hooks: kebab-case with `use-` prefix (`use-paginated-data.ts`).
+- Tests: colocated `*.test.ts(x)` next to source, not in a sibling `__tests__/` directory unless the area already does so.
+
+### Committing doc changes
+
+Markdown lives at repo root (`README.md`, `PLAN.md`, `DEVELOPMENT.md`, `AGENTS.md`, `TUTORIAL.md`) and per-area (`backend/AGENTS.md`, `frontend/AGENTS.md`, `frontend/CLAUDE.md`). Do not commit a `docs/` directory unless the user explicitly asks — the convention is root-level. Plans and reports live under `plans/` and are stateful; treat them separately from evergreen docs.
+
+### Pre-commit failures
+
+If `pre-commit` blocks a commit because of pre-existing lint errors unrelated to your change, the work is still yours to land — bypass with `--no-verify` and note the pre-existing failures in the commit body. Never silently `--no-verify`; the commit message must record why.

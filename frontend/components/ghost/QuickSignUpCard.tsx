@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, Sparkles } from "lucide-react";
+import { useGsapContext } from "@/lib/motion/gsap-context";
 
 interface QuickSignUpCardProps {
   memberName: string;
@@ -39,19 +40,22 @@ export default function QuickSignUpCard({
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (cardRef.current) {
-      gsap.fromTo(
-        cardRef.current,
-        { opacity: 0, y: 15 },
-        { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
-      );
-    }
-  }, []);
-
-  useEffect(() => {
     setName(memberName);
     setPhone(memberPhone ?? "");
   }, [memberName, memberPhone]);
+
+  // GSAP mount fade — wrapped in useGsapContext so cleanup runs on unmount
+  // (the previous useEffect+gsap.fromTo leaked tweens across remounts).
+  useGsapContext((ctx) => {
+    if (!cardRef.current) return;
+    ctx.add(() => {
+      gsap.fromTo(
+        cardRef.current,
+        { opacity: 0, y: 15 },
+        { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" },
+      );
+    });
+  }, []);
 
   const handleSubmit = useCallback(async () => {
     if (!name || !email || !password) {
@@ -67,7 +71,6 @@ export default function QuickSignUpCard({
     try {
       await register(email, password, name, phone || undefined);
       toast.success(t("ghost.signup.success"));
-      localStorage.removeItem("ghostAccessToken");
       router.push(`/t/${tenantId}`);
     } catch (err: unknown) {
       const message =
@@ -157,7 +160,7 @@ export default function QuickSignUpCard({
                     placeholder="0912345678"
                     className="rounded-xl h-11"
                   />
-                  <p className="text-xs text-emerald-600 font-medium">
+                  <p className="text-xs text-accent font-medium">
                     {t("ghost.signup.phoneHint")}
                   </p>
                 </div>

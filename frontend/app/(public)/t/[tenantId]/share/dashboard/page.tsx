@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ghostApi,
@@ -10,39 +10,44 @@ import {
   formatVnd,
 } from "@/lib/api";
 import {
-  MemberResponse,
-  TransferResponse,
-  BankTransferQRResponse,
-  DebtPair,
-} from "@/lib/types";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+  captureShareTokenFromUrl,
+  getShareToken,
+  clearShareToken,
+} from "@/lib/share-token";
+import { MemberResponse, TransferResponse, DebtPair } from "@/lib/types";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState } from "@/components/ui/empty-state";
+import { QrModal } from "@/components/ui/qr-modal";
+import { MemberInitialAvatar } from "@/components/ui/member-initial-avatar";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
+import QuickSignUpCard from "@/components/ghost/QuickSignUpCard";
+import { GhostCalendarSection } from "@/components/ghost/GhostCalendarSection";
+import { NumberTicker } from "@/components/motion/NumberTicker";
+import { TabTransition } from "@/components/motion/TabTransition";
+import { isMissingBankConfigError } from "@/lib/qr-bank-config";
 import { toast } from "sonner";
 import {
   Wallet,
-  ArrowUpRight,
   History,
   CheckCircle2,
   AlertCircle,
   LogOut,
-  ArrowRight,
   RefreshCw,
   QrCode,
-  X,
+  ChevronDown,
+  ArrowUpRight,
+  HandCoins,
 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
-import { isMissingBankConfigError } from "@/lib/qr-bank-config";
-import gsap from "gsap";
-import QRCode from "qrcode";
-import { PaginationControls } from "@/components/ui/pagination-controls";
-import QuickSignUpCard from "@/components/ghost/QuickSignUpCard";
 import { useLocale } from "@/lib/locale-context";
 
 export default function GhostDashboard() {
@@ -59,7 +64,8 @@ export default function GhostDashboard() {
   const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
-  const [qrData, setQrData] = useState<BankTransferQRResponse | null>(null);
+  const [qrTransfer, setQrTransfer] = useState<TransferResponse | null>(null);
+  const [qrPayload, setQrPayload] = useState("");
   const [isQrDialogOpen, setIsQrDialogOpen] = useState(false);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
 
@@ -69,52 +75,16 @@ export default function GhostDashboard() {
   );
   const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const statsRef = useRef<HTMLDivElement>(null);
-  const signupRef = useRef<HTMLDivElement>(null);
-  const pendingRef = useRef<HTMLDivElement>(null);
-  const historyRef = useRef<HTMLDivElement>(null);
-
-  const dataLoaded = useRef(false);
-
   useEffect(() => {
-    if (dataLoaded.current) return;
-    dataLoaded.current = true;
+    captureShareTokenFromUrl(tenantId);
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, page, pageSize]);
 
-  useEffect(() => {
-    if (!loading && containerRef.current) {
-      const tl = gsap.timeline();
-      tl.fromTo(
-        statsRef.current,
-        { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
-      )
-        .fromTo(
-          signupRef.current,
-          { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
-          "-=0.4",
-        )
-        .fromTo(
-          pendingRef.current,
-          { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
-          "-=0.4",
-        )
-        .fromTo(
-          historyRef.current,
-          { opacity: 0, y: 20 },
-          { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" },
-          "-=0.4",
-        );
-    }
-  }, [loading]);
-
   async function loadData() {
+    const shareToken = getShareToken(tenantId);
     try {
-      const me = await ghostApi.getMe(tenantId);
+      const me = await ghostApi.getMe(tenantId, shareToken);
       setMember(me);
 
       const transfersData = await transferApi.list(tenantId, page, pageSize);
@@ -125,9 +95,15 @@ export default function GhostDashboard() {
         .debtPairs(tenantId)
         .then(setDebtPairs)
         .catch(() => {});
-    } catch (err) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(t("ghost.portal.couldNotLoad"));
+      const error = err as { status?: number };
+      if (error?.status === 401) {
+        clearShareToken(tenantId);
+        toast.error(t("events.subscribe.invalidLink"));
+      } else {
+        toast.error(t("ghost.portal.couldNotLoad"));
+      }
       router.push(`/t/${tenantId}/share`);
     } finally {
       setLoading(false);
@@ -141,27 +117,15 @@ export default function GhostDashboard() {
     toast.success(t("ghost.portal.dataUpdated"));
   };
 
-  const handleGenerateQR = async (transferId: string) => {
+  const handleGenerateQR = async (transfer: TransferResponse) => {
     setIsGeneratingQr(true);
-    setQrData(null);
+    setQrTransfer(transfer);
+    setQrPayload("");
     try {
       const response = await paymentApi.createBankTransferRequest(tenantId, {
-        transfer_id: transferId,
+        transfer_id: transfer.id,
       });
-
-      const qrImage = await QRCode.toDataURL(response.qr_payload, {
-        width: 400,
-        margin: 2,
-        color: {
-          dark: "#000000",
-          light: "#ffffff",
-        },
-      });
-
-      setQrData({
-        ...response,
-        qr_payload: qrImage,
-      });
+      setQrPayload(response.qr_payload);
       setIsQrDialogOpen(true);
     } catch (err) {
       console.error("[Ghost] QR Generation Error:", err);
@@ -204,10 +168,10 @@ export default function GhostDashboard() {
   };
 
   const pendingDebts = transfers.filter(
-    (t) => t.status !== "completed" && t.from_member_id === member?.id,
+    (tr) => tr.status !== "completed" && tr.from_member_id === member?.id,
   );
   const pendingReceivables = transfers.filter(
-    (t) => t.status !== "completed" && t.to_member_id === member?.id,
+    (tr) => tr.status !== "completed" && tr.to_member_id === member?.id,
   );
 
   if (loading) {
@@ -222,416 +186,431 @@ export default function GhostDashboard() {
   }
 
   return (
-    <div
-      ref={containerRef}
-      className="min-h-screen bg-background pb-20 selection:bg-primary/10"
-    >
-      {/* Premium Header */}
-      <div className="sticky top-0 z-50 bg-background/80 backdrop-blur-md border-b border-primary/5">
-        <div className="max-w-2xl mx-auto px-6 h-20 flex justify-between items-center">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground font-bold">
+    <div className="min-h-screen bg-background selection:bg-primary/10">
+      {/* Header — single, clearly bordered bar. */}
+      <header className="sticky top-0 z-50 bg-background border-b-2 border-border">
+        <div className="max-w-2xl mx-auto px-6 h-16 flex justify-between items-center gap-4">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground font-medium">
               {t("ghost.portal.memberPortal")}
             </p>
-            <h1 className="text-xl font-heading font-bold flex items-center">
+            <h1 className="text-base font-heading font-semibold truncate">
               {member?.name || "Member"}
             </h1>
           </div>
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={handleRefresh}
-              className={`w-10 h-10 rounded-full bg-primary/5 border border-primary/10 flex items-center justify-center hover:bg-primary/10 transition-all ${refreshing ? "animate-spin" : ""}`}
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            <button
-              onClick={handleLogout}
-              className="w-10 h-10 rounded-full bg-primary/5 border border-primary/10 flex items-center justify-center hover:bg-destructive hover:text-destructive-foreground transition-all duration-300"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t("ghost.portal.menuAria")}
+                className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <MemberInitialAvatar name={member?.name} size="md" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[180px]">
+              <DropdownMenuItem onSelect={handleRefresh} disabled={refreshing}>
+                <RefreshCw
+                  className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                />
+                {t("ghost.portal.refresh")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={handleLogout}>
+                <LogOut className="h-4 w-4" />
+                {t("ghost.portal.signOut")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-2xl mx-auto px-6 py-8 space-y-10">
-        {/* Balance Card */}
-        <div ref={statsRef}>
-          <Card className="border-primary/10 shadow-2xl shadow-primary/5 bg-primary p-8 rounded-[2.5rem] relative overflow-hidden group">
-            <div className="absolute top-[-20%] right-[-10%] w-[50%] h-[150%] bg-white/5 skew-x-[-20deg] group-hover:translate-x-[-10%] transition-transform duration-1000" />
-            <CardContent className="p-0 relative z-10 space-y-6">
-              <div className="flex justify-between items-start">
-                <div className="space-y-1">
-                  <p className="text-primary-foreground/60 text-xs font-bold uppercase tracking-[0.2em]">
-                    {t("ghost.portal.availableBalance")}
-                  </p>
-                  <h3 className="text-4xl lg:text-5xl font-heading font-bold text-primary-foreground tracking-tighter">
-                    {formatVnd(member?.balance ?? 0)}
-                  </h3>
-                </div>
-                <div className="h-14 w-14 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center">
-                  <Wallet className="h-7 w-7 text-primary-foreground" />
-                </div>
-              </div>
-              <div className="pt-4 border-t border-white/10 flex justify-between items-center text-primary-foreground/80 text-sm italic">
-                <span>
-                  {t("ghost.portal.updatedAt")}{" "}
-                  {new Date().toLocaleTimeString("en-US", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-                <span className="flex items-center">
-                  {t("ghost.portal.live")}{" "}
-                  <div
-                    className={`h-1.5 w-1.5 rounded-full bg-emerald-400 ml-2 ${refreshing ? "animate-ping" : "animate-pulse"}`}
-                  />
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      <main className="max-w-7xl mx-auto px-4 lg:px-6 py-4 lg:py-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-6 lg:items-start">
+        {/* Hero balance card — emerald surface, amount + name only.
+         *  Spans both columns on lg+ so the big number reads as the page hero. */}
+        <Card className="border-2 border-primary bg-primary text-primary-foreground rounded-xl overflow-hidden lg:col-span-2">
+          <CardContent className="p-5 lg:p-6">
+            <p className="text-xs font-medium text-primary-foreground/70">
+              {t("ghost.portal.availableBalance")}
+            </p>
+            <h2 className="mt-2 text-5xl lg:text-6xl font-serif tabular-nums tracking-tight">
+              <NumberTicker value={member?.balance ?? 0} format={formatVnd} />
+            </h2>
+            <p className="mt-4 text-sm text-primary-foreground/80">
+              {t("ghost.portal.updatedAt")}{" "}
+              {new Date().toLocaleTimeString("en-US", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </p>
+          </CardContent>
+        </Card>
 
-        {/* Quick Sign Up */}
-        <div ref={signupRef}>
+        {/* LEFT column on lg+ — narrow stack of money + history.
+         *  On mobile: stacks above the calendar in source order. */}
+        <div className="space-y-4 lg:space-y-5">
+          {/* Quick sign-up — contract unchanged. */}
           <QuickSignUpCard
             memberName={member?.name ?? ""}
             memberPhone={member?.phone}
             memberUserId={member?.user_id}
             tenantId={tenantId}
           />
-        </div>
 
-        {/* Actionable Transfers */}
-        <section ref={pendingRef} className="space-y-8">
-          {/* Money to Pay */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between px-2">
-              <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
-                <AlertCircle className="h-4 w-4 mr-2" />
-                {t("ghost.portal.moneyToPay")} ({pendingDebts.length})
-              </h2>
-            </div>
-
-            <div className="space-y-4">
-              {pendingDebts.map((transfer) => (
-                <Card
-                  key={transfer.id}
-                  className="border-primary/5 shadow-lg shadow-primary/[0.02] bg-card rounded-3xl overflow-hidden group hover:border-primary/20 transition-all"
-                >
-                  <CardContent className="p-6">
-                    <div className="flex justify-between items-start mb-6">
-                      <div className="space-y-1">
-                        <p className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
-                          {transfer.description ||
-                            t("ghost.portal.newTransaction")}
-                        </p>
-                        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                          {t("ghost.portal.payTo")}{" "}
-                          <span className="text-foreground font-bold">
-                            {transfer.to_member_name}
-                          </span>
-                        </p>
-                        <p className="text-[10px] text-muted-foreground/60 font-medium">
-                          {new Date(transfer.created_at).toLocaleDateString(
-                            "en-US",
-                            { day: "numeric", month: "long" },
-                          )}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xl font-bold tracking-tight text-destructive">
-                          -{formatVnd(transfer.amount)}
-                        </p>
-                        <span className="text-[10px] font-black uppercase bg-destructive/10 text-destructive px-2 py-0.5 rounded-full">
-                          {transfer.status === "progressing"
-                            ? t("ghost.portal.verifying")
-                            : t("ghost.portal.unmatched")}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <Button
-                        className="h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-bold"
-                        onClick={() => handleGenerateQR(transfer.id)}
-                        disabled={
-                          isGeneratingQr || transfer.status === "progressing"
-                        }
-                      >
-                        {isGeneratingQr
-                          ? t("ghost.portal.creating")
-                          : t("ghost.portal.scanQr")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="h-12 rounded-xl border-primary/10 hover:bg-primary/5 font-bold"
-                        onClick={() => handleMarkAsPaid(transfer.id)}
-                        disabled={transfer.status === "progressing"}
-                      >
-                        {transfer.status === "progressing"
-                          ? t("ghost.portal.awaitingApproval")
-                          : t("ghost.portal.iHavePaid")}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-
-              {pendingDebts.length === 0 && (
-                <div className="text-center py-10 bg-card/50 rounded-[2.5rem] border border-dashed border-primary/10">
-                  <div className="h-16 w-16 rounded-full bg-emerald-500/5 flex items-center justify-center mx-auto mb-3">
-                    <CheckCircle2 className="h-8 w-8 text-emerald-500/40" />
-                  </div>
-                  <p className="text-muted-foreground font-medium text-sm">
-                    {t("ghost.portal.noDebts")}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Settle All Debts */}
-          {debtPairs.length > 0 && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between px-2">
-                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
-                  <Wallet className="h-4 w-4 mr-2" />
-                  {t("ghost.portal.settleAll")} ({debtPairs.length})
-                </h2>
+          {/* Actionable transfers — Tabs inside a bordered Card. */}
+          <Card className="border-2 border-border rounded-xl">
+            <CardContent className="p-0">
+              <div className="px-4 lg:px-5 pt-4 lg:pt-5 pb-3 border-b border-border flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-muted-foreground" />
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t("ghost.portal.actionable")}
+                </h3>
               </div>
-
-              <div className="space-y-3">
-                {debtPairs.map((pair) => (
-                  <Card
-                    key={pair.to_member_id}
-                    className="border-primary/5 shadow-lg shadow-primary/[0.02] bg-card rounded-3xl overflow-hidden group hover:border-primary/20 transition-all"
+              <Tabs defaultValue="pay" className="w-full">
+                <TabsList className="w-full grid grid-cols-2 h-11 p-1 bg-muted border-b border-border rounded-none">
+                  <TabsTrigger
+                    value="pay"
+                    className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground text-sm font-medium"
                   >
-                    <CardContent className="p-5">
-                      <div className="flex items-center justify-between gap-4">
+                    {t("ghost.portal.moneyToPay")}
+                    <span className="ml-2 text-xs text-muted-foreground tabular-nums">
+                      {pendingDebts.length}
+                    </span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="receive"
+                    className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground text-sm font-medium"
+                  >
+                    {t("ghost.portal.moneyToReceive")}
+                    <span className="ml-2 text-xs text-muted-foreground tabular-nums">
+                      {pendingReceivables.length}
+                    </span>
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="pay" className="mt-0">
+                  <TabTransition tabKey="pay">
+                    {pendingDebts.length > 0 ? (
+                      <ul className="divide-y divide-border">
+                        {pendingDebts.map((transfer) => (
+                          <li key={transfer.id} className="p-5">
+                            <div className="flex justify-between items-start gap-3">
+                              <div className="space-y-1 min-w-0">
+                                <p className="font-semibold text-base leading-tight">
+                                  {transfer.description ||
+                                    t("ghost.portal.newTransaction")}
+                                </p>
+                                <p className="text-sm text-muted-foreground">
+                                  {t("ghost.portal.payTo")}{" "}
+                                  <span className="text-foreground font-medium">
+                                    {transfer.to_member_name}
+                                  </span>
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {new Date(
+                                    transfer.created_at,
+                                  ).toLocaleDateString("en-US", {
+                                    day: "numeric",
+                                    month: "long",
+                                  })}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="text-lg font-semibold tabular-nums text-destructive">
+                                  -{formatVnd(transfer.amount)}
+                                </p>
+                                <span className="mt-1 inline-block text-xs font-medium bg-destructive/10 text-destructive px-2 py-0.5 rounded-md">
+                                  {transfer.status === "progressing"
+                                    ? t("ghost.portal.verifying")
+                                    : t("ghost.portal.unmatched")}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="mt-4 grid grid-cols-2 gap-2">
+                              <Button
+                                className="h-10 rounded-lg"
+                                onClick={() => handleGenerateQR(transfer)}
+                                disabled={
+                                  isGeneratingQr ||
+                                  transfer.status === "progressing"
+                                }
+                              >
+                                {isGeneratingQr &&
+                                qrTransfer?.id === transfer.id
+                                  ? t("ghost.portal.creating")
+                                  : t("ghost.portal.scanQr")}
+                              </Button>
+                              <Button
+                                variant="outline"
+                                className="h-10 rounded-lg"
+                                onClick={() => handleMarkAsPaid(transfer.id)}
+                                disabled={transfer.status === "progressing"}
+                              >
+                                {transfer.status === "progressing"
+                                  ? t("ghost.portal.awaitingApproval")
+                                  : t("ghost.portal.iHavePaid")}
+                              </Button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <EmptyState
+                        icon={<CheckCircle2 className="h-8 w-8" />}
+                        title={t("ghost.portal.noDebts")}
+                      />
+                    )}
+                  </TabTransition>
+                </TabsContent>
+
+                <TabsContent value="receive" className="mt-0">
+                  <TabTransition tabKey="receive" direction="back">
+                    {pendingReceivables.length > 0 ? (
+                      <ul className="divide-y divide-border">
+                        {pendingReceivables.map((transfer) => (
+                          <li
+                            key={transfer.id}
+                            className="p-5 flex justify-between items-center gap-3"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <p className="font-semibold text-base truncate">
+                                {transfer.description ||
+                                  t("ghost.portal.receivable")}
+                              </p>
+                              <p className="text-sm text-muted-foreground">
+                                {t("ghost.portal.from")}{" "}
+                                <span className="text-foreground font-medium">
+                                  {transfer.from_member_name}
+                                </span>
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {new Date(
+                                  transfer.created_at,
+                                ).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <div className="text-right">
+                                <p className="text-base font-semibold text-accent tabular-nums">
+                                  +{formatVnd(transfer.amount)}
+                                </p>
+                                <span className="mt-1 inline-block text-xs font-medium bg-accent/10 text-accent px-2 py-0.5 rounded-md">
+                                  {transfer.status === "progressing"
+                                    ? t("ghost.portal.verifying")
+                                    : t("ghost.portal.pending")}
+                                </span>
+                              </div>
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-lg"
+                                onClick={() => handleGenerateQR(transfer)}
+                                disabled={isGeneratingQr}
+                                aria-label={t("ghost.portal.showQr")}
+                                title={t("ghost.portal.showQr")}
+                              >
+                                <QrCode className="h-4 w-4" />
+                              </Button>
+                              {transfer.status === "progressing" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-9 px-3 rounded-lg"
+                                  onClick={() => handleApprove(transfer.id)}
+                                >
+                                  {t("ghost.portal.iHaveReceived")}
+                                </Button>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <EmptyState
+                        icon={<ArrowUpRight className="h-8 w-8" />}
+                        title={t("ghost.portal.noReceivables")}
+                      />
+                    )}
+                  </TabTransition>
+                </TabsContent>
+              </Tabs>
+            </CardContent>
+          </Card>
+
+          {/* Settle-all pairs — own bordered Card. */}
+          {debtPairs.length > 0 && (
+            <Card className="border-2 border-border rounded-xl">
+              <CardContent className="p-0">
+                <div className="px-4 lg:px-5 pt-4 lg:pt-5 pb-3 border-b border-border flex items-center gap-2">
+                  <Wallet className="h-4 w-4 text-muted-foreground" />
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {t("ghost.portal.settleAll")}
+                  </h3>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {debtPairs.length}
+                  </span>
+                </div>
+                <ul className="divide-y divide-border">
+                  {debtPairs.map((pair) => (
+                    <li
+                      key={pair.to_member_id}
+                      className="p-5 flex items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0 flex items-center gap-3">
+                        <MemberInitialAvatar
+                          name={pair.to_member_name}
+                          size="md"
+                        />
                         <div className="min-w-0">
-                          <p className="font-heading font-bold text-lg truncate">
+                          <p className="font-semibold text-base truncate">
                             {pair.to_member_name}
                           </p>
-                          <p className="text-xs text-muted-foreground font-medium">
+                          <p className="text-sm text-muted-foreground">
                             {t("ghost.portal.transfers", {
                               count: pair.transfer_count,
                             })}
                           </p>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <p className="text-xl font-black text-primary tracking-tight">
-                            {formatVnd(pair.total_amount)}
-                          </p>
-                          <Button
-                            className="h-10 px-4 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg shadow-primary/10 hover:scale-105 transition-transform"
-                            onClick={() => {
-                              setSettlementTarget(pair);
-                              setIsSettlementModalOpen(true);
-                            }}
-                          >
-                            <QrCode className="h-4 w-4" />
-                          </Button>
-                        </div>
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Money to Receive */}
-          {pendingReceivables.length > 0 && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between px-2">
-                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground flex items-center">
-                  <ArrowUpRight className="h-4 w-4 mr-2" />
-                  {t("ghost.portal.moneyToReceive")} (
-                  {pendingReceivables.length})
-                </h2>
-              </div>
-
-              <div className="space-y-3">
-                {pendingReceivables.map((transfer) => (
-                  <Card
-                    key={transfer.id}
-                    className="border-primary/5 bg-emerald-500/[0.02] rounded-2xl overflow-hidden"
-                  >
-                    <CardContent className="p-4 flex justify-between items-center group/card">
-                      <div className="space-y-1">
-                        <p className="font-bold text-sm">
-                          {transfer.description || t("ghost.portal.receivable")}
+                      <div className="flex items-center gap-3 shrink-0">
+                        <p className="text-base font-semibold text-foreground tabular-nums">
+                          {formatVnd(pair.total_amount)}
                         </p>
-                        <p className="text-[10px] text-muted-foreground uppercase tracking-widest">
-                          {t("ghost.portal.from")}{" "}
-                          <span className="text-foreground font-bold">
-                            {transfer.from_member_name}
-                          </span>
-                        </p>
-                        <p className="text-[9px] text-muted-foreground/60">
-                          {new Date(transfer.created_at).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <p className="text-sm font-bold text-emerald-600">
-                            +{formatVnd(transfer.amount)}
-                          </p>
-                          <span className="text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full">
-                            {transfer.status === "progressing"
-                              ? t("ghost.portal.verifying")
-                              : t("ghost.portal.pending")}
-                          </span>
-                        </div>
                         <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-10 w-10 rounded-xl bg-emerald-500/5 text-emerald-600 hover:bg-emerald-500/10 transition-all opacity-0 group-hover/card:opacity-100"
-                          onClick={() => handleGenerateQR(transfer.id)}
-                          disabled={isGeneratingQr}
-                          title={t("ghost.portal.showQr")}
+                          className="h-10 px-3 rounded-lg"
+                          onClick={() => {
+                            setSettlementTarget(pair);
+                            setIsSettlementModalOpen(true);
+                          }}
+                          aria-label={t("ghost.portal.showQr")}
                         >
-                          <QrCode className="h-4 w-4" />
+                          <HandCoins className="h-4 w-4 mr-1" />
+                          {t("ghost.portal.settleAll")}
                         </Button>
-                        {transfer.status === "progressing" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-10 px-4 rounded-xl border-emerald-500/20 text-emerald-600 hover:bg-emerald-500/5 font-bold animate-in fade-in slide-in-from-right-2"
-                            onClick={() => handleApprove(transfer.id)}
-                          >
-                            {t("ghost.portal.iHaveReceived")}
-                          </Button>
-                        )}
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </div>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
           )}
-        </section>
+        </div>
 
-        {/* Full History */}
-        <section ref={historyRef} className="space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-muted-foreground px-2 flex items-center">
-            <History className="h-4 w-4 mr-2" />
-            {t("ghost.portal.transactionHistory")}
-          </h2>
-          <Card className="border-primary/5 bg-card/50 backdrop-blur-sm rounded-[2.5rem] overflow-hidden">
-            <CardContent className="p-2 space-y-1">
-              <div className="max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar space-y-1">
-                {transfers.map((tItem) => (
-                  <div
-                    key={tItem.id}
-                    className="group flex items-center justify-between p-4 rounded-2xl hover:bg-primary/[0.03] transition-all cursor-pointer"
-                  >
-                    <div className="flex items-center space-x-4">
-                      <div
-                        className={`h-10 w-10 rounded-xl flex items-center justify-center ${tItem.status === "completed" ? "bg-emerald-500/5 text-emerald-500" : "bg-amber-500/5 text-amber-500"}`}
-                      >
-                        <ArrowUpRight className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="font-bold text-sm leading-none mb-1 group-hover:text-primary transition-colors">
-                          {tItem.description || t("ghost.portal.transaction")}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-black">
-                          {tItem.from_member_id === member?.id
-                            ? `${t("ghost.portal.to")}: ${tItem.to_member_name}`
-                            : `${t("ghost.portal.from")}: ${tItem.from_member_name}`}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p
-                        className={`font-bold text-sm ${tItem.status === "completed" ? "text-foreground" : "text-muted-foreground"}`}
-                      >
-                        {tItem.from_member_id === member?.id ? "-" : "+"}
-                        {formatVnd(tItem.amount)}
-                      </p>
-                      <p className="text-[9px] text-muted-foreground">
-                        {new Date(tItem.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {transfers.length === 0 && (
-                <p className="text-center py-12 text-muted-foreground italic text-sm">
-                  {t("ghost.portal.noHistory")}
-                </p>
-              )}
-            </CardContent>
-            <div className="p-4 border-t border-primary/5">
-              <PaginationControls
-                currentPage={page}
-                totalPages={totalPages}
-                onPageChange={setPage}
-                pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+        {/* RIGHT column on lg+ — calendar gets the wider half so each day
+         *  cell has enough horizontal room to show event titles without
+         *  truncation. On mobile this stacks below the left column. */}
+        <div className="space-y-4 lg:space-y-5">
+          <GhostCalendarSection tenantId={tenantId} />
+        </div>
+
+        {/* History — full visible list with pagination. Spans both columns
+         *  on lg+ so wide descriptions don't truncate. */}
+        <Card className="border-2 border-border rounded-xl lg:col-span-2">
+          <CardContent className="p-0">
+            <div className="px-4 lg:px-5 pt-4 lg:pt-5 pb-3 border-b border-border flex items-center gap-2">
+              <History className="h-4 w-4 text-muted-foreground" />
+              <h3 className="text-sm font-semibold text-foreground">
+                {t("ghost.portal.transactionHistory")}
+              </h3>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {transfers.length}
+              </span>
+            </div>
+            {transfers.length === 0 ? (
+              <EmptyState
+                icon={<History className="h-8 w-8" />}
+                title={t("ghost.portal.noHistory")}
               />
-            </div>
-          </Card>
-        </section>
-      </div>
+            ) : (
+              <>
+                <ul className="divide-y divide-border">
+                  {transfers.map((tItem) => {
+                    const isOutgoing = tItem.from_member_id === member?.id;
+                    const sign = isOutgoing ? "-" : "+";
+                    const amountColor =
+                      tItem.status === "completed"
+                        ? "text-foreground"
+                        : "text-muted-foreground";
+                    return (
+                      <li
+                        key={tItem.id}
+                        className="px-5 py-4 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
+                              tItem.status === "completed"
+                                ? "bg-emerald-500/10 text-emerald-600"
+                                : "bg-amber-500/10 text-amber-600"
+                            }`}
+                          >
+                            <ArrowUpRight className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-sm leading-tight truncate">
+                              {tItem.description ||
+                                t("ghost.portal.transaction")}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {isOutgoing
+                                ? `${t("ghost.portal.to")}: ${tItem.to_member_name}`
+                                : `${t("ghost.portal.from")}: ${tItem.from_member_name}`}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p
+                            className={`text-sm font-semibold tabular-nums ${amountColor}`}
+                          >
+                            {sign}
+                            {formatVnd(tItem.amount)}
+                          </p>
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            {new Date(tItem.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="px-5 py-4 border-t border-border">
+                  <PaginationControls
+                    currentPage={page}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
+                    pageSize={pageSize}
+                    onPageSizeChange={setPageSize}
+                  />
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
-      {/* QR Dialog */}
-      <Dialog open={isQrDialogOpen} onOpenChange={setIsQrDialogOpen}>
-        <DialogContent className="sm:max-w-md rounded-3xl border-none">
-          <DialogHeader>
-            <DialogTitle className="text-center text-2xl font-heading">
-              {t("ghost.portal.bankTransfer")}
-            </DialogTitle>
-            <DialogDescription className="text-center">
-              {qrData?.receiver_member_id === member?.id
-                ? t("ghost.portal.qrSenderDesc")
-                : t("ghost.portal.qrReceiverDesc")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col items-center justify-center p-6 space-y-6">
-            <div className="bg-white p-4 rounded-2xl shadow-inner border border-primary/5">
-              {qrData?.qr_payload && (
-                <img
-                  src={qrData.qr_payload}
-                  alt="Payment QR Code"
-                  className="w-64 h-64 object-contain"
-                />
-              )}
-            </div>
-            <div className="text-center space-y-2">
-              <p className="text-2xl font-bold font-heading">
-                {formatVnd(qrData?.amount ?? 0)}
-              </p>
-              <p className="text-sm font-medium text-muted-foreground italic">
-                {t("ghost.portal.content")}: {qrData?.transfer_content}
-              </p>
-            </div>
-            <div className="w-full pt-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">
-                  {t("ghost.portal.bank")}
-                </span>
-                <span className="font-bold">{qrData?.bank_account_name}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">
-                  {t("ghost.portal.accountNumber")}
-                </span>
-                <span className="font-bold">{qrData?.bank_account_number}</span>
-              </div>
-            </div>
-          </div>
-          <Button
-            onClick={() => setIsQrDialogOpen(false)}
-            className="w-full h-12 rounded-xl"
-          >
-            {t("ghost.portal.close")}
-          </Button>
-        </DialogContent>
-      </Dialog>
+        <p className="text-center text-xs text-muted-foreground py-2 lg:col-span-2">
+          {t("ghost.portal.live")}
+        </p>
+      </main>
 
-      {/* Settlement QR Modal */}
+      {/* Payment QR — shared QrModal primitive. */}
+      <QrModal
+        open={isQrDialogOpen}
+        onOpenChange={setIsQrDialogOpen}
+        title={t("ghost.portal.bankTransfer")}
+        description={
+          qrTransfer?.to_member_id === member?.id
+            ? t("ghost.portal.qrSenderDesc")
+            : t("ghost.portal.qrReceiverDesc")
+        }
+        amount={qrTransfer?.amount ?? null}
+        recipient={
+          qrTransfer?.to_member_name
+            ? { name: qrTransfer.to_member_name }
+            : null
+        }
+        qrPayload={qrPayload}
+      />
+
+      {/* Settlement — existing domain primitive. */}
       <Dialog
         open={isSettlementModalOpen}
         onOpenChange={setIsSettlementModalOpen}
@@ -660,14 +639,6 @@ export default function GhostDashboard() {
           )}
         </DialogContent>
       </Dialog>
-
-      {/* Mobile Bottom Footer */}
-      <div className="fixed bottom-6 inset-x-6 z-40 bg-foreground text-background h-16 rounded-3xl shadow-2xl flex items-center justify-between px-8 border border-white/10 lg:hidden">
-        <span className="text-sm font-bold tracking-tight">
-          {t("ghost.portal.yourDebtDetails")}
-        </span>
-        <ArrowRight className="h-5 w-5 animate-bounce-x" />
-      </div>
     </div>
   );
 }

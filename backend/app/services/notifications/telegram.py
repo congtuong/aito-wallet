@@ -64,6 +64,27 @@ class TelegramChannel(NotificationChannel):
         # Format direct message in HTML with personalized greeting
         formatted_message = f"<b>🔔 {title}</b>\n\nChào {member.name}, {message}"
 
+        # Append bill-share details (share amount + bank info) if present
+        if notif_metadata:
+            share_amount = notif_metadata.get("share_amount")
+            bank_details = notif_metadata.get("bank_details") or {}
+            extras: list[str] = []
+            if isinstance(share_amount, int):
+                extras.append(f"💰 Số tiền: <b>{share_amount:,} VND</b>")
+            bank_name = bank_details.get("bank_short_name") or bank_details.get(
+                "bank_name"
+            )
+            bank_bin = bank_details.get("bank_bin")
+            bank_account_no = bank_details.get("bank_account_number")
+            bank_account_name = bank_details.get("bank_account_name")
+            if bank_name and bank_bin and bank_account_no:
+                extras.append(
+                    f"🏦 {bank_name} • {bank_bin} • {bank_account_no}"
+                    + (f" • {bank_account_name}" if bank_account_name else "")
+                )
+            if extras:
+                formatted_message += "\n\n" + "\n".join(extras)
+
         # Append deep link to UI if available
         frontend_url = settings.FRONTEND_URL
         if frontend_url:

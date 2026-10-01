@@ -8,9 +8,11 @@ own modules for testability.
 from app.services.notifications.factory import (
     build_default_notification_channels,
     build_inline_only,
+    build_worker_channels,
 )
 
 __all__ = [
     "build_default_notification_channels",
     "build_inline_only",
+    "build_worker_channels",
 ]

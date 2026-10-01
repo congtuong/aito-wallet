@@ -77,6 +77,7 @@ class EmailChannel(NotificationChannel):
             title=title,
             message=message,
             tenant_id=tenant_id,
+            notif_metadata=notif_metadata,
         )
         try:
             await asyncio.to_thread(self._send_sync, email_msg)
@@ -97,23 +98,90 @@ class EmailChannel(NotificationChannel):
         title: str,
         message: str,
         tenant_id: uuid.UUID,
+        notif_metadata: dict | None = None,
     ) -> EmailMessage:
-        """Compose plain + HTML multipart email."""
+        """Compose plain + HTML multipart email.
+
+        When notif_metadata carries bill-share details (share_amount, qr_payload,
+        bank_details), append them as a clearly labeled block + frontend
+        settle link.
+        """
         m = EmailMessage()
         m["Subject"] = title
         m["From"] = settings.EMAIL_FROM
         m["To"] = to_email
 
         debts_url = f"{settings.FRONTEND_URL}/t/{tenant_id}/debts"
+
+        share_block = ""
+        if notif_metadata:
+            share_amount = notif_metadata.get("share_amount")
+            bank_details = notif_metadata.get("bank_details") or {}
+            bank_name = bank_details.get("bank_short_name") or bank_details.get(
+                "bank_name"
+            )
+            bank_bin = bank_details.get("bank_bin")
+            bank_account_no = bank_details.get("bank_account_number")
+            bank_account_name = bank_details.get("bank_account_name")
+            lines: list[str] = []
+            if isinstance(share_amount, int):
+                lines.append(f"Số tiền cần thanh toán: {share_amount:,} VND")
+            if bank_name and bank_bin and bank_account_no:
+                bank_line = (
+                    f"Ngân hàng: {bank_name} ({bank_bin}) - STK {bank_account_no}"
+                )
+                if bank_account_name:
+                    bank_line += f" - {bank_account_name}"
+                lines.append(bank_line)
+            if lines:
+                share_block = "\n".join(lines) + "\n\n"
+
         plain_body = (
-            f"Xin chào {member_name},\n\n{message}\n\nXem chi tiết: {debts_url}\n"
+            f"Xin chào {member_name},\n\n"
+            f"{message}\n\n"
+            f"{share_block}"
+            f"Thanh toán ngay: {debts_url}\n"
         )
         m.set_content(plain_body)
+
+        share_block_html = ""
+        if notif_metadata:
+            share_amount = notif_metadata.get("share_amount")
+            bank_details = notif_metadata.get("bank_details") or {}
+            bank_name = html.escape(
+                bank_details.get("bank_short_name")
+                or bank_details.get("bank_name")
+                or ""
+            )
+            bank_bin = html.escape(bank_details.get("bank_bin") or "")
+            bank_account_no = html.escape(bank_details.get("bank_account_number") or "")
+            bank_account_name = html.escape(bank_details.get("bank_account_name") or "")
+            row_amount = (
+                f"<p>💰 Số tiền: <b>{share_amount:,} VND</b></p>"
+                if isinstance(share_amount, int)
+                else ""
+            )
+            row_bank = ""
+            if bank_name and bank_bin and bank_account_no:
+                row_bank = (
+                    f"<p>🏦 {bank_name} • {bank_bin} • {bank_account_no}"
+                    + (f" • {bank_account_name}" if bank_account_name else "")
+                    + "</p>"
+                )
+            if row_amount or row_bank:
+                share_block_html = (
+                    f'<div style="background:#f5f5f7;padding:12px;border-radius:8px;'
+                    f'margin:16px 0">{row_amount}{row_bank}</div>'
+                )
 
         html_body = (
             f"<p>Xin chào <b>{html.escape(member_name)}</b>,</p>"
             f"<p>{html.escape(message)}</p>"
-            f'<p><a href="{debts_url}">Xem chi tiết</a></p>'
+            f"{share_block_html}"
+            f'<p><a href="{debts_url}" '
+            f'style="display:inline-block;background:#0a7cff;color:#fff;'
+            f'padding:10px 16px;border-radius:6px;text-decoration:none">'
+            f"Thanh toán ngay</a></p>"
         )
         m.add_alternative(html_body, subtype="html")
         return m

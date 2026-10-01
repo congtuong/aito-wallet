@@ -16,7 +16,7 @@ from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
-from app.services.notifications.factory import build_inline_only
+from app.services.notifications.factory import build_worker_channels
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
@@ -190,14 +190,19 @@ class CashOutService:
         cash_out_id: uuid.UUID,
         event: str,
     ) -> None:
-        """Worker-side dispatch for bill notifications (in-app inline).
+        """Worker-side dispatch for bill notifications.
 
         Called by the ARQ worker job send_bill_notification_job. Uses
-        build_inline_only — the worker is already in a background context,
-        so telegram/email are not re-enqueued (no recursion).
+        build_worker_channels — the worker IS the async background boundary,
+        so in-app + telegram + email all fire inline (no re-enqueue loop).
 
         event: "created" or "closed".
+
+        For "closed", each non-paid_by participant gets their share amount,
+        a VietQR payload matching the existing `BM{transfer.id.hex.upper()}`
+        sepay-webhook pattern, and the tenant's default bank details.
         """
+        from app.models.transfer import Transfer
         from app.services.notifications.service import NotificationService
 
         cash_out = await self._get_with_details(cash_out_id)
@@ -208,7 +213,7 @@ class CashOutService:
             )
             return
 
-        notif = NotificationService(build_inline_only(self.session))
+        notif = NotificationService(build_worker_channels(self.session))
 
         if event == "created":
             await notif.create(
@@ -223,11 +228,38 @@ class CashOutService:
                 notif_metadata={"cash_out_id": str(cash_out.id)},
             )
         elif event == "closed":
+            from sqlalchemy import select
+
+            # Index pending transfers by debtor so we can attach a sepay-matching QR.
+            transfer_stmt = select(Transfer).where(
+                Transfer.cash_out_id == cash_out.id,
+                Transfer.to_member_id == cash_out.paid_by,
+                Transfer.from_member_id.isnot(None),
+            )
+            transfers_by_debtor = {
+                t.from_member_id: t
+                for t in (await self.session.execute(transfer_stmt)).scalars().all()
+            }
+
             for share_row in self.get_member_shares(cash_out):
                 member_id = share_row["member_id"]
                 if member_id == cash_out.paid_by:
                     continue
                 share = share_row["share_amount"]
+                transfer = transfers_by_debtor.get(member_id)
+                qr_payload, bank_details = await self._build_share_qr(
+                    tenant_id=cash_out.tenant_id,
+                    transfer=transfer,
+                    amount=share,
+                )
+                notif_metadata: dict = {
+                    "cash_out_id": str(cash_out.id),
+                    "share_amount": share,
+                }
+                if qr_payload is not None:
+                    notif_metadata["qr_payload"] = qr_payload
+                if bank_details is not None:
+                    notif_metadata["bank_details"] = bank_details
                 await notif.create(
                     tenant_id=cash_out.tenant_id,
                     member_id=member_id,
@@ -237,11 +269,52 @@ class CashOutService:
                         f"Hóa đơn '{cash_out.title}' đã đóng. "
                         f"Bạn cần thanh toán {share:,} VND."
                     ),
-                    notif_metadata={
-                        "cash_out_id": str(cash_out.id),
-                        "share_amount": share,
-                    },
+                    notif_metadata=notif_metadata,
                 )
+
+    async def _build_share_qr(
+        self,
+        tenant_id: uuid.UUID,
+        transfer: "Transfer | None",
+        amount: int,
+    ) -> tuple[str | None, dict | None]:
+        """Build a VietQR payload for one debtor's share.
+
+        Uses the tenant's default BankConfig. Returns (None, None) if no
+        config exists. The QR `content` field follows the existing sepay
+        webhook pattern: `BM{transfer.id.hex.upper()}` so a matching bank
+        transfer gets matched back to this Transfer by the webhook handler.
+        """
+        if transfer is None:
+            return None, None
+        from sqlalchemy import select as _select
+
+        from app.models.bank_config import BankConfig
+        from app.services.payments.bankqr import build_bank_qr_payload
+
+        stmt = (
+            _select(BankConfig)
+            .where(BankConfig.tenant_id == tenant_id, BankConfig.is_default.is_(True))
+            .limit(1)
+        )
+        config = (await self.session.execute(stmt)).scalar_one_or_none()
+        if not config:
+            return None, None
+
+        content = f"BM{transfer.id.hex.upper()}"
+        qr_payload = build_bank_qr_payload(
+            config.bank_bin,
+            config.bank_account_number,
+            amount,
+            content,
+            bank_account_name=config.bank_account_name,
+        )
+        bank_details = {
+            "bank_bin": config.bank_bin,
+            "bank_account_number": config.bank_account_number,
+            "bank_account_name": config.bank_account_name,
+        }
+        return qr_payload, bank_details
 
     async def cancel(self, cash_out_id: uuid.UUID) -> CashOut:
         """Cancel a closed cash out and recalculate affected member balances."""

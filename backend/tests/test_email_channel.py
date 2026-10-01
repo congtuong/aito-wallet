@@ -234,3 +234,74 @@ async def test_swallows_send_sync_exception(db_session):
             )
 
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_email_includes_share_amount_and_qr_metadata(db_session):
+    """Email body includes share_amount + qr_payload + bank details when provided."""
+    from app.services.notifications.email import EmailChannel
+
+    tenant_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    user = User(
+        id=user_id,
+        email="user@example.com",
+        password_hash="x",
+        name="Test User",
+    )
+    db_session.add(user)
+    await db_session.flush()
+    member = TenantMember(
+        id=member_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        name="Test User",
+        balance=0,
+    )
+    db_session.add(member)
+    await db_session.flush()
+
+    bank_details = {
+        "bank_bin": "970436",
+        "bank_short_name": "VCB",
+        "bank_account_number": "1234567890",
+        "bank_account_name": "PAYER NAME",
+    }
+    with (
+        patch("app.config.settings.EMAIL_ENABLED", True),
+        patch("app.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("app.config.settings.FRONTEND_URL", "https://app.example.com"),
+    ):
+        channel = EmailChannel(db_session)
+        with patch.object(channel, "_send_sync", new=AsyncMock()) as mock_send:
+            await channel.send(
+                member_id=member_id,
+                title="Bill due",
+                message="You owe 50000 VND",
+                tenant_id=tenant_id,
+                type="cash_out_closed",
+                notif_metadata={
+                    "share_amount": 50000,
+                    "cash_out_id": str(uuid.uuid4()),
+                    "qr_payload": "00020101021238570010...EMV...",
+                    "bank_details": bank_details,
+                },
+            )
+
+    sent_msg = mock_send.call_args[0][0]
+    html_part = next(p for p in sent_msg.walk() if p.get_content_type() == "text/html")
+    html_body = html_part.get_content()
+    plain_part = next(
+        p for p in sent_msg.walk() if p.get_content_type() == "text/plain"
+    )
+    plain_body = plain_part.get_content()
+
+    # Bank details visible in both
+    for needle in ("970436", "1234567890", "PAYER NAME"):
+        assert needle in plain_body, f"missing {needle} in plain body"
+        assert needle in html_body, f"missing {needle} in html body"
+    # Share amount formatted with thousands separator
+    assert "50,000" in plain_body or "50000" in plain_body
+    # Frontend settle link present
+    assert f"https://app.example.com/t/{tenant_id}/debts" in plain_body

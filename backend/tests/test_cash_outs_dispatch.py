@@ -255,6 +255,131 @@ async def test_dispatch_bill_notifications_warns_when_missing(db_session, caplog
     assert notifs == []
 
 
+@pytest.mark.asyncio
+async def test_dispatch_bill_notifications_closed_includes_share_qr(db_session):
+    """Closed dispatch: each debtor's notification includes share QR + bank details.
+
+    QR content matches the sepay webhook pattern BM{transfer.id.hex.upper()}.
+    """
+    from app.models.bank_config import BankConfig
+    from app.models.notification import Notification
+    from app.models.transfer import Transfer
+    from sqlalchemy import select
+
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    _make_member(db_session, tenant_id, paid_by, "Payer")
+    _make_member(db_session, tenant_id, debtor, "Debtor")
+
+    # Tenant default bank config used by the QR builder
+    bank = BankConfig(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        bank_bin="970436",
+        bank_name="Vietcombank",
+        bank_short_name="VCB",
+        bank_account_number="1234567890",
+        bank_account_name="PAYER NAME",
+        is_default=True,
+    )
+    db_session.add(bank)
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=[
+            {
+                "description": "Court 1",
+                "quantity": 1,
+                "unit_price": 90000,
+                "discount_amount": 0,
+                "participant_ids": [paid_by, debtor],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+    await db_session.commit()
+
+    await service.dispatch_bill_notifications(
+        tenant_id=tenant_id,
+        cash_out_id=cash_out.id,
+        event="closed",
+    )
+    await db_session.commit()
+
+    stmt = select(Notification).where(Notification.member_id == debtor)
+    notifs = list((await db_session.execute(stmt)).scalars().all())
+    assert len(notifs) == 1
+    meta = notifs[0].notif_metadata
+    assert meta["share_amount"] == 45000
+    assert meta["cash_out_id"] == str(cash_out.id)
+    assert meta["qr_payload"], "qr_payload should be present in notif_metadata"
+    assert meta["bank_details"]["bank_bin"] == "970436"
+    assert meta["bank_details"]["bank_account_number"] == "1234567890"
+    assert meta["bank_details"]["bank_account_name"] == "PAYER NAME"
+
+    # Verify QR content matches the sepay-matches transfer id
+    transfer_stmt = select(Transfer).where(
+        Transfer.cash_out_id == cash_out.id, Transfer.from_member_id == debtor
+    )
+    transfer = (await db_session.execute(transfer_stmt)).scalar_one()
+    expected_content = f"BM{transfer.id.hex.upper()}"
+    assert expected_content in meta["qr_payload"]
+
+
+@pytest.mark.asyncio
+async def test_dispatch_bill_notifications_closed_without_bank_config(db_session):
+    """Closed dispatch without tenant bank config: notification still fires, qr absent."""
+    from app.models.notification import Notification
+    from sqlalchemy import select
+
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    _make_member(db_session, tenant_id, paid_by, "Payer")
+    _make_member(db_session, tenant_id, debtor, "Debtor")
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=[
+            {
+                "description": "Court 1",
+                "quantity": 1,
+                "unit_price": 90000,
+                "discount_amount": 0,
+                "participant_ids": [paid_by, debtor],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+    await db_session.commit()
+
+    await service.dispatch_bill_notifications(
+        tenant_id=tenant_id,
+        cash_out_id=cash_out.id,
+        event="closed",
+    )
+    await db_session.commit()
+
+    stmt = select(Notification).where(Notification.member_id == debtor)
+    notifs = list((await db_session.execute(stmt)).scalars().all())
+    assert len(notifs) == 1
+    meta = notifs[0].notif_metadata
+    assert meta["share_amount"] == 45000
+    assert meta.get("qr_payload") is None
+    assert meta.get("bank_details") is None
+
+
 def _make_member(db_session, tenant_id, member_id, name):
     """Insert a minimal TenantMember for tests."""
     from app.models.tenant_member import TenantMember

@@ -7,12 +7,13 @@ auth, rate-limiting, and token-mint concerns.
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.shared.repository import SQLAlchemyRepository
+from app.utils.phone import normalize_or_none
 
 
 class GhostError(Exception):
@@ -102,10 +103,22 @@ class GhostService:
         preview-link endpoint so a member sees ghost-status pages they could
         link back into once they sign up.
         """
+        normalized = normalize_or_none(phone)
+        if normalized is None:
+            return []
+
+        # Legacy rows store raw ``0912345678``; canonical rows store
+        # ``+84912345678``. Match either form so the user always finds
+        # their row.
+        trimmed = phone.strip()
+        phone_clauses = [TenantMember.phone == normalized]
+        if trimmed and trimmed != normalized:
+            phone_clauses.append(TenantMember.phone == trimmed)
+
         stmt = (
             select(TenantMember, Tenant)
             .join(Tenant, Tenant.id == TenantMember.tenant_id)
-            .where(TenantMember.phone == phone)
+            .where(or_(*phone_clauses))
             .where(TenantMember.user_id.is_(None))
         )
         rows = (await self.session.execute(stmt)).all()

@@ -672,6 +672,64 @@ class TestJoinPhoneNormalization:
             assert r.status_code == 200, bogus
             assert r.json() == {"matches": []}, bogus
 
+    async def test_raw_stored_phone_found_via_raw_input(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+    ):
+        # Legacy rows store phones in raw form (no leading +84). User types
+        # their real phone; lookup must still find the ghost regardless of
+        # which format the wizard receives.
+        ghost = TenantMember(
+            id=uuid.uuid4(),
+            tenant_id=test_tenant.id,
+            user_id=None,
+            name="Raw Ghost",
+            phone="0905555666",
+            role="member",
+        )
+        db_session.add(ghost)
+        await db_session.flush()
+
+        r = await client.post(
+            "/api/join/check-phone",
+            params=_share_params(test_tenant),
+            json={"phone": "0905555666"},
+        )
+        assert r.status_code == 200
+        matches = r.json()["matches"]
+        assert len(matches) == 1
+        assert matches[0]["member_id"] == str(ghost.id)
+
+    async def test_e164_stored_phone_found_via_normalized_input(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+    ):
+        # Canonical storage path: phone stored as +84..., user types raw.
+        ghost = TenantMember(
+            id=uuid.uuid4(),
+            tenant_id=test_tenant.id,
+            user_id=None,
+            name="E164 Ghost",
+            phone="+84905555777",
+            role="member",
+        )
+        db_session.add(ghost)
+        await db_session.flush()
+
+        r = await client.post(
+            "/api/join/check-phone",
+            params=_share_params(test_tenant),
+            json={"phone": "0905555777"},
+        )
+        assert r.status_code == 200
+        matches = r.json()["matches"]
+        assert len(matches) == 1
+        assert matches[0]["member_id"] == str(ghost.id)
+
 
 @pytest.mark.asyncio
 class TestJoinShareTokenSecurity:

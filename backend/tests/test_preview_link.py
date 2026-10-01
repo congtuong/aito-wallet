@@ -128,3 +128,33 @@ class TestPreviewLink:
             json={"phone": "0909000022"},
         )
         assert r.status_code == 401
+
+    async def test_e164_stored_phone_found_via_raw_input(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+    ):
+        """Ghost stored as E.164 is matched when user types raw phone."""
+        ghost = TenantMember(
+            id=uuid.uuid4(),
+            tenant_id=test_tenant.id,
+            name="E164 Ghost",
+            phone="+84911112222",
+            pin="123456",
+        )
+        db_session.add(ghost)
+        await db_session.flush()
+
+        r = await client.post(
+            "/api/ghost/preview-link",
+            params={
+                "tenant_id": str(test_tenant.id),
+                "share_token": str(test_tenant.share_token),
+            },
+            json={"phone": "0911112222"},
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert len(body["matches"]) == 1
+        assert body["matches"][0]["member_id"] == str(ghost.id)

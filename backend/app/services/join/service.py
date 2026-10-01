@@ -14,7 +14,7 @@ from __future__ import annotations
 import secrets
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,11 +45,19 @@ class JoinService:
         if normalized is None:
             return []
 
+        # Some legacy tenants store phones in raw (``0912345678``) form even
+        # though the canonical store is E.164. Match either form so users
+        # who type their real phone still find their ghost record.
+        trimmed = raw_phone.strip()
+        phone_clauses = [TenantMember.phone == normalized]
+        if trimmed and trimmed != normalized:
+            phone_clauses.append(TenantMember.phone == trimmed)
+
         stmt = (
             select(TenantMember, Tenant.name)
             .join(Tenant, TenantMember.tenant_id == Tenant.id)
             .where(
-                TenantMember.phone == normalized,
+                or_(*phone_clauses),
                 TenantMember.user_id.is_(None),
                 TenantMember.archived_at.is_(None),
             )

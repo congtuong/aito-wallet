@@ -21,6 +21,7 @@ from app.services.debt_calculation import DebtCalculationService
 from app.services.payments.bankqr import build_bank_qr_payload
 from app.services.settlements.service import SettlementService
 from app.shared.dependencies import get_tenant_member
+from app.tasks.queue import ArqQueue
 
 router = APIRouter(prefix="/api/tenants", tags=["settlements"])
 
@@ -55,7 +56,7 @@ async def get_all_pairs(
             )
         target_member_id = member_id
 
-    service = SettlementService(db)
+    service = SettlementService(db, queue=ArqQueue())
 
     # Debtor-side: target owes counterparties
     owed_raw = await service.get_debt_pairs(tenant_id, target_member_id)
@@ -105,7 +106,7 @@ async def get_debt_pairs(
             )
         target_member_id = member_id
 
-    service = SettlementService(db)
+    service = SettlementService(db, queue=ArqQueue())
     return await service.get_debt_pairs(tenant_id, target_member_id)
 
 
@@ -141,7 +142,7 @@ async def list_settlements(
     scope: SettlementScope = "participant",
 ):
     """List settlement batches for current participant by default."""
-    service = SettlementService(db)
+    service = SettlementService(db, queue=ArqQueue())
     member_id = _resolve_settlement_scope_member_id(current_member, scope)
     batches = await service.list_batches(tenant_id, member_id=member_id, status=status)
 
@@ -164,7 +165,7 @@ async def get_or_create_settlement(
     db: AsyncSession = Depends(get_db),
 ):
     """Get or create a settlement batch (idempotent) and generate QR."""
-    service = SettlementService(db)
+    service = SettlementService(db, queue=ArqQueue())
 
     from_member_id = current_member.id
     if data.from_member_id and data.from_member_id != current_member.id:
@@ -221,7 +222,7 @@ async def bulk_create_settlements(
             detail="scope must be 'self' or 'tenant'",
         )
 
-    service = SettlementService(db)
+    service = SettlementService(db, queue=ArqQueue())
     batches = await service.bulk_create_net_settlements(
         tenant_id=tenant_id,
         member_id=member_id,
@@ -300,7 +301,7 @@ async def confirm_settlement(
             detail="Only the debtor, creditor, or an admin can confirm settlement",
         )
 
-    service = SettlementService(db)
+    service = SettlementService(db, queue=ArqQueue())
     try:
         updated = await service.apply_payment(
             batch_id=batch_id,

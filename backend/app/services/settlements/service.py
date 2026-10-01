@@ -15,16 +15,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.settlement import SettlementBatch, settlement_batch_transfers
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
-from app.services.notifications.in_app import InAppChannel
+from app.services.notifications.factory import build_default_notification_channels
 from app.services.notifications.service import NotificationService
 from app.shared.activity import log_activity
+from app.tasks.queue import TaskQueue
 
 
 class SettlementService:
     """Service for managing batch debt settlements."""
 
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, queue: TaskQueue | None = None):
         self.session = session
+        self.queue = queue
 
     async def _fetch_pairs_with_transfers(
         self,
@@ -729,8 +731,9 @@ class SettlementService:
         metadata: dict | None = None,
     ) -> None:
         """Send an in-app notification to a member."""
-        channel = InAppChannel(self.session)
-        service = NotificationService(channel)
+        service = NotificationService(
+            build_default_notification_channels(self.session, self.queue)
+        )
         await service.create(
             tenant_id=tenant_id,
             member_id=member_id,

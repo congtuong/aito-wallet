@@ -197,17 +197,15 @@ class TransferService:
             f"Tổng dư nợ cần tất toán hiện tại: {batch.total_amount:,} VND."
         )
 
-        # Construct composite notification channel
-        from app.services.notifications.in_app import InAppChannel
-        from app.services.notifications.telegram import TelegramChannel
-        from app.services.notifications.composite import CompositeNotificationChannel
+        # Construct composite notification channel (in-app inline; telegram/email deferred to worker)
+        from app.services.notifications.factory import (
+            build_default_notification_channels,
+        )
         from app.services.notifications.service import NotificationService
 
-        in_app = InAppChannel(self.session)
-        telegram = TelegramChannel(self.session)
-
-        composite = CompositeNotificationChannel([in_app, telegram])
-        notif_service = NotificationService(composite)
+        notif_service = NotificationService(
+            build_default_notification_channels(self.session, self.queue)
+        )
 
         # Dispatch notification
         await notif_service.create(

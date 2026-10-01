@@ -20,13 +20,14 @@ from app.services.payments.bankqr import (
     parse_settlement_content,
 )
 from app.services.payments.protocols import PaymentParser
-from app.services.notifications.in_app import InAppChannel
+from app.services.notifications.factory import build_default_notification_channels
 from app.services.notifications.service import NotificationService
 from app.services.settlements.service import SettlementService
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
 from app.services.cache.service import CacheService
+from app.tasks.queue import TaskQueue
 
 
 class PaymentService:
@@ -37,6 +38,7 @@ class PaymentService:
         db: AsyncSession,
         parser: PaymentParser,
         cache: CacheService | None = None,
+        queue: TaskQueue | None = None,
     ) -> None:
         self.db = db
         self.parser = parser
@@ -45,6 +47,7 @@ class PaymentService:
         self.user_repo = SQLAlchemyRepository(User, db)
         self.transfer_repo = SQLAlchemyRepository(Transfer, db)
         self.cache = cache
+        self.queue = queue
 
     async def process_webhook(
         self,
@@ -408,8 +411,9 @@ class PaymentService:
 
         # Create notification for the receiver
 
-        channel = InAppChannel(self.db)
-        notif_service = NotificationService(channel)
+        notif_service = NotificationService(
+            build_default_notification_channels(self.db, self.queue)
+        )
 
         # Get sender name
         sender = await self.member_repo.get_by_id(requester_id)

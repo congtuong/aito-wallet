@@ -23,6 +23,7 @@ from app.schemas.pagination import PaginatedData, PaginatedResponse
 from app.services.events import conversion, votes
 from app.services.events.service import EventService
 from app.shared.dependencies import get_tenant_member
+from app.tasks.queue import ArqQueue
 
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/events", tags=["events"])
@@ -205,5 +206,6 @@ async def convert_event(
         event_id=event_id,
         requester_member=member,
         payload=data,
+        queue=ArqQueue(),
     )
     return EventConvertResponse(event=detail, cash_out_id=cash_out_id)

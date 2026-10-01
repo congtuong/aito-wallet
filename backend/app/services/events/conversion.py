@@ -19,8 +19,9 @@ from app.schemas.event import (
     EventVoteResponse,
 )
 from app.services.cash_outs.service import CashOutService
-from app.services.notifications.in_app import InAppChannel
+from app.services.notifications.factory import build_default_notification_channels
 from app.services.notifications.service import NotificationService
+from app.tasks.queue import TaskQueue
 
 
 async def _build_event_detail(
@@ -61,6 +62,7 @@ async def convert_to_cash_out(
     event_id: uuid.UUID,
     requester_member: TenantMember,
     payload: EventConvertRequest,
+    queue: TaskQueue | None = None,
 ) -> tuple[EventDetailResponse, uuid.UUID]:
     """Convert a voting-closed event into a CashOut.
 
@@ -205,7 +207,9 @@ async def convert_to_cash_out(
 
     # Dispatch notifications (best-effort, do not block conversion)
     try:
-        notif_service = NotificationService(InAppChannel(db))
+        notif_service = NotificationService(
+            build_default_notification_channels(db, queue)
+        )
         deep_link = f"/t/{event.tenant_id}/finance?cashOut={cash_out.id}"
         notified: set[uuid.UUID] = set()
         voter_member_ids = {v.voter_member_id for v in event.votes}

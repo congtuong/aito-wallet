@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
@@ -15,12 +16,17 @@ from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.protocols import SplitStrategy
 from app.services.members.balance import recalculate
+from app.services.notifications.factory import build_inline_only
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
+from app.tasks.queue import TaskQueue
 
 if TYPE_CHECKING:
     from app.models.transfer import Transfer
+
+
+logger = logging.getLogger(__name__)
 
 
 class CashOutService:
@@ -32,8 +38,13 @@ class CashOutService:
         "percentage": PercentageSplit(),
     }
 
-    def __init__(self, session: AsyncSession):
+    def __init__(
+        self,
+        session: AsyncSession,
+        queue: TaskQueue | None = None,
+    ):
         self.session = session
+        self.queue = queue
         self.repo = SQLAlchemyRepository(CashOut, session)
 
     async def create(
@@ -124,6 +135,16 @@ class CashOutService:
             cash_out.id,
             {"title": effective_title, "amount": total_amount},
         )
+
+        # Enqueue background notification dispatch (worker fires in-app + deferred channels)
+        if self.queue is not None:
+            await self.queue.enqueue(
+                "send_bill_notification_job",
+                str(cash_out.tenant_id),
+                str(cash_out.id),
+                "created",
+            )
+
         return cash_out
 
     async def close(self, cash_out_id: uuid.UUID) -> CashOut:
@@ -151,7 +172,76 @@ class CashOutService:
             "cash_out",
             cash_out.id,
         )
+
+        # Enqueue background notification dispatch (worker fires in-app + deferred channels)
+        if self.queue is not None:
+            await self.queue.enqueue(
+                "send_bill_notification_job",
+                str(cash_out.tenant_id),
+                str(cash_out.id),
+                "closed",
+            )
+
         return cash_out
+
+    async def dispatch_bill_notifications(
+        self,
+        tenant_id: uuid.UUID,
+        cash_out_id: uuid.UUID,
+        event: str,
+    ) -> None:
+        """Worker-side dispatch for bill notifications (in-app inline).
+
+        Called by the ARQ worker job send_bill_notification_job. Uses
+        build_inline_only — the worker is already in a background context,
+        so telegram/email are not re-enqueued (no recursion).
+
+        event: "created" or "closed".
+        """
+        from app.services.notifications.service import NotificationService
+
+        cash_out = await self._get_with_details(cash_out_id)
+        if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
+            logger.warning(
+                "Cash out %s not found or tenant mismatch, skipping notify",
+                cash_out_id,
+            )
+            return
+
+        notif = NotificationService(build_inline_only(self.session))
+
+        if event == "created":
+            await notif.create(
+                tenant_id=cash_out.tenant_id,
+                member_id=cash_out.paid_by,
+                type="cash_out_created",
+                title=f"Hóa đơn mới: {cash_out.title}",
+                message=(
+                    f"Bạn đã tạo hóa đơn '{cash_out.title}' "
+                    f"với tổng {cash_out.total_amount:,} VND."
+                ),
+                notif_metadata={"cash_out_id": str(cash_out.id)},
+            )
+        elif event == "closed":
+            for share_row in self.get_member_shares(cash_out):
+                member_id = share_row["member_id"]
+                if member_id == cash_out.paid_by:
+                    continue
+                share = share_row["share_amount"]
+                await notif.create(
+                    tenant_id=cash_out.tenant_id,
+                    member_id=member_id,
+                    type="cash_out_closed",
+                    title=f"Hóa đơn đã đóng: {cash_out.title}",
+                    message=(
+                        f"Hóa đơn '{cash_out.title}' đã đóng. "
+                        f"Bạn cần thanh toán {share:,} VND."
+                    ),
+                    notif_metadata={
+                        "cash_out_id": str(cash_out.id),
+                        "share_amount": share,
+                    },
+                )
 
     async def cancel(self, cash_out_id: uuid.UUID) -> CashOut:
         """Cancel a closed cash out and recalculate affected member balances."""

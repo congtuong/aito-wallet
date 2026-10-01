@@ -15,6 +15,7 @@ from app.services.cash_outs.service import CashOutService
 from app.shared.dependencies import get_tenant_member
 from app.models.tenant_member import TenantMember
 from app.schemas.pagination import PaginationParams, PaginatedResponse
+from app.tasks.queue import ArqQueue
 from typing import Annotated
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/cash-outs", tags=["cash-outs"])
@@ -28,7 +29,7 @@ async def create_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Create a new cash out."""
-    service = CashOutService(session)
+    service = CashOutService(session, queue=ArqQueue())
     try:
         cash_out = await service.create(
             tenant_id=tenant_id,
@@ -158,7 +159,7 @@ async def close_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Close a cash out and update member balances."""
-    service = CashOutService(session)
+    service = CashOutService(session, queue=ArqQueue())
     try:
         cash_out = await service.get(cash_out_id)
         if not cash_out or str(cash_out.tenant_id) != str(tenant_id):

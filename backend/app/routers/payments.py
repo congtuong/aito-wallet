@@ -19,6 +19,7 @@ from app.models.tenant_member import TenantMember
 from app.services.payments.sepay import SePayParser
 from app.services.payments.service import PaymentService
 from app.shared.dependencies import get_tenant_member, get_admin_member
+from app.tasks.queue import ArqQueue
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"])
 
@@ -28,7 +29,9 @@ async def get_payment_service(
 ) -> PaymentService:
     from app.services.cache.service import RedisCacheService
 
-    return PaymentService(db, SePayParser(), cache=RedisCacheService())
+    return PaymentService(
+        db, SePayParser(), cache=RedisCacheService(), queue=ArqQueue()
+    )
 
 
 @router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)

@@ -10,8 +10,15 @@ class TenantCreate(BaseModel):
 
 
 class TenantJoin(BaseModel):
-    invite_code: str
+    invite_code: str | None = None
     pin: str | None = None
+    # Share-portal auto-join: when the user arrived via /t/<tid>/share?share_token=…
+    # the frontend forwards both the share_token (constant-time matched against
+    # tenant.share_token) and the tenant_id so the backend can attach the
+    # membership without needing the invite_code. Required together: missing
+    # share_token → 400; mismatched tenant_id → 403.
+    share_token: str | None = None
+    tenant_id: uuid.UUID | None = None
 
 
 class TenantSetPin(BaseModel):

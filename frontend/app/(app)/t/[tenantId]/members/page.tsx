@@ -30,7 +30,6 @@ import {
   MemberListToolbar,
   type MemberFilter,
 } from "@/components/members/MemberListToolbar";
-import { MergeMemberDialog } from "@/components/members/MergeMemberDialog";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
@@ -39,7 +38,7 @@ import { useLocale } from "@/lib/locale-context";
 import { useAuth } from "@/lib/auth";
 import { findCurrentTenantMember } from "@/lib/tenant-member";
 import { memberApi, settlementApi, formatVnd, shareTokenApi } from "@/lib/api";
-import type { MemberResponse, DebtPair, MergeResult } from "@/lib/types";
+import type { MemberResponse, DebtPair } from "@/lib/types";
 import { E } from "@/lib/motion/tokens";
 
 type View = "list" | "balances";
@@ -71,13 +70,6 @@ export default function MembersPage({
     null,
   );
   const [archiveOpen, setArchiveOpen] = useState(false);
-  // Phase 06 merge flow: track which two members are selected, hold the pair
-  // currently inside the dialog so we can show "Undo" on the toast, and
-  // remember the absorbed id so we can optimistically hide it from the list
-  // until the user either undoes or the next refresh confirms.
-  const [mergeSelectedIds, setMergeSelectedIds] = useState<string[]>([]);
-  const [mergeOpen, setMergeOpen] = useState(false);
-  const [hiddenAbsorbedId, setHiddenAbsorbedId] = useState<string | null>(null);
   // Row click → open side panel (no navigation). MemberDetailSidePanel owns
   // the data fetch so the list state stays clean.
   const [detailMemberId, setDetailMemberId] = useState<string | null>(null);
@@ -98,8 +90,6 @@ export default function MembersPage({
     if (
       filterParam === "all" ||
       filterParam === "members" ||
-      filterParam === "ghost" ||
-      filterParam === "linked" ||
       filterParam === "archived"
     ) {
       setFilter(filterParam);
@@ -120,7 +110,6 @@ export default function MembersPage({
         memberApi.list(tenantId, page, pageSize, {
           q: debouncedQuery || undefined,
           archived: filter === "archived" ? true : undefined,
-          is_ghost: filter === "ghost" ? true : undefined,
         }),
       [tenantId, debouncedQuery, filter],
     ),
@@ -133,16 +122,9 @@ export default function MembersPage({
   );
 
   const filteredMembers = members.items.filter((m) => {
-    // Phase 06 optimistic update: the absorbed member is hidden immediately
-    // after a successful merge and only restored if the user undoes.
-    if (hiddenAbsorbedId && m.id === hiddenAbsorbedId) {
-      return false;
-    }
-    // Phase 08: archived and ghost are now server-side filters; only the
-    // purely client-side view (members/linked) still needs to be applied
-    // here. The server already returns the matching rows for archived/ghost.
-    if (filter === "members") return m.user_id !== null;
-    if (filter === "linked") return m.linked_user != null;
+    // `members` filter: every member has a linked user_id, so this is a
+    // no-op defensive check kept for filter stability.
+    if (filter === "members") return m.user_id != null;
     return true;
   });
 
@@ -190,65 +172,6 @@ export default function MembersPage({
       toast.error(t("members.deleteFailed"));
     }
   };
-
-  const handleResetPin = async (memberId: string, name: string) => {
-    if (!confirm(t("members.pin.resetConfirm", { name }))) return;
-    await memberApi.update(tenantId, memberId, { pin: null });
-    toast.success(t("members.pin.resetSuccess"));
-    members.refresh();
-  };
-
-  // Phase 06 merge handlers
-  const toggleMergeSelection = useCallback((memberId: string) => {
-    setMergeSelectedIds((prev) => {
-      if (prev.includes(memberId)) return prev.filter((id) => id !== memberId);
-      // Cap at 2 so the action button stays deterministic. Drop the oldest
-      // selection to make room for the new one.
-      if (prev.length >= 2) return [prev[1], memberId];
-      return [...prev, memberId];
-    });
-  }, []);
-
-  const handleMerged = useCallback(
-    (result: MergeResult) => {
-      // Optimistic: hide the absorbed row from the list immediately so the
-      // user sees the effect of the merge without waiting for the refresh.
-      // If the user undoes, we restore the row.
-      setHiddenAbsorbedId(result.absorbed_id);
-      setMergeSelectedIds([]);
-      members.refresh();
-      toast.success(t("members.merge.merged") || "Members merged", {
-        duration: 60_000,
-        action: {
-          label: t("members.merge.undo") || "Undo",
-          onClick: async () => {
-            try {
-              await memberApi.undoMerge(tenantId, result.audit_id);
-              setHiddenAbsorbedId(null);
-              members.refresh();
-              toast.success(t("members.merge.undoSuccess") || "Merge undone");
-            } catch (err: unknown) {
-              const message =
-                (err as { message?: string })?.message ||
-                t("members.merge.undoFailed") ||
-                "Cannot undo: new activity since merge";
-              toast.error(message);
-            }
-          },
-        },
-      });
-    },
-    [members, t, tenantId],
-  );
-
-  const mergeSurvivor =
-    mergeSelectedIds.length === 2
-      ? (members.items.find((m) => m.id === mergeSelectedIds[0]) ?? null)
-      : null;
-  const mergeAbsorbed =
-    mergeSelectedIds.length === 2
-      ? (members.items.find((m) => m.id === mergeSelectedIds[1]) ?? null)
-      : null;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
@@ -378,12 +301,8 @@ export default function MembersPage({
               onMemberClick={handleMemberClick}
               onEdit={setEditingId}
               onSettle={openSettleModal}
-              onResetPin={handleResetPin}
               onDelete={handleDelete}
               onViewArchived={() => setArchiveOpen(true)}
-              selectedIds={mergeSelectedIds}
-              onToggleSelect={toggleMergeSelection}
-              onMergeSelected={() => setMergeOpen(true)}
             />
           ) : (
             <MembersBalancesView
@@ -525,20 +444,6 @@ export default function MembersPage({
         open={detailMemberId !== null}
         onClose={() => setDetailMemberId(null)}
       />
-
-      {mergeSurvivor && mergeAbsorbed && (
-        <MergeMemberDialog
-          tenantId={tenantId}
-          survivor={mergeSurvivor}
-          absorbed={mergeAbsorbed}
-          open={mergeOpen}
-          onOpenChange={(o) => {
-            setMergeOpen(o);
-            if (!o) setMergeSelectedIds([]);
-          }}
-          onMerged={handleMerged}
-        />
-      )}
 
       <SlideOver
         open={editingId !== null}

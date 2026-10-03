@@ -1,7 +1,7 @@
 "use client";
 
-// W1.2c — (public) error boundary. Catches errors inside the ghost-member
-// share portal. The escape hatch asks the user to request a fresh share link
+// W1.2c — (public) error boundary. Catches errors inside the share
+// portal. The escape hatch asks the user to request a fresh share link
 // instead of leaving them trapped inside a broken view.
 
 import { useEffect } from "react";

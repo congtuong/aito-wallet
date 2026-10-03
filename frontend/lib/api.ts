@@ -15,11 +15,6 @@ import type {
   CashOutUpdate,
   DebtEntry,
   ExportResponse,
-  JoinClaimRequest,
-  JoinPhoneCheckRequest,
-  JoinPhoneCheckResponse,
-  JoinVerifyPinRequest,
-  JoinVerifyPinResponse,
   LoginRequest,
   MemberCreate,
   MemberResponse,
@@ -62,10 +57,6 @@ import type {
   TelegramLinkTokenResponse,
   TenantGroupLinkTokenResponse,
   TelegramStatusResponse,
-  GhostVerifyRequest,
-  GhostSetPinRequest,
-  GhostAuthResponse,
-  PublicMemberResponse,
   AgentSessionCreate,
   AgentSessionUpdate,
   AgentSessionResponse,
@@ -79,8 +70,6 @@ import type {
   EventConvertResponse,
   EventPublicView,
   EventMemberRosterResponse,
-  MergePreview,
-  MergeResult,
 } from './types'
 
 export interface PaginatedData<T> {
@@ -158,8 +147,8 @@ function getCookie(name: string): string | null {
 
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
-  // Single slot for admin + ghost JWTs. Backend distinguishes via the `role`
-  // claim inside the token; frontend doesn't need separate storage.
+  // Single slot for the authenticated user's access token. Tokens are
+  // only minted on /api/auth/login and /api/auth/register.
   return localStorage.getItem('accessToken') || getCookie('token')
 }
 
@@ -219,9 +208,7 @@ async function request<T>(
     path.includes('/api/auth/register') ||
     path.includes('/api/auth/refresh') ||
     path.includes('/api/auth/forgot-password') ||
-    path.includes('/api/auth/reset-password') ||
-    path.includes('/api/ghost/verify') ||
-    path.includes('/api/ghost/set-pin')
+    path.includes('/api/auth/reset-password')
   if (response.status === 401 && !isAuthPath) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
@@ -389,7 +376,6 @@ export const tenantApi = {
 export interface MemberListFilters {
   q?: string
   role?: string
-  is_ghost?: boolean
   archived?: boolean
 }
 
@@ -406,9 +392,6 @@ export const memberApi = {
     })
     if (filters.q) params.set('q', filters.q)
     if (filters.role) params.set('role', filters.role)
-    if (filters.is_ghost !== undefined && filters.is_ghost !== null) {
-      params.set('is_ghost', String(filters.is_ghost))
-    }
     if (filters.archived !== undefined && filters.archived !== null) {
       params.set('archived', String(filters.archived))
     }
@@ -460,40 +443,6 @@ export const memberApi = {
 
   restore(tenantId: string, memberId: string): Promise<MemberResponse> {
     return request(`/api/tenants/${tenantId}/members/${memberId}/restore`, {
-      method: 'POST',
-    })
-  },
-
-  mergePreview(
-    tenantId: string,
-    survivorId: string,
-    absorbedId: string,
-  ): Promise<MergePreview> {
-    return request(
-      `/api/tenants/${tenantId}/members/${survivorId}/merge-preview`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ absorbed_id: absorbedId }),
-      },
-    )
-  },
-
-  merge(
-    tenantId: string,
-    survivorId: string,
-    absorbedId: string,
-  ): Promise<MergeResult> {
-    return request(
-      `/api/tenants/${tenantId}/members/${survivorId}/merge`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ absorbed_id: absorbedId, confirm: true }),
-      },
-    )
-  },
-
-  undoMerge(tenantId: string, auditId: string): Promise<MergeResult> {
-    return request(`/api/tenants/${tenantId}/merge-audit/${auditId}/undo`, {
       method: 'POST',
     })
   },
@@ -920,9 +869,7 @@ async function agentsRequest<T>(
     path.includes('/api/auth/register') ||
     path.includes('/api/auth/refresh') ||
     path.includes('/api/auth/forgot-password') ||
-    path.includes('/api/auth/reset-password') ||
-    path.includes('/api/ghost/verify') ||
-    path.includes('/api/ghost/set-pin')
+    path.includes('/api/auth/reset-password')
   if (response.status === 401 && !isAuthPath) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
@@ -1067,97 +1014,6 @@ export const bankListApi = {
   },
 }
 
-// --- Ghost ---
-
-function _shareQS(shareToken?: string | null): string {
-  return shareToken ? `?share_token=${encodeURIComponent(shareToken)}` : ''
-}
-
-function _joinQS(tenantId: string, shareToken: string): string {
-  const p = new URLSearchParams({ tenant_id: tenantId, share_token: shareToken })
-  return `?${p.toString()}`
-}
-
-export const ghostApi = {
-  getPublicTenant(
-    tenantId: string,
-    shareToken?: string | null,
-  ): Promise<{ id: string; name: string; invite_code: string }> {
-    return request(`/api/ghost/tenants/${tenantId}${_shareQS(shareToken)}`)
-  },
-
-  listMembers(
-    tenantId: string,
-    shareToken?: string | null,
-  ): Promise<PublicMemberResponse[]> {
-    return request(`/api/ghost/tenants/${tenantId}/members${_shareQS(shareToken)}`)
-  },
-
-  verify(
-    data: GhostVerifyRequest,
-    shareToken?: string | null,
-  ): Promise<GhostAuthResponse> {
-    return request(`/api/ghost/verify${_shareQS(shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  setPin(
-    data: GhostSetPinRequest,
-    shareToken?: string | null,
-  ): Promise<void> {
-    return request(`/api/ghost/set-pin${_shareQS(shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  getMe(
-    tenantId: string,
-    shareToken?: string | null,
-  ): Promise<MemberResponse> {
-    return request(`/api/ghost/tenants/${tenantId}/me${_shareQS(shareToken)}`)
-  },
-}
-
-// --- Anonymous QR Join ---
-
-export const joinApi = {
-  checkPhone(
-    data: JoinPhoneCheckRequest,
-    tenantId: string,
-    shareToken: string,
-  ): Promise<JoinPhoneCheckResponse> {
-    return request(`/api/join/check-phone${_joinQS(tenantId, shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  verifyPin(
-    data: JoinVerifyPinRequest,
-    tenantId: string,
-    shareToken: string,
-  ): Promise<JoinVerifyPinResponse> {
-    return request(`/api/join/verify-pin${_joinQS(tenantId, shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  claim(
-    data: JoinClaimRequest,
-    tenantId: string,
-    shareToken: string,
-  ): Promise<AuthResponse> {
-    return request(`/api/join/claim${_joinQS(tenantId, shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-}
-
 // --- Agent Sessions ---
 
 export const agentSessionApi = {
@@ -1245,24 +1101,6 @@ export const eventApi = {
     return request(`/api/tenants/${tenantId}/events/${id}/convert`, {
       method: 'POST',
       body: JSON.stringify(data),
-    })
-  },
-}
-
-// --- Ghost Events ---
-
-export const ghostEventApi = {
-  get(eventId: string, shareToken?: string | null): Promise<EventPublicView> {
-    return request(`/api/ghost/events/${eventId}${_shareQS(shareToken)}`)
-  },
-  vote(eventId: string, shareToken?: string | null): Promise<EventVoteResponse> {
-    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
-      method: 'POST',
-    })
-  },
-  unvote(eventId: string, shareToken?: string | null): Promise<void> {
-    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
-      method: 'DELETE',
     })
   },
 }

@@ -11,21 +11,6 @@ import {
 import { authApi, ApiError } from './api'
 import type { AuthResponse, UserResponse } from './types'
 
-/** Decode the `role` claim from a JWT without verifying it. Used only to
- * decide which UI fetches to issue (e.g. skip /api/auth/me for ghost
- * sessions). Trust comes from the server-side signature check. */
-function jwtRole(token: string | null): string | null {
-  if (!token) return null
-  const parts = token.split('.')
-  if (parts.length < 2) return null
-  try {
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return typeof payload.role === 'string' ? payload.role : null
-  } catch {
-    return null
-  }
-}
-
 interface AuthContextValue {
   user: UserResponse | null
   accessToken: string | null
@@ -66,13 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
 
   useEffect(() => {
-    // Only fetch /me for non-ghost tokens. Ghost JWTs live in the same
-    // `accessToken` slot but the backend rejects /me for them with 403,
-    // so we skip the call entirely to avoid a wasted round trip + a
-    // confusing log entry.
-    const role = jwtRole(accessToken)
-
-    if (accessToken && !user && role !== 'ghost') {
+    if (accessToken && !user) {
       setIsLoading(true)
       authApi
         .me()
@@ -154,9 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const saveSession = useCallback(async (response: AuthResponse) => {
-    // Store tokens + fetch me. Used by flows where the backend already
-    // returned an AuthResponse (e.g. /api/join/claim). Mirrors the
-    // shape of `handleAuth` but without re-fetching tokens.
+    // Store tokens + fetch me. Mirrors the shape of `handleAuth` but is
+    // exposed for flows that already have an AuthResponse in hand.
     setIsLoading(true)
     try {
       localStorage.setItem('accessToken', response.access_token)
@@ -168,8 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const me = await authApi.me()
         setUser(me)
       } catch (err) {
-        const status =
-          err instanceof ApiError ? err.status : 0
+        const status = err instanceof ApiError ? err.status : 0
         if (status === 401) {
           localStorage.removeItem('accessToken')
           localStorage.removeItem('refreshToken')

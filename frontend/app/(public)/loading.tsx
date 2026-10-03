@@ -1,5 +1,5 @@
-// W1.2c — (public) loading boundary. Skeleton shown while a ghost-portal
-// share page streams in.
+// W1.2c — (public) loading boundary. Skeleton shown while a share page
+// streams in.
 
 import { Loader2 } from "lucide-react";
 

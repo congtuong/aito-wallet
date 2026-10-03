@@ -421,3 +421,150 @@ async def test_create_tenant_with_pin_endpoint(async_client: AsyncClient):
     data = tenant_response.json()
     assert data["name"] == "API PIN Club"
     assert data["has_pin"] is True
+
+
+@pytest.mark.asyncio
+async def test_join_via_share_token_grants_membership(db_session: AsyncSession):
+    """A brand-new user can join a tenant by share_token + tenant_id, no invite_code."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner-share@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="Owner",
+    )
+    new_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="new-share@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="New User",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "Share Club")
+    share_token = str(uuid.uuid4())
+    tenant.share_token = share_token
+    await db_session.flush()
+
+    member = await tenant_service.join(
+        new_user.id, share_token=share_token, tenant_id=tenant.id
+    )
+
+    assert member.user_id == new_user.id
+    assert member.tenant_id == tenant.id
+    assert member.role == "member"
+
+
+@pytest.mark.asyncio
+async def test_join_via_share_token_rejects_mismatched_token(db_session: AsyncSession):
+    """Constant-time compare: wrong share_token is rejected."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner-mismatch@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="Owner",
+    )
+    new_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="new-mismatch@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="New",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "Mismatch Club")
+    correct = str(uuid.uuid4())
+    tenant.share_token = correct
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="Invalid share token"):
+        await tenant_service.join(
+            new_user.id, share_token=str(uuid.uuid4()), tenant_id=tenant.id
+        )
+
+
+@pytest.mark.asyncio
+async def test_join_via_share_token_rejects_wrong_tenant_id(db_session: AsyncSession):
+    """If share_token resolves to tenant_a but caller passes tenant_b, reject."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner_a = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner-a@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="OwnerA",
+    )
+    owner_b = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner-b@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="OwnerB",
+    )
+    new_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="new-cross@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="New",
+    )
+
+    svc = TenantService(db_session)
+    tenant_a = await svc.create(owner_a.id, "Club A")
+    tenant_b = await svc.create(owner_b.id, "Club B")
+    shared_token = str(uuid.uuid4())
+    tenant_a.share_token = shared_token
+    await db_session.flush()
+
+    # Wrong tenant_id: tenant_b has no share_token, so either "Tenant not
+    # found" (when the row lacks the column) or "Invalid share token" (when
+    # the row has an empty stored token) is acceptable. Both are safe.
+    with pytest.raises(ValueError, match="Tenant not found|Invalid share token"):
+        await svc.join(
+            new_user.id,
+            share_token=shared_token,
+            tenant_id=tenant_b.id,
+        )
+
+
+@pytest.mark.asyncio
+async def test_join_requires_invite_or_share_token():
+    """Both invite_code and share_token absent → ValueError before any DB hit."""
+    svc = TenantService.__new__(TenantService)
+    with pytest.raises(ValueError, match="invite_code or"):
+        await svc.join(uuid.uuid4())
+
+
+@pytest.mark.asyncio
+async def test_join_via_share_token_after_refresh(db_session: AsyncSession):
+    """Regression: live DB (asyncpg) refreshes column attributes after flush,
+    returning UUID objects even when set from a str. Without the str-coerce
+    in service.join, hmac.compare_digest(UUID, str) raises TypeError → 500.
+    This test simulates that refresh path explicitly."""
+    user_repo = SQLAlchemyRepository(User, db_session)
+    owner = await user_repo.create(
+        id=uuid.uuid4(),
+        email="owner-refresh@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="Owner",
+    )
+    new_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email="new-refresh@example.com",  # pragma: allowlist secret
+        password_hash="hash",
+        name="New",
+    )
+
+    tenant_service = TenantService(db_session)
+    tenant = await tenant_service.create(owner.id, "Refresh Club")
+    share_token = str(uuid.uuid4())
+    tenant.share_token = share_token
+    await db_session.flush()
+    # Crucial: refresh forces the read-back roundtrip that production
+    # asyncpg runs implicitly. Without this, the in-memory attribute keeps
+    # the str value and the test won't catch the live-DB bug.
+    await db_session.refresh(tenant)
+
+    member = await tenant_service.join(
+        new_user.id, share_token=share_token, tenant_id=tenant.id
+    )
+    assert member.user_id == new_user.id
+    assert member.role == "member"

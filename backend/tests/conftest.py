@@ -187,6 +187,21 @@ async def setup_db():
             if isinstance(col.type, JSONB):
                 col.type = JSON()
 
+    # Ghost deprecation (Phase 1): TenantMember.user_id is NOT NULL. Tests
+    # that build TenantMember rows directly (balance, settlement, event
+    # fixtures) often don't care about the user account — they just need
+    # a valid UUID on the column. SQLite doesn't enforce FKs, so a random
+    # UUID is safe; the TDD regression test (test_no_ghost.py) targets
+    # the DB-level constraint with raw SQL so it does not collide with
+    # this shim.
+    from sqlalchemy import event as sa_event
+    from app.models.tenant_member import TenantMember as _TenantMember
+
+    @sa_event.listens_for(_TenantMember, "before_insert")
+    def _fill_user_id_if_missing(mapper, connection, target):  # noqa: ANN001
+        if target.user_id is None:
+            target.user_id = uuid.uuid4()
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
@@ -195,14 +210,14 @@ async def setup_db():
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def _reset_ghost_rate_limiter():
+async def _reset_register_rate_limiter():
     """Reset the in-process rate limiter between tests.
 
     The limiter is process-local — without this reset, register/verify
     counters from one test bleed into the next and unrelated tests fail
     with 429s.
     """
-    from app.middleware.ghost_rate_limit import limiter
+    from app.middleware.register_rate_limit import limiter
 
     limiter.reset()
     yield

@@ -108,19 +108,31 @@ async def test_sepay_webhook_matches_transfer(
     )
     tenant_id = uuid.UUID(tenant_response.json()["id"])
 
-    # Create two members
-    m1 = await async_client.post(
-        f"/api/tenants/{tenant_id}/members",
-        headers=headers,
-        json={"name": "Payer", "phone": "0901111111"},
+    # Ghost deprecation: build members directly. The conftest's
+    # ``before_insert`` listener fills ``user_id`` with a synthetic UUID.
+    from app.models.tenant_member import TenantMember
+    m1 = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=uuid.uuid4(),
+        name="Payer",
+        phone="0901111111",
+        balance=0,
+        role="member",
     )
-    m2 = await async_client.post(
-        f"/api/tenants/{tenant_id}/members",
-        headers=headers,
-        json={"name": "Receiver", "phone": "0902222222"},
+    m2 = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=uuid.uuid4(),
+        name="Receiver",
+        phone="0902222222",
+        balance=0,
+        role="member",
     )
-    payer_id = uuid.UUID(m1.json()["id"])
-    receiver_id = uuid.UUID(m2.json()["id"])
+    db_session.add_all([m1, m2])
+    await db_session.flush()
+    payer_id = m1.id
+    receiver_id = m2.id
 
     # Create a pending transfer via the transfers API
     from app.services.transfers.service import TransferService

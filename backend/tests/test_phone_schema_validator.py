@@ -11,7 +11,7 @@ import pytest
 from pydantic import BaseModel
 
 from app.schemas.auth import RegisterRequest
-from app.schemas.member import MemberCreate, MemberUpdate
+from app.schemas.member import MemberUpdate
 from app.schemas.phone import PhoneStr
 
 
@@ -97,16 +97,6 @@ class TestRegisterRequest:
             name="Carol",
         )
         assert r.phone is None
-
-
-class TestMemberCreate:
-    def test_phone_normalized(self):
-        m = MemberCreate(name="Dave", phone="0987654321")
-        assert m.phone == "+84987654321"
-
-    def test_invalid_phone_collapses_silently(self):
-        m = MemberCreate(name="Eve", phone="garbage")
-        assert m.phone is None
 
 
 class TestMemberUpdate:

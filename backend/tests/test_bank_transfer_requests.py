@@ -275,14 +275,21 @@ async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, d
     )
     tenant_b = tenant_b_response.json()
 
-    # Create extra member in tenant B
-    extra_member_response = await async_client.post(
-        f"/api/tenants/{tenant_b['id']}/members",
-        headers={"Authorization": f"Bearer {receiver_token}"},
-        json={"name": "Ghost Debtor", "phone": "0911222333"},
+    # Create extra member in tenant B (direct DB write — ghost deprecation
+    # removed the POST /api/tenants/{id}/members endpoint).
+    from app.models.tenant_member import TenantMember
+    extra_member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=uuid.UUID(tenant_b["id"]),
+        user_id=uuid.uuid4(),
+        name="Ghost Debtor",
+        phone="0911222333",
+        balance=0,
+        role="member",
     )
-    extra_member = extra_member_response.json()
-    extra_member_id = extra_member["id"]
+    db_session.add(extra_member)
+    await db_session.flush()
+    extra_member_id = extra_member.id
 
     # Set up bank account for tenant B's owner
     bank_response = await async_client.patch(
@@ -307,7 +314,7 @@ async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, d
     transfer = await _create_pending_bank_transfer(
         db_session,
         tenant_id=uuid.UUID(tenant_b["id"]),
-        from_member_id=uuid.UUID(extra_member_id),
+        from_member_id=extra_member_id,
         to_member_id=uuid.UUID(owner_member_id),
         amount=50000,
     )

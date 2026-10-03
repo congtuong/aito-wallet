@@ -6,7 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.jwt import verify_token
 from app.database import get_db
-from app.middleware.ghost_rate_limit import check_register
+from app.middleware.register_rate_limit import check_register
 from app.models.user import User
 from app.schemas.auth import (
     AuthResponse,

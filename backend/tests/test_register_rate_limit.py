@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
-from app.middleware.ghost_rate_limit import REGISTER_LIMIT
+from app.middleware.register_rate_limit import REGISTER_LIMIT
 
 
 @pytest.mark.asyncio

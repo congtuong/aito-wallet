@@ -14,7 +14,7 @@ describe("MemberDetailPage", () => {
       Promise.resolve({
         id: "m-1",
         tenant_id: "t-1",
-        user_id: null,
+        user_id: "user-1",
         name: "Alice",
         phone: "0900000000",
         balance: 0,
@@ -22,7 +22,6 @@ describe("MemberDetailPage", () => {
         credit: 0,
         role: "member",
         joined_at: "2026-01-01T00:00:00Z",
-        has_pin: false,
       }),
     );
     (memberApi as unknown as { getById: typeof getById }).getById = getById;

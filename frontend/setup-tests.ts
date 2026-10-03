@@ -225,8 +225,6 @@ mock.module('@/lib/api', () => {
     tenantGroupApi: apiNamespace('tenantGroupApi'),
     bankConfigApi: apiNamespace('bankConfigApi'),
     bankListApi: apiNamespace('bankListApi'),
-    ghostApi: apiNamespace('ghostApi'),
-    joinApi: apiNamespace('joinApi'),
     agentSessionApi: apiNamespace('agentSessionApi'),
     eventApi: apiNamespace('eventApi'),
     shareTokenApi: apiNamespace('shareTokenApi'),

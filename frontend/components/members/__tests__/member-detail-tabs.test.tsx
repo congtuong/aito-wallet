@@ -18,7 +18,7 @@ import type {
 const member: MemberResponse = {
   id: "m-1",
   tenant_id: "t-1",
-  user_id: null,
+  user_id: "user-1",
   name: "Alice",
   phone: "0900000000",
   balance: 0,
@@ -26,7 +26,6 @@ const member: MemberResponse = {
   credit: 0,
   role: "member",
   joined_at: "2026-01-01T00:00:00Z",
-  has_pin: false,
 };
 
 describe("MemberDetailTabs", () => {
@@ -86,9 +85,9 @@ describe("MemberDetailTabs", () => {
         transfers={[]}
         events={[]}
         debtPairs={[]}
+        defaultTab="activity"
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: /activity/i }));
     expect(screen.getByTestId("detail-activity")).toBeInTheDocument();
     expect(screen.getByText(/archived/i)).toBeInTheDocument();
   });
@@ -101,9 +100,9 @@ describe("MemberDetailTabs", () => {
         transfers={[]}
         events={[]}
         debtPairs={[]}
+        defaultTab="activity"
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: /activity/i }));
     expect(screen.getByText(/no activity/i)).toBeInTheDocument();
   });
 
@@ -127,9 +126,9 @@ describe("MemberDetailTabs", () => {
         transfers={transfers}
         events={[]}
         debtPairs={[]}
+        defaultTab="transfers"
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: /transfers/i }));
     expect(screen.getByTestId("detail-transfers")).toBeInTheDocument();
   });
 
@@ -155,9 +154,9 @@ describe("MemberDetailTabs", () => {
         transfers={[]}
         events={events}
         debtPairs={[]}
+        defaultTab="events"
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: /events/i }));
     expect(screen.getByTestId("detail-events")).toBeInTheDocument();
   });
 
@@ -179,9 +178,9 @@ describe("MemberDetailTabs", () => {
         transfers={[]}
         events={[]}
         debtPairs={debtPairs}
+        defaultTab="settle"
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: /settle/i }));
     expect(screen.getByTestId("detail-settle")).toBeInTheDocument();
     expect(screen.getByText("Bob")).toBeInTheDocument();
   });

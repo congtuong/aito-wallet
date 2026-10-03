@@ -281,8 +281,7 @@ class EventService:
         """Build a per-member RSVP roster for one event.
 
         Returns every active tenant member plus their vote on this event
-        (or null vote_kind for non-responders). Ghost members that haven't
-        registered as tenant members won't appear — only accounts that can
+        (or null vote_kind for non-responders). Only accounts that can
         actually be billed show up here.
         """
         event = await self.get(event_id=event_id)
@@ -314,7 +313,6 @@ class EventService:
             EventMemberRosterItem(
                 member_id=m.id,
                 name=m.name,
-                is_ghost=m.user_id is None,
                 vote_kind=votes_by_member[m.id].vote_kind
                 if m.id in votes_by_member
                 else None,

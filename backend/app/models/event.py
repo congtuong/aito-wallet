@@ -1,6 +1,6 @@
 """Event planning + vote models.
 
-An event is a planned activity that lets tenant members and ghost guests
+An event is a planned activity that lets tenant members
 RSVP before the cost is committed. Once voting closes, the host can
 convert the event into a CashOut with the voter pool as participants.
 """
@@ -81,7 +81,6 @@ class EventVote(Base, BaseMixin):
     voter_member_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("tenant_members.id"), nullable=True
     )
-    voter_kind: Mapped[str] = mapped_column(String(10), nullable=False)
     voter_name_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
     voter_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id"), nullable=True

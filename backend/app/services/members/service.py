@@ -28,8 +28,18 @@ class MemberService:
         name: str,
         phone: str | None = None,
         role: str = "member",
+        user_id: uuid.UUID | None = None,
     ) -> TenantMember:
-        """Add a new member to a tenant. If no user_id provided, creates a ghost member."""
+        """Add a new member to a tenant. ``user_id`` is required.
+
+        New members must be linked to a real ``User``. The caller
+        (router) is responsible for providing ``user_id``; the
+        ``MemberService.add`` helper is kept only for legacy callers and
+        will reject ``user_id=None`` with a clear ``ValueError``.
+        """
+        if user_id is None:
+            raise ValueError("user_id is required")
+
         # Check for duplicate phone within the tenant. Stored phones are
         # canonical E.164 (model validator); compare against both forms so a
         # caller passing raw ``0912345678`` still hits the duplicate guard.
@@ -51,7 +61,7 @@ class MemberService:
 
         return await self.member_repo.create(
             tenant_id=tenant_id,
-            user_id=None,  # Ghost member
+            user_id=user_id,
             name=name,
             phone=phone,
             balance=0,
@@ -65,7 +75,6 @@ class MemberService:
         page_size: int = 20,
         q: str | None = None,
         role: str | None = None,
-        is_ghost: bool | None = None,
         archived: bool | None = None,
     ) -> tuple[List[TenantMember], int]:
         """List members of a tenant. Excludes archived by default; pass
@@ -75,7 +84,6 @@ class MemberService:
         Optional fuzzy filters:
         - ``q`` matches name OR phone via case-insensitive substring
         - ``role`` exact-match on role
-        - ``is_ghost`` filters ghost members (``True``) or linked (``False``)
         """
         stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
 
@@ -86,11 +94,6 @@ class MemberService:
 
         if role is not None:
             stmt = stmt.where(TenantMember.role == role)
-
-        if is_ghost is True:
-            stmt = stmt.where(TenantMember.user_id.is_(None))
-        elif is_ghost is False:
-            stmt = stmt.where(TenantMember.user_id.is_not(None))
 
         if q:
             pattern = f"%{q}%"
@@ -229,30 +232,6 @@ class MemberService:
             entity_id=member.id,
         )
         return member
-
-    async def auto_link_ghost(
-        self, user_id: uuid.UUID, phone: str, user_name: str
-    ) -> None:
-        """Link ghost members with matching phone to a newly registered user."""
-
-        normalized = normalize_or_none(phone)
-        if normalized is None:
-            return
-        trimmed = phone.strip()
-        phone_clauses = [TenantMember.phone == normalized]
-        if trimmed and trimmed != normalized:
-            phone_clauses.append(TenantMember.phone == trimmed)
-        stmt = select(TenantMember).where(
-            or_(*phone_clauses),
-            TenantMember.user_id.is_(None),
-        )
-        result = await self.db.execute(stmt)
-        ghost_members = result.scalars().all()
-
-        for ghost in ghost_members:
-            ghost.user_id = user_id
-            ghost.name = user_name
-            await self.db.flush()
 
     async def _get_member_for_tenant(
         self, tenant_id: uuid.UUID, member_id: uuid.UUID

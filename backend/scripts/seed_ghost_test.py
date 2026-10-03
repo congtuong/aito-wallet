@@ -38,7 +38,7 @@ async def seed():
             )
             session.add(bank_config)
 
-        # Create or Get Ghost Member
+        # Create or Get Member
         member_id = uuid.UUID("f67650d8-6c86-46ef-921a-e2d97111d083")
         member = await session.get(TenantMember, member_id)
         if not member:
@@ -47,13 +47,10 @@ async def seed():
                 tenant_id=tenant_id,
                 name="Nguyễn Văn A",
                 phone="0911111111",
-                pin="1234",
                 balance=150000,
                 role="member",
             )
             session.add(member)
-        else:
-            member.pin = "1234"  # Ensure PIN is set
 
         # Create or Update Pending Transfer
         from app.models.transfer import Transfer
@@ -74,7 +71,6 @@ async def seed():
                 status="pending",
                 created_by=member_id,
                 settlement_method="bank_transfer",
-                source="ghost_portal",
             )
             session.add(transfer)
         else:

@@ -10,6 +10,7 @@ uniformly.
 import logging
 
 from arq.connections import RedisSettings
+from arq.cron import CronJob
 
 from app.config import settings
 from app.services.notifications.worker import process_notification_outbox
@@ -25,9 +26,23 @@ class WorkerSettings:
     functions = []
     # Outbox drain — runs every 5 seconds, processes up to 100 rows per tick.
     cron_jobs = [
-        (
-            process_notification_outbox,
-            {"second": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]},
+        CronJob(
+            name="process_notification_outbox",
+            coroutine=process_notification_outbox,
+            month=None,
+            day=None,
+            weekday=None,
+            hour=None,
+            minute=None,
+            second={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
+            microsecond=0,
+            run_at_startup=False,
+            unique=False,
+            job_id=None,
+            timeout_s=None,
+            keep_result_s=None,
+            keep_result_forever=False,
+            max_tries=None,
         )
     ]
     redis_settings = RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT)

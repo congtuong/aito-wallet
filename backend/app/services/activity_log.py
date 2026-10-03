@@ -1,4 +1,4 @@
-"""Phase 09 — audit log writer for ghost/member/share-token events.
+"""Phase 09 — audit log writer for member/share-token events.
 
 Thin wrapper over :mod:`app.shared.activity.log_activity` that keeps the
 dot-notation event names stable (``pin.changed``, ``pin.reset``,

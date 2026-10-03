@@ -22,7 +22,6 @@ from app.services.auth.email_service import (
     PasswordResetEmailSender,
     SmtpPasswordResetEmailSender,
 )
-from app.services.members.service import MemberService
 from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
 
 
@@ -51,7 +50,6 @@ class AuthService:
     ):
         self._repository = repository
         self._db = db
-        self._member_service = MemberService(db)
         self._email_sender = email_sender or SmtpPasswordResetEmailSender()
         self._password_reset_repository = SQLAlchemyRepository(PasswordResetToken, db)
 
@@ -77,9 +75,8 @@ class AuthService:
             webhook_secret=secrets.token_urlsafe(24),
         )
 
-        # Auto-link ghost members if phone is provided
-        if phone:
-            await self._member_service.auto_link_ghost(user.id, phone, name)
+        # The share-token join path is the only way a ``TenantMember`` is
+        # created from a brand-new user.
 
         return user
 

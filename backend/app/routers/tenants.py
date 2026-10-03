@@ -143,7 +143,13 @@ async def join_tenant(
 
     service = TenantService(db)
     try:
-        member = await service.join(current_user.id, data.invite_code, data.pin)
+        member = await service.join(
+            current_user.id,
+            data.invite_code,
+            data.pin,
+            share_token=data.share_token,
+            tenant_id=data.tenant_id,
+        )
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

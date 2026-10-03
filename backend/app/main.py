@@ -12,7 +12,6 @@ from app.routers import (
     auth,
     bank_configs,
     cash_outs,
-    join,
     member_archive,
     members,
     notes,
@@ -24,10 +23,8 @@ from app.routers import (
     tenants,
     transfers,
     webhooks,
-    ghost,
     agents,
     events,
-    ghost_events,
     ical,
 )
 
@@ -53,8 +50,6 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(webhooks.router)
-app.include_router(ghost.router)
-app.include_router(join.router)
 app.include_router(payments.router)
 app.include_router(tenants.router)
 app.include_router(member_archive.router)
@@ -71,7 +66,6 @@ app.include_router(recurring.router)
 app.include_router(reports.router)
 app.include_router(agents.router)
 app.include_router(events.router)
-app.include_router(ghost_events.router)
 app.include_router(ical.router)
 
 

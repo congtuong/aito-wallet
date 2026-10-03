@@ -25,6 +25,7 @@ export function GroupInitView() {
   const [newTenantName, setNewTenantName] = useState("");
   const [groupPin, setGroupPin] = useState("");
   const [isCreating, setIsCreating] = useState(false);
+  const [shareLink, setShareLink] = useState("");
 
   // Accordion state: default open determined on tenants fetch
   const [openSection, setOpenSection] = useState<string | null>(null);
@@ -319,14 +320,47 @@ export function GroupInitView() {
             description={t("home.joinDesc")}
             icon={LogIn}
           >
-            <Button
-              variant="outline"
-              className="w-full h-12 text-base font-semibold group hover:border-primary/50 transition-colors"
-              onClick={() => router.push("/join")}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const raw = shareLink.trim();
+                if (!raw) return;
+                // Accept a full share URL or a relative path.
+                // /t/<tid>/share?share_token=… is the only valid target.
+                let target: string;
+                try {
+                  const u = new URL(raw, window.location.origin);
+                  target = u.pathname + u.search;
+                } catch {
+                  target = raw.startsWith("/") ? raw : `/${raw}`;
+                }
+                if (!/^\/t\/[^/]+\/share(\/.*)?$/.test(target.split("?")[0])) {
+                  toast.error(t("home.invalidShareLink"));
+                  return;
+                }
+                router.push(target);
+              }}
+              className="space-y-3"
             >
-              {t("home.enterInviteCode")}
-              <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 group-hover:text-primary" />
-            </Button>
+              <Input
+                type="url"
+                inputMode="url"
+                placeholder={t("home.shareLinkPlaceholder")}
+                value={shareLink}
+                onChange={(e) => setShareLink(e.target.value)}
+                className="h-12"
+                data-testid="join-share-link-input"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                className="w-full h-12 text-base font-semibold group hover:border-primary/50 transition-colors"
+                disabled={!shareLink.trim()}
+              >
+                {t("home.openShareLink")}
+                <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 group-hover:text-primary" />
+              </Button>
+            </form>
           </CollapsibleSettingCard>
         </div>
 

@@ -21,15 +21,14 @@ export function middleware(request: NextRequest) {
   }
 
   // Auth gating. Only run for `(app)` and `/profile` — leave `(public)`
-  // and `(auth)` groups alone so login / register / share / join / onboard
-  // work without a cookie.
+  // and `(auth)` groups alone so login / register / share landing work
+  // without a cookie.
   //
   // `/t/<id>/share` (the portal landing) is gated server-side by share_token,
   // not by the `token` cookie — anonymous visitors with a share link must
-  // reach it. Subpaths like `/t/<id>/share/pin`, `/share/dashboard`, and
-  // `/share/events/<id>` are behind the auth gate: the PIN page collects
-  // credentials after register, the dashboard/events pages require a logged-in
-  // user with tenant membership.
+  // reach it. `/t/<id>/share/pin` is reached from the post-register
+  // `tryAutoJoin()` 400-PIN branch, so the visitor is already logged in by
+  // the time they get there.
   const isShareLanding = /^\/t\/[^/]+\/share\/?$/.test(pathname);
   const needsAuth =
     (pathname.startsWith("/t/") && !isShareLanding) ||

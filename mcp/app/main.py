@@ -47,7 +47,7 @@ async def get_db():
 async def list_members(search: str | None = None) -> dict:
     """List all members with their current balances.
 
-    Retrieves a list of all members (real and ghost) associated with the current tenant,
+    Retrieves a list of all members associated with the current tenant,
     showing their unique ID, name, and current financial balance.
 
     Args:
@@ -79,10 +79,11 @@ async def get_balance(name: str) -> dict:
 
 @mcp.tool()
 async def add_member(name: str, phone: str | None = None) -> dict:
-    """Add a new 'ghost member' to the group.
+    """Add a new member to the group.
 
-    A ghost member is a person tracked for balance purposes who doesn't have an individual
-    account/login for the system. Useful for tracking irregular participants.
+    The new member is created with a placeholder User row linked to the
+    phone (if provided). Useful for adding players who will register
+    later.
 
     Args:
         name: The display name of the new member.
@@ -614,7 +615,7 @@ async def create_transfer(
 ) -> dict:
     """Create a money transfer between members (records as completed immediately).
 
-    This directly records a completed money transfer between two members (real or ghost),
+    This directly records a completed money transfer between two members,
     updating their balances immediately.
 
     Args:

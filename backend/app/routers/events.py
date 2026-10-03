@@ -155,7 +155,6 @@ async def cast_vote(
         db,
         event_id=event_id,
         voter_member=member,
-        kind="member",
         vote_kind=payload.vote_kind,
     )
     from app.schemas.event import EventVoteResponse

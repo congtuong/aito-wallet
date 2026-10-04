@@ -66,7 +66,7 @@ export function HandoffChatPanel({ className = "" }: HandoffChatPanelProps) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold sm:text-base text-[#10233B]">CourtPay Bot</p>
-              <p className="truncate text-xs font-medium text-[#52667D]">Ví nhóm Cầu lông thứ 7</p>
+              <p className="truncate text-xs font-medium text-[#52667D]">Ví nhóm Gặp mặt cuối tuần</p>
             </div>
             <span className="h-2.5 w-2.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" aria-label="Bot đang hoạt động" />
           </div>
@@ -79,7 +79,7 @@ export function HandoffChatPanel({ className = "" }: HandoffChatPanelProps) {
           <div className={styles.messages}>
             <div className={`handoff-chat-bot ${styles.request} opacity-0`}>
               <div className="min-w-0 flex-1">
-                <p className={styles.messageCopy}>Minh ơi, đây là phần tiền sân, cầu và nước của bạn nhé.</p>
+                <p className={styles.messageCopy}>Minh ơi, đây là phần tiền đồ ăn, bia và nước của bạn nhé.</p>
                 <p className={styles.amount}>{formatVnd(share)}</p>
                 <p className={styles.requestNote}>Đúng phần của bạn. Quét là chuyển.</p>
               </div>
@@ -128,7 +128,7 @@ export function HandoffChatPanel({ className = "" }: HandoffChatPanelProps) {
               </span>
               <h3 className={styles.successTitle}>Đã chốt sổ!</h3>
               <p className={styles.successAmount}>{formatVnd(total)}</p>
-              <p className="mt-2 text-xs font-semibold text-[#162338]/80 sm:text-sm">Xong tiền bạc. Hẹn buổi cầu tiếp theo!</p>
+              <p className="mt-2 text-xs font-semibold text-[#162338]/80 sm:text-sm">Xong tiền bạc. Hẹn buổi gặp tiếp theo!</p>
             </div>
             <div className={`${styles.stamp} handoff-stamp`} aria-hidden="true">
               <svg viewBox="0 0 120 120" className="h-full w-full" fill="none">

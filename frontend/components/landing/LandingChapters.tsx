@@ -3,10 +3,19 @@
 import Link from "next/link";
 import { ArrowRight, Check, FileScan, QrCode, ReceiptText, Users } from "lucide-react";
 import { formatVnd } from "@/lib/api";
+import { BeerClinkScene } from "./BeerClinkScene";
+import { handoffBill, handoffMembers } from "./HandoffChatPanel";
 import styles from "./LandingChapters.module.css";
 
+export const proofCosts = [
+  { name: "Đồ ăn", amount: 1200000 },
+  { name: "Bia", amount: 360000 },
+  { name: "Nước ngọt", amount: 60000 },
+];
+export const proofBill = handoffBill;
+export const proofMembers = handoffMembers;
+
 const costs = [{ name: "Sân cầu · 2 giờ", amount: 1200000 }, { name: "Cầu lông", amount: 360000 }, { name: "Nước uống", amount: 60000 }];
-const names = ["Phát", "Tường", "Đạt", "Quân", "Thư", "Linh", "An", "Minh"];
 const faqs = [
   ["Người trong nhóm có cần tạo tài khoản?", "Host quản lý ví nhóm. Với khách vãng lai, bạn có thể gửi link thanh toán riêng để họ xem phần tiền mà không cần đăng ký."],
   ["Không phải ai cũng tham gia mọi khoản chi?", "Bạn chọn người tham gia cho từng khoản. CourtPay hỗ trợ chia đều, theo món hoặc theo tỷ lệ — người vắng không phải gánh phần của người khác."],
@@ -15,27 +24,29 @@ const faqs = [
 ];
 
 export function ProofChapter() {
-  return <div className={`${styles.proof} proof-content`}>
-    <div className={styles.proofCopy}>
-      <p className={styles.kicker}>Công nợ rõ ràng, cuộc vui trọn vẹn.</p>
-      <h2>Một người ứng.<br />Cả hội cùng chia.</h2>
-      <p>Không còn một chiếc bill dài và tám phép tính nhẩm. Ghi khoản chi một lần, CourtPay chia đúng phần cho từng người.</p>
-      <div className={styles.proofNote}><Users size={20} /><span>Ví nhóm Cầu lông thứ 7<br /><strong>8 người · 3 khoản chi</strong></span></div>
-    </div>
-    <div className={`${styles.splitBoard} proof-board`}>
-      <div className={styles.bill}>
-        <div className={styles.billTop}><ReceiptText /><span>Host đã ứng trước</span></div>
-        <strong className={styles.billTotal}>{formatVnd(1620000)}</strong>
-        {costs.map(c => <div className={styles.billLine} key={c.name}><span>{c.name}</span><strong>{formatVnd(c.amount)}</strong></div>)}
-        <div className={styles.billBottom}>Chia đều cho 8 người <ArrowRight size={18} /></div>
+  return (
+    <div className={`${styles.proof} proof-content`}>
+      <div className={`${styles.beerStage} proof-beer-stage`} aria-hidden="true">
+        <BeerClinkScene />
       </div>
-      <div className={styles.shares}>
-        <p>Mỗi người một phần, không ai phải đoán.</p>
-        <div className={styles.shareGrid}>{names.map((n,i) => <div className="proof-share" key={n}><span className={styles.avatar} data-color={i%4}>{n[0]}</span><span>{n}</span><strong>{formatVnd(202500)}</strong></div>)}</div>
-        <div className={styles.reconcile}><Check size={16} /> 8 × {formatVnd(202500)} = {formatVnd(1620000)}</div>
+      <div className={`${styles.proofCopy} proof-copy`}>
+        <p className={styles.kicker}>Công nợ rõ ràng, cuộc vui trọn vẹn.</p>
+        <h2>
+          Một người ứng.
+          <br />
+          Cả hội cùng chia.
+        </h2>
+        <p className={styles.proofBody}>
+          Bạn cứ nâng ly hết mình cùng hội bạn. Chuyện tính toán, chia bill và thu tiền để CourtPay lo.
+        </p>
+        <div className={styles.proofTags}>
+          <span>Host ứng trước</span>
+          <span>Chia đúng phần</span>
+          <span>Tan cuộc là xong</span>
+        </div>
       </div>
     </div>
-  </div>;
+  );
 }
 
 export function LandingChapters({ user }: { user?: unknown }) {

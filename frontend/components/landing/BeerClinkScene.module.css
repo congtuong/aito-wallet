@@ -1,0 +1,236 @@
+.sceneRoot {
+  width: 100%;
+  max-width: 660px;
+  height: auto;
+  aspect-ratio: 600 / 320;
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
+  user-select: none;
+  pointer-events: none;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* Comic / Editorial Vector Linework & Fills */
+.inkOutline {
+  stroke: #13273A;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glassOutline {
+  stroke: #13273A;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.glassFacet {
+  fill: rgba(255, 255, 255, 0.18);
+}
+
+.glassHighlight {
+  fill: rgba(255, 255, 255, 0.7);
+}
+
+.foamCollar {
+  fill: #FFFDF5;
+  stroke: #13273A;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.foamBody {
+  fill: #FFFDF5;
+  stroke: #13273A;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.foamHighlight {
+  fill: #FFFFFF;
+}
+
+.foamShadow {
+  fill: #EFE4CE;
+}
+
+.sleeveLeft {
+  fill: #99E6C0;
+  stroke: #13273A;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sleeveLeftShadow {
+  fill: #68C89A;
+}
+
+.cuffLeft {
+  fill: #0FA866;
+  stroke: #13273A;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sleeveRight {
+  fill: #E3D7FF;
+  stroke: #13273A;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sleeveRightShadow {
+  fill: #BFA7FC;
+}
+
+.cuffRight {
+  fill: #7C3AED;
+  stroke: #13273A;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.skinLeft {
+  fill: #FED7AA;
+  stroke: #13273A;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.skinLeftShadow {
+  fill: #FDBA74;
+}
+
+.skinRight {
+  fill: #FDE2D0;
+  stroke: #13273A;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.skinRightShadow {
+  fill: #FBCFE8;
+}
+
+.spark {
+  fill: #FFDE59;
+  stroke: #13273A;
+  stroke-width: 1.6;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.droplet {
+  stroke: #13273A;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dropletAmber {
+  fill: #F59E0B;
+}
+
+.dropletFoam {
+  fill: #FFFDF5;
+}
+
+/* Comic Pop Art "Dzô!!!!!" & Beer Splash */
+.popExplosion {
+  transform-box: fill-box;
+  transform-origin: center;
+  user-select: none;
+}
+
+.popStarOuter {
+  fill: #FF3B30;
+  stroke: #13273A;
+  stroke-width: 3.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.popStarInner {
+  fill: #FFD60A;
+  stroke: #13273A;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.popCloud {
+  fill: #FFFFFF;
+  stroke: #13273A;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+}
+
+.popActionLine {
+  stroke: #13273A;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.popSpeedDot {
+  fill: #13273A;
+}
+
+.popMiniStar {
+  fill: #FFD60A;
+  stroke: #13273A;
+  stroke-width: 1.4;
+}
+
+.popSplashWave {
+  fill: #F59E0B;
+  stroke: #13273A;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.popSplashFoam {
+  fill: #FFFDF5;
+  stroke: #13273A;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.popSplashHighlight {
+  fill: #FEF08A;
+  opacity: 0.95;
+}
+
+.popTextExtrusion {
+  fill: #13273A;
+}
+
+.popTextFace {
+  fill: #FFFFFF;
+  stroke: #13273A;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.popTextAccent {
+  fill: #FF3B30;
+}

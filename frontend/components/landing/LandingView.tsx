@@ -12,7 +12,6 @@ import "lenis/dist/lenis.css";
 import { Button } from "@/components/ui/button";
 import {
   ArrowRight,
-  QrCode,
   LogOut,
   User as UserIcon,
 } from "lucide-react";
@@ -29,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { UserResponse } from "@/lib/types";
 import { ProofChapter, LandingChapters } from "./LandingChapters";
+import { HeroSpeechBubble } from "./HeroSpeechBubble";
 import { HandoffChatPanel } from "@/components/landing/HandoffChatPanel";
 import { createConfettiCannon, type ConfettiCannonController } from "./ConfettiCannon";
 
@@ -54,15 +54,6 @@ interface LandingViewProps {
 }
 
 const playfair = Playfair_Display({ subsets: ["latin", "vietnamese"], weight: ["600", "700"] });
-
-const transferCards = [
-  { name: "Phát", amount: "+320.000đ", note: "Thanh toán xong", initials: "Momo", startX: -1500, startY: -260, clusterX: -174, clusterY: -126, rotate: -7, gradient: "from-[#E9FFF3] via-[#F8FFF9] to-[#9BE3C6]", accent: "bg-[#0FA866]", text: "text-[#08734E]", icon: "check" },
-  { name: "Tường", amount: "+490.000đ", note: "Sân + cầu", initials: "Techcombank", startX: -260, startY: -1050, clusterX: 0, clusterY: -132, rotate: 4, gradient: "from-[#FFF8E8] via-[#FFF1D7] to-[#FFB65E]", accent: "bg-[#D9154F]", text: "text-[#B45A0D]", icon: "crown" },
-  { name: "Đạt", amount: "+490.000đ", note: "Đã quét QR", initials: "Cake", startX: 1500, startY: -260, clusterX: 174, clusterY: -126, rotate: 7, gradient: "from-[#EDF4FF] via-[#F7FAFF] to-[#9CB8F5]", accent: "bg-[#245CC8]", text: "text-[#2559B3]", icon: "qr" },
-  { name: "Quân", amount: "+320.000đ", note: "Khách vãng lai", initials: "MBbank", startX: -1260, startY: 900, clusterX: -88, clusterY: 130, rotate: -5, gradient: "from-[#FFF0F4] via-[#FFF7F5] to-[#FF9EB4]", accent: "bg-[#FF4D55]", text: "text-[#C93458]", icon: "heart" },
-  { name: "Thư", amount: "+250.000đ", note: "Chuyển khoản", initials: "VPbank", startX: 1260, startY: 900, clusterX: 88, clusterY: 130, rotate: 5, gradient: "from-[#F5EDFF] via-[#FCF8FF] to-[#B996F0]", accent: "bg-[#7135C8]", text: "text-[#6430A8]", icon: "shield" },
-];
-
 
 const topbarThemes = [
   { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
@@ -214,7 +205,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         // Khối ngang: không thêm class .landing-horizontal nên CSS mặc định
         // giữ các panel xếp DỌC như section thường — nội dung vẫn cuộn tới
         // được, chỉ mất hiệu ứng. Trail + cầu lông ẩn sẵn theo CSS.
-        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .h-reveal", {
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .hero-speech-bubble, .handoff-column, .handoff-orb, .h-reveal", {
           opacity: 1,
           y: 0,
           x: 0,
@@ -359,6 +350,12 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           { opacity: 1, x: 0, y: 0, scale: 1, duration: 0.95 },
           "-=0.9"
         )
+        .fromTo(
+          ".hero-speech-bubble",
+          { opacity: 0, scale: 0.72, y: 14, rotate: -3 },
+          { opacity: 1, scale: 1, y: 0, rotate: 0, duration: 0.65, ease: landingEase.ease1 },
+          "-=0.45"
+        )
         .fromTo(".hero-orbit", { opacity: 0, x: -18, y: 12 }, { opacity: 1, x: 0, y: 0, duration: 0.9 }, "-=0.75")
         .fromTo(".hero-orbit-line", { strokeDashoffset: 260 }, { strokeDashoffset: 0, duration: 1.2, ease: landingEase.ease9, stagger: 0.08 }, "-=0.7");
 
@@ -490,62 +487,172 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         },
       });
 
-      // LƯU Ý PERF: .proof-bg-wash luôn ở opacity 0 (các tween cũ chỉ tween
-      // 0 -> 0, vô nghĩa) — đã bỏ tween để khỏi giữ một layer mix-blend-multiply
-      // toàn màn hình sống suốt proof pin.
-      proofTl.fromTo(".proof-board", { y: 35, scale: 0.94 }, { y: 0, scale: 1, duration: 0.28, ease: landingEase.ease9 }, 0)
-        .fromTo(".proof-share", { opacity: 0, x: 20 }, { opacity: 1, x: 0, stagger: 0.04, duration: 0.12, ease: landingEase.ease9 }, 0.25);
+      // Explicit initial states for beer clink scene & proof copy
+      // Text block starts hidden, emerges only after clink
+      gsap.set(".proof-beer-stage", { opacity: 1, visibility: "visible" });
+      gsap.set(".beer-arm-left", { x: 0, y: 10, rotate: -6 });
+      gsap.set(".beer-mug-left", { rotate: -4 });
+      gsap.set(".beer-liquid-left", { rotate: 5 });
+      gsap.set(".beer-foam-left", { rotate: 4, x: 0, y: 0 });
 
-      gsap.set(".transfer-card-stage", { opacity: 1, scale: 1, y: 0, force3D: true, willChange: "transform, opacity" });
-      gsap.set(".transfer-card", { opacity: 1, visibility: "visible", scale: 1, z: 0.01, force3D: true, willChange: "transform" });
+      gsap.set(".beer-arm-right", { x: 0, y: 12, rotate: 6 });
+      gsap.set(".beer-mug-right", { rotate: 4 });
+      gsap.set(".beer-liquid-right", { rotate: -5 });
+      gsap.set(".beer-foam-right", { rotate: -4, x: 0, y: 0 });
+
+      gsap.set(".beer-spark", { opacity: 0, scale: 0.2, transformOrigin: "center center" });
+      gsap.set(".beer-droplet", { opacity: 0, scale: 0.2, transformOrigin: "center center" });
+      gsap.set(".beer-pop-explosion", { opacity: 0, scale: 0.1, rotate: -8, transformOrigin: "center center" });
+      gsap.set(".beer-pop-lines", { opacity: 0, scale: 0.3, transformOrigin: "center center" });
+      gsap.set(".beer-pop-splash", { opacity: 0, scale: 0.3, transformOrigin: "300px 108px" });
+
+      gsap.set(".proof-copy", { opacity: 0, y: 35, scale: 0.96 });
       gsap.set(".hero-darken", { opacity: 0 });
 
-      proofTl.to(".hero-darken", { opacity: 0.42, duration: 0.58, ease: landingEase.ease5 }, 0.02);
-
-      gsap.utils.toArray<HTMLElement>(".transfer-card").forEach((card, index) => {
-        const startX = Number(card.dataset.startX);
-        const startY = Number(card.dataset.startY);
-        // Elliptical spiral: orbit clockwise while the radius contracts into the wallet.
-        // Sampled points let MotionPath interpolate smoothly in either scroll direction.
-        const spiralPath = () => {
-          const radiusX = window.innerWidth * 0.72;
-          const radiusY = window.innerHeight * 0.85;
-          const x = startX * window.innerWidth / 1920;
-          const y = startY * window.innerHeight / 900;
-          const angle = Math.atan2(y / radiusY, x / radiusX);
-          const radius = Math.hypot(x / radiusX, y / radiusY);
-          return Array.from({ length: 73 }, (_, step) => {
-            const progress = step / 72;
-            const turn = angle + progress * Math.PI * 3;
-            const remaining = radius * Math.pow(1 - progress, 1.25);
-            return { x: Math.cos(turn) * radiusX * remaining, y: Math.sin(turn) * radiusY * remaining };
-          });
-        };
-        const entrance = 0.04 + index * 0.018;
-        proofTl.fromTo(
-          card,
-          {
-            x: () => spiralPath()[0].x,
-            y: () => spiralPath()[0].y,
-            rotation: 0,
-            scale: 0.98,
-            opacity: 1,
-          },
-          {
-            motionPath: () => MotionPathPlugin.rawPathToString(MotionPathPlugin.arrayToRawPath(spiralPath(), { curviness: 1 })),
-            rotation: 0,
-            duration: 0.6,
-            ease: landingEase.ease6,
-          },
-          entrance
-        )
-          .to(card, { scale: 0.06, duration: 0.18, ease: landingEase.ease7 }, entrance + 0.42)
-          .to(card, { opacity: 0, duration: 0.12, ease: landingEase.ease4 }, entrance + 0.48);
-      });
-
       proofTl
-        .to(".transfer-card-stage", { opacity: 0, duration: 0.08, ease: landingEase.ease3 }, 0.74)
-        .to(".hero-darken", { opacity: 0, duration: 0.18, ease: landingEase.ease3 }, 0.8);
+        .to(".hero-darken", { opacity: 0.42, duration: 0.58, ease: landingEase.ease5 }, 0.02)
+        .to(".hero-darken", { opacity: 0, duration: 0.18, ease: landingEase.ease3 }, 0.8)
+
+        // 0-0.12: Prep motion (tay hơi ngửa ly ra lấy đà cụng)
+        .to(".beer-arm-left", { x: -8, y: 6, rotate: -8, duration: 0.12, ease: landingEase.ease2 }, 0)
+        .to(".beer-arm-right", { x: 8, y: 8, rotate: 8, duration: 0.12, ease: landingEase.ease2 }, 0)
+        .to(".beer-liquid-left", { rotate: 6, duration: 0.12, ease: landingEase.ease2 }, 0)
+        .to(".beer-liquid-right", { rotate: -6, duration: 0.12, ease: landingEase.ease2 }, 0)
+
+        // 0.12-0.278: Approach arc to center with acceleration ease4 (organic offset reach timing)
+        .to(".beer-arm-left", { x: 50.5, y: 0, rotate: 0, duration: 0.158, ease: landingEase.ease4 }, 0.12)
+        .to(".beer-mug-left", { rotate: 0, duration: 0.158, ease: landingEase.ease4 }, 0.12)
+        .to(".beer-liquid-left", { rotate: -4, duration: 0.158, ease: landingEase.ease3 }, 0.12)
+        .to(".beer-foam-left", { rotate: -3, duration: 0.158, ease: landingEase.ease3 }, 0.12)
+
+        .to(".beer-arm-right", { x: -50.5, y: 0, rotate: 0, duration: 0.143, ease: landingEase.ease4 }, 0.135)
+        .to(".beer-mug-right", { rotate: 0, duration: 0.143, ease: landingEase.ease4 }, 0.135)
+        .to(".beer-liquid-right", { rotate: 4, duration: 0.143, ease: landingEase.ease3 }, 0.135)
+        .to(".beer-foam-right", { rotate: 3, duration: 0.143, ease: landingEase.ease3 }, 0.135)
+
+        // 0.278: CONTACT CLINK! Spark flash & comic shockwave lines
+        .fromTo(".beer-spark", { opacity: 0, scale: 0.2 }, { opacity: 1, scale: 1.4, duration: 0.02, ease: landingEase.ease2 }, 0.275)
+        .to(".beer-spark", { opacity: 0, scale: 0.4, duration: 0.045, ease: landingEase.ease3 }, 0.295)
+
+        .fromTo(
+          ".beer-pop-lines",
+          { opacity: 0, scale: 0.4 },
+          { opacity: 1, scale: 1.25, duration: 0.03, ease: landingEase.ease2 },
+          0.278
+        )
+        .to(".beer-pop-lines", { opacity: 0, scale: 1.45, duration: 0.07, ease: landingEase.ease4 }, 0.31)
+
+        // Comic Pop-art "DZÔ!!!!!" explosion bubble:
+        // Explosive burst on clink -> settles to an iconic celebratory badge floating proudly
+        // It stays alive and lively as copy text appears and throughout the reading time!
+        .fromTo(
+          ".beer-pop-explosion",
+          { opacity: 0, scale: 0.15, rotate: -10 },
+          { opacity: 1, scale: 1.2, rotate: 2.5, duration: 0.035, ease: landingEase.ease1 },
+          0.278
+        )
+        .to(".beer-pop-explosion", { scale: 0.96, rotate: -1, duration: 0.065, ease: landingEase.ease3 }, 0.313)
+        // Gentle celebratory floating sway above mugs while text emerges & user reads:
+        .to(".beer-pop-explosion", { scale: 1.02, y: -8, rotate: 1.5, duration: 0.22, ease: landingEase.ease6 }, 0.40)
+        .to(".beer-pop-explosion", { scale: 0.98, y: -4, rotate: -0.5, duration: 0.24, ease: landingEase.ease3 }, 0.62)
+        // Soft exit near end of proof chapter before transition to handoff:
+        .to(".beer-pop-explosion", { opacity: 0, scale: 0.85, duration: 0.10, ease: landingEase.ease4 }, 0.86)
+
+        // DRAMATIC "BAY NẮP" BEER SPLASH WAVES (Vệt bia văng cực đại bùng nổ sang hai bên)
+        .fromTo(
+          ".beer-pop-splash",
+          { opacity: 0, scale: 0.25, transformOrigin: "300px 115px" },
+          { opacity: 1, scale: 1.12, duration: 0.04, ease: landingEase.ease1 },
+          0.278
+        )
+        .to(".beer-pop-splash", { scale: 1.22, y: -14, duration: 0.045, ease: landingEase.ease3 }, 0.318)
+        .to(".beer-pop-splash", { opacity: 0, scale: 1.28, y: -22, duration: 0.035, ease: landingEase.ease4 }, 0.363)
+
+        // 0.278-0.38: Explosive 16-droplet fountain arc across the sky
+        .fromTo(".beer-droplet", { opacity: 0, scale: 0.2 }, { opacity: 1, scale: 1, duration: 0.02, ease: landingEase.ease1 }, 0.278)
+        .to(".beer-droplet-1", { x: -95, y: -78, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-2", { x: 102, y: -84, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-3", { x: -125, y: -38, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-4", { x: 128, y: -42, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-5", { x: -24, y: -115, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-6", { x: 28, y: -120, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-7", { x: -75, y: -55, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-8", { x: 80, y: -58, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-9", { x: -60, y: -90, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-10", { x: 65, y: -92, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-11", { x: -110, y: -70, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-12", { x: 115, y: -72, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-13", { x: 0, y: -130, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-14", { x: -45, y: -105, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-15", { x: -35, y: -85, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet-16", { x: 45, y: -105, duration: 0.09, ease: landingEase.ease6 }, 0.278)
+        .to(".beer-droplet", { opacity: 0, scale: 0.5, y: "+=16", duration: 0.045, ease: landingEase.ease4 }, 0.355)
+
+        // 0.278-0.34: "BAY NẮP" FOAM ERUPTION (Chỏm bọt kem nảy tung vọt lên không trung!)
+        .to(
+          ".beer-foam-left",
+          { y: -26, x: -6, rotate: -14, duration: 0.042, ease: landingEase.ease1 },
+          0.278
+        )
+        .to(
+          ".beer-foam-right",
+          { y: -26, x: 6, rotate: 14, duration: 0.042, ease: landingEase.ease1 },
+          0.278
+        )
+        // Nắp bọt lơ lửng ở đỉnh cao
+        .to(".beer-foam-left", { y: -18, x: -3, rotate: -7, duration: 0.045, ease: landingEase.ease3 }, 0.320)
+        .to(".beer-foam-right", { y: -18, x: 3, rotate: 7, duration: 0.045, ease: landingEase.ease3 }, 0.320)
+        // Rơi đáp trở lại miệng vại, dập dềnh đàn hồi
+        .to(".beer-foam-left", { y: 2, x: 0, rotate: 1, duration: 0.045, ease: landingEase.ease9 }, 0.365)
+        .to(".beer-foam-right", { y: 2, x: 0, rotate: -1, duration: 0.045, ease: landingEase.ease9 }, 0.365)
+
+        // 0.285-0.34: Recoil rebound (mugs bounce back from impact, beer sloshes)
+        .to(".beer-arm-left", { x: 36, y: 3, rotate: -2.5, duration: 0.055, ease: landingEase.ease9 }, 0.285)
+        .to(".beer-mug-left", { rotate: -1.5, duration: 0.055, ease: landingEase.ease9 }, 0.285)
+        .to(".beer-arm-right", { x: -36, y: 3, rotate: 2.5, duration: 0.055, ease: landingEase.ease9 }, 0.285)
+        .to(".beer-mug-right", { rotate: 1.5, duration: 0.055, ease: landingEase.ease9 }, 0.285)
+        .to(".beer-liquid-left", { rotate: 8, y: -4, duration: 0.055, ease: landingEase.ease9 }, 0.285)
+        .to(".beer-liquid-right", { rotate: -8, y: -4, duration: 0.055, ease: landingEase.ease9 }, 0.285)
+
+        // 0.34-0.42: Secondary elastic bounce toward center (settle)
+        .to(".beer-arm-left", { x: 44, y: 1, rotate: -0.8, duration: 0.08, ease: landingEase.ease3 }, 0.34)
+        .to(".beer-mug-left", { rotate: -0.4, duration: 0.08, ease: landingEase.ease3 }, 0.34)
+        .to(".beer-arm-right", { x: -44, y: 1, rotate: 0.8, duration: 0.08, ease: landingEase.ease3 }, 0.34)
+        .to(".beer-mug-right", { rotate: 0.4, duration: 0.08, ease: landingEase.ease3 }, 0.34)
+        .to(".beer-liquid-left", { rotate: -1, y: 0, duration: 0.08, ease: landingEase.ease3 }, 0.34)
+        .to(".beer-liquid-right", { rotate: 1, y: 0, duration: 0.08, ease: landingEase.ease3 }, 0.34)
+
+        // 0.38-0.52: TEXT REVEALS PROUDLY UNDER THE CLINKING MUGS!
+        .fromTo(
+          ".proof-copy",
+          { opacity: 0, y: 34, scale: 0.96 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.14, ease: landingEase.ease9 },
+          0.38
+        )
+
+        // 0.42-0.64: CONTINUOUS CELEBRATORY MOTION:
+        // Hai tay cùng khẽ nâng cao ly chúc mừng khi dòng chữ hiện ra
+        .to(".beer-arm-left", { x: 42, y: -7, rotate: -1.2, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-mug-left", { rotate: 0.8, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-arm-right", { x: -42, y: -7, rotate: 1.2, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-mug-right", { rotate: -0.8, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-liquid-left", { rotate: 2, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-liquid-right", { rotate: -2, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-foam-left", { rotate: 1.5, y: -1, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+        .to(".beer-foam-right", { rotate: -1.5, y: -1, duration: 0.22, ease: landingEase.ease6 }, 0.42)
+
+        // 0.64-0.86: Gentle float & celebratory toast hold (đung đưa giữ ly vui vẻ trong khi người dùng đọc bài)
+        .to(".beer-arm-left", { x: 43.5, y: -3, rotate: -0.5, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-mug-left", { rotate: 0, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-arm-right", { x: -43.5, y: -3, rotate: 0.5, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-mug-right", { rotate: 0, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-liquid-left", { rotate: 0, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-liquid-right", { rotate: 0, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-foam-left", { rotate: 0, y: 0, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+        .to(".beer-foam-right", { rotate: 0, y: 0, duration: 0.22, ease: landingEase.ease3 }, 0.64)
+
+        // 0.86-1.00: Smooth transition window
+        .to({}, { duration: 0.14 }, 0.86);
 
       // Fade-to-white timing over the proof pin (+=300%): hold through the card/text
       // sequence (0-240vh -> 0.8), then fade over the ENTIRE remaining pin — it
@@ -1111,11 +1218,12 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
               <div className="hero-halftone-wrap absolute bottom-[-2%] left-[-1%] h-[76vh] max-h-[760px] min-h-[560px] w-auto">
                 <Image src="/renaissance-women.png" alt="" width={1060} height={718} priority className="hero-base-img h-full w-auto object-contain drop-shadow-[0_42px_90px_rgba(0,0,0,0.56)]" />
                 <canvas ref={halftoneCanvasRef} className="hero-halftone-layer" aria-hidden="true" />
+                <HeroSpeechBubble className="left-[93.5%] top-[-8%] w-[232px]" />
               </div>
             </div>
 
-            <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[58rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.6vw] lg:w-[51vw] lg:px-0 xl:mr-[3vw]">
-              <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.9] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[6.4rem] lg:text-[7.7rem] xl:text-[8.15rem] xl:text-right`}>
+            <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[48rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.5vw] lg:w-[44vw] lg:px-0 xl:mr-[3.2vw] xl:w-[42vw]">
+              <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.93] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[5.6rem] lg:text-[5.8rem] xl:text-[6.2rem] 2xl:text-[6.8rem] xl:text-right`}>
                 <span className="hero-title-line block">Chốt sổ</span>
                 <span className="hero-title-line block">trước khi</span>
                 <span className="hero-title-line block italic text-[#F0CFC3]">tan cuộc.</span>
@@ -1136,39 +1244,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           <div className="relative flex h-dvh min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6 pb-8 pt-24 text-[#7D6661] sm:px-10 sm:pt-28 lg:px-16">
             <div className="absolute inset-0 bg-transparent" />
             <div className="proof-bg-wash absolute inset-0 opacity-0 mix-blend-multiply bg-[radial-gradient(circle_at_50%_46%,rgba(49,85,183,0.2),transparent_24%),radial-gradient(circle_at_40%_54%,rgba(202,40,81,0.2),transparent_30%),linear-gradient(135deg,rgba(255,227,179,0.32),rgba(247,216,202,0.28),rgba(255,177,115,0.26))]" />
-            <div className="transfer-card-stage pointer-events-none absolute inset-0 z-30 hidden xl:block">
-              {transferCards.map((card) => (
-                <div
-                  key={card.name}
-                  data-start-x={card.startX}
-                  data-start-y={card.startY}
-                  data-cluster-x={card.clusterX}
-                  data-cluster-y={card.clusterY}
-                  data-rotate={card.rotate}
-                  className={`transfer-card absolute left-1/2 top-1/2 aspect-[4/5] w-[17rem] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[10px] border border-white/80 bg-gradient-to-br ${card.gradient} p-6 text-left 2xl:w-[18.5rem]`}
-                >
-                  <div className="absolute right-5 top-5 opacity-70">
-                    <QrCode className={`h-8 w-8 ${card.text}`} />
-                  </div>
-                  <div className={`absolute -bottom-10 -left-8 h-32 w-40 rounded-[55%] ${card.accent} opacity-16`} />
-                  <div className={`absolute -bottom-7 right-[-18%] h-28 w-40 rounded-[55%] ${card.accent} opacity-14`} />
-                  <div className={`absolute right-7 top-24 text-3xl ${card.text} opacity-18`}>{card.icon === "heart" ? "♥" : card.icon === "crown" ? "♛" : "✦"}</div>
-
-                  <div className="relative flex h-full flex-col">
-                    <div className={`inline-flex min-h-12 w-fit max-w-full items-center justify-center rounded-[10px] ${card.accent} px-4 py-3 text-sm font-black uppercase tracking-[-0.02em] text-white 2xl:px-5`}>{card.initials}</div>
-                    <div className="mt-6">
-                      <p className="text-2xl font-black tracking-[-0.04em] text-[#3F2A2A]">{card.name}</p>
-                      <p className={`mt-2 text-lg font-black ${card.text}`}>{card.note}</p>
-                    </div>
-                    <div className="mt-10 rounded-[1.7rem] bg-[#FFFDF5]/90 px-6 py-5">
-                      <p className="text-[0.72rem] font-black uppercase tracking-[0.24em] text-[#7C635F]/78">Tiền về ví nhóm</p>
-                      <p className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#CA2851]">{card.amount}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
             <ProofChapter />
           </div>
         </section>
@@ -1422,14 +1497,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           mix-blend-mode: normal;
           opacity: 0.92;
           will-change: transform;
-        }
-
-        /* .proof-copy (SVG cutout toàn màn hình) từng nằm trong danh sách này —
-           nó gần như tĩnh, giữ will-change chỉ tốn VRAM vô ích. */
-        .transfer-card-stage,
-        .transfer-card {
-          will-change: transform, opacity;
-          transform: translateZ(0);
         }
 
         .proof-cutout-text {

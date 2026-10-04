@@ -25,7 +25,7 @@ mock.module("lenis", () => ({
 
 // Mock gsap & plugins
 mock.module("gsap/ScrollTrigger", () => {
-  const ScrollTriggerMock: any = {
+  const ScrollTriggerMock: Record<string, unknown> = {
     update: () => {},
     refresh: () => {},
     getAll: () => [],
@@ -42,7 +42,7 @@ mock.module("gsap/MotionPathPlugin", () => ({
 }));
 
 mock.module("gsap", () => {
-  const chainable: any = {
+  const chainable: Record<string, unknown> = {
     to: () => chainable,
     from: () => chainable,
     fromTo: () => chainable,
@@ -52,14 +52,14 @@ mock.module("gsap", () => {
     resume: () => {},
     progress: () => 0,
   };
-  const gsapMock: any = {
+  const gsapMock: Record<string, unknown> = {
     ...chainable,
     timeline: () => chainable,
     ticker: {
       add: () => {},
       remove: () => {},
     },
-    context: (fn: any) => {
+    context: (fn: (ctx: unknown) => void) => {
       if (typeof fn === "function") fn({});
       return { revert: () => {} };
     },

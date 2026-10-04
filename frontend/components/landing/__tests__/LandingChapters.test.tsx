@@ -1,14 +1,27 @@
 import { describe, expect, it } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
-import { LandingChapters, ProofChapter } from "../LandingChapters";
-import { formatVnd } from "@/lib/api";
+import { LandingChapters, ProofChapter, proofBill, proofCosts, proofMembers } from "../LandingChapters";
 
 describe("LandingChapters", () => {
-  it("renders all eight member shares and a reconciled bill", () => {
+  it("renders centered BeerClinkScene and emotional social gathering copy", () => {
     const { container } = render(<ProofChapter />);
-    expect(container.querySelectorAll(".proof-share")).toHaveLength(8);
-    expect(screen.getAllByText(formatVnd(202500))).toHaveLength(8);
-    expect(screen.getByText("Host đã ứng trước")).toBeInTheDocument();
+
+    // Centered beer clink stage
+    expect(container.querySelector(".proof-beer-stage")).toBeInTheDocument();
+    expect(container.querySelector(".beer-scene-root")).toBeInTheDocument();
+
+    // Message copy
+    expect(screen.getByRole("heading", { name: /Một người ứng.*Cả hội cùng chia/ })).toBeInTheDocument();
+    expect(screen.getByText("Công nợ rõ ràng, cuộc vui trọn vẹn.")).toBeInTheDocument();
+    expect(screen.getByText("Host ứng trước")).toBeInTheDocument();
+    expect(screen.getByText("Chia đúng phần")).toBeInTheDocument();
+    expect(screen.getByText("Tan cuộc là xong")).toBeInTheDocument();
+
+    // Exported proof data consistency
+    const totalCosts = proofCosts.reduce((sum, item) => sum + item.amount, 0);
+    expect(totalCosts).toBe(proofBill.total);
+    expect(proofBill.share * proofBill.memberCount).toBe(proofBill.total);
+    expect(proofMembers).toHaveLength(8);
   });
   it("offers actual FAQ answers and a guest registration CTA", () => {
     const { container } = render(<LandingChapters />);

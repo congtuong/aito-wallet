@@ -6,7 +6,6 @@ import Link from "next/link";
 import { Playfair_Display } from "next/font/google";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import { Button } from "@/components/ui/button";
@@ -155,7 +154,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
   }, []);
 
   useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger, MotionPathPlugin);
+    gsap.registerPlugin(ScrollTrigger);
 
     if (!containerRef.current) return;
 
@@ -204,8 +203,8 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       if (reduceMotion) {
         // Khối ngang: không thêm class .landing-horizontal nên CSS mặc định
         // giữ các panel xếp DỌC như section thường — nội dung vẫn cuộn tới
-        // được, chỉ mất hiệu ứng. Trail + cầu lông ẩn sẵn theo CSS.
-        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .hero-speech-bubble, .handoff-column, .handoff-orb, .h-reveal", {
+        // được, chỉ mất hiệu ứng.
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .hero-speech-bubble, .handoff-column, .handoff-orb, .h-reveal, .ai-receipt-row, .ai-parsed-badge, .group-row-item, .workflow-step-card", {
           opacity: 1,
           y: 0,
           x: 0,
@@ -980,47 +979,10 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         const panels = gsap.utils.toArray<HTMLElement>(".h-panel", track);
         const distance = () => track.scrollWidth - window.innerWidth;
 
-        // Vệt + trái cầu phải KHÓA CỨNG vào chuyển động của track. Trước đây
-        // track / dash / motionPath là 3 tween với 3 ScrollTrigger scrub
-        // riêng — mỗi cái tự nội suy lag scrub nên cuộn nhanh là trái cầu
-        // trượt lệch khỏi đầu vệt. Giờ dash + motionPath là tween PAUSED,
-        // được gán progress trực tiếp từ tween x của track (onUpdate bên
-        // dưới) — cùng một con số sau scrub, không còn đường nào lệch pha.
-        const trailPaths = gsap.utils.toArray<SVGPathElement>(".h-trail-draw", track);
-        const trailPath = trailPaths[trailPaths.length - 1];
-        let trailTween: gsap.core.Tween | null = null;
-        let shuttleTween: gsap.core.Tween | null = null;
-
-        if (trailPath) {
-          const trailLength = trailPath.getTotalLength();
-          gsap.set(trailPaths, { strokeDasharray: trailLength, strokeDashoffset: trailLength });
-          trailTween = gsap.to(trailPaths, { strokeDashoffset: 0, ease: landingEase.ease3, duration: 1, paused: true });
-          // autoRotate -90: cork của SVG chĩa xuống ở trạng thái gốc, trừ 90°
-          // để cork luôn dẫn đầu theo tiếp tuyến đường bay (bay sang phải).
-          shuttleTween = gsap.to(".h-shuttle", {
-            motionPath: { path: trailPath, align: trailPath, alignOrigin: [0.5, 0.42], autoRotate: -90 },
-            ease: landingEase.ease3,
-            duration: 1,
-            paused: true,
-          });
-        }
-
         let hZone = -1;
-        // sync.tween = chính scrollTween, gán SAU khi tạo: onUpdate bị GSAP
-        // gọi đồng bộ ngay trong gsap.to() (immediateRender của scrub) — lúc
-        // đó const scrollTween chưa khởi tạo xong (TDZ). Không dùng this vì
-        // React Compiler bỏ qua component có `this` trong function.
-        const sync: { tween?: gsap.core.Tween } = {};
         const scrollTween = gsap.to(track, {
           x: () => -distance(),
           ease: landingEase.ease3,
-          onUpdate: () => {
-            if (!sync.tween) return;
-            // progress() của chính tween x = giá trị ĐÃ qua scrub smoothing.
-            const p = sync.tween.progress();
-            trailTween?.progress(p);
-            shuttleTween?.progress(p);
-          },
           scrollTrigger: {
             id: "landing-horizontal",
             trigger: container,
@@ -1038,24 +1000,10 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                 setTopbarTheme(horizontalThemes[zone] ?? horizontalThemes[horizontalThemes.length - 1]);
               }
             },
-            // Resize đổi scale svg -> ma trận align của motionPath phải đo lại
-            // (invalidate) rồi trả về đúng progress hiện tại.
-            onRefresh: () => {
-              if (shuttleTween) {
-                const p = shuttleTween.progress();
-                shuttleTween.invalidate().progress(p);
-              }
-            },
           },
         });
 
-        sync.tween = scrollTween;
-
-        // Đặt trạng thái ban đầu (trái cầu nằm ở điểm xuất phát của path thay
-        // vì góc 0,0 của track trước lần cuộn đầu tiên).
-        trailTween?.progress(0);
-        shuttleTween?.progress(0);
-
+        // 1. Reveal cơ bản cho các tiêu đề/nội dung text của mỗi panel
         panels.forEach((panel) => {
           const items = panel.querySelectorAll(".h-reveal");
           if (!items.length) return;
@@ -1065,7 +1013,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             {
               autoAlpha: 1,
               y: 0,
-              // filter PHẢI có ở trạng thái đích, thiếu là mờ vĩnh viễn.
               filter: "blur(0px)",
               duration: 0.7,
               stagger: 0.09,
@@ -1074,6 +1021,89 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             }
           );
         });
+
+        // 2. Chuyển động ngữ cảnh cho Chapter AI Scanner: các dòng bill quét & xác nhận
+        const aiPanel = track.querySelector(".features-panel");
+        if (aiPanel) {
+          gsap.fromTo(
+            aiPanel.querySelectorAll(".ai-receipt-row"),
+            { autoAlpha: 0.35, x: -12 },
+            {
+              autoAlpha: 1,
+              x: 0,
+              stagger: 0.1,
+              duration: 0.55,
+              ease: landingEase.ease3,
+              scrollTrigger: {
+                trigger: aiPanel,
+                containerAnimation: scrollTween,
+                start: "left 65%",
+                toggleActions: "play none none reverse",
+              },
+            }
+          );
+          gsap.fromTo(
+            aiPanel.querySelector(".ai-parsed-badge"),
+            { autoAlpha: 0, scale: 0.93, y: 8 },
+            {
+              autoAlpha: 1,
+              scale: 1,
+              y: 0,
+              duration: 0.45,
+              ease: landingEase.ease1,
+              scrollTrigger: {
+                trigger: aiPanel,
+                containerAnimation: scrollTween,
+                start: "left 52%",
+                toggleActions: "play none none reverse",
+              },
+            }
+          );
+        }
+
+        // 3. Chuyển động ngữ cảnh cho Chapter Nhóm: các dòng ví nhóm trượt vào tuần tự
+        const groupsPanel = track.querySelector("#landing-groups");
+        if (groupsPanel) {
+          gsap.fromTo(
+            groupsPanel.querySelectorAll(".group-row-item"),
+            { autoAlpha: 0, x: 22 },
+            {
+              autoAlpha: 1,
+              x: 0,
+              stagger: 0.09,
+              duration: 0.55,
+              ease: landingEase.ease3,
+              scrollTrigger: {
+                trigger: groupsPanel,
+                containerAnimation: scrollTween,
+                start: "left 65%",
+                toggleActions: "play none none reverse",
+              },
+            }
+          );
+        }
+
+        // 4. Chuyển động ngữ cảnh cho Chapter Quy trình: 3 bước tuần tự xuất hiện
+        const workflowPanel = track.querySelector("#landing-workflow");
+        if (workflowPanel) {
+          gsap.fromTo(
+            workflowPanel.querySelectorAll(".workflow-step-card"),
+            { autoAlpha: 0, y: 26 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              stagger: 0.12,
+              duration: 0.6,
+              ease: landingEase.ease10,
+              scrollTrigger: {
+                trigger: workflowPanel,
+                containerAnimation: scrollTween,
+                start: "left 60%",
+                toggleActions: "play none none reverse",
+              },
+            }
+          );
+        }
 
         gsap.fromTo(
           ".case-court-line",
@@ -1085,25 +1115,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             scrollTrigger: { trigger: ".origin-panel", containerAnimation: scrollTween, start: "left 62%" },
           }
         );
-
-        // Chao lắc theo thời gian thực (không gắn scroll) để quả cầu vẫn
-        // "sống" khi người dùng dừng cuộn giữa chừng. toggleActions: chỉ
-        // chạy khi khối ngang đang trên màn hình.
-        if (trailPath) {
-          gsap.fromTo(
-            ".h-shuttle-flutter",
-            { rotation: -4 },
-            {
-              rotation: 4,
-              transformOrigin: "50% 78%",
-              duration: 1.3,
-              ease: landingEase.ease11,
-              yoyo: true,
-              repeat: -1,
-              scrollTrigger: { trigger: container, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
-            }
-          );
-        }
 
         return () => {
           containerRef.current?.classList.remove("landing-horizontal");
@@ -1342,55 +1353,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             CSS mặc định xếp các panel dọc như section thường. */}
         <section ref={horizontalRef} className="horizontal-section relative z-10 overflow-hidden bg-[#F5F9FE] text-[#0E2238]">
           <div className="h-track relative">
-            {/* Vệt trắng uốn lượn — 3 điều BẮT BUỘC giữ khi sửa:
-                1) viewBox cao 643 (= 5000 / (5 panel × tỉ lệ 1400:900)): khớp
-                   tỉ lệ render thật nên scale x/y ĐỒNG NHẤT — bản cũ cao 1000
-                   bị nén dọc 0.9 / kéo ngang 1.4 làm nét dọc dày hơn nét
-                   ngang 55% (vệt "không đều"). Không dùng vector-effect:
-                   non-scaling-stroke vì Chrome sẽ tính dash theo px màn hình
-                   trong khi getTotalLength() trả đơn vị viewBox (lệch pha vẽ).
-                2) Mọi khớp nối C đều có control point THẲNG HÀNG qua anchor
-                   (liên tục tiếp tuyến G1) — lệch là vệt gãy khúc, hết mượt.
-                3) Path lách qua KHOẢNG TRỐNG từng panel: đáy panel 1→3, túi
-                   trống trên-phải panel 2 (loop tròn ~x1720), loop nhỏ ở dải
-                   trống đáy panel 4 (~x3410), rồi lượn tiếp DỌC ĐÁY panel 5
-                   (khe giữa CTA và dòng copyright) thoát ra mép phải — không
-                   bay lên vùng trên nữa. Chỉnh layout panel thì soát lại các
-                   hành lang này.
-                Z-INDEX: vệt z-5 + trái cầu z-6 nằm DƯỚI nội dung (z-10) nhưng
-                TRÊN nền panel — chữ/card luôn đè lên vệt. */}
-            <svg className="h-trail pointer-events-none absolute inset-0 z-[5] h-full w-full" viewBox="0 0 5000 643" preserveAspectRatio="none" fill="none" aria-hidden="true">
-              {/* PERF: halo giả glow bằng 2 lớp stroke mờ chồng nhau thay vì
-                  filter: blur(5px) — SVG filter buộc re-rasterize vùng path
-                  7000px mỗi frame khi strokeDashoffset chạy theo scrub. */}
-              <path
-                className="h-trail-draw"
-                d="M-60 534 C 240 552 520 531 820 516 C 970 508 978 450 990 300 C 1000 170 1110 76 1290 76 C 1410 76 1500 75 1620 82 C 1710 87 1785 80 1785 130 C 1785 178 1768 192 1715 192 C 1665 192 1650 175 1650 130 C 1650 88 1667 78 1712 78 C 1802 78 1937 151 1950 240 C 1962 319 2030 395 2060 480 C 2080 537 2202 538 2350 560 C 2597 597 2900 545 3150 545 C 3280 545 3460 556 3460 588 C 3460 616 3438 630 3410 630 C 3382 630 3360 616 3360 588 C 3360 562 3382 548 3410 548 C 3502 548 3570 545 3700 545 C 3900 545 4100 570 4300 560 C 4500 550 4700 525 4900 540 C 5000 548 5040 552 5075 555"
-                stroke="rgba(62,109,156,0.13)"
-                strokeWidth="16"
-                strokeLinecap="round"
-              />
-              <path
-                className="h-trail-draw"
-                d="M-60 534 C 240 552 520 531 820 516 C 970 508 978 450 990 300 C 1000 170 1110 76 1290 76 C 1410 76 1500 75 1620 82 C 1710 87 1785 80 1785 130 C 1785 178 1768 192 1715 192 C 1665 192 1650 175 1650 130 C 1650 88 1667 78 1712 78 C 1802 78 1937 151 1950 240 C 1962 319 2030 395 2060 480 C 2080 537 2202 538 2350 560 C 2597 597 2900 545 3150 545 C 3280 545 3460 556 3460 588 C 3460 616 3438 630 3410 630 C 3382 630 3360 616 3360 588 C 3360 562 3382 548 3410 548 C 3502 548 3570 545 3700 545 C 3900 545 4100 570 4300 560 C 4500 550 4700 525 4900 540 C 5000 548 5040 552 5075 555"
-                stroke="rgba(62,109,156,0.22)"
-                strokeWidth="9"
-                strokeLinecap="round"
-              />
-              <path
-                className="h-trail-draw"
-                d="M-60 534 C 240 552 520 531 820 516 C 970 508 978 450 990 300 C 1000 170 1110 76 1290 76 C 1410 76 1500 75 1620 82 C 1710 87 1785 80 1785 130 C 1785 178 1768 192 1715 192 C 1665 192 1650 175 1650 130 C 1650 88 1667 78 1712 78 C 1802 78 1937 151 1950 240 C 1962 319 2030 395 2060 480 C 2080 537 2202 538 2350 560 C 2597 597 2900 545 3150 545 C 3280 545 3460 556 3460 588 C 3460 616 3438 630 3410 630 C 3382 630 3360 616 3360 588 C 3360 562 3382 548 3410 548 C 3502 548 3570 545 3700 545 C 3900 545 4100 570 4300 560 C 4500 550 4700 525 4900 540 C 5000 548 5040 552 5075 555"
-                stroke="#FFFFFF"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="h-shuttle pointer-events-none absolute left-0 top-0 z-[6]">
-              <div className="h-shuttle-flutter">
-                <Shuttlecock className="w-12 drop-shadow-[0_14px_26px_rgba(42,18,24,0.28)] xl:w-16" />
-              </div>
-            </div>
-
             <LandingChapters user={user} />
           </div>
         </section>
@@ -1575,11 +1537,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           overflow: hidden;
         }
 
-        .h-trail,
-        .h-shuttle {
-          display: none;
-        }
-
         .landing-horizontal .h-track {
           display: flex;
           width: max-content;
@@ -1597,11 +1554,6 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
         .landing-horizontal .h-panel > .relative {
           min-height: 100%;
           height: 100%;
-        }
-
-        .landing-horizontal .h-trail,
-        .landing-horizontal .h-shuttle {
-          display: block;
         }
       `}</style>
     </div>

@@ -56,8 +56,18 @@ export function LandingChapters({ user }: { user?: unknown }) {
         <div className="h-reveal"><p className={styles.kicker}>Hóa đơn vào. Khoản chi ra.</p><h2>Bớt nhập tay.<br />Thêm thời gian<br />cho cả hội.</h2><p className={styles.body}>Chụp hóa đơn, để AI đọc các khoản. Bạn kiểm tra lại, chọn người tham gia rồi ghi vào ví nhóm.</p><div className={styles.inlineSteps}><span>Chụp</span><ArrowRight /><span>Kiểm tra</span><ArrowRight /><span>Chia tiền</span></div></div>
         <div className={`h-reveal ${styles.scanner}`}>
           <div className={styles.scanHeader}><FileScan size={22} /><span>Đọc hóa đơn</span><span className={styles.status}>Chờ bạn kiểm tra</span></div>
-          <div className={styles.receipt}><p>Buổi cầu Thứ 7</p>{costs.map(c=><div key={c.name}><span>{c.name}</span><strong>{formatVnd(c.amount)}</strong></div>)}<footer><span>Tổng cộng</span><strong>{formatVnd(1620000)}</strong></footer><div className={styles.scanBeam} /></div>
-          <div className={styles.parsed}><Check size={20} /><div><strong>Đã nhận diện 3 khoản</strong><p>Rà lại thông tin trước khi ghi nhận.</p></div></div>
+          <div className={styles.receipt}>
+            <p>Buổi cầu Thứ 7</p>
+            {costs.map(c => (
+              <div key={c.name} className="ai-receipt-row">
+                <span>{c.name}</span>
+                <strong>{formatVnd(c.amount)}</strong>
+              </div>
+            ))}
+            <footer><span>Tổng cộng</span><strong>{formatVnd(1620000)}</strong></footer>
+            <div className={styles.scanBeam} />
+          </div>
+          <div className={`ai-parsed-badge ${styles.parsed}`}><Check size={20} /><div><strong>Đã nhận diện 3 khoản</strong><p>Rà lại thông tin trước khi ghi nhận.</p></div></div>
         </div>
       </div>
     </div>
@@ -66,7 +76,7 @@ export function LandingChapters({ user }: { user?: unknown }) {
         <div className="h-reveal"><p className={styles.kicker}>Không chỉ cho một hội cầu.</p><h2>Một ví chung.<br />Nhiều cuộc vui.</h2><p className={styles.body}>Bữa lẩu, chuyến đi hay tiền nhà mỗi tháng. Chọn cách chia phù hợp với nhóm, không ép mọi người vào cùng một công thức.</p><div className={styles.groupTags}><span>Chia đều</span><span>Theo món</span><span>Theo tỷ lệ</span></div></div>
         <div className={`h-reveal ${styles.groupBoard}`}>
           <div className={styles.groupTitle}><Users /><span>Nhóm của bạn</span></div>
-          {[['Hội cầu Thứ 7','Sân, cầu, nước','8 người','🏸'],['Bữa lẩu cuối tuần','Ai ăn món nào, chia món đó','6 người','🍲'],['Chuyến đi Đà Lạt','Cùng góp, cùng theo dõi','4 người','↗']].map(([name,desc,count,icon],i)=><div className={styles.groupRow} key={name} data-color={i}><span className={styles.groupIcon}>{icon}</span><div><h3>{name}</h3><p>{desc}</p></div><span>{count}</span></div>)}
+          {[['Hội cầu Thứ 7','Sân, cầu, nước','8 người','🏸'],['Bữa lẩu cuối tuần','Ai ăn món nào, chia món đó','6 người','🍲'],['Chuyến đi Đà Lạt','Cùng góp, cùng theo dõi','4 người','↗']].map(([name,desc,count,icon],i)=><div className={`group-row-item ${styles.groupRow}`} key={name} data-color={i}><span className={styles.groupIcon}>{icon}</span><div><h3>{name}</h3><p>{desc}</p></div><span>{count}</span></div>)}
           <div className={styles.groupFoot}><Check size={18} />Lịch sử chung. Phần tiền riêng. Rõ cho mọi người.</div>
         </div>
       </div>
@@ -78,7 +88,7 @@ export function LandingChapters({ user }: { user?: unknown }) {
           {icon:ReceiptText,title:'Ghi bill',text:'Chụp hóa đơn hoặc nhập khoản chi. Mọi khoản nằm trong cùng một sổ.',detail:'Sân + cầu + nước',value:formatVnd(1620000)},
           {icon:Users,title:'Chia đúng phần',text:'Chọn người tham gia, chia đều hoặc tùy chỉnh. Xem phần tiền trước khi lưu.',detail:'8 người tham gia',value:formatVnd(202500)+' / người'},
           {icon:QrCode,title:'Thu và theo dõi',text:'Gửi QR hoặc link riêng. Biết ai đã trả, ai còn thiếu, không lục tin nhắn.',detail:'Một danh sách rõ ràng',value:'Tiền về, sổ cập nhật'},
-        ].map(({icon:Icon,title,text,detail,value},i)=><div className={`h-reveal ${styles.step}`} key={title}><div className={styles.stepHead}><span>0{i+1}</span><Icon size={26} /></div><h3>{title}</h3><p>{text}</p><div className={styles.stepDemo}><small>{detail}</small><strong>{value}</strong></div></div>)}</div>
+        ].map(({icon:Icon,title,text,detail,value},i)=><div className={`h-reveal workflow-step-card ${styles.step}`} key={title}><div className={styles.stepHead}><span>0{i+1}</span><Icon size={26} /></div><h3>{title}</h3><p>{text}</p><div className={styles.stepDemo}><small>{detail}</small><strong>{value}</strong></div></div>)}</div>
       </div>
     </div>
     <div className={`h-panel origin-panel ${styles.chapter} ${styles.navy}`} id="landing-faq">

@@ -1,25 +1,23 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { Playfair_Display } from "next/font/google";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { MotionPathPlugin } from "gsap/MotionPathPlugin";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 import { Button } from "@/components/ui/button";
 import {
   ArrowRight,
-  ChevronRight,
-  ChevronDown,
-  Zap,
-  Shield,
-  Smartphone,
-  CheckCircle2,
-  User as UserIcon,
+  QrCode,
   LogOut,
+  User as UserIcon,
 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
-import { E } from "@/lib/motion/tokens";
 import { LocaleToggle } from "@/components/LocaleToggle";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,383 +25,1022 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+
 } from "@/components/ui/dropdown-menu";
 import type { UserResponse } from "@/lib/types";
+import { ProofChapter, LandingChapters } from "./LandingChapters";
+import { HandoffChatPanel } from "@/components/landing/HandoffChatPanel";
+import { createConfettiCannon, type ConfettiCannonController } from "./ConfettiCannon";
 
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
+// Parsed easings preserve the approved scroll/3D choreography.
+const landingEase = {
+  ease0: gsap.parseEase("back.out(1.5)"),
+  ease1: gsap.parseEase("back.out(2.5)"),
+  ease2: gsap.parseEase("expo.out"),
+  ease3: gsap.parseEase("none"),
+  ease4: (p: number) => p * p,
+  ease5: (p: number) => p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2,
+  ease6: (p: number) => 1 - (1 - p) ** 2,
+  ease7: (p: number) => p ** 3,
+  ease8: (p: number) => p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2,
+  ease9: (p: number) => 1 - (1 - p) ** 3,
+  ease10: (p: number) => 1 - (1 - p) ** 4,
+  ease11: gsap.parseEase("sine.inOut"),
+};
 
 interface LandingViewProps {
   user?: UserResponse | null;
   onLogout?: () => void;
 }
 
+const playfair = Playfair_Display({ subsets: ["latin", "vietnamese"], weight: ["600", "700"] });
+
+const transferCards = [
+  { name: "Phát", amount: "+320.000đ", note: "Thanh toán xong", initials: "Momo", startX: -1500, startY: -260, clusterX: -174, clusterY: -126, rotate: -7, gradient: "from-[#E9FFF3] via-[#F8FFF9] to-[#9BE3C6]", accent: "bg-[#0FA866]", text: "text-[#08734E]", icon: "check" },
+  { name: "Tường", amount: "+490.000đ", note: "Sân + cầu", initials: "Techcombank", startX: -260, startY: -1050, clusterX: 0, clusterY: -132, rotate: 4, gradient: "from-[#FFF8E8] via-[#FFF1D7] to-[#FFB65E]", accent: "bg-[#D9154F]", text: "text-[#B45A0D]", icon: "crown" },
+  { name: "Đạt", amount: "+490.000đ", note: "Đã quét QR", initials: "Cake", startX: 1500, startY: -260, clusterX: 174, clusterY: -126, rotate: 7, gradient: "from-[#EDF4FF] via-[#F7FAFF] to-[#9CB8F5]", accent: "bg-[#245CC8]", text: "text-[#2559B3]", icon: "qr" },
+  { name: "Quân", amount: "+320.000đ", note: "Khách vãng lai", initials: "MBbank", startX: -1260, startY: 900, clusterX: -88, clusterY: 130, rotate: -5, gradient: "from-[#FFF0F4] via-[#FFF7F5] to-[#FF9EB4]", accent: "bg-[#FF4D55]", text: "text-[#C93458]", icon: "heart" },
+  { name: "Thư", amount: "+250.000đ", note: "Chuyển khoản", initials: "VPbank", startX: 1260, startY: 900, clusterX: 88, clusterY: 130, rotate: 5, gradient: "from-[#F5EDFF] via-[#FCF8FF] to-[#B996F0]", accent: "bg-[#7135C8]", text: "text-[#6430A8]", icon: "shield" },
+];
+
+
+const topbarThemes = [
+  { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
+  { trigger: ".proof-slide", brand: "#52708E", text: "rgba(16, 35, 59, 0.7)", surface: "rgba(247, 250, 253, 0.72)", ctaBg: "#0A1A2E", ctaText: "#F2F8FD", ring: "rgba(31, 78, 121, 0.16)" },
+  { trigger: ".handoff-section", brand: "#FFE3B3", text: "rgba(255, 227, 179, 0.8)", surface: "rgba(8, 21, 39, 0.72)", ctaBg: "#FFE3B3", ctaText: "#0A1A2E", ring: "rgba(255, 227, 179, 0.24)" },
+];
+
+// Theme topbar cho từng panel của khối scroll ngang (đổi theo zone tiến độ
+// trong onUpdate của scrollTween thay vì ScrollTrigger dọc — các panel không
+// còn là section dọc để bắt trigger kiểu cũ). Index = thứ tự panel.
+// Palette navy (xanh đen) chủ đạo cho toàn bộ phần sau hero: ink #0E2238,
+// navy #1F4E79, steel #3E6D9C, sky #7FB4D9, pale #DCEAF7, ice #F5F9FE;
+// vàng cát #FFE3B3 giữ làm màu nhấn (quả cầu / badge) trên nền tối.
+const iceTheme = { trigger: "", brand: "#1F4E79", text: "rgba(14, 34, 56, 0.74)", surface: "rgba(255, 255, 255, 0.72)", ctaBg: "#1F4E79", ctaText: "#FFFFFF", ring: "rgba(31, 78, 121, 0.18)" };
+const paleTheme = { trigger: "", brand: "#0E2238", text: "rgba(14, 34, 56, 0.72)", surface: "rgba(255, 255, 255, 0.6)", ctaBg: "#1F4E79", ctaText: "#FFFFFF", ring: "rgba(31, 78, 121, 0.16)" };
+const navyTheme = { trigger: "", brand: "#DCEAF7", text: "rgba(220, 234, 247, 0.85)", surface: "rgba(220, 234, 247, 0.12)", ctaBg: "#DCEAF7", ctaText: "#081527", ring: "rgba(220, 234, 247, 0.28)" };
+const horizontalThemes = [iceTheme, iceTheme, paleTheme, navyTheme, iceTheme];
+
+// Theme topbar cho phần vệt xanh phủ màn của section 3 — trắng trên xanh
+// phẳng, khớp ngôn ngữ minh họa của beat chuyển tiền (thay cho theme vàng/navy
+// cũ vốn lạc tông trên nền xanh dương).
+const handoffBlueTheme = { trigger: "", brand: "#FFFFFF", text: "rgba(255, 255, 255, 0.85)", surface: "rgba(255, 255, 255, 0.16)", ctaBg: "#FFFFFF", ctaText: "#2C4E9E", ring: "rgba(255, 255, 255, 0.35)" };
+
+/**
+ * Quả cầu lông cách điệu — “chữ ký” của nhóm. Cork hướng xuống dưới ở trạng
+ * thái gốc (rotation 0); khi bay, GSAP xoay để cork luôn dẫn hướng bay.
+ * Màu lấy từ palette chung: lông kem giấy, băng dán đỏ #CA2851, đế cát.
+ */
+function Shuttlecock({ className }: { className?: string }) {
+  return (
+    // viewBox mở đầu -5: ellipse lông giữa (cy 11, ry 13, + nửa stroke) thò lên
+    // y=-3.2 — viewBox bắt đầu từ 0 sẽ XÉN PHẲNG đỉnh lông ở mọi chỗ dùng SVG này.
+    <svg viewBox="0 -5 100 137" className={className} fill="none" aria-hidden="true">
+      <ellipse cx="17" cy="17" rx="9" ry="13" transform="rotate(-27 17 17)" fill="#FFFDF8" stroke="#E2C3B2" strokeWidth="2.4" />
+      <ellipse cx="50" cy="11" rx="9" ry="13" fill="#FFFDF8" stroke="#E2C3B2" strokeWidth="2.4" />
+      <ellipse cx="83" cy="17" rx="9" ry="13" transform="rotate(27 83 17)" fill="#FFFDF8" stroke="#E2C3B2" strokeWidth="2.4" />
+      <path d="M50 92 L15 24 Q50 42 85 24 Z" fill="#FFF7EA" stroke="#E2C3B2" strokeWidth="2.6" strokeLinejoin="round" />
+      <path d="M50 90 L28 30 M50 90 L50 36 M50 90 L72 30" stroke="#E2C3B2" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="33" y="88" width="34" height="11" rx="5.5" fill="#CA2851" />
+      <path d="M35 99 h30 v8 a15 15 0 0 1 -30 0 Z" fill="#FFE3B3" stroke="#E8B45A" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
 export function LandingView({ user, onLogout }: LandingViewProps) {
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
-  const heroTextRef = useRef<HTMLDivElement>(null);
-  const mockupRef = useRef<HTMLDivElement>(null);
-  const floatLeftRef = useRef<HTMLDivElement>(null);
-  const floatRightRef = useRef<HTMLDivElement>(null);
-  const bentoRef = useRef<HTMLDivElement>(null);
-  const scrollLineRef = useRef<HTMLDivElement>(null);
-  const hero3DRef = useRef<HTMLDivElement>(null);
-  const horizontalSectionRef = useRef<HTMLDivElement>(null);
-  const horizontalWrapperRef = useRef<HTMLDivElement>(null);
-  const aiSectionRef = useRef<HTMLDivElement>(null);
-  const mockupSectionRef = useRef<HTMLDivElement>(null);
-  const bentoSectionRef = useRef<HTMLDivElement>(null);
-  const bentoOrbsRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
+  const proofRef = useRef<HTMLElement>(null);
+  const handoffRef = useRef<HTMLElement>(null);
+  const horizontalRef = useRef<HTMLElement>(null);
+  const halftoneCanvasRef = useRef<HTMLCanvasElement>(null);
+  const confettiCanvasRef = useRef<HTMLCanvasElement>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+  const navigateSection = (id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    const trigger = ScrollTrigger.getById("landing-horizontal");
+    const panel = target.closest<HTMLElement>(".h-panel");
+    const y = trigger && panel && window.innerWidth >= 1024
+      ? trigger.start + (panel.offsetLeft / Math.max(1, (panel.parentElement?.scrollWidth ?? 0) - window.innerWidth)) * (trigger.end - trigger.start)
+      : target.getBoundingClientRect().top + window.scrollY - 88;
+    if (lenisRef.current) lenisRef.current.scrollTo(y, { duration: 1.1, force: true });
+    else window.scrollTo({ top: y, behavior: "smooth" });
+  };
 
   useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let lenis: Lenis | undefined;
+    const tick = (time: number) => lenis?.raf(time * 1000);
+    const syncPreference = () => {
+      gsap.ticker.remove(tick);
+      lenis?.destroy();
+      lenis = undefined;
+      lenisRef.current = null;
+      if (preference.matches) return;
+      lenis = new Lenis({
+        lerp: 0.085,
+        smoothWheel: true,
+        syncTouch: false,
+        anchors: false,
+        stopInertiaOnNavigate: true,
+        prevent: (node) => node.closest('[role="dialog"], [role="menu"]') !== null,
+      });
+      lenisRef.current = lenis;
+      lenis.on("scroll", ScrollTrigger.update);
+      // Run scrolling before GSAP renders so all scenes share the same position.
+      gsap.ticker.add(tick, false, true);
+    };
+    syncPreference();
+    preference.addEventListener("change", syncPreference);
+    return () => {
+      preference.removeEventListener("change", syncPreference);
+      gsap.ticker.remove(tick);
+      lenis?.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    gsap.registerPlugin(ScrollTrigger, MotionPathPlugin);
+
     if (!containerRef.current) return;
 
-    // Mouse Parallax for 3D Hero
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!hero3DRef.current) return;
-      const { clientX, clientY } = e;
-      const xPos = (clientX / window.innerWidth - 0.5) * 20; // -10 to 10
-      const yPos = (clientY / window.innerHeight - 0.5) * 20;
-
-      gsap.to(hero3DRef.current, {
-        rotateY: xPos,
-        rotateX: -yPos,
-        ease: E.quart,
-        duration: 1
-      });
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let removeHalftoneResizeListener: (() => void) | undefined;
+    let horizontalMM: ReturnType<typeof gsap.matchMedia> | undefined;
+    let confettiCannon: ConfettiCannonController | undefined;
+    const resizeConfetti = () => confettiCannon?.resize();
 
     const ctx = gsap.context(() => {
-      // 1. Bento Orbs Animation
-      const bOrbs = bentoOrbsRef.current?.children;
-      if (bOrbs) {
-        Array.from(bOrbs).forEach((orb, i) => {
-          gsap.to(orb, {
-            x: "random(-300, 300)",
-            y: "random(-300, 300)",
-            scale: "random(0.8, 1.5)",
-            rotation: "random(-45, 45)",
-            duration: "random(20, 30)",
-            ease: "sine.inOut",
-            repeat: -1,
-            yoyo: true,
-            delay: i * -5,
-          });
+      const setTopbarTheme = (theme: (typeof topbarThemes)[number], immediate = false) => {
+        if (!headerRef.current) return;
+
+        const method = immediate ? gsap.set : gsap.to;
+
+        method(headerRef.current, {
+          "--topbar-brand": theme.brand,
+          "--topbar-text": theme.text,
+          "--topbar-surface": theme.surface,
+          "--topbar-cta-bg": theme.ctaBg,
+          "--topbar-cta-text": theme.ctaText,
+          "--topbar-ring": theme.ring,
+          duration: reduceMotion ? 0 : 0.55,
+          ease: landingEase.ease9,
+          overwrite: "auto",
         });
+      };
+
+      setTopbarTheme(topbarThemes[0], true);
+
+      topbarThemes.forEach((theme) => {
+        if (theme.trigger === ".handoff-section") return;
+
+        const trigger = document.querySelector(theme.trigger);
+        if (!trigger) return;
+
+        ScrollTrigger.create({
+          trigger,
+          start: "top 18%",
+          end: "bottom 18%",
+          onEnter: () => setTopbarTheme(theme),
+          onEnterBack: () => setTopbarTheme(theme),
+        });
+      });
+
+      if (reduceMotion) {
+        // Khối ngang: không thêm class .landing-horizontal nên CSS mặc định
+        // giữ các panel xếp DỌC như section thường — nội dung vẫn cuộn tới
+        // được, chỉ mất hiệu ứng. Trail + cầu lông ẩn sẵn theo CSS.
+        gsap.set(".hero-title-line, .hero-copy, .hero-cta, .hero-dashboard, .hero-halftone-wrap, .handoff-column, .handoff-orb, .h-reveal", {
+          opacity: 1,
+          y: 0,
+          x: 0,
+          scale: 1,
+          rotateX: 0,
+          rotateY: 0,
+          filter: "blur(0px)",
+        });
+        gsap.set(".handoff-column", { height: "100vh", width: "100%", borderRadius: "0px" });
+        gsap.set(".handoff-orb, .handoff-orb-shadow", { autoAlpha: 0 });
+        ScrollTrigger.create({
+          trigger: handoffRef.current,
+          start: "top 18%",
+          end: "bottom 18%",
+          onEnter: () => setTopbarTheme(handoffBlueTheme),
+          onEnterBack: () => setTopbarTheme(handoffBlueTheme),
+        });
+        gsap.set(".handoff-stage", { autoAlpha: 1 });
+        // Reduce-motion: hiển thị thẳng trạng thái KẾT của beat chốt sổ
+        // (panel đã lật sang mặt sau với các khối màu chốt sổ và confetti)
+        gsap.set(".handoff-card-wrap", { autoAlpha: 1, scale: 1, y: 0 });
+        gsap.set(".handoff-rotor", { rotationY: 180, rotateZ: 0, rotateX: 0 });
+        gsap.set(".handoff-chat-bot, .handoff-chat-user, .handoff-chat-confirm, .handoff-back-block, .handoff-member-check, .handoff-stamp", {
+          autoAlpha: 1,
+          scale: 1,
+          y: 0,
+        });
+        gsap.set(".handoff-success-check", { strokeDashoffset: 0 });
+        gsap.set(".case-court-line", { strokeDashoffset: 0 });
+        return;
       }
 
-      // 2. Hyper-speed 3D Fly-In & Continuous Tumble for all 10 items
-      for (let i = 1; i <= 10; i++) {
-        const item = `.floating-item-${i}`;
-        gsap.fromTo(item,
-          { z: 1500, opacity: 0, scale: 0.2, rotateX: "random(-90, 90)", rotateY: "random(-90, 90)" },
-          { z: 0, opacity: 1, scale: 1, rotateX: 0, rotateY: 0, duration: 2.5, ease: "expo.out", delay: i * 0.08 }
-        );
+      // Halftone chỉ phụ thuộc ảnh gốc + devicePixelRatio (KHÔNG phụ thuộc
+      // kích thước viewport) — nên resize chỉ cần render lại khi DPR đổi
+      // (kéo cửa sổ sang màn hình khác), và debounce để không vẽ hàng nghìn
+      // chấm liên tục trong lúc người dùng đang kéo resize.
+      let lastHalftoneDpr = 0;
 
-        gsap.to(item, {
-          y: "random(-60, 60)",
-          x: "random(-40, 40)",
-          z: "random(-100, 100)",
-          rotationX: "random(-30, 30)",
-          rotationY: "random(-30, 30)",
-          rotationZ: "random(-15, 15)",
-          duration: "random(5, 10)",
-          ease: "sine.inOut",
-          repeat: -1,
-          yoyo: true,
-          delay: 2.5 + (i * 0.1)
-        });
-      }
+      const renderHalftone = () => {
+        const canvas = halftoneCanvasRef.current;
+        if (!canvas) return;
 
-      // 3. Hero Reveal (Elegant 3D Flip)
-      const tl = gsap.timeline();
-      tl.fromTo(
-        ".hero-badge",
-        { opacity: 0, y: 30, rotateX: 90, transformOrigin: "bottom center" },
-        { opacity: 1, y: 0, rotateX: 0, duration: 1.2, ease: "expo.out" }
-      ).fromTo(
-        ".hero-title-line",
-        { opacity: 0, y: 80, rotateX: -90, transformOrigin: "top center", filter: "blur(20px)" },
-        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.5, stagger: 0.2, ease: "expo.out" },
-        "-=1"
-      ).fromTo(
-        ".hero-desc",
-        { opacity: 0, y: 30, rotateX: 45, filter: "blur(10px)" },
-        { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 1.2, ease: E.expo },
-        "-=1.2"
-      ).fromTo(
-        ".hero-cta",
-        { opacity: 0, y: 40, scale: 0.8, rotateX: 30 },
-        { opacity: 1, y: 0, scale: 1, rotateX: 0, duration: 1.2, stagger: 0.1, ease: "back.out(1.7)" },
-        "-=1"
-      ).fromTo(
-        ".hero-scroll",
-        { opacity: 0 },
-        { opacity: 1, duration: 2, ease: E.quint },
-        "-=0.5"
-      );
+        const currentDpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (currentDpr === lastHalftoneDpr) return;
+        lastHalftoneDpr = currentDpr;
 
-      // Scroll Flow Indicator Line
-      gsap.to(scrollLineRef.current, {
-        height: "100%",
-        ease: "none",
+        const image = new window.Image();
+        image.src = "/renaissance-women.png";
+
+        image.onload = () => {
+          const width = image.naturalWidth;
+          const height = image.naturalHeight;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const sourceCanvas = document.createElement("canvas");
+          const sourceContext = sourceCanvas.getContext("2d", { willReadFrequently: true });
+          const targetContext = canvas.getContext("2d");
+
+          if (!sourceContext || !targetContext) return;
+
+          sourceCanvas.width = width;
+          sourceCanvas.height = height;
+          sourceContext.drawImage(image, 0, 0, width, height);
+
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+          canvas.style.aspectRatio = `${width} / ${height}`;
+          targetContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+          targetContext.clearRect(0, 0, width, height);
+
+          const pixelData = sourceContext.getImageData(0, 0, width, height).data;
+          const spacing = 5;
+
+          for (let y = 2; y < height; y += spacing) {
+            for (let x = 2; x < width; x += spacing) {
+              const pixelIndex = (Math.floor(y) * width + Math.floor(x)) * 4;
+              const red = pixelData[pixelIndex];
+              const green = pixelData[pixelIndex + 1];
+              const blue = pixelData[pixelIndex + 2];
+              const alpha = pixelData[pixelIndex + 3];
+
+              if (alpha < 24) continue;
+
+              const brightness = (red * 0.299 + green * 0.587 + blue * 0.114) / 255;
+              const shapeSeed = (x * 13 + y * 29) % 9;
+              const radius = Math.max(1.15, 2.65 - brightness * 1.05 + (shapeSeed % 3) * 0.12);
+              const opacity = Math.min(0.96, Math.max(0.52, alpha / 255 + (1 - brightness) * 0.18));
+
+              targetContext.save();
+              targetContext.globalAlpha = opacity;
+              targetContext.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+              targetContext.translate(x, y);
+
+              if (shapeSeed < 6) {
+                targetContext.beginPath();
+                targetContext.arc(0, 0, radius, 0, Math.PI * 2);
+                targetContext.fill();
+              } else if (shapeSeed < 8) {
+                targetContext.beginPath();
+                targetContext.ellipse(0, 0, radius * 1.18, radius * 0.9, 0, 0, Math.PI * 2);
+                targetContext.fill();
+              } else {
+                targetContext.fillRect(-radius * 0.72, -radius * 0.72, radius * 1.44, radius * 1.44);
+              }
+
+              targetContext.restore();
+            }
+          }
+        };
+      };
+
+      renderHalftone();
+      let halftoneResizeTimer: number | undefined;
+      const onHalftoneResize = () => {
+        window.clearTimeout(halftoneResizeTimer);
+        halftoneResizeTimer = window.setTimeout(renderHalftone, 200);
+      };
+      window.addEventListener("resize", onHalftoneResize);
+      removeHalftoneResizeListener = () => {
+        window.clearTimeout(halftoneResizeTimer);
+        window.removeEventListener("resize", onHalftoneResize);
+      };
+
+      const heroTl = gsap.timeline({ defaults: { ease: landingEase.ease2 } });
+
+      heroTl
+        .fromTo(
+          ".hero-title-line",
+          { opacity: 0, y: 56, rotateX: -28, filter: "blur(18px)" },
+          { opacity: 1, y: 0, rotateX: 0, filter: "blur(0px)", duration: 0.9, stagger: 0.1 }
+        )
+        .fromTo(".hero-copy", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7 }, "-=0.45")
+        .fromTo(".hero-cta", { opacity: 0, y: 22, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, stagger: 0.08 }, "-=0.35")
+        .fromTo(
+          ".hero-dashboard",
+          { opacity: 0, y: 42, scale: 0.94, rotateX: 16, rotateY: -12, filter: "blur(10px)" },
+          { opacity: 1, y: 0, scale: 1, rotateX: 0, rotateY: -5, filter: "blur(0px)", duration: 1 },
+          "-=0.8"
+        )
+        .fromTo(
+          ".hero-halftone-wrap",
+          { opacity: 0, x: -28, y: 24, scale: 0.96 },
+          { opacity: 1, x: 0, y: 0, scale: 1, duration: 0.95 },
+          "-=0.9"
+        )
+        .fromTo(".hero-orbit", { opacity: 0, x: -18, y: 12 }, { opacity: 1, x: 0, y: 0, duration: 0.9 }, "-=0.75")
+        .fromTo(".hero-orbit-line", { strokeDashoffset: 260 }, { strokeDashoffset: 0, duration: 1.2, ease: landingEase.ease9, stagger: 0.08 }, "-=0.7");
+
+      // Chỉ tween transform (composite-only). backgroundPosition từng nằm ở đây
+      // là thừa: canvas không có background — nhưng vẫn ép recalc style mỗi frame.
+      gsap.to(".hero-halftone-layer", {
+        x: 22,
+        y: -18,
+        ease: landingEase.ease3,
         scrollTrigger: {
-          trigger: containerRef.current,
+          trigger: heroRef.current,
           start: "top top",
-          end: "bottom bottom",
-          scrub: 0,
+          end: "+=340%",
+          scrub: true,
+          invalidateOnRefresh: true,
         },
       });
 
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-
-      // 4. Mockup Showcase
-      if (mockupSectionRef.current) {
-        ScrollTrigger.create({
-          trigger: mockupSectionRef.current,
+      gsap.to(".hero-orbit", {
+        x: 34,
+        y: -22,
+        ease: landingEase.ease3,
+        scrollTrigger: {
+          trigger: heroRef.current,
           start: "top top",
-          end: "+=150%",
-          pin: true,
-          pinSpacing: true,
-          anticipatePin: 1
-        });
-      }
+          end: "+=340%",
+          scrub: true,
+          invalidateOnRefresh: true,
+        },
+      });
 
-      if (!isMobile) {
-        gsap.fromTo(
-          mockupRef.current,
-          {
-            rotateX: 45,
-            scale: 0.8,
-            y: 200,
-            opacity: 0,
-            boxShadow: "0 0 0px rgba(0,0,0,0)"
-          },
-          {
-            rotateX: 0,
-            scale: 1,
-            y: -20,
-            opacity: 1,
-            boxShadow: "0 40px 100px -20px rgba(0,0,0,0.15), 0 20px 40px -20px rgba(0,0,0,0.1)",
-            ease: E.quart,
-            scrollTrigger: {
-              trigger: mockupSectionRef.current,
-              start: "top 80%",
-              end: "+=150%",
-              scrub: 1.2,
-            },
-          }
-        );
-      }
+      // NOTE: pinSpacing:true (GSAP's auto-spacer) was tried here to fix the hero/proof
+      // double-pin overlap (proof's pin engaging while hero's pin was still active).
+      // It broke the section-2 SVG text-cutout reveal and roughly doubled total scroll
+      // length, so it was reverted. Keep pinSpacing:false.
+      //
+      // hero -> proof is INTENTIONALLY left with no scroll-spacer / negative margin:
+      // proof's SVG text-cutout has no background of its own, so its visible contrast
+      // comes from hero (".hero-darken") still being pinned underneath while proof's
+      // pin engages. Do not "fix" that overlap the way proof -> handoff is fixed below
+      // (see ".proof-scroll-spacer") or the section-2 text loses its contrast source.
+      //
+      // Hero pin length = solo hero scroll (100vh, before proof arrives) + the overlap
+      // window that hosts proof's whole card/text sequence (proofTl end must equal
+      // hero-pin-end minus 100%). Currently +=340% -> a 240vh overlap. To retime the
+      // proof slide, change BOTH numbers together, not the hero's solo 100vh feel.
+      // Chỉ hero + proof dùng cơ chế pin thủ công (xem NOTE trên). Các section
+      // 4-7 phía sau cuộn bình thường — không pin — để trang nhẹ và dễ đọc.
+      const pinnedSections = [heroRef.current, proofRef.current].filter(Boolean) as HTMLElement[];
 
-      if (!isMobile) {
-        gsap.fromTo(
-          floatLeftRef.current,
-          { y: 200, x: -80, opacity: 0, rotateZ: -15, scale: 0.8 },
-          {
-            y: -100,
-            x: 0,
-            opacity: 1,
-            rotateZ: -5,
-            scale: 1,
-            ease: "none",
-            scrollTrigger: {
-              trigger: mockupSectionRef.current,
-              start: "top 80%",
-              end: "+=150%",
-              scrub: 1.5,
-              pinnedContainer: mockupSectionRef.current
-            },
-          }
-        );
-      }
+      pinnedSections.forEach((section, index) => {
+        section.style.zIndex = String(index + 1);
 
-
-
-      gsap.fromTo(
-        floatRightRef.current,
-        { y: isMobile ? 100 : 300, x: isMobile ? 0 : 80, opacity: 0, rotateZ: isMobile ? 0 : 15, scale: 0.8 },
-        {
-          y: isMobile ? 0 : -50,
-          x: 0,
-          opacity: 1,
-          rotateZ: isMobile ? 0 : 6,
-          scale: 1,
-          ease: "none",
-          scrollTrigger: {
-            trigger: mockupSectionRef.current,
-            start: isMobile ? "top 90%" : "top 80%",
-            end: "+=150%",
-            scrub: isMobile ? 0.5 : 1,
-            pinnedContainer: mockupSectionRef.current
-          },
-        }
-      );
-
-      // Continuous floating/bobbing (Applied to children to avoid conflict with ScrollTrigger on parents)
-      if (floatLeftRef.current?.children[0]) {
-        gsap.to(floatLeftRef.current.children[0], { y: "+=15", duration: 3, ease: "sine.inOut", repeat: -1, yoyo: true });
-      }
-      if (floatRightRef.current?.children[0]) {
-        gsap.to(floatRightRef.current.children[0], { y: "-=15", duration: 4, ease: "sine.inOut", repeat: -1, yoyo: true });
-      }
-
-      // 5. Bento Grid Crazy Scrub Animation
-      if (bentoSectionRef.current) {
         ScrollTrigger.create({
-          trigger: bentoSectionRef.current,
+          trigger: section,
           start: "top top",
-          end: "+=200%",
+          end: section === heroRef.current ? "+=340%" : section === proofRef.current ? "+=300%" : "+=100%",
           pin: true,
-          pinSpacing: true,
-          anticipatePin: 1
+          pinSpacing: false,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
         });
-      }
 
-      gsap.fromTo(
-        ".bento-header",
-        { opacity: 0, y: 80, scale: 0.9, rotateX: 20 },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          rotateX: 0,
-          ease: E.quart,
-          scrollTrigger: {
-            trigger: bentoSectionRef.current,
-            start: "top 60%",
-            end: "+=80%",
-            scrub: 1.2,
-          },
-        }
-      );
+        const nextSection = pinnedSections[index + 1];
 
-      const bentoItems = bentoRef.current?.children;
-      if (bentoItems) {
-        // Find the actual grid items, skipping the orb background div
-        const gridItems = Array.from(bentoItems).filter(item => !item.classList.contains('pointer-events-none'));
+        if (nextSection) {
+          const isHeroBehindProof = section === heroRef.current && nextSection === proofRef.current;
 
-        gridItems.forEach((item, index) => {
-          const isEven = index % 2 === 0;
-          gsap.fromTo(
-            item,
-            {
-              opacity: 0,
-              y: 100,
-              scale: 0.8,
-              rotateX: -60,
-              rotateY: isEven ? 15 : -15,
-              transformOrigin: "center top",
-              filter: "blur(20px)"
-            },
-            {
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              rotateX: 0,
-              rotateY: 0,
-              rotateZ: 0,
-              filter: "blur(0px)",
-              ease: "expo.out",
-              scrollTrigger: {
-                trigger: bentoSectionRef.current,
-                start: "top 60%",
-                end: `+=${120 + (index * 10)}%`,
-                scrub: 1.5,
+          if (isHeroBehindProof) {
+            const heroStage = section.querySelector(".hero-stage");
+
+            gsap.fromTo(
+              heroStage,
+              {
+                "--hero-blur": "0px",
+                "--hero-brightness": 1,
+                "--hero-contrast": 1,
+                scale: 1,
               },
-            }
-          );
-        });
-      }
-
-      // 6. Horizontal Scroll Section
-      const hSection = horizontalSectionRef.current;
-      const hWrapper = horizontalWrapperRef.current;
-
-      if (hSection && hWrapper) {
-        const scrollDistance = window.innerWidth < 768 ? 250 : 150;
-
-        gsap.to(hWrapper, {
-          x: () => `-${scrollDistance}vw`,
-          ease: "none",
-          scrollTrigger: {
-            trigger: hSection,
-            start: "top top",
-            end: () => `+=${scrollDistance + 80}%`,
-            pin: true,
-            pinSpacing: true,
-            scrub: 1,
-            invalidateOnRefresh: true,
-            anticipatePin: 1,
-          }
-        });
-      }
-
-      // 7. AI Section Reveal & 3D Effect
-      if (aiSectionRef.current) {
-        ScrollTrigger.create({
-          trigger: aiSectionRef.current,
-          start: "top top",
-          end: "+=150%",
-          pin: true,
-          pinSpacing: true,
-          anticipatePin: 1
-        });
-
-        // Elegant reveal for AI Section content
-        const aiHeader = aiSectionRef.current.querySelector(".ai-header");
-        if (aiHeader) {
-          gsap.fromTo(aiHeader,
-            { opacity: 0, y: 100, rotateX: 30 },
-            {
-              opacity: 1, y: 0, rotateX: 0,
-              scrollTrigger: {
-                trigger: aiSectionRef.current,
-                start: "top 90%",
-                end: "top 40%",
-                scrub: 1.2
+              {
+                // 10px thay vì 18px: blur là filter đắt nhất trang (áp lên CẢ
+                // viewport gồm canvas halftone, chi phí ~ tuyến tính theo bán
+                // kính). 10px nhìn qua lớp giấy/chữ cutout của proof gần như
+                // không phân biệt được với 18px nhưng rẻ hơn hẳn.
+                "--hero-blur": "10px",
+                "--hero-brightness": 1,
+                "--hero-contrast": 1.08,
+                scale: 1.025,
+                ease: landingEase.ease7,
+                scrollTrigger: {
+                  trigger: nextSection,
+                  start: "top bottom",
+                  end: "top top",
+                  scrub: true,
+                  invalidateOnRefresh: true,
+                },
               }
-            }
-          );
-        }
+            );
+            return;
+          }
 
-        gsap.fromTo(
-          ".ai-receipt",
-          { rotateX: 45, y: 150, opacity: 0, scale: 0.8 },
-          {
-            rotateX: 10,
-            y: 0,
-            opacity: 1,
-            scale: 1,
+          gsap.to(section, {
+            opacity: 0.82,
+            scale: 0.992,
+            ease: landingEase.ease3,
             scrollTrigger: {
-              trigger: aiSectionRef.current,
-              start: "top 80%",
-              end: "top 10%",
-              scrub: 1.5,
-            }
-          }
-        );
-      }
-
-      // 8. Hide Navbar on Scroll
-      ScrollTrigger.create({
-        start: 'top top',
-        onUpdate: (self) => {
-          if (self.direction === 1) { // Scrolling down
-            gsap.to("header", { y: -100, xPercent: -50, opacity: 0, duration: 0.4, ease: E.quint });
-          } else { // Scrolling up
-            gsap.to("header", { y: 0, xPercent: -50, opacity: 1, duration: 0.4, ease: E.quint });
-          }
+              trigger: nextSection,
+              start: "top bottom",
+              end: "top top",
+              scrub: true,
+              invalidateOnRefresh: true,
+            },
+          });
         }
       });
+
+      // Tied directly to proof's own pin start (not a later spacer) so the card/text
+      // sequence starts immediately. Its 240% length must exactly fill the hero/proof
+      // overlap window (hero pin +=340% minus proof's 100vh natural gap): that overlap
+      // is proof's only source of contrast for its text cutout, so the whole sequence
+      // must finish before hero unpins. Keep this end in sync with the hero pin above.
+      const proofTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: proofRef.current,
+          start: "top top",
+          end: "+=240%",
+          scrub: true,
+          invalidateOnRefresh: true,
+        },
+      });
+
+      // LƯU Ý PERF: .proof-bg-wash luôn ở opacity 0 (các tween cũ chỉ tween
+      // 0 -> 0, vô nghĩa) — đã bỏ tween để khỏi giữ một layer mix-blend-multiply
+      // toàn màn hình sống suốt proof pin.
+      proofTl.fromTo(".proof-board", { y: 35, scale: 0.94 }, { y: 0, scale: 1, duration: 0.28, ease: landingEase.ease9 }, 0)
+        .fromTo(".proof-share", { opacity: 0, x: 20 }, { opacity: 1, x: 0, stagger: 0.04, duration: 0.12, ease: landingEase.ease9 }, 0.25);
+
+      gsap.set(".transfer-card-stage", { opacity: 1, scale: 1, y: 0, force3D: true, willChange: "transform, opacity" });
+      gsap.set(".transfer-card", { opacity: 1, visibility: "visible", scale: 1, z: 0.01, force3D: true, willChange: "transform" });
+      gsap.set(".hero-darken", { opacity: 0 });
+
+      proofTl.to(".hero-darken", { opacity: 0.42, duration: 0.58, ease: landingEase.ease5 }, 0.02);
+
+      gsap.utils.toArray<HTMLElement>(".transfer-card").forEach((card, index) => {
+        const startX = Number(card.dataset.startX);
+        const startY = Number(card.dataset.startY);
+        // Elliptical spiral: orbit clockwise while the radius contracts into the wallet.
+        // Sampled points let MotionPath interpolate smoothly in either scroll direction.
+        const spiralPath = () => {
+          const radiusX = window.innerWidth * 0.72;
+          const radiusY = window.innerHeight * 0.85;
+          const x = startX * window.innerWidth / 1920;
+          const y = startY * window.innerHeight / 900;
+          const angle = Math.atan2(y / radiusY, x / radiusX);
+          const radius = Math.hypot(x / radiusX, y / radiusY);
+          return Array.from({ length: 73 }, (_, step) => {
+            const progress = step / 72;
+            const turn = angle + progress * Math.PI * 3;
+            const remaining = radius * Math.pow(1 - progress, 1.25);
+            return { x: Math.cos(turn) * radiusX * remaining, y: Math.sin(turn) * radiusY * remaining };
+          });
+        };
+        const entrance = 0.04 + index * 0.018;
+        proofTl.fromTo(
+          card,
+          {
+            x: () => spiralPath()[0].x,
+            y: () => spiralPath()[0].y,
+            rotation: 0,
+            scale: 0.98,
+            opacity: 1,
+          },
+          {
+            motionPath: () => MotionPathPlugin.rawPathToString(MotionPathPlugin.arrayToRawPath(spiralPath(), { curviness: 1 })),
+            rotation: 0,
+            duration: 0.6,
+            ease: landingEase.ease6,
+          },
+          entrance
+        )
+          .to(card, { scale: 0.06, duration: 0.18, ease: landingEase.ease7 }, entrance + 0.42)
+          .to(card, { opacity: 0, duration: 0.12, ease: landingEase.ease4 }, entrance + 0.48);
+      });
+
+      proofTl
+        .to(".transfer-card-stage", { opacity: 0, duration: 0.08, ease: landingEase.ease3 }, 0.74)
+        .to(".hero-darken", { opacity: 0, duration: 0.18, ease: landingEase.ease3 }, 0.8);
+
+      // Fade-to-white timing over the proof pin (+=300%): hold through the card/text
+      // sequence (0-240vh -> 0.8), then fade over the ENTIRE remaining pin — it
+      // completes exactly at the pin end, which is also the handoff pin start, so
+      // there is zero dead-white scroll between sections 2 and 3. Keep in sync with
+      // the proof pin end above.
+      if (proofRef.current) {
+        gsap.to(proofRef.current, {
+          keyframes: [
+            { opacity: 1, duration: 0.8 },
+            { opacity: 0, duration: 0.2, ease: landingEase.ease4 },
+          ],
+          scrollTrigger: {
+            trigger: proofRef.current,
+            start: "top top",
+            end: "+=300%",
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
+        });
+      }
+
+      // Hero must be fully faded out BEFORE proof's fade-to-white above: hero stays
+      // pinned (as proof's contrast source), and with pinSpacing:false it lingers in
+      // the viewport for another 100vh after unpinning — without this it shows back
+      // through the now-transparent proof (section 1 flashing between sections 2/3).
+      // The fade itself is invisible to the user: it runs while proof's opaque paper
+      // fully covers the screen. Keep it ending before proof's fade starts (0.8).
+      if (heroRef.current && proofRef.current) {
+        gsap.to(heroRef.current, {
+          keyframes: [
+            { autoAlpha: 1, duration: 0.56 },
+            { autoAlpha: 0, duration: 0.1, ease: landingEase.ease4 },
+            { autoAlpha: 0, duration: 0.34 },
+          ],
+          scrollTrigger: {
+            trigger: proofRef.current,
+            start: "top top",
+            end: "+=300%",
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
+        });
+      }
+
+      const handoffLightTheme = topbarThemes[1];
+      const handoffColorTheme = handoffBlueTheme;
+      let handoffThemeZone: "light" | "color" | null = null;
+
+      // Trail reveal is height-based (grow downward from 0) with static rounded
+      // BOTTOM corners (half the column width, so the leading edge is a semicircle
+      // hugging the ball's curvature), NOT a clip-path wipe: animating "inset(... round ...)"
+      // strings breaks in GSAP (the browser re-serializes the clip-path into a
+      // different shape, the numbers map to the wrong corners, and the TOP of the
+      // trail ends up rounded). Height + borderRadius are plain number tweens.
+      gsap.set(".handoff-column", {
+        autoAlpha: 1,
+        height: 0,
+        borderBottomLeftRadius: "10rem",
+        borderBottomRightRadius: "10rem",
+      });
+      // y:-18rem: đáy trái cầu lông (cao ~14-17rem tùy breakpoint) nằm sát mép
+      // trên viewport — đứng yên thì vô hình, vừa cuộn là lao vào khung hình
+      // ngay, không có quãng cuộn chết.
+      gsap.set(".handoff-orb", { autoAlpha: 1, xPercent: -50, y: "-18rem", scale: 0.96 });
+      gsap.set(".handoff-orb-shadow", { autoAlpha: 0, xPercent: -50, y: "-18rem" });
+      // Sân khấu (.handoff-stage) ban đầu ẩn hoàn toàn — bên trong vệt rơi chỉ có
+      // background phẳng + chấm bi; chỉ khi vệt bung rộng ra toàn màn hình mới hiện.
+      gsap.set(".handoff-stage", { autoAlpha: 0 });
+      gsap.set(".handoff-card-wrap", { autoAlpha: 0, scale: 0.94, y: 16 });
+      gsap.set(".handoff-rotor", { rotationY: 0, rotateZ: 0, rotateX: 0 });
+      gsap.set(".handoff-chat-bot, .handoff-chat-user, .handoff-chat-confirm", { autoAlpha: 0, y: 10 });
+      gsap.set(".handoff-qr-scanner", { autoAlpha: 0, y: 0 });
+      gsap.set(".handoff-ripple", { xPercent: -50, yPercent: -50, scale: 0, opacity: 0 });
+      const rippleOrigin = (axis: "x" | "y") => {
+        const card = handoffRef.current?.querySelector(".handoff-card-wrap")?.getBoundingClientRect();
+        const scene = handoffRef.current?.querySelector(".handoff-transfer")?.getBoundingClientRect();
+        if (!card || !scene) return 0;
+        return axis === "x" ? card.left + card.width / 2 - scene.left - scene.width / 2 : card.top + card.height / 2 - scene.top - scene.height / 2;
+      };
+      const rippleScale = () => Math.hypot(window.innerWidth, window.innerHeight) / 90;
+      gsap.set(".handoff-flash", { opacity: 0 });
+      gsap.set(".handoff-member-check", { scale: 0 });
+      gsap.set(".handoff-stamp", { scale: 1, rotate: 12, autoAlpha: 1 });
+      gsap.set(".handoff-success-check", { strokeDasharray: 40, strokeDashoffset: 40 });
+      gsap.set(".handoff-orbit, .handoff-orbit2", { xPercent: -50, yPercent: -50 });
+
+      // Pin 400% (thay vì 240% cũ): +160vh chứa beat "chuyển tiền" cuối —
+      // các beat cũ được nén về 0-0.56 nhưng độ dài cuộn TUYỆT ĐỐI gần như
+      // giữ nguyên (0.56 × 400% ≈ hệ số cũ × 240%).
+      if (confettiCanvasRef.current) {
+        confettiCannon = createConfettiCannon(confettiCanvasRef.current);
+        window.addEventListener("resize", resizeConfetti);
+      }
+      let celebrationPlayed = false;
+      const handoffTl = gsap.timeline({
+        scrollTrigger: {
+          trigger: handoffRef.current,
+          start: "top top",
+          end: "+=400%",
+          scrub: true,
+          pin: true,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            // 0.48: vệt bung đủ 100% màn hình, chuyển sang theme color
+            const zone = self.progress < 0.48 ? "light" : "color";
+            if (zone !== handoffThemeZone) {
+              handoffThemeZone = zone;
+              setTopbarTheme(zone === "light" ? handoffLightTheme : handoffColorTheme);
+            }
+            if (self.progress < 0.85) {
+              celebrationPlayed = false;
+              confettiCannon?.clear();
+            } else if (self.progress >= 0.92 && !celebrationPlayed && self.direction > 0) {
+              celebrationPlayed = true;
+              const card = handoffRef.current?.querySelector(".handoff-card-wrap")?.getBoundingClientRect();
+              const canvas = confettiCanvasRef.current?.getBoundingClientRect();
+              if (card && canvas) confettiCannon?.fire(card.left + card.width / 2 - canvas.left, card.top + card.height * 0.35 - canvas.top);
+            }
+          },
+          onLeave: () => confettiCannon?.clear(),
+          onLeaveBack: () => confettiCannon?.clear(),
+        },
+      });
+
+      // "Push" choreography: ball and trail BOTH accelerate (power1.in) from a near
+      // standstill. At the start the ball sits nested in the trail's rounded head;
+      // because the ball's total travel (-18rem -> 108vh) is longer than the trail's
+      // (0 -> 100vh) over a similar duration, it accelerates harder, overtakes the
+      // tip mid-fall (reads as the ball punching/pushing out of the color), and
+      // fully clears the bottom of the viewport BEFORE the side-spread at 0.35.
+      handoffTl
+        .to(".handoff-column", { height: "100vh", duration: 0.28, ease: landingEase.ease4 }, 0.01)
+        .to(".handoff-orb", { xPercent: -50, y: "108vh", scale: 1, duration: 0.32, ease: landingEase.ease4 }, 0.01)
+        .to(".handoff-orb-shadow", { autoAlpha: 0.55, duration: 0.07, ease: landingEase.ease3 }, 0.035)
+        .to(".handoff-orb-shadow", { y: "108vh", duration: 0.32, ease: landingEase.ease4 }, 0.01)
+        // Đầu bo tròn duỗi thẳng ngay khi vệt chạm đáy (height xong ở 0.29).
+        .to(".handoff-column", { borderBottomLeftRadius: "0rem", borderBottomRightRadius: "0rem", duration: 0.05, ease: landingEase.ease6 }, 0.29)
+        // Bung ra hai bên nhanh gọn — cùng một màu xanh phẳng, không đổi màu.
+        // (Bung sớm + beat chuyển tiền vào ngay sau: không còn khoảng cuộn
+        // "màn xanh trống rỗng" như bản trước.)
+        .to(".handoff-column", { width: "100%", duration: 0.16, ease: landingEase.ease8 }, 0.32)
+        // Sân khấu chuyển tiền: ban đầu ẩn (chỉ có background), chỉ xuất hiện khi vệt màu bung rộng ra toàn màn hình (>= 0.48)
+        .fromTo(
+          ".handoff-stage",
+          { autoAlpha: 0 },
+          { autoAlpha: 1, duration: 0.04, ease: landingEase.ease6 },
+          0.48
+        );
+
+      // ===== Beat CHAT CHUYỂN TIỀN & LẬT 3D CHỐT SỔ (0.48 -> 1.0) =====
+      // Sau khi vệt bung đủ 100% màn hình ở 0.48 và sân khấu hiện hoàn toàn:
+      // 1. Chat panel trượt vào nhẹ nhàng (0.52 -> 0.58)
+      // 2. Yêu cầu thanh toán kèm QR code từ CourtPay Bot (0.54 -> 0.62)
+      // 3. Tia quét scanner duyệt qua QR code (0.62 -> 0.70)
+      // 4. Tin nhắn người dùng "Mình chuyển rồi nhé" (0.70 -> 0.77)
+      // 5. Bot xác nhận "Đã nhận 1.620.000 ₫" (0.77 -> 0.84)
+      // 6. Dừng đọc xác nhận trước khi lật ở 0.85.
+      // 7. Lật 3D và ổn định (0.85 -> 0.94), mặt sau giữ tới 1.0.
+      handoffTl
+        .fromTo(
+          ".handoff-card-wrap",
+          { autoAlpha: 0, scale: 0.94, y: 16 },
+          { autoAlpha: 1, scale: 1, y: 0, duration: 0.06, ease: landingEase.ease9 },
+          0.52
+        )
+        .fromTo(
+          ".handoff-chat-bot",
+          { autoAlpha: 0, y: 12 },
+          { autoAlpha: 1, y: 0, duration: 0.06, ease: landingEase.ease9 },
+          0.54
+        )
+        // Tia quét QR code
+        .fromTo(
+          ".handoff-qr-scanner",
+          { autoAlpha: 0, y: 0 },
+          {
+            autoAlpha: 1,
+            y: (_index: number, target: HTMLElement) => (target.parentElement?.clientHeight ?? 0) * 0.85,
+            duration: 0.06,
+            ease: landingEase.ease5,
+          },
+          0.62
+        )
+        .to(".handoff-qr-scanner", { autoAlpha: 0, duration: 0.02, ease: landingEase.ease6 }, 0.68)
+        .fromTo(
+          ".handoff-qr-box",
+          { borderColor: "rgba(226,232,240,1)" },
+          { borderColor: "rgba(59,130,246,0.85)", duration: 0.03, yoyo: true, repeat: 1, ease: landingEase.ease11 },
+          0.63
+        )
+        // Tin nhắn người dùng
+        .fromTo(
+          ".handoff-chat-user",
+          { autoAlpha: 0, y: 10, scale: 0.96 },
+          { autoAlpha: 1, y: 0, scale: 1, duration: 0.05, ease: landingEase.ease9 },
+          0.70
+        )
+        // Bot xác nhận đã nhận tiền
+        .fromTo(
+          ".handoff-chat-confirm",
+          { autoAlpha: 0, y: 10 },
+          { autoAlpha: 1, y: 0, duration: 0.05, ease: landingEase.ease9 },
+          0.77
+        )
+        // Lật 3D sang mặt sau (stage đã đạt autoAlpha 1 từ 0.52, không có opacity < 1 trên preserve-3d)
+        .to(
+          ".handoff-rotor",
+          { rotationY: 180, rotateZ: -2, rotateX: 4, duration: 0.07, ease: landingEase.ease8 },
+          0.85
+        )
+        .to(
+          ".handoff-rotor",
+          { rotateZ: 0, rotateX: 0, duration: 0.02, ease: landingEase.ease6 },
+          0.92
+        )
+        // Mặt sau: khối màu & confetti bung nở mừng chốt sổ
+        .fromTo(
+          ".handoff-back-block",
+          { scale: 0.95 },
+          { scale: 1, duration: 0.025, ease: landingEase.ease9, stagger: 0.005 },
+          0.91
+        )
+        .fromTo(
+          ".handoff-stamp",
+          { scale: 2.5, rotate: -28, autoAlpha: 0 },
+          { scale: 1, rotate: 12, autoAlpha: 1, duration: 0.04, ease: landingEase.ease1 },
+          0.885
+        )
+        .fromTo(
+          ".handoff-success-check",
+          { strokeDashoffset: 40 },
+          { strokeDashoffset: 0, duration: 0.03, ease: landingEase.ease9 },
+          0.915
+        )
+        .set(".handoff-ripple", { x: () => rippleOrigin("x"), y: () => rippleOrigin("y") }, 0.84)
+        .fromTo(
+          ".handoff-ripple-outer",
+          { scale: 0, opacity: 0.85 },
+          { x: () => rippleOrigin("x"), y: () => rippleOrigin("y"), scale: rippleScale, opacity: 0, duration: 0.13, ease: landingEase.ease9, immediateRender: false },
+          0.85
+        )
+        .fromTo(
+          ".handoff-ripple-inner",
+          { scale: 0, opacity: 0.9 },
+          { x: () => rippleOrigin("x"), y: () => rippleOrigin("y"), scale: rippleScale, opacity: 0, duration: 0.12, ease: landingEase.ease9, immediateRender: false },
+          0.87
+        )
+        .to(".handoff-flash", { opacity: 0.22, duration: 0.015, ease: landingEase.ease3 }, 0.885)
+        .to(".handoff-flash", { opacity: 0, duration: 0.065, ease: landingEase.ease6 }, 0.9)
+        .fromTo(".handoff-member-check", { scale: 0 }, { scale: 1, duration: 0.02, stagger: 0.004, ease: landingEase.ease0 }, 0.93)
+        // Hold the result; keep the timeline exactly 1 so its beats match scroll progress.
+        .to({}, { duration: 0.035 }, 0.965);
+
+      // Decor sống theo thời gian thực (không gắn scroll), chỉ chạy khi
+      // section 3 trên màn hình: orbit đứt nét xoay chậm.
+      gsap.to(".handoff-orbit", {
+        rotation: 360,
+        duration: 46,
+        ease: landingEase.ease3,
+        repeat: -1,
+        scrollTrigger: { trigger: handoffRef.current, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
+      });
+      // Orbit trong xoay NGƯỢC chiều, chậm hơn — hai vành lệch nhịp cho chiều sâu.
+      gsap.to(".handoff-orbit2", {
+        rotation: -360,
+        duration: 64,
+        ease: landingEase.ease3,
+        repeat: -1,
+        scrollTrigger: { trigger: handoffRef.current, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
+      });
+
+      // Floating items (đồng tiền, biểu tượng) dập dềnh nhẹ nhàng
+      gsap.to(".handoff-float-item", {
+        y: -14,
+        duration: 3.4,
+        yoyo: true,
+        repeat: -1,
+        ease: landingEase.ease11,
+        stagger: 0.35,
+        scrollTrigger: { trigger: handoffRef.current, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
+      });
+
+      // Trái cầu lông đung đưa nhẹ theo thời gian thực khi rơi (không gắn
+      // scroll) — cùng thủ pháp flutter với trái cầu ở khối scroll ngang.
+      // scrollTrigger toggleActions: tween vô hạn chỉ chạy khi section 3 đang
+      // trên màn hình, không đốt CPU suốt cả trang.
+      gsap.fromTo(
+        ".handoff-orb-flutter",
+        { rotation: -3.5 },
+        {
+          rotation: 3.5,
+          transformOrigin: "50% 80%",
+          duration: 1.2,
+          ease: landingEase.ease11,
+          yoyo: true,
+          repeat: -1,
+          scrollTrigger: { trigger: handoffRef.current, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
+        }
+      );
+
+      // ===== Khối scroll NGANG (sections 4-7) =====
+      // Pattern chuẩn từ các showcase GSAP (horizontal "fake scroll"):
+      // - Pin cả .horizontal-section, tween .h-track sang trái đúng bằng
+      //   (scrollWidth - innerWidth), ease none + scrub — cuộn dọc "giả" thành
+      //   trượt ngang.
+      // - Entrance animation bên trong panel dùng containerAnimation:
+      //   scrollTween — API riêng của ScrollTrigger cho scroller ngang ảo
+      //   (trigger "left 70%" = mép trái panel chạm 70% bề ngang viewport).
+      // - Quả cầu lông bay NGANG dọc một path sóng (MotionPathPlugin); vệt
+      //   trắng uốn lượn chính là path đó tự vẽ bằng strokeDashoffset cùng
+      //   tiến độ scrub — đầu vệt vì thế luôn bám ngay sau quả cầu.
+      // Chỉ bật từ >=1024px; dưới đó giữ scroll dọc + reveal thường (CSS mặc
+      // định xếp panel dọc, class .landing-horizontal mới bật layout ngang).
+      horizontalMM = gsap.matchMedia();
+
+      horizontalMM.add("(min-width: 1024px)", () => {
+        const container = horizontalRef.current;
+        const track = container?.querySelector<HTMLElement>(".h-track");
+        if (!container || !track) return;
+
+        containerRef.current?.classList.add("landing-horizontal");
+
+        const panels = gsap.utils.toArray<HTMLElement>(".h-panel", track);
+        const distance = () => track.scrollWidth - window.innerWidth;
+
+        // Vệt + trái cầu phải KHÓA CỨNG vào chuyển động của track. Trước đây
+        // track / dash / motionPath là 3 tween với 3 ScrollTrigger scrub
+        // riêng — mỗi cái tự nội suy lag scrub nên cuộn nhanh là trái cầu
+        // trượt lệch khỏi đầu vệt. Giờ dash + motionPath là tween PAUSED,
+        // được gán progress trực tiếp từ tween x của track (onUpdate bên
+        // dưới) — cùng một con số sau scrub, không còn đường nào lệch pha.
+        const trailPaths = gsap.utils.toArray<SVGPathElement>(".h-trail-draw", track);
+        const trailPath = trailPaths[trailPaths.length - 1];
+        let trailTween: gsap.core.Tween | null = null;
+        let shuttleTween: gsap.core.Tween | null = null;
+
+        if (trailPath) {
+          const trailLength = trailPath.getTotalLength();
+          gsap.set(trailPaths, { strokeDasharray: trailLength, strokeDashoffset: trailLength });
+          trailTween = gsap.to(trailPaths, { strokeDashoffset: 0, ease: landingEase.ease3, duration: 1, paused: true });
+          // autoRotate -90: cork của SVG chĩa xuống ở trạng thái gốc, trừ 90°
+          // để cork luôn dẫn đầu theo tiếp tuyến đường bay (bay sang phải).
+          shuttleTween = gsap.to(".h-shuttle", {
+            motionPath: { path: trailPath, align: trailPath, alignOrigin: [0.5, 0.42], autoRotate: -90 },
+            ease: landingEase.ease3,
+            duration: 1,
+            paused: true,
+          });
+        }
+
+        let hZone = -1;
+        // sync.tween = chính scrollTween, gán SAU khi tạo: onUpdate bị GSAP
+        // gọi đồng bộ ngay trong gsap.to() (immediateRender của scrub) — lúc
+        // đó const scrollTween chưa khởi tạo xong (TDZ). Không dùng this vì
+        // React Compiler bỏ qua component có `this` trong function.
+        const sync: { tween?: gsap.core.Tween } = {};
+        const scrollTween = gsap.to(track, {
+          x: () => -distance(),
+          ease: landingEase.ease3,
+          onUpdate: () => {
+            if (!sync.tween) return;
+            // progress() của chính tween x = giá trị ĐÃ qua scrub smoothing.
+            const p = sync.tween.progress();
+            trailTween?.progress(p);
+            shuttleTween?.progress(p);
+          },
+          scrollTrigger: {
+            id: "landing-horizontal",
+            trigger: container,
+            start: "top top",
+            end: () => "+=" + distance(),
+            pin: true,
+            scrub: true,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+            // Lenis owns inertia; no snap while tuning the scrolling feel.
+            onUpdate: (self) => {
+              const zone = Math.min(panels.length - 1, Math.floor(self.progress * panels.length));
+              if (zone !== hZone) {
+                hZone = zone;
+                setTopbarTheme(horizontalThemes[zone] ?? horizontalThemes[horizontalThemes.length - 1]);
+              }
+            },
+            // Resize đổi scale svg -> ma trận align của motionPath phải đo lại
+            // (invalidate) rồi trả về đúng progress hiện tại.
+            onRefresh: () => {
+              if (shuttleTween) {
+                const p = shuttleTween.progress();
+                shuttleTween.invalidate().progress(p);
+              }
+            },
+          },
+        });
+
+        sync.tween = scrollTween;
+
+        // Đặt trạng thái ban đầu (trái cầu nằm ở điểm xuất phát của path thay
+        // vì góc 0,0 của track trước lần cuộn đầu tiên).
+        trailTween?.progress(0);
+        shuttleTween?.progress(0);
+
+        panels.forEach((panel) => {
+          const items = panel.querySelectorAll(".h-reveal");
+          if (!items.length) return;
+          gsap.fromTo(
+            items,
+            { autoAlpha: 0, y: 46, filter: "blur(8px)" },
+            {
+              autoAlpha: 1,
+              y: 0,
+              // filter PHẢI có ở trạng thái đích, thiếu là mờ vĩnh viễn.
+              filter: "blur(0px)",
+              duration: 0.7,
+              stagger: 0.09,
+              ease: landingEase.ease10,
+              scrollTrigger: { trigger: panel, containerAnimation: scrollTween, start: "left 70%", toggleActions: "play none none reverse" },
+            }
+          );
+        });
+
+        gsap.fromTo(
+          ".case-court-line",
+          { strokeDashoffset: 1100 },
+          {
+            strokeDashoffset: 0,
+            duration: 1.2,
+            ease: landingEase.ease9,
+            scrollTrigger: { trigger: ".origin-panel", containerAnimation: scrollTween, start: "left 62%" },
+          }
+        );
+
+        // Chao lắc theo thời gian thực (không gắn scroll) để quả cầu vẫn
+        // "sống" khi người dùng dừng cuộn giữa chừng. toggleActions: chỉ
+        // chạy khi khối ngang đang trên màn hình.
+        if (trailPath) {
+          gsap.fromTo(
+            ".h-shuttle-flutter",
+            { rotation: -4 },
+            {
+              rotation: 4,
+              transformOrigin: "50% 78%",
+              duration: 1.3,
+              ease: landingEase.ease11,
+              yoyo: true,
+              repeat: -1,
+              scrollTrigger: { trigger: container, start: "top bottom", end: "bottom top", toggleActions: "play pause resume pause" },
+            }
+          );
+        }
+
+        return () => {
+          containerRef.current?.classList.remove("landing-horizontal");
+        };
+      });
+
+      // Mobile / tablet: panel xếp dọc, reveal thường theo trục dọc.
+      horizontalMM.add("(max-width: 1023.98px)", () => {
+        gsap.utils.toArray<HTMLElement>(".h-panel").forEach((panel, index) => {
+          ScrollTrigger.create({ trigger: panel, start: "top 18%", end: "bottom 18%", onEnter: () => setTopbarTheme(horizontalThemes[index]), onEnterBack: () => setTopbarTheme(horizontalThemes[index]), onToggle: (self) => { if (self.isActive) setTopbarTheme(horizontalThemes[index], true); } });
+          const items = panel.querySelectorAll(".h-reveal");
+          if (!items.length) return;
+          gsap.fromTo(
+            items,
+            { autoAlpha: 0, y: 36 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              duration: 0.65,
+              stagger: 0.08,
+              ease: landingEase.ease10,
+              scrollTrigger: { trigger: panel, start: "top 75%" },
+            }
+          );
+        });
+
+        gsap.fromTo(
+          ".case-court-line",
+          { strokeDashoffset: 1100 },
+          { strokeDashoffset: 0, duration: 1.2, ease: landingEase.ease9, scrollTrigger: { trigger: ".origin-panel", start: "top 68%" } }
+        );
+      });
+
+      requestAnimationFrame(() => ScrollTrigger.refresh());
 
     }, containerRef);
 
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
+      removeHalftoneResizeListener?.();
+      window.removeEventListener("resize", resizeConfetti);
+      confettiCannon?.destroy();
+      // matchMedia tạo tween/trigger trong callback bất đồng bộ (khi media
+      // khớp) nên nằm ngoài phạm vi ghi của gsap.context — phải revert riêng.
+      horizontalMM?.revert();
       ctx.revert();
     };
   }, []);
@@ -411,599 +1048,495 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
   return (
     <div
       ref={containerRef}
-      className="relative min-h-screen w-full overflow-hidden text-foreground selection:bg-emerald-500/30 selection:text-emerald-900"
+      className="relative min-h-screen overflow-hidden bg-[#FFFDF8] text-[#2A1218] selection:bg-[#FF6766]/30 selection:text-[#2A1218]"
     >
-      <div className="relative z-10 flex flex-col min-h-screen">
-        {/* Scroll Flow Indicator Line */}
-        <div className="fixed left-6 md:left-12 top-0 bottom-0 w-[2px] bg-card/5 z-20 pointer-events-none hidden sm:block">
-          <div ref={scrollLineRef} className="w-full bg-gradient-to-b from-blue-400 via-emerald-400 to-purple-400 rounded-full relative shadow-[0_0_10px_rgba(52,211,153,0.5)]" style={{ height: "0%" }}>
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-card border border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
-          </div>
-        </div>
-        {/* Floating Pill Navbar */}
-        <header className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 bg-card/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-3 py-2 sm:px-6 sm:py-3 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-card/90 dark:bg-card/70 dark:border-white/10 dark:hover:bg-card/90">
-          <div className="text-lg sm:text-xl font-bold tracking-tighter flex items-center gap-1.5 sm:gap-2 text-foreground dark:text-white">
-            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-gradient-to-br from-slate-800 to-black text-white flex items-center justify-center text-[10px] sm:text-sm font-black shadow-md shrink-0">C</div>
-            <span className="hidden xs:inline">CourtPay</span>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+      <header ref={headerRef} className="landing-header fixed inset-x-0 top-0 z-[9999] isolate flex items-center justify-between px-6 py-6 transition-colors duration-500 sm:px-10">
+        <div className="topbar-brand text-2xl font-black tracking-[-0.06em] transition-colors duration-500">CourtPay</div>
+        <nav className="hidden items-center gap-2 sm:flex">
+          {/* backdrop-blur-md thay vì xl: backdrop-filter trên header FIXED phải
+              re-blur mỗi frame suốt cả trang khi cuộn; pill nhỏ nên md (12px)
+              nhìn không khác xl (24px) mà rẻ một nửa. */}
+          {[["Nhóm", "landing-groups"], ["Chi phí", "landing-proof"], ["AI", "landing-ai"], ["FAQ", "landing-faq"]].map(([label, id]) => <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); navigateSection(id); }} className="topbar-pill rounded-lg px-4 py-2 text-sm font-bold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{label}</a>)}
+        </nav>
+        <div className="topbar-actions flex items-center gap-2">
+          <div className="topbar-locale">
             <LocaleToggle />
-            <ThemeToggle />
-            <div className="h-4 w-[1px] bg-muted dark:bg-slate-700 hidden sm:block mx-1" />
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="h-9 rounded-full px-2 sm:h-10 sm:px-4 gap-2 bg-card/70 hover:bg-card dark:bg-muted/80 dark:hover:bg-muted"
-                  >
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-card text-white dark:bg-card dark:text-foreground">
-                      <UserIcon className="h-4 w-4" />
-                    </div>
-                    <div className="hidden sm:flex flex-col items-start leading-none">
-                      <span className="max-w-32 truncate text-sm font-bold text-foreground dark:text-white">
-                        {user.name}
-                      </span>
-                      <span className="max-w-32 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        {user.email}
-                      </span>
-                    </div>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="w-64 rounded-[2rem] border border-white/50 bg-card/95 p-2 shadow-2xl backdrop-blur-xl dark:border-border/40 dark:bg-card/95"
+          </div>
+          {user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="topbar-user h-10 rounded-lg px-2 transition-colors duration-500 sm:px-4">
+                  <div className="topbar-user-icon flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-500">
+                    <UserIcon className="h-4 w-4" />
+                  </div>
+                  <span className="topbar-user-name hidden max-w-28 truncate text-sm font-black transition-colors duration-500 sm:inline">{user.name}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64 rounded-[2rem] border border-[#CA2851]/15 bg-white/95 p-2 shadow-2xl backdrop-blur-xl">
+                <DropdownMenuLabel className="px-4 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-[#9B6B62]">{t("app.nav.account")}</DropdownMenuLabel>
+                <DropdownMenuSeparator className="opacity-50" />
+                <DropdownMenuItem asChild className="cursor-pointer rounded-2xl p-3">
+                  <Link href="/profile" className="flex items-center gap-3"><UserIcon className="h-4 w-4" /><span className="font-bold">{t("app.nav.profile")}</span></Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onLogout} className="cursor-pointer rounded-2xl p-3 font-bold text-[#CA2851] focus:bg-[#FFE3B3]/50 focus:text-[#CA2851]"><LogOut className="mr-2 h-4 w-4" /><span>{t("app.nav.signOut")}</span></DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <>
+              <Link href="/login" className="topbar-link hidden text-sm font-bold transition-colors duration-500 sm:block">{t("landing.nav.signIn")}</Link>
+              <Link href="/register" className="topbar-cta inline-flex h-10 items-center justify-center rounded-lg px-5 text-xs font-black transition-colors duration-500 sm:text-sm">{t("landing.nav.getStarted")}</Link>
+            </>
+          )}
+        </div>
+      </header>
+
+
+      <main className="relative z-10">
+        <section ref={heroRef} className="relative h-dvh min-h-dvh overflow-hidden bg-[#120817] shadow-[0_-40px_120px_rgba(42,18,24,0.16)]">
+          <div className="hero-stage relative h-dvh min-h-dvh w-full overflow-hidden bg-[#120817] text-[#F7E6D4]">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_34%,rgba(177,94,119,0.36),transparent_25%),radial-gradient(circle_at_18%_18%,rgba(255,213,194,0.16),transparent_24%),linear-gradient(90deg,rgba(38,13,28,0.1)_0%,rgba(38,13,28,0.2)_44%,#120817_76%)]" />
+            <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,0.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:72px_72px]" />
+            <div className={`${playfair.className} pointer-events-none absolute -left-8 top-[5.8rem] z-[1] select-none text-[8rem] font-bold uppercase leading-none tracking-[-0.08em] text-[#F7E6D4]/[0.04] sm:text-[11rem] lg:text-[14.5rem]`} aria-hidden="true">CourtPay</div>
+            <svg className="hero-orbit pointer-events-none absolute left-[4%] top-[15%] z-[2] hidden h-56 w-[31rem] text-[#F7E6D4]/28 md:block" viewBox="0 0 520 240" fill="none" aria-hidden="true">
+              <path className="hero-orbit-line" d="M18 158C96 40 228 28 318 92C399 149 447 141 500 59" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="9 15" />
+              <path className="hero-orbit-line" d="M62 203C142 121 240 111 326 150C399 183 451 168 489 121" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeDasharray="4 13" opacity="0.55" />
+              <circle cx="118" cy="74" r="5" fill="currentColor" opacity="0.75" />
+              <circle cx="316" cy="92" r="8" fill="currentColor" opacity="0.42" />
+              <circle cx="455" cy="73" r="4" fill="currentColor" opacity="0.82" />
+              <circle cx="210" cy="159" r="3.5" fill="currentColor" opacity="0.65" />
+            </svg>
+            <div className="hero-darken pointer-events-none absolute inset-0 z-30 bg-[#07030A] opacity-0" />
+
+            <div className="hero-dashboard pointer-events-none absolute inset-y-0 left-[-3%] z-10 hidden w-[61vw] max-w-[1120px] overflow-visible md:block">
+              <div className="hero-halftone-wrap absolute bottom-[-2%] left-[-1%] h-[76vh] max-h-[760px] min-h-[560px] w-auto">
+                <Image src="/renaissance-women.png" alt="" width={1060} height={718} priority className="hero-base-img h-full w-auto object-contain drop-shadow-[0_42px_90px_rgba(0,0,0,0.56)]" />
+                <canvas ref={halftoneCanvasRef} className="hero-halftone-layer" aria-hidden="true" />
+              </div>
+            </div>
+
+            <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[58rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.6vw] lg:w-[51vw] lg:px-0 xl:mr-[3vw]">
+              <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.9] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[6.4rem] lg:text-[7.7rem] xl:text-[8.15rem] xl:text-right`}>
+                <span className="hero-title-line block">Chốt sổ</span>
+                <span className="hero-title-line block">trước khi</span>
+                <span className="hero-title-line block italic text-[#F0CFC3]">tan cuộc.</span>
+              </h1>
+
+              <div className="hero-copy mt-9 max-w-lg border-t border-[#F7E6D4]/24 pt-7 text-left text-[#E8CFC5] xl:ml-auto xl:text-right">
+                <p className="text-base font-semibold leading-8 sm:text-lg">CourtPay quét hóa đơn, chia đúng phần từng người và thu qua mã QR ngay tại chỗ. Buổi cầu lông, bữa lẩu hay chuyến đi chung — tan cuộc là hết công nợ, không ai phải nhắn &ldquo;mai chuyển nhé&rdquo;.</p>
+                <Link href={user ? "/init" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-[#F7E6D4] px-6 text-center text-sm font-black uppercase tracking-[0.02em] text-[#28132B] shadow-[0_16px_45px_rgba(0,0,0,0.2)] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F7E6D4] xl:ml-auto">
+                  <span>{t("landing.hero.ctaStart")}</span>
+                  <ArrowRight className="h-5 w-5 shrink-0" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="landing-proof" ref={proofRef} className="proof-slide relative h-dvh min-h-dvh overflow-hidden shadow-[0_-40px_120px_rgba(42,18,24,0.14)]">
+          <div className="relative flex h-dvh min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-transparent px-6 pb-8 pt-24 text-[#7D6661] sm:px-10 sm:pt-28 lg:px-16">
+            <div className="absolute inset-0 bg-transparent" />
+            <div className="proof-bg-wash absolute inset-0 opacity-0 mix-blend-multiply bg-[radial-gradient(circle_at_50%_46%,rgba(49,85,183,0.2),transparent_24%),radial-gradient(circle_at_40%_54%,rgba(202,40,81,0.2),transparent_30%),linear-gradient(135deg,rgba(255,227,179,0.32),rgba(247,216,202,0.28),rgba(255,177,115,0.26))]" />
+            <div className="transfer-card-stage pointer-events-none absolute inset-0 z-30 hidden xl:block">
+              {transferCards.map((card) => (
+                <div
+                  key={card.name}
+                  data-start-x={card.startX}
+                  data-start-y={card.startY}
+                  data-cluster-x={card.clusterX}
+                  data-cluster-y={card.clusterY}
+                  data-rotate={card.rotate}
+                  className={`transfer-card absolute left-1/2 top-1/2 aspect-[4/5] w-[17rem] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[10px] border border-white/80 bg-gradient-to-br ${card.gradient} p-6 text-left 2xl:w-[18.5rem]`}
                 >
-                  <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-muted-foreground font-black">
-                    {t("app.nav.account")}
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator className="opacity-50" />
-                  <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-muted">
-                    <Link href="/profile" className="flex items-center gap-3">
-                      <UserIcon className="h-4 w-4" />
-                      <span className="font-bold">{t("app.nav.profile")}</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={onLogout}
-                    className="rounded-2xl p-3 cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive font-bold"
-                  >
-                    <LogOut className="mr-2 h-4 w-4" />
-                    <span>{t("app.nav.signOut")}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <>
-                <Link href="/login" className="text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors hidden sm:block dark:text-muted-foreground dark:hover:text-white">
-                  {t("landing.nav.signIn")}
-                </Link>
-                <Link href="/register">
-                  <Button className="rounded-full h-9 sm:h-10 px-4 sm:px-6 bg-card text-white hover:bg-muted font-semibold text-xs sm:text-sm shadow-lg shadow-slate-900/20 transition-all hover:scale-105 active:scale-95 dark:bg-card dark:text-foreground dark:hover:bg-muted">
-                    {t("landing.nav.getStarted")}
-                  </Button>
-                </Link>
-              </>
-            )}
+                  <div className="absolute right-5 top-5 opacity-70">
+                    <QrCode className={`h-8 w-8 ${card.text}`} />
+                  </div>
+                  <div className={`absolute -bottom-10 -left-8 h-32 w-40 rounded-[55%] ${card.accent} opacity-16`} />
+                  <div className={`absolute -bottom-7 right-[-18%] h-28 w-40 rounded-[55%] ${card.accent} opacity-14`} />
+                  <div className={`absolute right-7 top-24 text-3xl ${card.text} opacity-18`}>{card.icon === "heart" ? "♥" : card.icon === "crown" ? "♛" : "✦"}</div>
+
+                  <div className="relative flex h-full flex-col">
+                    <div className={`inline-flex min-h-12 w-fit max-w-full items-center justify-center rounded-[10px] ${card.accent} px-4 py-3 text-sm font-black uppercase tracking-[-0.02em] text-white 2xl:px-5`}>{card.initials}</div>
+                    <div className="mt-6">
+                      <p className="text-2xl font-black tracking-[-0.04em] text-[#3F2A2A]">{card.name}</p>
+                      <p className={`mt-2 text-lg font-black ${card.text}`}>{card.note}</p>
+                    </div>
+                    <div className="mt-10 rounded-[1.7rem] bg-[#FFFDF5]/90 px-6 py-5">
+                      <p className="text-[0.72rem] font-black uppercase tracking-[0.24em] text-[#7C635F]/78">Tiền về ví nhóm</p>
+                      <p className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#CA2851]">{card.amount}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <ProofChapter />
           </div>
-        </header>
+        </section>
 
-        {/* Hero Section */}
-        <main className="relative flex-1 flex flex-col items-center justify-center min-h-[90vh] pt-32 pb-20 px-4 text-center perspective-[2000px] overflow-visible">
+        <div className="proof-scroll-spacer h-[300dvh]" aria-hidden="true" />
 
-          {/* Crazy 3D Floating UI Galaxy Background */}
-          <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none" style={{ transformStyle: "preserve-3d" }}>
-            <div className="hero-3d-container relative w-full max-w-6xl h-full flex items-center justify-center" style={{ transformStyle: "preserve-3d" }}>
+        {/* z-[1] keeps handoff BELOW the pinned proof section (zIndex 2, set in JS):
+            while scrolling toward its pin point it slides up hidden underneath proof
+            and is only revealed by proof's fade-to-white — with a higher z-index its
+            white sheet visibly sweeps up over the end of proof's card sequence. */}
+        <section ref={handoffRef} className="handoff-section relative z-[1] -mt-[100dvh] h-dvh min-h-dvh bg-[#F5F9FE]">
+          <div className="relative h-dvh min-h-dvh w-full overflow-hidden bg-[#F5F9FE]">
+            {/* Vệt màu = CỬA SỔ MASK: một màu xanh royal trầm phẳng duy nhất,
+                overflow-hidden; TOÀN BỘ sân khấu chuyển tiền nằm BÊN TRONG dưới
+                dạng lớp .handoff-transfer rộng đúng 100vw căn theo màn hình
+                (column luôn ở tâm màn nên left-1/2 -translate-x-1/2 khớp tuyệt
+                đối). Trong lúc rơi chỉ lộ texture nền; sân khấu hiện sau khi
+                vệt đã bung hết chiều ngang. */}
+            <div style={{ height: "100vh" }} className="handoff-column pointer-events-none absolute left-1/2 top-0 z-20 w-[17rem] -translate-x-1/2 overflow-hidden bg-[#2C4E9E] sm:w-[20rem]">
+              <div className="handoff-transfer pointer-events-none absolute left-1/2 top-0 flex h-dvh w-screen -translate-x-1/2 items-center justify-center">
+                {/* Nền chấm bi mờ — texture phẳng hiện đại, neo theo màn hình */}
+                <div className="absolute inset-0 [background-image:radial-gradient(rgba(255,255,255,0.08)_1.5px,transparent_1.5px)] [background-size:26px_26px]" aria-hidden="true" />
 
-              {/* Element 1: Top Left Glass Card */}
-              <div className="absolute top-[10%] left-[5%] md:left-[15%] w-48 md:w-64 p-5 bg-card/30 backdrop-blur-3xl rounded-3xl border border-white/60 shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1)] floating-item-1 dark:bg-card/30 dark:border-white/20" style={{ transform: "translateZ(-200px) rotateY(15deg) rotateX(-10deg)" }}>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg" />
-                  <div className="space-y-1">
-                    <div className="h-3 w-20 bg-muted/40 rounded-full" />
-                    <div className="h-2 w-12 bg-muted/20 rounded-full" />
-                  </div>
-                </div>
-                <div className="h-16 w-full bg-card/40 rounded-xl border border-white/40" />
-              </div>
+                {/* Ánh sáng không gian & chiều sâu sân đấu */}
+                <div className="handoff-ambient-light pointer-events-none absolute inset-0" aria-hidden="true" />
 
-              {/* Element 2: Bottom Right Receipt */}
-              <div className="absolute bottom-[10%] right-[5%] md:right-[15%] w-56 md:w-72 p-6 bg-card/40 backdrop-blur-2xl rounded-[2.5rem] border border-white/60 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.15)] floating-item-2 dark:bg-card/40 dark:border-white/20" style={{ transform: "translateZ(150px) rotateY(-25deg) rotateX(15deg)" }}>
-                <div className="text-left space-y-4">
-                  <div className="h-4 w-24 bg-muted/30 rounded-full" />
-                  <div className="text-3xl font-black text-foreground tracking-tighter dark:text-white">-350k ₫</div>
-                  <div className="flex gap-2">
-                    <div className="h-8 w-8 rounded-full bg-rose-400 shadow-inner" />
-                    <div className="h-8 w-8 rounded-full bg-blue-400 shadow-inner" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Element 3: Abstract 3D Coin/Pill */}
-              <div className="absolute top-[30%] right-[20%] w-24 h-12 bg-gradient-to-r from-amber-300 to-orange-400 rounded-full shadow-[0_20px_40px_rgba(251,191,36,0.4)] backdrop-blur-md border border-white/50 floating-item-3" style={{ transform: "translateZ(300px) rotateZ(45deg) rotateY(45deg)" }} />
-
-              {/* Element 4: Floating Graph Line */}
-              <div className="absolute bottom-[30%] left-[20%] w-64 h-32 floating-item-4" style={{ transform: "translateZ(50px) rotateY(30deg)" }}>
-                <svg viewBox="0 0 100 50" className="w-full h-full overflow-visible drop-shadow-xl">
-                  <path d="M0,50 Q20,40 40,20 T80,30 T100,10" fill="none" stroke="url(#emerald-grad)" strokeWidth="4" strokeLinecap="round" />
-                  <defs>
-                    <linearGradient id="emerald-grad" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#34d399" />
-                      <stop offset="100%" stopColor="#3b82f6" />
-                    </linearGradient>
-                  </defs>
+                {/* Đường nét kiến trúc sân cầu lông tinh tế */}
+                <svg className="handoff-court-lines pointer-events-none absolute inset-0 h-full w-full opacity-35" viewBox="0 0 1200 800" preserveAspectRatio="none" fill="none" aria-hidden="true">
+                  <rect x="140" y="70" width="920" height="660" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" strokeDasharray="5 7" />
+                  <line x1="220" y1="70" x2="220" y2="730" stroke="rgba(255,255,255,0.12)" strokeWidth="1.2" />
+                  <line x1="980" y1="70" x2="980" y2="730" stroke="rgba(255,255,255,0.12)" strokeWidth="1.2" />
+                  <line x1="140" y1="400" x2="1060" y2="400" stroke="rgba(255,255,255,0.22)" strokeWidth="2" />
+                  <line x1="460" y1="70" x2="460" y2="730" stroke="rgba(255,255,255,0.14)" strokeWidth="1.5" />
+                  <line x1="740" y1="70" x2="740" y2="730" stroke="rgba(255,255,255,0.14)" strokeWidth="1.5" />
                 </svg>
-              </div>
-              {/* Element 5: Floating Verified Badge */}
-              <div className="absolute top-[50%] left-[10%] bg-card/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] p-3 pr-5 rounded-full flex items-center gap-3 floating-item-5 dark:bg-card/90 dark:border-white/10" style={{ transform: "translateZ(400px) rotateY(-15deg)" }}>
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-purple-500/30">
-                  <CheckCircle2 className="w-5 h-5 text-white" />
+
+                {/* Floating tokens biểu tượng đồng tiền & dấu cộng công nghệ */}
+                <div className="handoff-decor-floating pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                  <div className="handoff-float-item absolute left-[8%] top-[16%] flex h-11 w-11 items-center justify-center rounded-full border border-white/35 bg-white/10 text-sm font-black text-white/70 backdrop-blur-xs shadow-sm">₫</div>
+                  <div className="handoff-float-item absolute left-[44%] top-[12%] flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-xs font-black text-white/60 backdrop-blur-xs shadow-sm">₫</div>
+                  <div className="handoff-float-item absolute right-[6%] top-[20%] flex h-12 w-12 items-center justify-center rounded-full border border-white/35 bg-white/10 text-base font-black text-white/70 backdrop-blur-xs shadow-sm">₫</div>
+                  <div className="handoff-float-item absolute left-[16%] bottom-[12%] flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/10 text-xs font-black text-white/55 backdrop-blur-xs shadow-sm">₫</div>
+                  <div className="handoff-float-item absolute right-[8%] bottom-[14%] flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-white/10 text-sm font-black text-white/65 backdrop-blur-xs shadow-sm">₫</div>
+                  <span className="absolute left-[34%] top-[68%] text-2xl font-black text-white/20">+</span>
+                  <span className="absolute right-[22%] top-[34%] text-3xl font-black text-white/20">+</span>
+                  <span className="absolute left-[62%] bottom-[20%] text-xl font-black text-white/20">+</span>
                 </div>
-                <span className="text-slate-800 font-bold text-sm tracking-wide dark:text-slate-200">{t("landing.hero.floating.verified")}</span>
-              </div>
 
-              {/* Element 6: Frosted Glass Ring */}
-              <div className="absolute top-[15%] right-[25%] w-32 h-32 rounded-full border-[8px] border-white/20 backdrop-blur-sm floating-item-6" style={{ transform: "translateZ(-400px) rotateX(60deg) rotateY(20deg)" }} />
-
-              {/* Element 7: Code Snippet Card */}
-              <div className="absolute bottom-[20%] right-[30%] bg-card/90 backdrop-blur-2xl p-5 rounded-2xl border border-border shadow-2xl floating-item-7" style={{ transform: "translateZ(-150px) rotateY(-30deg) rotateZ(10deg)" }}>
-                <div className="flex gap-1.5 mb-3">
-                  <div className="w-2.5 h-2.5 rounded-full bg-destructive/100" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                </div>
-                <div className="font-mono text-xs text-emerald-400">const<span className="text-white"> split </span>= <span className="text-blue-400">auto()</span>;</div>
-                <div className="font-mono text-xs text-muted-foreground mt-1">{t("landing.hero.floating.codeComment")}</div>
-              </div>
-
-              {/* Element 8: 3D Diamond / Cube */}
-              <div className="absolute top-[40%] left-[25%] w-16 h-16 bg-gradient-to-tr from-blue-400 to-indigo-500 rounded-xl shadow-[0_0_50px_rgba(99,102,241,0.5)] floating-item-8" style={{ transform: "translateZ(250px) rotateX(45deg) rotateZ(45deg)" }} />
-
-              {/* Element 9: CourtPay Pro Badge */}
-              <div className="absolute bottom-[5%] left-[30%] bg-gradient-to-r from-slate-800 to-black p-1 rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.4)] border border-border floating-item-9" style={{ transform: "translateZ(500px) rotateX(-20deg) rotateY(10deg)" }}>
-                <div className="bg-gradient-to-r from-amber-200 to-yellow-500 text-foreground text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest">
-                  {t("landing.hero.floating.pro")}
-                </div>
-              </div>
-
-              {/* Element 10: Distant Purple Blur Sphere */}
-              <div className="absolute top-[60%] right-[5%] w-48 h-48 bg-purple-500/30 rounded-full blur-[40px] floating-item-10" style={{ transform: "translateZ(-800px)" }} />
-
-            </div>
-          </div>
-
-          {/* Main Hero Text (Z-index above 3D elements) */}
-          <div ref={heroTextRef} className="relative z-10 max-w-5xl mx-auto space-y-8 flex flex-col items-center font-sans mt-10">
-
-            <div className="hero-badge inline-flex items-center gap-2 px-5 py-2 rounded-full border border-slate-900/10 bg-card/90 backdrop-blur-2xl shadow-[0_10px_30px_-10px_rgba(0,0,0,0.1)] text-xs font-bold text-slate-800 uppercase tracking-widest hover:scale-105 transition-transform cursor-pointer dark:bg-card/80 dark:text-slate-200 dark:border-white/10">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.8)]" />
-              {t("landing.hero.badge")}
-              <ChevronRight className="w-3.5 h-3.5 ml-1 text-muted-foreground" />
-            </div>
-
-            <h1 className="text-[3.5rem] xs:text-[5rem] sm:text-[7rem] md:text-[9rem] font-black tracking-tighter leading-[0.85] flex flex-col items-center drop-shadow-xl">
-              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600 pb-2 xs:pb-4 mix-blend-multiply dark:from-white dark:via-slate-200 dark:to-slate-400 dark:mix-blend-normal">
-                {t("landing.hero.title1")}
-              </span>
-              <span className="hero-title-line block text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 pb-2 xs:pb-4 filter drop-shadow-[0_10px_20px_rgba(16,185,129,0.2)]">
-                {t("landing.hero.title2")}
-              </span>
-            </h1>
-
-            <p className="hero-desc text-xl md:text-3xl text-muted-foreground max-w-3xl mx-auto font-medium tracking-tight leading-snug mt-8 bg-card/30 backdrop-blur-sm p-4 rounded-3xl border border-white/50 shadow-sm dark:bg-card/30 dark:text-slate-300 dark:border-white/10">
-              {t("landing.hero.desc")}
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
-              <Link href={user ? "/init" : "/register"} className="hero-cta w-full sm:w-auto relative group">
-                <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
-                <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-card text-white hover:bg-muted shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3 dark:bg-card dark:text-foreground dark:hover:bg-muted">
-                  {t("landing.hero.ctaStart")} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
-                </Button>
-              </Link>
-              <Link href={user ? "/profile" : "/login"} className="hero-cta w-full sm:w-auto relative group">
-                <div className="absolute inset-0 bg-card rounded-full shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] group-hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] transition-shadow dark:bg-muted"></div>
-                <Button size="lg" variant="outline" className="relative w-full h-16 rounded-full px-10 text-lg font-bold bg-transparent border-border text-foreground hover:bg-slate-50 transition-all hover:-translate-y-1 dark:text-white dark:border-border dark:hover:bg-muted">
-                  {user ? t("common.profile") : t("landing.hero.ctaSignIn")}
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Scroll Down Indicator */}
-          <div className="hero-scroll absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-muted-foreground animate-bounce cursor-pointer hover:text-muted-foreground transition-colors z-30">
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-60">{t("landing.hero.scroll")}</span>
-            <ChevronDown className="w-5 h-5" />
-          </div>
-        </main>
-        {/* Mockup Showcase Section */}
-        <section ref={mockupSectionRef} className="w-full relative bg-slate-50 py-20 md:py-32 z-10 overflow-hidden min-h-screen flex flex-col items-center justify-center dark:bg-card/50">
-
-          {/* Section Header */}
-          <div className="text-center space-y-4 md:space-y-6 max-w-3xl px-4 mb-12 md:mb-20 relative z-40">
-             <h2 className="text-3xl xs:text-4xl sm:text-5xl md:text-6xl font-black text-foreground tracking-tighter dark:text-white">
-               {t("landing.mockup.title", { name: "@@@" }).split("@@@")[0]}
-               <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-600">
-                 {t("landing.mockup.group")}
-               </span>
-               {t("landing.mockup.title", { name: "@@@" }).split("@@@")[1]}
-             </h2>
-             <p className="text-muted-foreground text-lg md:text-xl font-medium dark:text-muted-foreground">
-               {t("landing.mockup.desc")}
-             </p>
-          </div>
-
-          <div className="w-full max-w-6xl mx-auto px-4 relative h-[600px] md:h-[700px] flex justify-center items-start">
-          {/* Left Floating Badge (Notification) */}
-          <div ref={floatLeftRef} className="absolute left-0 lg:-left-12 top-20 z-30 hidden md:flex">
-            <div className="flex items-center gap-3 bg-card/95 backdrop-blur-xl p-4 pr-6 rounded-2xl shadow-[0_20px_50px_-10px_rgba(0,0,0,0.15)] border border-white/50 dark:bg-muted/95 dark:border-white/10">
-              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
-                  <CheckCircle2 className="w-5 h-5 text-accent" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-bold text-foreground">{t("landing.mockup.notification.title")}</p>
-                  <p className="text-xs font-semibold text-accent">{t("landing.mockup.notification.desc")}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Desktop Mockup (Hidden on Mobile) */}
-            <div
-              ref={mockupRef}
-              className="relative w-full max-w-5xl rounded-2xl md:rounded-[2rem] border border-border/50 bg-card/80 backdrop-blur-3xl overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,0.02)] aspect-[16/10] sm:aspect-[16/9] hidden md:flex flex-col transform-gpu z-10 dark:bg-muted/80 dark:border-white/10"
-            >
-              {/* Fake Browser Header */}
-              <div className="h-12 border-b border-slate-100 bg-card/50 flex items-center px-4 gap-4 shrink-0">
-                <div className="flex gap-2">
-                  <div className="w-3 h-3 rounded-full bg-rose-400" />
-                  <div className="w-3 h-3 rounded-full bg-amber-400" />
-                  <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                </div>
-                <div className="h-6 w-64 bg-muted/50 rounded-md mx-auto border border-border/50 flex items-center justify-center gap-2 text-[10px] text-muted-foreground font-medium tracking-wide">
-                  {t("landing.mockup.header.url")}
-                </div>
-              </div>
-
-              {/* Detailed Fake Desktop UI */}
-              <div className="flex-1 p-6 flex gap-6 bg-slate-50/50 overflow-hidden dark:bg-card/50">
-                {/* Sidebar */}
-                <div className="w-56 hidden lg:flex flex-col gap-6 shrink-0">
-                  <div className="text-sm font-black text-slate-800 px-4 dark:text-slate-200">{t("landing.mockup.sidebar.groupName")}</div>
-                  <div className="space-y-1">
-                    <div className="h-10 w-full bg-card rounded-xl shadow-sm border border-slate-100 flex items-center px-4 gap-3 text-sm font-semibold text-accent">
-                      <div className="w-5 h-5 rounded bg-emerald-100 flex items-center justify-center"><Zap className="w-3 h-3" /></div>
-                      {t("landing.mockup.sidebar.dashboard")}
+                <div className="handoff-ripple handoff-ripple-outer absolute left-1/2 top-1/2 z-[2] rounded-full opacity-0" aria-hidden="true" />
+                <div className="handoff-ripple handoff-ripple-inner absolute left-1/2 top-1/2 z-[3] rounded-full opacity-0" aria-hidden="true" />
+                <div className="handoff-flash absolute inset-0 z-[4] bg-white opacity-0" aria-hidden="true" />
+                <canvas ref={confettiCanvasRef} className="handoff-confetti-canvas pointer-events-none absolute inset-0 z-30 h-full w-full" aria-hidden="true" />
+                {/* Sân khấu chuyển tiền: ban đầu ẩn (chỉ có background), chỉ xuất hiện khi vệt màu bung rộng (>= 0.48) */}
+                <div className="handoff-stage pointer-events-none absolute inset-0 flex items-center justify-center opacity-0">
+                  <div className="handoff-head absolute z-10 text-white">
+                    <p className="handoff-intro">Một bill chung. Mỗi người một phần.</p>
+                    <h2 className="handoff-title">Bạn ứng trước. <br />CourtPay lo<br className="handoff-desktop-break" /> phần còn lại.</h2>
+                    <p className="handoff-description"><span className="handoff-copy-desktop">Từ tiền sân, ống cầu đến chai nước — chia đúng phần, gửi QR riêng và theo dõi ai đã trả. Không còn nhẩm tiền hay lục lại từng tin nhắn.</span><span className="handoff-copy-mobile">Chia bill, gửi QR riêng. Ai đã trả, thấy ngay.</span></p>
+                    <div className="handoff-story">
+                      <p><span>01</span>Host ghi bill, CourtPay chia tiền.</p>
+                      <p><span>02</span>Mỗi người nhận QR đúng phần mình.</p>
+                      <p><span>03</span>Tiền về, danh sách tự cập nhật.</p>
                     </div>
-                    <div className="h-10 w-full rounded-xl flex items-center px-4 gap-3 text-sm font-medium text-muted-foreground hover:bg-muted/50">
-                      <div className="w-5 h-5 rounded bg-muted" />
-                      {t("landing.mockup.sidebar.cashouts")}
-                    </div>
-                    <div className="h-10 w-full rounded-xl flex items-center px-4 gap-3 text-sm font-medium text-muted-foreground hover:bg-muted/50">
-                      <div className="w-5 h-5 rounded bg-muted" />
-                      {t("landing.mockup.sidebar.members")}
-                    </div>
+                    <p className="handoff-tagline">Cả hội vui hết mình. Chốt tiền nhẹ tênh.</p>
                   </div>
 
-                  <div className="mt-auto p-4 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl border border-blue-100/50 space-y-2">
-                    <div className="text-xs font-bold text-blue-900">{t("landing.mockup.sidebar.totalDebt")}</div>
-                    <div className="text-xl font-black text-accent">2,450,000 ₫</div>
-                    <div className="text-[10px] text-blue-500 font-medium">{t("landing.mockup.sidebar.pending")}</div>
-                  </div>
-                </div>
+                  {/* Panel Chat chuyển tiền 3D */}
+                  <div className="handoff-panel-position relative z-20 flex items-center justify-center">
+                    {/* Vòng hào quang quanh điện thoại */}
+                    <div className="handoff-orbit absolute left-1/2 top-1/2 h-[38rem] w-[38rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-white/20 pointer-events-none" />
+                    <div className="handoff-orbit2 absolute left-1/2 top-1/2 h-[26rem] w-[26rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-white/15 pointer-events-none" />
 
-                {/* Main Content Area */}
-                <div className="flex-1 flex flex-col gap-6 overflow-hidden">
-                  <div className="flex items-center justify-between">
-                    <div className="text-xl font-bold text-slate-800">{t("landing.mockup.content.title")}</div>
-                    <div className="px-3 py-1.5 bg-card text-white rounded-lg text-xs font-bold shadow-sm">
-                      {t("landing.mockup.content.new")}
-                    </div>
-                  </div>
-
-                  {/* Top Stats Row */}
-                  <div className="flex gap-4">
-                    <div className="flex-1 bg-card rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col justify-between relative overflow-hidden">
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-100/30 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-                      <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider relative z-10">{t("landing.mockup.content.toReceive")}</div>
-                      <div className="mt-4 space-y-1 relative z-10">
-                        <div className="text-3xl font-black text-slate-800">+1,200,000 ₫</div>
-                        <div className="text-xs font-medium text-accent flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> {t("landing.mockup.content.verified")}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex-1 bg-card rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col justify-between relative overflow-hidden">
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-rose-100/30 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-                      <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider relative z-10">{t("landing.mockup.content.toPay")}</div>
-                      <div className="mt-4 space-y-1 relative z-10">
-                        <div className="text-3xl font-black text-slate-800">-350,000 ₫</div>
-                        <div className="text-xs font-medium text-destructive">{t("landing.mockup.content.pending")}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* List View */}
-                  <div className="flex-1 bg-card rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col gap-4 min-h-0">
-                    <div className="text-sm font-bold text-slate-800">{t("landing.mockup.content.activity")}</div>
-                    <div className="flex-1 overflow-hidden flex flex-col gap-2">
-                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100/50 bg-slate-50/50">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-accent font-bold text-xs">TN</div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-800">Transfer from Tuan</div>
-                            <div className="text-xs text-muted-foreground">Sat, 14 Oct</div>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-black text-accent">+450,000 ₫</div>
-                          <div className="text-[9px] font-bold text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">Completed</div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100/50 bg-slate-50/50">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-destructive/10 flex items-center justify-center text-destructive font-bold text-xs">M</div>
-                          <div>
-                            <div className="text-sm font-bold text-slate-800">Paid Court Fee (Minh)</div>
-                            <div className="text-xs text-muted-foreground">Fri, 13 Oct</div>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-black text-slate-800">-350,000 ₫</div>
-                          <div className="text-[9px] font-bold text-destructive bg-destructive/10 px-2 py-0.5 rounded-full inline-block mt-1 uppercase tracking-wider">Pending</div>
-                        </div>
-                      </div>
-                    </div>
+                    <HandoffChatPanel />
                   </div>
                 </div>
               </div>
             </div>
-
-            {/* Mobile Phone Mockup (Primary on Mobile, Floating on Desktop) */}
-            <div
-              ref={floatRightRef}
-              className="md:absolute relative mx-auto md:right-0 lg:-right-4 md:top-40 z-30 flex w-72 h-[550px] md:w-64 md:h-[500px]"
-            >
-              <div className="w-full h-full bg-card border-[6px] border-slate-900 rounded-[2.5rem] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.3)] overflow-hidden flex flex-col relative dark:bg-card dark:border-border">
-                {/* Dynamic Island / Notch */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-6 bg-card rounded-b-xl z-50" />
-
-                {/* Mobile UI Content */}
-                <div className="flex-1 bg-slate-50 pt-10 px-4 flex flex-col gap-4 dark:bg-card/50">
-                  <div className="text-center space-y-1 mb-2">
-                    <h3 className="text-lg font-black text-foreground dark:text-white">{t("landing.mockup.mobile.title")}</h3>
-                    <p className="text-[10px] font-medium text-muted-foreground">{t("landing.mockup.sidebar.groupName")}</p>
-                  </div>
-
-                  <div className="bg-card rounded-2xl p-4 shadow-sm border border-slate-100 dark:bg-muted dark:border-white/5">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Money to Pay</p>
-                    <div className="flex justify-between items-start mb-3">
-                      <div>
-                        <p className="font-bold text-sm text-slate-800 dark:text-slate-200">Court Fee</p>
-                        <p className="text-[10px] text-muted-foreground dark:text-muted-foreground">To: <span className="font-bold text-slate-700 dark:text-slate-300">Minh Host</span></p>
-                      </div>
-                      <p className="text-sm font-black text-destructive">-350,000 ₫</p>
-                    </div>
-                    <div className="w-full bg-card text-white rounded-xl py-2 flex items-center justify-center gap-2 text-xs font-bold shadow-md">
-                      <span className="w-4 h-4 rounded bg-card/20 flex items-center justify-center">📷</span>
-                      {t("landing.mockup.mobile.scan")}
-                    </div>
-                  </div>
-
-                  <div className="bg-card rounded-2xl p-4 shadow-sm border border-slate-100 opacity-60 dark:bg-muted dark:border-white/5">
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Money to Pay</p>
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <p className="font-bold text-sm text-slate-800 dark:text-slate-200">Shuttlecocks</p>
-                        <p className="text-[10px] text-muted-foreground dark:text-muted-foreground">To: <span className="font-bold text-slate-700 dark:text-slate-300">Minh Host</span></p>
-                      </div>
-                      <p className="text-sm font-black text-destructive">-120,000 ₫</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Home Indicator */}
-                <div className="h-1 w-20 bg-slate-300 rounded-full mx-auto my-2 absolute bottom-1 left-1/2 -translate-x-1/2 z-50" />
+            <div className="handoff-orb-shadow pointer-events-none absolute left-1/2 top-8 z-30 h-[13rem] w-[10rem] rounded-full bg-[#061426]/40 blur-2xl sm:h-[16rem] sm:w-[12rem]" />
+            {/* Trái cầu lông thay cho quả cầu tròn: cork chúc xuống (rotation 0
+                của SVG) — tư thế rơi thật; flutter đung đưa qua wrapper riêng. */}
+            <div className="handoff-orb pointer-events-none absolute left-1/2 top-0 z-50 w-[11rem] sm:w-[13rem]">
+              <div className="handoff-orb-flutter">
+                <Shuttlecock className="w-full drop-shadow-[0_26px_44px_rgba(6,20,38,0.38)]" />
               </div>
             </div>
+
           </div>
         </section>
 
-        {/* Bento Grid Section (Pinned & Themed) */}
-        <section ref={bentoSectionRef} className="py-12 md:py-20 px-4 relative z-10 min-h-screen border-t border-border/50 overflow-hidden flex flex-col justify-center dark:border-white/10">
-          <div className="max-w-7xl mx-auto space-y-10 relative z-10 w-full">
-            <div className="bento-header text-center space-y-4">
-              <h2 className="text-3xl xs:text-4xl md:text-5xl font-black tracking-tighter text-foreground dark:text-white">
-                {t("landing.bento.header.title")} <br className="hidden xs:block"/>
-                <span className="text-accent font-bold">{t("landing.bento.header.subtitle")}</span>
-              </h2>
-              <p className="text-muted-foreground text-base md:text-lg max-w-2xl mx-auto font-medium dark:text-muted-foreground">
-                {t("landing.bento.header.desc")}
-              </p>
-            </div>
-
-            <div ref={bentoRef} className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[20rem] md:auto-rows-[22rem]">
-
-              {/* Card 1: Automated Splits (Large) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between dark:bg-card/60 dark:border-white/10">
-                <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-bl from-emerald-500/5 to-transparent rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6 dark:bg-muted dark:border-white/5">
-                  <Zap className="w-5 h-5 sm:w-6 sm:h-6 text-accent" />
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground dark:text-white">{t("landing.bento.splits.title")}</h3>
-                  <p className="text-muted-foreground text-base sm:text-lg max-w-md font-medium leading-relaxed">
-                    {t("landing.bento.splits.desc")}
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 2: AI Scanner (Small but featured) */}
-              <div className="group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-fuchsia-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between dark:bg-card/60 dark:border-white/10">
-                <div className="absolute inset-0 bg-gradient-to-br from-fuchsia-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6 dark:bg-muted dark:border-white/5">
-                  <div className="relative">
-                    <Zap className="w-5 h-5 sm:w-6 sm:h-6 text-fuchsia-600 animate-pulse" />
-                    <div className="absolute inset-0 bg-fuchsia-500 blur-md opacity-40" />
-                  </div>
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-foreground dark:text-white">{t("landing.bento.ai.title")}</h3>
-                  <p className="text-muted-foreground text-sm sm:text-base font-medium leading-relaxed">
-                    {t("landing.bento.ai.desc")}
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 3: Bulletproof Audit (Small) */}
-              <div className="group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-blue-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between dark:bg-card/60 dark:border-white/10">
-                <div className="absolute inset-0 bg-gradient-to-b from-blue-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6 dark:bg-muted dark:border-white/5">
-                  <Shield className="w-5 h-5 sm:w-6 sm:h-6 text-accent" />
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-foreground dark:text-white">{t("landing.bento.audit.title")}</h3>
-                  <p className="text-muted-foreground text-sm sm:text-base font-medium leading-relaxed">
-                    {t("landing.bento.audit.desc")}
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 4: Ghost Members (Large but shifted) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-purple-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between items-end text-right dark:bg-card/60 dark:border-white/10">
-                <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-gradient-to-tr from-purple-500/5 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6">
-                  <Smartphone className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground dark:text-white">Ghost Members</h3>
-                  <p className="text-muted-foreground text-base sm:text-lg max-w-md font-medium leading-relaxed">
-                    No app? No problem. Generate secure web payment links for players without the app to pay you instantly via precise QR codes.
-                  </p>
-                </div>
+        {/* ============ KHỐI SCROLL NGANG — SECTIONS 4-7 ============
+            Sau khi animation section 3 kết thúc, phần còn lại của trang chuyển
+            sang trượt NGANG (pattern horizontal fake-scroll của GSAP): section
+            này bị pin, .h-track tween x sang trái, mỗi .h-panel là một slide
+            100vw. Nội dung panel xuất hiện bằng entrance animation gắn
+            containerAnimation. Ở <1024px (không có class .landing-horizontal)
+            CSS mặc định xếp các panel dọc như section thường. */}
+        <section ref={horizontalRef} className="horizontal-section relative z-10 overflow-hidden bg-[#F5F9FE] text-[#0E2238]">
+          <div className="h-track relative">
+            {/* Vệt trắng uốn lượn — 3 điều BẮT BUỘC giữ khi sửa:
+                1) viewBox cao 643 (= 5000 / (5 panel × tỉ lệ 1400:900)): khớp
+                   tỉ lệ render thật nên scale x/y ĐỒNG NHẤT — bản cũ cao 1000
+                   bị nén dọc 0.9 / kéo ngang 1.4 làm nét dọc dày hơn nét
+                   ngang 55% (vệt "không đều"). Không dùng vector-effect:
+                   non-scaling-stroke vì Chrome sẽ tính dash theo px màn hình
+                   trong khi getTotalLength() trả đơn vị viewBox (lệch pha vẽ).
+                2) Mọi khớp nối C đều có control point THẲNG HÀNG qua anchor
+                   (liên tục tiếp tuyến G1) — lệch là vệt gãy khúc, hết mượt.
+                3) Path lách qua KHOẢNG TRỐNG từng panel: đáy panel 1→3, túi
+                   trống trên-phải panel 2 (loop tròn ~x1720), loop nhỏ ở dải
+                   trống đáy panel 4 (~x3410), rồi lượn tiếp DỌC ĐÁY panel 5
+                   (khe giữa CTA và dòng copyright) thoát ra mép phải — không
+                   bay lên vùng trên nữa. Chỉnh layout panel thì soát lại các
+                   hành lang này.
+                Z-INDEX: vệt z-5 + trái cầu z-6 nằm DƯỚI nội dung (z-10) nhưng
+                TRÊN nền panel — chữ/card luôn đè lên vệt. */}
+            <svg className="h-trail pointer-events-none absolute inset-0 z-[5] h-full w-full" viewBox="0 0 5000 643" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              {/* PERF: halo giả glow bằng 2 lớp stroke mờ chồng nhau thay vì
+                  filter: blur(5px) — SVG filter buộc re-rasterize vùng path
+                  7000px mỗi frame khi strokeDashoffset chạy theo scrub. */}
+              <path
+                className="h-trail-draw"
+                d="M-60 534 C 240 552 520 531 820 516 C 970 508 978 450 990 300 C 1000 170 1110 76 1290 76 C 1410 76 1500 75 1620 82 C 1710 87 1785 80 1785 130 C 1785 178 1768 192 1715 192 C 1665 192 1650 175 1650 130 C 1650 88 1667 78 1712 78 C 1802 78 1937 151 1950 240 C 1962 319 2030 395 2060 480 C 2080 537 2202 538 2350 560 C 2597 597 2900 545 3150 545 C 3280 545 3460 556 3460 588 C 3460 616 3438 630 3410 630 C 3382 630 3360 616 3360 588 C 3360 562 3382 548 3410 548 C 3502 548 3570 545 3700 545 C 3900 545 4100 570 4300 560 C 4500 550 4700 525 4900 540 C 5000 548 5040 552 5075 555"
+                stroke="rgba(62,109,156,0.13)"
+                strokeWidth="16"
+                strokeLinecap="round"
+              />
+              <path
+                className="h-trail-draw"
+                d="M-60 534 C 240 552 520 531 820 516 C 970 508 978 450 990 300 C 1000 170 1110 76 1290 76 C 1410 76 1500 75 1620 82 C 1710 87 1785 80 1785 130 C 1785 178 1768 192 1715 192 C 1665 192 1650 175 1650 130 C 1650 88 1667 78 1712 78 C 1802 78 1937 151 1950 240 C 1962 319 2030 395 2060 480 C 2080 537 2202 538 2350 560 C 2597 597 2900 545 3150 545 C 3280 545 3460 556 3460 588 C 3460 616 3438 630 3410 630 C 3382 630 3360 616 3360 588 C 3360 562 3382 548 3410 548 C 3502 548 3570 545 3700 545 C 3900 545 4100 570 4300 560 C 4500 550 4700 525 4900 540 C 5000 548 5040 552 5075 555"
+                stroke="rgba(62,109,156,0.22)"
+                strokeWidth="9"
+                strokeLinecap="round"
+              />
+              <path
+                className="h-trail-draw"
+                d="M-60 534 C 240 552 520 531 820 516 C 970 508 978 450 990 300 C 1000 170 1110 76 1290 76 C 1410 76 1500 75 1620 82 C 1710 87 1785 80 1785 130 C 1785 178 1768 192 1715 192 C 1665 192 1650 175 1650 130 C 1650 88 1667 78 1712 78 C 1802 78 1937 151 1950 240 C 1962 319 2030 395 2060 480 C 2080 537 2202 538 2350 560 C 2597 597 2900 545 3150 545 C 3280 545 3460 556 3460 588 C 3460 616 3438 630 3410 630 C 3382 630 3360 616 3360 588 C 3360 562 3382 548 3410 548 C 3502 548 3570 545 3700 545 C 3900 545 4100 570 4300 560 C 4500 550 4700 525 4900 540 C 5000 548 5040 552 5075 555"
+                stroke="#FFFFFF"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="h-shuttle pointer-events-none absolute left-0 top-0 z-[6]">
+              <div className="h-shuttle-flutter">
+                <Shuttlecock className="w-12 drop-shadow-[0_14px_26px_rgba(42,18,24,0.28)] xl:w-16" />
               </div>
             </div>
+
+            <LandingChapters user={user} />
           </div>
         </section>
+      </main>
 
+      <style jsx global>{`
+        .hero-cta { text-transform: none; font-size: 16px; }
+        @media (min-width: 1024px) and (max-height: 800px) {
+          .hero-stage h1 { font-size: clamp(66px, 7.3vw, 104px); }
+          .hero-copy { margin-top: 20px; padding-top: 16px; }
+          .hero-copy p { font-size: 15px; line-height: 1.7; }
+          .hero-cta { margin-top: 20px; height: 56px; }
+        }
+        @media (max-width: 639px) {
+          .hero-stage h1 { font-size: clamp(58px, 16vw, 80px); }
+          .hero-copy { margin-top: 20px; padding-top: 18px; }
+          .hero-copy p { font-size: 14px; line-height: 1.6; }
+          .hero-cta { height: 54px; margin-top: 22px; }
+        }
+        @media (max-height: 620px) and (max-width: 1023px) {
+          .hero-stage h1 { font-size: 52px; }
+          .hero-copy p { font-size: 12px; line-height: 1.5; }
+          .hero-copy { margin-top: 12px; padding-top: 12px; }
+          .hero-cta { height: 48px; margin-top: 12px; }
+        }
+        .landing-header {
+          --topbar-brand: #1F43A3;
+          --topbar-text: rgba(42, 18, 24, 0.88);
+          --topbar-surface: rgba(255, 247, 234, 0.72);
+          --topbar-cta-bg: #2A1218;
+          --topbar-cta-text: #FFFFFF;
+          --topbar-ring: rgba(255, 255, 255, 0.78);
+          transform: translate3d(0, 0, 0);
+          will-change: transform;
+          contain: layout paint;
+        }
 
-        {/* Horizontal Scroll Section (Pinned) */}
-        <section ref={horizontalSectionRef} className="h-screen w-full relative overflow-hidden flex items-center z-10">
-          <div className="absolute top-20 left-20 z-30">
-            <h2 className="text-foreground/10 text-4xl md:text-7xl font-black tracking-tighter">{t("landing.how.title")}</h2>
-          </div>
-          <div ref={horizontalWrapperRef} className="flex gap-10 px-10 md:px-32 w-max h-full items-center">
+        .topbar-brand,
+        .topbar-link,
+        .topbar-user-name {
+          color: var(--topbar-brand);
+        }
 
-            {/* Card 1 */}
-            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[50vh] sm:h-[60vh] shrink-0 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-[2.5rem] sm:rounded-[3rem] p-8 sm:p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
-              <div className="absolute top-10 right-10 w-32 h-32 bg-card/20 rounded-full blur-2xl" />
-              <div className="text-7xl sm:text-9xl font-black text-white/20 absolute top-6 left-6 sm:top-10 sm:left-10">01</div>
-              <h3 className="text-white text-3xl sm:text-4xl md:text-6xl font-black tracking-tight relative z-10">{t("landing.how.step1.title")}</h3>
-              <p className="text-emerald-100 text-lg sm:text-xl md:text-2xl mt-4 font-medium relative z-10">{t("landing.how.step1.desc")}</p>
-            </div>
+        .topbar-pill,
+        .topbar-locale > div,
+        .topbar-actions [data-slot="button"] {
+          border-color: var(--topbar-ring);
+          background-color: var(--topbar-surface);
+          color: var(--topbar-text);
+        }
 
-            {/* Card 2 */}
-            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-blue-400 to-indigo-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
-              <div className="absolute top-10 right-10 w-32 h-32 bg-card/20 rounded-full blur-2xl" />
-              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">02</div>
-              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">{t("landing.how.step2.title")}</h3>
-              <p className="text-blue-100 text-xl md:text-2xl mt-4 font-medium relative z-10">{t("landing.how.step2.desc")}</p>
-            </div>
+        .topbar-locale > div {
+          height: 2.5rem;
+          border-radius: 9999px;
+          padding: 0.25rem;
+          backdrop-filter: blur(10px);
+        }
 
-            {/* Card 3 */}
-            <div className="w-[85vw] sm:w-[60vw] md:w-[45vw] h-[60vh] shrink-0 bg-gradient-to-br from-purple-400 to-pink-600 rounded-[3rem] p-10 md:p-16 flex flex-col justify-end shadow-2xl relative overflow-hidden">
-              <div className="absolute top-10 right-10 w-32 h-32 bg-card/20 rounded-full blur-2xl" />
-              <div className="text-9xl font-black text-white/20 absolute top-10 left-10">03</div>
-              <h3 className="text-white text-4xl md:text-6xl font-black tracking-tight relative z-10">{t("landing.how.step3.title")}</h3>
-              <p className="text-purple-100 text-xl md:text-2xl mt-4 font-medium relative z-10">{t("landing.how.step3.desc")}</p>
-            </div>
+        .topbar-locale [data-slot="button"] {
+          height: 2rem;
+          border-radius: 9999px;
+          background: transparent;
+          color: var(--topbar-text);
+        }
 
-            {/* Empty space at the end to allow scrolling past the last card smoothly */}
-            <div className="w-[10vw] shrink-0" />
-          </div>
-        </section>
+        .topbar-locale .bg-primary {
+          background-color: rgba(255, 255, 255, 0.7);
+          color: var(--topbar-text);
+        }
 
-        {/* Let AI Handle It Section (Dedicated) */}
-        <section ref={aiSectionRef} className="relative w-full min-h-screen flex flex-col items-center justify-center py-32 px-4 overflow-hidden border-t border-border/50 z-10 perspective-[1500px] dark:border-white/10">
-          <div className="ai-header relative z-10 text-center space-y-6 max-w-3xl mb-12 md:mb-20">
-             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-600 text-[10px] sm:text-xs font-bold uppercase tracking-widest shadow-[0_0_20px_rgba(217,70,239,0.1)]">
-               <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {t("landing.ai.badge")}
-             </div>
-             <h2 className="text-3xl xs:text-4xl sm:text-5xl md:text-7xl font-black text-foreground tracking-tighter dark:text-white">
-               {t("landing.ai.title").split("AI")[0]}
-               <span className="text-transparent bg-clip-text bg-gradient-to-r from-fuchsia-500 to-indigo-600">
-                 AI {t("landing.ai.title").split("AI")[1]}
-               </span>
-             </h2>
-             <p className="text-muted-foreground text-lg md:text-xl lg:text-2xl font-medium dark:text-muted-foreground">
-               {t("landing.ai.desc")}
-             </p>
-          </div>
+        .topbar-cta,
+        .topbar-user-icon {
+          background-color: var(--topbar-cta-bg);
+          color: var(--topbar-cta-text);
+        }
 
-          {/* Interactive 3D Receipt Scanner */}
-          <div className="ai-receipt relative w-full max-w-md bg-card rounded-xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.15)] p-8 transform-style-3d border border-slate-100 dark:bg-muted dark:border-white/10">
-            {/* The Laser */}
-            <div className="absolute left-[-10%] right-[-10%] h-[3px] bg-fuchsia-500 shadow-[0_0_25px_6px_rgba(217,70,239,0.5)] z-50 animate-[scan_4s_infinite]"></div>
+        .hero-stage {
+          --hero-blur: 0px;
+          --hero-brightness: 1;
+          --hero-contrast: 1;
+          filter: blur(var(--hero-blur)) brightness(var(--hero-brightness)) contrast(var(--hero-contrast));
+          transform-origin: center;
+          will-change: filter, transform;
+        }
 
-            {/* Receipt Header */}
-            <div className="text-center mb-8 border-b border-border pb-4 dark:border-white/10">
-              <h4 className="text-sm font-black text-foreground dark:text-white">{t("landing.ai.receipt.club")}</h4>
-              <p className="text-[10px] text-muted-foreground font-bold">{t("landing.ai.receipt.date")}</p>
-            </div>
+        .hero-halftone-wrap {
+          position: absolute;
+          display: inline-block;
+          width: fit-content;
+          transform-origin: center;
+          will-change: transform;
+        }
 
-            {/* Line Items */}
-            <div className="space-y-4 relative">
-              <div className="flex justify-between text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                <span>{t("landing.ai.receipt.item1")}</span>
-                <span>1,200,000 ₫</span>
-              </div>
-              <div className="flex justify-between text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                <span>{t("landing.ai.receipt.item2")}</span>
-                <span>360,000 ₫</span>
-              </div>
-              <div className="flex justify-between text-xs font-medium text-muted-foreground dark:text-muted-foreground">
-                <span>{t("landing.ai.receipt.item3")}</span>
-                <span>60,000 ₫</span>
-              </div>
-            </div>
+        .hero-base-img {
+          display: block;
+          filter: contrast(1.18) saturate(0.92);
+        }
 
-            {/* Total */}
-            <div className="flex justify-between pt-4 border-t border-slate-100 dark:border-white/5 mt-8">
-              <span className="text-xl font-black text-foreground dark:text-white">{t("landing.ai.receipt.total")}</span>
-              <span className="text-xl font-black text-accent">1,620,000 ₫</span>
-            </div>
-          </div>
-        </section>
+        .hero-halftone-layer {
+          position: absolute;
+          inset: 0;
+          height: 100%;
+          width: 100%;
+          mix-blend-mode: normal;
+          opacity: 0.92;
+          will-change: transform;
+        }
 
-        {/* Footer */}
-        <footer className="relative py-32 border-t border-border/50 overflow-hidden text-center z-30 dark:border-white/10">
-          <div className="relative z-10 max-w-2xl mx-auto space-y-8 px-4">
-            <h2 className="text-3xl sm:text-4xl md:text-6xl font-black tracking-tighter text-foreground mb-6 dark:text-white">
-              {t("landing.footer.title")}
-            </h2>
-            <p className="text-muted-foreground text-base sm:text-lg md:text-xl font-medium mb-10 max-w-xl mx-auto dark:text-muted-foreground">
-              {t("landing.footer.desc")}
-            </p>
-            <Link href={user ? "/init" : "/register"}>
-              <Button size="lg" className="h-16 px-10 rounded-full text-lg font-black bg-card text-white hover:bg-muted shadow-xl shadow-slate-900/20 dark:bg-card dark:text-foreground dark:hover:bg-muted">
-                {t("landing.footer.cta")}
-              </Button>
-            </Link>
-          </div>
-          <div className="relative z-10 mt-32">
-            <p className="text-muted-foreground text-xs font-bold uppercase tracking-widest">
-              {t("landing.footer.copy", { year: new Date().getFullYear() })}
-            </p>
-          </div>
-        </footer>
+        /* .proof-copy (SVG cutout toàn màn hình) từng nằm trong danh sách này —
+           nó gần như tĩnh, giữ will-change chỉ tốn VRAM vô ích. */
+        .transfer-card-stage,
+        .transfer-card {
+          will-change: transform, opacity;
+          transform: translateZ(0);
+        }
 
-        <style jsx global>{`
-          @keyframes scan {
-            0%, 100% { top: 0%; opacity: 0.2; }
-            50% { top: 100%; opacity: 1; }
-          }
-        `}</style>
-      </div>
+        .proof-cutout-text {
+          font-family: inherit;
+          font-size: 6.35px;
+          font-weight: 700;
+          letter-spacing: 0.035em;
+        }
+
+        .proof-paper {
+          pointer-events: none;
+        }
+
+        /* Chỉ animate transform + opacity (compositor xử lý, không layout):
+           bản cũ animate "top" khiến trình duyệt phải re-layout LIÊN TỤC
+           (animation infinite) kể cả khi card nằm ngoài màn hình. */
+        @keyframes scan {
+          0%, 100% { transform: translateY(0); opacity: 0.22; }
+          50% { transform: translateY(16rem); opacity: 1; }
+        }
+
+        .handoff-stage { z-index: 5; }
+        .handoff-ambient-light {
+          background:
+            radial-gradient(circle at 75% 54%, rgba(56, 189, 248, 0.22) 0%, rgba(37, 99, 235, 0.15) 38%, transparent 70%),
+            radial-gradient(circle at 25% 45%, rgba(66, 126, 234, 0.3) 0%, transparent 60%),
+            radial-gradient(ellipse at 50% 100%, rgba(10, 25, 47, 0.55) 0%, transparent 75%);
+        }
+        .handoff-float-item {
+          will-change: transform;
+        }
+        .handoff-head { left: max(6vw, calc((100vw - 1280px) / 2)); top: 50%; width: 45%; max-width: 580px; transform: translateY(-43%); }
+        .handoff-intro { font-size: 15px; font-weight: 700; color: #D7E5FF; }
+        .handoff-title { margin-top: 18px; font-size: clamp(44px, 4.9vw, 76px); line-height: 1.05; font-weight: 900; letter-spacing: -0.045em; }
+        .handoff-description { max-width: 440px; margin-top: 24px; font-size: 17px; line-height: 1.7; color: #E3ECFF; }
+        .handoff-story { margin-top: 28px; display: grid; gap: 14px; font-size: 15px; font-weight: 600; }
+        .handoff-story p { display: flex; align-items: center; gap: 12px; }
+        .handoff-story span { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid #FFFFFF55; border-radius: 50%; font-size: 11px; }
+        .handoff-tagline { margin-top: 26px; color: #FFDE59; font-size: 15px; font-weight: 700; }
+        .handoff-copy-mobile { display: none; }
+        .handoff-panel-position { position: absolute; left: 73%; top: 54%; transform: translate(-50%, -50%); }
+        .handoff-ripple { width: 256px; height: 256px; pointer-events: none; will-change: transform, opacity; border-radius: 9999px; }
+        .handoff-ripple-outer { background: radial-gradient(circle, transparent 28%, rgba(255, 255, 255, 0.78) 33%, rgba(255, 255, 255, 0.3) 38%, transparent 45%); }
+        .handoff-ripple-inner { background: radial-gradient(circle, transparent 22%, rgba(255, 255, 255, 0.95) 27%, rgba(255, 255, 255, 0.4) 33%, transparent 40%); }
+        @media (max-width: 1023px) {
+          .handoff-decor-floating { display: none; }
+          .handoff-head { left: 16px; right: 16px; top: 92px; width: auto; max-width: none; transform: none; text-align: center; }
+          .handoff-intro { font-size: 12px; }
+          .handoff-title { margin-top: 7px; font-size: 26px; line-height: 1.08; }
+          .handoff-title br { display: none; }
+          .handoff-title br::after { content: ' '; }
+          .handoff-description { max-width: 520px; margin: 10px auto 0; font-size: 13px; line-height: 1.45; }
+          .handoff-story, .handoff-tagline, .handoff-copy-desktop { display: none; }
+          .handoff-copy-mobile { display: inline; }
+          .handoff-panel-position { left: 50%; top: auto; bottom: 16px; transform: translateX(-50%); }
+        }
+        @media (max-height: 620px) and (max-width: 1023px) {
+          .handoff-head { top: 94px; }
+          .handoff-title { font-size: 25px; }
+          .handoff-intro { display: none; }
+          .handoff-description { display: none; }
+          .handoff-panel-position { bottom: 12px; }
+        }
+        @media (max-height: 450px) {
+          .handoff-head { display: none; }
+          .handoff-panel-position { left: 50%; top: auto; bottom: 12px; transform: translateX(-50%); }
+        }
+
+        /* ===== Khối scroll ngang =====
+           Mặc định (mobile / tablet / reduce-motion) các .h-panel xếp DỌC như
+           section thường — nội dung luôn cuộn tới được kể cả khi JS ngang
+           không chạy. Class .landing-horizontal do GSAP matchMedia gắn ở
+           >=1024px mới bật layout dải ngang để tween x. */
+        .h-panel {
+          position: relative;
+          overflow: hidden;
+        }
+
+        .h-trail,
+        .h-shuttle {
+          display: none;
+        }
+
+        .landing-horizontal .h-track {
+          display: flex;
+          width: max-content;
+          height: 100dvh;
+        }
+
+        .landing-horizontal .h-panel {
+          width: 100vw;
+          height: 100dvh;
+          flex: none;
+        }
+
+        /* min-h-dvh của wrapper nội dung dùng cho chế độ dọc; trong dải ngang
+           panel đã cao đúng 100dvh nên ép wrapper co lại theo panel. */
+        .landing-horizontal .h-panel > .relative {
+          min-height: 100%;
+          height: 100%;
+        }
+
+        .landing-horizontal .h-trail,
+        .landing-horizontal .h-shuttle {
+          display: block;
+        }
+      `}</style>
     </div>
   );
 }

@@ -37,6 +37,7 @@ jest.mock("@/lib/locale-context", () => ({
         "home.pinPlaceholder": "6-digit PIN",
         "home.toast.groupCreated": "Group created!",
         "home.toast.createFailed": "Failed to create group",
+        "auth.error.emailNotVerified": "Verify your email",
         "settings.group.name": "Group name",
         "settings.pin.desc": "6-digit PIN required for new members",
         "settings.common.saving": "Creating…",
@@ -122,6 +123,26 @@ describe("/t/new", () => {
         name: "PIN Club",
         pin: "123456",
       });
+    });
+  });
+
+  it("redirects to /verify-email when backend rejects with 403 email_not_verified", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mockTenantCreate.mockRejectedValueOnce(
+      new (ApiError as unknown as new (s: number, m: string) => Error)(
+        403,
+        "email_not_verified",
+      ),
+    );
+
+    render(<NewTenantPage />);
+    fireEvent.change(screen.getByTestId("new-group-name"), {
+      target: { value: "Unverified Club" },
+    });
+    fireEvent.click(screen.getByTestId("new-group-submit"));
+
+    await waitFor(() => {
+      expect(mockRouterPush).toHaveBeenCalledWith("/verify-email");
     });
   });
 });

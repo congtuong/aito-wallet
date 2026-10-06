@@ -8,7 +8,7 @@ import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { tenantApi } from "@/lib/api";
+import { tenantApi, ApiError } from "@/lib/api";
 import { useLocale } from "@/lib/locale-context";
 
 // "Create your first group" form. Reached:
@@ -44,8 +44,17 @@ export default function NewTenantPage() {
       toast.success(t("home.toast.groupCreated"));
       router.push(`/t/${tenant.id}/dashboard`);
       router.refresh();
-    } catch {
-      toast.error(t("home.toast.createFailed"));
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        error.message === "email_not_verified"
+      ) {
+        toast.error(t("auth.error.emailNotVerified"));
+        router.push("/verify-email");
+      } else {
+        toast.error(t("home.toast.createFailed"));
+      }
     } finally {
       setIsCreating(false);
     }

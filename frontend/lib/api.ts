@@ -14,6 +14,7 @@ import type {
   CashOutResponse,
   CashOutUpdate,
   DebtEntry,
+  EmailDispatchResponse,
   ExportResponse,
   LoginRequest,
   MemberCreate,
@@ -30,8 +31,11 @@ import type {
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
   RegisterRequest,
+  ResendCodeRequest,
   ResetPasswordRequest,
   ForgotPasswordRequest,
+  SendCodeRequest,
+  VerifyCodeRequest,
   BulkCreateRequest,
   DebtPair,
   DebtSummaryResponse,
@@ -84,13 +88,46 @@ export { calculateLineItemsTotal } from './cash-out-helpers'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ''
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
   ) {
     super(message)
     this.name = 'ApiError'
+  }
+}
+
+/**
+ * Thrown when the backend rejects a write because the user's email is not
+ * verified. Pages that mutate tenant/event state should catch this and
+ * route the user to `/verify-email` instead of showing a generic error.
+ */
+export class EmailNotVerifiedClientError extends Error {
+  readonly status = 403
+  readonly code = 'email_not_verified'
+  constructor() {
+    super('email_not_verified')
+  }
+}
+
+/**
+ * Wraps a write mutation so the unverified-email sentinel is surfaced
+ * distinctly. The caller can branch on `instanceof EmailNotVerifiedClientError`
+ * to navigate + toast, instead of inspecting raw ApiError shapes.
+ */
+export async function withVerifiedGuard<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.message === 'email_not_verified'
+    ) {
+      throw new EmailNotVerifiedClientError()
+    }
+    throw err
   }
 }
 
@@ -252,24 +289,51 @@ async function request<T>(
 // --- Auth ---
 
 export const authApi = {
-  register(data: RegisterRequest): Promise<AuthResponse> {
-    return request('/api/auth/register', {
+  sendCode(data: SendCodeRequest): Promise<EmailDispatchResponse> {
+    return request('/api/auth/register/send-code', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  verifyCode(data: VerifyCodeRequest): Promise<AuthResponse> {
+    return request('/api/auth/register/verify-code', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  resendCode(data: ResendCodeRequest): Promise<EmailDispatchResponse> {
+    return request('/api/auth/register/resend-code', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
   /**
-   * Atomic register+join: same payload, but the backend attaches the
-   * new user to the share-tenant in the same transaction. Returns
-   * the same AuthResponse shape, with ``tenant_id`` + ``member_id``
-   * populated on success.
+   * @deprecated legacy single-step registration. The 2-step flow uses
+   * `sendCode` + `verifyCode`. This entrypoint now dispatches to step 1
+   * (`send_code`) for backward compat; the caller must follow up with
+   * `verifyCode` (passing the 6-digit code from the email) to actually
+   * create the account and receive tokens. The returned AuthResponse is
+   * a placeholder — its tokens are not usable for authenticated calls.
+   */
+  async register(data: RegisterRequest): Promise<AuthResponse> {
+    await this.sendCode({ email: data.email, name: data.name })
+    return {
+      access_token: '',
+      refresh_token: '',
+      user_id: '',
+      name: data.name,
+      email: data.email,
+    }
+  },
+
+  /**
+   * @deprecated duplicates `register`. Kept for type compat only.
    */
   registerJoin(data: RegisterRequest): Promise<AuthResponse> {
-    return request('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
+    return this.register(data)
   },
 
   login(data: LoginRequest): Promise<AuthResponse> {
@@ -990,8 +1054,6 @@ export function formatVnd(amount: number | string | undefined): string {
     currency: 'VND',
   }).format(n)
 }
-
-export { ApiError }
 
 // --- Bank Configs ---
 

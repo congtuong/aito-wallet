@@ -3,15 +3,44 @@
 
 // --- Auth ---
 
+export interface SendCodeRequest {
+  email: string
+  name: string
+}
+
+export interface VerifyCodeRequest {
+  email: string
+  code: string
+  password: string
+  /** Mirror of ``password`` — backend rejects mismatch with 422. */
+  confirm_password: string
+  name: string
+  // Atomic register+join: when present, the backend attaches the new
+  // user to the share-tenant in the same transaction. ``tenant_id`` +
+  // ``share_token`` together gate the join; ``pin`` is required only
+  // when the tenant has an invite PIN set.
+  share_token?: string
+  tenant_id?: string
+  pin?: string
+}
+
+export interface ResendCodeRequest {
+  email: string
+}
+
+export interface EmailDispatchResponse {
+  email_sent: boolean
+}
+
+/**
+ * @deprecated kept for backward compat with call sites that haven't
+ * migrated to the 2-step flow. New code should use sendCode + verifyCode.
+ */
 export interface RegisterRequest {
   email: string
   password: string
   name: string
   phone?: string
-  // Atomic register+join: when present, the backend attaches the new
-  // user to the share-tenant in the same transaction. ``tenant_id`` +
-  // ``share_token`` together gate the join; ``pin`` is required only
-  // when the tenant has an invite PIN set.
   share_token?: string
   tenant_id?: string
   pin?: string
@@ -53,6 +82,8 @@ export interface UserResponse {
   name: string
   phone?: string | null
   created_at: string
+  /** True once the user has completed email verification. */
+  email_verified: boolean
 }
 
 export interface UserBankAccountUpdate {

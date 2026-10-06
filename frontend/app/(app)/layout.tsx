@@ -50,6 +50,7 @@ import { useLocale } from "@/lib/locale-context";
 import { allNavItems } from "@/lib/nav-config";
 import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import { PageTransition } from "@/components/motion/PageTransition";
+import { EmailVerificationBanner } from "./components/EmailVerificationBanner";
 
 function CopilotWrapper({
   children,
@@ -309,6 +310,9 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
             </DropdownMenu>
           </div>
         </header>
+
+        {/* Verification banner (only renders when email_verified=false) */}
+        <EmailVerificationBanner />
 
         {/* Main Content */}
         <main

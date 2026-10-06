@@ -16,6 +16,7 @@ from app.schemas.tenant import (
 from app.services.tenants.service import TenantService
 from app.services.auth.errors import PinRequiredError
 from app.shared.dependencies import get_current_user, get_admin_member
+from app.dependencies import requires_verified_email
 from app.shared.repository import SQLAlchemyRepository
 from app.models import User, TenantMember, TenantGroupLinkToken
 from app.schemas.tenant_telegram_group import TenantGroupLinkTokenResponse
@@ -26,10 +27,15 @@ router = APIRouter(prefix="/api/tenants", tags=["tenants"])
 @router.post("", response_model=TenantResponse, status_code=status.HTTP_201_CREATED)
 async def create_tenant(
     data: TenantCreate,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(requires_verified_email)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Create a new tenant. The creator becomes the owner."""
+    """Create a new tenant. The creator becomes the owner.
+
+    Gated by ``requires_verified_email`` so only verified users can spin up
+    new tenants. This keeps onboarding spam cheap (no DB row) and lets
+    the cron delete unverified users cleanly.
+    """
     service = TenantService(db)
     tenant = await service.create(current_user.id, data.name, data.pin)
     return TenantResponse(
@@ -125,7 +131,7 @@ async def update_tenant(
 )
 async def join_tenant(
     data: TenantJoin,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(requires_verified_email)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Join a tenant using an invite code and optional PIN with 10-attempt rate limiting."""

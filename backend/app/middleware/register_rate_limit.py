@@ -78,3 +78,35 @@ def check_register(client_ip: str) -> bool:
         REGISTER_LIMIT,
         REGISTER_WINDOW,
     )
+
+
+# `POST /api/auth/register/send-code` — bound verification-code issuance
+# per email. 5/hr caps attacker enumeration before rate-limit kicks in,
+# and matches the pre-email-verification 5/hr register bucket.
+SEND_LIMIT = 5
+SEND_WINDOW = 3600
+
+
+def check_send_code(email: str) -> bool:
+    return limiter.check(
+        "send_code",
+        email,
+        SEND_LIMIT,
+        SEND_WINDOW,
+    )
+
+
+# `POST /api/auth/register/resend-code` — independent bucket so a user
+# who's already in the 5/hr send window can still get a fresh code.
+# 1/min is the only legal cadence for legitimate retries.
+RESEND_LIMIT = 1
+RESEND_WINDOW = 60
+
+
+def check_resend_code(email: str) -> bool:
+    return limiter.check(
+        "resend_code",
+        email,
+        RESEND_LIMIT,
+        RESEND_WINDOW,
+    )

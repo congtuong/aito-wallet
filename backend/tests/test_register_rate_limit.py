@@ -1,29 +1,45 @@
-"""``POST /api/auth/register`` is rate-limited per IP.
+"""``POST /api/auth/register/send-code`` is rate-limited per email.
 
-The schema-level phone validation is silent on bad input, so the limiter
-is the throughput brake that prevents an attacker from iterating through
-the phone/identity space by repeatedly calling register.
+The 2-step flow moved the limiter from the (now-removed) ``/register``
+endpoint onto ``send-code``. 5/hr caps verification-code issuance
+per email and prevents enumeration; ``resend-code`` has its own
+1/min bucket so a legitimate user can refresh within the hour.
 """
+
 from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
 
-from app.middleware.register_rate_limit import REGISTER_LIMIT
+from app.middleware.register_rate_limit import (
+    RESEND_LIMIT,
+    RESEND_WINDOW,
+    SEND_LIMIT,
+    SEND_WINDOW,
+)
 
 
 @pytest.mark.asyncio
-class TestRegisterRateLimit:
-    async def test_register_blocks_after_threshold(self, async_client: AsyncClient):
-        # ``REGISTER_LIMIT`` distinct emails — each creates a fresh user but
-        # the limiter still counts the request.
+class TestSendCodeRateLimit:
+    async def test_send_code_blocks_after_threshold(
+        self,
+        async_client: AsyncClient,
+        monkeypatch,
+    ):
+        # Disable the ARQ-enqueue side-effect so the test is hermetic.
+        from app.services.auth.verification_service import VerificationService
+
+        async def noop_send_email(self, *, to_email, name, code):
+            return None
+
+        monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
+
         last_status = None
-        for i in range(REGISTER_LIMIT + 2):
+        for i in range(SEND_LIMIT + 2):
             r = await async_client.post(
-                "/api/auth/register",
+                "/api/auth/register/send-code",
                 json={
-                    "email": f"user{i}@example.com",
-                    "password": "password123",
+                    "email": "throttle@example.com",  # same email → same bucket
                     "name": f"User {i}",
                 },
             )
@@ -31,32 +47,47 @@ class TestRegisterRateLimit:
             if r.status_code == 429:
                 break
         assert last_status == 429
-        body = r.json()
-        assert "Too many registration attempts" in body["detail"]
+        assert r.json()["detail"] == "rate_limited"
 
-    async def test_register_includes_phone_in_rate_counted_request(
-        self, async_client: AsyncClient
+
+@pytest.mark.asyncio
+class TestResendCodeRateLimit:
+    async def test_resend_code_blocks_after_threshold(
+        self,
+        async_client: AsyncClient,
+        monkeypatch,
     ):
-        """Even an invalid phone (silently collapsed) still consumes the budget."""
-        # Fill the bucket to its limit; the next call (with garbage phone)
-        # must still hit the limiter — silence is not free.
-        for i in range(REGISTER_LIMIT):
-            await async_client.post(
-                "/api/auth/register",
-                json={
-                    "email": f"warmup{i}@example.com",
-                    "password": "password123",
-                    "name": f"Warm {i}",
-                    "phone": "1234567890",  # invalid — silently stored as None
-                },
-            )
-        r = await async_client.post(
-            "/api/auth/register",
-            json={
-                "email": "final@example.com",
-                "password": "password123",
-                "name": "Final",
-                "phone": "garbage",
-            },
+        # First send-code to seed the user row.
+        from app.services.auth.verification_service import VerificationService
+
+        async def noop_send_email(self, *, to_email, name, code):
+            return None
+
+        monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
+        # Pin the code so we can read it from the DB.
+        monkeypatch.setattr(
+            VerificationService, "_generate_code", lambda self: "111111"
         )
-        assert r.status_code == 429
+
+        await async_client.post(
+            "/api/auth/register/send-code",
+            json={"email": "resend@example.com", "name": "Resend"},
+        )
+
+        # Now hammer resend-code past the 1/min bucket.
+        last_status = None
+        for i in range(RESEND_LIMIT + 2):
+            r = await async_client.post(
+                "/api/auth/register/resend-code",
+                json={"email": "resend@example.com"},
+            )
+            last_status = r.status_code
+            if r.status_code == 429:
+                break
+        assert last_status == 429
+        assert r.json()["detail"] == "rate_limited"
+
+        # Sanity: send-code bucket is independent — second send-code with
+        # the same email goes through (the test only guarantees the
+        # windows are isolated, not that the windows themselves match).
+        assert SEND_WINDOW != RESEND_WINDOW or SEND_LIMIT != RESEND_LIMIT

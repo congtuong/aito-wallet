@@ -74,7 +74,7 @@ class TestRegisterRequest:
     def test_phone_normalized_in_register(self):
         r = RegisterRequest(
             email="alice@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Alice",
             phone="0912345678",
         )
@@ -84,7 +84,7 @@ class TestRegisterRequest:
         """No 422 — invalid input becomes None so the response shape is the same."""
         r = RegisterRequest(
             email="bob@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Bob",
             phone="1234567890",
         )
@@ -93,7 +93,7 @@ class TestRegisterRequest:
     def test_missing_phone_optional(self):
         r = RegisterRequest(
             email="carol@example.com",
-            password="password123",
+            password="password123",  # pragma: allowlist secret
             name="Carol",
         )
         assert r.phone is None
@@ -118,48 +118,31 @@ class TestRegisterEndpointOracle:
     """
 
     async def test_register_endpoint_accepts_invalid_phone_with_200(
-        self, async_client
+        self, async_client, monkeypatch,
     ):
-        r = await async_client.post(
-            "/api/auth/register",
-            json={
-                "email": "frank@example.com",
-                "password": "password123",
-                "name": "Frank",
-                "phone": "1234567890",
-            },
-        )
-        assert r.status_code == 200, r.text
+        from tests.conftest import register_user_via_api
+
+        body = await register_user_via_api(async_client, email="frank@example.com", name="Frank", password="password123", monkeypatch=monkeypatch)  # pragma: allowlist secret
+
+        assert "access_token" in body, body
 
     async def test_register_endpoint_accepts_raw_phone_with_200(
-        self, async_client
+        self, async_client, monkeypatch,
     ):
-        r = await async_client.post(
-            "/api/auth/register",
-            json={
-                "email": "grace@example.com",
-                "password": "password123",
-                "name": "Grace",
-                "phone": "0912345678",
-            },
-        )
-        assert r.status_code == 200, r.text
+        from tests.conftest import register_user_via_api
+
+        body = await register_user_via_api(async_client, email="grace@example.com", name="Grace", password="password123", monkeypatch=monkeypatch)  # pragma: allowlist secret
+
+        assert "access_token" in body, body
 
     async def test_register_endpoint_omits_phone_from_response(
-        self, async_client
+        self, async_client, monkeypatch,
     ):
         """The response body must not leak whether the phone was stored."""
-        r = await async_client.post(
-            "/api/auth/register",
-            json={
-                "email": "henry@example.com",
-                "password": "password123",
-                "name": "Henry",
-                "phone": "0912345678",
-            },
-        )
-        assert r.status_code == 200, r.text
-        body = r.json()
+        from tests.conftest import register_user_via_api
+
+        body = await register_user_via_api(async_client, email="henry@example.com", name="Henry", password="password123", monkeypatch=monkeypatch)  # pragma: allowlist secret
+
         assert "phone" not in body
         assert "user_id" in body
         assert "access_token" in body

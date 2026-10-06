@@ -18,9 +18,8 @@ from app.auth.password import hash_password, verify_password
 from app.config import settings
 from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
-from app.services.auth.email_service import (
+from app.services.auth.email_sender import (
     PasswordResetEmailSender,
-    SmtpPasswordResetEmailSender,
 )
 from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
 
@@ -59,7 +58,7 @@ class AuthService:
     ):
         self._repository = repository
         self._db = db
-        self._email_sender = email_sender or SmtpPasswordResetEmailSender()
+        self._email_sender = email_sender or PasswordResetEmailSender()
         self._password_reset_repository = SQLAlchemyRepository(PasswordResetToken, db)
 
     async def register(
@@ -318,8 +317,11 @@ class AuthService:
         )
 
     async def send_password_reset_email(self, dispatch: PasswordResetDispatch) -> None:
-        await self._email_sender.send_password_reset_email(
-            email=dispatch.email,
+        # ``PasswordResetEmailSender`` exposes ``send_to(to_email, **ctx)``
+        # rather than the old ``send_password_reset_email`` Protocol. The
+        # EmailSender ABC owns SMTP transport.
+        await self._email_sender.send_to(
+            to_email=dispatch.email,
             name=dispatch.name,
             reset_url=dispatch.reset_url,
         )
@@ -449,4 +451,35 @@ class AuthService:
             "uq_password_reset_tokens_one_active_per_user" in message
             or "duplicate active token" in message
             or "unique constraint failed: password_reset_tokens.user_id" in message
+        )
+
+    async def register_or_login_oauth(
+        self,
+        *,
+        provider: str,
+        subject: str,
+        email: str,
+        name: str,
+        share_token: str | None = None,
+        tenant_id: uuid.UUID | None = None,
+        pin: str | None = None,
+    ) -> tuple[User, "RegisterJoinResult"]:
+        """OAuth stub — see ``VerificationService.register_or_login_oauth``.
+
+        Kept here as a thin re-export so callers can find the OAuth
+        surface on the same AuthService instance.
+        """
+        from app.services.auth.verification_service import (
+            VerificationService,
+        )
+
+        verification = VerificationService(self._db)
+        return await verification.register_or_login_oauth(
+            provider=provider,
+            subject=subject,
+            email=email,
+            name=name,
+            share_token=share_token,
+            tenant_id=tenant_id,
+            pin=pin,
         )

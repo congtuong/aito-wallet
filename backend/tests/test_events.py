@@ -27,12 +27,16 @@ async def _join_member(
     db: AsyncSession, tenant: Tenant, *, name: str, phone: str
 ) -> tuple[User, TenantMember]:
     """Create a real User, register them, and join the tenant. Returns (user, member)."""
+    from datetime import datetime, timezone
+
     user_repo = SQLAlchemyRepository(User, db)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email=f"join-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name=name,
+        # Mark verified so write-path tests clear the gate.
+        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
     user.phone = phone
     await db.flush()
@@ -44,12 +48,15 @@ async def _make_tenant_with_members(
     db: AsyncSession, *, n: int
 ) -> tuple[uuid.UUID, list[TenantMember], TenantMember]:
     """Create a tenant with `n` real-User members; return (tenant_id, members, host)."""
+    from datetime import datetime, timezone
+
     user_repo = SQLAlchemyRepository(User, db)
     host_user = await user_repo.create(
         id=uuid.uuid4(),
         email=f"host-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Host",
+        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
     host_user.phone = "+84900000001"
     await db.flush()
@@ -100,6 +107,8 @@ class TestEventLifecycle:
                 "location": "Court 4",
             },
         )
+        if response.status_code != 201:
+            print(f"FAIL: status={response.status_code}, body={response.text}")
         assert response.status_code == 201
         data = response.json()
         assert data["title"] == "Saturday badminton"

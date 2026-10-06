@@ -14,19 +14,35 @@ from app.shared.repository import SQLAlchemyRepository
 
 
 class FakeEmailSender:
+    """In-process sender that records what ``send_to`` got called with.
+
+    Mirrors the new ``EmailSender`` ABC surface — the AuthService calls
+    ``send_to(to_email, **ctx)`` (rather than the legacy
+    ``send_password_reset_email``).
+    """
+
     def __init__(self) -> None:
         self.messages: list[dict[str, str]] = []
 
-    async def send_password_reset_email(
+    async def build_message(self, *, to_email: str, **ctx):
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["Subject"] = "Reset your password"
+        msg["To"] = to_email
+        msg.set_content(f"{ctx.get('name', '')}: {ctx.get('reset_url', '')}")
+        return msg
+
+    async def send_to(
         self,
         *,
-        email: str,
+        to_email: str,
         name: str,
         reset_url: str,
     ) -> None:
         self.messages.append(
             {
-                "email": email,
+                "email": to_email,
                 "name": name,
                 "reset_url": reset_url,
             }
@@ -34,13 +50,16 @@ class FakeEmailSender:
 
 
 class FailingEmailSender:
-    async def send_password_reset_email(
-        self,
-        *,
-        email: str,
-        name: str,
-        reset_url: str,
-    ) -> None:
+    async def build_message(self, *, to_email: str, **ctx):
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["Subject"] = "Reset your password"
+        msg["To"] = to_email
+        msg.set_content("")
+        return msg
+
+    async def send_to(self, *, to_email: str, **ctx) -> None:
         raise RuntimeError("smtp failed")
 
 

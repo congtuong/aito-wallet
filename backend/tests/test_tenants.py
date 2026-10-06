@@ -1,4 +1,5 @@
 import uuid
+from tests.conftest import register_user_via_api
 from datetime import datetime
 
 import pytest
@@ -14,13 +15,13 @@ from app.shared.repository import SQLAlchemyRepository
 
 
 @pytest.mark.asyncio
-async def test_create_tenant_with_owner(db_session: AsyncSession):
+async def test_create_tenant_with_owner(db_session: AsyncSession, monkeypatch):
     """Creating a tenant should create the tenant and an owner member record."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email="owner@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Owner",
     )
 
@@ -41,13 +42,13 @@ async def test_create_tenant_with_owner(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_create_tenant_generates_invite_code(db_session: AsyncSession):
+async def test_create_tenant_generates_invite_code(db_session: AsyncSession, monkeypatch):
     """Creating a tenant should generate a unique invite code."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email="user@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="User",
     )
 
@@ -61,19 +62,19 @@ async def test_create_tenant_generates_invite_code(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_join_tenant_with_valid_code(db_session: AsyncSession):
+async def test_join_tenant_with_valid_code(db_session: AsyncSession, monkeypatch):
     """Users can join a tenant with a valid invite code."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Owner",
     )
     new_user = await user_repo.create(
         id=uuid.uuid4(),
         email="new@example.com", # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="New User",
     )
 
@@ -89,13 +90,13 @@ async def test_join_tenant_with_valid_code(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_join_tenant_with_invalid_code_raises(db_session: AsyncSession):
+async def test_join_tenant_with_invalid_code_raises(db_session: AsyncSession, monkeypatch):
     """Joining with an invalid invite code should raise ValueError."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email="user@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="User",
     )
 
@@ -106,13 +107,13 @@ async def test_join_tenant_with_invalid_code_raises(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_join_tenant_already_member_raises(db_session: AsyncSession):
+async def test_join_tenant_already_member_raises(db_session: AsyncSession, monkeypatch):
     """Joining a tenant you're already a member of should raise ValueError."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email="user@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="User",
     )
 
@@ -124,19 +125,19 @@ async def test_join_tenant_already_member_raises(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_list_my_tenants(db_session: AsyncSession):
+async def test_list_my_tenants(db_session: AsyncSession, monkeypatch):
     """Users can list all tenants they are members of."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email="user@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="User",
     )
     other_user = await user_repo.create(
         id=uuid.uuid4(),
         email="other@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Other User",
     )
 
@@ -154,19 +155,19 @@ async def test_list_my_tenants(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_leave_tenant(db_session: AsyncSession):
+async def test_leave_tenant(db_session: AsyncSession, monkeypatch):
     """Members can leave a tenant."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Owner",
     )
     member = await user_repo.create(
         id=uuid.uuid4(),
         email="member@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Member",
     )
 
@@ -182,19 +183,19 @@ async def test_leave_tenant(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_delete_tenant_owner_only(db_session: AsyncSession):
+async def test_delete_tenant_owner_only(db_session: AsyncSession, monkeypatch):
     """Only owners can delete tenants."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Owner",
     )
     member = await user_repo.create(
         id=uuid.uuid4(),
         email="member@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Member",
     )
 
@@ -221,13 +222,13 @@ async def test_delete_tenant_owner_only(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_update_tenant_name(db_session: AsyncSession):
+async def test_update_tenant_name(db_session: AsyncSession, monkeypatch):
     """Owners can update the tenant name."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner@example.com", # pragma: allowlist secret
-        password_hash="hash", # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret # pragma: allowlist secret
         name="Owner",
     )
 
@@ -245,7 +246,7 @@ async def test_update_tenant_name(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_update_tenant_non_admin_fails(db_session: AsyncSession):
+async def test_update_tenant_non_admin_fails(db_session: AsyncSession, monkeypatch):
     """Regular members cannot update the tenant name."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(id=uuid.uuid4(), email="owner@a.com", password_hash="h", name="O")
@@ -260,18 +261,10 @@ async def test_update_tenant_non_admin_fails(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_update_tenant_endpoint(async_client: AsyncClient):
+async def test_update_tenant_endpoint(async_client: AsyncClient, monkeypatch):
     """PATCH /api/tenants/{id} updates the tenant name."""
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "owner@example.com", # pragma: allowlist secret
-            "password": "SecurePass123!", # pragma: allowlist secret
-            "name": "Owner",
-        },
-    )
-    assert register_response.status_code == 200
-    token = register_response.json()["token"]
+    body = await register_user_via_api(async_client, email="owner@example.com", name="Owner", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+    token = body["token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     tenant_response = await async_client.post(
@@ -293,7 +286,7 @@ async def test_update_tenant_endpoint(async_client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_join_tenant_with_pin(db_session: AsyncSession):
+async def test_join_tenant_with_pin(db_session: AsyncSession, monkeypatch):
     """Users must supply correct PIN if required by tenant."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
@@ -339,7 +332,7 @@ async def test_join_tenant_with_pin(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_join_rate_limiter():
+async def test_join_rate_limiter(monkeypatch):
     """Test the JoinRateLimiter class functionality."""
     from app.services.cache.service import InMemoryCacheService
     from app.services.tenants.rate_limit import JoinRateLimiter
@@ -367,13 +360,13 @@ async def test_join_rate_limiter():
 
 
 @pytest.mark.asyncio
-async def test_create_tenant_with_pin(db_session: AsyncSession):
+async def test_create_tenant_with_pin(db_session: AsyncSession, monkeypatch):
     """Creating a tenant with a PIN should save the hashed invite PIN."""
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email="owner_pin_direct@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Owner Direct",
     )
 
@@ -388,7 +381,7 @@ async def test_create_tenant_with_pin(db_session: AsyncSession):
     new_user = await user_repo.create(
         id=uuid.uuid4(),
         email="new_joiner_direct@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Joiner",
     )
     with pytest.raises(PinRequiredError, match="PIN is required"):
@@ -399,18 +392,10 @@ async def test_create_tenant_with_pin(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_create_tenant_with_pin_endpoint(async_client: AsyncClient):
+async def test_create_tenant_with_pin_endpoint(async_client: AsyncClient, monkeypatch):
     """POST /api/tenants creates a tenant with an optional PIN."""
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "owner_api_pin@example.com",
-            "password": "SecurePass123!",  # pragma: allowlist secret
-            "name": "Owner API",
-        },
-    )
-    assert register_response.status_code == 200
-    token = register_response.json()["token"]
+    body = await register_user_via_api(async_client, email="owner_api_pin@example.com", name="Owner API", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+    token = body["token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     tenant_response = await async_client.post(
@@ -425,19 +410,19 @@ async def test_create_tenant_with_pin_endpoint(async_client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_join_via_share_token_grants_membership(db_session: AsyncSession):
+async def test_join_via_share_token_grants_membership(db_session: AsyncSession, monkeypatch):
     """A brand-new user can join a tenant by share_token + tenant_id, no invite_code."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner-share@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Owner",
     )
     new_user = await user_repo.create(
         id=uuid.uuid4(),
         email="new-share@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="New User",
     )
 
@@ -457,19 +442,19 @@ async def test_join_via_share_token_grants_membership(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_join_via_share_token_rejects_mismatched_token(db_session: AsyncSession):
+async def test_join_via_share_token_rejects_mismatched_token(db_session: AsyncSession, monkeypatch):
     """Constant-time compare: wrong share_token is rejected."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner-mismatch@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Owner",
     )
     new_user = await user_repo.create(
         id=uuid.uuid4(),
         email="new-mismatch@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="New",
     )
 
@@ -486,25 +471,25 @@ async def test_join_via_share_token_rejects_mismatched_token(db_session: AsyncSe
 
 
 @pytest.mark.asyncio
-async def test_join_via_share_token_rejects_wrong_tenant_id(db_session: AsyncSession):
+async def test_join_via_share_token_rejects_wrong_tenant_id(db_session: AsyncSession, monkeypatch):
     """If share_token resolves to tenant_a but caller passes tenant_b, reject."""
     user_repo = SQLAlchemyRepository(User, db_session)
     owner_a = await user_repo.create(
         id=uuid.uuid4(),
         email="owner-a@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="OwnerA",
     )
     owner_b = await user_repo.create(
         id=uuid.uuid4(),
         email="owner-b@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="OwnerB",
     )
     new_user = await user_repo.create(
         id=uuid.uuid4(),
         email="new-cross@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="New",
     )
 
@@ -527,7 +512,7 @@ async def test_join_via_share_token_rejects_wrong_tenant_id(db_session: AsyncSes
 
 
 @pytest.mark.asyncio
-async def test_join_requires_invite_or_share_token():
+async def test_join_requires_invite_or_share_token(monkeypatch):
     """Both invite_code and share_token absent → ValueError before any DB hit."""
     svc = TenantService.__new__(TenantService)
     with pytest.raises(ValueError, match="invite_code or"):
@@ -535,7 +520,7 @@ async def test_join_requires_invite_or_share_token():
 
 
 @pytest.mark.asyncio
-async def test_join_via_share_token_after_refresh(db_session: AsyncSession):
+async def test_join_via_share_token_after_refresh(db_session: AsyncSession, monkeypatch):
     """Regression: live DB (asyncpg) refreshes column attributes after flush,
     returning UUID objects even when set from a str. Without the str-coerce
     in service.join, hmac.compare_digest(UUID, str) raises TypeError → 500.
@@ -544,13 +529,13 @@ async def test_join_via_share_token_after_refresh(db_session: AsyncSession):
     owner = await user_repo.create(
         id=uuid.uuid4(),
         email="owner-refresh@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Owner",
     )
     new_user = await user_repo.create(
         id=uuid.uuid4(),
         email="new-refresh@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="New",
     )
 

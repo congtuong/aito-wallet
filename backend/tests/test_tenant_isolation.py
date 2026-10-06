@@ -36,20 +36,24 @@ async def _make_member(
 
 
 async def _register_and_get_token(
-    client: AsyncClient, *, email: str, password: str, name: str, phone: str
+    client: AsyncClient,
+    monkeypatch,
+    *,
+    email: str,
+    password: str,
+    name: str,
+    phone: str,
 ) -> tuple[str, str]:
     """Register a new user; return ``(token, user_id)``."""
-    response = await client.post(
-        "/api/auth/register",
-        json={
-            "email": email,
-            "password": password,
-            "name": name,
-            "phone": phone,
-        },
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(
+        client,
+        email=email,
+        name=name,
+        password=password,
+        monkeypatch=monkeypatch,
     )
-    assert response.status_code in (200, 201), response.text
-    body = response.json()
     return body["token"], body["user_id"]
 
 
@@ -57,10 +61,12 @@ async def _register_and_get_token(
 async def test_member_cannot_see_other_tenant_data(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Test that a member in tenant A cannot access tenant B's data."""
     user_a_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="usera@example.com",
         password="Pass123!",
         name="User A",
@@ -70,6 +76,7 @@ async def test_member_cannot_see_other_tenant_data(
 
     user_b_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="userb@example.com",
         password="Pass123!",
         name="User B",
@@ -144,10 +151,12 @@ async def test_member_cannot_see_other_tenant_data(
 async def test_payments_isolated_by_tenant(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Test that payments in tenant A don't appear in tenant B queries."""
     user_a_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="owner-a@example.com",
         password="Pass123!",
         name="Owner A",
@@ -157,6 +166,7 @@ async def test_payments_isolated_by_tenant(
 
     user_b_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="owner-b@example.com",
         password="Pass123!",
         name="Owner B",
@@ -208,10 +218,12 @@ async def test_payments_isolated_by_tenant(
 async def test_cash_outs_isolated_by_tenant(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Test that cash outs in tenant A don't appear in tenant B queries."""
     user_a_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="owner-a@example.com",
         password="Pass123!",
         name="Owner A",
@@ -221,6 +233,7 @@ async def test_cash_outs_isolated_by_tenant(
 
     user_b_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="owner-b@example.com",
         password="Pass123!",
         name="Owner B",
@@ -280,10 +293,12 @@ async def test_cash_outs_isolated_by_tenant(
 async def test_transfers_isolated_by_tenant(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Test that transfers in tenant A don't appear in tenant B queries."""
     user_a_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="owner-a@example.com",
         password="Pass123!",
         name="Owner A",
@@ -293,6 +308,7 @@ async def test_transfers_isolated_by_tenant(
 
     user_b_token, _ = await _register_and_get_token(
         async_client,
+        monkeypatch,
         email="owner-b@example.com",
         password="Pass123!",
         name="Owner B",

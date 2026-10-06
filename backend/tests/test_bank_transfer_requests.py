@@ -10,18 +10,17 @@ from app.models.user import User
 from app.shared.repository import SQLAlchemyRepository
 
 
-async def _register_user(async_client, email: str, name: str) -> tuple[str, str]:
-    response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": email,
-            "password": "SecurePass123!",  # pragma: allowlist secret
-            "name": name,
-        },
+async def _register_user(async_client, monkeypatch, email: str, name: str) -> tuple[str, str]:
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(
+        async_client,
+        email=email,
+        name=name,
+        password="SecurePass123!",  # pragma: allowlist secret
+        monkeypatch=monkeypatch,
     )
-    assert response.status_code == 200
-    data = response.json()
-    return data["token"], data["user_id"]
+    return body["token"], body["user_id"]
 
 
 async def _create_pending_bank_transfer(
@@ -57,13 +56,9 @@ async def _set_transfer_partially_paid(
 
 
 @pytest.mark.asyncio
-async def test_create_bank_qr_returns_qr_payload(async_client, db_session):
-    sender_token, _ = await _register_user(async_client, "sender@example.com", "Sender")
-    receiver_token, _ = await _register_user(
-        async_client,
-        "receiver@example.com",
-        "Receiver",
-    )
+async def test_create_bank_qr_returns_qr_payload(async_client, db_session, monkeypatch):
+    sender_token, _ = await _register_user(async_client, monkeypatch, email="sender@example.com", name="Sender")
+    receiver_token, _ = await _register_user(async_client, monkeypatch, email="receiver@example.com", name="Receiver")
 
     tenant_response = await async_client.post(
         "/api/tenants",
@@ -132,13 +127,9 @@ async def test_create_bank_qr_returns_qr_payload(async_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_get_transfer_status(async_client, db_session):
-    sender_token, _ = await _register_user(async_client, "qr-status-sender@example.com", "QR Sender")
-    receiver_token, _ = await _register_user(
-        async_client,
-        "qr-status-receiver@example.com",
-        "QR Receiver",
-    )
+async def test_get_transfer_status(async_client, db_session, monkeypatch):
+    sender_token, _ = await _register_user(async_client, monkeypatch, email="qr-status-sender@example.com", name="QR Sender")
+    receiver_token, _ = await _register_user(async_client, monkeypatch, email="qr-status-receiver@example.com", name="QR Receiver")
 
     tenant_response = await async_client.post(
         "/api/tenants",
@@ -203,13 +194,9 @@ async def test_get_transfer_status(async_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_create_bank_qr_requires_receiver_bank_config(async_client, db_session):
-    sender_token, _ = await _register_user(async_client, "payer@example.com", "Payer")
-    receiver_token, _ = await _register_user(
-        async_client,
-        "no-bank@example.com",
-        "No Bank",
-    )
+async def test_create_bank_qr_requires_receiver_bank_config(async_client, db_session, monkeypatch):
+    sender_token, _ = await _register_user(async_client, monkeypatch, email="payer@example.com", name="Payer")
+    receiver_token, _ = await _register_user(async_client, monkeypatch, email="no-bank@example.com", name="No Bank")
 
     tenant_response = await async_client.post(
         "/api/tenants",
@@ -253,13 +240,9 @@ async def test_create_bank_qr_requires_receiver_bank_config(async_client, db_ses
 
 
 @pytest.mark.asyncio
-async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, db_session):
-    sender_token, _ = await _register_user(async_client, "tenant-a@example.com", "Tenant A")
-    receiver_token, _ = await _register_user(
-        async_client,
-        "tenant-b@example.com",
-        "Tenant B",
-    )
+async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, db_session, monkeypatch):
+    sender_token, _ = await _register_user(async_client, monkeypatch, email="tenant-a@example.com", name="Tenant A")
+    receiver_token, _ = await _register_user(async_client, monkeypatch, email="tenant-b@example.com", name="Tenant B")
 
     tenant_a_response = await async_client.post(
         "/api/tenants",
@@ -331,17 +314,11 @@ async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, d
 
 @pytest.mark.asyncio
 async def test_create_bank_qr_for_partially_paid_uses_remaining_amount(
-    async_client, db_session
+    async_client, db_session, monkeypatch
 ):
     """Partially_paid transfers must generate a QR for the remaining amount, not the full amount."""
-    sender_token, _ = await _register_user(
-        async_client, "partial-sender@example.com", "Partial Sender"
-    )
-    receiver_token, _ = await _register_user(
-        async_client,
-        "partial-receiver@example.com",
-        "Partial Receiver",
-    )
+    sender_token, _ = await _register_user(async_client, monkeypatch, email="partial-sender@example.com", name="Partial Sender")
+    receiver_token, _ = await _register_user(async_client, monkeypatch, email="partial-receiver@example.com", name="Partial Receiver")
 
     tenant_response = await async_client.post(
         "/api/tenants",

@@ -7,18 +7,22 @@ from app.models.tenant_member import TenantMember
 from app.shared.repository import SQLAlchemyRepository
 
 
-async def _register_user(async_client: AsyncClient, email: str, name: str) -> tuple[str, str]:
-    response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": email,
-            "password": "SecurePass123!",  # pragma: allowlist secret
-            "name": name,
-        },
+async def _register_user(
+    async_client: AsyncClient,
+    monkeypatch,
+    email: str,
+    name: str,
+) -> tuple[str, str]:
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(
+        async_client,
+        email=email,
+        name=name,
+        password="SecurePass123!",  # pragma: allowlist secret
+        monkeypatch=monkeypatch,
     )
-    assert response.status_code == 200
-    data = response.json()
-    return data["token"], data["user_id"]
+    return body["token"], body["user_id"]
 
 
 async def _create_tenant(async_client: AsyncClient, token: str, name: str = "Club") -> dict:
@@ -46,22 +50,14 @@ async def _member_by_user_id(db_session, tenant_id: uuid.UUID, user_id: str) -> 
     return next(member for member in members if str(member.user_id) == user_id)
 
 
-async def _seed_batch(async_client: AsyncClient, db_session) -> dict:
+async def _seed_batch(async_client: AsyncClient, db_session, monkeypatch) -> dict:
     from app.services.settlements.service import SettlementService
     from app.services.transfers.service import TransferService
 
-    admin_token, admin_user_id = await _register_user(
-        async_client, "admin-settlement@example.com", "Admin"
-    )
-    debtor_token, debtor_user_id = await _register_user(
-        async_client, "debtor-settlement@example.com", "Debtor"
-    )
-    creditor_token, creditor_user_id = await _register_user(
-        async_client, "creditor-settlement@example.com", "Creditor"
-    )
-    outsider_token, outsider_user_id = await _register_user(
-        async_client, "outsider-settlement@example.com", "Outsider"
-    )
+    admin_token, admin_user_id = await _register_user(async_client, monkeypatch, email="admin-settlement@example.com", name="Admin")
+    debtor_token, debtor_user_id = await _register_user(async_client, monkeypatch, email="debtor-settlement@example.com", name="Debtor")
+    creditor_token, creditor_user_id = await _register_user(async_client, monkeypatch, email="creditor-settlement@example.com", name="Creditor")
+    outsider_token, outsider_user_id = await _register_user(async_client, monkeypatch, email="outsider-settlement@example.com", name="Outsider")
 
     tenant = await _create_tenant(async_client, admin_token, "Settlement Club")
     await _join_tenant(async_client, debtor_token, tenant["invite_code"])
@@ -120,9 +116,10 @@ async def _seed_batch(async_client: AsyncClient, db_session) -> dict:
 
 @pytest.mark.asyncio
 async def test_settlement_list_only_returns_batches_for_participant_by_default(
-    async_client: AsyncClient, db_session
+    async_client: AsyncClient, db_session,
+    monkeypatch,
 ):
-    seeded = await _seed_batch(async_client, db_session)
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     debtor_response = await async_client.get(
@@ -150,9 +147,10 @@ async def test_settlement_list_only_returns_batches_for_participant_by_default(
 
 @pytest.mark.asyncio
 async def test_settlement_list_allows_explicit_admin_tenant_scope(
-    async_client: AsyncClient, db_session
+    async_client: AsyncClient, db_session,
+    monkeypatch,
 ):
-    seeded = await _seed_batch(async_client, db_session)
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.get(
@@ -166,9 +164,10 @@ async def test_settlement_list_allows_explicit_admin_tenant_scope(
 
 @pytest.mark.asyncio
 async def test_settlement_detail_returns_404_for_unrelated_member(
-    async_client: AsyncClient, db_session
+    async_client: AsyncClient, db_session,
+    monkeypatch,
 ):
-    seeded = await _seed_batch(async_client, db_session)
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.get(
@@ -181,9 +180,10 @@ async def test_settlement_detail_returns_404_for_unrelated_member(
 
 @pytest.mark.asyncio
 async def test_settlement_detail_allows_explicit_admin_tenant_scope(
-    async_client: AsyncClient, db_session
+    async_client: AsyncClient, db_session,
+    monkeypatch,
 ):
-    seeded = await _seed_batch(async_client, db_session)
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.get(
@@ -196,9 +196,9 @@ async def test_settlement_detail_allows_explicit_admin_tenant_scope(
 
 
 @pytest.mark.asyncio
-async def test_settlement_confirm_allows_debtor(async_client: AsyncClient, db_session):
+async def test_settlement_confirm_allows_debtor(async_client: AsyncClient, db_session, monkeypatch):
     """Debtor can self-mark their own batch as paid (e.g., cash/outside-app)."""
-    seeded = await _seed_batch(async_client, db_session)
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.post(
@@ -215,10 +215,11 @@ async def test_settlement_confirm_allows_debtor(async_client: AsyncClient, db_se
 
 @pytest.mark.asyncio
 async def test_settlement_confirm_rejects_unrelated_member(
-    async_client: AsyncClient, db_session
+    async_client: AsyncClient, db_session,
+    monkeypatch,
 ):
     """Members outside the batch pair still cannot confirm."""
-    seeded = await _seed_batch(async_client, db_session)
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.post(

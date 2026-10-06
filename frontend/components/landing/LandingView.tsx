@@ -595,7 +595,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
-              <Link href={user ? "/init" : "/register"} className="hero-cta w-full sm:w-auto relative group">
+              <Link href={user ? "/t/new" : "/register"} className="hero-cta w-full sm:w-auto relative group">
                 <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
                 <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-card text-white hover:bg-muted shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3 dark:bg-card dark:text-foreground dark:hover:bg-muted">
                   {t("landing.hero.ctaStart")} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
@@ -972,7 +972,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             <p className="text-muted-foreground text-base sm:text-lg md:text-xl font-medium mb-10 max-w-xl mx-auto dark:text-muted-foreground">
               {t("landing.footer.desc")}
             </p>
-            <Link href={user ? "/init" : "/register"}>
+            <Link href={user ? "/t/new" : "/register"}>
               <Button size="lg" className="h-16 px-10 rounded-full text-lg font-black bg-card text-white hover:bg-muted shadow-xl shadow-slate-900/20 dark:bg-card dark:text-foreground dark:hover:bg-muted">
                 {t("landing.footer.cta")}
               </Button>

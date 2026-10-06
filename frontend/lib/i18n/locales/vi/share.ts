@@ -12,13 +12,4 @@ export const share = {
   missingLink: "Liên kết mời đã hết hạn",
   missingLinkDesc: "Nhờ người gửi lại liên kết cho bạn.",
   missingLinkCta: "Về trang chủ",
-  "pin.title": "Nhập mã PIN mời",
-  "pin.body": "Nhóm này yêu cầu mã PIN. Nhập để hoàn tất tham gia.",
-  "pin.placeholder": "••••••",
-  "pin.submit": "Vào nhóm",
-  "pin.success": "Đã vào nhóm.",
-  "pin.submitFailed": "Không thể tham gia. Kiểm tra PIN và thử lại.",
-  "pin.tooShort": "PIN phải có ít nhất 4 chữ số.",
-  "pin.expired": "Lời mời đã hết hạn. Nhờ chủ nhóm gửi liên kết mới.",
-  "pin.missingLink": "Thiếu liên kết mời",
 };

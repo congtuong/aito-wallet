@@ -12,6 +12,14 @@ class RegisterRequest(BaseModel):
     name: str
     phone: PhoneStr = None
 
+    # Atomic register+join: when a brand-new user arrives via a share link
+    # (``/t/<tid>/join?share_token=…``), the backend creates the User AND
+    # the TenantMember in a single transaction. Without them, ``register``
+    # behaves exactly like before — direct signup with no tenant attach.
+    share_token: str | None = None
+    tenant_id: uuid.UUID | None = None
+    pin: str | None = None
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -25,6 +33,12 @@ class AuthResponse(BaseModel):
     user_id: uuid.UUID
     name: str
     email: str
+
+    # Populated only when register ran with share context (atomic
+    # register+join). Lets the frontend route straight to
+    # ``/t/<tenantId>/dashboard`` without a follow-up ``/me`` call.
+    tenant_id: uuid.UUID | None = None
+    member_id: uuid.UUID | None = None
 
 
 class TokenRefreshRequest(BaseModel):

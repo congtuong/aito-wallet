@@ -83,7 +83,7 @@ class TestAuthService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
@@ -104,14 +104,14 @@ class TestAuthService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
         )
 
         with pytest.raises(ValueError, match="already registered"):
-            await service.register(
+            _user, _join_result = await service.register(
                 email="test@example.com",
                 password="different456",
                 name="Another User",
@@ -125,7 +125,7 @@ class TestAuthService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
@@ -143,7 +143,7 @@ class TestAuthService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
@@ -171,7 +171,7 @@ class TestAuthService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
@@ -240,7 +240,7 @@ class TestAuthRouter:
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
-        await service.register(
+        _user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
@@ -277,7 +277,7 @@ class TestAuthRouter:
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
-        await service.register(
+        _user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",
@@ -310,7 +310,7 @@ class TestAuthRouter:
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
-        await service.register(
+        _user, _join_result = await service.register(
             email="test@example.com",
             password="password123",  # pragma: allowlist secret
             name="Test User",

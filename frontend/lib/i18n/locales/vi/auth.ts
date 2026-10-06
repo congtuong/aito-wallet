@@ -42,4 +42,9 @@ export const auth: Dictionary = {
   'auth.action.resetPassword': 'Đặt lại mật khẩu',
   'auth.validation.passwordsMustMatch': 'Mật khẩu xác nhận không khớp',
   'auth.success.passwordReset': 'Đặt lại mật khẩu thành công! Bạn hiện có thể đăng nhập.',
+  'auth.field.pin': 'Mã PIN nhóm',
+  'auth.placeholder.pin': 'Mã PIN 6 chữ số',
+  'auth.error.pinRequired': 'Nhóm này yêu cầu mã PIN.',
+  'auth.error.invalidShareToken':
+    'Liên kết mời đã hết hạn. Nhờ quản trị viên nhóm gửi liên kết mới.',
 };

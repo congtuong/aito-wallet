@@ -42,4 +42,9 @@ export const auth: Dictionary = {
   'auth.action.resetPassword': 'Reset Password',
   'auth.validation.passwordsMustMatch': 'Passwords must match',
   'auth.success.passwordReset': 'Password reset successful! You can now log in.',
+  'auth.field.pin': 'Group PIN',
+  'auth.placeholder.pin': '6-digit PIN',
+  'auth.error.pinRequired': 'This group requires a PIN.',
+  'auth.error.invalidShareToken':
+    'This invitation link is no longer valid. Ask your group admin for a new link.',
 };

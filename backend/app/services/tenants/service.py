@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
+from app.services.auth.errors import PinRequiredError
 from app.shared.repository import SQLAlchemyRepository
 
 
@@ -112,7 +113,7 @@ class TenantService:
         # Verify PIN if required
         if tenant.invite_pin is not None:
             if not pin:
-                raise ValueError("PIN is required for this group")
+                raise PinRequiredError(tenant_id=str(tenant.id))
             from app.auth.password import verify_password
 
             if not verify_password(pin, tenant.invite_pin):

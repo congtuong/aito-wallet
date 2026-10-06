@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.models.user import User
+from app.services.auth.errors import PinRequiredError
 from app.services.tenants.service import TenantService
 from app.shared.repository import SQLAlchemyRepository
 
@@ -313,8 +314,8 @@ async def test_join_tenant_with_pin(db_session: AsyncSession):
     # Set PIN to 123456
     await tenant_service.set_pin(tenant.id, "123456", requester_member_id=owner_member_id)
 
-    # Try to join without PIN - should raise ValueError
-    with pytest.raises(ValueError, match="PIN is required"):
+    # Try to join without PIN - should raise PinRequiredError
+    with pytest.raises(PinRequiredError, match="PIN is required"):
         await tenant_service.join(new_user.id, tenant.invite_code)
 
     # Try to join with wrong PIN - should raise ValueError
@@ -390,7 +391,7 @@ async def test_create_tenant_with_pin(db_session: AsyncSession):
         password_hash="hash",
         name="Joiner",
     )
-    with pytest.raises(ValueError, match="PIN is required"):
+    with pytest.raises(PinRequiredError, match="PIN is required"):
         await tenant_service.join(new_user.id, tenant.invite_code)
 
     member = await tenant_service.join(new_user.id, tenant.invite_code, pin="432112")

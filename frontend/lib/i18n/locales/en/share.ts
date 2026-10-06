@@ -12,13 +12,4 @@ export const share = {
   missingLink: "This invitation link is missing",
   missingLinkDesc: "Ask the person who sent it to re-share the link.",
   missingLinkCta: "Back to home",
-  "pin.title": "Enter the invite PIN",
-  "pin.body": "This group requires a PIN. Enter it to finish joining.",
-  "pin.placeholder": "••••••",
-  "pin.submit": "Join group",
-  "pin.success": "Joined the group.",
-  "pin.submitFailed": "Could not join. Check the PIN and try again.",
-  "pin.tooShort": "PIN must be at least 4 digits.",
-  "pin.expired": "This invitation has expired. Ask the group owner for a new link.",
-  "pin.missingLink": "Missing invitation link",
 };

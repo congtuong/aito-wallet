@@ -136,7 +136,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     }
 
     if (!currentTenant) {
-      router.push("/init");
+      router.push("/t/new");
     }
   }, [
     currentTenant,
@@ -273,7 +273,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                     asChild
                     className="rounded-2xl mb-1 p-3 hover:bg-emerald-50 group"
                   >
-                    <Link href="/init" className="flex items-center gap-3">
+                    <Link href="/t/new" className="flex items-center gap-3">
                       <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
                         <Plus className="h-4 w-4 text-emerald-500" />
                       </div>

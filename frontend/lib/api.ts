@@ -259,6 +259,19 @@ export const authApi = {
     })
   },
 
+  /**
+   * Atomic register+join: same payload, but the backend attaches the
+   * new user to the share-tenant in the same transaction. Returns
+   * the same AuthResponse shape, with ``tenant_id`` + ``member_id``
+   * populated on success.
+   */
+  registerJoin(data: RegisterRequest): Promise<AuthResponse> {
+    return request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
   login(data: LoginRequest): Promise<AuthResponse> {
     return request('/api/auth/login', {
       method: 'POST',

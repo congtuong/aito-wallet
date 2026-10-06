@@ -23,6 +23,7 @@ from app.schemas.auth import (
     UserWebhookSecretResponse,
 )
 from app.services.auth.service import AuthService
+from app.services.auth.errors import PinRequiredError
 from app.shared.repository import SQLAlchemyRepository
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,12 +72,38 @@ async def register(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many registration attempts. Try again later.",
         )
-    user = await service.register(
-        email=data.email,
-        password=data.password,
-        name=data.name,
-        phone=data.phone,
-    )
+
+    try:
+        user, join_result = await service.register(
+            email=data.email,
+            password=data.password,
+            name=data.name,
+            phone=data.phone,
+            share_token=data.share_token,
+            tenant_id=data.tenant_id,
+            pin=data.pin,
+        )
+    except PinRequiredError:
+        # Share-token join path: tenant has invite_pin and caller did not
+        # supply one. Discriminator string lets the frontend reveal the
+        # PIN field on the same form (no separate page transition).
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="pin_required",
+        )
+    except ValueError as e:
+        # "Invalid share token" surfaces here too — map to 401 so the
+        # frontend can show a "this link is no longer valid" empty state.
+        msg = str(e)
+        if msg == "Invalid share token":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=msg,
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=msg,
+        )
 
     res = await service.login(data.email, data.password)
     return AuthResponse(
@@ -86,6 +113,8 @@ async def register(
         user_id=user.id,
         name=user.name,
         email=user.email,
+        tenant_id=join_result.tenant_id,
+        member_id=join_result.member_id,
     )
 
 

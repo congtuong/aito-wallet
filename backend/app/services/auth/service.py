@@ -41,6 +41,15 @@ class PasswordResetDispatch:
     previous_token_invalidated_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class RegisterJoinResult:
+    """Outcome of an atomic register+join. ``member_id`` + ``tenant_id``
+    are populated only when ``register`` ran with share context."""
+
+    member_id: uuid.UUID | None
+    tenant_id: uuid.UUID | None
+
+
 class AuthService:
     def __init__(
         self,
@@ -59,26 +68,66 @@ class AuthService:
         password: str,
         name: str,
         phone: str | None = None,
-    ) -> User:
-        # Check if email already exists
-        existing = await self._repository.get_all(email=email)
-        if existing:
-            raise ValueError(f"Email {email} is already registered")
+        *,
+        share_token: str | None = None,
+        tenant_id: uuid.UUID | None = None,
+        pin: str | None = None,
+    ) -> tuple[User, "RegisterJoinResult"]:
+        """Register a new user and, optionally, attach to a tenant.
 
-        # Hash password and create user
-        password_hash = hash_password(password)
-        user = await self._repository.create(
-            email=email,
-            password_hash=password_hash,
-            name=name,
-            phone=phone,
-            webhook_secret=secrets.token_urlsafe(24),
+        Atomic register+join: when ``share_token`` + ``tenant_id`` are
+        present, the User and TenantMember are written in a single
+        transaction so a join failure rolls back the user creation.
+        Without them, ``register`` is direct signup only.
+
+        Returns ``(user, result)`` where ``result`` carries ``member_id``
+        + ``tenant_id`` when share context was provided, else both are
+        ``None``.
+        """
+        from app.services.tenants.service import TenantService
+
+        # The whole registration flow shares the session's autobegun
+        # transaction — ``get_db`` commits on success or rolls back on
+        # exception. We rollback explicitly on join failure so the User
+        # insert never leaks as an orphan row. Do not commit here: doing
+        # so would double-commit and break the production dependency.
+        try:
+            existing = await self._repository.get_all(email=email)
+            if existing:
+                raise ValueError(f"Email {email} is already registered")
+
+            password_hash = hash_password(password)
+            user = await self._repository.create(
+                email=email,
+                password_hash=password_hash,
+                name=name,
+                phone=phone,
+                webhook_secret=secrets.token_urlsafe(24),
+            )
+
+            member_id: uuid.UUID | None = None
+            joined_tenant_id: uuid.UUID | None = None
+
+            if share_token and tenant_id is not None:
+                tenant_service = TenantService(self._db)
+                member = await tenant_service.join(
+                    user.id,
+                    share_token=share_token,
+                    tenant_id=tenant_id,
+                    pin=pin,
+                )
+                member_id = member.id
+                joined_tenant_id = member.tenant_id
+
+            await self._db.flush()
+        except Exception:
+            await self._db.rollback()
+            raise
+
+        return user, RegisterJoinResult(
+            member_id=member_id,
+            tenant_id=joined_tenant_id,
         )
-
-        # The share-token join path is the only way a ``TenantMember`` is
-        # created from a brand-new user.
-
-        return user
 
     async def login(self, email: str, password: str) -> dict[str, str]:
         # Find user by email

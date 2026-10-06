@@ -21,7 +21,7 @@ import { guide } from "./guide";
 import { settlement } from "./settlement";
 import { share } from "./share";
 import { events } from "./events";
-import { onboarding } from "./onboarding";
+import { telegramLink } from "./telegram-link";
 import { Dictionary } from "../../types";
 
 export const enMessages: Dictionary = {
@@ -48,5 +48,5 @@ export const enMessages: Dictionary = {
   ...settlement,
   ...share,
   ...events,
-  ...onboarding,
+  ...telegramLink,
 };

@@ -22,7 +22,12 @@ interface AuthContextValue {
     password: string,
     name: string,
     phone?: string,
-  ) => Promise<void>
+    options?: {
+      share_token?: string
+      tenant_id?: string
+      pin?: string
+    },
+  ) => Promise<AuthResponse>
   saveSession: (response: AuthResponse) => Promise<void>
   logout: () => void
 }
@@ -120,14 +125,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string,
       name: string,
       phone?: string,
-    ) => {
+      options?: {
+        share_token?: string
+        tenant_id?: string
+        pin?: string
+      },
+    ): Promise<AuthResponse> => {
       const response = await authApi.register({
         email,
         password,
         name,
         phone,
+        share_token: options?.share_token,
+        tenant_id: options?.tenant_id,
+        pin: options?.pin,
       })
       await handleAuth(response)
+      return response
     },
     [handleAuth],
   )

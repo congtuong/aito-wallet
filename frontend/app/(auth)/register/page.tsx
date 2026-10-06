@@ -1,72 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
-import { tenantApi } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 
-export default function RegisterPage() {
+/**
+ * Register page — accepts two flows:
+ *  1. Direct signup: no query params → `/t/new` after success.
+ *  2. Share-link flow: `?share_token=…&tenant_id=…` → atomic register+join
+ *     server-side, then push to `/t/<id>/telegram-link`. If the tenant
+ *     has an invite PIN, the backend returns 400 `pin_required` and we
+ *     reveal the PIN field on the form so they can finish without leaving
+ *     the page. Brand panel stays on the share landing; this page is
+ *     deliberately generic.
+ */
+function RegisterPageInner() {
   const router = useRouter();
-  const params = useSearchParams();
+  const searchParams = useSearchParams();
   const { register } = useAuth();
   const { t } = useLocale();
+
+  const shareToken = searchParams.get("share_token");
+  const tenantId = searchParams.get("tenant_id");
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  // Pre-fill phone from ?phone= so the share-portal flow doesn't make the
-  // user retype it.
-  const [phone, setPhone] = useState(params.get("phone") ?? "");
+  const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  // Same-origin path only. Allows the post-register flow to continue into
-  // the share-portal instead of dropping the user on /init. Rejects
-  // absolute URLs and protocol-relative (`//x`).
-  function safeReturnUrl(raw: string | null): string | null {
-    if (!raw) return null;
-    if (!raw.startsWith("/")) return null;
-    if (raw.startsWith("//")) return null;
-    if (/^\/t\/[^/]+\/share\//.test(raw)) return raw;
-    return null;
-  }
-
-  // Auto-join the share-portal tenant when the user came in via a share
-  // link.
-  // Returns the destination path so the caller can push to it.
-  // - join succeeds        → /t/<tid>/share/dashboard
-  // - join needs PIN       → /t/<tid>/share/pin?share_token=…
-  // - no share-portal ctx  → null (caller falls back to safeReturnUrl/init)
-  async function tryAutoJoin(): Promise<string | null> {
-    const tid = params.get("tid");
-    const shareToken = params.get("t");
-    const inviteCode = params.get("inviteCode");
-    if (!tid || !shareToken) return null;
-    try {
-      const tenant = await tenantApi.join({
-        invite_code: inviteCode ?? undefined,
-        share_token: shareToken,
-        tenant_id: tid,
-      });
-      void tenant;
-      return `/t/${tid}/share/dashboard`;
-    } catch (err: unknown) {
-      const e = err as { status?: number; message?: string };
-      // Backend returns 400 with "PIN is required" when the tenant has an
-      // invite PIN set; share/pin collects it post-login.
-      if (e.status === 400 && /PIN/i.test(e.message ?? "")) {
-        const search = new URLSearchParams({ share_token: shareToken });
-        if (inviteCode) search.set("code", inviteCode);
-        return `/t/${tid}/share/pin?${search.toString()}`;
-      }
-      // Anything else: don't trap the user — fall through to safeReturnUrl.
-      return null;
-    }
-  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,22 +50,43 @@ export default function RegisterPage() {
       return;
     }
 
+    if (showPin && pin && pin.length !== 6) {
+      toast.error(t("auth.error.pinRequired"));
+      return;
+    }
+
     setIsLoading(true);
     try {
-      await register(email, password, name, phone || undefined);
+      const response = await register(email, password, name, undefined, {
+        share_token: shareToken ?? undefined,
+        tenant_id: tenantId ?? undefined,
+        pin: pin || undefined,
+      });
       toast.success(t("auth.success.register"));
       router.refresh();
 
-      // Try auto-join first (QR/portal flow with brand-new phone).
-      // Falls back to honoring ?return=, then to /init.
-      const autoJoinTarget = await tryAutoJoin();
-      const target =
-        autoJoinTarget ?? safeReturnUrl(params.get("return")) ?? "/init";
-      router.push(target);
+      // Atomic register+join succeeded → land on the telegram-link
+      // nudge so the new member can connect Telegram before the
+      // dashboard. Without share context (direct signup) → /t/new.
+      if (shareToken && tenantId && response.tenant_id && response.member_id) {
+        router.push(`/t/${response.tenant_id}/telegram-link`);
+      } else {
+        router.push("/t/new");
+      }
     } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
       const message =
         error instanceof Error ? error.message : t("auth.error.registerFailed");
-      toast.error(message);
+      if (status === 400 && message === "pin_required") {
+        // Reveal the PIN field on this same page; do not navigate so
+        // the user keeps their half-filled form.
+        setShowPin(true);
+        toast.info(t("auth.error.pinRequired"));
+      } else if (status === 401) {
+        toast.error(t("auth.error.invalidShareToken"));
+      } else {
+        toast.error(message);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -122,6 +112,7 @@ export default function RegisterPage() {
             onChange={(e) => setName(e.target.value)}
             disabled={isLoading}
             required
+            data-testid="register-name"
           />
         </div>
 
@@ -135,18 +126,7 @@ export default function RegisterPage() {
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
             required
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="phone">{t("auth.field.phoneNumber")}</Label>
-          <Input
-            id="phone"
-            type="tel"
-            placeholder={t("auth.placeholder.phone")}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            disabled={isLoading}
+            data-testid="register-email"
           />
         </div>
 
@@ -161,13 +141,40 @@ export default function RegisterPage() {
             disabled={isLoading}
             required
             minLength={6}
+            data-testid="register-password"
           />
           <p className="text-xs text-muted-foreground">
             {t("auth.validation.passwordMin")}
           </p>
         </div>
 
-        <Button type="submit" className="w-full" disabled={isLoading}>
+        {showPin ? (
+          <div className="space-y-2">
+            <Label htmlFor="pin">{t("auth.field.pin")}</Label>
+            <Input
+              id="pin"
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => {
+                const value = e.target.value.replace(/\D/g, "").slice(0, 6);
+                setPin(value);
+              }}
+              disabled={isLoading}
+              placeholder={t("auth.placeholder.pin")}
+              data-testid="register-pin"
+            />
+          </div>
+        ) : null}
+
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={isLoading}
+          data-testid="register-submit"
+        >
           {isLoading ? t("auth.action.registering") : t("auth.action.register")}
         </Button>
       </form>
@@ -184,5 +191,19 @@ export default function RegisterPage() {
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+          <div className="h-8 w-8 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
+        </div>
+      }
+    >
+      <RegisterPageInner />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ChevronRight, Loader2, Lock } from "lucide-react";
@@ -17,28 +17,21 @@ function ShareLandingInner() {
   const tenantId = params.tenantId as string;
   const { t } = useLocale();
 
-  const [hasToken, setHasToken] = useState<boolean | null>(null);
+  // Resolve the stored share token lazily on mount. The share landing is
+  // tenant-scoped (`/t/[tenantId]/share`), so `tenantId` is stable for
+  // the lifetime of this page — no need to re-run on every render.
+  const [hasToken] = useState<boolean>(() => {
+    const token = getShareToken(tenantId);
+    if (token === null) {
+      clearShareToken(tenantId);
+    }
+    return token !== null;
+  });
   // Tenant name comes from the admin's copy-link button (?name=…). If the
   // recipient tampered or the link was hand-edited, fall back to a generic
   // label. The brand panel is purely informational — a wrong label is
   // acceptable for a marketing surface.
   const tenantName = searchParams.get("name") ?? t("share.tenantFallback");
-
-  useEffect(() => {
-    const token = getShareToken(tenantId);
-    setHasToken(token !== null);
-    if (token === null) {
-      clearShareToken(tenantId);
-    }
-  }, [tenantId]);
-
-  if (hasToken === null) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
-      </div>
-    );
-  }
 
   if (!hasToken) {
     return (
@@ -62,11 +55,19 @@ function ShareLandingInner() {
       toast.error(t("share.missingLinkDesc"));
       return;
     }
+    // Send the recipient to the generic /register page. The register
+    // endpoint reads share_token + tenant_id from query and runs the
+    // atomic register+join on the backend; on success the user lands
+    // on /t/<id>/telegram-link so they can link their Telegram before
+    // seeing the dashboard. KISS: no tenant-aware join page; the
+    // brand panel here already does the framing.
     const search = new URLSearchParams({
-      t: shareToken,
-      tid: tenantId,
-      return: `/t/${tenantId}/dashboard`,
+      share_token: shareToken,
+      tenant_id: tenantId,
     });
+    if (tenantName && tenantName !== t("share.tenantFallback")) {
+      search.set("name", tenantName);
+    }
     router.push(`/register?${search.toString()}`);
   };
 

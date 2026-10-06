@@ -14,6 +14,7 @@ from app.schemas.tenant import (
     TenantSetPin,
 )
 from app.services.tenants.service import TenantService
+from app.services.auth.errors import PinRequiredError
 from app.shared.dependencies import get_current_user, get_admin_member
 from app.shared.repository import SQLAlchemyRepository
 from app.models import User, TenantMember, TenantGroupLinkToken
@@ -149,6 +150,11 @@ async def join_tenant(
             data.pin,
             share_token=data.share_token,
             tenant_id=data.tenant_id,
+        )
+    except PinRequiredError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="pin_required",
         )
     except ValueError as e:
         raise HTTPException(

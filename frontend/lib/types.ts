@@ -8,6 +8,13 @@ export interface RegisterRequest {
   password: string
   name: string
   phone?: string
+  // Atomic register+join: when present, the backend attaches the new
+  // user to the share-tenant in the same transaction. ``tenant_id`` +
+  // ``share_token`` together gate the join; ``pin`` is required only
+  // when the tenant has an invite PIN set.
+  share_token?: string
+  tenant_id?: string
+  pin?: string
 }
 
 export interface LoginRequest {
@@ -21,6 +28,10 @@ export interface AuthResponse {
   user_id: string
   name: string
   email: string
+  // Populated only on register+join — lets the frontend route straight
+  // to /t/<tenantId>/dashboard without a follow-up /me call.
+  tenant_id?: string | null
+  member_id?: string | null
 }
 
 export interface TokenRefreshRequest {

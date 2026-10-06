@@ -51,7 +51,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="recover@example.com",
             password="password123",  # pragma: allowlist secret
             name="Recover User",
@@ -75,7 +75,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="dispatch@example.com",
             password="password123",  # pragma: allowlist secret
             name="Dispatch User",
@@ -92,7 +92,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="immediate-send@example.com",
             password="password123",  # pragma: allowlist secret
             name="Immediate Send User",
@@ -110,7 +110,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Reset User",
@@ -148,7 +148,7 @@ class TestAuthPasswordRecoveryService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session, email_sender=FakeEmailSender())
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="invalid@example.com",
             password="password123",  # pragma: allowlist secret
             name="Invalid Token User",
@@ -162,7 +162,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="expired@example.com",
             password="password123",  # pragma: allowlist secret
             name="Expired Token User",
@@ -189,7 +189,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="reuse@example.com",
             password="password123",  # pragma: allowlist secret
             name="Reuse Token User",
@@ -209,7 +209,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="rotate-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Rotate Reset User",
@@ -233,7 +233,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="multi-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Multi Reset User",
@@ -256,7 +256,7 @@ class TestAuthPasswordRecoveryService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session, email_sender=FakeEmailSender())
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="active-token-limit@example.com",
             password="password123",  # pragma: allowlist secret
             name="Active Token Limit User",
@@ -287,7 +287,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="conflict-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Conflict Reset User",
@@ -320,7 +320,7 @@ class TestAuthPasswordRecoveryService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session, email_sender=FakeEmailSender())
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="integrity-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Integrity Reset User",
@@ -339,7 +339,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="restore-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Restore Reset User",
@@ -365,7 +365,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="change-password-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Change Password Reset User",
@@ -385,7 +385,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="atomic-version-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Atomic Version Reset User",
@@ -423,7 +423,7 @@ class TestAuthPasswordRecoveryService:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session, email_sender=FakeEmailSender())
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="atomic-version-change@example.com",
             password="password123",  # pragma: allowlist secret
             name="Atomic Version Change User",
@@ -461,7 +461,7 @@ class TestAuthPasswordRecoveryService:
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="atomic-reset@example.com",
             password="password123",  # pragma: allowlist secret
             name="Atomic Reset User",
@@ -507,7 +507,7 @@ class TestAuthPasswordRecoveryRouter:
         repo = SQLAlchemyRepository(User, db_session)
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
-        await service.register(
+        _user, _join_result = await service.register(
             email="route-existing@example.com",
             password="password123",  # pragma: allowlist secret
             name="Route Existing User",
@@ -587,7 +587,7 @@ class TestAuthPasswordRecoveryRouter:
         repo = SQLAlchemyRepository(User, db_session)
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
-        user = await service.register(
+        user, _join_result = await service.register(
             email="shared-route@example.com",
             password="password123",  # pragma: allowlist secret
             name="Shared Route User",
@@ -629,7 +629,7 @@ class TestAuthPasswordRecoveryRouter:
         repo = SQLAlchemyRepository(User, db_session)
         email_sender = FakeEmailSender()
         service = AuthService(repo, db_session, email_sender=email_sender)
-        user = await service.register(
+        user, _join_result = await service.register(
             email="tenant-member-route@example.com",
             password="password123",  # pragma: allowlist secret
             name="Tenant Member Route User",
@@ -670,7 +670,7 @@ class TestAuthPasswordRecoveryRouter:
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session, email_sender=FakeEmailSender())
-        user = await service.register(
+        user, _join_result = await service.register(
             email="legacy-tenant-member@example.com",
             password="password123",  # pragma: allowlist secret
             name="Legacy Tenant Member User",

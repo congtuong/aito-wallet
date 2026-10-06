@@ -1,4 +1,5 @@
 import uuid
+from tests.conftest import register_user_via_api
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -76,7 +77,7 @@ class TestTokenHelpers:
 
 class TestAuthService:
     @pytest.mark.asyncio
-    async def test_register_new_user(self, db_session):
+    async def test_register_new_user(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -97,7 +98,7 @@ class TestAuthService:
         assert user.password_hash != "password123"
 
     @pytest.mark.asyncio
-    async def test_register_duplicate_email_raises(self, db_session):
+    async def test_register_duplicate_email_raises(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -118,7 +119,7 @@ class TestAuthService:
             )
 
     @pytest.mark.asyncio
-    async def test_login_correct_password(self, db_session):
+    async def test_login_correct_password(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -136,7 +137,7 @@ class TestAuthService:
         assert "refresh_token" in res
 
     @pytest.mark.asyncio
-    async def test_login_wrong_password_raises(self, db_session):
+    async def test_login_wrong_password_raises(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -153,7 +154,7 @@ class TestAuthService:
             await service.login("test@example.com", "wrongpassword")
 
     @pytest.mark.asyncio
-    async def test_login_nonexistent_user_raises(self, db_session):
+    async def test_login_nonexistent_user_raises(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -164,7 +165,7 @@ class TestAuthService:
             await service.login("nonexistent@example.com", "password123")
 
     @pytest.mark.asyncio
-    async def test_get_current_user_valid_token(self, db_session):
+    async def test_get_current_user_valid_token(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -184,7 +185,7 @@ class TestAuthService:
         assert current_user.email == "test@example.com"
 
     @pytest.mark.asyncio
-    async def test_get_current_user_invalid_token_raises(self, db_session):
+    async def test_get_current_user_invalid_token_raises(self, db_session, monkeypatch):
         from app.services.auth.service import AuthService
         from app.shared.repository import SQLAlchemyRepository
 
@@ -197,7 +198,7 @@ class TestAuthService:
 
 class TestAuthRouter:
     @pytest.mark.asyncio
-    async def test_register_endpoint(self, db_session):
+    async def test_register_endpoint(self, db_session, monkeypatch):
         from app.database import get_db
         from app.main import app
 
@@ -207,14 +208,32 @@ class TestAuthRouter:
         app.dependency_overrides[get_db] = override_get_db
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            # Two-step flow: send-code + verify-code. phone is collected
+            # by send-code's downstream create flow.
+            from app.services.auth.verification_service import VerificationService
+
+            async def noop_send_email(self, *, to_email, name, code):
+                return None
+
+            monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
+            monkeypatch.setattr(
+                VerificationService, "_generate_code", lambda self: "111111"
+            )
+
+            send = await client.post(
+                "/api/auth/register/send-code",
+                json={"email": "test@example.com", "name": "Test User"},
+            )
+            assert send.status_code == 202, send.text
             response = await client.post(
-                "/api/auth/register",
+                "/api/auth/register/verify-code",
                 json={
                     "email": "test@example.com",
                     "password": "password123",  # pragma: allowlist secret
+                    "confirm_password": "password123",  # pragma: allowlist secret
                     "name": "Test User",
-                    "phone": "0912345678"
-                }
+                    "code": "111111",
+                },
             )
             assert response.status_code == 200
             data = response.json()
@@ -226,7 +245,7 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_login_endpoint(self, db_session):
+    async def test_login_endpoint(self, db_session, monkeypatch):
         from app.database import get_db
         from app.main import app
         from app.services.auth.service import AuthService
@@ -263,7 +282,7 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_login_wrong_password(self, db_session):
+    async def test_login_wrong_password(self, db_session, monkeypatch):
         from app.database import get_db
         from app.main import app
         from app.services.auth.service import AuthService
@@ -296,7 +315,7 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_me_endpoint(self, db_session):
+    async def test_me_endpoint(self, db_session, monkeypatch):
         from app.database import get_db
         from app.main import app
         from app.services.auth.service import AuthService
@@ -331,7 +350,7 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_me_no_auth(self, db_session):
+    async def test_me_no_auth(self, db_session, monkeypatch):
         from app.database import get_db
         from app.main import app
 
@@ -347,17 +366,9 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_me_bank_account_endpoint_returns_current_config(self, async_client):
-        register_response = await async_client.post(
-            "/api/auth/register",
-            json={
-                "email": "bank-user@example.com",
-                "password": "SecurePass123!",  # pragma: allowlist secret
-                "name": "Bank User",
-            },
-        )
-        assert register_response.status_code == 200
-        token = register_response.json()["token"]
+    async def test_me_bank_account_endpoint_returns_current_config(self, async_client, monkeypatch):
+        body = await register_user_via_api(async_client, email="bank-user@example.com", name="Bank User", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+        token = body["token"]
 
         update_response = await async_client.patch(
             "/api/auth/me/bank-account",
@@ -383,17 +394,9 @@ class TestAuthRouter:
         assert data["is_configured"] is True
 
     @pytest.mark.asyncio
-    async def test_update_my_bank_account_requires_complete_config(self, async_client):
-        register_response = await async_client.post(
-            "/api/auth/register",
-            json={
-                "email": "partial-bank-user@example.com",
-                "password": "SecurePass123!",  # pragma: allowlist secret
-                "name": "Partial Bank User",
-            },
-        )
-        assert register_response.status_code == 200
-        token = register_response.json()["token"]
+    async def test_update_my_bank_account_requires_complete_config(self, async_client, monkeypatch):
+        body = await register_user_via_api(async_client, email="partial-bank-user@example.com", name="Partial Bank User", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+        token = body["token"]
 
         response = await async_client.patch(
             "/api/auth/me/bank-account",

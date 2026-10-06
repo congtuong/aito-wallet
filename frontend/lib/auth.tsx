@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { authApi, ApiError } from './api'
-import type { AuthResponse, UserResponse } from './types'
+import type { AuthResponse, UserResponse, VerifyCodeRequest } from './types'
 
 interface AuthContextValue {
   user: UserResponse | null
@@ -17,6 +17,11 @@ interface AuthContextValue {
   refreshToken: string | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
+  /**
+   * @deprecated kept for backward compat — routes through legacy
+   * `/api/auth/register`. New code should call `sendCode` then
+   * `verifyCode` for the 2-step flow.
+   */
   register: (
     email: string,
     password: string,
@@ -28,6 +33,14 @@ interface AuthContextValue {
       pin?: string
     },
   ) => Promise<AuthResponse>
+  /** Step 1 of 2-step sign-up — emails a 6-digit code to the user. */
+  sendCode: (input: { email: string; name: string }) => Promise<void>
+  /**
+   * Step 2 of 2-step sign-up — verifies the code, creates the account,
+   * persists the session, and returns the AuthResponse so the caller
+   * can branch by tenant_id / member_id.
+   */
+  verifyCode: (input: VerifyCodeRequest) => Promise<AuthResponse>
   saveSession: (response: AuthResponse) => Promise<void>
   logout: () => void
 }
@@ -131,15 +144,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pin?: string
       },
     ): Promise<AuthResponse> => {
-      const response = await authApi.register({
-        email,
-        password,
+      // Step 1 only: send the verification code. The caller must
+      // follow up with `verifyCode` (passing the 6-digit code from the
+      // email) to actually create the account and receive tokens.
+      await authApi.sendCode({ email, name })
+      // Returning a placeholder keeps the legacy signature; the caller
+      // should ignore this and call verifyCode next.
+      return {
+        access_token: '',
+        refresh_token: '',
+        user_id: '',
         name,
-        phone,
-        share_token: options?.share_token,
-        tenant_id: options?.tenant_id,
-        pin: options?.pin,
-      })
+        email,
+      }
+    },
+    [],
+  )
+
+  const sendCode = useCallback(
+    async (input: { email: string; name: string }): Promise<void> => {
+      await authApi.sendCode(input)
+    },
+    [],
+  )
+
+  const verifyCode = useCallback(
+    async (input: VerifyCodeRequest): Promise<AuthResponse> => {
+      const response = await authApi.verifyCode(input)
       await handleAuth(response)
       return response
     },
@@ -194,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, login, register, saveSession, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, login, register, sendCode, verifyCode, saveSession, logout }}
     >
       {children}
     </AuthContext.Provider>

@@ -3,12 +3,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import * as ReactActual from "react";
 
-const mockRegister = jest.fn();
+const mockSendCode = jest.fn();
+const mockVerifyCode = jest.fn();
 
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
     user: null,
-    register: mockRegister,
+    sendCode: mockSendCode,
+    verifyCode: mockVerifyCode,
   }),
 }));
 
@@ -46,6 +48,12 @@ jest.mock("@/lib/locale-context", () => ({
         "auth.error.invalidShareToken": "Invalid share token",
         "auth.link.haveAccount": "Have an account?",
         "auth.link.login": "Login",
+        "auth.verify.submit": "Verify",
+        "auth.verify.resend": "Resend code",
+        "auth.verify.editEmail": "Use a different email",
+        "auth.verify.wrongCode": "Wrong code",
+        "auth.verify.codeExpired": "Code expired",
+        "auth.verify.tooManyRequests": "Too many requests",
       };
       return dict[key] ?? key;
     },
@@ -80,15 +88,45 @@ jest.mock("sonner", () => ({
 
 import RegisterPage from "../page";
 
+async function fillStep1AndAdvance(
+  name = "Bob",
+  email = "bob@example.com",
+  pwd = "goodpass123",
+) {
+  fireEvent.change(screen.getByTestId("register-name"), {
+    target: { value: name },
+  });
+  fireEvent.change(screen.getByTestId("register-email"), {
+    target: { value: email },
+  });
+  fireEvent.change(screen.getByTestId("register-password"), {
+    target: { value: pwd },
+  });
+  fireEvent.change(screen.getByTestId("register-confirm-password"), {
+    target: { value: pwd },
+  });
+  fireEvent.click(screen.getByTestId("register-submit"));
+  await waitFor(() =>
+    expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+  );
+  for (let i = 0; i < 6; i++) {
+    fireEvent.change(screen.getByTestId(`register-otp-${i}`), {
+      target: { value: "1" },
+    });
+  }
+}
+
 describe("/register — share context (share_token + tenant_id)", () => {
   beforeEach(() => {
-    mockRegister.mockReset();
+    mockSendCode.mockReset();
+    mockVerifyCode.mockReset();
     mockRouterPush.mockReset();
     mockRouterRefresh.mockReset();
+    mockSendCode.mockResolvedValue({ email_sent: true });
   });
 
-  it("passes share_token + tenant_id to register and pushes to /t/<id>/telegram-link on success", async () => {
-    mockRegister.mockResolvedValueOnce({
+  it("passes share_token + tenant_id to verifyCode and pushes to /t/<id>/telegram-link on success", async () => {
+    mockVerifyCode.mockResolvedValueOnce({
       access_token: "x",
       refresh_token: "y",
       user_id: "u-1",
@@ -99,38 +137,28 @@ describe("/register — share context (share_token + tenant_id)", () => {
     });
 
     render(<RegisterPage />);
-    fireEvent.change(screen.getByTestId("register-name"), {
-      target: { value: "Bob" },
-    });
-    fireEvent.change(screen.getByTestId("register-email"), {
-      target: { value: "bob@example.com" },
-    });
-    fireEvent.change(screen.getByTestId("register-password"), {
-      target: { value: "goodpass123" },
-    });
-    fireEvent.click(screen.getByTestId("register-submit"));
+    await fillStep1AndAdvance();
 
     await waitFor(() => {
-      expect(mockRegister).toHaveBeenCalledWith(
-        "bob@example.com",
-        "goodpass123",
-        "Bob",
-        undefined,
-        {
-          share_token: "TOKEN",
-          tenant_id: "tenant-1",
-          pin: undefined,
-        },
-      );
+      expect(mockVerifyCode).toHaveBeenCalledWith({
+        email: "bob@example.com",
+        code: "111111",
+        password: "goodpass123",
+        confirm_password: "goodpass123",
+        name: "Bob",
+        share_token: "TOKEN",
+        tenant_id: "tenant-1",
+        pin: undefined,
+      });
     });
     await waitFor(() => {
       expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-1/telegram-link");
     });
   });
 
-  it("reveals the PIN field when backend returns 400 pin_required", async () => {
+  it("reveals the PIN field when verifyCode returns 400 pin_required", async () => {
     const { ApiError } = await import("@/lib/api");
-    mockRegister.mockRejectedValueOnce(new ApiError(400, "pin_required"));
+    mockVerifyCode.mockRejectedValueOnce(new ApiError(400, "pin_required"));
 
     render(<RegisterPage />);
     fireEvent.change(screen.getByTestId("register-name"), {
@@ -142,17 +170,27 @@ describe("/register — share context (share_token + tenant_id)", () => {
     fireEvent.change(screen.getByTestId("register-password"), {
       target: { value: "goodpass123" },
     });
+    fireEvent.change(screen.getByTestId("register-confirm-password"), {
+      target: { value: "goodpass123" },
+    });
     fireEvent.click(screen.getByTestId("register-submit"));
+    await waitFor(() =>
+      expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+    );
+    for (let i = 0; i < 6; i++) {
+      fireEvent.change(screen.getByTestId(`register-otp-${i}`), {
+        target: { value: "1" },
+      });
+    }
 
     await waitFor(() => {
       expect(screen.getByTestId("register-pin")).toBeInTheDocument();
     });
-    // No navigation — stay on page to collect PIN.
     expect(mockRouterPush).not.toHaveBeenCalled();
   });
 
   it("falls back to /t/new when share context present but join did not happen", async () => {
-    mockRegister.mockResolvedValueOnce({
+    mockVerifyCode.mockResolvedValueOnce({
       access_token: "x",
       refresh_token: "y",
       user_id: "u-1",
@@ -163,16 +201,7 @@ describe("/register — share context (share_token + tenant_id)", () => {
     });
 
     render(<RegisterPage />);
-    fireEvent.change(screen.getByTestId("register-name"), {
-      target: { value: "Dave" },
-    });
-    fireEvent.change(screen.getByTestId("register-email"), {
-      target: { value: "dave@example.com" },
-    });
-    fireEvent.change(screen.getByTestId("register-password"), {
-      target: { value: "goodpass123" },
-    });
-    fireEvent.click(screen.getByTestId("register-submit"));
+    await fillStep1AndAdvance("Dave", "dave@example.com");
 
     await waitFor(() => {
       expect(mockRouterPush).toHaveBeenCalledWith("/t/new");

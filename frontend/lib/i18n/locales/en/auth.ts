@@ -5,6 +5,8 @@ export const auth: Dictionary = {
   'auth.title.register': 'Register',
   'auth.login.subtitle': 'Enter email and password to continue',
   'auth.register.subtitle': 'Create a new account to get started',
+  'auth.register.phoneHelp':
+    'Optional. If it matches an existing member in the group, their balance and history will be linked to your new account.',
   'auth.field.email': 'Email',
   'auth.field.password': 'Password',
   'auth.field.fullName': 'Full Name',
@@ -75,4 +77,8 @@ export const auth: Dictionary = {
   'auth.action.googleLogin': 'Continue with Google',
   'auth.oauth.signingIn': 'Signing you in with Google…',
   'auth.oauth.errorFailed': 'Google sign-in failed. Please try again.',
+  'auth.divider.or': 'or',
+  'auth.error.invalidResetToken': 'Invalid reset link',
+  'auth.error.invalidResetTokenBody':
+    'This password reset link is invalid, expired, or missing a token. Please request a new one.',
 };

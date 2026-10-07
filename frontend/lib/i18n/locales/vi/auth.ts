@@ -5,6 +5,8 @@ export const auth: Dictionary = {
   'auth.title.register': 'Đăng ký',
   'auth.login.subtitle': 'Nhập email và mật khẩu để tiếp tục',
   'auth.register.subtitle': 'Tạo tài khoản mới để bắt đầu',
+  'auth.register.phoneHelp':
+    'Không bắt buộc. Nếu trùng số điện thoại của thành viên trong nhóm, số dư và lịch sử của thành viên đó sẽ được liên kết vào tài khoản mới.',
   'auth.field.email': 'Email',
   'auth.field.password': 'Mật khẩu',
   'auth.field.fullName': 'Họ và tên',
@@ -75,4 +77,8 @@ export const auth: Dictionary = {
   'auth.action.googleLogin': 'Tiếp tục với Google',
   'auth.oauth.signingIn': 'Đang đăng nhập bằng Google…',
   'auth.oauth.errorFailed': 'Đăng nhập Google thất bại. Vui lòng thử lại.',
+  'auth.divider.or': 'hoặc',
+  'auth.error.invalidResetToken': 'Liên kết đặt lại không hợp lệ',
+  'auth.error.invalidResetTokenBody':
+    'Liên kết đặt lại mật khẩu không hợp lệ, đã hết hạn hoặc thiếu mã. Vui lòng yêu cầu liên kết mới.',
 };

@@ -107,7 +107,7 @@ async function fillStep1AndAdvance(
   });
   fireEvent.click(screen.getByTestId("register-submit"));
   await waitFor(() =>
-    expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+    expect(screen.getByTestId("register-otp")).toBeInTheDocument(),
   );
   for (let i = 0; i < 6; i++) {
     fireEvent.change(screen.getByTestId(`register-otp-${i}`), {
@@ -175,7 +175,7 @@ describe("/register — share context (share_token + tenant_id)", () => {
     });
     fireEvent.click(screen.getByTestId("register-submit"));
     await waitFor(() =>
-      expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+      expect(screen.getByTestId("register-otp")).toBeInTheDocument(),
     );
     for (let i = 0; i < 6; i++) {
       fireEvent.change(screen.getByTestId(`register-otp-${i}`), {

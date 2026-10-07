@@ -155,7 +155,7 @@ describe("/register — 2-step wizard (no share context)", () => {
       });
     });
     await waitFor(() => {
-      expect(screen.getByTestId("register-otp-row")).toBeInTheDocument();
+      expect(screen.getByTestId("register-otp")).toBeInTheDocument();
     });
   });
 
@@ -164,7 +164,7 @@ describe("/register — 2-step wizard (no share context)", () => {
     fillStep1();
     fireEvent.click(screen.getByTestId("register-submit"));
     await waitFor(() =>
-      expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+      expect(screen.getByTestId("register-otp")).toBeInTheDocument(),
     );
     for (let i = 0; i < 6; i++) {
       expect(screen.getByTestId(`register-otp-${i}`)).toBeInTheDocument();
@@ -184,7 +184,7 @@ describe("/register — 2-step wizard (no share context)", () => {
     fillStep1();
     fireEvent.click(screen.getByTestId("register-submit"));
     await waitFor(() =>
-      expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+      expect(screen.getByTestId("register-otp")).toBeInTheDocument(),
     );
 
     for (let i = 0; i < 6; i++) {
@@ -223,7 +223,7 @@ describe("/register — 2-step wizard (no share context)", () => {
     fillStep1();
     fireEvent.click(screen.getByTestId("register-submit"));
     await waitFor(() =>
-      expect(screen.getByTestId("register-otp-row")).toBeInTheDocument(),
+      expect(screen.getByTestId("register-otp")).toBeInTheDocument(),
     );
 
     for (let i = 0; i < 6; i++) {

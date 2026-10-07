@@ -76,11 +76,10 @@ function ResetPasswordForm() {
         </div>
         <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Invalid Token
+            {t("auth.error.invalidResetToken")}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-sm mx-auto">
-            The password reset link is invalid, expired, or missing a token.
-            Please request a new link.
+            {t("auth.error.invalidResetTokenBody")}
           </p>
         </div>
         <div className="pt-4 border-t border-primary/5">
@@ -187,7 +186,7 @@ export default function ResetPasswordPage() {
       fallback={
         <div className="p-8 text-center flex flex-col items-center justify-center space-y-4">
           <div className="h-8 w-8 animate-spin border-4 border-primary border-t-transparent rounded-full" />
-          <p className="text-muted-foreground text-sm">Loading...</p>
+          <p className="text-muted-foreground text-sm">{t("common.loading")}</p>
         </div>
       }
     >

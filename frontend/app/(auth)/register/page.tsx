@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OtpInput } from "@/components/ui/otp-input";
 import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
@@ -41,13 +42,13 @@ function RegisterPageInner() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(hasShareContext);
   const [code, setCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  const codeInputsRef = useRef<Array<HTMLInputElement | null>>([]);
   const stepRef = useRef<HTMLDivElement | null>(null);
 
   // Animate the active step container on every step change: form ↔ code.
@@ -104,8 +105,6 @@ function RegisterPageInner() {
       await sendCode({ email, name });
       setResendCooldown(RESEND_COOLDOWN_SEC);
       setStep("code");
-      // Focus the first OTP box once we render.
-      setTimeout(() => codeInputsRef.current[0]?.focus(), 0);
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
       if (status === 429) {
@@ -132,6 +131,7 @@ function RegisterPageInner() {
         password,
         confirm_password: password,
         name,
+        phone: phone || undefined,
         share_token: shareToken ?? undefined,
         tenant_id: tenantId ?? undefined,
         pin: pin || undefined,
@@ -153,7 +153,6 @@ function RegisterPageInner() {
         toast.info(t("auth.error.pinRequired"));
       } else if (status === 401 && message === "code_invalid") {
         setCode("");
-        codeInputsRef.current[0]?.focus();
         toast.error(t("auth.verify.wrongCode"));
       } else if (status === 401 && message === "code_expired") {
         toast.error(t("auth.verify.codeExpired"));
@@ -165,7 +164,6 @@ function RegisterPageInner() {
           /* toast will fire below */
         }
         setCode("");
-        codeInputsRef.current[0]?.focus();
       } else if (status === 429) {
         toast.error(t("auth.verify.tooManyRequests"));
       } else if (status === 401 && message === "invalid_share_token") {
@@ -186,7 +184,6 @@ function RegisterPageInner() {
       setResendCooldown(RESEND_COOLDOWN_SEC);
       toast.success(t("auth.verify.resent"));
       setCode("");
-      codeInputsRef.current[0]?.focus();
     } catch {
       toast.error(t("auth.verify.resendFailed"));
     } finally {
@@ -194,34 +191,14 @@ function RegisterPageInner() {
     }
   };
 
-  // Render one digit per box; auto-advance focus.
-  const handleCodeBoxChange = (idx: number, raw: string) => {
-    const digitValue = raw.replace(/\D/g, "").slice(-1);
-    const next = code.padEnd(CODE_LENGTH, "").split("");
-    next[idx] = digitValue;
-    let joined = next.join("").replace(/ /g, "");
-    if (joined.length > CODE_LENGTH) joined = joined.slice(0, CODE_LENGTH);
-    setCode(joined);
-    if (digitValue && idx < CODE_LENGTH - 1) {
-      codeInputsRef.current[idx + 1]?.focus();
-    }
-  };
-
-  const handleCodeBoxKey = (
-    idx: number,
-    e: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (e.key === "Backspace" && !code[idx] && idx > 0) {
-      codeInputsRef.current[idx - 1]?.focus();
-    }
-  };
-
   if (step === "form") {
     return (
-      <div className="p-6" ref={stepRef}>
-        <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold">{t("auth.title.register")}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
+      <div className="p-6 space-y-6 animate-in fade-in duration-500" ref={stepRef}>
+        <div className="text-center space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {t("auth.title.register")}
+          </h1>
+          <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
             {t("auth.register.subtitle")}
           </p>
         </div>
@@ -237,6 +214,7 @@ function RegisterPageInner() {
               onChange={(e) => setName(e.target.value)}
               disabled={isSubmitting}
               required
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
               data-testid="register-name"
             />
           </div>
@@ -251,9 +229,34 @@ function RegisterPageInner() {
               onChange={(e) => setEmail(e.target.value)}
               disabled={isSubmitting}
               required
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
               data-testid="register-email"
             />
           </div>
+
+          {hasShareContext ? (
+            <div className="space-y-2">
+              <Label htmlFor="phone">{t("auth.field.phoneNumber")}</Label>
+              <Input
+                id="phone"
+                type="tel"
+                inputMode="tel"
+                placeholder={t("auth.placeholder.phone")}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                disabled={isSubmitting}
+                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+                data-testid="register-phone"
+                aria-describedby="register-phone-help"
+              />
+              <p
+                id="register-phone-help"
+                className="text-xs text-muted-foreground"
+              >
+                {t("auth.register.phoneHelp")}
+              </p>
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <Label htmlFor="password">{t("auth.field.password")} *</Label>
@@ -266,6 +269,7 @@ function RegisterPageInner() {
               disabled={isSubmitting}
               required
               minLength={6}
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
               data-testid="register-password"
             />
             <p className="text-xs text-muted-foreground">
@@ -286,6 +290,7 @@ function RegisterPageInner() {
               disabled={isSubmitting}
               required
               minLength={6}
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
               data-testid="register-confirm-password"
               aria-invalid={
                 confirmPassword.length > 0 && confirmPassword !== password
@@ -317,6 +322,7 @@ function RegisterPageInner() {
                 }}
                 disabled={isSubmitting}
                 placeholder={t("auth.placeholder.pin")}
+                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
                 data-testid="register-pin"
               />
             </div>
@@ -324,7 +330,7 @@ function RegisterPageInner() {
 
           <Button
             type="submit"
-            className="w-full"
+            className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
             disabled={isSubmitting}
             data-testid="register-submit"
           >
@@ -334,9 +340,9 @@ function RegisterPageInner() {
           </Button>
         </form>
 
-        <div className="my-4 flex items-center gap-3 text-xs uppercase text-muted-foreground">
+        <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
-          <span>or</span>
+          <span>{t("auth.divider.or")}</span>
           <span className="h-px flex-1 bg-border" />
         </div>
 
@@ -352,7 +358,7 @@ function RegisterPageInner() {
           }
         />
 
-        <div className="mt-6 text-center text-sm">
+        <div className="text-center text-sm">
           <span className="text-muted-foreground">
             {t("auth.link.haveAccount")}{" "}
           </span>
@@ -369,42 +375,31 @@ function RegisterPageInner() {
 
   // step === "code"
   return (
-    <div className="p-6" ref={stepRef}>
-      <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">{t("auth.verify.title")}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+    <div className="p-6 space-y-6 animate-in fade-in duration-500" ref={stepRef}>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          {t("auth.verify.title")}
+        </h1>
+        <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
           {t("auth.verify.subtitle", { email })}
         </p>
       </div>
 
-      <div
-        className="flex justify-center gap-2 my-6"
-        data-testid="register-otp-row"
-      >
-        {Array.from({ length: CODE_LENGTH }).map((_, idx) => (
-          <Input
-            key={idx}
-            ref={(el) => {
-              codeInputsRef.current[idx] = el;
-            }}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={1}
-            value={code[idx] ?? ""}
-            disabled={isSubmitting}
-            onChange={(e) => handleCodeBoxChange(idx, e.target.value)}
-            onKeyDown={(e) => handleCodeBoxKey(idx, e)}
-            className="w-12 h-14 text-center text-2xl"
-            aria-label={`digit-${idx + 1}`}
-            data-testid={`register-otp-${idx}`}
-          />
-        ))}
+      <div className="my-6">
+        <OtpInput
+          ariaLabel={t("auth.verify.title")}
+          length={CODE_LENGTH}
+          value={code}
+          onChange={setCode}
+          onComplete={handleVerify}
+          disabled={isSubmitting}
+          data-testid="register-otp"
+        />
       </div>
 
       <Button
         type="button"
-        className="w-full"
+        className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
         disabled={isSubmitting}
         onClick={handleVerify}
         data-testid="register-verify-submit"

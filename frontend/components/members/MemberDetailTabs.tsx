@@ -132,7 +132,7 @@ export function MemberDetailTabs({
           <CardContent className="p-3">
             {transfers.length === 0 ? (
               <EmptyState
-                title="No transfers yet"
+                title={t("members.detail.transfers.empty")}
                 icon={<Receipt className="h-10 w-10" />}
               />
             ) : (
@@ -178,7 +178,7 @@ export function MemberDetailTabs({
           <CardContent className="p-3">
             {events.length === 0 ? (
               <EmptyState
-                title="No events yet"
+                title={t("members.detail.events.empty")}
                 icon={<Trophy className="h-10 w-10" />}
               />
             ) : (
@@ -213,7 +213,7 @@ export function MemberDetailTabs({
           <CardContent className="p-3">
             {debtPairs.length === 0 ? (
               <EmptyState
-                title="No outstanding debts"
+                title={t("members.detail.settle.empty")}
                 icon={<Wallet className="h-10 w-10" />}
               />
             ) : (

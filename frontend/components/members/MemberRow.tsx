@@ -12,11 +12,14 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { BalanceBadge } from "@/components/BalanceBadge";
+import { GuestBadge, PinLoginIndicator } from "@/components/members/GuestBadge";
+import { ResetPinButton } from "@/components/members/ResetPinButton";
 import { useLocale } from "@/lib/locale-context";
 import type { MemberResponse } from "@/lib/types";
 
 interface Props {
   member: MemberResponse;
+  tenantId: string;
   onClick: (memberId: string, memberName: string) => void;
   onEdit: (memberId: string) => void;
   onSettle: (memberId: string) => void;
@@ -27,6 +30,7 @@ interface Props {
 // action buttons.
 export function MemberRow({
   member,
+  tenantId,
   onClick,
   onEdit,
   onSettle,
@@ -45,6 +49,10 @@ export function MemberRow({
       <TableCell className="px-6 py-3 font-medium">
         <div className="flex items-center gap-2">
           <span>{member.name}</span>
+          {member.user_id == null && <GuestBadge />}
+          {member.pin_hash != null && member.user_id != null && (
+            <PinLoginIndicator />
+          )}
         </div>
       </TableCell>
       <TableCell className="px-6 py-3 text-muted-foreground">
@@ -67,6 +75,11 @@ export function MemberRow({
       </TableCell>
       <TableCell className="px-6 py-3 text-right">
         <div className="flex justify-end gap-1">
+          <ResetPinButton
+            tenantId={tenantId}
+            memberId={member.id}
+            memberName={member.name}
+          />
           {member.remaining_debt > 0 && (
             <Button
               variant="ghost"

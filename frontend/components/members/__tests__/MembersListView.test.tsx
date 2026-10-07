@@ -1,0 +1,105 @@
+import {
+  describe,
+  it,
+  expect,
+  jest,
+} from "bun:test";
+import { render, screen } from "@testing-library/react";
+
+jest.mock("@/lib/locale-context", () => ({
+  useLocale: () => ({
+    t: (key: string) => key,
+    locale: "en",
+  }),
+}));
+
+import { MembersListView } from "../MembersListView";
+import type { MemberResponse } from "@/lib/types";
+
+const baseMember: MemberResponse = {
+  id: "m-1",
+  tenant_id: "t-1",
+  user_id: "user-1",
+  name: "Alice",
+  phone: "0900000000",
+  balance: 0,
+  remaining_debt: 0,
+  credit: 0,
+  role: "member",
+  joined_at: "2026-01-01T00:00:00Z",
+};
+
+const ghostMember: MemberResponse = {
+  ...baseMember,
+  id: "m-2",
+  name: "Phantom",
+  user_id: null,
+};
+
+const pinMember: MemberResponse = {
+  ...baseMember,
+  id: "m-3",
+  name: "Pinner",
+  pin_hash: "$2b$12$abc",
+};
+
+const noop = () => {};
+
+describe("MembersListView", () => {
+  it("renders a ResetPinButton per row using tenantId", () => {
+    render(
+      <MembersListView
+        members={[baseMember, ghostMember, pinMember]}
+        loading={false}
+        tenantId="t-1"
+        onMemberClick={noop}
+        onEdit={noop}
+        onSettle={noop}
+        onDelete={noop}
+      />,
+    );
+
+    // ResetPinButton renders in both desktop table and mobile card views;
+    // jsdom doesn't apply the `hidden md:block` / `md:hidden` responsive
+    // classes, so each row contributes at least one button.
+    expect(screen.getAllByTestId("reset-pin-m-1").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByTestId("reset-pin-m-2").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByTestId("reset-pin-m-3").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("renders GuestBadge for ghost rows and PinLoginIndicator for real-user PIN rows", () => {
+    render(
+      <MembersListView
+        members={[baseMember, ghostMember, pinMember]}
+        loading={false}
+        tenantId="t-1"
+        onMemberClick={noop}
+        onEdit={noop}
+        onSettle={noop}
+        onDelete={noop}
+      />,
+    );
+
+    // Phantom (ghost row) renders the GuestBadge; Pinner (real-user PIN) renders
+    // the PinLoginIndicator; Alice (no badge) renders neither. Badges show in
+    // both desktop and mobile views since jsdom doesn't apply responsive classes.
+    expect(screen.getAllByTestId("guest-badge").length).toBe(2);
+    expect(screen.getAllByTestId("member-has-pin").length).toBe(2);
+  });
+
+  it("renders the empty state when members is empty", () => {
+    render(
+      <MembersListView
+        members={[]}
+        loading={false}
+        tenantId="t-1"
+        onMemberClick={noop}
+        onEdit={noop}
+        onSettle={noop}
+        onDelete={noop}
+      />,
+    );
+
+    expect(screen.getByText("members.empty.search")).toBeInTheDocument();
+  });
+});

@@ -11,6 +11,7 @@ import { useParams, useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { LinkTelegramStep } from "@/components/onboarding/LinkTelegramStep";
+import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { useLocale } from "@/lib/locale-context";
 
 function TelegramLinkInner() {
@@ -24,43 +25,28 @@ function TelegramLinkInner() {
   }
 
   return (
-    <div className="min-h-screen bg-background selection:bg-primary/10">
-      <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-h-screen">
-        <aside className="relative bg-primary/5 border-b lg:border-b-0 lg:border-r border-primary/10 px-6 py-8 lg:px-12 lg:py-16 flex flex-col justify-between gap-10">
-          <div>
-            <p className="inline-block px-3 py-1 rounded-full bg-primary/10 border border-primary/15 text-[11px] font-bold tracking-[0.18em] uppercase text-primary">
-              {t("telegramLink.eyebrow")}
-            </p>
-            <h1 className="mt-6 text-4xl lg:text-6xl font-serif font-black tracking-tighter leading-[0.95]">
-              {t("telegramLink.heading")}
-            </h1>
-            <p className="mt-4 text-muted-foreground text-base lg:text-lg max-w-md leading-relaxed">
-              {t("telegramLink.body")}
-            </p>
-          </div>
-        </aside>
+    <PublicSplitLayout
+      eyebrow={t("telegramLink.eyebrow")}
+      heading={t("telegramLink.heading")}
+      body={t("telegramLink.body")}
+      contentClassName="space-y-6"
+    >
+      <LinkTelegramStep
+        tenantId={tenantId}
+        onLinked={goDashboard}
+        onSkip={goDashboard}
+      />
 
-        <main className="px-6 py-8 lg:px-12 lg:py-16 flex items-start lg:items-center justify-center">
-          <div className="w-full max-w-md space-y-6">
-            <LinkTelegramStep
-              tenantId={tenantId}
-              onLinked={goDashboard}
-              onSkip={goDashboard}
-            />
-
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={goDashboard}
-              data-testid="telegram-link-done"
-            >
-              {t("telegramLink.done")}
-            </Button>
-          </div>
-        </main>
-      </div>
-    </div>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={goDashboard}
+        data-testid="telegram-link-done"
+      >
+        {t("telegramLink.done")}
+      </Button>
+    </PublicSplitLayout>
   );
 }
 

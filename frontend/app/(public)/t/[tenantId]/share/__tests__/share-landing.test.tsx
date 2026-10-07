@@ -37,7 +37,8 @@ jest.mock("@/lib/locale-context", () => ({
         "share.savedOnDevice": "Saved on this device.",
         "share.tenantFallback": "Badminton Group",
         "share.missingLink": "This invitation link is missing",
-        "share.missingLinkDesc": "Ask the person who sent it to re-share the link.",
+        "share.missingLinkDesc":
+          "Ask the person who sent it to re-share the link.",
         "share.missingLinkCta": "Back to home",
       };
       return dict[key] ?? key;
@@ -47,7 +48,8 @@ jest.mock("@/lib/locale-context", () => ({
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockRouterPush }),
-  useSearchParams: () => new URLSearchParams("share_token=URL-TOKEN&name=Test+Club"),
+  useSearchParams: () =>
+    new URLSearchParams("share_token=URL-TOKEN&name=Test+Club"),
   useParams: () => ({ tenantId: "tenant-42" }),
 }));
 
@@ -80,7 +82,9 @@ describe("/share — landing page first-visit capture", () => {
 
     expect(mockCapture).toHaveBeenCalledWith("tenant-42");
     // The landing card renders (not the missing-link EmptyState).
-    expect(screen.queryByText("This invitation link is missing")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("This invitation link is missing"),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("public-split-layout")).toBeInTheDocument();
     expect(screen.getByTestId("join-cta")).toBeInTheDocument();
   });
@@ -91,7 +95,9 @@ describe("/share — landing page first-visit capture", () => {
 
     render(<TenantSharePage />);
 
-    expect(screen.getByText("This invitation link is missing")).toBeInTheDocument();
+    expect(
+      screen.getByText("This invitation link is missing"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("join-cta")).not.toBeInTheDocument();
     expect(screen.queryByTestId("open-pin-cta")).not.toBeInTheDocument();
   });

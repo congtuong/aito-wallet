@@ -43,8 +43,7 @@ function SharePinInner() {
   const urlShareToken = searchParams.get("share_token");
   const urlMemberId = searchParams.get("member_id");
   const shareToken = urlShareToken ?? getShareToken(tenantId) ?? "";
-  const tenantName =
-    searchParams.get("name") ?? t("share.tenantFallback");
+  const tenantName = searchParams.get("name") ?? t("share.tenantFallback");
 
   const [memberId, setMemberId] = useState(urlMemberId ?? "");
   const [pin, setPin] = useState("");
@@ -76,11 +75,7 @@ function SharePinInner() {
       delay: D.fast,
     });
     ctx.add("press", (target: Element) =>
-      gsap.fromTo(
-        target,
-        { scale: 0.96 },
-        { ...PRESETS.PRESS, scale: 1 },
-      ),
+      gsap.fromTo(target, { scale: 0.96 }, { ...PRESETS.PRESS, scale: 1 }),
     );
   });
 
@@ -116,7 +111,7 @@ function SharePinInner() {
     } catch (error) {
       const message =
         error instanceof ApiError
-          ? ERROR_TOAST_KEY[error.message] ?? error.message
+          ? (ERROR_TOAST_KEY[error.message] ?? error.message)
           : "share.pin.toast.networkError";
       toast.error(t(message));
       if (error instanceof ApiError && error.status === 423) {
@@ -151,9 +146,7 @@ function SharePinInner() {
 
           <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2" data-pin-field>
-              <Label htmlFor="member_id">
-                {t("share.pin.memberIdLabel")}
-              </Label>
+              <Label htmlFor="member_id">{t("share.pin.memberIdLabel")}</Label>
               <Input
                 id="member_id"
                 name="member_id"
@@ -184,7 +177,9 @@ function SharePinInner() {
               variant="primary-glow"
               className="w-full h-14 text-base font-bold rounded-xl"
               data-testid="pin-submit"
-              disabled={submitting || locked || pin.length !== 6 || !memberId.trim()}
+              disabled={
+                submitting || locked || pin.length !== 6 || !memberId.trim()
+              }
             >
               {submitting ? (
                 <>

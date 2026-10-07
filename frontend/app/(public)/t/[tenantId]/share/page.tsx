@@ -10,7 +10,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { useAuth } from "@/lib/auth";
 import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
-import { clearShareToken, getShareToken, captureShareTokenFromUrl } from "@/lib/share-token";
+import {
+  clearShareToken,
+  getShareToken,
+  captureShareTokenFromUrl,
+} from "@/lib/share-token";
 import { useLocale } from "@/lib/locale-context";
 
 function ShareLandingInner() {
@@ -159,7 +163,9 @@ function ShareLandingInner() {
 
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80 justify-center">
             <Check className="h-3 w-3 text-primary" />
-            <span data-testid="share-saved-hint">{t("share.savedOnDevice")}</span>
+            <span data-testid="share-saved-hint">
+              {t("share.savedOnDevice")}
+            </span>
           </div>
 
           <p className="text-center text-xs text-muted-foreground/80">

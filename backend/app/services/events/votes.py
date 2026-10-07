@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event, EventVote
 from app.models.tenant_member import TenantMember
+from app.shared.time import now_utc
 
 
 async def cast_vote(
@@ -19,13 +19,15 @@ async def cast_vote(
     *,
     event_id: uuid.UUID,
     voter_member: TenantMember,
-    kind: Literal["member", "ghost"],
     vote_kind: Literal["yes", "no"] = "yes",
 ) -> EventVote:
     """Insert a vote row; idempotent on duplicate (event_id, voter_member_id).
 
     If the voter already has a row, flip its `vote_kind` to the new answer
     instead of inserting a duplicate.
+
+    Every vote is from a logged-in member. Callers pass ``vote_kind``
+    directly.
     """
     stmt = select(Event).where(Event.id == event_id)
     event = (await db.execute(stmt)).scalar_one_or_none()
@@ -45,7 +47,7 @@ async def cast_vote(
     existing = (await db.execute(existing_stmt)).scalar_one_or_none()
     if existing:
         existing.vote_kind = vote_kind
-        existing.voted_at = datetime.now(timezone.utc)
+        existing.voted_at = now_utc()
         await db.flush()
         await db.refresh(existing)
         return existing
@@ -53,7 +55,6 @@ async def cast_vote(
     vote = EventVote(
         event_id=event_id,
         voter_member_id=voter_member.id,
-        voter_kind=kind,
         voter_name_snapshot=voter_member.name,
         voter_user_id=voter_member.user_id,
         vote_kind=vote_kind,

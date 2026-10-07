@@ -11,15 +11,18 @@ from app.shared.repository import SQLAlchemyRepository
 
 
 @pytest.mark.asyncio
-async def test_full_user_journey(async_client: AsyncClient):
+async def test_full_user_journey(async_client: AsyncClient, monkeypatch):
     """Test complete user journey."""
     # Register user
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={"email": "journey@example.com", "password": "Test123!", "name": "Test User", "phone": "0901234567"},  # pragma: allowlist secret
+    from tests.conftest import register_user_via_api
+    body = await register_user_via_api(
+        async_client,
+        email="journey@example.com",  # pragma: allowlist secret
+        name="Test User",
+        password="Test123!",  # pragma: allowlist secret
+        monkeypatch=monkeypatch,
     )
-    assert register_response.status_code == 200
-    token = register_response.json()["token"]
+    token = body["token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # Create tenant

@@ -595,7 +595,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-5 justify-center pt-12 w-full sm:w-auto relative z-20">
-              <Link href={user ? "/init" : "/register"} className="hero-cta w-full sm:w-auto relative group">
+              <Link href={user ? "/t/new" : "/register"} className="hero-cta w-full sm:w-auto relative group">
                 <div className="absolute -inset-2 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 rounded-full blur-lg opacity-40 group-hover:opacity-100 transition duration-500 animate-pulse-slow"></div>
                 <Button size="lg" className="relative w-full h-16 rounded-full px-10 text-lg font-black bg-card text-white hover:bg-muted shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] hover:-translate-y-1 transition-all flex items-center gap-3 dark:bg-card dark:text-foreground dark:hover:bg-muted">
                   {t("landing.hero.ctaStart")} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
@@ -869,19 +869,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                 </div>
               </div>
 
-              {/* Card 4: Ghost Members (Large but shifted) */}
-              <div className="md:col-span-2 group relative rounded-[2.5rem] border border-border bg-card/60 backdrop-blur-xl shadow-xl overflow-hidden hover:shadow-2xl hover:shadow-purple-500/10 transition-all duration-500 p-6 sm:p-8 flex flex-col justify-between items-end text-right dark:bg-card/60 dark:border-white/10">
-                <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-gradient-to-tr from-purple-500/5 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/3 group-hover:scale-110 transition-transform duration-1000" />
-                <div className="relative z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-card shadow-md border border-slate-100 flex items-center justify-center mb-4 sm:mb-6">
-                  <Smartphone className="w-5 h-5 sm:w-6 sm:h-6 text-purple-600" />
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground dark:text-white">Ghost Members</h3>
-                  <p className="text-muted-foreground text-base sm:text-lg max-w-md font-medium leading-relaxed">
-                    No app? No problem. Generate secure web payment links for players without the app to pay you instantly via precise QR codes.
-                  </p>
-                </div>
-              </div>
+              {/* Card 4 removed. */}
             </div>
           </div>
         </section>
@@ -984,7 +972,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
             <p className="text-muted-foreground text-base sm:text-lg md:text-xl font-medium mb-10 max-w-xl mx-auto dark:text-muted-foreground">
               {t("landing.footer.desc")}
             </p>
-            <Link href={user ? "/init" : "/register"}>
+            <Link href={user ? "/t/new" : "/register"}>
               <Button size="lg" className="h-16 px-10 rounded-full text-lg font-black bg-card text-white hover:bg-muted shadow-xl shadow-slate-900/20 dark:bg-card dark:text-foreground dark:hover:bg-muted">
                 {t("landing.footer.cta")}
               </Button>

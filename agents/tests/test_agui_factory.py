@@ -100,4 +100,5 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
         member_id=str(membership["member_id"]),
         db=fake_db,
         user_id=current_user.user_id,
+        telegram_chat_id=None,
     )

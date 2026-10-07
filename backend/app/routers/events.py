@@ -24,6 +24,7 @@ from app.services.events import conversion, votes
 from app.services.events.service import EventService
 from app.shared.dependencies import get_tenant_member
 from app.tasks.queue import ArqQueue
+from app.dependencies import get_verified_tenant_member
 
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/events", tags=["events"])
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/api/tenants/{tenant_id}/events", tags=["events"])
 async def create_event(
     tenant_id: uuid.UUID,
     data: EventCreate,
-    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> EventDetailResponse:
     service = EventService(db)
@@ -148,14 +149,13 @@ async def cast_vote(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     payload: EventVoteRequest = EventVoteRequest(),
-    member: Annotated[TenantMember, Depends(get_tenant_member)] = ...,
+    member: Annotated[TenantMember, Depends(get_verified_tenant_member)] = ...,
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
 ) -> dict:
     vote = await votes.cast_vote(
         db,
         event_id=event_id,
         voter_member=member,
-        kind="member",
         vote_kind=payload.vote_kind,
     )
     from app.schemas.event import EventVoteResponse

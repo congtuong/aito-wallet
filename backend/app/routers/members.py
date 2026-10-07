@@ -2,12 +2,10 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.schemas.member import MemberCreate, MemberResponse, MemberUpdate
-from app.services.activity_log import write_activity
+from app.schemas.member import MemberResponse, MemberUpdate
 from app.services.members.service import MemberService
 from app.services.members.balance import remaining_debt, credit as member_credit
 from app.shared.dependencies import get_tenant_member, get_admin_member
@@ -25,9 +23,6 @@ async def list_members(
     db: Annotated[AsyncSession, Depends(get_db)],
     q: Annotated[str | None, Query(description="Fuzzy match on name or phone")] = None,
     role: Annotated[str | None, Query(description="Exact match on member role")] = None,
-    is_ghost: Annotated[
-        bool | None, Query(description="Filter to ghost (true) or linked (false)")
-    ] = None,
     archived: Annotated[
         bool | None,
         Query(description="Include archived members. Default false (active only)."),
@@ -35,8 +30,8 @@ async def list_members(
 ):
     """List members of a tenant with their balances.
 
-    Supports fuzzy search on name/phone, plus role / ghost / archived
-    filters. Archived members are excluded by default.
+    Supports fuzzy search on name/phone, plus role and archived filters.
+    Archived members are excluded by default.
     """
     service = MemberService(db)
     items, total = await service.list(
@@ -45,7 +40,6 @@ async def list_members(
         page_size=params.page_size,
         q=q,
         role=role,
-        is_ghost=is_ghost,
         archived=archived,
     )
     responses = []
@@ -92,24 +86,6 @@ async def get_member(
     return resp
 
 
-@router.post("", response_model=MemberResponse, status_code=status.HTTP_201_CREATED)
-async def add_member(
-    tenant_id: uuid.UUID,
-    data: MemberCreate,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    """Add a new member to a tenant. Creates a ghost member if no user exists."""
-    service = MemberService(db)
-    member = await service.add(
-        tenant_id=tenant_id,
-        name=data.name,
-        phone=data.phone,
-        role=data.role,
-    )
-    return MemberResponse.model_validate(member)
-
-
 @router.patch("/{member_id}", response_model=MemberResponse)
 async def update_member(
     tenant_id: uuid.UUID,
@@ -118,7 +94,9 @@ async def update_member(
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Update a member's details."""
+    """Update a member's details. Use ``PUT /api/tenants/{id}/pin`` for
+    the tenant-level invite PIN instead.
+    """
     service = MemberService(db)
 
     # Build update dict from non-None values
@@ -150,40 +128,3 @@ async def remove_member(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-
-
-# ---------- Phase 09: admin member pin reset -------------------------------
-
-
-class MemberPinResetRequest(BaseModel):
-    pin: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
-
-
-@router.post(
-    "/{member_id}/pin/reset",
-    status_code=status.HTTP_200_OK,
-)
-async def reset_member_pin(
-    tenant_id: uuid.UUID,
-    member_id: uuid.UUID,
-    data: MemberPinResetRequest,
-    current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    """Admin reset of a member's ghost-portal PIN. Writes ``pin.reset`` audit."""
-    member = await db.get(TenantMember, member_id)
-    if member is None or member.tenant_id != tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
-        )
-
-    member.pin = data.pin
-    await db.flush()
-    await write_activity(
-        db=db,
-        tenant_id=tenant_id,
-        actor_id=current_member.id,
-        event="pin.reset",
-        payload={"member_id": str(member.id)},
-    )
-    return {"message": "PIN reset"}

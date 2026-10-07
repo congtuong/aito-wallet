@@ -8,7 +8,7 @@ share token, rotate token, read current token.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import Iterable
 
 from icalendar import Calendar, Event as ICalEvent
@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event
 from app.models.tenant import Tenant
+from app.shared.time import now_utc
 
 
 def build_feed(events: Iterable[Event], *, cal_name: str = "CourtPay Events") -> bytes:
@@ -32,7 +33,7 @@ def build_feed(events: Iterable[Event], *, cal_name: str = "CourtPay Events") ->
     for ev in events:
         ie = ICalEvent()
         ie.add("uid", f"{ev.id}@courtpay.local")
-        ie.add("dtstamp", datetime.now(timezone.utc))
+        ie.add("dtstamp", now_utc())
         ie.add("summary", ev.title)
         if ev.description:
             ie.add("description", ev.description)

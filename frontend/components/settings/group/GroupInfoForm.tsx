@@ -93,7 +93,7 @@ export function GroupInfoForm({
 
       <Separator />
 
-      <QrCard tenantId={tenantId} />
+      <QrCard tenantId={tenantId} tenantName={tenant.name} />
     </div>
   );
 }

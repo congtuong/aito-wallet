@@ -2,8 +2,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { GhostBadge } from "./GhostBadge";
-import { LinkedUserPill } from "./LinkedUserPill";
 import { MemberActivityTimeline } from "./MemberActivityTimeline";
 import { useLocale } from "@/lib/locale-context";
 import { History, Receipt, Trophy, UserCircle, Wallet } from "lucide-react";
@@ -28,6 +26,7 @@ interface Props {
   transfers: TransferResponse[];
   events: EventListResponse[];
   debtPairs: DebtPair[];
+  defaultTab?: "profile" | "activity" | "transfers" | "events" | "settle";
 }
 
 export function MemberDetailTabs({
@@ -36,12 +35,12 @@ export function MemberDetailTabs({
   transfers,
   events,
   debtPairs,
+  defaultTab = "profile",
 }: Props) {
   const { t } = useLocale();
-  const isGhost = member.user_id === null || member.user_id === undefined;
 
   return (
-    <Tabs defaultValue="profile" className="w-full">
+    <Tabs defaultValue={defaultTab} className="w-full">
       <TabsList className="flex flex-wrap h-auto p-1 rounded-lg bg-muted/40 border border-border">
         <TabsTrigger value="profile" className="gap-1.5">
           <UserCircle className="h-3.5 w-3.5" />
@@ -73,8 +72,6 @@ export function MemberDetailTabs({
           <CardContent className="p-5 space-y-4">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-semibold">{member.name}</h2>
-              {isGhost && <GhostBadge />}
-              {member.linked_user && <LinkedUserPill user={member.linked_user} />}
             </div>
             <dl className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
               <div className="space-y-1">

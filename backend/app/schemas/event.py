@@ -33,7 +33,6 @@ class EventVoteResponse(BaseModel):
     event_id: uuid.UUID
     voter_member_id: uuid.UUID
     voter_name_snapshot: str
-    voter_kind: str
     vote_kind: Literal["yes", "no"] = "yes"
     voted_at: datetime
 
@@ -107,7 +106,6 @@ class EventMemberRosterItem(BaseModel):
 
     member_id: uuid.UUID
     name: str
-    is_ghost: bool
     vote_kind: Literal["yes", "no"] | None = None
     voted_at: datetime | None = None
 

@@ -2,7 +2,7 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -18,12 +18,11 @@ from app.auth.password import hash_password, verify_password
 from app.config import settings
 from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
-from app.services.auth.email_service import (
+from app.services.auth.email_sender import (
     PasswordResetEmailSender,
-    SmtpPasswordResetEmailSender,
 )
-from app.services.members.service import MemberService
 from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
+from app.shared.time import now_naive_utc
 
 
 def _password_version_from_payload(payload: dict) -> int:
@@ -42,6 +41,15 @@ class PasswordResetDispatch:
     previous_token_invalidated_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class RegisterJoinResult:
+    """Outcome of an atomic register+join. ``member_id`` + ``tenant_id``
+    are populated only when ``register`` ran with share context."""
+
+    member_id: uuid.UUID | None
+    tenant_id: uuid.UUID | None
+
+
 class AuthService:
     def __init__(
         self,
@@ -51,8 +59,7 @@ class AuthService:
     ):
         self._repository = repository
         self._db = db
-        self._member_service = MemberService(db)
-        self._email_sender = email_sender or SmtpPasswordResetEmailSender()
+        self._email_sender = email_sender or PasswordResetEmailSender()
         self._password_reset_repository = SQLAlchemyRepository(PasswordResetToken, db)
 
     async def register(
@@ -61,27 +68,66 @@ class AuthService:
         password: str,
         name: str,
         phone: str | None = None,
-    ) -> User:
-        # Check if email already exists
-        existing = await self._repository.get_all(email=email)
-        if existing:
-            raise ValueError(f"Email {email} is already registered")
+        *,
+        share_token: str | None = None,
+        tenant_id: uuid.UUID | None = None,
+        pin: str | None = None,
+    ) -> tuple[User, "RegisterJoinResult"]:
+        """Register a new user and, optionally, attach to a tenant.
 
-        # Hash password and create user
-        password_hash = hash_password(password)
-        user = await self._repository.create(
-            email=email,
-            password_hash=password_hash,
-            name=name,
-            phone=phone,
-            webhook_secret=secrets.token_urlsafe(24),
+        Atomic register+join: when ``share_token`` + ``tenant_id`` are
+        present, the User and TenantMember are written in a single
+        transaction so a join failure rolls back the user creation.
+        Without them, ``register`` is direct signup only.
+
+        Returns ``(user, result)`` where ``result`` carries ``member_id``
+        + ``tenant_id`` when share context was provided, else both are
+        ``None``.
+        """
+        from app.services.tenants.service import TenantService
+
+        # The whole registration flow shares the session's autobegun
+        # transaction — ``get_db`` commits on success or rolls back on
+        # exception. We rollback explicitly on join failure so the User
+        # insert never leaks as an orphan row. Do not commit here: doing
+        # so would double-commit and break the production dependency.
+        try:
+            existing = await self._repository.get_all(email=email)
+            if existing:
+                raise ValueError(f"Email {email} is already registered")
+
+            password_hash = hash_password(password)
+            user = await self._repository.create(
+                email=email,
+                password_hash=password_hash,
+                name=name,
+                phone=phone,
+                webhook_secret=secrets.token_urlsafe(24),
+            )
+
+            member_id: uuid.UUID | None = None
+            joined_tenant_id: uuid.UUID | None = None
+
+            if share_token and tenant_id is not None:
+                tenant_service = TenantService(self._db)
+                member = await tenant_service.join(
+                    user.id,
+                    share_token=share_token,
+                    tenant_id=tenant_id,
+                    pin=pin,
+                )
+                member_id = member.id
+                joined_tenant_id = member.tenant_id
+
+            await self._db.flush()
+        except Exception:
+            await self._db.rollback()
+            raise
+
+        return user, RegisterJoinResult(
+            member_id=member_id,
+            tenant_id=joined_tenant_id,
         )
-
-        # Auto-link ghost members if phone is provided
-        if phone:
-            await self._member_service.auto_link_ghost(user.id, phone, name)
-
-        return user
 
     async def login(self, email: str, password: str) -> dict[str, str]:
         # Find user by email
@@ -213,7 +259,7 @@ class AuthService:
         user = users[0]
         raw_token = secrets.token_urlsafe(32)
         token_hash = self._hash_reset_token(raw_token)
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now_naive_utc()
         expires_at = now + timedelta(
             minutes=settings.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES
         )
@@ -272,8 +318,11 @@ class AuthService:
         )
 
     async def send_password_reset_email(self, dispatch: PasswordResetDispatch) -> None:
-        await self._email_sender.send_password_reset_email(
-            email=dispatch.email,
+        # ``PasswordResetEmailSender`` exposes ``send_to(to_email, **ctx)``
+        # rather than the old ``send_password_reset_email`` Protocol. The
+        # EmailSender ABC owns SMTP transport.
+        await self._email_sender.send_to(
+            to_email=dispatch.email,
             name=dispatch.name,
             reset_url=dispatch.reset_url,
         )
@@ -281,7 +330,7 @@ class AuthService:
     async def restore_password_reset_after_failed_delivery(
         self, dispatch: PasswordResetDispatch
     ) -> None:
-        restored_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        restored_at = now_naive_utc()
         async with self._db.begin_nested():
             await self._db.execute(
                 update(PasswordResetToken)
@@ -307,7 +356,7 @@ class AuthService:
 
     async def reset_password(self, token: str, new_password: str) -> None:
         token_hash = self._hash_reset_token(token)
-        consumed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        consumed_at = now_naive_utc()
 
         claim_result = await self._db.execute(
             update(PasswordResetToken)
@@ -367,7 +416,7 @@ class AuthService:
         if verify_password(new_password, user.password_hash):
             raise ValueError("New password must be different from current password")
 
-        changed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        changed_at = now_naive_utc()
         new_password_hash = hash_password(new_password)
 
         update_result = await self._db.execute(
@@ -403,4 +452,35 @@ class AuthService:
             "uq_password_reset_tokens_one_active_per_user" in message
             or "duplicate active token" in message
             or "unique constraint failed: password_reset_tokens.user_id" in message
+        )
+
+    async def register_or_login_oauth(
+        self,
+        *,
+        provider: str,
+        subject: str,
+        email: str,
+        name: str,
+        share_token: str | None = None,
+        tenant_id: uuid.UUID | None = None,
+        pin: str | None = None,
+    ) -> tuple[User, "RegisterJoinResult"]:
+        """OAuth stub — see ``VerificationService.register_or_login_oauth``.
+
+        Kept here as a thin re-export so callers can find the OAuth
+        surface on the same AuthService instance.
+        """
+        from app.services.auth.verification_service import (
+            VerificationService,
+        )
+
+        verification = VerificationService(self._db)
+        return await verification.register_or_login_oauth(
+            provider=provider,
+            subject=subject,
+            email=email,
+            name=name,
+            share_token=share_token,
+            tenant_id=tenant_id,
+            pin=pin,
         )

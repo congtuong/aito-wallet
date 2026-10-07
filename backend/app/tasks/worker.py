@@ -1,17 +1,24 @@
-"""ARQ worker — only the notification outbox cron remains.
+"""ARQ worker — notification outbox cron + verification email dispatch.
 
-Phase 04 of the outbox rewrite. The legacy per-event worker jobs
-(``send_notification_job``, ``send_bill_notification_job``,
-``send_debt_notification_job``) are deleted — the outbox cron
-(``process_notification_outbox``) handles all channel dispatch
-uniformly.
+Two scheduling surfaces coexist on the same worker:
+
+- **Crons** run periodically — ``process_notification_outbox`` (every
+  5s) and ``run_cleanup_unverified_users`` (daily 01:00 UTC).
+- **Functions** are enqueued by application code — currently only
+  ``send_verification_email_job`` (called by
+  ``VerificationService.send_code`` / ``resend_code``).
 """
 
 import logging
 
 from arq.connections import RedisSettings
+from arq.cron import CronJob
 
 from app.config import settings
+from app.services.auth.cleanup import (
+    run_cleanup_unverified_users,
+    send_verification_email_job,
+)
 from app.services.notifications.worker import process_notification_outbox
 
 
@@ -22,12 +29,46 @@ logger = logging.getLogger(__name__)
 class WorkerSettings:
     """Configuration class read by the ARQ CLI execution context."""
 
-    functions = []
+    functions = [send_verification_email_job]
     # Outbox drain — runs every 5 seconds, processes up to 100 rows per tick.
     cron_jobs = [
-        (
-            process_notification_outbox,
-            {"second": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]},
-        )
+        CronJob(
+            name="process_notification_outbox",
+            coroutine=process_notification_outbox,
+            month=None,
+            day=None,
+            weekday=None,
+            hour=None,
+            minute=None,
+            second={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
+            microsecond=0,
+            run_at_startup=False,
+            unique=False,
+            job_id=None,
+            timeout_s=None,
+            keep_result_s=None,
+            keep_result_forever=False,
+            max_tries=None,
+        ),
+        # Daily hard-delete of unverified rows older than 24h. Verified
+        # rows are never touched.
+        CronJob(
+            name="cleanup_unverified_users",
+            coroutine=run_cleanup_unverified_users,
+            month=None,
+            day=None,
+            weekday=None,
+            hour={1},
+            minute={0},
+            second={0},
+            microsecond=0,
+            run_at_startup=False,
+            unique=False,
+            job_id=None,
+            timeout_s=None,
+            keep_result_s=None,
+            keep_result_forever=False,
+            max_tries=None,
+        ),
     ]
     redis_settings = RedisSettings(host=settings.REDIS_HOST, port=settings.REDIS_PORT)

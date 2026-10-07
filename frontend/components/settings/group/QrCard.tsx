@@ -13,10 +13,11 @@ import { useLocale } from "@/lib/locale-context";
 
 interface QrCardProps {
   tenantId: string;
+  tenantName?: string;
   joinBaseUrl?: string;
 }
 
-export function QrCard({ tenantId, joinBaseUrl }: QrCardProps) {
+export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
   const { t } = useLocale();
   const [token, setToken] = useState<string | null>(null);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
@@ -26,7 +27,19 @@ export function QrCard({ tenantId, joinBaseUrl }: QrCardProps) {
   const origin =
     joinBaseUrl ??
     (typeof window !== "undefined" ? window.location.origin : "");
-  const joinUrl = token ? `${origin}/join/qr?t=${token}&tid=${tenantId}` : null;
+  // Canonical share-portal URL — same shape as the URL admins copy from
+  // the members page (`/t/{tid}/share?share_token=…`). Recipients land on
+  // the brand panel with the Onboard CTA; earlier `/join/qr?t=…&tid=…`
+  // shape worked via the legacy redirect stub but skipped the share page.
+  // `name` pre-fills the brand card on first paint before the tenant fetch
+  // resolves (purely cosmetic; the server payload remains the source of truth).
+  const joinUrl = token
+    ? `${origin}/t/${tenantId}/share?share_token=${encodeURIComponent(token)}${
+        tenantName
+          ? `&name=${encodeURIComponent(tenantName)}`
+          : ""
+      }`
+    : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -135,7 +148,7 @@ export function QrCard({ tenantId, joinBaseUrl }: QrCardProps) {
         <Button
           variant="outline"
           onClick={handleRotate}
-          disabled={isRotating || !token}
+          disabled={isRotating}
           className="w-full"
         >
           <RotateCw className="mr-2 h-4 w-4" />

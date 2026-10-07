@@ -34,17 +34,12 @@ jest.mock('@/lib/locale-context', () => ({
         'activity.empty': 'No activity yet.',
         'activity.loading': 'Loading…',
         'activity.filter.all': 'All events',
-        'activity.filter.pin.changed': 'Pin changed',
-        'activity.filter.pin.reset': 'Pin reset',
         'activity.filter.share_token.rotated': 'Share token rotated',
-        'activity.filter.ghost.linked': 'Ghost linked',
         'activity.filter.member.archived': 'Member archived',
         'activity.filter.member.restored': 'Member restored',
-        'activity.filter.member.merged': 'Member merged',
-        'activity.filter.member.unmerged': 'Member unmerged',
-        'activity.event.pin.changed': 'PIN changed',
-        'activity.event.pin.reset': 'PIN reset',
         'activity.event.share_token.rotated': 'Share token rotated',
+        'activity.event.member.archived': 'Member archived',
+        'activity.event.member.restored': 'Member restored',
       }
       return dict[key] || key
     },
@@ -58,11 +53,11 @@ import type { ActivityLogResponse, PaginatedData } from '@/lib/types'
 const baseEntry: ActivityLogResponse = {
   id: 'row-1',
   tenant_id: 'tenant-1',
-  member_id: 'member-1',
-  action: 'pin.changed',
-  entity_type: 'member',
-  entity_id: 'member-1',
-  changes: { member_id: 'member-1' },
+  member_id: null,
+  action: 'share_token.rotated',
+  entity_type: 'tenant',
+  entity_id: 'tenant-1',
+  changes: { tenant_id: 'tenant-1' },
   created_at: '2026-09-29T12:00:00Z',
 }
 
@@ -86,7 +81,7 @@ describe('ActivityFeed', () => {
     mockList.mockResolvedValueOnce(
       paginated([
         baseEntry,
-        { ...baseEntry, id: 'row-2', action: 'pin.reset' },
+        { ...baseEntry, id: 'row-2', action: 'member.archived' },
       ]),
     )
 
@@ -96,8 +91,8 @@ describe('ActivityFeed', () => {
       expect(mockList).toHaveBeenCalled()
     })
 
-    expect(await screen.findByText('pin.changed')).toBeInTheDocument()
-    expect(await screen.findByText('pin.reset')).toBeInTheDocument()
+    expect(await screen.findByText('share_token.rotated')).toBeInTheDocument()
+    expect(await screen.findByText('member.archived')).toBeInTheDocument()
   })
 
   test('shows an empty state when there are no entries', async () => {
@@ -113,12 +108,12 @@ describe('ActivityFeed', () => {
   test('passes an event filter to activityApi.list', async () => {
     mockList.mockResolvedValueOnce(paginated([baseEntry]))
 
-    render(<ActivityFeed tenantId="tenant-1" eventFilter="pin.changed" />)
+    render(<ActivityFeed tenantId="tenant-1" eventFilter="share_token.rotated" />)
 
     await waitFor(() => {
       expect(mockList).toHaveBeenCalledWith(
         'tenant-1',
-        expect.objectContaining({ event: 'pin.changed' }),
+        expect.objectContaining({ event: 'share_token.rotated' }),
       )
     })
   })

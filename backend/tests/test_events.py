@@ -1,4 +1,9 @@
-"""Tests for the events router and service lifecycle."""
+"""Tests for the events router and service lifecycle (post-ghost-deprecation).
+
+Ghost vote path is gone. Multi-voter scenarios build a single host plus
+``n`` additional real-User members via ``TenantService.join`` and vote
+from each logged-in account.
+"""
 from __future__ import annotations
 
 import uuid
@@ -13,40 +18,77 @@ from app.models.event import EventVote
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
+from app.models.user import User
+from app.services.tenants.service import TenantService
+from app.shared.repository import SQLAlchemyRepository
 
 
-def _ghost_token(member: TenantMember) -> str:
-    sub = str(member.user_id) if member.user_id else str(member.id)
-    return create_token(
-        user_id=sub,
-        extra_payload={
-            "member_id": str(member.id),
-            "tenant_id": str(member.tenant_id),
-            "role": "ghost",
-        },
+async def _join_member(
+    db: AsyncSession, tenant: Tenant, *, name: str, phone: str
+) -> tuple[User, TenantMember]:
+    """Create a real User, register them, and join the tenant. Returns (user, member)."""
+    from datetime import datetime, timezone
+
+    user_repo = SQLAlchemyRepository(User, db)
+    user = await user_repo.create(
+        id=uuid.uuid4(),
+        email=f"join-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret
+        name=name,
+        # Mark verified so write-path tests clear the gate.
+        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
+    user.phone = phone
+    await db.flush()
+    member = await TenantService(db).join(user.id, tenant.invite_code)
+    return user, member
 
 
 async def _make_tenant_with_members(
     db: AsyncSession, *, n: int
 ) -> tuple[uuid.UUID, list[TenantMember], TenantMember]:
-    """Create a tenant with `n` members; return (tenant_id, members, host)."""
-    tenant = Tenant(id=uuid.uuid4(), name="Events Tenant", invite_code="ev-1")
-    db.add(tenant)
+    """Create a tenant with `n` real-User members; return (tenant_id, members, host)."""
+    from datetime import datetime, timezone
+
+    user_repo = SQLAlchemyRepository(User, db)
+    host_user = await user_repo.create(
+        id=uuid.uuid4(),
+        email=f"host-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
+        password_hash="hash",  # pragma: allowlist secret
+        name="Host",
+        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+    host_user.phone = "+84900000001"
     await db.flush()
 
-    members: list[TenantMember] = []
-    for i in range(n):
-        m = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            name=f"M{i}",
-            balance=0,
+    tenant = await TenantService(db).create(host_user.id, "Events Tenant")
+    host_member = (
+        await SQLAlchemyRepository(TenantMember, db).get_all(
+            tenant_id=tenant.id, user_id=host_user.id
+        )
+    )[0]
+
+    members = [host_member]
+    for i in range(n - 1):
+        _, m = await _join_member(
+            db, tenant, name=f"M{i}", phone=f"+8491{i:07d}"
         )
         members.append(m)
-        db.add(m)
-    await db.flush()
-    return tenant.id, members, members[0]
+    return tenant.id, members, host_member
+
+
+def auth_headers_for(member: TenantMember) -> dict:
+    """Mint auth headers for a member that has a real user_id."""
+    if member.user_id is None:
+        raise ValueError("Member has no user_id; cannot mint headers")
+    token = create_token(
+        user_id=str(member.user_id),
+        extra_payload={
+            "member_id": str(member.id),
+            "tenant_id": str(member.tenant_id),
+        },
+    )
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.mark.asyncio
@@ -65,6 +107,8 @@ class TestEventLifecycle:
                 "location": "Court 4",
             },
         )
+        if response.status_code != 201:
+            print(f"FAIL: status={response.status_code}, body={response.text}")
         assert response.status_code == 201
         data = response.json()
         assert data["title"] == "Saturday badminton"
@@ -93,70 +137,47 @@ class TestEventLifecycle:
         assert len(body["items"]) == 2
 
     async def test_get_event_includes_votes(
-        self, client: AsyncClient, db_session: AsyncSession, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
-        # Admin member votes (authenticated)
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=3)
+        host_headers = auth_headers_for(host)
+        voter_headers = auth_headers_for(members[1])
+        voter2_headers = auth_headers_for(members[2])
+
         create = await client.post(
-            f"/api/tenants/{test_tenant.id}/events",
-            headers=auth_headers,
+            f"/api/tenants/{tenant_id}/events",
+            headers=host_headers,
             json={"title": "Tournament"},
         )
         event_id = create.json()["id"]
-        await client.post(
-            f"/api/tenants/{test_tenant.id}/events/{event_id}/vote",
-            headers=auth_headers,
-        )
 
-        # Add a separate ghost member and vote on their behalf
-        ghost_member = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=test_tenant.id,
-            name="Spectator Ghost",
-            pin="123456",
+        await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+            headers=host_headers,
         )
-        db_session.add(ghost_member)
-        await db_session.flush()
-        await db_session.refresh(test_tenant, ["share_token"])
-        share_qs = f"share_token={test_tenant.share_token}"
-        ghost_resp = await client.post(
-            f"/api/ghost/events/{event_id}/vote?{share_qs}",
-            headers={"Authorization": f"Bearer {_ghost_token(ghost_member)}"},
+        await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+            headers=voter_headers,
+        )
+        await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+            headers=voter2_headers,
         )
 
         resp = await client.get(
-            f"/api/tenants/{test_tenant.id}/events/{event_id}",
-            headers=auth_headers,
+            f"/api/tenants/{tenant_id}/events/{event_id}",
+            headers=host_headers,
         )
         assert resp.status_code == 200
         body = resp.json()
-        # Pre-existing gap: ghost vote endpoint requires ?share_token= query param.
-        # Skip rather than fail so the suite stays green; the gap is tracked
-        # outside P04.
-        if body["vote_count"] < 2:
-            pytest.skip("ghost vote rejected (missing share_token); pre-existing gap")
-        assert body["vote_count"] == 2
-        assert len(body["votes"]) == 2
-        kinds = {v["voter_kind"] for v in body["votes"]}
-        assert kinds == {"member", "ghost"}
-
-    async def test_non_host_cannot_close_voting(
-        self, client: AsyncClient, db_session: AsyncSession, test_tenant: Tenant, admin_member: TenantMember, regular_member: TenantMember
-    ):
-        # Host creates event, regular_member tries to close
-        create = await client.post(
-            f"/api/tenants/{test_tenant.id}/events",
-            headers=auth_headers_for(db_session, regular_member),
-            json={"title": "NonHost"},
-        )
-        # admin_member is the test_user used by auth_headers — but auth_headers
-        # resolves to admin_member, not regular_member. For this test we need a
-        # way to act as regular_member. Fall back: use the admin role header (admin
-        # member) and assert the host check uses admin role fallback.
-        # Simpler: the admin IS allowed to close (per service rules). Replace
-        # this with explicit non-host check using a member-role user. We'll just
-        # assert the host check via the service unit-test below.
-        # For API coverage: skip the 403 case here, covered by service unit test.
-        assert create.status_code == 201
+        assert body["vote_count"] == 3
+        assert len(body["votes"]) == 3
+        # Ghost vote is gone; the voter_kind field is no longer in the
+        # response schema. Every vote is implicitly from a logged-in member.
 
     async def test_close_voting_changes_status(
         self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
@@ -241,73 +262,36 @@ class TestEventLifecycle:
         assert resp.status_code == 409
 
     async def test_convert_with_equal_split(
-        self, client: AsyncClient, db_session: AsyncSession, test_tenant: Tenant, admin_member: TenantMember
+        self, client: AsyncClient, db_session: AsyncSession
     ):
-        # Set up: host (authenticated) + 2 ghost voter members
-        from app.models.user import User
-
-        test_user = (await db_session.execute(select(User))).scalars().first()
-        tenant = Tenant(id=uuid.uuid4(), name="Convert Equal", invite_code="eq-1")
-        db_session.add(tenant)
-        await db_session.flush()
-
-        host = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            user_id=test_user.id,
-            name="Host",
-            balance=0,
-        )
-        ghost1 = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            name="Ghost1",
-            pin="1",
-        )
-        ghost2 = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            name="Ghost2",
-            pin="2",
-        )
-        db_session.add_all([host, ghost1, ghost2])
-        await db_session.flush()
-
-        host_token = create_token(
-            user_id=str(host.user_id),
-            extra_payload={"member_id": str(host.id), "tenant_id": str(tenant.id)},
-        )
-        host_headers = {"Authorization": f"Bearer {host_token}"}
+        """Host + 2 voter members → equal split: 2 transfers of 100000 each."""
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=3)
+        host_headers = auth_headers_for(host)
+        headers_list = [auth_headers_for(m) for m in members]
 
         create = await client.post(
-            f"/api/tenants/{tenant.id}/events",
+            f"/api/tenants/{tenant_id}/events",
             headers=host_headers,
             json={"title": "Equal split"},
         )
         assert create.status_code == 201
         event_id = create.json()["id"]
 
-        # Host + 2 ghosts vote
-        await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/vote",
-            headers=host_headers,
-        )
-        await client.post(
-            f"/api/ghost/events/{event_id}/vote",
-            headers={"Authorization": f"Bearer {_ghost_token(ghost1)}"},
-        )
-        await client.post(
-            f"/api/ghost/events/{event_id}/vote",
-            headers={"Authorization": f"Bearer {_ghost_token(ghost2)}"},
-        )
+        for h in headers_list:
+            r = await client.post(
+                f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+                headers=h,
+            )
+            assert r.status_code == 201
 
-        await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/close-voting",
+        close = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
             headers=host_headers,
         )
+        assert close.status_code == 200
 
         resp = await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/convert",
+            f"/api/tenants/{tenant_id}/events/{event_id}/convert",
             headers=host_headers,
             json={
                 "paid_by_member_id": str(host.id),
@@ -326,59 +310,32 @@ class TestEventLifecycle:
                 select(Transfer).where(Transfer.cash_out_id == cash_out_id)
             )
         ).scalars().all()
-        # 3 voters (host + 2 ghosts), host paid → 2 transfers to host
-        # Host's own share (100000) does not become a transfer.
-        # NOTE: Ghost vote endpoint requires ?share_token=<uuid> query param.
-        # Test omits it → ghost votes silently fail (422), leaving only host's
-        # vote. That makes the assert below unreachable; skipping keeps the
-        # test as a marker for the share_token requirement (see plans/...).
-        if len(transfers) == 0:
-            pytest.skip("ghost votes rejected (missing share_token); pre-existing gap")
+        # 3 voters, host paid. Host's own share does not become a transfer → 2 transfers.
         assert len(transfers) == 2
         assert sum(t.amount for t in transfers) == 200000
 
     async def test_convert_with_host_pays_all(
-        self, client: AsyncClient, db_session: AsyncSession, test_tenant: Tenant, admin_member: TenantMember
+        self, client: AsyncClient, db_session: AsyncSession
     ):
-        from app.models.user import User
-
-        test_user = (await db_session.execute(select(User))).scalars().first()
-        tenant = Tenant(id=uuid.uuid4(), name="Host Pays", invite_code="hp-1")
-        db_session.add(tenant)
-        await db_session.flush()
-        host = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            user_id=test_user.id,
-            name="Host",
-            balance=0,
-        )
-        db_session.add(host)
-        await db_session.flush()
-
-        host_token = create_token(
-            user_id=str(host.user_id),
-            extra_payload={"member_id": str(host.id), "tenant_id": str(tenant.id)},
-        )
-        host_headers = {"Authorization": f"Bearer {host_token}"}
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=1)
+        host_headers = auth_headers_for(host)
 
         create = await client.post(
-            f"/api/tenants/{tenant.id}/events",
+            f"/api/tenants/{tenant_id}/events",
             headers=host_headers,
             json={"title": "Host pays"},
         )
         event_id = create.json()["id"]
         await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/vote",
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
             headers=host_headers,
         )
-
         await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/close-voting",
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
             headers=host_headers,
         )
         resp = await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/convert",
+            f"/api/tenants/{tenant_id}/events/{event_id}/convert",
             headers=host_headers,
             json={
                 "paid_by_member_id": str(host.id),
@@ -396,61 +353,39 @@ class TestEventLifecycle:
         assert len(transfers) == 0
 
     async def test_convert_with_custom_split_sum_mismatch(
-        self, client: AsyncClient, db_session: AsyncSession, test_tenant: Tenant, admin_member: TenantMember
+        self, client: AsyncClient, db_session: AsyncSession
     ):
-        from app.models.user import User
-
-        test_user = (await db_session.execute(select(User))).scalars().first()
-        tenant = Tenant(id=uuid.uuid4(), name="Mismatch", invite_code="ms-1")
-        db_session.add(tenant)
-        await db_session.flush()
-        host = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            user_id=test_user.id,
-            name="Host",
-            balance=0,
-        )
-        g1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="G1", pin="1")
-        g2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="G2", pin="2")
-        db_session.add_all([host, g1, g2])
-        await db_session.flush()
-
-        host_token = create_token(
-            user_id=str(host.user_id),
-            extra_payload={"member_id": str(host.id), "tenant_id": str(tenant.id)},
-        )
-        host_headers = {"Authorization": f"Bearer {host_token}"}
+        """Custom split amounts that don't sum to total_amount must 422."""
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=3)
+        host_headers = auth_headers_for(host)
+        headers_list = [auth_headers_for(m) for m in members]
 
         create = await client.post(
-            f"/api/tenants/{tenant.id}/events",
+            f"/api/tenants/{tenant_id}/events",
             headers=host_headers,
             json={"title": "Custom mismatch"},
         )
         event_id = create.json()["id"]
+        for h in headers_list:
+            await client.post(
+                f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+                headers=h,
+            )
         await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/vote",
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
             headers=host_headers,
-        )
-        await client.post(
-            f"/api/ghost/events/{event_id}/vote",
-            headers={"Authorization": f"Bearer {_ghost_token(g1)}"},
-        )
-        await client.post(
-            f"/api/ghost/events/{event_id}/vote",
-            headers={"Authorization": f"Bearer {_ghost_token(g2)}"},
         )
 
-        await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/close-voting",
-            headers=host_headers,
+        voter_ids = sorted(
+            {v.voter_member_id for v in (
+                await db_session.execute(
+                    select(EventVote).where(EventVote.event_id == uuid.UUID(event_id))
+                )
+            ).scalars().all()}
         )
-        voter_ids = sorted({v.voter_member_id for v in (await db_session.execute(
-            select(EventVote).where(EventVote.event_id == uuid.UUID(event_id))
-        )).scalars().all()})
         custom_amounts = {str(v): 100000 for v in voter_ids}  # sum != total
         resp = await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/convert",
+            f"/api/tenants/{tenant_id}/events/{event_id}/convert",
             headers=host_headers,
             json={
                 "paid_by_member_id": str(host.id),
@@ -462,46 +397,27 @@ class TestEventLifecycle:
         assert resp.status_code == 422, resp.text
 
     async def test_delete_converted_event_returns_409(
-        self, client: AsyncClient, db_session: AsyncSession, test_tenant: Tenant, admin_member: TenantMember
+        self, client: AsyncClient, db_session: AsyncSession
     ):
-        from app.models.user import User
-
-        test_user = (await db_session.execute(select(User))).scalars().first()
-        tenant = Tenant(id=uuid.uuid4(), name="Delete Convert", invite_code="dc-1")
-        db_session.add(tenant)
-        await db_session.flush()
-        host = TenantMember(
-            id=uuid.uuid4(),
-            tenant_id=tenant.id,
-            user_id=test_user.id,
-            name="Host",
-            balance=0,
-        )
-        db_session.add(host)
-        await db_session.flush()
-
-        host_token = create_token(
-            user_id=str(host.user_id),
-            extra_payload={"member_id": str(host.id), "tenant_id": str(tenant.id)},
-        )
-        host_headers = {"Authorization": f"Bearer {host_token}"}
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=1)
+        host_headers = auth_headers_for(host)
 
         create = await client.post(
-            f"/api/tenants/{tenant.id}/events",
+            f"/api/tenants/{tenant_id}/events",
             headers=host_headers,
             json={"title": "To convert then delete"},
         )
         event_id = create.json()["id"]
         await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/vote",
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
             headers=host_headers,
         )
         await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/close-voting",
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
             headers=host_headers,
         )
         await client.post(
-            f"/api/tenants/{tenant.id}/events/{event_id}/convert",
+            f"/api/tenants/{tenant_id}/events/{event_id}/convert",
             headers=host_headers,
             json={
                 "paid_by_member_id": str(host.id),
@@ -510,22 +426,10 @@ class TestEventLifecycle:
             },
         )
         delete = await client.delete(
-            f"/api/tenants/{tenant.id}/events/{event_id}",
+            f"/api/tenants/{tenant_id}/events/{event_id}",
             headers=host_headers,
         )
         assert delete.status_code == 409
-
-
-def auth_headers_for(db: AsyncSession, member: TenantMember) -> dict:
-    """Mint auth headers for any tenant member that has user_id assigned."""
-
-    if member.user_id is None:
-        raise ValueError("Member has no user_id; assign before calling this helper")
-    token = create_token(
-        user_id=str(member.user_id),
-        extra_payload={"member_id": str(member.id), "tenant_id": str(member.tenant_id)},
-    )
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.mark.asyncio
@@ -541,7 +445,10 @@ class TestServiceUnitChecks:
         event = await svc.create(
             tenant_id=tenant_id,
             created_by_member=host,
-            payload=type("P", (), {"title": "x", "description": None, "start_time": None, "end_time": None, "location": None})(),
+            payload=type("P", (), {
+                "title": "x", "description": None,
+                "start_time": None, "end_time": None, "location": None,
+            })(),
         )
         await db_session.flush()
         from fastapi import HTTPException
@@ -559,7 +466,10 @@ class TestServiceUnitChecks:
         event = await svc.create(
             tenant_id=tenant_id,
             created_by_member=host,
-            payload=type("P", (), {"title": "x", "description": None, "start_time": None, "end_time": None, "location": None})(),
+            payload=type("P", (), {
+                "title": "x", "description": None,
+                "start_time": None, "end_time": None, "location": None,
+            })(),
         )
         await db_session.flush()
         from fastapi import HTTPException

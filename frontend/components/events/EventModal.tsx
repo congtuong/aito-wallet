@@ -6,12 +6,10 @@ import {
   CalendarDays,
   CalendarPlus,
   Check,
-  Copy,
   ExternalLink,
   Loader2,
   MapPin,
   Pencil,
-  Share2,
   Trash2,
   UserCheck,
   Users,
@@ -27,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { EventStatusPill } from "@/components/events/EventStatusPill";
-import { eventApi, shareTokenApi } from "@/lib/api";
+import { eventApi } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
 import { useLocale } from "@/lib/locale-context";
 import { useDelayedUnmount } from "@/lib/hooks/use-delayed-unmount";
@@ -170,25 +168,6 @@ function EventMetaCard({
   intlLocale: string;
   t: (k: string) => string;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopyShareLink = async () => {
-    try {
-      const { share_token } = await shareTokenApi.get(tenantId);
-      if (!share_token) {
-        toast.error(t("events.subscribe.invalidLink"));
-        return;
-      }
-      const url = `${window.location.origin}/t/${tenantId}/share/events/${ev.id}?share_token=${encodeURIComponent(share_token)}`;
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      toast.success(t("events.subscribe.copied"));
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch (err) {
-      console.error(err);
-      toast.error(t("events.subscribe.copyFailed"));
-    }
-  };
 
   return (
     <div className="rounded-xl border border-border bg-background/60 p-4 space-y-3">
@@ -224,25 +203,9 @@ function EventMetaCard({
           <span className="truncate">{ev.location}</span>
         </MetaRow>
       )}
-      {/* Voting share link — only meaningful while voting is open. Once
-          closed/converted/cancelled the URL still works but is no longer
-          actionable, so hide it to reduce clutter. */}
-      {ev.status === "open" && (
-        <MetaRow icon={<Share2 className="h-3.5 w-3.5" />}>
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-          >
-            {copied ? (
-              <Check className="h-3 w-3" />
-            ) : (
-              <Copy className="h-3 w-3" />
-            )}
-            {t("events.subscribe.shareLink")}
-          </button>
-        </MetaRow>
-      )}
+      {/* Share link removed: per-event voting is tenant-member-only.
+          The SubscribeIcalDialog remains as the only way to share event
+          timing externally. */}
       {ev.status === "converted" && ev.cash_out_id && (
         <a
           href={`/t/${tenantId}/finance?cashOut=${ev.cash_out_id}`}
@@ -411,9 +374,9 @@ function EventVoterBreakdown({
   pendingMembers,
   t,
 }: {
-  yesVoters: { id: string; name: string; kind?: string }[];
-  noVoters: { id: string; name: string; kind?: string }[];
-  pendingMembers: { id: string; name: string; isGhost: boolean }[];
+  yesVoters: { id: string; name: string }[];
+  noVoters: { id: string; name: string }[];
+  pendingMembers: { id: string; name: string }[];
   t: (k: string) => string;
 }) {
   return (
@@ -431,7 +394,7 @@ function EventVoterBreakdown({
           empty="—"
         >
           {yesVoters.map((v) => (
-            <VoterRow key={v.id} name={v.name} ghost={v.kind === "ghost"} />
+            <VoterRow key={v.id} name={v.name} />
           ))}
         </RosterColumn>
         <RosterColumn
@@ -441,7 +404,7 @@ function EventVoterBreakdown({
           empty="—"
         >
           {noVoters.map((v) => (
-            <VoterRow key={v.id} name={v.name} ghost={v.kind === "ghost"} />
+            <VoterRow key={v.id} name={v.name} />
           ))}
         </RosterColumn>
         <RosterColumn
@@ -451,11 +414,7 @@ function EventVoterBreakdown({
           empty="—"
         >
           {pendingMembers.map((m) => (
-            <VoterRow
-              key={m.id}
-              name={m.name}
-              ghost={m.isGhost}
-            />
+            <VoterRow key={m.id} name={m.name} />
           ))}
         </RosterColumn>
       </div>
@@ -523,16 +482,13 @@ function RosterColumn({
   );
 }
 
-function VoterRow({ name, ghost }: { name: string; ghost?: boolean }) {
+function VoterRow({ name }: { name: string }) {
   return (
     <li className="flex items-center gap-1.5 truncate text-foreground/85">
       <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground uppercase">
         {(name[0] || "?").trim()}
       </span>
       <span className="truncate">{name}</span>
-      {ghost && (
-        <span className="text-[9px] text-muted-foreground">(guest)</span>
-      )}
     </li>
   );
 }
@@ -887,18 +843,18 @@ export function EventModal({
   const yesVoters = (event?.votes ?? []).filter((v) => v.vote_kind === "yes");
   const noVoters = (event?.votes ?? []).filter((v) => v.vote_kind === "no");
 
-  let pendingMembers: Array<{ id: string; name: string; isGhost: boolean }> = [];
+  let pendingMembers: Array<{ id: string; name: string }> = [];
   if (roster.length > 0) {
     pendingMembers = roster
       .filter((r) => r.vote_kind === null)
-      .map((r) => ({ id: r.member_id, name: r.name, isGhost: r.is_ghost }));
+      .map((r) => ({ id: r.member_id, name: r.name }));
   } else if (memberLookup) {
     const votedMemberIds = new Set(
       (event?.votes ?? []).map((v) => v.voter_member_id),
     );
     pendingMembers = Object.values(memberLookup)
       .filter((m) => !votedMemberIds.has(m.id))
-      .map((m) => ({ id: m.id, name: m.name, isGhost: m.user_id === null }));
+      .map((m) => ({ id: m.id, name: m.name }));
   }
 
   const readOnly = mode === "view" && !editing;
@@ -985,12 +941,10 @@ export function EventModal({
                     yesVoters={yesVoters.map((v) => ({
                       id: v.id,
                       name: v.voter_name_snapshot,
-                      kind: v.voter_kind,
                     }))}
                     noVoters={noVoters.map((v) => ({
                       id: v.id,
                       name: v.voter_name_snapshot,
-                      kind: v.voter_kind,
                     }))}
                     pendingMembers={pendingMembers}
                     t={t}

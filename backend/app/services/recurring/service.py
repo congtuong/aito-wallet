@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +16,7 @@ from app.services.cash_outs.equal_split import EqualSplit
 from app.services.cash_outs.percentage_split import PercentageSplit
 from app.services.cash_outs.service import CashOutService
 from app.shared.activity import log_activity
+from app.shared.time import now_utc
 
 
 logger = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ class RecurringService:
 
     async def list_due(self) -> list[RecurringCashOut]:
         """List all active recurring cash outs that are due for execution."""
-        now = datetime.now(timezone.utc)
+        now = now_utc()
         # Handle SQLite naive datetimes by ensuring aware comparison
         # In a real PostgreSQL app, this is handled by the DB driver.
         stmt = select(RecurringCashOut).where(
@@ -272,7 +273,7 @@ class RecurringService:
             tenant_id=tenant_id,
             created_by=recurring.created_by,
             paid_by=recurring.paid_by,
-            title=f"{recurring.title} (Recurring {datetime.now().strftime('%Y-%m-%d')})",
+            title=f"{recurring.title} (Recurring {now_utc().strftime('%Y-%m-%d')})",
             category=recurring.category,
             line_items_data=line_items,
             discount_amount=recurring.discount_amount,
@@ -446,7 +447,7 @@ class RecurringService:
 
     def _calculate_next_run(self, cron_pattern: str) -> datetime:
         """Calculate the next run date based on cron pattern."""
-        now = datetime.now(timezone.utc)
+        now = now_utc()
         parts = cron_pattern.split(":")
 
         if len(parts) != 2:

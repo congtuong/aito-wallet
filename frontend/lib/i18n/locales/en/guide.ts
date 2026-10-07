@@ -10,9 +10,9 @@ export const guide = {
   "guide.step1.tip2": "You can manage multiple groups",
 
   "guide.step2.title": "Step 2: Add Members",
-  "guide.step2.desc": "You don't need everyone to sign up immediately. Add 'Ghost Members' to start tracking debts right away.",
-  "guide.step2.tip1": "Use ghost members for guest players",
-  "guide.step2.tip2": "History auto-links when they sign up later",
+  "guide.step2.desc": "Invite your friends to the group. New members get their own account and join instantly via the share link.",
+  "guide.step2.tip1": "Share the invite link from group settings",
+  "guide.step2.tip2": "Everyone signs up with their own account",
 
   "guide.step3.title": "Step 3: Record an Expense",
   "guide.step3.desc": "Bought shuttles? Booked a court? Log a 'Cash Out' and pick how to split the cost.",

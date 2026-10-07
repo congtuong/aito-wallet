@@ -183,7 +183,7 @@ export function AppSidebar({
             ))}
             <DropdownMenuSeparator className="opacity-50" />
             <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-primary/10 group">
-              <Link href="/init" className="flex items-center gap-3">
+              <Link href="/t/new" className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Plus className="h-4 w-4 text-primary" />
                 </div>

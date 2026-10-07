@@ -3,11 +3,14 @@
 import { Suspense, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronRight, Loader2, Lock } from "lucide-react";
+import { Check, ChevronRight, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { clearShareToken, getShareToken } from "@/lib/share-token";
+import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
+import { useAuth } from "@/lib/auth";
+import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
+import { clearShareToken, getShareToken, captureShareTokenFromUrl } from "@/lib/share-token";
 import { useLocale } from "@/lib/locale-context";
 
 function ShareLandingInner() {
@@ -16,11 +19,27 @@ function ShareLandingInner() {
   const searchParams = useSearchParams();
   const tenantId = params.tenantId as string;
   const { t } = useLocale();
+  // Phase 09 — adaptive CTA. If the visitor is already signed in to the
+  // tenant the share link points at, send them straight to the dashboard
+  // instead of forcing a register re-run. useCurrentTenant reads the
+  // last-visited tenant id from storage and stays in sync with the URL.
+  const { user } = useAuth();
+  const { storedTenantId } = useCurrentTenant();
+  const isReturningMember = user != null && storedTenantId === tenantId;
 
   // Resolve the stored share token lazily on mount. The share landing is
-  // tenant-scoped (`/t/[tenantId]/share`), so `tenantId` is stable for
-  // the lifetime of this page — no need to re-run on every render.
+  // tenant-scoped (`/t/[tenantId]/share`), so `tenantId` is stable for the
+  // lifetime of this page — no need to re-run on every render.
+  //
+  // First-visit recipients arrive with `?share_token=…` in the URL but an
+  // empty localStorage; without `captureShareTokenFromUrl` the page would
+  // show the "missing link" EmptyState and the recipient could never join.
+  // `captureShareTokenFromUrl` writes the URL token to storage (and the
+  // cookie mirror) without stripping it from the address bar, so back /
+  // refresh / bookmark keep working.
   const [hasToken] = useState<boolean>(() => {
+    const captured = captureShareTokenFromUrl(tenantId);
+    if (captured !== null) return true;
     const token = getShareToken(tenantId);
     if (token === null) {
       clearShareToken(tenantId);
@@ -71,61 +90,84 @@ function ShareLandingInner() {
     router.push(`/register?${search.toString()}`);
   };
 
+  const handleOpenDashboard = () => {
+    router.push(`/t/${tenantId}/dashboard`);
+  };
+
+  const handlePinSignIn = () => {
+    const shareToken = getShareToken(tenantId);
+    if (!shareToken) {
+      toast.error(t("share.missingLinkDesc"));
+      return;
+    }
+    // PIN path is for existing members (ghost or real-user). Falls
+    // through to /share/pin which gates on the same share_token.
+    const search = new URLSearchParams({ share_token: shareToken });
+    if (tenantName && tenantName !== t("share.tenantFallback")) {
+      search.set("name", tenantName);
+    }
+    router.push(`/t/${tenantId}/share/pin?${search.toString()}`);
+  };
+
   return (
-    <div className="min-h-screen bg-background selection:bg-primary/10">
-      <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-h-screen">
-        <aside className="relative bg-primary/5 border-b lg:border-b-0 lg:border-r border-primary/10 px-6 py-8 lg:px-12 lg:py-16 flex flex-col justify-between gap-10">
-          <div>
-            <p className="inline-block px-3 py-1 rounded-full bg-primary/10 border border-primary/15 text-[11px] font-bold tracking-[0.18em] uppercase text-primary">
-              {t("share.badmintonManagement")}
+    <PublicSplitLayout
+      eyebrow={t("share.badmintonManagement")}
+      heading={t("share.title")}
+      body={t("share.subtitle")}
+      footer={tenantName}
+    >
+      <Card className="border-primary/10 shadow-lg shadow-primary/[0.02] bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
+        <CardContent className="p-6 lg:p-8 space-y-6">
+          <div className="space-y-1">
+            <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
+              {t("share.eyebrow")}
             </p>
-            <h1 className="mt-6 text-4xl lg:text-6xl font-serif font-black tracking-tighter leading-[0.95]">
-              {t("share.title")}
-            </h1>
-            <p className="mt-4 text-muted-foreground text-base lg:text-lg max-w-md leading-relaxed">
-              {t("share.subtitle")}
+            <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
+              {t("share.heading")}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {t("share.body")}
             </p>
           </div>
-          <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground truncate">
-            {tenantName}
+
+          {/* Phase 09: primary CTA adapts. New visitors get the join flow;
+              returning members land straight on their dashboard. */}
+          <Button
+            type="button"
+            variant="primary-glow"
+            className="w-full h-14 text-base font-bold rounded-xl"
+            onClick={isReturningMember ? handleOpenDashboard : handleJoin}
+            data-testid={isReturningMember ? "open-dashboard-cta" : "join-cta"}
+          >
+            {isReturningMember ? t("share.ctaOpen") : t("share.cta")}
+            <ChevronRight className="ml-2 h-5 w-5" />
+          </Button>
+
+          {/* Only show the PIN fallback to new visitors; returning members
+              don't need a second sign-in path. */}
+          {!isReturningMember ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full h-11 text-sm font-medium rounded-xl"
+              onClick={handlePinSignIn}
+              data-testid="open-pin-cta"
+            >
+              {t("share.openPin")}
+            </Button>
+          ) : null}
+
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80 justify-center">
+            <Check className="h-3 w-3 text-primary" />
+            <span data-testid="share-saved-hint">{t("share.savedOnDevice")}</span>
+          </div>
+
+          <p className="text-center text-xs text-muted-foreground/80">
+            {t("share.legal")}
           </p>
-        </aside>
-
-        <main className="px-6 py-8 lg:px-12 lg:py-16 flex items-start lg:items-center justify-center">
-          <div className="w-full max-w-md">
-            <Card className="border-primary/10 shadow-lg shadow-primary/[0.02] bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
-              <CardContent className="p-6 lg:p-8 space-y-6">
-                <div className="space-y-1">
-                  <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
-                    {t("share.eyebrow")}
-                  </p>
-                  <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
-                    {t("share.heading")}
-                  </h2>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {t("share.body")}
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="primary-glow"
-                  className="w-full h-14 text-base font-bold rounded-xl"
-                  onClick={handleJoin}
-                >
-                  {t("share.cta")}
-                  <ChevronRight className="ml-2 h-5 w-5" />
-                </Button>
-
-                <p className="text-center text-xs text-muted-foreground/80">
-                  {t("share.legal")}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </main>
-      </div>
-    </div>
+        </CardContent>
+      </Card>
+    </PublicSplitLayout>
   );
 }
 

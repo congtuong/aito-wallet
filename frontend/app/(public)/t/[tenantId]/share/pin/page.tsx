@@ -1,0 +1,235 @@
+"use client";
+
+import { Suspense, useState, type FormEvent } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ChevronRight, Loader2, Lock, KeyRound } from "lucide-react";
+import { toast } from "sonner";
+import gsap from "gsap";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { OtpInput } from "@/components/ui/otp-input";
+import { LockoutCountdown } from "@/components/share/LockoutCountdown";
+import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
+import { ApiError, authApi, setTokens } from "@/lib/api";
+import { getShareToken } from "@/lib/share-token";
+import { useLocale } from "@/lib/locale-context";
+import { useGsapContext } from "@/lib/motion/gsap-context";
+import { D, E, PRESETS, STAGGER } from "@/lib/motion/tokens";
+
+// Error → i18n key map. The backend's `_GHOST_LOGIN_STATUS_MAP` is the
+// source of truth for these codes.
+const ERROR_TOAST_KEY: Record<string, string> = {
+  invalid_pin: "share.pin.toast.invalidPin",
+  locked: "share.pin.toast.locked",
+  rate_limited: "share.pin.toast.rateLimited",
+  pin_required: "share.pin.toast.pinRequired",
+  archived: "share.pin.toast.archived",
+};
+
+function SharePinInner() {
+  const router = useRouter();
+  const params = useParams<{ tenantId: string }>();
+  const searchParams = useSearchParams();
+  const { t } = useLocale();
+
+  // The PIN page sits behind the same share-token gate as the landing.
+  // Prefer the URL (?share_token=…) so the page is shareable as a deep
+  // link; fall back to the localStorage mirror set by the landing.
+  const tenantId = params.tenantId;
+  const urlShareToken = searchParams.get("share_token");
+  const urlMemberId = searchParams.get("member_id");
+  const shareToken = urlShareToken ?? getShareToken(tenantId) ?? "";
+  const tenantName =
+    searchParams.get("name") ?? t("share.tenantFallback");
+
+  const [memberId, setMemberId] = useState(urlMemberId ?? "");
+  const [pin, setPin] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [locked, setLocked] = useState(false);
+  // Captures the moment the backend returned 423 so the countdown starts
+  // from the actual lock event, not from a later re-render. Re-set on
+  // every lock transition so a fresh lockout restarts the timer cleanly.
+  const [lockedAt, setLockedAt] = useState<number | null>(null);
+
+  // Entrance + per-field stagger + press feedback. All animations are
+  // scoped to ``formRef`` via the context helper, so selectors don't
+  // leak past the page. Tokens (D, E, STAGGER, PRESETS) come from
+  // ``lib/motion`` — no raw durations/easings inline.
+  const formRef = useGsapContext<HTMLFormElement>((ctx) => {
+    if (!formRef.current) return;
+    gsap.from(formRef.current, {
+      opacity: 0,
+      y: 8,
+      duration: D.entrance,
+      ease: E.expo,
+    });
+    gsap.from("[data-pin-field]", {
+      opacity: 0,
+      y: 12,
+      duration: D.base,
+      ease: E.expo,
+      stagger: STAGGER,
+      delay: D.fast,
+    });
+    ctx.add("press", (target: Element) =>
+      gsap.fromTo(
+        target,
+        { scale: 0.96 },
+        { ...PRESETS.PRESS, scale: 1 },
+      ),
+    );
+  });
+
+  if (!shareToken) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-6">
+        <EmptyState
+          icon={<Lock className="h-10 w-10" />}
+          title={t("share.pin.missingToken.title")}
+          body={t("share.pin.missingToken.body")}
+          primaryCta={{ label: t("share.missingLinkCta"), href: "/" }}
+        />
+      </div>
+    );
+  }
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pin.length !== 6 || !memberId.trim()) return;
+    setSubmitting(true);
+    try {
+      const result = await authApi.ghostLogin({
+        share_token: shareToken,
+        member_id: memberId.trim(),
+        pin,
+      });
+      // Persist tokens like the password login flow. The page never
+      // reads them back — the global AuthProvider picks them up via
+      // the ``auth-token-updated`` event.
+      setTokens(result.access_token, result.refresh_token);
+      toast.success(t("share.pin.toast.success"));
+      router.push(`/t/${tenantId}/dashboard`);
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? ERROR_TOAST_KEY[error.message] ?? error.message
+          : "share.pin.toast.networkError";
+      toast.error(t(message));
+      if (error instanceof ApiError && error.status === 423) {
+        setLocked(true);
+        setLockedAt(Date.now());
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <PublicSplitLayout
+      eyebrow={t("share.badmintonManagement")}
+      heading={t("share.title")}
+      body={t("share.subtitle")}
+      footer={tenantName}
+    >
+      <Card className="w-full border-primary/10 shadow-lg shadow-primary/[0.02] bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
+        <CardContent className="p-6 lg:p-8 space-y-6">
+          <div className="space-y-1">
+            <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
+              {t("share.pin.eyebrow")}
+            </p>
+            <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
+              {t("share.pin.heading")}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {t("share.pin.body")}
+            </p>
+          </div>
+
+          <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2" data-pin-field>
+              <Label htmlFor="member_id">
+                {t("share.pin.memberIdLabel")}
+              </Label>
+              <Input
+                id="member_id"
+                name="member_id"
+                data-testid="pin-member-id"
+                value={memberId}
+                onChange={(e) => setMemberId(e.target.value)}
+                placeholder={t("share.pin.memberIdPlaceholder")}
+                disabled={locked || submitting}
+                required
+              />
+            </div>
+
+            <div className="space-y-2" data-pin-field>
+              <Label htmlFor="pin">{t("share.pin.pinLabel")}</Label>
+              <OtpInput
+                ariaLabel={t("share.pin.pinLabel")}
+                length={6}
+                value={pin}
+                onChange={setPin}
+                disabled={locked || submitting}
+                data-testid="pin-input"
+                cellClassName={`h-12 sm:h-14 ${locked || submitting ? "opacity-50" : ""}`}
+              />
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary-glow"
+              className="w-full h-14 text-base font-bold rounded-xl"
+              data-testid="pin-submit"
+              disabled={submitting || locked || pin.length !== 6 || !memberId.trim()}
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  {t("share.pin.submitting")}
+                </>
+              ) : (
+                <>
+                  <KeyRound className="mr-2 h-5 w-5" />
+                  {t("share.pin.submit")}
+                  <ChevronRight className="ml-2 h-5 w-5" />
+                </>
+              )}
+            </Button>
+          </form>
+
+          {locked && lockedAt ? (
+            <LockoutCountdown
+              lockedAt={lockedAt}
+              onExpire={() => {
+                setLocked(false);
+                setLockedAt(null);
+              }}
+            />
+          ) : null}
+
+          <p className="text-center text-xs text-muted-foreground/80">
+            {t("share.legal")}
+          </p>
+        </CardContent>
+      </Card>
+    </PublicSplitLayout>
+  );
+}
+
+export default function SharePinPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+          <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
+        </div>
+      }
+    >
+      <SharePinInner />
+    </Suspense>
+  );
+}

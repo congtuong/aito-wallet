@@ -26,6 +26,7 @@ import { SlideOver } from "@/components/motion/SlideOver";
 import { MembersListView } from "@/components/members/MembersListView";
 import { MembersBalancesView } from "@/components/members/MembersBalancesView";
 import { MemberEditForm } from "@/components/members/MemberEditForm";
+import { CreateMemberForm } from "@/components/members/CreateMemberForm";
 import {
   MemberListToolbar,
   type MemberFilter,
@@ -62,6 +63,10 @@ export default function MembersPage({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [filter, setFilter] = useState<MemberFilter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Deep-link `?new=1` opens the create slide-over. Mirrors the edit
+  // pattern so the empty-state CTA / share-link path can land directly
+  // on the new-member flow without a dedicated full-page form.
+  const [creating, setCreating] = useState(false);
   const [settleModalOpen, setSettleModalOpen] = useState(false);
   const [targetMemberId, setTargetMemberId] = useState<string | null>(null);
   const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
@@ -81,6 +86,16 @@ export default function MembersPage({
       setEditingId(editParam);
       const next = new URLSearchParams(searchParams.toString());
       next.delete("edit");
+      const qs = next.toString();
+      router.replace(qs ? `?${qs}` : window.location.pathname, {
+        scroll: false,
+      });
+    }
+    const newParam = searchParams?.get("new");
+    if (newParam === "1") {
+      setCreating(true);
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("new");
       const qs = next.toString();
       router.replace(qs ? `?${qs}` : window.location.pathname, {
         scroll: false,
@@ -127,6 +142,20 @@ export default function MembersPage({
     if (filter === "members") return m.user_id != null;
     return true;
   });
+
+  // Empty-state resolution for the list view. Three surfaces:
+  //   * `no-members` — tenant is brand new, no filter active
+  //   * `all-archived` — filter=archived and nothing left to show
+  //   * `no-matches` — search/filter zeroed the visible list
+  const hasActiveFilter = filter !== "all" || debouncedQuery.trim().length > 0;
+  const isEmpty = !members.loading && filteredMembers.length === 0;
+  const emptyVariant: "no-members" | "all-archived" | "no-matches" = !isEmpty
+    ? "no-matches"
+    : members.totalPages === 0 && !hasActiveFilter
+      ? "no-members"
+      : filter === "archived"
+        ? "all-archived"
+        : "no-matches";
 
   const fetchDebtPairs = useCallback(
     async (memberId: string) => {
@@ -298,6 +327,13 @@ export default function MembersPage({
             <MembersListView
               members={filteredMembers}
               loading={members.loading}
+              tenantId={tenantId}
+              emptyVariant={emptyVariant}
+              hasActiveFilter={hasActiveFilter}
+              onClearFilter={() => {
+                setFilter("all");
+                setSearchQuery("");
+              }}
               onMemberClick={handleMemberClick}
               onEdit={setEditingId}
               onSettle={openSettleModal}
@@ -443,6 +479,11 @@ export default function MembersPage({
         memberId={detailMemberId}
         open={detailMemberId !== null}
         onClose={() => setDetailMemberId(null)}
+        onEdit={(id) => {
+          setEditingId(id);
+          setDetailMemberId(null);
+        }}
+        onDelete={handleDelete}
       />
 
       <SlideOver
@@ -461,6 +502,21 @@ export default function MembersPage({
             onClose={() => setEditingId(null)}
           />
         )}
+      </SlideOver>
+
+      <SlideOver
+        open={creating}
+        onClose={() => setCreating(false)}
+        side="right"
+      >
+        <CreateMemberForm
+          tenantId={tenantId}
+          onCreated={() => {
+            members.refresh();
+            setCreating(false);
+          }}
+          onClose={() => setCreating(false)}
+        />
       </SlideOver>
     </div>
   );

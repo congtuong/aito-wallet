@@ -20,6 +20,18 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Deep-link: `/members/new` opens the create slide-over on the list.
+  // Same pattern as `?edit=` above — keeps the create flow a single
+  // surface (the side panel) instead of a dedicated full-page form.
+  const newMatch = pathname.match(/^\/t\/([^/]+)\/members\/new$/);
+  if (newMatch) {
+    const [, tenantId] = newMatch;
+    const url = request.nextUrl.clone();
+    url.pathname = `/t/${tenantId}/members`;
+    url.search = "?new=1";
+    return NextResponse.redirect(url);
+  }
+
   // Auth gating. Only run for `(app)` and `/profile` — leave `(public)`
   // and `(auth)` groups alone so login / register / share landing work
   // without a cookie.

@@ -346,6 +346,24 @@ export const authApi = {
     })
   },
 
+  /**
+   * PIN-based login for any active tenant member — works for ghost rows
+   * (``user_id IS NULL``) and as the alternate auth for real-user members
+   * who don't want to use their password. Returns the same AuthResponse
+   * shape as password login so the caller can persist the session the
+   * usual way.
+   */
+  ghostLogin(data: {
+    share_token: string;
+    member_id: string;
+    pin: string;
+  }): Promise<AuthResponse> {
+    return request('/api/auth/ghost-login', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
   refresh(refreshToken: string): Promise<AuthResponse> {
     return request('/api/auth/refresh', {
       method: 'POST',
@@ -523,6 +541,14 @@ export const memberApi = {
 
   restore(tenantId: string, memberId: string): Promise<MemberResponse> {
     return request(`/api/tenants/${tenantId}/members/${memberId}/restore`, {
+      method: 'POST',
+    })
+  },
+
+  /** Admin-only: generate a fresh PIN for a member. Returns the
+   *  plaintext PIN — the backend never stores or returns it again. */
+  resetPin(tenantId: string, memberId: string): Promise<{ member_id: string; pin: string }> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}/reset-pin`, {
       method: 'POST',
     })
   },

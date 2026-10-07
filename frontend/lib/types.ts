@@ -22,6 +22,11 @@ export interface VerifyCodeRequest {
   share_token?: string
   tenant_id?: string
   pin?: string
+  // Optional E.164 phone. Required for the share-context register path
+  // to trigger the ghost-row phone-match merge: the new user inherits
+  // the share tenant's matching ghost row, which carries the
+  // member-side balance/debt history.
+  phone?: string
 }
 
 export interface ResendCodeRequest {
@@ -158,7 +163,9 @@ export interface MemberUpdate {
 export interface MemberResponse {
   id: string
   tenant_id: string
-  user_id: string
+  /** Null for ghost rows (``user_id IS NULL``). Set once a real user
+   *  registers with a matching phone and the row is linked. */
+  user_id: string | null
   name: string
   phone?: string | null
   balance: number
@@ -170,6 +177,9 @@ export interface MemberResponse {
   archived_at?: string | null
   /** Optional reason captured at archive time. */
   archived_reason?: string | null
+  /** Marker — non-null when the member has a PIN configured (ghost or
+   *  real-user alternate auth). Never contains the plaintext hash. */
+  pin_hash?: string | null
 }
 
 // --- Payments ---

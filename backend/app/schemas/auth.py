@@ -37,6 +37,7 @@ class VerifyCodeRequest(BaseModel):
     # match-check is a no-op for legacy-logged-in users.
     confirm_password: str
     name: str
+    phone: PhoneStr = None
     share_token: str | None = None
     tenant_id: uuid.UUID | None = None
     pin: str | None = None
@@ -65,9 +66,12 @@ class AuthResponse(BaseModel):
     access_token: str
     refresh_token: str
     token: str
-    user_id: uuid.UUID
-    name: str
-    email: str
+    # ``user_id`` is None for ghost rows (``user_id IS NULL`` on
+    # TenantMember). The caller is a member without a User record; the
+    # JWT carries ``sub=member_id`` in that case.
+    user_id: uuid.UUID | None = None
+    name: str | None = None
+    email: str | None = None
 
     # Populated only when register ran with share context (atomic
     # register+join). Lets the frontend route straight to
@@ -78,6 +82,20 @@ class AuthResponse(BaseModel):
 
 class TokenRefreshRequest(BaseModel):
     refresh_token: str
+
+
+class GhostLoginRequest(BaseModel):
+    """PIN-based auth for any active tenant member (ghost or linked).
+
+    ``share_token`` is a contract check — we don't re-verify it here
+    because the caller already gated on it (e.g. via the share landing
+    page). We accept it as-is so the JWT can carry the same context the
+    caller has.
+    """
+
+    share_token: str
+    member_id: str
+    pin: str
 
 
 class ForgotPasswordRequest(BaseModel):

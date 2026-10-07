@@ -210,6 +210,7 @@ class VerificationService:
         share_token: str | None = None,
         tenant_id: uuid.UUID | None = None,
         pin: str | None = None,
+        phone: str | None = None,
     ) -> tuple[User, RegisterJoinResult]:
         """Claim the verification code atomically.
 
@@ -274,6 +275,14 @@ class VerificationService:
                 # ``existing`` is already refreshed to the post-claim
                 # state; re-fetch by id picks up the latest values.
                 claimed = (await self._user_repo.get_all(id=claimed_id))[0]
+                # Write phone onto the claimed user BEFORE the join so
+                # ``TenantService._merge_ghost_for_phone`` can match
+                # against the new user's E.164. The outer overwrite in
+                # the router keeps the schema validator's canonical form
+                # as the source of truth.
+                if phone:
+                    claimed.phone = phone
+                    await self._db.flush()
                 member_id: uuid.UUID | None = None
                 joined_tenant_id: uuid.UUID | None = None
                 if share_token and tenant_id is not None:
@@ -292,9 +301,10 @@ class VerificationService:
             raise
         except Exception:
             # Join failure (PinRequiredError, invalid share token, ...).
-            # The savepoint rolls back the claim so the user remains
-            # unverified and can retry with the right PIN/token.
-            await self._db.rollback()
+            # The savepoint has already rolled back the claim, leaving
+            # the user unverified so they can retry with the right
+            # PIN/token. The outer transaction is left open so the
+            # router can still inspect / return a stable response.
             raise
 
         await self._db.flush()

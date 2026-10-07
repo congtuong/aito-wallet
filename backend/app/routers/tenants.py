@@ -294,6 +294,16 @@ async def create_group_link_token(
             detail="Admin member does not belong to this tenant",
         )
 
+    # ``created_by_user_id`` is a NOT NULL FK to users.id. Ghost-row
+    # admins have no linked User, so disallow them at the route layer
+    # (they can still pin-reset, but the audit log can record the
+    # TenantMember actor; the link-token creator must be a real user).
+    if admin_member.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ghost admins cannot create group-link tokens",
+        )
+
     token = secrets.token_urlsafe(24)
     expires_at = now_utc() + timedelta(minutes=10)
 

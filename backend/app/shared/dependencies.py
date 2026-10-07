@@ -48,36 +48,24 @@ async def get_current_user(
 
 async def get_tenant_member(
     tenant_id: uuid.UUID,
-    db: Annotated[AsyncSession, Depends(get_db)],
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> TenantMember:
-    """Resolve the caller's ``TenantMember`` for *tenant_id* from a
-    user JWT.
+    """Resolve the caller's ``TenantMember`` for *tenant_id* from either a
+    real-user JWT or a ghost JWT.
+
+    - Real-user JWT (``sub=user_id``): resolves the User, finds the
+      TenantMember row scoped to *tenant_id*.
+    - Ghost JWT (``sub=member_id``, ``tenant_id``, ``member_auth_version``,
+      ``ghost=True``): resolves the TenantMember directly.
+
+    Verifies:
+
+    - ``tenant_id`` claim matches the path param when present (else 403).
+    - ``member_auth_version`` matches the live row (else 401).
+    - Real-user JWT's ``password_version`` matches (else 401).
     """
-    try:
-        payload = verify_token(credentials.credentials)
-    except Exception:
-        raise _unauthorized("Invalid token")
-
-    user_id = payload.get("sub")
-    if not user_id:
-        raise _unauthorized("Invalid token payload")
-
-    repo = SQLAlchemyRepository(TenantMember, db)
-    user_repo = SQLAlchemyRepository(User, db)
-    user = await user_repo.get_by_id(uuid.UUID(user_id))
-    if user is None:
-        raise _unauthorized("User not found")
-    if _password_version_from_payload(payload) != user.password_version:
-        raise _unauthorized("Invalid token")
-
-    members = await repo.get_all(tenant_id=tenant_id, user_id=user.id)
-    if not members:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this tenant"
-        )
-
-    return members[0]
+    return await get_member_or_user(tenant_id, credentials, db)
 
 
 async def get_admin_member(
@@ -87,5 +75,89 @@ async def get_admin_member(
     if member.role not in ["admin", "owner", "tenant_admin"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Admin permissions required"
+        )
+    return member
+
+
+async def get_member_or_user(
+    tenant_id: uuid.UUID,
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> TenantMember:
+    """Resolve the caller's TenantMember for *tenant_id* from either a
+    real-user JWT or a ghost JWT.
+
+    - Real-user JWT (``sub=user_id``): resolves the User, finds the
+      TenantMember row scoped to *tenant_id*.
+    - Ghost JWT (``sub=member_id``, ``tenant_id``, ``member_auth_version``,
+      ``ghost=True``): resolves the TenantMember directly.
+
+    Verifies:
+
+    - ``tenant_id`` claim matches the path param (else 403).
+    - ``member_auth_version`` matches the live row (else 401).
+    - Real-user JWT's ``password_version`` matches (else 401).
+    """
+    from app.services.auth.ghost_login import verify_member_auth_version
+
+    try:
+        payload = verify_token(credentials.credentials)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
+
+    sub = payload.get("sub")
+    if not sub:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
+        )
+
+    sub_uuid = uuid.UUID(sub)
+    user_repo = SQLAlchemyRepository(User, db)
+    member_repo = SQLAlchemyRepository(TenantMember, db)
+
+    user = await user_repo.get_by_id(sub_uuid)
+    if user is not None:
+        # Real-user path — enforce password_version.
+        if _password_version_from_payload(payload) != user.password_version:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+            )
+
+    token_tenant_id = payload.get("tenant_id")
+    if token_tenant_id and token_tenant_id != str(tenant_id):
+        # Real-user tokens may not carry tenant_id (multi-tenant user).
+        # Only enforce the claim when present.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token not valid for this tenant",
+        )
+
+    if user is not None:
+        members = await member_repo.get_all(tenant_id=tenant_id, user_id=user.id)
+        if not members:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Not a member of this tenant",
+            )
+        member = members[0]
+    else:
+        # Ghost path — sub is the member_id directly.
+        member = await member_repo.get_by_id(sub_uuid)
+        if member is None or member.tenant_id != tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Not a member of this tenant",
+            )
+
+    # Enforce member_auth_version. No-op when the payload has no
+    # member_id claim (defensive — pure real-user path).
+    try:
+        await verify_member_auth_version(payload, db)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Member session invalidated",
         )
     return member

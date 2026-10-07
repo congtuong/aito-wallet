@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
     REFRESH_TOKEN_EXPIRE_MINUTES: int = 10080
+    # Ghost portal JWT TTL — separate from JWT_EXPIRE_MINUTES so a
+    # bump of either knob is a deliberate one-line change. 8h covers
+    # a typical evening of badminton without re-auth.
+    GHOST_JWT_EXPIRE_MINUTES: int = 480
     # Comma-separated list of allowed CORS origins. Required at boot so a
     # missing or wildcard config can't silently leak in production.
     CORS_ORIGINS: str = Field(min_length=1)

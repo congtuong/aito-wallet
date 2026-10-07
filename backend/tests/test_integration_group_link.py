@@ -171,6 +171,7 @@ async def test_group_link_token_rejects_cross_tenant(async_client: AsyncClient, 
         f"/api/tenants/{tenant_a}/telegram/group-link-token",
         headers={"Authorization": f"Bearer {token_b}"},
     )
-    # Either rejected at admin guard or because the caller has no
-    # TenantMember row in tenant_a — both produce a non-201.
-    assert response.status_code in (401, 403), response.text
+    # Rejected by the dep because token_b's user has no TenantMember
+    # row in tenant_a (404), or by the admin guard / ghost-admin guard
+    # (403). All non-201 outcomes are valid.
+    assert response.status_code in (401, 403, 404), response.text

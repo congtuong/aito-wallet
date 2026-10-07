@@ -37,6 +37,7 @@ class _TestSettings:
         )
         self.JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "1440"))
         self.REFRESH_TOKEN_EXPIRE_MINUTES = int(os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080"))
+        self.GHOST_JWT_EXPIRE_MINUTES = int(os.environ.get("GHOST_JWT_EXPIRE_MINUTES", "480"))
         self.JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
         self.CORS_ORIGINS = "http://localhost:3000"
         self.TELEGRAM_BOT_TOKEN = None
@@ -190,20 +191,10 @@ async def setup_db():
             if isinstance(col.type, JSONB):
                 col.type = JSON()
 
-    # Ghost deprecation (Phase 1): TenantMember.user_id is NOT NULL. Tests
-    # that build TenantMember rows directly (balance, settlement, event
-    # fixtures) often don't care about the user account — they just need
-    # a valid UUID on the column. SQLite doesn't enforce FKs, so a random
-    # UUID is safe; the TDD regression test (test_no_ghost.py) targets
-    # the DB-level constraint with raw SQL so it does not collide with
-    # this shim.
-    from sqlalchemy import event as sa_event
-    from app.models.tenant_member import TenantMember as _TenantMember
-
-    @sa_event.listens_for(_TenantMember, "before_insert")
-    def _fill_user_id_if_missing(mapper, connection, target):  # noqa: ANN001
-        if target.user_id is None:
-            target.user_id = uuid.uuid4()
+    # Ghost portal restored (Phase 1 of restore-ghost-portal plan):
+    # TenantMember.user_id is nullable; rows with user_id=NULL are
+    # valid ghost members. No before_insert fill — the model expresses
+    # the contract directly.
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -408,6 +399,7 @@ async def register_user_via_api(
     share_token: str | None = None,
     tenant_id: str | None = None,
     pin: str | None = None,
+    phone: str | None = None,
     monkeypatch=None,
 ) -> dict:
     """Two-step register helper for the email-verification flow.
@@ -444,6 +436,8 @@ async def register_user_via_api(
         verify_body["tenant_id"] = tenant_id
     if pin is not None:
         verify_body["pin"] = pin
+    if phone is not None:
+        verify_body["phone"] = phone
     verify_response = await async_client.post(
         "/api/auth/register/verify-code", json=verify_body
     )

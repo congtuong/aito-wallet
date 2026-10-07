@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
+from app.models.user import User
 from app.services.auth.errors import PinRequiredError
 from app.shared.repository import SQLAlchemyRepository
 
@@ -133,9 +134,18 @@ class TenantService:
         if user is None:
             raise ValueError("User not found")
 
-        # ``TenantMember.user_id`` is NOT NULL, so any pre-account row
-        # would have been migrated away in 035. The only outcome here is
-        # a fresh member write.
+        # Phone-match ghost-merge: if an active ghost row in this tenant
+        # shares the new user's E.164 phone, link it instead of
+        # creating a duplicate. Bumps ``auth_version`` so any
+        # outstanding ghost JWT is rejected post-merge.
+        if user.phone:
+            linked_ghost = await self._merge_ghost_for_phone(tenant.id, user)
+            if linked_ghost is not None:
+                # Ghost row was linked; skip the create to avoid a
+                # duplicate (tenant_id, user_id) row pair.
+                return linked_ghost
+
+        # No matching ghost — fresh member write.
         return await self.member_repo.create(
             tenant_id=tenant.id,
             user_id=user_id,
@@ -144,6 +154,52 @@ class TenantService:
             balance=0,
             role="member",
         )
+
+    async def _merge_ghost_for_phone(
+        self,
+        tenant_id: uuid.UUID,
+        user: User,
+    ) -> TenantMember | None:
+        """Find an active ghost row in ``tenant_id`` with the same E.164
+        phone and link it to ``user``. Returns the linked row or
+        ``None`` if no match.
+
+        The merge runs inside the caller's transaction; on rollback the
+        row's prior state is restored.
+        """
+        from sqlalchemy import select
+
+        from app.shared.activity import log_activity
+
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.user_id.is_(None),
+            TenantMember.phone == user.phone,
+            TenantMember.archived_at.is_(None),
+        )
+        ghost = (await self.db.execute(stmt)).scalars().first()
+        if ghost is None:
+            return None
+
+        ghost.user_id = user.id
+        ghost.pin_hash = None
+        ghost.pin_disabled_at = None
+        ghost.auth_version = (ghost.auth_version or 0) + 1
+        await self.db.flush()
+
+        await log_activity(
+            session=self.db,
+            tenant_id=tenant_id,
+            # ``member_id`` FKs to tenant_members.id. The ghost row that
+            # was just linked is the right anchor — the row's own id is
+            # a valid TenantMember.id. The registering user is the
+            # implicit actor; activity rows don't carry user-actor.
+            member_id=ghost.id,
+            action="ghost_merged",
+            entity_type="member",
+            entity_id=ghost.id,
+        )
+        return ghost
 
     async def set_pin(
         self, tenant_id: uuid.UUID, pin: str, requester_member_id: uuid.UUID

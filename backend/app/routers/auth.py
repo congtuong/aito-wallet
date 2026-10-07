@@ -4,7 +4,7 @@ import secrets
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -21,6 +21,7 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     EmailDispatchResponse,
     ForgotPasswordRequest,
+    GhostLoginRequest,
     LoginRequest,
     MessageResponse,
     ResendCodeRequest,
@@ -48,6 +49,8 @@ from app.services.auth.service import AuthService
 from app.services.auth.verification_service import VerificationService
 from app.shared.repository import SQLAlchemyRepository
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.auth.ghost_login import GhostLoginError, GhostLoginService
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 security = HTTPBearer()
@@ -146,6 +149,7 @@ async def verify_register_code(
             share_token=data.share_token,
             tenant_id=data.tenant_id,
             pin=data.pin,
+            phone=data.phone,
         )
     except CodeInvalidError:
         raise HTTPException(
@@ -185,6 +189,8 @@ async def verify_register_code(
         update_values["password_hash"] = hash_password(data.password)
     if data.name:
         update_values["name"] = data.name
+    if data.phone:
+        update_values["phone"] = data.phone
     if update_values:
         # ``synchronize_session=False`` skips the ORM's in-Python
         # session-sync pass — which would otherwise trip on the tz
@@ -198,6 +204,8 @@ async def verify_register_code(
         )
         if "name" in update_values:
             user.name = data.name
+        if "phone" in update_values:
+            user.phone = data.phone
 
     tokens = _issue_token_pair(user)
     return AuthResponse(
@@ -267,6 +275,7 @@ async def login(
 async def refresh(
     data: TokenRefreshRequest,
     service: Annotated[AuthService, Depends(get_auth_service)],
+    session: Annotated[AsyncSession, Depends(get_db)],
 ):
     try:
         res = await service.refresh(data.refresh_token)
@@ -274,6 +283,20 @@ async def refresh(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
+        )
+    # Ghost-portal safety net: when a refresh token carries a
+    # ``member_id`` claim, the member row's counter must match or the
+    # session is stale (PIN rotated, member merged, etc.).
+    try:
+        from app.auth.jwt import verify_token
+        from app.services.auth.ghost_login import verify_member_auth_version
+
+        payload = verify_token(data.refresh_token, expected_type="refresh")
+        await verify_member_auth_version(payload, session)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Member session invalidated",
         )
 
     # Get user to return in response
@@ -432,6 +455,58 @@ async def regenerate_my_webhook_secret(
     """Regenerate the current user's webhook secret."""
     new_secret = await service.regenerate_webhook_secret(current_user.id)
     return UserWebhookSecretResponse(webhook_secret=new_secret)
+
+
+# -------- Ghost Portal --------
+
+
+_GHOST_LOGIN_STATUS_MAP = {
+    "invalid_pin": status.HTTP_401_UNAUTHORIZED,
+    "archived": status.HTTP_403_FORBIDDEN,
+    "pin_required": status.HTTP_400_BAD_REQUEST,
+    "locked": status.HTTP_423_LOCKED,
+    "rate_limited": status.HTTP_429_TOO_MANY_REQUESTS,
+}
+
+
+@router.post("/ghost-login", response_model=AuthResponse)
+async def ghost_login(
+    data: GhostLoginRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> AuthResponse:
+    """PIN-based auth for any active tenant member.
+
+    Works for ghost rows (``user_id IS NULL``) and for linked
+    real-user rows (alternate auth). The JWT carries ``sub=user_id``
+    for the latter so main-app deps keep resolving.
+    """
+    service = GhostLoginService(session)
+    ip = request.client.host if request.client else "unknown"
+    ua = request.headers.get("user-agent", "unknown")
+    try:
+        result = await service.login(
+            share_token=data.share_token,
+            member_id=uuid.UUID(data.member_id),
+            pin=data.pin,
+            ip=ip,
+            user_agent=ua,
+        )
+    except GhostLoginError as exc:
+        raise HTTPException(
+            status_code=_GHOST_LOGIN_STATUS_MAP[exc.code],
+            detail=exc.code,
+        )
+    return AuthResponse(
+        access_token=result["access_token"],
+        refresh_token=result["refresh_token"],
+        token=result["access_token"],
+        user_id=uuid.UUID(result["user_id"]) if result.get("user_id") else None,
+        name=None,
+        email=None,
+        tenant_id=uuid.UUID(result["tenant_id"]),
+        member_id=uuid.UUID(result["member_id"]),
+    )
 
 
 # -------- Google OAuth --------

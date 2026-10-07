@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.schemas.member import MemberResponse, MemberUpdate
+from app.schemas.member import MemberResponse, MemberUpdate, ResetPinResponse
+from app.services.auth.pin_reset import (
+    MemberNotFoundError,
+    PinResetService,
+)
 from app.services.members.service import MemberService
 from app.services.members.balance import remaining_debt, credit as member_credit
 from app.shared.dependencies import get_tenant_member, get_admin_member
@@ -128,3 +132,37 @@ async def remove_member(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.post(
+    "/{member_id}/reset-pin",
+    response_model=ResetPinResponse,
+)
+async def reset_member_pin(
+    tenant_id: uuid.UUID,
+    member_id: uuid.UUID,
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Generate a fresh PIN for *member_id*. Admin-only.
+
+    The plaintext PIN is returned in the response body so the admin can
+    share it out-of-band. ``auth_version`` is bumped so any outstanding
+    ghost JWT for the member is rejected on the next request.
+    """
+    service = PinResetService(db)
+    try:
+        new_pin = await service.reset(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            # ``actor_member_id`` is the activity-log FK target — must be
+            # a tenant_members.id. ``actor_user_id`` records who triggered
+            # it (nullable; ghost admins have no linked User).
+            actor_member_id=admin_member.id,
+            actor_user_id=admin_member.user_id,
+        )
+    except MemberNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+        )
+    return ResetPinResponse(member_id=member_id, pin=new_pin)

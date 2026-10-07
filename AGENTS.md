@@ -3,7 +3,7 @@
 # Badminton Fee Management
 
 ## Purpose
-CourtPay is a multi-service badminton group finance platform. It combines a FastAPI backend, a Next.js 16 frontend, an agent runtime, and an MCP service to manage tenants, members, ghost-member share flows, expenses, payments, settlements, notifications, AI-assisted workflows, and supporting integrations such as Telegram and bank configuration.
+CourtPay is a multi-service badminton group finance platform. It combines a FastAPI backend, a Next.js 16 frontend, an agent runtime, and an MCP service to manage tenants, members, expenses, payments, settlements, notifications, AI-assisted workflows, and supporting integrations such as Telegram and bank configuration. Onboarding is share-link driven: every member is a real user account attached via share_token + tenant_id in a single atomic transaction.
 
 ## Key Files
 | File | Description |
@@ -35,7 +35,7 @@ CourtPay is a multi-service badminton group finance platform. It combines a Fast
 - Read `frontend/AGENTS.md` or `backend/AGENTS.md` before making scoped changes in those areas.
 - The default local stack is compose-based and includes more than just frontend/backend.
 - Frontend user traffic typically goes through `nginx`, while internal services talk over the compose network.
-- The repo contains ghost-member and authenticated experiences; do not assume all users have full accounts.
+- Members may be linked to a real `User` account (`tenant_members.user_id` NOT NULL) or be a **ghost** (`user_id` NULL, PIN-only login via `/t/<id>/share/pin`). Both share the same share-token landing and the same member list. The ghost portal is a light, fast login path for casual players; see `docs/feature/share-onboarding.md` for the security model.
 - `PLAN.md` is now a current-state architecture reference, not an implementation TODO list.
 
 ### Testing Requirements
@@ -47,7 +47,8 @@ CourtPay is a multi-service badminton group finance platform. It combines a Fast
 ### Common Patterns
 - **Multi-service local stack**: frontend + backend + agents + mcp + nginx + postgres
 - **Multi-tenancy**: tenant-scoped product behavior across backend and frontend
-- **Ghost-member flows**: public PIN-based access coexists with full-account auth
+- **Atomic register+join**: a share link's first POST creates the user and attaches the membership in one transaction. PIN, when the tenant requires it, is a form field not a separate page.
+- **Ghost-portal PIN**: `POST /api/auth/ghost-login` authenticates against `tenant_members.pin_hash` for PIN-only rows and accepts linked rows as an alternate auth. Rate-limit + lockout + audit live in `app/services/auth/ghost_login.py`. Any PIN change / clear / merge bumps `tenant_members.auth_version`, which invalidates outstanding JWTs on the next member-scoped request.
 - **Typed boundaries**: backend schemas and frontend `lib/types.ts` define most integration contracts
 - **Compose-first development**: infra and service relationships are easiest to understand from compose files
 

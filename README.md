@@ -1,6 +1,6 @@
 # CourtPay: Badminton Fee Management
 
-CourtPay is a multi-tenant badminton group finance app for tracking expenses, member balances, payments, transfers, settlements, recurring costs, ghost-member share access, notifications, and AI-assisted workflows.
+CourtPay is a multi-tenant badminton group finance app for tracking expenses, member balances, payments, transfers, settlements, recurring costs, share-link onboarding, notifications, and AI-assisted workflows.
 
 ## Documentation
 - [DEVELOPMENT.md](./DEVELOPMENT.md) — local setup and developer workflow
@@ -9,13 +9,14 @@ CourtPay is a multi-tenant badminton group finance app for tracking expenses, me
 - [TUTORIAL.md](./TUTORIAL.md) — end-user guide
 
 ## Key Features
-- Multi-tenant groups with invite-code join flow
-- Ghost members with PIN-based share portal access
-- Quick sign-up path from the ghost dashboard to a full account
-- Cash outs with equal/custom/percentage splits
+- Share-link onboarding — admin sends `/t/<id>/share`; recipient registers, joins, and links Telegram in one flow
+- Multi-tenant groups with per-tenant invite PIN
+- Email verification (6-digit code) on register; Google OAuth sign-in
+- Cash outs with equal/custom/percentage/host-pays-all splits
 - Manual payments, payment review, and webhook-driven payment ingestion
 - Transfers and settlement flows for balancing debts between members
 - Recurring cash outs and recurring runner coverage
+- Events with RSVP voting and conversion to cash outs
 - Tenant and global notifications with action handling
 - Bank configuration, bank-list support, and QR/bank transfer flows
 - AI/copilot integration via dedicated `agents` and `mcp` services

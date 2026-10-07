@@ -1,149 +1,180 @@
 # Member Management
 
-Admin guide for managing tenant members, ghost records, merges, archives, and the
-activity log. Phase 01–10 of the ghost-portal matching & merge plan.
+Admin guide for the active member list. Covers archive, restore, role
+changes, search, and the ghost / PIN-auth pathway.
 
 ## Overview
 
-The member module now supports:
+A tenant member is a `tenant_members` row. Each row carries:
 
-- **Soft-delete + restore** — members are archived (not removed) when deleted.
-  Default lists hide them; the side panel exposes them for restore.
-- **Member merge** — two rows combine into one survivor. Transfers, events, and
-  activity reassign to the survivor; the absorbed row archives. Merge is
-  reversible for 24h via the audit entry.
-- **Ghost badge** — every row shows whether it is a *ghost* (no linked user)
-  or *linked* (a portal account is attached). Auto-linking runs after every
-  portal join based on phone match.
-- **Audit log** — every mutation touching members, ghost accounts, PINs, and
-  share tokens records an immutable activity row at `/t/{tid}/activity`.
+- `user_id` — nullable. `NULL` means the member is a **ghost**
+  (PIN-only); a non-null UUID means the row is **linked** to a real
+  `User` account. Linked rows may still hold a `pin_hash` for
+  alternate auth via `/t/<id>/share/pin`.
+- `pin_hash` — bcrypt cost 12, present for ghost rows and optionally
+  for linked rows that opt into PIN auth.
+- `pin_disabled_at` — set when the row is locked out (10 wrong PINs /
+  24h); admin runs **Reset PIN** to clear it.
+- `auth_version` — incremented on PIN change, clear, or phone-match
+  merge; outstanding JWTs carrying the old value are invalidated on
+  the next member-scoped request.
+
+Members are managed through one list, with two states:
+
+- **Active** — default list.
+- **Archived** — soft-deleted. Hidden from the default list; visible
+  in the **View archived** side panel.
+
+Mutations that touch a member record — archive, restore, role change,
+PIN reset — append a row to the activity log (`/t/{tid}/activity`).
 
 ## Concepts
 
-- **Member** — a tenant roster row with a display name and optional E.164 phone.
-- **Ghost** — a member with no linked user account. They have a phone + PIN and
-  identify via the share portal.
-- **Linked user** — a portal account (`user_id`) tied to a member row via
-  `linked_user`. Joining through the QR portal sets this.
-- **Archived** — soft-deleted. Hidden from default lists, retained for audit and
-  restore. The `archived_at` timestamp is set.
-- **Merge** — combines two members into one. The absorbed row is archived; its
-  transfers/events/activity are reassigned to the survivor. Merge is reversible
-  for 24h via the audit entry.
+- **Member** — a tenant roster row. Linked to a real `User` when
+  `user_id` is set; PIN-only (ghost) when `user_id` is NULL.
+- **Ghost** — `user_id IS NULL`. Auth is a 6-digit PIN served by
+  `POST /api/auth/ghost-login`. The member row carries
+  `pin_hash` + `auth_version` so brute force is bounded and a reset
+  invalidates outstanding tokens.
+- **Linked** — `user_id IS NOT NULL`. Primary auth is email/password
+  (or Google OAuth); the row can still hold a `pin_hash` for an
+  alternate PIN login through the same ghost-portal endpoint.
+- **Archived** — soft-deleted. Hidden from default lists, retained for
+  audit and restore. The `archived_at` timestamp is set.
+- **Role** — `owner | admin | member | guest`. Owners and admins can
+  manage members; members and guests have read-only access to most
+  product surfaces. The `guest` role is the role of a ghost row; a
+  linked row may also carry the `guest` role when an admin wants the
+  same permissions surface.
+- **Phone-match merge** — when a real user registers via the share
+  portal and the supplied phone matches a ghost row in the same
+  tenant, the ghost row is merged: `user_id` is set, `pin_hash`
+  cleared, `auth_version` bumped. The merge happens inside the same
+  atomic transaction as the user creation; no orphan ghost row is
+  left behind.
 
-## How to merge two members
+## Visual indicators
 
-1. Open **Members**. Select the two rows you want to merge (checkboxes on the
-   left). The merge action button appears once two rows are picked.
-2. Confirm in **MergeMemberDialog**. Review the preview:
-   - Survivor: the row that keeps its ID and balance.
-   - Absorbed: archived after merge; transfers + events reassigned.
-3. Click **Merge**. A toast with **Undo** appears for 60s — only valid while no
-   new activity has touched the survivor or absorbed row.
+- **Guest badge** — amber chip in the members list next to the
+  member's name when `user_id IS NULL`. Signals to admins that the
+  row is PIN-only.
+- **PIN indicator** — small key icon next to the member's name when
+  `pin_hash IS NOT NULL` and `user_id IS NOT NULL`. Signals that the
+  linked member has an alternate PIN login.
 
-The audit log records `member.merged` with the survivor + absorbed IDs and the
-reassigned counts. Use **Undo** from the toast, or call
-`POST /api/tenants/{tid}/members/merge/{audit_id}/undo` within 24h.
+## How to archive a member
+
+1. Open **Members** (`/t/{tid}/members`).
+2. Find the row. Click the row's action menu → **Archive**.
+3. Confirm in the dialog. The member disappears from the default list.
+4. The audit log records `archived` with the member UUID and the
+   actor.
+
+The member's balance, transfers, events, and activity history are
+retained; only the active-list filter hides them.
 
 ## How to restore an archived member
 
-1. Open **Members → View archived** (sidebar panel opens).
-2. Pick a row, click **Restore**. The member returns to the active list and the
-   `archived_at` clears.
-3. The audit log records `archived` / `restored` per the event taxonomy.
+1. Open **Members → View archived** (toolbar).
+2. Pick the row, click **Restore**. The member returns to the active
+  list and `archived_at` clears.
+3. The audit log records `restored` with the same audit metadata.
 
-## Ghost badges
+## How to change a member's role
 
-| Badge | Meaning |
-|---|---|
-| **Ghost** | `user_id == null`. Has a phone + PIN, identifies via share portal. |
-| **Linked** | A portal user is attached (`linked_user` set). |
+1. Open the member's detail view.
+2. Pick the new role from the role selector. Save.
+3. The audit log records the role change with `from` and `to` values.
 
-Auto-linking runs after each portal join: a ghost whose phone matches an
-existing member's phone is linked. The audit row `ghost.linked` records the
-match.
+Only `owner` and `admin` can change roles; an `owner` cannot demote
+themselves to `member` while they are the last owner in the tenant.
 
-## Reading the activity log
+## How to reset a member's PIN
 
-**Activity** (`/t/{tid}/activity`, admin only) shows every mutation touching
-members, ghost accounts, and share tokens.
+PIN reset is the **only** admin-side action on ghost rows.
 
-Filterable event names:
+1. Open **Members** (`/t/{tid}/members`).
+2. Find the row (ghost or linked) and click the **Reset PIN** button
+   in the row's action area.
+3. Confirm in the dialog. The backend generates a fresh 6-digit PIN,
+   bumps `auth_version` (invalidating outstanding ghost JWTs),
+   clears `pin_disabled_at`, and writes a `pin_reset` audit row.
+4. The success modal shows the plaintext PIN once with a copy button.
+   Share it with the member out-of-band; the platform will not display
+   it again.
 
-- `pin.changed` — ghost changed their own PIN.
-- `pin.reset` — admin reset a member's PIN.
-- `share_token.rotated` — admin rotated the tenant share token.
-- `archived` / `restored` — archive / restore lifecycle.
-- `member.merged` / `member.unmerged` — merge + undo.
-- `ghost.linked` — portal auto-linked a ghost to a member.
-
-Filter by event chip, by actor (member UUID), or by date range. Rows are
-immutable: there is no PATCH/PUT/DELETE endpoint.
+The audit log records `pin_reset` with the member UUID and the actor.
 
 ## Phone format
 
-Member rows store phone numbers in **E.164** form: a leading `+`, country
-code, then national number with no spaces or dashes. Examples:
+## Search and filters
+
+- **Name search** — fuzzy match on the `name` column.
+- **Role filter** — `owner | admin | member | guest`.
+- **Archived filter** — `active` (default) or `archived` (via the
+  side panel).
+
+## Phone format
+
+Phone numbers are stored in **E.164** form: a leading `+`, country
+code, then the national number with no spaces or dashes. Examples:
 
 - Vietnam: `+84912345678`
 - US: `+14155552671`
 - UK: `+442071838750`
 
 The normalizer at `app/utils/phone.py` accepts common local forms
-(`0912345678`, `84912345678`, `+84 91 234 56 78`) and rewrites them to E.164
-on write. Stored values are always canonical, so downstream match logic
-(ghost auto-link, phone search) sees a single normalized form.
-
-When migrating legacy rows, run the one-shot normalization script — see
-"Phone format errors" below.
+(`0912345678`, `84912345678`, `+84 91 234 56 78`) and rewrites them
+to E.164 on write. Stored values are always canonical.
 
 ## Troubleshooting
 
-### "Phone format invalid"
-
-Phones must be E.164 (`+84…`, `+1…`, etc). The normalizer strips spaces and
-leading zeros, then prepends the country code if missing. Use
-`POST /api/tenants/{tid}/members` with `phone: "+84909000101"`.
-
-### "Cannot undo merge"
-
-The undo window is 24h **and** no new activity may have touched the survivor
-or absorbed row. If the user has a new transfer, settlement, or pin change
-since the merge, undo is rejected.
-
-### "Merge produces wrong survivor"
-
-Pick the row whose **balance + debt history** you want to preserve as the
-survivor. Transfers and events reassign to it; the absorbed row archives. The
-undo toast appears for 60s.
-
 ### "Archived member not visible"
 
-Default filters hide archived rows. Open the **View archived** side panel from
-the toolbar, or pass `archived=true` to `GET /api/tenants/{tid}/members`.
+Default filters hide archived rows. Open **View archived** from the
+toolbar, or call `GET /api/tenants/{tid}/members?archived=true`.
 
-### "Phone format errors on legacy data"
+### "Phone format invalid"
 
-Pre-Migration entries may already be partially normalized. The safe recovery
-is to run the normalization pass against existing rows:
+Phones must be E.164. The normalizer strips spaces and leading
+zeros, then prepends the country code if missing. Use
+`POST /api/tenants/{tid}/members` with `phone: "+84909000101"`.
 
-```bash
-cd backend && uv run python -m app.utils.phone --rewrite-all
-```
+### "Cannot change role to owner"
 
-This re-parses each `tenant_member.phone` value through the E.164
-canonicalizer and writes back. Audit entries are written for every change so
-the run is reversible.
+Only one `owner` is allowed per tenant. To promote an `admin` to
+`owner`, demote the current owner first (or transfer ownership via
+the tenant settings flow).
 
-### "Ghost link silent failure"
+### "Last owner cannot demote themselves"
 
-A portal join silently fails to auto-link a ghost row when the phone on the
-user record (`user.register.phone`) does **not** match the ghost row's
-canonical E.164. The user gets a fresh member row instead. Check:
+A tenant must always have at least one `owner`. If you are the only
+owner, promote another member to `owner` first, then demote yourself.
 
-1. Both phone values pass `app.utils/phone.normalize()` (same E.164).
-2. The ghost row's `user_id` is still NULL (no manual link already).
-3. The phone search query runs in the same transaction as the join.
+## Related files
 
-If mismatch is confirmed, manually link via
-`POST /api/tenants/{tid}/members/{member_id}/link-user/{user_id}`.
+- `backend/app/routers/members.py` — list, search, create, update.
+- `backend/app/routers/member_archive.py` — archive and restore
+  endpoints.
+- `backend/app/services/members/service.py` — service layer.
+- `backend/app/utils/phone.py` — E.164 normalizer.
+- `frontend/app/(app)/t/[tenantId]/members/` — list + detail views.
+- `frontend/app/(app)/t/[tenantId]/members/archive/` — archived panel.
+
+## UX notes (frontend only)
+
+- The list uses one desktop table and one mobile-card row, sharing the
+  `MemberActionMenu` so the action cluster (Reset PIN, Settle, Edit,
+  Delete) lives in a single place. Row click opens the detail side
+  panel; action buttons stop propagation so clicks don't trigger both.
+- The detail side panel renders the same `MemberDetailTabs` content as
+  the dedicated detail page. Admins get Edit / Reset PIN / Delete
+  shortcuts in the panel footer so they don't need to close it to act.
+- Empty states are differentiated:
+  - **No members yet** — surfaces an `Add first member` CTA.
+  - **No matches** — when a search/filter zeros the list, surfaces a
+    `Clear search` CTA in addition to `Add member`.
+  - **All archived** — surfaces `View archived` so the admin can
+    restore the rows in one click.
+- Loading uses row-level skeletons (`MemberRowSkeleton`) instead of a
+  centered spinner so the table chrome stays stable across reloads.

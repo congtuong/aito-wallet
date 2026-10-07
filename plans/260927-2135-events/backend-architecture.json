@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "CourtPay Events Feature — Backend Architecture",
+    "quality_profile": "showcase",
+    "output": "backend-architecture.html",
+    "views": [
+      { "id": "convert-flow", "label": "Convert-to-Expense flow", "focus": ["routers", "conversion", "cash_out_service", "notification_service"], "note": "Host-driven conversion from event to CashOut and notifications." },
+      { "id": "vote-flow", "label": "Voter paths", "focus": ["users", "ghost", "routers", "event_service", "events_db"], "note": "Member and ghost JWT paths both terminate at the same vote table." }
+    ]
+  },
+  "components": [
+    { "id": "users", "type": "external", "label": "Tenant Members", "sublabel": "authenticated", "pos": [40, 80], "size": [150, 80], "tag": "JWT" },
+    { "id": "ghost", "type": "external", "label": "Ghost Guests", "sublabel": "PIN-auth", "pos": [40, 360], "size": [150, 80], "tag": "PIN JWT" },
+    { "id": "auth", "type": "security", "label": "Auth Dependency", "sublabel": "get_tenant_member", "pos": [260, 200], "size": [170, 80] },
+
+    { "id": "routers", "type": "backend", "label": "events + ghost_events routers", "sublabel": "/events  ·  /ghost/events", "pos": [480, 200], "size": [220, 110] },
+
+    { "id": "event_service", "type": "backend", "label": "event_service + votes", "sublabel": "lifecycle · cast · retract", "pos": [760, 80], "size": [220, 100] },
+    { "id": "conversion", "type": "backend", "label": "conversion", "sublabel": "event → CashOut", "pos": [760, 320], "size": [220, 100], "tag": "host action" },
+
+    { "id": "events_db", "type": "database", "label": "events + event_votes", "sublabel": "PostgreSQL", "pos": [1040, 80], "size": [200, 120] },
+    { "id": "notification_service", "type": "backend", "label": "NotificationService", "sublabel": "pluggable channels", "pos": [1040, 320], "size": [200, 100] },
+    { "id": "cash_out_service", "type": "backend", "label": "CashOutService", "sublabel": "existing · creates transfers", "pos": [1040, 460], "size": [200, 100] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "FastAPI backend · courtpay", "wraps": ["routers", "event_service", "conversion", "events_db", "notification_service", "cash_out_service"] }
+  ],
+  "connections": [
+    { "id": "user-to-routers", "from": "users", "to": "routers", "label": "HTTPS + JWT", "variant": "emphasis" },
+    { "id": "ghost-to-routers", "from": "ghost", "to": "routers", "label": "PIN JWT", "variant": "emphasis" },
+    { "id": "auth-verify", "from": "auth", "to": "routers", "label": "verify JWT", "variant": "security", "fromSide": "top", "toSide": "top", "via": [[345, 40], [590, 40]], "labelAt": [400, 30] },
+
+    { "id": "routers-to-event-service", "from": "routers", "to": "event_service", "label": "CRUD · vote", "fromSide": "top", "toSide": "left" },
+    { "id": "routers-to-conversion", "from": "routers", "to": "conversion", "label": "POST /convert", "variant": "emphasis", "fromSide": "bottom", "toSide": "left" },
+
+    { "id": "event-service-to-db", "from": "event_service", "to": "events_db", "label": "SQL" },
+    { "id": "conversion-to-db", "from": "conversion", "to": "events_db", "label": "status=converted", "fromSide": "top", "toSide": "bottom" },
+
+    { "id": "conversion-to-cashout", "from": "conversion", "to": "cash_out_service", "label": "create CashOut + Transfers", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
+    { "id": "conversion-to-notif", "from": "conversion", "to": "notification_service", "label": "notify voters", "variant": "dashed", "fromSide": "right", "toSide": "left", "labelAt": [1115, 434] }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Edge & Auth", "items": ["Tenant members use full JWT", "Ghost guests use PIN-restricted JWT", "Single auth dependency handles both"] },
+    { "dot": "emerald", "title": "Domain Services", "items": ["event_service handles lifecycle (open → voting_closed → converted) and idempotent vote cast/retract", "conversion is the only path that writes to cash_outs and triggers notifications"] },
+    { "dot": "violet", "title": "Persistence & Reuse", "items": ["events + event_votes in one schema with cascade delete", "voter name snapshot preserved on each vote", "conversion calls existing CashOutService — transfers auto-generated"] }
+  ]
+}

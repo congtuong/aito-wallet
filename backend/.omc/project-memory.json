@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1790834531551,
+  "lastScanned": 1791363369519,
   "projectRoot": "/media/congtuong/D/personal/badminton_management/backend",
   "techStack": {
     "languages": [
@@ -57,7 +57,7 @@
       "path": "alembic",
       "purpose": null,
       "fileCount": 2,
-      "lastAccessed": 1790834531539,
+      "lastAccessed": 1791363369507,
       "keyFiles": [
         "env.py",
         "script.py.mako"
@@ -66,21 +66,21 @@
     "app": {
       "path": "app",
       "purpose": "Application code",
-      "fileCount": 5,
-      "lastAccessed": 1790834531540,
+      "fileCount": 6,
+      "lastAccessed": 1791363369510,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
         "config.py",
         "database.py",
-        "main.py"
+        "dependencies.py"
       ]
     },
     "scripts": {
       "path": "scripts",
       "purpose": "Build/utility scripts",
       "fileCount": 3,
-      "lastAccessed": 1790834531540,
+      "lastAccessed": 1791363369511,
       "keyFiles": [
         "entrypoint.sh",
         "seed_ghost_test.py",
@@ -90,31 +90,31 @@
     "tests": {
       "path": "tests",
       "purpose": "Test files",
-      "fileCount": 65,
-      "lastAccessed": 1790834531541,
+      "fileCount": 60,
+      "lastAccessed": 1791363369511,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
+        "_factories.py",
         "conftest.py",
-        "test_activity_log.py",
-        "test_arq_queue.py"
+        "test_activity_log.py"
       ]
     },
     "app/middleware": {
       "path": "app/middleware",
       "purpose": "Middleware",
       "fileCount": 2,
-      "lastAccessed": 1790834531542,
+      "lastAccessed": 1791363369513,
       "keyFiles": [
         "__init__.py",
-        "ghost_rate_limit.py"
+        "register_rate_limit.py"
       ]
     },
     "app/models": {
       "path": "app/models",
       "purpose": "Data models",
       "fileCount": 19,
-      "lastAccessed": 1790834531543,
+      "lastAccessed": 1791363369513,
       "keyFiles": [
         "AGENTS.md",
         "__init__.py",
@@ -124,39 +124,63 @@
   },
   "hotPaths": [
     {
-      "path": "app/services/cash_outs/service.py",
-      "accessCount": 16,
-      "lastAccessed": 1790839679915,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/ghost.py",
-      "accessCount": 11,
-      "lastAccessed": 1790842784979,
-      "type": "file"
-    },
-    {
-      "path": "app/tasks/worker.py",
-      "accessCount": 10,
-      "lastAccessed": 1790839734458,
-      "type": "file"
-    },
-    {
-      "path": "app/config.py",
-      "accessCount": 9,
-      "lastAccessed": 1790776607804,
+      "path": "app/services/auth/service.py",
+      "accessCount": 27,
+      "lastAccessed": 1791362508926,
       "type": "file"
     },
     {
       "path": "tests/conftest.py",
-      "accessCount": 9,
-      "lastAccessed": 1790776731633,
+      "accessCount": 24,
+      "lastAccessed": 1791363216822,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/ghost.py",
+      "accessCount": 22,
+      "lastAccessed": 1790845310013,
+      "type": "file"
+    },
+    {
+      "path": "app/services/cash_outs/service.py",
+      "accessCount": 20,
+      "lastAccessed": 1791309228797,
       "type": "file"
     },
     {
       "path": "tests/test_events.py",
-      "accessCount": 9,
-      "lastAccessed": 1790840599833,
+      "accessCount": 16,
+      "lastAccessed": 1791274489270,
+      "type": "file"
+    },
+    {
+      "path": "app/auth/jwt.py",
+      "accessCount": 13,
+      "lastAccessed": 1791362513722,
+      "type": "file"
+    },
+    {
+      "path": "app/config.py",
+      "accessCount": 13,
+      "lastAccessed": 1791362759359,
+      "type": "file"
+    },
+    {
+      "path": "app/tasks/worker.py",
+      "accessCount": 12,
+      "lastAccessed": 1791272808412,
+      "type": "file"
+    },
+    {
+      "path": "app/shared/dependencies.py",
+      "accessCount": 12,
+      "lastAccessed": 1791362827795,
+      "type": "file"
+    },
+    {
+      "path": "tests/test_join_qr.py",
+      "accessCount": 11,
+      "lastAccessed": 1790853391755,
       "type": "file"
     },
     {
@@ -166,21 +190,27 @@
       "type": "file"
     },
     {
-      "path": "app/auth/jwt.py",
-      "accessCount": 6,
-      "lastAccessed": 1790773748236,
+      "path": "app/routers/ghost_events.py",
+      "accessCount": 5,
+      "lastAccessed": 1790844419348,
+      "type": "file"
+    },
+    {
+      "path": "app/middleware/ghost_rate_limit.py",
+      "accessCount": 5,
+      "lastAccessed": 1790971749301,
+      "type": "file"
+    },
+    {
+      "path": "app/tasks/queue.py",
+      "accessCount": 5,
+      "lastAccessed": 1791272782716,
       "type": "file"
     },
     {
       "path": "tests/test_email_channel.py",
       "accessCount": 4,
       "lastAccessed": 1790835014549,
-      "type": "file"
-    },
-    {
-      "path": "app/tasks/queue.py",
-      "accessCount": 4,
-      "lastAccessed": 1790835519587,
       "type": "file"
     },
     {
@@ -202,15 +232,9 @@
       "type": "file"
     },
     {
-      "path": "app/routers/ghost_events.py",
-      "accessCount": 3,
-      "lastAccessed": 1790776748706,
-      "type": "file"
-    },
-    {
-      "path": "tests/test_join_qr.py",
-      "accessCount": 3,
-      "lastAccessed": 1790783704606,
+      "path": "app/main.py",
+      "accessCount": 4,
+      "lastAccessed": 1790971630651,
       "type": "file"
     },
     {
@@ -220,9 +244,9 @@
       "type": "file"
     },
     {
-      "path": "app/middleware/ghost_rate_limit.py",
+      "path": "app/routers/join.py",
       "accessCount": 3,
-      "lastAccessed": 1790843386823,
+      "lastAccessed": 1790853057061,
       "type": "file"
     },
     {
@@ -286,21 +310,9 @@
       "type": "file"
     },
     {
-      "path": "app/services/auth/service.py",
-      "accessCount": 2,
-      "lastAccessed": 1790773731135,
-      "type": "file"
-    },
-    {
       "path": "tests/test_change_pin.py",
       "accessCount": 2,
       "lastAccessed": 1790776723644,
-      "type": "file"
-    },
-    {
-      "path": "app/shared/dependencies.py",
-      "accessCount": 2,
-      "lastAccessed": 1790776791153,
       "type": "file"
     },
     {
@@ -328,6 +340,24 @@
       "type": "file"
     },
     {
+      "path": "tests/test_ghost_events.py",
+      "accessCount": 2,
+      "lastAccessed": 1790843553982,
+      "type": "file"
+    },
+    {
+      "path": "app/routers/transfers.py",
+      "accessCount": 2,
+      "lastAccessed": 1790970707846,
+      "type": "file"
+    },
+    {
+      "path": "app/services/cache/service.py",
+      "accessCount": 2,
+      "lastAccessed": 1791362518578,
+      "type": "file"
+    },
+    {
       "path": "app/models/agents.py",
       "accessCount": 1,
       "lastAccessed": 1790682936736,
@@ -352,24 +382,6 @@
       "type": "file"
     },
     {
-      "path": "app/routers/join.py",
-      "accessCount": 1,
-      "lastAccessed": 1790773419424,
-      "type": "file"
-    },
-    {
-      "path": "app/services/cache/service.py",
-      "accessCount": 1,
-      "lastAccessed": 1790773688932,
-      "type": "file"
-    },
-    {
-      "path": "app/main.py",
-      "accessCount": 1,
-      "lastAccessed": 1790775101918,
-      "type": "file"
-    },
-    {
       "path": "tests/test_ghost_rate_limit.py",
       "accessCount": 1,
       "lastAccessed": 1790776715618,
@@ -379,18 +391,6 @@
       "path": "tests/test_auth_refresh.py",
       "accessCount": 1,
       "lastAccessed": 1790776746449,
-      "type": "file"
-    },
-    {
-      "path": "tests/test_ghost_events.py",
-      "accessCount": 1,
-      "lastAccessed": 1790776753248,
-      "type": "file"
-    },
-    {
-      "path": "app/routers/transfers.py",
-      "accessCount": 1,
-      "lastAccessed": 1790832729852,
       "type": "file"
     },
     {

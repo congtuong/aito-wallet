@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event, EventVote
 from app.models.tenant_member import TenantMember
+from app.shared.time import now_utc
 
 
 async def cast_vote(
@@ -47,7 +47,7 @@ async def cast_vote(
     existing = (await db.execute(existing_stmt)).scalar_one_or_none()
     if existing:
         existing.vote_kind = vote_kind
-        existing.voted_at = datetime.now(timezone.utc)
+        existing.voted_at = now_utc()
         await db.flush()
         await db.refresh(existing)
         return existing

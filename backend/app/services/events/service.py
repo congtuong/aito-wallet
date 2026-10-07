@@ -6,7 +6,7 @@ Manages event CRUD, host authorization, and vote count lookups.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -25,6 +25,7 @@ from app.schemas.event import (
     EventVoteResponse,
 )
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.time import now_utc
 
 
 def _ensure_host_or_admin(event: Event, member: TenantMember) -> None:
@@ -267,7 +268,7 @@ class EventService:
                 detail="Voting is not open",
             )
         event.status = "voting_closed"
-        event.voting_closed_at = datetime.now(timezone.utc)
+        event.voting_closed_at = now_utc()
         await self.session.flush()
         await self.session.refresh(event)
         return event

@@ -72,4 +72,7 @@ export const auth: Dictionary = {
   'auth.error.pinRequired': 'This group requires a PIN.',
   'auth.error.invalidShareToken':
     'This invitation link is no longer valid. Ask your group admin for a new link.',
+  'auth.action.googleLogin': 'Continue with Google',
+  'auth.oauth.signingIn': 'Signing you in with Google…',
+  'auth.oauth.errorFailed': 'Google sign-in failed. Please try again.',
 };

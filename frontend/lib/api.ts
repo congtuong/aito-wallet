@@ -174,7 +174,7 @@ function getApiErrorMessage(body: string, fallback: string): string {
   return body || fallback
 }
 
-function getCookie(name: string): string | null {
+export function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
   const value = `; ${document.cookie}`
   const parts = value.split(`; ${name}=`)
@@ -191,7 +191,10 @@ function getAccessToken(): string | null {
 
 function getRefreshToken(): string | null {
   if (typeof window === 'undefined') return null
-  return localStorage.getItem('refreshToken')
+  // OAuth users land with the refresh token only in the cookie (the backend
+  // doesn't write localStorage on the /api/auth/google/callback redirect).
+  // Fall back to the cookie so refresh-on-401 still works for them.
+  return localStorage.getItem('refreshToken') || getCookie('refresh_token')
 }
 
 export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean }) {

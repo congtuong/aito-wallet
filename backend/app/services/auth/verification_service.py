@@ -24,7 +24,7 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
@@ -40,6 +40,7 @@ from app.services.auth.errors import (
 )
 from app.services.tenants.service import TenantService
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.time import now_naive_utc, now_utc, to_naive_utc
 
 
 # TTL for verification codes (15 minutes by plan).
@@ -56,13 +57,14 @@ class RegisterJoinResult:
 
 
 def _now() -> datetime:
-    # Tz-naive UTC. The DB column is ``DateTime(timezone=True)`` but
-    # SQLite (test DB) drops tzinfo, and Postgres' asyncpg normalises
-    # to naive on the wire when the input is naive. Returning naive
-    # here keeps the in-Python compares consistent across both, and
-    # the UPDATE statements disable session-sync (see below) so the
-    # ORM never tries to compare in-memory values against literals.
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    """Legacy alias — delegates to :func:`app.shared.time.now_utc`.
+    Kept so existing call sites keep their meaning (tz-aware UTC)."""
+    return now_utc()
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    """Legacy alias — delegates to :func:`app.shared.time.to_naive_utc`."""
+    return to_naive_utc(value)
 
 
 def _hash_code(code: str) -> str:
@@ -255,9 +257,14 @@ class VerificationService:
                 if claimed_id is None:
                     # Discriminate: was the code wrong, or just expired?
                     await self._db.refresh(existing)
+                    # Normalize — the column is tz-aware on Postgres,
+                    # naive on SQLite; ``now_naive_utc()`` is always naive.
+                    expires_naive = to_naive_utc(
+                        existing.email_verification_expires_at
+                    )
                     if (
-                        existing.email_verification_expires_at is not None
-                        and existing.email_verification_expires_at <= _now()
+                        expires_naive is not None
+                        and expires_naive <= now_naive_utc()
                     ):
                         raise CodeExpiredError("code expired")
                     raise CodeInvalidError("invalid code")
@@ -379,17 +386,105 @@ class VerificationService:
         tenant_id: uuid.UUID | None = None,
         pin: str | None = None,
     ) -> tuple[User, RegisterJoinResult]:
-        """OAuth stub — locked signature; implementation deferred.
+        """OAuth register-or-login: 3 paths converge on a single User row.
 
-        When the OAuth plan lands, this method will:
-        - look up by ``(auth_provider, provider_subject)``; if present,
-          log in (skip code flow);
-        - else look up by ``email``; if present with
-          ``email_verified_at IS NULL``, link provider identity and mark
-          verified;
-        - else create a user with ``password_hash=NULL``, the provider
-          rows, and ``email_verified_at = NOW()`` (provider-asserted).
+        1. Existing identity (auth_provider, provider_subject) match →
+           return that user; preserve email_verified_at.
+        2. Existing email match → auto-link: write the provider identity
+           onto the row, mark verified if it wasn't already, clear the
+           verification-code columns so the cleanup job doesn't drop a
+           now-OAuth-verified user.
+        3. Brand-new email → INSERT with password_hash=NULL and
+           provider-asserted email_verified_at. If the unique constraint
+           on (auth_provider, provider_subject) trips (race with a
+           concurrent OAuth login for the same subject), re-fetch and
+           return the winner.
         """
-        raise NotImplementedError(
-            "register_or_login_oauth is reserved for the OAuth plan"
+        # Path 1 — existing identity.
+        existing = await self._user_repo.get_all(
+            auth_provider=provider, provider_subject=subject
+        )
+        if existing:
+            return await self._complete_oauth_login(
+                existing[0], share_token, tenant_id, pin
+            )
+
+        # Path 2 — existing email, auto-link provider identity.
+        by_email = await self._user_by_email(email)
+        if by_email:
+            await self._db.execute(
+                update(User)
+                .where(User.id == by_email.id)
+                .values(
+                    auth_provider=provider,
+                    provider_subject=subject,
+                    email_verified_at=by_email.email_verified_at or _now(),
+                    email_verification_code_hash=None,
+                    email_verification_expires_at=None,
+                )
+                .execution_options(synchronize_session="fetch")
+            )
+            await self._db.flush()
+            await self._db.refresh(by_email)
+            return await self._complete_oauth_login(
+                by_email, share_token, tenant_id, pin
+            )
+
+        # Path 3 — brand-new user.
+        try:
+            user = await self._user_repo.create(
+                email=email,
+                password_hash=None,
+                name=name,
+                auth_provider=provider,
+                provider_subject=subject,
+                email_verified_at=_now(),
+                webhook_secret=secrets.token_urlsafe(24),
+            )
+        except IntegrityError:
+            # Concurrent OAuth login for the same (provider, subject)
+            # won the unique-constraint race; re-fetch and log in.
+            winner = await self._user_repo.get_all(
+                auth_provider=provider, provider_subject=subject
+            )
+            if not winner:
+                raise
+            return await self._complete_oauth_login(
+                winner[0], share_token, tenant_id, pin
+            )
+
+        return await self._complete_oauth_login(user, share_token, tenant_id, pin)
+
+    async def _complete_oauth_login(
+        self,
+        user: User,
+        share_token: str | None,
+        tenant_id: uuid.UUID | None,
+        pin: str | None,
+    ) -> tuple[User, RegisterJoinResult]:
+        """Wrap the optional tenant-join so a bad PIN / share token
+        doesn't leave the user-row write behind. Mirrors ``verify_code``
+        lines 234-290's savepoint pattern."""
+        member_id: uuid.UUID | None = None
+        joined_tenant_id: uuid.UUID | None = None
+        try:
+            if share_token and tenant_id is not None:
+                tenant_service = TenantService(self._db)
+                member = await tenant_service.join(
+                    user.id,
+                    share_token=share_token,
+                    tenant_id=tenant_id,
+                    pin=pin,
+                )
+                member_id = member.id
+                joined_tenant_id = member.tenant_id
+            await self._db.flush()
+        except Exception:
+            # Join failure — roll back so the OAuth user insert doesn't
+            # leak as an orphan when the share context was bad.
+            await self._db.rollback()
+            raise
+        return user, RegisterJoinResult(
+            member_id=member_id,
+            tenant_id=joined_tenant_id,
         )

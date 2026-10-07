@@ -51,6 +51,9 @@ class _TestSettings:
         self.SMTP_PASSWORD = None
         self.SMTP_USE_TLS = True
         self.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES = 30
+        self.GOOGLE_CLIENT_ID = None
+        self.GOOGLE_CLIENT_SECRET = None
+        self.GOOGLE_REDIRECT_URI = "http://localhost:8000/api/auth/google/callback"
 
         # Add the properties that the code expects
         self.jwt_expiration_minutes = self.JWT_EXPIRE_MINUTES

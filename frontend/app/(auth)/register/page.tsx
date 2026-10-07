@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 import gsap from "gsap";
@@ -332,6 +333,24 @@ function RegisterPageInner() {
               : t("auth.action.register")}
           </Button>
         </form>
+
+        <div className="my-4 flex items-center gap-3 text-xs uppercase text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          <span>or</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <ContinueWithGoogleButton
+          shareContext={
+            hasShareContext
+              ? {
+                  share_token: shareToken ?? undefined,
+                  tenant_id: tenantId ?? undefined,
+                  pin: pin || undefined,
+                }
+              : undefined
+          }
+        />
 
         <div className="mt-6 text-center text-sm">
           <span className="text-muted-foreground">

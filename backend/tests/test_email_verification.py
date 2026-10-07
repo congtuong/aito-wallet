@@ -500,21 +500,6 @@ async def test_cleanup_idempotent_on_empty_table(db_session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_oauth_stub_raises_not_implemented(db_session: AsyncSession):
-    from app.services.auth.service import AuthService
-
-    repo = SQLAlchemyRepository(User, db_session)
-    service = AuthService(repo, db_session)
-    with pytest.raises(NotImplementedError):
-        await service.register_or_login_oauth(
-            provider="google",
-            subject="gid-123",
-            email="oauth@example.com",
-            name="OAuth",
-        )
-
-
-@pytest.mark.asyncio
 async def test_send_code_for_oauth_provider_creates_no_password_row(
     db_session: AsyncSession,
 ):

@@ -50,10 +50,10 @@ class TestTokenHelpers:
         from unittest.mock import patch
 
         user_id = str(uuid.uuid4())
-        with patch("app.auth.jwt.datetime") as mock_datetime:
+        with patch("app.shared.time.now_utc") as mock_now:
             # Create token in the past
             past = datetime.now(timezone.utc) - timedelta(days=2)
-            mock_datetime.now.return_value = past
+            mock_now.return_value = past
 
             from app.config import settings
             expiration = timedelta(minutes=settings.jwt_expiration_minutes)

@@ -1,7 +1,11 @@
+import base64
+import json
+import secrets
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, status
+from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.jwt import create_token, verify_token
@@ -29,13 +33,18 @@ from app.schemas.auth import (
     UserWebhookSecretResponse,
     VerifyCodeRequest,
 )
-from app.services.auth.service import AuthService
 from app.services.auth.errors import (
     CodeExpiredError,
     CodeInvalidError,
     EmailAlreadyRegisteredError,
     PinRequiredError,
 )
+from app.services.auth.oauth_client import (
+    GoogleOAuthClient,
+    OAuthExchangeError,
+    OAuthNotConfiguredError,
+)
+from app.services.auth.service import AuthService
 from app.services.auth.verification_service import VerificationService
 from app.shared.repository import SQLAlchemyRepository
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -423,3 +432,197 @@ async def regenerate_my_webhook_secret(
     """Regenerate the current user's webhook secret."""
     new_secret = await service.regenerate_webhook_secret(current_user.id)
     return UserWebhookSecretResponse(webhook_secret=new_secret)
+
+
+# -------- Google OAuth --------
+
+
+# Reuse the VerificationService path so password + OAuth rows follow the
+# same persistence contract. ``register_or_login_oauth`` handles auto-link
+# + new-user insert atomically.
+async def _complete_oauth_with_session(
+    session: AsyncSession,
+    *,
+    claims: dict,
+    share_token: str | None,
+    tenant_id_str: str | None,
+    pin: str | None,
+):
+    verification = VerificationService(session)
+    tenant_uuid = uuid.UUID(tenant_id_str) if tenant_id_str else None
+    return await verification.register_or_login_oauth(
+        provider="google",
+        subject=str(claims["sub"]),
+        email=str(claims["email"]),
+        name=str(claims.get("name") or claims["email"]),
+        share_token=share_token,
+        tenant_id=tenant_uuid,
+        pin=pin,
+    )
+
+
+def _set_oauth_state_cookie(response: RedirectResponse, payload: dict) -> None:
+    """Encode payload as URL-safe base64 JSON and set as Lax cookie."""
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    token = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+    response.set_cookie(
+        key="oauth_state",
+        value=token,
+        max_age=600,  # 10-minute TTL — covers the slowest consent click
+        httponly=False,  # frontend reads back via the /oauth-callback page
+        samesite="lax",
+        path="/",
+    )
+
+
+def _read_oauth_state_cookie(value: str | None) -> dict | None:
+    if not value:
+        return None
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii"))
+        parsed = json.loads(decoded.decode("utf-8"))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _build_oauth_callback_redirect(
+    *,
+    user: User,
+    member_id: uuid.UUID | None,
+    tenant_id: uuid.UUID | None,
+) -> RedirectResponse:
+    """302 to the frontend ``/oauth-callback`` page with user context."""
+    params = {
+        "user_id": str(user.id),
+        "name": user.name,
+        "email": user.email,
+    }
+    if tenant_id is not None:
+        params["tenant_id"] = str(tenant_id)
+    if member_id is not None:
+        params["member_id"] = str(member_id)
+    target = f"{settings.FRONTEND_URL}/oauth-callback?{_urlencode(params)}"
+    response = RedirectResponse(url=target, status_code=status.HTTP_302_FOUND)
+    response.delete_cookie("oauth_state", path="/")
+    return response
+
+
+def _urlencode(params: dict) -> str:
+    """Tiny URL-encoder for ASCII-only keys/values (uuid, name, email)."""
+    from urllib.parse import urlencode as _urlencode
+
+    return _urlencode({k: v for k, v in params.items() if v is not None})
+
+
+@router.get("/google/login")
+async def google_login(
+    share_token: str | None = Query(default=None),
+    tenant_id: str | None = Query(default=None),
+    pin: str | None = Query(default=None),
+):
+    """Mint a CSRF state, persist the share context, redirect to Google."""
+    client = GoogleOAuthClient()
+    if not client.is_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="oauth_not_configured",
+        )
+    state = secrets.token_urlsafe(32)
+    location = client.authorize_url(state=state)
+    response = RedirectResponse(url=location, status_code=status.HTTP_302_FOUND)
+    _set_oauth_state_cookie(
+        response,
+        {
+            "state": state,
+            "share_token": share_token,
+            "tenant_id": tenant_id,
+            "pin": pin,
+        },
+    )
+    return response
+
+
+@router.get("/google/callback")
+async def google_callback(
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    oauth_state: Annotated[str | None, Cookie(alias="oauth_state")] = None,
+    session: AsyncSession = Depends(get_db),
+):
+    """Validate state, mint JWT pair, redirect to ``/oauth-callback``."""
+    if not code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="oauth_code_missing"
+        )
+    payload = _read_oauth_state_cookie(oauth_state)
+    if payload is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="oauth_state_missing"
+        )
+    expected_state = payload.get("state")
+    if not isinstance(expected_state, str) or expected_state != (state or ""):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="oauth_state_invalid"
+        )
+
+    share_token = payload.get("share_token") or None
+    tenant_id_str = payload.get("tenant_id") or None
+    pin = payload.get("pin") or None
+
+    client = GoogleOAuthClient()
+    try:
+        claims = await client.exchange_code(code=code)
+    except OAuthNotConfiguredError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="oauth_not_configured",
+        )
+    except OAuthExchangeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="oauth_exchange_failed",
+        ) from exc
+
+    try:
+        user, join_result = await _complete_oauth_with_session(
+            session,
+            claims=claims,
+            share_token=share_token,
+            tenant_id_str=tenant_id_str,
+            pin=pin,
+        )
+    except PinRequiredError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="pin_required"
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if msg == "Invalid share token":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=msg)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
+
+    tokens = _issue_token_pair(user)
+    response = _build_oauth_callback_redirect(
+        user=user,
+        member_id=join_result.member_id,
+        tenant_id=join_result.tenant_id,
+    )
+    response.set_cookie(
+        key="token",
+        value=tokens["access_token"],
+        max_age=settings.JWT_EXPIRE_MINUTES * 60,
+        httponly=False,
+        samesite="lax",
+        path="/",
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value=tokens["refresh_token"],
+        max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=False,
+        samesite="lax",
+        path="/",
+    )
+    return response

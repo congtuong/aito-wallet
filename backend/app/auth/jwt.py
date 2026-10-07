@@ -1,10 +1,11 @@
 import logging
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import jwt
 
 from app.config import settings
+from app.shared.time import now_utc
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +30,8 @@ def create_token(
     )
     payload = {
         "sub": str(user_id),
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes),
-        "iat": datetime.now(timezone.utc),
+        "exp": now_utc() + timedelta(minutes=minutes),
+        "iat": now_utc(),
         "jti": str(uuid.uuid4()),
         "type": token_type,
     }
@@ -88,7 +89,7 @@ def revoke_refresh_token(refresh_token: str) -> None:
     if not jti or not isinstance(exp_ts, (int, float)):
         return
 
-    remaining = int(exp_ts - datetime.now(timezone.utc).timestamp())
+    remaining = int(exp_ts - now_utc().timestamp())
     if remaining <= 0:
         return
 

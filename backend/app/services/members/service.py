@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import List
 
 from sqlalchemy import or_, select
@@ -10,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.tenant_member import TenantMember
 from app.shared.activity import log_activity
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.time import now_naive_utc
 from app.utils.phone import normalize_or_none
 
 
@@ -176,7 +176,7 @@ class MemberService:
         if member is None:
             raise ValueError("Member not found")
 
-        member.archived_at = datetime.now()
+        member.archived_at = now_naive_utc()
         member.archived_reason = reason
         await self.db.flush()
 

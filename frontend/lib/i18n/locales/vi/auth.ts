@@ -72,4 +72,7 @@ export const auth: Dictionary = {
   'auth.error.pinRequired': 'Nhóm này yêu cầu mã PIN.',
   'auth.error.invalidShareToken':
     'Liên kết mời đã hết hạn. Nhờ quản trị viên nhóm gửi liên kết mới.',
+  'auth.action.googleLogin': 'Tiếp tục với Google',
+  'auth.oauth.signingIn': 'Đang đăng nhập bằng Google…',
+  'auth.oauth.errorFailed': 'Đăng nhập Google thất bại. Vui lòng thử lại.',
 };

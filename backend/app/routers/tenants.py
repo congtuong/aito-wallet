@@ -18,6 +18,7 @@ from app.services.auth.errors import PinRequiredError
 from app.shared.dependencies import get_current_user, get_admin_member
 from app.dependencies import requires_verified_email
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.time import now_utc
 from app.models import User, TenantMember, TenantGroupLinkToken
 from app.schemas.tenant_telegram_group import TenantGroupLinkTokenResponse
 
@@ -285,7 +286,7 @@ async def create_group_link_token(
     triggered the link.
     """
     import secrets
-    from datetime import datetime, timedelta, timezone
+    from datetime import timedelta
 
     if admin_member.tenant_id != tenant_id:
         raise HTTPException(
@@ -294,7 +295,7 @@ async def create_group_link_token(
         )
 
     token = secrets.token_urlsafe(24)
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    expires_at = now_utc() + timedelta(minutes=10)
 
     link_token = TenantGroupLinkToken(
         tenant_id=tenant_id,

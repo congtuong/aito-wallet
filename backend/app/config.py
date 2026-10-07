@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = Field(min_length=1)
     TELEGRAM_BOT_TOKEN: str | None = None
     FRONTEND_URL: str = "http://localhost:3000"
+    # Google OAuth — optional. Leave CLIENT_ID/SECRET blank to disable
+    # the /api/auth/google/* endpoints (they return 503 if missing).
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
     EMAIL_ENABLED: bool = False

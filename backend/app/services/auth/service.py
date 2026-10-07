@@ -2,7 +2,7 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +22,7 @@ from app.services.auth.email_sender import (
     PasswordResetEmailSender,
 )
 from app.shared.repository import RepositoryProtocol, SQLAlchemyRepository
+from app.shared.time import now_naive_utc
 
 
 def _password_version_from_payload(payload: dict) -> int:
@@ -258,7 +259,7 @@ class AuthService:
         user = users[0]
         raw_token = secrets.token_urlsafe(32)
         token_hash = self._hash_reset_token(raw_token)
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now_naive_utc()
         expires_at = now + timedelta(
             minutes=settings.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES
         )
@@ -329,7 +330,7 @@ class AuthService:
     async def restore_password_reset_after_failed_delivery(
         self, dispatch: PasswordResetDispatch
     ) -> None:
-        restored_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        restored_at = now_naive_utc()
         async with self._db.begin_nested():
             await self._db.execute(
                 update(PasswordResetToken)
@@ -355,7 +356,7 @@ class AuthService:
 
     async def reset_password(self, token: str, new_password: str) -> None:
         token_hash = self._hash_reset_token(token)
-        consumed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        consumed_at = now_naive_utc()
 
         claim_result = await self._db.execute(
             update(PasswordResetToken)
@@ -415,7 +416,7 @@ class AuthService:
         if verify_password(new_password, user.password_hash):
             raise ValueError("New password must be different from current password")
 
-        changed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        changed_at = now_naive_utc()
         new_password_hash = hash_password(new_password)
 
         update_result = await self._db.execute(

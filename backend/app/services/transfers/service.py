@@ -1,6 +1,5 @@
 from __future__ import annotations
 import uuid
-from datetime import UTC, datetime
 
 from sqlalchemy import func, select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +7,7 @@ from sqlalchemy.orm import aliased
 
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
+from app.shared.time import now_utc
 from app.services.members.balance import recalculate
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
@@ -85,7 +85,7 @@ class TransferService:
         }:
             raise ValueError(f"Invalid transfer status: {status}")
 
-        completed_at = datetime.now(UTC) if status == "completed" else None
+        completed_at = now_utc() if status == "completed" else None
         transfer = Transfer(
             tenant_id=tenant_id,
             cash_out_id=cash_out_id,
@@ -296,7 +296,7 @@ class TransferService:
 
         transfer.status = "completed"
         transfer.paid_amount = transfer.amount
-        transfer.completed_at = datetime.now(UTC)
+        transfer.completed_at = now_utc()
         transfer.settled_by_webhook_id = settled_by_webhook_id
         await self.session.flush()
 

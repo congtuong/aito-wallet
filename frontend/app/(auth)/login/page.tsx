@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 
@@ -105,6 +106,14 @@ function LoginForm() {
           {isLoading ? t("auth.action.loggingIn") : t("auth.action.login")}
         </Button>
       </form>
+
+      <div className="my-4 flex items-center gap-3 text-xs uppercase text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        <span>or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <ContinueWithGoogleButton />
 
       <div className="mt-6 text-center text-sm">
         <span className="text-muted-foreground">

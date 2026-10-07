@@ -81,7 +81,7 @@ describe("/t/new", () => {
     mockRouterRefresh.mockReset();
   });
 
-  it("submits and pushes to /t/<id>/dashboard on success", async () => {
+  it("submits and pushes to /t/<id>/telegram-link on success", async () => {
     mockTenantCreate.mockResolvedValueOnce({ id: "tenant-42" });
 
     render(<NewTenantPage />);
@@ -97,7 +97,9 @@ describe("/t/new", () => {
       });
     });
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/dashboard");
+      expect(mockRouterPush).toHaveBeenCalledWith(
+        "/t/tenant-42/telegram-link",
+      );
     });
   });
 

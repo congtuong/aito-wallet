@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Awaitable
 
 from app.database import async_session
 from app.models.notification import Notification
+from app.shared.time import now_utc
 from app.services.notifications.dispatchers import (
     EmailDispatcher,
     InAppDispatcher,
@@ -52,7 +53,7 @@ def compute_next_retry_at(
     """Return ``now + BACKOFF_SCHEDULE[attempts-1]`` or None if dead-letter."""
     if attempts < 1 or attempts > MAX_ATTEMPTS:
         return None
-    base = now or datetime.now(timezone.utc)
+    base = now or now_utc()
     return base + BACKOFF_SCHEDULE[attempts - 1]
 
 

@@ -42,7 +42,10 @@ export default function NewTenantPage() {
         pin: pin.trim() || undefined,
       });
       toast.success(t("home.toast.groupCreated"));
-      router.push(`/t/${tenant.id}/dashboard`);
+      // Route the new owner through telegram-link onboarding, mirroring
+      // the share-flow path. They can skip straight to the dashboard from
+      // the telegram-link page.
+      router.push(`/t/${tenant.id}/telegram-link`);
       router.refresh();
     } catch (error) {
       if (

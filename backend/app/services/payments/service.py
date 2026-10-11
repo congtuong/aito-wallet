@@ -2,12 +2,12 @@
 
 import uuid
 
-from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bank_config import BankConfig
 from app.models.payment import PaymentWebhook
+from app.shared.time import now_utc
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.models.user import User
@@ -276,7 +276,7 @@ class PaymentService:
             await self.db.flush()
             return webhook
 
-        now = datetime.now(UTC)
+        now = now_utc()
         if transfer.status != "completed":
             transfer.status = "completed"
             transfer.paid_amount = transfer.amount
@@ -325,7 +325,7 @@ class PaymentService:
 
         transfer.status = "completed"
         transfer.verified_by = verifier_member_id
-        transfer.completed_at = datetime.now(UTC)
+        transfer.completed_at = now_utc()
         await self.db.flush()
 
         await log_activity(
@@ -479,7 +479,7 @@ class PaymentService:
 
         transfer.status = "completed"
         transfer.verified_by = approver_id
-        transfer.completed_at = datetime.now(UTC)
+        transfer.completed_at = now_utc()
         await self.db.flush()
 
         await log_activity(

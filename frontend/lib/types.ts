@@ -3,11 +3,52 @@
 
 // --- Auth ---
 
+export interface SendCodeRequest {
+  email: string
+  name: string
+}
+
+export interface VerifyCodeRequest {
+  email: string
+  code: string
+  password: string
+  /** Mirror of ``password`` — backend rejects mismatch with 422. */
+  confirm_password: string
+  name: string
+  // Atomic register+join: when present, the backend attaches the new
+  // user to the share-tenant in the same transaction. ``tenant_id`` +
+  // ``share_token`` together gate the join; ``pin`` is required only
+  // when the tenant has an invite PIN set.
+  share_token?: string
+  tenant_id?: string
+  pin?: string
+  // Optional E.164 phone. Required for the share-context register path
+  // to trigger the ghost-row phone-match merge: the new user inherits
+  // the share tenant's matching ghost row, which carries the
+  // member-side balance/debt history.
+  phone?: string
+}
+
+export interface ResendCodeRequest {
+  email: string
+}
+
+export interface EmailDispatchResponse {
+  email_sent: boolean
+}
+
+/**
+ * @deprecated kept for backward compat with call sites that haven't
+ * migrated to the 2-step flow. New code should use sendCode + verifyCode.
+ */
 export interface RegisterRequest {
   email: string
   password: string
   name: string
   phone?: string
+  share_token?: string
+  tenant_id?: string
+  pin?: string
 }
 
 export interface LoginRequest {
@@ -21,6 +62,10 @@ export interface AuthResponse {
   user_id: string
   name: string
   email: string
+  // Populated only on register+join — lets the frontend route straight
+  // to /t/<tenantId>/dashboard without a follow-up /me call.
+  tenant_id?: string | null
+  member_id?: string | null
 }
 
 export interface TokenRefreshRequest {
@@ -42,6 +87,8 @@ export interface UserResponse {
   name: string
   phone?: string | null
   created_at: string
+  /** True once the user has completed email verification. */
+  email_verified: boolean
 }
 
 export interface UserBankAccountUpdate {
@@ -69,8 +116,13 @@ export interface TenantCreate {
 }
 
 export interface TenantJoin {
-  invite_code: string
+  invite_code?: string
   pin?: string
+  // Share-portal auto-join. Sent together to let the server attach the
+  // brand-new user to the share tenant without an invite_code. Mirrors the
+  // backend TenantJoin schema.
+  share_token?: string
+  tenant_id?: string
 }
 
 export interface TenantUpdate {
@@ -106,22 +158,14 @@ export interface MemberUpdate {
   name?: string
   phone?: string
   role?: string
-  pin?: string | null
-}
-
-export interface LinkedUserSummary {
-  id: string
-  name: string
-  email: string
-  avatar_url?: string | null
 }
 
 export interface MemberResponse {
   id: string
   tenant_id: string
-  user_id?: string | null
-  /** Computed by backend: true when no user account is linked yet. */
-  is_ghost?: boolean
+  /** Null for ghost rows (``user_id IS NULL``). Set once a real user
+   *  registers with a matching phone and the row is linked. */
+  user_id: string | null
   name: string
   phone?: string | null
   balance: number
@@ -129,44 +173,13 @@ export interface MemberResponse {
   credit: number
   role: string
   joined_at: string
-  has_pin: boolean
-  /** Populated when the member is linked to a user account. */
-  linked_user?: LinkedUserSummary | null
   /** ISO timestamp if the member has been soft-archived. */
   archived_at?: string | null
   /** Optional reason captured at archive time. */
   archived_reason?: string | null
-}
-
-// --- Merge ---
-
-export interface MergeAbsorbedCount {
-  transfers_in: number
-  transfers_out: number
-  transfers_created: number
-  event_votes: number
-  events_created: number
-  events_host_paid: number
-  cash_outs_paid: number
-  cash_outs_participated: number
-  settlements_in: number
-  settlements_out: number
-  notifications: number
-  activity_log: number
-}
-
-export interface MergePreview {
-  absorbed_count: MergeAbsorbedCount
-  balance_delta: number
-  ghost_link_will_absorb: boolean
-  warnings: string[]
-}
-
-export interface MergeResult {
-  survivor_id: string
-  absorbed_id: string
-  reassigned: MergeAbsorbedCount
-  audit_id: string
+  /** Marker — non-null when the member has a PIN configured (ghost or
+   *  real-user alternate auth). Never contains the plaintext hash. */
+  pin_hash?: string | null
 }
 
 // --- Payments ---
@@ -646,64 +659,6 @@ export interface TenantGroupLinkTokenResponse {
   token: string
   expires_at: string
 }
-// --- Ghost ---
-
-export interface GhostVerifyRequest {
-  member_id: string
-  pin: string
-}
-
-export interface GhostSetPinRequest {
-  member_id: string
-  phone: string
-  pin: string
-}
-
-export interface GhostAuthResponse {
-  access_token: string
-}
-
-export interface PublicMemberResponse {
-  id: string
-  name: string
-  has_pin: boolean
-}
-
-// --- QR Join ---
-
-export interface JoinGhostMatch {
-  member_id: string
-  name: string
-  tenant_id: string
-  tenant_name: string
-  has_pin: boolean
-}
-
-export interface JoinPhoneCheckRequest {
-  phone: string
-}
-
-export interface JoinPhoneCheckResponse {
-  matches: JoinGhostMatch[]
-}
-
-export interface JoinVerifyPinRequest {
-  member_id: string
-  pin: string
-}
-
-export interface JoinVerifyPinResponse {
-  verified: boolean
-}
-
-export interface JoinClaimRequest {
-  member_id: string
-  email: string
-  password: string
-  name: string
-  pin?: string
-}
-
 // --- Agent Sessions ---
 
 export interface AgentSessionCreate {
@@ -754,7 +709,6 @@ export interface EventVoteResponse {
   event_id: string
   voter_member_id: string
   voter_name_snapshot: string
-  voter_kind: 'member' | 'ghost'
   vote_kind: 'yes' | 'no'
   voted_at: string
 }
@@ -786,7 +740,6 @@ export interface EventDetailResponse extends EventListResponse {
 export interface EventMemberRosterItem {
   member_id: string
   name: string
-  is_ghost: boolean
   vote_kind: 'yes' | 'no' | null
   voted_at: string | null
 }

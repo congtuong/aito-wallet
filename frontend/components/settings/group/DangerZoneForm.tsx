@@ -29,7 +29,7 @@ export function DangerZoneForm({
     try {
       await tenantApi.leave(tenantId);
       toast.success(t("settings.toast.leftGroup"));
-      router.push("/init");
+      router.push("/t/new");
     } catch (error) {
       console.error("Failed to leave group:", error);
       toast.error(t("settings.toast.leaveFailed"));
@@ -48,7 +48,7 @@ export function DangerZoneForm({
     try {
       await tenantApi.delete(tenantId);
       toast.success(t("settings.toast.groupDeleted"));
-      router.push("/init");
+      router.push("/t/new");
     } catch (error) {
       console.error("Failed to delete group:", error);
       toast.error(t("settings.toast.deleteGroupFailed"));

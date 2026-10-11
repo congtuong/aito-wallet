@@ -2,9 +2,10 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import ForeignKey, Integer, String, DateTime
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.models.base import Base, BaseMixin
+from app.utils.phone import to_e164
 
 
 class TenantMember(Base, BaseMixin):
@@ -23,7 +24,15 @@ class TenantMember(Base, BaseMixin):
     joined_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now()
     )
-    pin: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Ghost-portal columns (migration 037). A member with
+    # ``user_id IS NULL`` is a ghost — auth via ``pin_hash`` only.
+    pin_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    pin_disabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+    auth_version: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
     # Phase 02: soft delete. ``archived_at`` flips from NULL to a
     # timestamp when a member is removed; rows are kept so historical
     # transfers / events still resolve. ``archived_reason`` carries an
@@ -34,6 +43,8 @@ class TenantMember(Base, BaseMixin):
     )
     archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    @property
-    def has_pin(self) -> bool:
-        return self.pin is not None and len(self.pin) > 0
+    @validates("phone")
+    def _normalize_phone(self, _key: str, value: str | None) -> str | None:
+        # Persist phones in canonical E.164 form only. Unparseable input
+        # collapses to NULL rather than store a half-baked raw value.
+        return to_e164(value)

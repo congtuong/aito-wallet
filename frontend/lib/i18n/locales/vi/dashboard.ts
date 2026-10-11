@@ -14,7 +14,6 @@ export const dashboard: Dictionary = {
   'dashboard.actions.recordTopup': 'Ghi nhận nạp tiền',
   'dashboard.actions.paymentReceived': 'Đã nhận thanh toán',
   'dashboard.actions.addMember': 'Thêm thành viên',
-  'dashboard.actions.newMember': 'Thành viên mới/ghost',
   'dashboard.actions.settings': 'Cài đặt',
   'dashboard.actions.manageGroup': 'Quản lý nhóm',
   'dashboard.actions.sendP2P': 'Chuyển P2P',

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 import { paymentApi, transferApi, formatVnd } from "@/lib/api"
+import { numericInputChange } from "@/lib/numeric-input"
 import type { MemberResponse } from "@/lib/types"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -192,10 +193,12 @@ export function TransactionForm({
               <Input
                 id="amount"
                 type="number"
+                inputMode="numeric"
+                pattern="[0-9]*"
                 min="0"
                 step="1000"
                 value={amount}
-                onChange={(event) => setAmount(event.target.value)}
+                onChange={numericInputChange(setAmount)}
               />
             </div>
             <div className="space-y-2">

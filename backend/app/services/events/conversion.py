@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException, status
@@ -20,6 +19,7 @@ from app.schemas.event import (
 )
 from app.services.cash_outs.service import CashOutService
 from app.services.notifications.outbox import NotificationOutbox
+from app.shared.time import now_utc
 from app.tasks.queue import TaskQueue
 
 
@@ -192,7 +192,7 @@ async def convert_to_cash_out(
     event.cash_out_id = cash_out.id
     event.host_paid_by_member_id = payload.paid_by_member_id
     event.status = "converted"
-    event.converted_at = datetime.now(timezone.utc)
+    event.converted_at = now_utc()
     await db.flush()
     await db.refresh(event)
 

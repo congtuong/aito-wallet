@@ -1,0 +1,43 @@
+"""Errors raised by the auth service layer. Kept separate from ``service.py``
+to avoid circular imports between ``auth`` and ``tenants`` services — both
+raise ``PinRequiredError`` when a tenant requires an invite PIN."""
+
+
+class PinRequiredError(Exception):
+    """Raised when a join attempt targets a PIN-protected tenant without
+    supplying the PIN. Routers map this to HTTP 400 with discriminator
+    ``pin_required`` so the frontend can branch without parsing free text."""
+
+    def __init__(self, tenant_id: str | None = None) -> None:
+        self.tenant_id = tenant_id
+        super().__init__("PIN is required for this group")
+
+
+class EmailNotVerifiedError(Exception):
+    """Raised by ``requires_verified_email`` when the caller hasn't
+    completed the 6-digit code flow. Routers map this to HTTP 403 with
+    discriminator ``email_not_verified`` so the frontend can show the
+    banner / re-open the wizard."""
+
+
+class CodeInvalidError(Exception):
+    """Raised by ``VerificationService.verify_code`` when the supplied
+    code doesn't match the stored hash. HTTP 401 with discriminator
+    ``code_invalid``."""
+
+
+class CodeExpiredError(Exception):
+    """Raised when the stored code's TTL has elapsed. HTTP 401 with
+    discriminator ``code_expired``."""
+
+
+class CodeRateLimitedError(Exception):
+    """Raised when the per-email send/resend bucket is exhausted. HTTP
+    429 with discriminator ``rate_limited``."""
+
+
+class EmailAlreadyRegisteredError(Exception):
+    """Raised by verify-code when the email already belongs to a
+    verified user. HTTP 401 with discriminator ``email_taken``. The
+    attacker can't enumerate: they must already hold a code that the
+    service issued, then exhausted it, before reaching this path."""

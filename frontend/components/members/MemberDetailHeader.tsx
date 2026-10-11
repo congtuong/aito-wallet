@@ -1,8 +1,6 @@
-import { ArrowLeft, Loader2, Phone, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Loader2, Phone } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { GhostBadge } from "./GhostBadge";
-import { LinkedUserPill } from "./LinkedUserPill";
 import type { MemberResponse } from "@/lib/types";
 
 interface Props {
@@ -12,7 +10,6 @@ interface Props {
 }
 
 export function MemberDetailHeader({ tenantId, member, loading }: Props) {
-  const isGhost = member.user_id === null || member.user_id === undefined;
   return (
     <header className="space-y-3">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -30,16 +27,6 @@ export function MemberDetailHeader({ tenantId, member, loading }: Props) {
             <h1 className="text-2xl font-semibold tracking-tight truncate">
               {member.name}
             </h1>
-            {isGhost && <GhostBadge />}
-            {!isGhost && (
-              <Badge variant="outline" className="rounded-md gap-1">
-                <ShieldCheck className="h-3 w-3" />
-                Linked
-              </Badge>
-            )}
-            {member.linked_user && (
-              <LinkedUserPill user={member.linked_user} />
-            )}
           </div>
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             {member.phone && (

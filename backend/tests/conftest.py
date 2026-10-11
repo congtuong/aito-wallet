@@ -37,6 +37,7 @@ class _TestSettings:
         )
         self.JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "1440"))
         self.REFRESH_TOKEN_EXPIRE_MINUTES = int(os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080"))
+        self.GHOST_JWT_EXPIRE_MINUTES = int(os.environ.get("GHOST_JWT_EXPIRE_MINUTES", "480"))
         self.JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
         self.CORS_ORIGINS = "http://localhost:3000"
         self.TELEGRAM_BOT_TOKEN = None
@@ -51,6 +52,9 @@ class _TestSettings:
         self.SMTP_PASSWORD = None
         self.SMTP_USE_TLS = True
         self.RESET_PASSWORD_TOKEN_EXPIRE_MINUTES = 30
+        self.GOOGLE_CLIENT_ID = None
+        self.GOOGLE_CLIENT_SECRET = None
+        self.GOOGLE_REDIRECT_URI = "http://localhost:8000/api/auth/google/callback"
 
         # Add the properties that the code expects
         self.jwt_expiration_minutes = self.JWT_EXPIRE_MINUTES
@@ -187,11 +191,31 @@ async def setup_db():
             if isinstance(col.type, JSONB):
                 col.type = JSON()
 
+    # Ghost portal restored (Phase 1 of restore-ghost-portal plan):
+    # TenantMember.user_id is nullable; rows with user_id=NULL are
+    # valid ghost members. No before_insert fill — the model expresses
+    # the contract directly.
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_register_rate_limiter():
+    """Reset the in-process rate limiter between tests.
+
+    The limiter is process-local — without this reset, register/verify
+    counters from one test bleed into the next and unrelated tests fail
+    with 429s.
+    """
+    from app.middleware.register_rate_limit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest_asyncio.fixture
@@ -271,12 +295,17 @@ def make_uuid() -> str:
 @pytest_asyncio.fixture
 async def test_user(db_session: AsyncSession) -> User:
     """Create a test user"""
+    from datetime import datetime, timezone
+
     user = User(
         id=uuid.uuid4(),
         name="Test User",
         email="test@example.com",
         password_hash="hashed_password",  # pragma: allowlist secret
         phone="0901234567",
+        # Mark verified so write-path tests (create_event, cast_vote)
+        # clear the ``requires_verified_email`` gate.
+        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
     db_session.add(user)
     await db_session.commit()
@@ -356,3 +385,101 @@ def member_auth_headers(test_user: User) -> dict:
 def client(async_client: AsyncClient) -> AsyncClient:
     """Alias for async_client fixture for test convenience"""
     return async_client
+
+
+_VERIFY_FIXED_CODE = "482910"
+
+
+async def register_user_via_api(
+    async_client: AsyncClient,
+    *,
+    email: str,
+    password: str = "SecurePass123!",  # pragma: allowlist secret
+    name: str = "Test User",
+    share_token: str | None = None,
+    tenant_id: str | None = None,
+    pin: str | None = None,
+    phone: str | None = None,
+    monkeypatch=None,
+) -> dict:
+    """Two-step register helper for the email-verification flow.
+
+    Returns the parsed JSON body of the ``verify-code`` response so
+    callers can read ``access_token`` / ``user_id`` directly.
+    """
+    from app.services.auth.verification_service import VerificationService
+
+    if monkeypatch is not None:
+        async def noop_send_email(self, *, to_email, name, code):
+            return None
+
+        monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
+        monkeypatch.setattr(
+            VerificationService, "_generate_code", lambda self: _VERIFY_FIXED_CODE
+        )
+
+    send_body: dict = {"email": email, "name": name}
+    send_response = await async_client.post(
+        "/api/auth/register/send-code", json=send_body
+    )
+    assert send_response.status_code == 202, send_response.text
+    verify_body: dict = {
+        "email": email,
+        "password": password,
+        "confirm_password": password,
+        "name": name,
+        "code": _VERIFY_FIXED_CODE,
+    }
+    if share_token is not None:
+        verify_body["share_token"] = share_token
+    if tenant_id is not None:
+        verify_body["tenant_id"] = tenant_id
+    if pin is not None:
+        verify_body["pin"] = pin
+    if phone is not None:
+        verify_body["phone"] = phone
+    verify_response = await async_client.post(
+        "/api/auth/register/verify-code", json=verify_body
+    )
+    assert verify_response.status_code == 200, verify_response.text
+    return verify_response.json()
+
+
+@pytest_asyncio.fixture
+async def verified_user_headers(async_client: AsyncClient, monkeypatch):
+    """Register a fully-verified user; return Authorization headers.
+
+    Drops the verification email side-effect via a ``_send_email``
+    monkeypatch and pins the code so the test can submit it via the
+    verify-code step. The freshly-registered user is therefore
+    ``email_verified_at IS NOT NULL`` — required by the
+    ``requires_verified_email`` write-path gate.
+    """
+    email = f"verified-{uuid.uuid4()}@example.com"
+    body = await register_user_via_api(
+        async_client, email=email, monkeypatch=monkeypatch
+    )
+    return {"Authorization": f"Bearer {body['token']}"}
+
+
+@pytest_asyncio.fixture
+async def verified_admin_user_headers(
+    db_session: AsyncSession, verified_user_headers: dict
+):
+    """Verified user + first tenant created + admin role + auth headers.
+
+    Used by write-path tests that need the user to be both
+    ``email_verified`` and a tenant admin (e.g. create_event,
+    update_tenant). The first tenant is created via the service so the
+    owner's TenantMember carries the owner role.
+    """
+    from app.services.tenants.service import TenantService
+    from app.auth.jwt import verify_token
+
+    token_str = verified_user_headers["Authorization"].split(" ", 1)[1]
+    payload = verify_token(token_str)
+    user_id = uuid.UUID(payload["sub"])
+
+    svc = TenantService(db_session)
+    await svc.create(user_id, "Verified Club")
+    return verified_user_headers

@@ -14,12 +14,8 @@ import type {
   CashOutResponse,
   CashOutUpdate,
   DebtEntry,
+  EmailDispatchResponse,
   ExportResponse,
-  JoinClaimRequest,
-  JoinPhoneCheckRequest,
-  JoinPhoneCheckResponse,
-  JoinVerifyPinRequest,
-  JoinVerifyPinResponse,
   LoginRequest,
   MemberCreate,
   MemberResponse,
@@ -35,8 +31,11 @@ import type {
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
   RegisterRequest,
+  ResendCodeRequest,
   ResetPasswordRequest,
   ForgotPasswordRequest,
+  SendCodeRequest,
+  VerifyCodeRequest,
   BulkCreateRequest,
   DebtPair,
   DebtSummaryResponse,
@@ -62,10 +61,6 @@ import type {
   TelegramLinkTokenResponse,
   TenantGroupLinkTokenResponse,
   TelegramStatusResponse,
-  GhostVerifyRequest,
-  GhostSetPinRequest,
-  GhostAuthResponse,
-  PublicMemberResponse,
   AgentSessionCreate,
   AgentSessionUpdate,
   AgentSessionResponse,
@@ -79,8 +74,6 @@ import type {
   EventConvertResponse,
   EventPublicView,
   EventMemberRosterResponse,
-  MergePreview,
-  MergeResult,
 } from './types'
 
 export interface PaginatedData<T> {
@@ -95,13 +88,46 @@ export { calculateLineItemsTotal } from './cash-out-helpers'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ''
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
   ) {
     super(message)
     this.name = 'ApiError'
+  }
+}
+
+/**
+ * Thrown when the backend rejects a write because the user's email is not
+ * verified. Pages that mutate tenant/event state should catch this and
+ * route the user to `/verify-email` instead of showing a generic error.
+ */
+export class EmailNotVerifiedClientError extends Error {
+  readonly status = 403
+  readonly code = 'email_not_verified'
+  constructor() {
+    super('email_not_verified')
+  }
+}
+
+/**
+ * Wraps a write mutation so the unverified-email sentinel is surfaced
+ * distinctly. The caller can branch on `instanceof EmailNotVerifiedClientError`
+ * to navigate + toast, instead of inspecting raw ApiError shapes.
+ */
+export async function withVerifiedGuard<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      err.status === 403 &&
+      err.message === 'email_not_verified'
+    ) {
+      throw new EmailNotVerifiedClientError()
+    }
+    throw err
   }
 }
 
@@ -148,7 +174,7 @@ function getApiErrorMessage(body: string, fallback: string): string {
   return body || fallback
 }
 
-function getCookie(name: string): string | null {
+export function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
   const value = `; ${document.cookie}`
   const parts = value.split(`; ${name}=`)
@@ -158,14 +184,17 @@ function getCookie(name: string): string | null {
 
 function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
-  // Single slot for admin + ghost JWTs. Backend distinguishes via the `role`
-  // claim inside the token; frontend doesn't need separate storage.
+  // Single slot for the authenticated user's access token. Tokens are
+  // only minted on /api/auth/login and /api/auth/register.
   return localStorage.getItem('accessToken') || getCookie('token')
 }
 
 function getRefreshToken(): string | null {
   if (typeof window === 'undefined') return null
-  return localStorage.getItem('refreshToken')
+  // OAuth users land with the refresh token only in the cookie (the backend
+  // doesn't write localStorage on the /api/auth/google/callback redirect).
+  // Fall back to the cookie so refresh-on-401 still works for them.
+  return localStorage.getItem('refreshToken') || getCookie('refresh_token')
 }
 
 export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean }) {
@@ -219,9 +248,7 @@ async function request<T>(
     path.includes('/api/auth/register') ||
     path.includes('/api/auth/refresh') ||
     path.includes('/api/auth/forgot-password') ||
-    path.includes('/api/auth/reset-password') ||
-    path.includes('/api/ghost/verify') ||
-    path.includes('/api/ghost/set-pin')
+    path.includes('/api/auth/reset-password')
   if (response.status === 401 && !isAuthPath) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
@@ -265,15 +292,73 @@ async function request<T>(
 // --- Auth ---
 
 export const authApi = {
-  register(data: RegisterRequest): Promise<AuthResponse> {
-    return request('/api/auth/register', {
+  sendCode(data: SendCodeRequest): Promise<EmailDispatchResponse> {
+    return request('/api/auth/register/send-code', {
       method: 'POST',
       body: JSON.stringify(data),
     })
   },
 
+  verifyCode(data: VerifyCodeRequest): Promise<AuthResponse> {
+    return request('/api/auth/register/verify-code', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  resendCode(data: ResendCodeRequest): Promise<EmailDispatchResponse> {
+    return request('/api/auth/register/resend-code', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /**
+   * @deprecated legacy single-step registration. The 2-step flow uses
+   * `sendCode` + `verifyCode`. This entrypoint now dispatches to step 1
+   * (`send_code`) for backward compat; the caller must follow up with
+   * `verifyCode` (passing the 6-digit code from the email) to actually
+   * create the account and receive tokens. The returned AuthResponse is
+   * a placeholder — its tokens are not usable for authenticated calls.
+   */
+  async register(data: RegisterRequest): Promise<AuthResponse> {
+    await this.sendCode({ email: data.email, name: data.name })
+    return {
+      access_token: '',
+      refresh_token: '',
+      user_id: '',
+      name: data.name,
+      email: data.email,
+    }
+  },
+
+  /**
+   * @deprecated duplicates `register`. Kept for type compat only.
+   */
+  registerJoin(data: RegisterRequest): Promise<AuthResponse> {
+    return this.register(data)
+  },
+
   login(data: LoginRequest): Promise<AuthResponse> {
     return request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  /**
+   * PIN-based login for any active tenant member — works for ghost rows
+   * (``user_id IS NULL``) and as the alternate auth for real-user members
+   * who don't want to use their password. Returns the same AuthResponse
+   * shape as password login so the caller can persist the session the
+   * usual way.
+   */
+  ghostLogin(data: {
+    share_token: string;
+    member_id: string;
+    pin: string;
+  }): Promise<AuthResponse> {
+    return request('/api/auth/ghost-login', {
       method: 'POST',
       body: JSON.stringify(data),
     })
@@ -389,7 +474,6 @@ export const tenantApi = {
 export interface MemberListFilters {
   q?: string
   role?: string
-  is_ghost?: boolean
   archived?: boolean
 }
 
@@ -406,9 +490,6 @@ export const memberApi = {
     })
     if (filters.q) params.set('q', filters.q)
     if (filters.role) params.set('role', filters.role)
-    if (filters.is_ghost !== undefined && filters.is_ghost !== null) {
-      params.set('is_ghost', String(filters.is_ghost))
-    }
     if (filters.archived !== undefined && filters.archived !== null) {
       params.set('archived', String(filters.archived))
     }
@@ -464,36 +545,10 @@ export const memberApi = {
     })
   },
 
-  mergePreview(
-    tenantId: string,
-    survivorId: string,
-    absorbedId: string,
-  ): Promise<MergePreview> {
-    return request(
-      `/api/tenants/${tenantId}/members/${survivorId}/merge-preview`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ absorbed_id: absorbedId }),
-      },
-    )
-  },
-
-  merge(
-    tenantId: string,
-    survivorId: string,
-    absorbedId: string,
-  ): Promise<MergeResult> {
-    return request(
-      `/api/tenants/${tenantId}/members/${survivorId}/merge`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ absorbed_id: absorbedId, confirm: true }),
-      },
-    )
-  },
-
-  undoMerge(tenantId: string, auditId: string): Promise<MergeResult> {
-    return request(`/api/tenants/${tenantId}/merge-audit/${auditId}/undo`, {
+  /** Admin-only: generate a fresh PIN for a member. Returns the
+   *  plaintext PIN — the backend never stores or returns it again. */
+  resetPin(tenantId: string, memberId: string): Promise<{ member_id: string; pin: string }> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}/reset-pin`, {
       method: 'POST',
     })
   },
@@ -920,9 +975,7 @@ async function agentsRequest<T>(
     path.includes('/api/auth/register') ||
     path.includes('/api/auth/refresh') ||
     path.includes('/api/auth/forgot-password') ||
-    path.includes('/api/auth/reset-password') ||
-    path.includes('/api/ghost/verify') ||
-    path.includes('/api/ghost/set-pin')
+    path.includes('/api/auth/reset-password')
   if (response.status === 401 && !isAuthPath) {
     const refreshToken = getRefreshToken()
     if (refreshToken) {
@@ -1031,8 +1084,6 @@ export function formatVnd(amount: number | string | undefined): string {
   }).format(n)
 }
 
-export { ApiError }
-
 // --- Bank Configs ---
 
 export const bankConfigApi = {
@@ -1064,97 +1115,6 @@ export const bankConfigApi = {
 export const bankListApi = {
   list(): Promise<BankOption[]> {
     return request('/api/bank-list')
-  },
-}
-
-// --- Ghost ---
-
-function _shareQS(shareToken?: string | null): string {
-  return shareToken ? `?share_token=${encodeURIComponent(shareToken)}` : ''
-}
-
-function _joinQS(tenantId: string, shareToken: string): string {
-  const p = new URLSearchParams({ tenant_id: tenantId, share_token: shareToken })
-  return `?${p.toString()}`
-}
-
-export const ghostApi = {
-  getPublicTenant(
-    tenantId: string,
-    shareToken?: string | null,
-  ): Promise<{ id: string; name: string }> {
-    return request(`/api/ghost/tenants/${tenantId}${_shareQS(shareToken)}`)
-  },
-
-  listMembers(
-    tenantId: string,
-    shareToken?: string | null,
-  ): Promise<PublicMemberResponse[]> {
-    return request(`/api/ghost/tenants/${tenantId}/members${_shareQS(shareToken)}`)
-  },
-
-  verify(
-    data: GhostVerifyRequest,
-    shareToken?: string | null,
-  ): Promise<GhostAuthResponse> {
-    return request(`/api/ghost/verify${_shareQS(shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  setPin(
-    data: GhostSetPinRequest,
-    shareToken?: string | null,
-  ): Promise<void> {
-    return request(`/api/ghost/set-pin${_shareQS(shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  getMe(
-    tenantId: string,
-    shareToken?: string | null,
-  ): Promise<MemberResponse> {
-    return request(`/api/ghost/tenants/${tenantId}/me${_shareQS(shareToken)}`)
-  },
-}
-
-// --- Anonymous QR Join ---
-
-export const joinApi = {
-  checkPhone(
-    data: JoinPhoneCheckRequest,
-    tenantId: string,
-    shareToken: string,
-  ): Promise<JoinPhoneCheckResponse> {
-    return request(`/api/join/check-phone${_joinQS(tenantId, shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  verifyPin(
-    data: JoinVerifyPinRequest,
-    tenantId: string,
-    shareToken: string,
-  ): Promise<JoinVerifyPinResponse> {
-    return request(`/api/join/verify-pin${_joinQS(tenantId, shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  },
-
-  claim(
-    data: JoinClaimRequest,
-    tenantId: string,
-    shareToken: string,
-  ): Promise<AuthResponse> {
-    return request(`/api/join/claim${_joinQS(tenantId, shareToken)}`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
   },
 }
 
@@ -1245,24 +1205,6 @@ export const eventApi = {
     return request(`/api/tenants/${tenantId}/events/${id}/convert`, {
       method: 'POST',
       body: JSON.stringify(data),
-    })
-  },
-}
-
-// --- Ghost Events ---
-
-export const ghostEventApi = {
-  get(eventId: string, shareToken?: string | null): Promise<EventPublicView> {
-    return request(`/api/ghost/events/${eventId}${_shareQS(shareToken)}`)
-  },
-  vote(eventId: string, shareToken?: string | null): Promise<EventVoteResponse> {
-    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
-      method: 'POST',
-    })
-  },
-  unvote(eventId: string, shareToken?: string | null): Promise<void> {
-    return request(`/api/ghost/events/${eventId}/vote${_shareQS(shareToken)}`, {
-      method: 'DELETE',
     })
   },
 }

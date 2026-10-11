@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
+from app.models.user import User
+from app.services.auth.errors import PinRequiredError
 from app.shared.repository import SQLAlchemyRepository
 
 
@@ -61,22 +63,58 @@ class TenantService:
         return tenant
 
     async def join(
-        self, user_id: uuid.UUID, invite_code: str, pin: str | None = None
+        self,
+        user_id: uuid.UUID,
+        invite_code: str | None = None,
+        pin: str | None = None,
+        *,
+        share_token: str | None = None,
+        tenant_id: uuid.UUID | None = None,
     ) -> TenantMember:
-        """Join a tenant using an invite code."""
+        """Join a tenant via invite code OR via share-token gating.
+
+        Two entry points converge on the same TenantMember write:
+
+        - invite_code: legacy path. Tenant resolved by ``Tenant.invite_code``.
+        - share_token + tenant_id: post-onboarding wiring. Tenant resolved by
+          ``tenant_id`` and authenticated by constant-time compare against
+          ``tenant.share_token``. Lets a brand-new user open
+          ``/t/{tid}/share?share_token=…`` → onboard → register → be attached
+          to the share tenant without ever learning the invite_code.
+        """
         from app.models.user import User
 
-        stmt = select(Tenant).where(Tenant.invite_code == invite_code)
-        result = await self.db.execute(stmt)
-        tenant = result.scalars().first()
+        tenant: Tenant | None = None
 
-        if not tenant:
-            raise ValueError("Invalid invite code")
+        if invite_code:
+            stmt = select(Tenant).where(Tenant.invite_code == invite_code)
+            tenant = (await self.db.execute(stmt)).scalars().first()
+            if tenant is None:
+                raise ValueError("Invalid invite code")
+        elif share_token and tenant_id is not None:
+            import hmac
+
+            stmt = select(Tenant).where(Tenant.id == tenant_id)
+            tenant = (await self.db.execute(stmt)).scalars().first()
+            if tenant is None:
+                raise ValueError("Tenant not found")
+            # share_token may be NULL on tenants created before share_token was
+            # added; treat as missing auth. asyncpg returns UUID objects for
+            # the column even though the type annotation says str; coerce to
+            # str so hmac.compare_digest (which requires matching primitive
+            # types) doesn't TypeError. (Tests use a custom SQLite UUID type
+            # that round-trips through str, which is why the in-process
+            # service-layer test didn't catch this — only the live DB did.)
+            stored = str(tenant.share_token) if tenant.share_token else ""
+            if not stored or not hmac.compare_digest(stored, share_token):
+                raise ValueError("Invalid share token")
+        else:
+            raise ValueError("invite_code or (share_token + tenant_id) required")
 
         # Verify PIN if required
         if tenant.invite_pin is not None:
             if not pin:
-                raise ValueError("PIN is required for this group")
+                raise PinRequiredError(tenant_id=str(tenant.id))
             from app.auth.password import verify_password
 
             if not verify_password(pin, tenant.invite_pin):
@@ -96,24 +134,18 @@ class TenantService:
         if user is None:
             raise ValueError("User not found")
 
-        # Check if a ghost member with matching phone exists
+        # Phone-match ghost-merge: if an active ghost row in this tenant
+        # shares the new user's E.164 phone, link it instead of
+        # creating a duplicate. Bumps ``auth_version`` so any
+        # outstanding ghost JWT is rejected post-merge.
         if user.phone:
-            stmt = select(TenantMember).where(
-                TenantMember.tenant_id == tenant.id,
-                TenantMember.phone == user.phone,
-                TenantMember.user_id.is_(None),
-            )
-            result = await self.db.execute(stmt)
-            ghost = result.scalar_one_or_none()
+            linked_ghost = await self._merge_ghost_for_phone(tenant.id, user)
+            if linked_ghost is not None:
+                # Ghost row was linked; skip the create to avoid a
+                # duplicate (tenant_id, user_id) row pair.
+                return linked_ghost
 
-            if ghost:
-                # Link the ghost to the user
-                ghost.user_id = user_id
-                ghost.name = user.name
-                await self.db.flush()
-                return ghost
-
-        # No ghost found, create new member
+        # No matching ghost — fresh member write.
         return await self.member_repo.create(
             tenant_id=tenant.id,
             user_id=user_id,
@@ -122,6 +154,52 @@ class TenantService:
             balance=0,
             role="member",
         )
+
+    async def _merge_ghost_for_phone(
+        self,
+        tenant_id: uuid.UUID,
+        user: User,
+    ) -> TenantMember | None:
+        """Find an active ghost row in ``tenant_id`` with the same E.164
+        phone and link it to ``user``. Returns the linked row or
+        ``None`` if no match.
+
+        The merge runs inside the caller's transaction; on rollback the
+        row's prior state is restored.
+        """
+        from sqlalchemy import select
+
+        from app.shared.activity import log_activity
+
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.user_id.is_(None),
+            TenantMember.phone == user.phone,
+            TenantMember.archived_at.is_(None),
+        )
+        ghost = (await self.db.execute(stmt)).scalars().first()
+        if ghost is None:
+            return None
+
+        ghost.user_id = user.id
+        ghost.pin_hash = None
+        ghost.pin_disabled_at = None
+        ghost.auth_version = (ghost.auth_version or 0) + 1
+        await self.db.flush()
+
+        await log_activity(
+            session=self.db,
+            tenant_id=tenant_id,
+            # ``member_id`` FKs to tenant_members.id. The ghost row that
+            # was just linked is the right anchor — the row's own id is
+            # a valid TenantMember.id. The registering user is the
+            # implicit actor; activity rows don't carry user-actor.
+            member_id=ghost.id,
+            action="ghost_merged",
+            entity_type="member",
+            entity_id=ghost.id,
+        )
+        return ghost
 
     async def set_pin(
         self, tenant_id: uuid.UUID, pin: str, requester_member_id: uuid.UUID

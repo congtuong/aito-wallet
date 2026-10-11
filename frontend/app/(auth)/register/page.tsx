@@ -1,135 +1,458 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OtpInput } from "@/components/ui/otp-input";
+import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
+import gsap from "gsap";
+import { D, E } from "@/lib/motion/tokens";
 
-export default function RegisterPage() {
+/**
+ * Register page — 2-step wizard:
+ *  1. Form: collect name/email/password (and optional PIN for the share path),
+ *     call `sendCode` to email a 6-digit code.
+ *  2. Code: six single-digit boxes auto-fill like a textarea. When all 6
+ *     digits are entered we call `verifyCode`. On success branch by
+ *     `tenant_id + member_id` (share flow → /t/<id>/telegram-link) else
+ *     `/t/new`. Wrong code clears the boxes; expired code re-sends.
+ */
+const CODE_LENGTH = 6;
+const RESEND_COOLDOWN_SEC = 60;
+
+function RegisterPageInner() {
   const router = useRouter();
-  const { register } = useAuth();
+  const searchParams = useSearchParams();
+  const { sendCode, verifyCode } = useAuth();
   const { t } = useLocale();
+
+  const shareToken = searchParams.get("share_token");
+  const tenantId = searchParams.get("tenant_id");
+  const hasShareContext = !!shareToken && !!tenantId;
+
+  const [step, setStep] = useState<"form" | "code">("form");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(hasShareContext);
+  const [code, setCode] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const stepRef = useRef<HTMLDivElement | null>(null);
+
+  // Animate the active step container on every step change: form ↔ code.
+  useEffect(() => {
+    if (!stepRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        stepRef.current,
+        { autoAlpha: 0, y: 16 },
+        { autoAlpha: 1, y: 0, duration: D.base, ease: E.expo },
+      );
+    });
+    return () => ctx.revert();
+  }, [step]);
+
+  // Tick down the resend cooldown once per second.
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resendCooldown]);
+
+  // Auto-submit step 2 when the code is fully entered.
+  useEffect(() => {
+    if (step !== "code") return;
+    if (code.length !== CODE_LENGTH) return;
+    if (isSubmitting) return;
+    void handleVerify();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, step]);
+
+  const handleStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!name || !email || !password) {
+    if (!name || !email || !password || !confirmPassword) {
       toast.error(t("auth.validation.requiredFields"));
       return;
     }
-
     if (password.length < 6) {
       toast.error(t("auth.validation.passwordMin"));
       return;
     }
-
-    setIsLoading(true);
+    if (password !== confirmPassword) {
+      toast.error(t("auth.validation.passwordsMustMatch"));
+      return;
+    }
+    if (showPin && pin && pin.length !== 6) {
+      toast.error(t("auth.error.pinRequired"));
+      return;
+    }
+    setIsSubmitting(true);
     try {
-      await register(email, password, name, phone || undefined);
-      toast.success(t("auth.success.register"));
-      router.refresh();
-
-      router.push("/init");
+      await sendCode({ email, name });
+      setResendCooldown(RESEND_COOLDOWN_SEC);
+      setStep("code");
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t("auth.error.registerFailed");
-      toast.error(message);
+      const status = error instanceof ApiError ? error.status : 0;
+      if (status === 429) {
+        toast.error(t("auth.verify.tooManyRequests"));
+      } else {
+        const message =
+          error instanceof Error
+            ? error.message
+            : t("auth.error.registerFailed");
+        toast.error(message);
+      }
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  return (
-    <div className="p-6">
-      <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">{t("auth.title.register")}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {t("auth.register.subtitle")}
-        </p>
-      </div>
+  const handleVerify = async () => {
+    if (code.length !== CODE_LENGTH) return;
+    setIsSubmitting(true);
+    try {
+      const response = await verifyCode({
+        email,
+        code,
+        password,
+        confirm_password: password,
+        name,
+        phone: phone || undefined,
+        share_token: shareToken ?? undefined,
+        tenant_id: tenantId ?? undefined,
+        pin: pin || undefined,
+      });
+      toast.success(t("auth.success.register"));
+      router.refresh();
+      if (shareToken && tenantId && response.tenant_id && response.member_id) {
+        router.push(`/t/${response.tenant_id}/telegram-link`);
+      } else {
+        router.push("/t/new");
+      }
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      const message =
+        error instanceof Error ? error.message : t("auth.error.registerFailed");
+      if (status === 400 && message === "pin_required") {
+        setShowPin(true);
+        setStep("form");
+        toast.info(t("auth.error.pinRequired"));
+      } else if (status === 401 && message === "code_invalid") {
+        setCode("");
+        toast.error(t("auth.verify.wrongCode"));
+      } else if (status === 401 && message === "code_expired") {
+        toast.error(t("auth.verify.codeExpired"));
+        // Re-send silently so the user can retry without leaving the flow.
+        try {
+          await sendCode({ email, name });
+          setResendCooldown(RESEND_COOLDOWN_SEC);
+        } catch {
+          /* toast will fire below */
+        }
+        setCode("");
+      } else if (status === 429) {
+        toast.error(t("auth.verify.tooManyRequests"));
+      } else if (status === 401 && message === "invalid_share_token") {
+        toast.error(t("auth.error.invalidShareToken"));
+      } else {
+        toast.error(message);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="name">{t("auth.field.fullName")} *</Label>
-          <Input
-            id="name"
-            type="text"
-            placeholder={t("auth.placeholder.fullName")}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={isLoading}
-            required
-          />
-        </div>
+  const handleResend = async () => {
+    if (resendCooldown > 0) return;
+    setIsSubmitting(true);
+    try {
+      await sendCode({ email, name });
+      setResendCooldown(RESEND_COOLDOWN_SEC);
+      toast.success(t("auth.verify.resent"));
+      setCode("");
+    } catch {
+      toast.error(t("auth.verify.resendFailed"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-        <div className="space-y-2">
-          <Label htmlFor="email">{t("auth.field.email")} *</Label>
-          <Input
-            id="email"
-            type="email"
-            placeholder={t("auth.placeholder.email")}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={isLoading}
-            required
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="phone">{t("auth.field.phoneNumber")}</Label>
-          <Input
-            id="phone"
-            type="tel"
-            placeholder={t("auth.placeholder.phone")}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            disabled={isLoading}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="password">{t("auth.field.password")} *</Label>
-          <Input
-            id="password"
-            type="password"
-            placeholder={t("auth.placeholder.password")}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={isLoading}
-            required
-            minLength={6}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t("auth.validation.passwordMin")}
+  if (step === "form") {
+    return (
+      <div className="p-6 space-y-6 animate-in fade-in duration-500" ref={stepRef}>
+        <div className="text-center space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {t("auth.title.register")}
+          </h1>
+          <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
+            {t("auth.register.subtitle")}
           </p>
         </div>
 
-        <Button type="submit" className="w-full" disabled={isLoading}>
-          {isLoading ? t("auth.action.registering") : t("auth.action.register")}
-        </Button>
-      </form>
+        <form onSubmit={handleStep1} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="name">{t("auth.field.fullName")} *</Label>
+            <Input
+              id="name"
+              type="text"
+              placeholder={t("auth.placeholder.fullName")}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={isSubmitting}
+              required
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              data-testid="register-name"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="email">{t("auth.field.email")} *</Label>
+            <Input
+              id="email"
+              type="email"
+              placeholder={t("auth.placeholder.email")}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={isSubmitting}
+              required
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              data-testid="register-email"
+            />
+          </div>
+
+          {hasShareContext ? (
+            <div className="space-y-2">
+              <Label htmlFor="phone">{t("auth.field.phoneNumber")}</Label>
+              <Input
+                id="phone"
+                type="tel"
+                inputMode="tel"
+                placeholder={t("auth.placeholder.phone")}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                disabled={isSubmitting}
+                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+                data-testid="register-phone"
+                aria-describedby="register-phone-help"
+              />
+              <p
+                id="register-phone-help"
+                className="text-xs text-muted-foreground"
+              >
+                {t("auth.register.phoneHelp")}
+              </p>
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
+            <Label htmlFor="password">{t("auth.field.password")} *</Label>
+            <Input
+              id="password"
+              type="password"
+              placeholder={t("auth.placeholder.password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={isSubmitting}
+              required
+              minLength={6}
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              data-testid="register-password"
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("auth.validation.passwordMin")}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="confirmPassword">
+              {t("auth.field.confirmPassword")} *
+            </Label>
+            <Input
+              id="confirmPassword"
+              type="password"
+              placeholder={t("auth.placeholder.confirmPassword")}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              disabled={isSubmitting}
+              required
+              minLength={6}
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              data-testid="register-confirm-password"
+              aria-invalid={
+                confirmPassword.length > 0 && confirmPassword !== password
+              }
+            />
+            {confirmPassword.length > 0 && confirmPassword !== password ? (
+              <p
+                className="text-xs text-destructive"
+                data-testid="register-confirm-password-error"
+              >
+                {t("auth.validation.passwordsMustMatch")}
+              </p>
+            ) : null}
+          </div>
+
+          {showPin ? (
+            <div className="space-y-2">
+              <Label htmlFor="pin">{t("auth.field.pin")}</Label>
+              <Input
+                id="pin"
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={6}
+                value={pin}
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, "").slice(0, 6);
+                  setPin(value);
+                }}
+                disabled={isSubmitting}
+                placeholder={t("auth.placeholder.pin")}
+                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+                data-testid="register-pin"
+              />
+            </div>
+          ) : null}
+
+          <Button
+            type="submit"
+            className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+            disabled={isSubmitting}
+            data-testid="register-submit"
+          >
+            {isSubmitting
+              ? t("auth.action.registering")
+              : t("auth.action.register")}
+          </Button>
+        </form>
+
+        <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          <span>{t("auth.divider.or")}</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <ContinueWithGoogleButton
+          shareContext={
+            hasShareContext
+              ? {
+                  share_token: shareToken ?? undefined,
+                  tenant_id: tenantId ?? undefined,
+                  pin: pin || undefined,
+                }
+              : undefined
+          }
+        />
+
+        <div className="text-center text-sm">
+          <span className="text-muted-foreground">
+            {t("auth.link.haveAccount")}{" "}
+          </span>
+          <Link
+            href="/login"
+            className="text-primary hover:underline font-medium"
+          >
+            {t("auth.link.login")}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // step === "code"
+  return (
+    <div className="p-6 space-y-6 animate-in fade-in duration-500" ref={stepRef}>
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          {t("auth.verify.title")}
+        </h1>
+        <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
+          {t("auth.verify.subtitle", { email })}
+        </p>
+      </div>
+
+      <div className="my-6">
+        <OtpInput
+          ariaLabel={t("auth.verify.title")}
+          length={CODE_LENGTH}
+          value={code}
+          onChange={setCode}
+          onComplete={handleVerify}
+          disabled={isSubmitting}
+          data-testid="register-otp"
+        />
+      </div>
+
+      <Button
+        type="button"
+        className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+        disabled={isSubmitting}
+        onClick={handleVerify}
+        data-testid="register-verify-submit"
+      >
+        {t("auth.verify.submit")}
+      </Button>
+
+      <div className="mt-4 text-center text-sm">
+        {resendCooldown > 0 ? (
+          <span className="text-muted-foreground">
+            {t("auth.verify.resendIn", { seconds: resendCooldown })}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={isSubmitting}
+            className="text-primary hover:underline font-medium"
+            data-testid="register-resend"
+          >
+            {t("auth.verify.resend")}
+          </button>
+        )}
+      </div>
 
       <div className="mt-6 text-center text-sm">
-        <span className="text-muted-foreground">
-          {t("auth.link.haveAccount")}{" "}
-        </span>
-        <Link
-          href="/login"
-          className="text-primary hover:underline font-medium"
+        <button
+          type="button"
+          onClick={() => {
+            setStep("form");
+            setCode("");
+          }}
+          disabled={isSubmitting}
+          className="text-muted-foreground hover:underline"
+          data-testid="register-edit-email"
         >
-          {t("auth.link.login")}
-        </Link>
+          {t("auth.verify.editEmail")}
+        </button>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+          <div className="h-8 w-8 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
+        </div>
+      }
+    >
+      <RegisterPageInner />
+    </Suspense>
   );
 }

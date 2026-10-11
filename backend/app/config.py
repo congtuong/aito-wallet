@@ -12,11 +12,20 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
     REFRESH_TOKEN_EXPIRE_MINUTES: int = 10080
+    # Ghost portal JWT TTL — separate from JWT_EXPIRE_MINUTES so a
+    # bump of either knob is a deliberate one-line change. 8h covers
+    # a typical evening of badminton without re-auth.
+    GHOST_JWT_EXPIRE_MINUTES: int = 480
     # Comma-separated list of allowed CORS origins. Required at boot so a
     # missing or wildcard config can't silently leak in production.
     CORS_ORIGINS: str = Field(min_length=1)
     TELEGRAM_BOT_TOKEN: str | None = None
     FRONTEND_URL: str = "http://localhost:3000"
+    # Google OAuth — optional. Leave CLIENT_ID/SECRET blank to disable
+    # the /api/auth/google/* endpoints (they return 503 if missing).
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
     EMAIL_ENABLED: bool = False

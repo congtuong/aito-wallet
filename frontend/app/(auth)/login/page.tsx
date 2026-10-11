@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/lib/locale-context";
 import { toast } from "sonner";
 
@@ -26,6 +27,13 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  // Share-flow context (when redirected from a ghost-PIN login). We forward
+  // these to the Google button so OAuth users land on the same merged-tenant
+  // state as password users.
+  const shareToken = searchParams.get("share_token");
+  const tenantId = searchParams.get("tenant_id");
+  const hasShareContext = !!shareToken && !!tenantId;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,10 +66,12 @@ function LoginForm() {
   };
 
   return (
-    <div className="p-6">
-      <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold">{t("auth.title.login")}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+    <div className="p-6 space-y-6 animate-in fade-in duration-500">
+      <div className="text-center space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          {t("auth.title.login")}
+        </h1>
+        <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
           {t("auth.login.subtitle")}
         </p>
       </div>
@@ -77,6 +87,7 @@ function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
             required
+            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
           />
         </div>
 
@@ -98,15 +109,37 @@ function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
             required
+            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={isLoading}>
+        <Button
+          type="submit"
+          className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+          disabled={isLoading}
+        >
           {isLoading ? t("auth.action.loggingIn") : t("auth.action.login")}
         </Button>
       </form>
 
-      <div className="mt-6 text-center text-sm">
+      <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        <span>{t("auth.divider.or")}</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <ContinueWithGoogleButton
+        shareContext={
+          hasShareContext
+            ? {
+                share_token: shareToken ?? undefined,
+                tenant_id: tenantId ?? undefined,
+              }
+            : undefined
+        }
+      />
+
+      <div className="text-center text-sm">
         <span className="text-muted-foreground">
           {t("auth.link.noAccount")}{" "}
         </span>

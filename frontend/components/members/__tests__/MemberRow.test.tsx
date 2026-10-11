@@ -9,14 +9,7 @@ import { render, screen } from "@testing-library/react";
 
 jest.mock("@/lib/locale-context", () => ({
   useLocale: () => ({
-    t: (key: string) => {
-      const dict: Record<string, string> = {
-        "members.ghost.tooltip":
-          "Ghost member — not yet linked to a user account.",
-        "members.linked.tooltip": "Linked to",
-      };
-      return dict[key] || key;
-    },
+    t: (key: string) => key,
     locale: "en",
   }),
 }));
@@ -27,7 +20,7 @@ import type { MemberResponse } from "@/lib/types";
 const baseMember: MemberResponse = {
   id: "m-1",
   tenant_id: "t-1",
-  user_id: null,
+  user_id: "user-1",
   name: "Alice",
   phone: "0900000000",
   balance: 0,
@@ -35,7 +28,6 @@ const baseMember: MemberResponse = {
   credit: 0,
   role: "member",
   joined_at: "2026-01-01T00:00:00Z",
-  has_pin: false,
 };
 
 const noop = () => {};
@@ -45,108 +37,101 @@ describe("MemberRow", () => {
     // noop
   });
 
-  it("renders ghost badge when user_id is null", () => {
-    const member: MemberResponse = { ...baseMember, user_id: null };
+  it("renders the member row with name", () => {
     render(
       <table>
         <tbody>
           <MemberRow
-            member={member}
+            member={baseMember}
+            tenantId="t-1"
             onClick={noop}
             onEdit={noop}
             onSettle={noop}
-            onResetPin={noop}
             onDelete={noop}
           />
         </tbody>
       </table>,
     );
-    expect(screen.getByTestId("ghost-badge")).toBeInTheDocument();
-    expect(screen.queryByTestId("linked-user-pill")).not.toBeInTheDocument();
+    expect(screen.getByText("Alice")).toBeInTheDocument();
   });
 
-  it("renders linked-user pill when linked_user is present", () => {
-    const member: MemberResponse = {
-      ...baseMember,
-      user_id: "user-99",
-      linked_user: {
-        id: "user-99",
-        name: "Alice Real",
-        email: "alice@example.com",
-        avatar_url: null,
-      },
-    };
+  it("shows GuestBadge when user_id is null (ghost row)", () => {
     render(
       <table>
         <tbody>
           <MemberRow
-            member={member}
+            member={{ ...baseMember, user_id: null, name: "Phantom" }}
+            tenantId="t-1"
             onClick={noop}
             onEdit={noop}
             onSettle={noop}
-            onResetPin={noop}
             onDelete={noop}
           />
         </tbody>
       </table>,
     );
-    expect(screen.getByTestId("linked-user-pill")).toBeInTheDocument();
-    expect(screen.getByText("Alice Real")).toBeInTheDocument();
-    expect(screen.queryByTestId("ghost-badge")).not.toBeInTheDocument();
+    expect(screen.getByTestId("guest-badge")).toBeInTheDocument();
+    expect(screen.queryByTestId("member-has-pin")).not.toBeInTheDocument();
   });
 
-  it("renders both badges when member has linked_user but is also a ghost edge case", () => {
-    // Edge case: a ghost (user_id null) that somehow carries a linked_user
-    // — when this happens, both indicators are surfaced so admins notice.
-    const member: MemberResponse = {
-      ...baseMember,
-      user_id: null,
-      linked_user: {
-        id: "user-1",
-        name: "Linked Name",
-        email: "x@x.com",
-        avatar_url: null,
-      },
-    };
+  it("hides GuestBadge when user_id is set", () => {
     render(
       <table>
         <tbody>
           <MemberRow
-            member={member}
+            member={baseMember}
+            tenantId="t-1"
             onClick={noop}
             onEdit={noop}
             onSettle={noop}
-            onResetPin={noop}
             onDelete={noop}
           />
         </tbody>
       </table>,
     );
-    expect(screen.getByTestId("ghost-badge")).toBeInTheDocument();
-    expect(screen.getByTestId("linked-user-pill")).toBeInTheDocument();
+    expect(screen.queryByTestId("guest-badge")).not.toBeInTheDocument();
   });
 
-  it("renders neither badge when member has user_id and no linked_user", () => {
-    const member: MemberResponse = {
-      ...baseMember,
-      user_id: "user-1",
-      linked_user: null,
-    };
+  it("shows PinLoginIndicator for real-user rows that opted into PIN auth", () => {
     render(
       <table>
         <tbody>
           <MemberRow
-            member={member}
+            member={{ ...baseMember, pin_hash: "$2b$12$abc" }}
+            tenantId="t-1"
             onClick={noop}
             onEdit={noop}
             onSettle={noop}
-            onResetPin={noop}
             onDelete={noop}
           />
         </tbody>
       </table>,
     );
-    expect(screen.queryByTestId("ghost-badge")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("linked-user-pill")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("guest-badge")).not.toBeInTheDocument();
+    expect(screen.getByTestId("member-has-pin")).toBeInTheDocument();
+  });
+
+  it("does not render GuestBadge for ghost rows with no pin_hash (orphan defensive)", () => {
+    // user_id null + pin_hash null shouldn't happen post-Phase 2, but
+    // the row must still render the name. The GuestBadge is keyed on
+    // user_id alone, so a ghost row with a missing pin still surfaces
+    // as a guest — admin can see something is off and reset the PIN.
+    render(
+      <table>
+        <tbody>
+          <MemberRow
+            member={{ ...baseMember, user_id: null, pin_hash: null, name: "Orphan" }}
+            tenantId="t-1"
+            onClick={noop}
+            onEdit={noop}
+            onSettle={noop}
+            onDelete={noop}
+          />
+        </tbody>
+      </table>,
+    );
+    expect(screen.getByText("Orphan")).toBeInTheDocument();
+    expect(screen.getByTestId("guest-badge")).toBeInTheDocument();
+    expect(screen.queryByTestId("member-has-pin")).not.toBeInTheDocument();
   });
 });

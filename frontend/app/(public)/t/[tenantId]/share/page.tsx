@@ -1,186 +1,70 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import {
-  ArrowLeft,
-  ChevronRight,
-  Loader2,
-  Lock,
-  Phone,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { Check, ChevronRight, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
+import { useAuth } from "@/lib/auth";
+import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import {
-  MemberInitialAvatar,
-  type MemberInitialAvatarSize,
-} from "@/components/ui/member-initial-avatar";
-import { PinInput } from "@/components/ui/pin-input";
-import { ghostApi, setTokens } from "@/lib/api";
-import { StaggerReveal } from "@/components/motion/StaggerReveal";
-import { TabTransition } from "@/components/motion/TabTransition";
-import { useLocale } from "@/lib/locale-context";
-import {
-  captureShareTokenFromUrl,
   clearShareToken,
   getShareToken,
+  captureShareTokenFromUrl,
 } from "@/lib/share-token";
-import type { PublicMemberResponse } from "@/lib/types";
+import { useLocale } from "@/lib/locale-context";
 
-type Step = "select" | "auth";
-
-export default function TenantSharePage() {
+function ShareLandingInner() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const tenantId = params.tenantId as string;
   const { t } = useLocale();
+  // Phase 09 — adaptive CTA. If the visitor is already signed in to the
+  // tenant the share link points at, send them straight to the dashboard
+  // instead of forcing a register re-run. useCurrentTenant reads the
+  // last-visited tenant id from storage and stays in sync with the URL.
+  const { user } = useAuth();
+  const { storedTenantId } = useCurrentTenant();
+  const isReturningMember = user != null && storedTenantId === tenantId;
 
-  const [members, setMembers] = useState<PublicMemberResponse[]>([]);
-  const [tenantName, setTenantName] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [hasToken, setHasToken] = useState(true);
-  const [search, setSearch] = useState("");
-  const [selectedMember, setSelectedMember] =
-    useState<PublicMemberResponse | null>(null);
-  const [step, setStep] = useState<Step>("select");
-  const [pin, setPin] = useState("");
-  const [phone, setPhone] = useState("");
-  const [isVerifyingPhone, setIsVerifyingPhone] = useState(false);
-  const [isAuthLoading, setIsAuthLoading] = useState(false);
-
-  useEffect(() => {
+  // Resolve the stored share token lazily on mount. The share landing is
+  // tenant-scoped (`/t/[tenantId]/share`), so `tenantId` is stable for the
+  // lifetime of this page — no need to re-run on every render.
+  //
+  // First-visit recipients arrive with `?share_token=…` in the URL but an
+  // empty localStorage; without `captureShareTokenFromUrl` the page would
+  // show the "missing link" EmptyState and the recipient could never join.
+  // `captureShareTokenFromUrl` writes the URL token to storage (and the
+  // cookie mirror) without stripping it from the address bar, so back /
+  // refresh / bookmark keep working.
+  const [hasToken] = useState<boolean>(() => {
     const captured = captureShareTokenFromUrl(tenantId);
-    const shareToken = captured ?? getShareToken(tenantId);
-    setHasToken(shareToken !== null);
-    if (shareToken === null) {
-      setLoading(false);
-      return;
+    if (captured !== null) return true;
+    const token = getShareToken(tenantId);
+    if (token === null) {
+      clearShareToken(tenantId);
     }
-    // Brand panel — fetch the tenant name once. Non-blocking: if it fails
-    // we keep the raw id as a fallback so the page still renders.
-    ghostApi
-      .getPublicTenant(tenantId, shareToken)
-      .then((res) => setTenantName(res.name))
-      .catch(() => {});
-    loadMembers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId]);
-
-  async function loadMembers() {
-    const shareToken = getShareToken(tenantId);
-    if (!shareToken) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const data = await ghostApi.listMembers(tenantId, shareToken);
-      setMembers(data);
-    } catch (err: unknown) {
-      const error = err as { status?: number };
-      if (error?.status === 401 || error?.status === 422) {
-        clearShareToken(tenantId);
-        toast.error(t("events.subscribe.invalidLink"));
-      } else {
-        toast.error(t("ghost.share.couldNotLoadMembers"));
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const filteredMembers = members.filter((m) =>
-    m.name.toLowerCase().includes(search.toLowerCase()),
-  );
-
-  const handleSelectMember = (member: PublicMemberResponse) => {
-    setSelectedMember(member);
-    setPin("");
-    setPhone("");
-    setIsVerifyingPhone(!member.has_pin);
-    setStep("auth");
-  };
-
-  const handleBackToSelect = () => {
-    setStep("select");
-    setSelectedMember(null);
-    setIsVerifyingPhone(false);
-    setPin("");
-    setPhone("");
-  };
-
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedMember) return;
-
-    const shareToken = getShareToken(tenantId);
-    setIsAuthLoading(true);
-    try {
-      if (isVerifyingPhone) {
-        await ghostApi.setPin(
-          {
-            member_id: selectedMember.id,
-            phone,
-            pin,
-          },
-          shareToken,
-        );
-        toast.success(t("ghost.share.pinSetSuccess"));
-      }
-
-      const res = await ghostApi.verify(
-        {
-          member_id: selectedMember.id,
-          pin,
-        },
-        shareToken,
-      );
-
-      setTokens(res.access_token, undefined, { skipEvent: true });
-
-      toast.success(t("ghost.share.loginSuccess"));
-      window.location.href = `/t/${tenantId}/share/dashboard`;
-    } catch (err: unknown) {
-      const error = err as { status?: number; message?: string };
-      if (error.status === 400 && error.message?.includes("PIN not set")) {
-        setIsVerifyingPhone(true);
-        toast.info(t("ghost.share.pinNotSet"));
-      } else if (error.status === 401) {
-        clearShareToken(tenantId);
-        toast.error(t("events.subscribe.invalidLink"));
-      } else {
-        toast.error(t("ghost.share.invalidInfo"));
-      }
-    } finally {
-      setIsAuthLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
-        <p className="text-muted-foreground animate-pulse">
-          {t("ghost.share.loadingData")}
-        </p>
-      </div>
-    );
-  }
+    return token !== null;
+  });
+  // Tenant name comes from the admin's copy-link button (?name=…). If the
+  // recipient tampered or the link was hand-edited, fall back to a generic
+  // label. The brand panel is purely informational — a wrong label is
+  // acceptable for a marketing surface.
+  const tenantName = searchParams.get("name") ?? t("share.tenantFallback");
 
   if (!hasToken) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center px-6">
         <EmptyState
           icon={<Lock className="h-10 w-10" />}
-          title={t("ghost.share.missingLink")}
-          body={t("ghost.share.missingLinkDesc")}
+          title={t("share.missingLink")}
+          body={t("share.missingLinkDesc")}
           primaryCta={{
-            label: t("ghost.share.missingLinkCta"),
+            label: t("share.missingLinkCta"),
             href: "/",
           }}
         />
@@ -188,209 +72,121 @@ export default function TenantSharePage() {
     );
   }
 
+  const handleJoin = () => {
+    const shareToken = getShareToken(tenantId);
+    if (!shareToken) {
+      toast.error(t("share.missingLinkDesc"));
+      return;
+    }
+    // Send the recipient to the generic /register page. The register
+    // endpoint reads share_token + tenant_id from query and runs the
+    // atomic register+join on the backend; on success the user lands
+    // on /t/<id>/telegram-link so they can link their Telegram before
+    // seeing the dashboard. KISS: no tenant-aware join page; the
+    // brand panel here already does the framing.
+    const search = new URLSearchParams({
+      share_token: shareToken,
+      tenant_id: tenantId,
+    });
+    if (tenantName && tenantName !== t("share.tenantFallback")) {
+      search.set("name", tenantName);
+    }
+    router.push(`/register?${search.toString()}`);
+  };
+
+  const handleOpenDashboard = () => {
+    router.push(`/t/${tenantId}/dashboard`);
+  };
+
+  const handlePinSignIn = () => {
+    const shareToken = getShareToken(tenantId);
+    if (!shareToken) {
+      toast.error(t("share.missingLinkDesc"));
+      return;
+    }
+    // PIN path is for existing members (ghost or real-user). Falls
+    // through to /share/pin which gates on the same share_token.
+    const search = new URLSearchParams({ share_token: shareToken });
+    if (tenantName && tenantName !== t("share.tenantFallback")) {
+      search.set("name", tenantName);
+    }
+    router.push(`/t/${tenantId}/share/pin?${search.toString()}`);
+  };
+
   return (
-    <div className="min-h-screen bg-background selection:bg-primary/10">
-      <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-h-screen">
-        {/* Brand panel — full-height on lg+, collapses to a top band on mobile. */}
-        <aside className="relative bg-primary/5 border-b lg:border-b-0 lg:border-r border-primary/10 px-6 py-8 lg:px-12 lg:py-16 flex flex-col justify-between gap-10">
-          <div>
-            <p className="inline-block px-3 py-1 rounded-full bg-primary/10 border border-primary/15 text-[11px] font-bold tracking-[0.18em] uppercase text-primary">
-              {t("ghost.share.badmintonManagement")}
+    <PublicSplitLayout
+      eyebrow={t("share.badmintonManagement")}
+      heading={t("share.title")}
+      body={t("share.subtitle")}
+      footer={tenantName}
+    >
+      <Card className="border-primary/10 shadow-lg shadow-primary/[0.02] bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
+        <CardContent className="p-6 lg:p-8 space-y-6">
+          <div className="space-y-1">
+            <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
+              {t("share.eyebrow")}
             </p>
-            <h1 className="mt-6 text-4xl lg:text-6xl font-serif font-black tracking-tighter leading-[0.95]">
-              {t("ghost.share.title")}
-            </h1>
-            <p className="mt-4 text-muted-foreground text-base lg:text-lg max-w-md leading-relaxed">
-              {t("ghost.share.subtitle")}
+            <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
+              {t("share.heading")}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {t("share.body")}
             </p>
           </div>
-          <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground truncate">
-            {tenantName ?? tenantId}
+
+          {/* Phase 09: primary CTA adapts. New visitors get the join flow;
+              returning members land straight on their dashboard. */}
+          <Button
+            type="button"
+            variant="primary-glow"
+            className="w-full h-14 text-base font-bold rounded-xl"
+            onClick={isReturningMember ? handleOpenDashboard : handleJoin}
+            data-testid={isReturningMember ? "open-dashboard-cta" : "join-cta"}
+          >
+            {isReturningMember ? t("share.ctaOpen") : t("share.cta")}
+            <ChevronRight className="ml-2 h-5 w-5" />
+          </Button>
+
+          {/* Only show the PIN fallback to new visitors; returning members
+              don't need a second sign-in path. */}
+          {!isReturningMember ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full h-11 text-sm font-medium rounded-xl"
+              onClick={handlePinSignIn}
+              data-testid="open-pin-cta"
+            >
+              {t("share.openPin")}
+            </Button>
+          ) : null}
+
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80 justify-center">
+            <Check className="h-3 w-3 text-primary" />
+            <span data-testid="share-saved-hint">
+              {t("share.savedOnDevice")}
+            </span>
+          </div>
+
+          <p className="text-center text-xs text-muted-foreground/80">
+            {t("share.legal")}
           </p>
-        </aside>
-
-        {/* Auth panel — member list (collapsed) + PIN entry (inline). */}
-        <main className="px-6 py-8 lg:px-12 lg:py-16 flex items-start lg:items-center justify-center">
-          <div className="w-full max-w-md">
-            <StaggerReveal>
-              <TabTransition
-                tabKey={step}
-                direction={step === "auth" ? "forward" : "back"}
-              >
-                {step === "select" ? (
-                  <Card className="border-primary/10 shadow-lg shadow-primary/[0.02] bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
-                    <CardContent className="p-6 lg:p-8 space-y-6">
-                      <div className="space-y-1">
-                        <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
-                          {t("ghost.portal.memberPortal")}
-                        </p>
-                        <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
-                          {t("ghost.share.title")}
-                        </h2>
-                      </div>
-
-                      <div className="relative">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                        <Input
-                          placeholder={t("ghost.share.searchMember")}
-                          aria-label={t("ghost.share.searchMember")}
-                          className="pl-12 h-12 bg-background border-primary/10 rounded-xl"
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                        />
-                      </div>
-
-                      {filteredMembers.length > 0 ? (
-                        <ul className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
-                          {filteredMembers.map((member) => (
-                            <li key={member.id}>
-                              <button
-                                type="button"
-                                onClick={() => handleSelectMember(member)}
-                                className="w-full flex items-center gap-4 p-3 rounded-2xl bg-background border border-primary/5 hover:border-primary/30 hover:bg-primary/[0.02] transition-all text-left group"
-                              >
-                                <MemberInitialAvatar
-                                  name={member.name}
-                                  size="md"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <span className="block text-base font-medium tracking-tight truncate">
-                                    {member.name}
-                                  </span>
-                                  <span className="block text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
-                                    {t("ghost.share.member")}
-                                  </span>
-                                </div>
-                                <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <EmptyState
-                          icon={<Search className="h-8 w-8" />}
-                          title={t("ghost.share.noMatching")}
-                        />
-                      )}
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <Card className="border-primary/10 shadow-2xl shadow-primary/5 bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
-                    <CardContent className="p-6 lg:p-8 space-y-6">
-                      <button
-                        type="button"
-                        onClick={handleBackToSelect}
-                        aria-label={t("common.goBack")}
-                        className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                        {t("common.goBack")}
-                      </button>
-
-                      <div className="flex items-center gap-3">
-                        <MemberInitialAvatar
-                          name={selectedMember?.name}
-                          size="lg"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
-                            {t("ghost.share.accessingAccount")}
-                          </p>
-                          <p className="text-xl font-heading font-bold truncate">
-                            {selectedMember?.name}
-                          </p>
-                        </div>
-                      </div>
-
-                      <form onSubmit={handleVerify} className="space-y-6">
-                        {isVerifyingPhone && (
-                          <div className="space-y-2">
-                            <Label
-                              htmlFor="share-phone"
-                              className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground flex items-center gap-2"
-                            >
-                              <Phone className="h-3.5 w-3.5" />
-                              {t("ghost.share.registeredPhone")}
-                            </Label>
-                            <Input
-                              id="share-phone"
-                              type="tel"
-                              placeholder={t("ghost.share.phonePlaceholder")}
-                              aria-label={t("ghost.share.registeredPhone")}
-                              value={phone}
-                              onChange={(e) => setPhone(e.target.value)}
-                              required
-                              className="h-12 rounded-xl"
-                            />
-                            <p className="text-xs text-muted-foreground/80">
-                              {t("ghost.share.phoneHint")}
-                            </p>
-                          </div>
-                        )}
-
-                        <div className="space-y-3">
-                          <Label
-                            htmlFor="share-pin"
-                            className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground flex items-center gap-2 justify-center"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            {isVerifyingPhone
-                              ? t("ghost.share.createPin")
-                              : t("ghost.share.enterPin")}
-                          </Label>
-                          <div className="flex justify-center">
-                            <PinInput
-                              id="share-pin"
-                              placeholder="••••••"
-                              className="text-center text-4xl tracking-[0.6em] font-mono h-20 bg-transparent border border-primary/10 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/40 w-full max-w-[280px] pl-[0.6em]"
-                              value={pin}
-                              autoFocus
-                              onValueChange={setPin}
-                              required
-                              aria-label={
-                                isVerifyingPhone
-                                  ? t("ghost.share.createPin")
-                                  : t("ghost.share.enterPin")
-                              }
-                            />
-                          </div>
-                          {!isVerifyingPhone && (
-                            <p className="text-center text-xs text-muted-foreground">
-                              {t("ghost.share.pinHint")}
-                            </p>
-                          )}
-                        </div>
-
-                        <Button
-                          type="submit"
-                          variant="primary-glow"
-                          className="w-full h-14 text-base font-bold rounded-xl"
-                          disabled={isAuthLoading || pin.length < 6}
-                        >
-                          {isAuthLoading ? (
-                            <span className="inline-flex items-center gap-2">
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              {t("ghost.share.processing")}
-                            </span>
-                          ) : isVerifyingPhone ? (
-                            t("ghost.share.setUpAndLogin")
-                          ) : (
-                            t("ghost.share.accessPortal")
-                          )}
-                        </Button>
-                      </form>
-                    </CardContent>
-                  </Card>
-                )}
-              </TabTransition>
-            </StaggerReveal>
-          </div>
-        </main>
-      </div>
-    </div>
+        </CardContent>
+      </Card>
+    </PublicSplitLayout>
   );
 }
 
-// MemberInitialAvatarSize is re-exported so other portal pages can reference
-// the canonical size list without re-importing the primitive directly.
-export type { MemberInitialAvatarSize };
+export default function TenantSharePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+          <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
+        </div>
+      }
+    >
+      <ShareLandingInner />
+    </Suspense>
+  );
+}

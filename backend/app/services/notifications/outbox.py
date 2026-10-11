@@ -17,13 +17,13 @@ Per-channel entry shape::
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from typing import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification
+from app.shared.time import now_utc
 
 
 CHANNELS = ("in_app", "telegram", "email")
@@ -132,7 +132,7 @@ class NotificationOutbox:
             entry["last_error"] = error
             entry["attempts"] = int(entry.get("attempts", 0)) + 1
         if status == SENT:
-            entry["delivered_at"] = datetime.now(timezone.utc).isoformat()
+            entry["delivered_at"] = now_utc().isoformat()
             entry["last_error"] = None
 
         status_map[channel] = entry

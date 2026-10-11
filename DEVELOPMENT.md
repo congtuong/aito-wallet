@@ -137,10 +137,10 @@ docker compose -f docker-compose.prod.yml up -d --no-build
 
 ## Architecture Notes
 - `backend/` is the primary API and business-logic service.
-- `frontend/` contains authenticated product flows and the public ghost-member share portal.
+- `frontend/` contains the authenticated tenant app, the public share-link landing, and the post-registration Telegram-link nudge.
 - `agents/` and `mcp/` support the app's AI/agent runtime integration.
 - `nginx/` is the public-facing reverse proxy in compose-based environments.
-- Ghost-member registration works by creating a full user account and auto-linking memberships by phone when possible.
+- New-member onboarding is share-token driven: the share landing pushes to `/register?share_token=…&tenant_id=…`; the backend creates the user and attaches the membership atomically.
 
 ## Testing Guidance
 - Prefer targeted tests for the area you changed before running broad suites.

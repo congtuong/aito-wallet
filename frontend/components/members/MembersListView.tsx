@@ -1,21 +1,6 @@
 "use client";
 
 import {
-  Users as UsersIcon,
-  Loader2,
-  QrCode,
-  Lock as LockIcon,
-  Pencil,
-  Trash2,
-  Archive as ArchiveIcon,
-  GitMerge,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
-import {
   Table,
   TableBody,
   TableCell,
@@ -25,122 +10,95 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { BalanceBadge } from "@/components/BalanceBadge";
-import { EmptyState } from "@/components/ui/empty-state";
-import { GhostBadge } from "./GhostBadge";
-import { LinkedUserPill } from "./LinkedUserPill";
+import { Card, CardContent } from "@/components/ui/card";
+import { GuestBadge, PinLoginIndicator } from "@/components/members/GuestBadge";
+import { MemberActionMenu } from "@/components/members/MemberActionMenu";
+import {
+  MemberEmptyState,
+  type MemberEmptyVariant,
+} from "@/components/members/MemberEmptyState";
+import { MemberRowSkeleton } from "@/components/members/MemberRowSkeleton";
 import { useLocale } from "@/lib/locale-context";
 import type { MemberResponse } from "@/lib/types";
 
 interface Props {
   members: MemberResponse[];
   loading: boolean;
+  tenantId: string;
+  /** Total member count for the current tenant (pre-filter). Lets the view
+   *  distinguish "no members at all" from "filtered list is empty" without
+   *  the page doing the bookkeeping.
+   */
+  totalCount?: number;
+  /**
+   * Empty-state variant chosen by the parent based on filter + total.
+   * Defaults to `no-matches` for backward compatibility.
+   */
+  emptyVariant?: MemberEmptyVariant;
+  /** True when the parent has a search/filter active — surfaces a clear CTA. */
+  hasActiveFilter?: boolean;
+  onClearFilter?: () => void;
   onMemberClick: (memberId: string, memberName: string) => void;
   onEdit: (memberId: string) => void;
   onSettle: (memberId: string) => void;
-  onResetPin: (memberId: string, memberName: string) => void;
   onDelete: (memberId: string) => void;
   /** Phase 07 archive entrypoint — opens the side-panel via parent. The empty
    *  state surfaces this shortcut so users can recover soft-deleted members
    *  when the main list is empty. */
   onViewArchived?: () => void;
-  /** Phase 06: ids selected for the upcoming merge. The view owns nothing
-   *  here — parent passes the set so it can decide when to enable the action
-   *  button (currently only when exactly 2 are selected). */
-  selectedIds?: string[];
-  /** Phase 06: toggle one row's selection. */
-  onToggleSelect?: (memberId: string) => void;
-  /** Phase 06: open the merge dialog using the current selection. */
-  onMergeSelected?: () => void;
 }
 
-// Member list view: desktop table + mobile cards. Row click opens debt panel;
-// action buttons open settle/edit/pin/delete flows. Empty state when filtered
-// list is empty (motion-craft §8: visible by default; we don't fade to opacity 0).
-//
-// Each row is delegated to MemberRow so the ghost badge / linked-user pill
-// rendering stays in one place (Phase 05).
+/**
+ * Member list view: desktop table + mobile cards. Row click opens the debt
+ * panel; the action cluster at the end of each row handles reset-PIN,
+ * settle, edit, and delete. Empty state is shown when the filtered list is
+ * empty (motion-craft §8: visible by default; we don't fade to opacity 0).
+ *
+ * The action cluster is rendered by ``MemberActionMenu`` so the button
+ * markup lives in exactly one place — this view only owns the chrome and the
+ * per-row click logic.
+ */
 export function MembersListView({
   members,
   loading,
+  tenantId,
+  totalCount,
+  emptyVariant = "no-matches",
+  hasActiveFilter,
+  onClearFilter,
   onMemberClick,
   onEdit,
   onSettle,
-  onResetPin,
   onDelete,
   onViewArchived,
-  selectedIds,
-  onToggleSelect,
-  onMergeSelected,
 }: Props) {
   const { t } = useLocale();
-  const selectionEnabled = Boolean(onToggleSelect && onMergeSelected);
-  const selectedSet = new Set(selectedIds ?? []);
-  const selectionCount = selectedSet.size;
 
   if (loading && members.length === 0) {
-    return (
-      <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <MemberRowSkeleton />;
   }
 
   if (members.length === 0) {
     return (
-      <div className="space-y-3">
-        <EmptyState
-          title={t("members.empty.search")}
-          icon={<UsersIcon className="h-10 w-10" />}
-        />
-        {onViewArchived && (
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-md"
-              onClick={onViewArchived}
-              data-testid="view-archived-button"
-            >
-              <ArchiveIcon className="mr-1.5 h-3.5 w-3.5" />
-              View archived
-            </Button>
-          </div>
-        )}
-      </div>
+      <MemberEmptyState
+        variant={emptyVariant}
+        tenantId={tenantId}
+        hasActiveFilter={hasActiveFilter}
+        onClearFilter={onClearFilter}
+        onViewArchived={onViewArchived}
+      />
     );
   }
 
   return (
     <Card className="animate-table rounded-xl border border-border overflow-hidden bg-card">
       <CardContent className="p-0">
-        {selectionEnabled && (
-          <div className="flex items-center justify-end gap-2 px-4 py-2 border-b border-border bg-muted/30">
-            <span className="text-xs text-muted-foreground">
-              {selectionCount} {t("members.merge.selected") || "selected"}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-md"
-              disabled={selectionCount !== 2}
-              onClick={onMergeSelected}
-              data-testid="merge-selected-button"
-            >
-              <GitMerge className="mr-1.5 h-3.5 w-3.5" />
-              {t("members.merge.mergeSelected") || "Merge Selected"}
-            </Button>
-          </div>
-        )}
-
         {/* Desktop Table View */}
         <div className="hidden md:block max-h-[60vh] overflow-y-auto custom-scrollbar">
           <div className="overflow-x-auto animate-page-in">
             <Table>
               <TableHeader className="bg-muted sticky top-0 z-10">
                 <TableRow className="border-none">
-                  {selectionEnabled && (
-                    <TableHead className="w-10 px-3 py-3" />
-                  )}
                   <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
                     {t("members.table.name")}
                   </TableHead>
@@ -168,30 +126,13 @@ export function MembersListView({
                       onMemberClick(member.id, member.name);
                     }}
                   >
-                    {selectionEnabled && (
-                      <TableCell
-                        className="w-10 px-3"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="checkbox"
-                          aria-label={`select-${member.name}`}
-                          data-testid={`member-checkbox-${member.id}`}
-                          checked={selectedSet.has(member.id)}
-                          onChange={() => onToggleSelect?.(member.id)}
-                          className="h-4 w-4 accent-primary cursor-pointer"
-                        />
-                      </TableCell>
-                    )}
                     <TableCell className="px-6 py-3 font-medium">
                       <div className="flex items-center gap-2">
                         <span>{member.name}</span>
-                        {(member.user_id === null || member.user_id === undefined) && (
-                          <GhostBadge />
-                        )}
-                        {member.linked_user && (
-                          <LinkedUserPill user={member.linked_user} />
-                        )}
+                        {member.user_id == null ? <GuestBadge /> : null}
+                        {member.pin_hash != null && member.user_id != null ? (
+                          <PinLoginIndicator />
+                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="px-6 py-3 text-muted-foreground">
@@ -213,43 +154,15 @@ export function MembersListView({
                       />
                     </TableCell>
                     <TableCell className="px-6 py-3 text-right">
-                      <div className="flex justify-end gap-1">
-                        {member.remaining_debt > 0 && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="rounded-md hover:bg-muted h-8 w-8"
-                            title={t("members.settleDebts")}
-                            onClick={() => onSettle(member.id)}
-                          >
-                            <QrCode className="h-4 w-4" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-md hover:bg-muted h-8 w-8"
-                          title={t("members.pin.resetTitle")}
-                          onClick={() => onResetPin(member.id, member.name)}
-                        >
-                          <LockIcon className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-md hover:bg-muted h-8 w-8"
-                          onClick={() => onEdit(member.id)}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-md hover:bg-muted h-8 w-8 hover:text-destructive"
-                          onClick={() => onDelete(member.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                      <div className="flex justify-end">
+                        <MemberActionMenu
+                          member={member}
+                          tenantId={tenantId}
+                          onEdit={onEdit}
+                          onSettle={onSettle}
+                          onDelete={onDelete}
+                          variant="table"
+                        />
                       </div>
                     </TableCell>
                   </TableRow>
@@ -271,30 +184,17 @@ export function MembersListView({
               }}
             >
               <div className="flex justify-between items-start">
-                <div className="min-w-0 flex items-center gap-2">
-                  {selectionEnabled && (
-                    <input
-                      type="checkbox"
-                      aria-label={`select-${member.name}`}
-                      data-testid={`member-checkbox-${member.id}`}
-                      checked={selectedSet.has(member.id)}
-                      onChange={() => onToggleSelect?.(member.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-4 w-4 accent-primary cursor-pointer"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-medium truncate">{member.name}</h3>
-                      {member.user_id === null && <GhostBadge />}
-                      {member.linked_user && (
-                        <LinkedUserPill user={member.linked_user} />
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {member.phone || t("members.noPhone")}
-                    </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-medium truncate">{member.name}</h3>
+                    {member.user_id == null ? <GuestBadge /> : null}
+                    {member.pin_hash != null && member.user_id != null ? (
+                      <PinLoginIndicator />
+                    ) : null}
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    {member.phone || t("members.noPhone")}
+                  </p>
                 </div>
                 <BalanceBadge
                   balance={member.balance}
@@ -311,42 +211,14 @@ export function MembersListView({
                   {member.role}
                 </Badge>
 
-                <div className="flex gap-1">
-                  {member.remaining_debt > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 rounded-md hover:bg-muted"
-                      onClick={() => onSettle(member.id)}
-                    >
-                      <QrCode className="h-4 w-4" />
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 rounded-md hover:bg-muted"
-                    onClick={() => onResetPin(member.id, member.name)}
-                  >
-                    <LockIcon className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 rounded-md hover:bg-muted"
-                    onClick={() => onEdit(member.id)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 rounded-md hover:bg-muted hover:text-destructive"
-                    onClick={() => onDelete(member.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
+                <MemberActionMenu
+                  member={member}
+                  tenantId={tenantId}
+                  onEdit={onEdit}
+                  onSettle={onSettle}
+                  onDelete={onDelete}
+                  variant="card"
+                />
               </div>
             </div>
           ))}

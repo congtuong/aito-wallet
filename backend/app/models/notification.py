@@ -24,3 +24,9 @@ class Notification(Base, BaseMixin):
     #                "attempts": int, "next_retry_at": iso|None,
     #                "delivered_at": iso|None, "last_error": str|None}}
     delivery_status: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Denormalized flag kept in sync with delivery_status by a trigger so
+    # the partial index ix_notifications_pending_any can use a simple
+    # predicate (Postgres rejects subqueries in index predicates).
+    has_pending: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )

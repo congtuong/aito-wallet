@@ -4,7 +4,7 @@ Revision ID: 020_archived_at_and_fk_set_null
 Revises: 029_settlement_unique_pending_pair
 Create Date: 2026-09-29
 
-Phase 02 of ghost/portal matching merge.
+Phase 02 of the share-portal matching merge.
 
 Adds:
 - tenant_members.archived_at (datetime, nullable, indexed)

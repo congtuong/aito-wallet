@@ -6,13 +6,14 @@ Provides idempotent batch creation, webhook/manual completion, and cancellation.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.settlement import SettlementBatch, settlement_batch_transfers
+from app.shared.time import now_utc
 from app.models.tenant_member import TenantMember
 from app.models.transfer import Transfer
 from app.services.members.balance import recalculate
@@ -286,7 +287,7 @@ class SettlementService:
         if paid_amount < batch.total_amount:
             return await self.apply_payment(batch_id, paid_amount)
 
-        now = datetime.now(UTC)
+        now = now_utc()
         completed_count = 0
         for t in batch.transfers:
             if t.status == "completed":
@@ -422,7 +423,7 @@ class SettlementService:
         await self.session.refresh(batch, ["transfers"])
 
         batch.paid_amount += amount
-        now = datetime.now(UTC)
+        now = now_utc()
 
         # Sort linked transfers by created_at (FIFO); include partially_paid ones
         sorted_transfers = sorted(
@@ -557,7 +558,7 @@ class SettlementService:
         original_transfers = result.scalars().all()
 
         # 2. Mark all original transfers as completed
-        now = datetime.now(UTC)
+        now = now_utc()
         for t in original_transfers:
             t.status = "completed"
             t.paid_amount = t.amount

@@ -41,7 +41,7 @@ describe("LandingChapters", () => {
   });
   it("routes an authenticated visitor to group setup", () => {
     const { container } = render(<LandingChapters user={{ id: 1 }} />);
-    expect(within(container).getByRole("link", { name: "Tạo ví nhóm" })).toHaveAttribute("href", "/init");
+    expect(within(container).getByRole("link", { name: "Tạo ví nhóm" })).toHaveAttribute("href", "/t/new");
   });
 });
 

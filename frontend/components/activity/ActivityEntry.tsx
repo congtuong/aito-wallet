@@ -7,15 +7,9 @@ interface Props {
 }
 
 const EVENT_LABELS: Record<string, string> = {
-  "pin.changed": "PIN changed",
-  "pin.reset": "PIN reset",
   "share_token.rotated": "Share token rotated",
-  "ghost.linked": "Ghost linked",
-  "ghost.unlinked": "Ghost unlinked",
   "member.archived": "Member archived",
   "member.restored": "Member restored",
-  "member.merged": "Member merged",
-  "member.unmerged": "Member unmerged",
 };
 
 function formatTimestamp(value: string): string {

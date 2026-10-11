@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -20,6 +19,7 @@ from app.services.notifications.outbox import NotificationOutbox
 from app.services.transfers.service import TransferService
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.activity import log_activity
+from app.shared.time import now_utc
 from app.tasks.queue import TaskQueue
 
 if TYPE_CHECKING:
@@ -161,7 +161,7 @@ class CashOutService:
             raise ValueError(f"Cannot close cash out with status: {cash_out.status}")
 
         cash_out.status = "closed"
-        cash_out.closed_at = datetime.now(timezone.utc)
+        cash_out.closed_at = now_utc()
         await self.session.flush()
 
         await self._sync_settlement_transfers(cash_out)

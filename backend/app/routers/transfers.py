@@ -76,7 +76,7 @@ async def list_transfers(
     """List transfers for a tenant, filtered for non-admins."""
     service = TransferService(db)
 
-    # If member is admin/owner, show all. If guest/member/ghost, show only their own.
+    # If member is admin/owner, show all. If guest/member, show only their own.
     if current_member.role in ["admin", "owner"]:
         items, total = await service.list(
             tenant_id,

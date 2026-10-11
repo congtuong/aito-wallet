@@ -40,19 +40,14 @@ async def _get_user_secret(db_session: AsyncSession, user_id: uuid.UUID) -> str:
 async def test_sepay_webhook_unmatched_no_prefix(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Webhook with content that has no BM/STL prefix should be stored as unmatched."""
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "webhook@example.com",
-            "password": "Pass123!",
-            "name": "Webhook User",
-            "phone": "0900000000",
-        },
-    )
-    token = register_response.json()["token"]
-    user_id = register_response.json()["user_id"]
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(async_client, email="webhook@example.com", name="Webhook User", password="Pass123!", monkeypatch=monkeypatch)
+    token = body["token"]
+    user_id = body["user_id"]
     headers = {"Authorization": f"Bearer {token}"}
 
     tenant_response = await async_client.post(
@@ -87,18 +82,14 @@ async def test_sepay_webhook_unmatched_no_prefix(
 async def test_sepay_webhook_matches_transfer(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Webhook with BM prefix should match a pending transfer."""
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "match@example.com",
-            "password": "Pass123!",
-            "name": "Match User",
-        },
-    )
-    token = register_response.json()["token"]
-    user_id = register_response.json()["user_id"]
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(async_client, email="match@example.com", name="Match User", password="Pass123!", monkeypatch=monkeypatch)
+    token = body["token"]
+    user_id = body["user_id"]
     headers = {"Authorization": f"Bearer {token}"}
 
     tenant_response = await async_client.post(
@@ -108,19 +99,31 @@ async def test_sepay_webhook_matches_transfer(
     )
     tenant_id = uuid.UUID(tenant_response.json()["id"])
 
-    # Create two members
-    m1 = await async_client.post(
-        f"/api/tenants/{tenant_id}/members",
-        headers=headers,
-        json={"name": "Payer", "phone": "0901111111"},
+    # Ghost deprecation: build members directly. The conftest's
+    # ``before_insert`` listener fills ``user_id`` with a synthetic UUID.
+    from app.models.tenant_member import TenantMember
+    m1 = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=uuid.uuid4(),
+        name="Payer",
+        phone="0901111111",
+        balance=0,
+        role="member",
     )
-    m2 = await async_client.post(
-        f"/api/tenants/{tenant_id}/members",
-        headers=headers,
-        json={"name": "Receiver", "phone": "0902222222"},
+    m2 = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=uuid.uuid4(),
+        name="Receiver",
+        phone="0902222222",
+        balance=0,
+        role="member",
     )
-    payer_id = uuid.UUID(m1.json()["id"])
-    receiver_id = uuid.UUID(m2.json()["id"])
+    db_session.add_all([m1, m2])
+    await db_session.flush()
+    payer_id = m1.id
+    receiver_id = m2.id
 
     # Create a pending transfer via the transfers API
     from app.services.transfers.service import TransferService
@@ -172,19 +175,14 @@ async def test_sepay_webhook_matches_transfer(
 async def test_sepay_webhook_duplicate_ignored(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Duplicate webhook (same transaction_id) should return the same record."""
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "duplicate@example.com",
-            "password": "Pass123!",
-            "name": "Duplicate Test",
-            "phone": "0900000001",
-        },
-    )
-    token = register_response.json()["token"]
-    user_id = register_response.json()["user_id"]
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(async_client, email="duplicate@example.com", name="Duplicate Test", password="Pass123!", monkeypatch=monkeypatch)
+    token = body["token"]
+    user_id = body["user_id"]
     headers = {"Authorization": f"Bearer {token}"}
 
     await async_client.post(
@@ -221,17 +219,13 @@ async def test_sepay_webhook_duplicate_ignored(
 async def test_sepay_webhook_rejects_invalid_secret(
     async_client: AsyncClient,
     db_session: AsyncSession,
+    monkeypatch,
 ):
     """Webhook with wrong secret should return 400."""
-    register_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "badsecret@example.com",
-            "password": "Pass123!",
-            "name": "Bad Secret Test",
-        },
-    )
-    user_id = register_response.json()["user_id"]
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(async_client, email="badsecret@example.com", name="Bad Secret Test", password="Pass123!", monkeypatch=monkeypatch)
+    user_id = body["user_id"]
 
     webhook_response = await async_client.post(
         f"/api/webhooks/sepay/{user_id}",

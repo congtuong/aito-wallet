@@ -1248,7 +1248,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
 
               <div className="hero-copy mt-9 max-w-lg border-t border-[#F7E6D4]/24 pt-7 text-left text-[#E8CFC5] xl:ml-auto xl:text-right">
                 <p className="text-base font-semibold leading-8 sm:text-lg">{t("landing.story.hero.body")}</p>
-                <Link href={user ? "/init" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-[#F7E6D4] px-6 text-center text-sm font-black uppercase tracking-[0.02em] text-[#28132B] shadow-[0_16px_45px_rgba(0,0,0,0.2)] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F7E6D4] xl:ml-auto">
+                <Link href={user ? "/t/new" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-[#F7E6D4] px-6 text-center text-sm font-black uppercase tracking-[0.02em] text-[#28132B] shadow-[0_16px_45px_rgba(0,0,0,0.2)] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F7E6D4] xl:ml-auto">
                   <span>{t("landing.hero.ctaStart")}</span>
                   <ArrowRight className="h-5 w-5 shrink-0" />
                 </Link>

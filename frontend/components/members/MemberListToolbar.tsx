@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useLocale } from "@/lib/locale-context";
 
-export type MemberFilter = "all" | "members" | "ghost" | "linked" | "archived";
+export type MemberFilter = "all" | "members" | "archived";
 
 interface ChipDef {
   key: MemberFilter;
@@ -13,8 +13,6 @@ interface ChipDef {
 const CHIPS: ChipDef[] = [
   { key: "all", i18nKey: "members.filter.all" },
   { key: "members", i18nKey: "members.filter.members" },
-  { key: "ghost", i18nKey: "members.filter.ghosts" },
-  { key: "linked", i18nKey: "members.filter.linked" },
   { key: "archived", i18nKey: "members.filter.archived" },
 ];
 

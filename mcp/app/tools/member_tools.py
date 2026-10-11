@@ -59,7 +59,7 @@ async def add_member(
     phone: str | None = None,
     requester_member_id: str | None = None,
 ) -> dict:
-    """Add a new member (ghost member) to the group. Requires admin/owner."""
+    """Add a new member to the group. Requires admin/owner."""
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 

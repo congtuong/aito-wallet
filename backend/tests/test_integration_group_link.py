@@ -26,17 +26,17 @@ from app.models import TenantGroupLinkToken
 pytestmark = pytest.mark.integration
 
 
-async def _register_owner(client: AsyncClient, email: str) -> str:
-    response = await client.post(
-        "/api/auth/register",
-        json={
-            "email": email,  # pragma: allowlist secret
-            "password": "SecurePass123!",  # pragma: allowlist secret
-            "name": "Owner",
-        },
+async def _register_owner(client: AsyncClient, monkeypatch, email: str) -> str:
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(
+        client,
+        email=email,
+        name="Owner",
+        password="SecurePass123!",  # pragma: allowlist secret
+        monkeypatch=monkeypatch,
     )
-    assert response.status_code == 200, response.text
-    return response.json()["token"]
+    return body["token"]
 
 
 async def _create_tenant(client: AsyncClient, token: str, name: str) -> str:
@@ -50,8 +50,8 @@ async def _create_tenant(client: AsyncClient, token: str, name: str) -> str:
 
 
 @pytest.mark.asyncio
-async def test_group_link_token_round_trip(async_client: AsyncClient, db_session):
-    owner_token = await _register_owner(async_client, "owner@example.com")  # pragma: allowlist secret
+async def test_group_link_token_round_trip(async_client: AsyncClient, db_session, monkeypatch):
+    owner_token = await _register_owner(async_client, monkeypatch, "owner@example.com")  # pragma: allowlist secret
     tenant_id = await _create_tenant(async_client, owner_token, "Test Club")
     headers = {"Authorization": f"Bearer {owner_token}"}
 
@@ -99,8 +99,8 @@ async def test_group_link_token_round_trip(async_client: AsyncClient, db_session
 
 
 @pytest.mark.asyncio
-async def test_group_link_token_emits_unique_token_per_call(async_client: AsyncClient):
-    owner_token = await _register_owner(async_client, "owner2@example.com")  # pragma: allowlist secret
+async def test_group_link_token_emits_unique_token_per_call(async_client: AsyncClient, monkeypatch):
+    owner_token = await _register_owner(async_client, monkeypatch, "owner2@example.com")  # pragma: allowlist secret
     tenant_id = await _create_tenant(async_client, owner_token, "Multi Club")
     headers = {"Authorization": f"Bearer {owner_token}"}
 
@@ -118,22 +118,22 @@ async def test_group_link_token_emits_unique_token_per_call(async_client: AsyncC
 
 
 @pytest.mark.asyncio
-async def test_group_link_token_rejects_non_admin(async_client: AsyncClient):
+async def test_group_link_token_rejects_non_admin(async_client: AsyncClient, monkeypatch):
     """Regular member tries to mint a token → 403."""
-    owner_token = await _register_owner(async_client, "owner3@example.com")  # pragma: allowlist secret
+    owner_token = await _register_owner(async_client, monkeypatch, "owner3@example.com")  # pragma: allowlist secret
     tenant_id = await _create_tenant(async_client, owner_token, "Auth Club")
 
     # Register second user and join as a plain member.
-    member_response = await async_client.post(
-        "/api/auth/register",
-        json={
-            "email": "member@example.com",  # pragma: allowlist secret
-            "password": "SecurePass123!",  # pragma: allowlist secret
-            "name": "Member",
-        },
+    from tests.conftest import register_user_via_api
+
+    body = await register_user_via_api(
+        async_client,
+        email="member@example.com",
+        name="Member",
+        password="SecurePass123!",  # pragma: allowlist secret
+        monkeypatch=monkeypatch,
     )
-    assert member_response.status_code == 200
-    member_token = member_response.json()["token"]
+    member_token = body["token"]
 
     # Fetch invite code via tenant list endpoint, then join as member.
     invite_code = (
@@ -158,12 +158,12 @@ async def test_group_link_token_rejects_non_admin(async_client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_group_link_token_rejects_cross_tenant(async_client: AsyncClient):
+async def test_group_link_token_rejects_cross_tenant(async_client: AsyncClient, monkeypatch):
     """Admin of tenant A cannot mint a token for tenant B."""
-    token_a = await _register_owner(async_client, "ownera@example.com")  # pragma: allowlist secret
+    token_a = await _register_owner(async_client, monkeypatch, "ownera@example.com")  # pragma: allowlist secret
     tenant_a = await _create_tenant(async_client, token_a, "Tenant A")
 
-    token_b = await _register_owner(async_client, "ownerb@example.com")  # pragma: allowlist secret
+    token_b = await _register_owner(async_client, monkeypatch, "ownerb@example.com")  # pragma: allowlist secret
     # tenant_b's owner is admin only of tenant_b
     _ = await _create_tenant(async_client, token_b, "Tenant B")
 
@@ -171,6 +171,7 @@ async def test_group_link_token_rejects_cross_tenant(async_client: AsyncClient):
         f"/api/tenants/{tenant_a}/telegram/group-link-token",
         headers={"Authorization": f"Bearer {token_b}"},
     )
-    # Either rejected at admin guard or because the caller has no
-    # TenantMember row in tenant_a — both produce a non-201.
-    assert response.status_code in (401, 403), response.text
+    # Rejected by the dep because token_b's user has no TenantMember
+    # row in tenant_a (404), or by the admin guard / ghost-admin guard
+    # (403). All non-201 outcomes are valid.
+    assert response.status_code in (401, 403, 404), response.text

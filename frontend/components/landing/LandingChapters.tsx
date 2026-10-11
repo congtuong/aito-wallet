@@ -96,7 +96,7 @@ export function LandingChapters({ user }: { user?: unknown }) {
       </div>
     </div>
     <div className={`h-panel ${styles.chapter} ${styles.final}`} id="landing-start">
-      <div className={`h-reveal ${styles.finalContent}`}><p className={styles.kicker}>{t("landing.start.kicker")}</p><h2>{t("landing.start.title1")}<br />{t("landing.start.title2")}<br />{t("landing.start.title3")}</h2><p>{t("landing.start.body1")}<br />{t("landing.start.body2")}</p><Link href={user ? '/init' : '/register'} className={styles.cta}>{t("landing.start.cta")} <ArrowRight size={20} /></Link><div className={styles.finalNotes}><span>{t("landing.proof.shares")}</span><span>{t("landing.start.qr")}</span><span>{t("landing.start.ledger")}</span></div></div>
+      <div className={`h-reveal ${styles.finalContent}`}><p className={styles.kicker}>{t("landing.start.kicker")}</p><h2>{t("landing.start.title1")}<br />{t("landing.start.title2")}<br />{t("landing.start.title3")}</h2><p>{t("landing.start.body1")}<br />{t("landing.start.body2")}</p><Link href={user ? '/t/new' : '/register'} className={styles.cta}>{t("landing.start.cta")} <ArrowRight size={20} /></Link><div className={styles.finalNotes}><span>{t("landing.proof.shares")}</span><span>{t("landing.start.qr")}</span><span>{t("landing.start.ledger")}</span></div></div>
       <footer className={styles.footer}><span>CourtPay</span><span>© {new Date().getFullYear()} {t("landing.start.footer")}</span><Link href="/login">{t("landing.start.signIn")}</Link></footer>
     </div>
   </>;

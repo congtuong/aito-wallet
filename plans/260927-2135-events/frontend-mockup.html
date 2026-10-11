@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CourtPay — Events mockup</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+  .pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 500; gap: 4px; }
+  .pill-event-open { background: #d1fae5; color: #065f46; }
+  .pill-event-closed { background: #fef3c7; color: #92400e; }
+  .pill-event-converted { background: #ede9fe; color: #5b21b6; }
+  .pill-cashout { background: #dbeafe; color: #1e40af; }
+  .pill-recurring { background: #e0e7ff; color: #3730a3; }
+  .pill-member { background: #dbeafe; color: #1e40af; }
+  .pill-ghost { background: #f1f5f9; color: #475569; border: 1px dashed #94a3b8; }
+  .tab-btn { padding: 8px 14px; font-size: 13px; font-weight: 500; border-radius: 8px; color: #475569; }
+  .tab-btn.active { background: #0f172a; color: #fff; }
+  .tab-btn:not(.active):hover { background: #e2e8f0; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+  .btn { padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: #0f172a; color: #fff; }
+  .btn-primary:hover { background: #1e293b; }
+  .btn-ghost { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+  .btn-danger { background: #fee2e2; color: #991b1b; }
+  .input { width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #fff; box-sizing: border-box; }
+  label.field { font-size: 12px; font-weight: 500; color: #475569; display: block; margin-bottom: 4px; }
+  .split-row { display: grid; grid-template-columns: 1fr 100px 80px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+  .split-row:last-child { border-bottom: none; }
+  .page { display: none; }
+  .page.active { display: flex; }
+
+  /* ===== SIDEBAR (matches AppSidebar.tsx) ===== */
+  .sb { width: 260px; flex-shrink: 0; background: rgba(255,255,255,0.7); backdrop-filter: blur(12px); border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; min-height: 800px; }
+  .sb-brand { display: flex; align-items: center; gap: 12px; padding: 20px 24px; border-bottom: 1px solid #e2e8f0; height: 76px; position: relative; }
+  .sb-logo { width: 40px; height: 40px; border-radius: 16px; background: #0f172a; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sb-title { display: flex; flex-direction: column; }
+  .sb-name { font-size: 18px; font-weight: 700; letter-spacing: -0.025em; }
+  .sb-sub { font-size: 9px; text-transform: uppercase; letter-spacing: 0.2em; font-weight: 800; }
+  .sb-bell { position: absolute; right: 16px; top: 16px; width: 32px; height: 32px; border-radius: 10px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; }
+  .sb-bell-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; background: #ef4444; border-radius: 50%; border: 2px solid #fff; }
+  .sb-group { padding: 16px 20px; }
+  .sb-grp-btn { width: 100%; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 26px; border: 1px solid #e2e8f0; background: #fff; cursor: pointer; box-sizing: border-box; }
+  .sb-grp-ico { width: 32px; height: 32px; border-radius: 12px; background: #f1f5f9; color: #64748b; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sb-grp-txt { flex: 1; min-width: 0; }
+  .sb-grp-lbl { font-size: 9px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.06em; margin-bottom: 2px; }
+  .sb-grp-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-nav { flex: 1; padding: 12px 16px; }
+  .sb-nav-i { display: flex; align-items: center; gap: 14px; padding: 0 14px; height: 46px; border-radius: 16px; margin-bottom: 6px; font-weight: 700; font-size: 14px; cursor: pointer; color: #64748b; position: relative; }
+  .sb-nav-i:hover { background: #f1f5f9; color: #0f172a; }
+  .sb-nav-i.on { background: #0f172a; color: #fff; box-shadow: 0 10px 25px -5px rgba(15,23,42,0.15); }
+  .sb-nav-i .dot { position: absolute; right: 14px; width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
+  .sb-foot { padding: 16px; border-top: 1px solid #e2e8f0; }
+  .sb-user { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 24px; cursor: pointer; }
+  .sb-user:hover { background: #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+  .sb-avatar { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #0f172a, #334155); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sb-utxt { flex: 1; min-width: 0; }
+  .sb-uname { font-size: 13px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-umail { font-size: 9px; color: #94a3b8; text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-tog { display: flex; gap: 8px; margin-top: 12px; }
+  .sb-tog-i { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; border-radius: 10px; background: #f1f5f9; font-size: 12px; font-weight: 600; color: #475569; cursor: pointer; }
+
+  /* ===== MONTH GRID ===== */
+  .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+  .mgrid .dow { background: #f8fafc; padding: 10px 12px; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; border-bottom: 1px solid #e2e8f0; }
+  .mgrid .cell { min-height: 110px; padding: 6px 8px; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; background: #fff; cursor: pointer; }
+  .mgrid .cell:nth-child(8n) { border-right: none; }
+  .mgrid .cell.muted { background: #f8fafc; color: #cbd5e1; }
+  .mgrid .cell.today { background: #eff6ff; }
+  .mgrid .cell:hover { background: #f1f5f9; }
+  .mgrid .day-num { font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px; }
+  .mgrid .today .day-num { color: #2563eb; }
+  .ev { display: block; font-size: 11px; padding: 2px 6px; border-radius: 4px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-left: 3px solid; }
+  .ev-open { background: #d1fae5; color: #065f46; border-color: #10b981; }
+  .ev-closed { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+  .ev-converted { background: #ede9fe; color: #5b21b6; border-color: #8b5cf6; }
+  .ev-cashout { background: #dbeafe; color: #1e40af; border-color: #3b82f6; }
+  .ev-recurring { background: #e0e7ff; color: #3730a3; border-color: #6366f1; }
+
+  /* ===== WEEK GRID ===== */
+  .wgrid { display: grid; grid-template-columns: 60px repeat(7, 1fr); border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+  .wgrid .time-col { background: #f8fafc; }
+  .wgrid .tcell { height: 56px; border-bottom: 1px solid #f1f5f9; padding: 2px 6px; font-size: 10px; color: #94a3b8; text-align: right; }
+  .wgrid .dhead { background: #f8fafc; padding: 10px; text-align: center; border-bottom: 1px solid #e2e8f0; border-left: 1px solid #f1f5f9; font-size: 12px; font-weight: 600; }
+  .wgrid .dhead.today { background: #eff6ff; color: #2563eb; }
+  .wgrid .dbody { position: relative; border-left: 1px solid #f1f5f9; }
+  .wgrid .hs { height: 56px; border-bottom: 1px solid #f1f5f9; }
+  .wb { position: absolute; left: 4px; right: 4px; border-radius: 6px; padding: 4px 6px; font-size: 11px; overflow: hidden; cursor: pointer; border-left: 3px solid; }
+  .wb-open { background: #d1fae5; color: #065f46; border-color: #10b981; }
+  .wb-closed { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+  .wb-cashout { background: #dbeafe; color: #1e40af; border-color: #3b82f6; }
+  .wb-recurring { background: #e0e7ff; color: #3730a3; border-color: #6366f1; }
+  .now { position: absolute; left: 0; right: 0; border-top: 2px solid #ef4444; z-index: 5; }
+  .now::before { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; background: #ef4444; border-radius: 50%; }
+
+  /* ===== LEGEND ===== */
+  .lg { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #475569; }
+  .lg-i { display: flex; align-items: center; gap: 6px; }
+  .ld { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* ===== MINI CAL ===== */
+  .mini { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 11px; }
+  .mini .m { text-align: center; padding: 4px 0; border-radius: 4px; cursor: pointer; }
+  .mini .m:hover { background: #f1f5f9; }
+  .mini .m.has::after { content: ''; display: block; width: 4px; height: 4px; background: #3b82f6; border-radius: 50%; margin: 2px auto 0; }
+  .mini .m.today { background: #2563eb; color: #fff; }
+  .mini .m.muted { color: #cbd5e1; }
+
+  /* ===== SUB SIDEBAR ===== */
+  .ss { width: 220px; flex-shrink: 0; padding: 16px 12px; }
+  .ssi { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; font-size: 13px; color: #334155; margin-bottom: 2px; cursor: pointer; }
+  .ssi:hover { background: #f1f5f9; }
+  .ssi.on { background: #f1f5f9; color: #0f172a; font-weight: 600; }
+  .sslabel { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.1em; padding: 12px 12px 6px; }
+
+  /* ===== INLINE TAB PILLS (matches FinanceTabs.tsx) ===== */
+  .tabpills { background: #f1f5f9; padding: 4px; border-radius: 10px; display: inline-flex; gap: 4px; }
+  .tabpills button { padding: 6px 14px; border-radius: 6px; font-size: 14px; font-weight: 500; color: #64748b; cursor: pointer; border: none; background: transparent; }
+  .tabpills button:hover { color: #0f172a; }
+  .tabpills button.on { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+
+  /* ===== FILTER CHIPS ===== */
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 9999px; background: #fff; border: 1px solid #e2e8f0; font-size: 12px; font-weight: 500; color: #475569; cursor: pointer; }
+  .chip.on { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .chip .sw { width: 8px; height: 8px; border-radius: 2px; }
+
+  /* ===== HEADER (matches dashboard h1 + subtitle) ===== */
+  .pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  .pagehead h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.025em; color: #0f172a; line-height: 1.1; }
+  .pagehead p { font-size: 14px; color: #64748b; margin-top: 4px; }
+
+  /* ===== APP CONTENT WRAPPER (matches main p-8 max-w-6xl mx-auto) ===== */
+  .app-content { flex: 1; min-width: 0; padding: 24px 32px; overflow: auto; }
+  .app-inner { max-width: 1152px; margin: 0 auto; }
+
+  /* ===== SECTION (matches space-y-6 pb-12) ===== */
+  .sec { margin-bottom: 24px; }
+
+</style>
+</head>
+<body>
+
+<div class="max-w-[1400px] mx-auto p-4">
+  <header class="mb-4">
+    <h1 class="text-2xl font-bold text-slate-900">Events feature — frontend mockup</h1>
+    <p class="text-sm text-slate-500 mt-1">Sidebar matches <code>components/AppSidebar.tsx</code>. Calendar = main events page.</p>
+  </header>
+
+  <nav class="flex gap-2 mb-4 flex-wrap">
+    <button class="tab-btn active" data-page="month">1 · Month</button>
+    <button class="tab-btn" data-page="week">2 · Week</button>
+    <button class="tab-btn" data-page="agenda">3 · Agenda</button>
+    <button class="tab-btn" data-page="create">4 · Create</button>
+    <button class="tab-btn" data-page="detail">5 · Detail + convert</button>
+    <button class="tab-btn" data-page="ghost">6 · Ghost portal</button>
+  </nav>
+
+  <!-- ============================================== -->
+  <!-- PAGE 1: MONTH                                  -->
+  <!-- ============================================== -->
+  <section class="page active" data-page="month">
+    <!-- Sidebar -->
+    <aside class="sb">
+      <div class="sb-brand">
+        <div class="sb-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        </div>
+        <div class="sb-title">
+          <span class="sb-name">CourtPay</span>
+          <span class="sb-sub">Group Manager</span>
+        </div>
+        <div class="sb-bell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span class="sb-bell-dot"></span>
+        </div>
+      </div>
+      <div class="sb-group">
+        <div class="sb-grp-btn">
+          <div class="sb-grp-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M2 22h20"/></svg></div>
+          <div class="sb-grp-txt"><div class="sb-grp-lbl">My groups</div><div class="sb-grp-name">District 7 Smash</div></div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+      </div>
+      <div class="sb-nav">
+        <div class="sb-nav-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>Dashboard</div>
+        <div class="sb-nav-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 7V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/><path d="M3 7h18v10H3z"/></svg>Finance</div>
+        <div class="sb-nav-i on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Events<span class="dot"></span></div>
+        <div class="sb-nav-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>Community</div>
+        <div class="sb-nav-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21"/></svg>Settings</div>
+        <div class="sb-nav-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>User guide</div>
+      </div>
+      <div class="sb-foot">
+        <div class="sb-user">
+          <div class="sb-avatar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+          <div class="sb-utxt"><div class="sb-uname">An Tran</div><div class="sb-umail">an@d7.smash</div></div>
+        </div>
+        <div class="sb-tog">
+          <div class="sb-tog-i">🌐 EN</div>
+          <div class="sb-tog-i">🌙</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main content (matches layout.tsx main + max-w-6xl) -->
+    <div class="app-content">
+      <div class="app-inner">
+
+        <!-- Page header -->
+        <div class="pagehead">
+          <div>
+            <h1>Events</h1>
+            <p>Vote to join · convert to expense · everything on one calendar.</p>
+          </div>
+          <button class="btn btn-primary">+ Create event</button>
+        </div>
+
+        <!-- View tabs (matches FinanceTabs pattern) -->
+        <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+          <div class="tabpills">
+            <button class="on">Month</button>
+            <button>Week</button>
+            <button>Agenda</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button class="btn btn-ghost px-2">‹</button>
+            <button class="btn btn-ghost">Today</button>
+            <button class="btn btn-ghost px-2">›</button>
+            <h2 class="text-lg font-semibold ml-2">October 2026</h2>
+          </div>
+        </div>
+
+        <!-- Filter chips (My calendars) -->
+        <div class="flex flex-wrap gap-2 mb-4">
+          <div class="chip on"><span class="sw" style="background:#10b981"></span>Events · open</div>
+          <div class="chip on"><span class="sw" style="background:#f59e0b"></span>Voting closed</div>
+          <div class="chip on"><span class="sw" style="background:#8b5cf6"></span>Converted</div>
+          <div class="chip on"><span class="sw" style="background:#3b82f6"></span>CashOuts</div>
+          <div class="chip on"><span class="sw" style="background:#6366f1"></span>Recurring</div>
+        </div>
+
+        <div class="mgrid">
+          <div class="dow">Sun</div><div class="dow">Mon</div><div class="dow">Tue</div><div class="dow">Wed</div><div class="dow">Thu</div><div class="dow">Fri</div><div class="dow">Sat</div>
+          <div class="cell muted"><div class="day-num">27</div></div>
+          <div class="cell muted"><div class="day-num">28</div><div class="ev ev-converted">Coach fee · Sep</div></div>
+          <div class="cell muted"><div class="day-num">29</div></div>
+          <div class="cell"><div class="day-num">30</div><div class="ev ev-recurring">Court rent</div></div>
+          <div class="cell"><div class="day-num">1</div><div class="ev ev-cashout">Yonex shuttlecocks</div><div class="ev ev-closed">Coach session</div></div>
+          <div class="cell"><div class="day-num">2</div></div>
+          <div class="cell"><div class="day-num">3</div><div class="ev ev-open">Saturday badminton</div><div class="ev ev-recurring">Sat court slot</div></div>
+          <div class="cell"><div class="day-num">4</div></div>
+          <div class="cell"><div class="day-num">5</div><div class="ev ev-open">Recovery day</div></div>
+          <div class="cell"><div class="day-num">6</div></div>
+          <div class="cell"><div class="day-num">7</div><div class="ev ev-recurring">Wed coaching</div><div class="ev ev-cashout">Restring rackets</div></div>
+          <div class="cell"><div class="day-num">8</div></div>
+          <div class="cell"><div class="day-num">9</div></div>
+          <div class="cell"><div class="day-num">10</div><div class="ev ev-open">Pizza night</div><div class="ev ev-converted">Tournament fee</div></div>
+          <div class="cell"><div class="day-num">11</div><div class="ev ev-recurring">Sun brunch</div></div>
+          <div class="cell"><div class="day-num">12</div></div>
+          <div class="cell"><div class="day-num">13</div><div class="ev ev-closed">League playoffs</div></div>
+          <div class="cell"><div class="day-num">14</div><div class="ev ev-recurring">Wed coaching</div></div>
+          <div class="cell"><div class="day-num">15</div><div class="ev ev-open">Team practice</div></div>
+          <div class="cell"><div class="day-num">16</div></div>
+          <div class="cell"><div class="day-num">17</div><div class="ev ev-recurring">Sat court slot</div></div>
+          <div class="cell"><div class="day-num">18</div></div>
+          <div class="cell"><div class="day-num">19</div><div class="ev ev-open">Charity match</div></div>
+          <div class="cell"><div class="day-num">20</div></div>
+          <div class="cell"><div class="day-num">21</div><div class="ev ev-recurring">Wed coaching</div><div class="ev ev-cashout">New grips x4</div></div>
+          <div class="cell"><div class="day-num">22</div></div>
+          <div class="cell"><div class="day-num">23</div></div>
+          <div class="cell"><div class="day-num">24</div><div class="ev ev-closed">Away game</div><div class="ev ev-recurring">Sat court slot</div></div>
+          <div class="cell"><div class="day-num">25</div><div class="ev ev-open">Halloween social</div><div class="ev ev-recurring">Sun brunch</div></div>
+          <div class="cell"><div class="day-num">26</div></div>
+          <div class="cell today"><div class="day-num">27</div><div class="ev ev-open">Board meeting</div><div class="ev ev-recurring">Mon ice baths</div><div class="ev ev-cashout">Gym membership</div></div>
+          <div class="cell"><div class="day-num">28</div><div class="ev ev-recurring">Wed coaching</div></div>
+          <div class="cell"><div class="day-num">29</div></div>
+          <div class="cell"><div class="day-num">30</div><div class="ev ev-open">Halloween party</div><div class="ev ev-converted">End-of-month</div></div>
+          <div class="cell"><div class="day-num">31</div><div class="ev ev-recurring">Sat court slot</div></div>
+          <div class="cell muted"><div class="day-num">1</div></div>
+          <div class="cell muted"><div class="day-num">2</div></div>
+        </div>
+
+      </div><!-- /.app-inner -->
+    </div><!-- /.app-content -->
+  </section>
+
+  <!-- ============================================== -->
+  <!-- PAGE 2: WEEK                                   -->
+  <!-- ============================================== -->
+  <section class="page" data-page="week">
+    <aside class="sb">
+      <div class="sb-brand">
+        <div class="sb-logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></div>
+        <div class="sb-title"><span class="sb-name">CourtPay</span><span class="sb-sub">Group Manager</span></div>
+        <div class="sb-bell"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sb-bell-dot"></span></div>
+      </div>
+      <div class="sb-group"><div class="sb-grp-btn"><div class="sb-grp-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M2 22h20"/></svg></div><div class="sb-grp-txt"><div class="sb-grp-lbl">My groups</div><div class="sb-grp-name">District 7 Smash</div></div><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div></div>
+      <div class="sb-nav">
+        <div class="sb-nav-i">▦ Dashboard</div>
+        <div class="sb-nav-i">💰 Finance</div>
+        <div class="sb-nav-i on">📅 Events<span class="dot"></span></div>
+        <div class="sb-nav-i">👥 Community</div>
+        <div class="sb-nav-i">⚙ Settings</div>
+        <div class="sb-nav-i">❓ User guide</div>
+      </div>
+      <div class="sb-foot"><div class="sb-user"><div class="sb-avatar">👤</div><div class="sb-utxt"><div class="sb-uname">An Tran</div><div class="sb-umail">an@d7.smash</div></div></div><div class="sb-tog"><div class="sb-tog-i">🌐 EN</div><div class="sb-tog-i">🌙</div></div></div>
+    </aside>
+
+    <div class="app-content">
+      <div class="app-inner">
+        <div class="pagehead">
+          <div>
+            <h1>Events</h1>
+            <div class="text-sm text-slate-500 mt-1">Vote to join · convert to expense · everything on one calendar.</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button class="btn btn-primary">+ Create event</button>
+          </div>
+        </div>
+        <div class="tabpills mb-4">
+          <button onclick="go('month')">Month</button>
+          <button class="on" onclick="go('week')">Week</button>
+          <button onclick="go('agenda')">Agenda</button>
+        </div>
+        <div class="flex items-center justify-between mb-3 flex-wrap gap-2 sec">
+          <div class="flex items-center gap-2">
+            <button class="btn btn-ghost px-2">‹</button>
+            <button class="btn btn-ghost">Today</button>
+            <button class="btn btn-ghost px-2">›</button>
+            <h2 class="text-xl font-semibold ml-3">Oct 26 — Nov 1, 2026</h2>
+          </div>
+          <div class="lg">
+            <div class="lg-i"><span class="ld" style="background:#10b981"></span>Event</div>
+            <div class="lg-i"><span class="ld" style="background:#3b82f6"></span>CashOut</div>
+            <div class="lg-i"><span class="ld" style="background:#6366f1"></span>Recurring</div>
+          </div>
+        </div>
+        <div class="wgrid" style="height:660px;">
+          <div class="time-col">
+            <div class="tcell" style="height:40px;"></div>
+            <div class="tcell">6 AM</div><div class="tcell">7 AM</div><div class="tcell">8 AM</div><div class="tcell">9 AM</div><div class="tcell">10 AM</div><div class="tcell">11 AM</div><div class="tcell">12 PM</div><div class="tcell">1 PM</div><div class="tcell">2 PM</div><div class="tcell">3 PM</div><div class="tcell">4 PM</div><div class="tcell">5 PM</div><div class="tcell">6 PM</div><div class="tcell">7 PM</div><div class="tcell">8 PM</div><div class="tcell">9 PM</div><div class="tcell">10 PM</div>
+          </div>
+          <div><div class="dhead">Sun · 26</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="wb wb-recurring" style="top:336px;height:56px;"><b>Sun brunch</b><div class="opacity-75">recurring</div></div></div></div>
+          <div><div class="dhead today">Mon · 27</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="wb wb-recurring" style="top:224px;height:56px;"><b>Mon ice baths</b><div class="opacity-75">recurring</div></div><div class="wb wb-cashout" style="top:280px;height:56px;"><b>Gym membership</b><div class="opacity-75">800,000 VND</div></div><div class="wb wb-open" style="top:504px;height:112px;"><b>Board meeting</b><div class="opacity-75">7:00–9:00 PM · 4 voters</div><div class="mt-1 text-xs">open · I'm in</div></div><div class="now" style="top:320px;"></div></div></div>
+          <div><div class="dhead">Tue · 28</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div></div></div>
+          <div><div class="dhead">Wed · 29</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="wb wb-recurring" style="top:336px;height:84px;"><b>Wed coaching</b><div class="opacity-75">12:00–1:30 PM</div></div></div></div>
+          <div><div class="dhead">Thu · 30</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="wb wb-open" style="top:392px;height:168px;"><b>Halloween party</b><div class="opacity-75">6:00–9:00 PM</div><div class="mt-1 text-xs">8 voters so far</div></div></div></div>
+          <div><div class="dhead">Fri · 31</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="wb wb-recurring" style="top:280px;height:168px;"><b>Sat court slot</b><div class="opacity-75">2:00–5:00 PM</div></div></div></div>
+          <div><div class="dhead">Sat · 1</div><div class="dbody" style="height:620px;"><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div><div class="hs"></div></div></div>
+        </div>
+      </div><!-- /.app-inner -->
+    </div><!-- /.app-content -->
+  </section>
+
+  <!-- ============================================== -->
+  <!-- PAGE 3: AGENDA                                 -->
+  <!-- ============================================== -->
+  <section class="page" data-page="agenda">
+    <aside class="sb">
+      <div class="sb-brand"><div class="sb-logo">🏆</div><div class="sb-title"><span class="sb-name">CourtPay</span><span class="sb-sub">Group Manager</span></div><div class="sb-bell">🔔<span class="sb-bell-dot"></span></div></div>
+      <div class="sb-group"><div class="sb-grp-btn"><div class="sb-grp-ico">🏢</div><div class="sb-grp-txt"><div class="sb-grp-lbl">My groups</div><div class="sb-grp-name">District 7 Smash</div></div>▾</div></div>
+      <div class="sb-nav">
+        <div class="sb-nav-i">▦ Dashboard</div>
+        <div class="sb-nav-i">💰 Finance</div>
+        <div class="sb-nav-i on">📅 Events<span class="dot"></span></div>
+        <div class="sb-nav-i">👥 Community</div>
+        <div class="sb-nav-i">⚙ Settings</div>
+        <div class="sb-nav-i">❓ User guide</div>
+      </div>
+      <div class="sb-foot"><div class="sb-user"><div class="sb-avatar">👤</div><div class="sb-utxt"><div class="sb-uname">An Tran</div><div class="sb-umail">an@d7.smash</div></div></div><div class="sb-tog"><div class="sb-tog-i">🌐 EN</div><div class="sb-tog-i">🌙</div></div></div>
+    </aside>
+    <div class="app-content">
+      <div class="app-inner">
+        <div class="pagehead">
+          <div>
+            <h1>Events</h1>
+            <div class="text-sm text-slate-500 mt-1">Vote to join · convert to expense · everything on one calendar.</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button class="btn btn-primary">+ Create event</button>
+          </div>
+        </div>
+        <div class="tabpills mb-4">
+          <button onclick="go('month')">Month</button>
+          <button onclick="go('week')">Week</button>
+          <button class="on" onclick="go('agenda')">Agenda</button>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap mb-4 sec">
+          <span class="chip on"><span class="ld" style="background:#10b981"></span>Events · open</span>
+          <span class="chip"><span class="ld" style="background:#f59e0b"></span>Voting closed</span>
+          <span class="chip"><span class="ld" style="background:#8b5cf6"></span>Converted</span>
+          <span class="chip"><span class="ld" style="background:#3b82f6"></span>CashOuts</span>
+          <span class="chip"><span class="ld" style="background:#6366f1"></span>Recurring</span>
+          <span class="ml-auto flex gap-2"><button class="btn btn-ghost">Past</button><button class="btn btn-primary">Next 30 days</button></span>
+        </div>
+        <div class="sec">
+          <h2 class="text-lg font-semibold mb-3">Upcoming · next 30 days</h2>
+        <div class="mb-5">
+          <div class="text-sm font-semibold text-blue-600 mb-2">Today · Mon, Oct 27</div>
+          <div class="card p-4 mb-2 border-l-4" style="border-color:#6366f1"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-recurring">recurring</span><span class="text-sm font-medium">Mon ice baths</span></div><p class="text-sm text-slate-500 mt-1">10:00 AM · 30 min</p></div><button class="btn btn-ghost">View</button></div></div>
+          <div class="card p-4 mb-2 border-l-4" style="border-color:#3b82f6"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-cashout">CashOut</span><span class="text-sm font-medium">Gym membership · October</span></div><p class="text-sm text-slate-500 mt-1">All-day · 800,000 VND</p></div><button class="btn btn-ghost">View</button></div></div>
+          <div class="card p-4 mb-2 border-l-4 bg-emerald-50" style="border-color:#10b981"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-event-open">event · open</span><span class="text-sm font-medium">Board meeting</span></div><p class="text-sm text-slate-500 mt-1">7:00 PM · 2 hr · 4 voters · you're in</p></div><div class="flex gap-2"><button class="btn btn-ghost">View</button><button class="btn btn-danger">Retract</button></div></div></div>
+        </div>
+        <div class="mb-5">
+          <div class="text-sm font-semibold mb-2">Wed, Oct 29</div>
+          <div class="card p-4 mb-2 border-l-4" style="border-color:#6366f1"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-recurring">recurring</span><span class="text-sm font-medium">Wed coaching</span></div><p class="text-sm text-slate-500 mt-1">12:00 PM · 1.5 hr · Coach Linh</p></div><button class="btn btn-ghost">View</button></div></div>
+        </div>
+        <div class="mb-5">
+          <div class="text-sm font-semibold mb-2">Thu, Oct 30</div>
+          <div class="card p-4 mb-2 border-l-4 bg-emerald-50" style="border-color:#10b981"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-event-open">event · open</span><span class="text-sm font-medium">Halloween party 🎃</span></div><p class="text-sm text-slate-500 mt-1">6:00 PM · 3 hr · 8 voters · An's house</p></div><div class="flex gap-2"><button class="btn btn-primary">I'm in</button><button class="btn btn-ghost">View</button></div></div></div>
+          <div class="card p-4 mb-2 border-l-4" style="border-color:#8b5cf6"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-event-converted">event · converted</span><span class="text-sm font-medium">End-of-month social</span></div><p class="text-sm text-slate-500 mt-1">All-day · 2,400,000 VND · 6 voters</p></div><button class="btn btn-ghost">View CashOut</button></div></div>
+        </div>
+        <div class="mb-5">
+          <div class="text-sm font-semibold mb-2">Sat, Nov 1</div>
+          <div class="card p-4 mb-2 border-l-4" style="border-color:#6366f1"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-recurring">recurring</span><span class="text-sm font-medium">Sat court slot</span></div><p class="text-sm text-slate-500 mt-1">2:00 PM · 3 hr · VNB Court 3</p></div><button class="btn btn-ghost">View</button></div></div>
+        </div>
+        <div class="mb-5">
+          <div class="text-sm font-semibold mb-2">Sat, Nov 8</div>
+          <div class="card p-4 mb-2 border-l-4 bg-amber-50" style="border-color:#f59e0b"><div class="flex items-center justify-between"><div><div class="flex items-center gap-2"><span class="pill pill-event-closed">event · voting closed</span><span class="text-sm font-medium">Charity tournament</span></div><p class="text-sm text-slate-500 mt-1">9:00 AM · 12 voters · awaiting conversion</p></div><button class="btn btn-primary">Convert to expense</button></div></div>
+        </div>
+        </div><!-- /.sec -->
+      </div><!-- /.app-inner -->
+    </div><!-- /.app-content -->
+  </section>
+
+  <!-- ============================================== -->
+  <!-- PAGE 4: CREATE                                 -->
+  <!-- ============================================== -->
+  <section class="page" data-page="create">
+    <aside class="sb">
+      <div class="sb-brand"><div class="sb-logo">🏆</div><div class="sb-title"><span class="sb-name">CourtPay</span><span class="sb-sub">Group Manager</span></div><div class="sb-bell">🔔<span class="sb-bell-dot"></span></div></div>
+      <div class="sb-group"><div class="sb-grp-btn"><div class="sb-grp-ico">🏢</div><div class="sb-grp-txt"><div class="sb-grp-lbl">My groups</div><div class="sb-grp-name">District 7 Smash</div></div>▾</div></div>
+      <div class="sb-nav">
+        <div class="sb-nav-i">▦ Dashboard</div>
+        <div class="sb-nav-i">💰 Finance</div>
+        <div class="sb-nav-i on">📅 Events<span class="dot"></span></div>
+        <div class="sb-nav-i">👥 Community</div>
+        <div class="sb-nav-i">⚙ Settings</div>
+        <div class="sb-nav-i">❓ User guide</div>
+      </div>
+      <div class="sb-foot"><div class="sb-user"><div class="sb-avatar">👤</div><div class="sb-utxt"><div class="sb-uname">An Tran</div><div class="sb-umail">an@d7.smash</div></div></div><div class="sb-tog"><div class="sb-tog-i">🌐 EN</div><div class="sb-tog-i">🌙</div></div></div>
+    </aside>
+    <main class="flex-1 min-w-0">
+      <div class="app-content">
+        <div class="app-inner sec">
+          <div class="text-sm text-slate-500 mb-3">Events / <span class="text-slate-900 font-medium">New event</span></div>
+          <div class="pagehead">
+            <div>
+              <h1>Create an event</h1>
+              <div class="text-sm text-slate-500 mt-1">Anyone in this tenant can vote to join. Close voting when ready, then convert to a shared expense.</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button class="btn btn-ghost">Cancel</button>
+              <button class="btn btn-primary">Create event</button>
+            </div>
+          </div>
+          <div class="card p-6 max-w-2xl">
+            <div class="space-y-4">
+              <div><label class="field">Title</label><input class="input" value="Saturday badminton · District 7" /></div>
+              <div><label class="field">Description <span class="text-slate-400">(optional)</span></label><textarea class="input" rows="3" style="font-family:inherit;">Bring your own racket. 6 courts booked, 4 hours.</textarea></div>
+              <div class="grid grid-cols-2 gap-4">
+                <div><label class="field">Date &amp; time</label><input class="input" value="Sat, Oct 4 · 7:00 PM" /></div>
+                <div><label class="field">Location <span class="text-slate-400">(optional)</span></label><input class="input" value="VNB Court 3, District 7" /></div>
+              </div>
+            </div>
+            <div class="mt-5 p-4 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-600">
+              ℹ️ Tenant members and ghost guests (with share link) can both vote. You stay the host — close voting and convert to expense when ready.
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ============================================== -->
+  <!-- PAGE 5: DETAIL + CONVERT                       -->
+  <!-- ============================================== -->
+  <section class="page" data-page="detail">
+    <aside class="sb">
+      <div class="sb-brand"><div class="sb-logo">🏆</div><div class="sb-title"><span class="sb-name">CourtPay</span><span class="sb-sub">Group Manager</span></div><div class="sb-bell">🔔<span class="sb-bell-dot"></span></div></div>
+      <div class="sb-group"><div class="sb-grp-btn"><div class="sb-grp-ico">🏢</div><div class="sb-grp-txt"><div class="sb-grp-lbl">My groups</div><div class="sb-grp-name">District 7 Smash</div></div>▾</div></div>
+      <div class="sb-nav">
+        <div class="sb-nav-i">▦ Dashboard</div>
+        <div class="sb-nav-i">💰 Finance</div>
+        <div class="sb-nav-i on">📅 Events<span class="dot"></span></div>
+        <div class="sb-nav-i">👥 Community</div>
+        <div class="sb-nav-i">⚙ Settings</div>
+        <div class="sb-nav-i">❓ User guide</div>
+      </div>
+      <div class="sb-foot"><div class="sb-user"><div class="sb-avatar">👤</div><div class="sb-utxt"><div class="sb-uname">An Tran</div><div class="sb-umail">an@d7.smash</div></div></div><div class="sb-tog"><div class="sb-tog-i">🌐 EN</div><div class="sb-tog-i">🌙</div></div></div>
+    </aside>
+    <main class="flex-1 min-w-0 overflow-auto">
+      <div class="app-content">
+        <div class="app-inner space-y-6 pb-12">
+      <div class="card p-6">
+        <div class="flex items-start justify-between flex-wrap gap-2">
+          <div>
+            <div class="text-sm text-slate-500">Events / Monthly team lunch</div>
+            <h1 class="text-2xl font-bold mt-1 flex items-center gap-2">Monthly team lunch <span class="pill pill-event-closed">voting closed</span></h1>
+            <p class="text-sm text-slate-500 mt-1">Sun, Sep 28 · 12:30 PM · Hosted by An Tran</p>
+          </div>
+          <div class="flex gap-2"><button class="btn btn-ghost">Edit</button><button class="btn btn-danger">Delete</button></div>
+        </div>
+        <div class="grid grid-cols-4 gap-4 mt-5">
+          <div><div class="text-xs text-slate-500 uppercase">Voters</div><div class="text-2xl font-bold">5</div></div>
+          <div><div class="text-xs text-slate-500 uppercase">Voting closed</div><div class="text-sm font-medium mt-2">Sep 26, 6:14 PM</div></div>
+          <div><div class="text-xs text-slate-500 uppercase">Created</div><div class="text-sm font-medium mt-2">Sep 22, 9:02 AM</div></div>
+          <div><div class="text-xs text-slate-500 uppercase">CashOut</div><div class="text-sm font-medium mt-2 text-slate-400">— not yet —</div></div>
+        </div>
+      </div>
+
+      <div class="card p-6">
+        <h2 class="font-semibold mb-3">Voters · 5</h2>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between p-2 rounded hover:bg-slate-50"><div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-blue-500 text-white text-xs flex items-center justify-center">AT</div><div><div class="text-sm font-medium">An Tran</div><div class="text-xs text-slate-500">member · you</div></div></div><span class="pill pill-member">member</span></div>
+          <div class="flex items-center justify-between p-2 rounded hover:bg-slate-50"><div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-emerald-500 text-white text-xs flex items-center justify-center">MK</div><div><div class="text-sm font-medium">Minh Khai</div><div class="text-xs text-slate-500">member</div></div></div><span class="pill pill-member">member</span></div>
+          <div class="flex items-center justify-between p-2 rounded hover:bg-slate-50"><div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-violet-500 text-white text-xs flex items-center justify-center">LP</div><div><div class="text-sm font-medium">Linh Pham</div><div class="text-xs text-slate-500">member</div></div></div><span class="pill pill-member">member</span></div>
+          <div class="flex items-center justify-between p-2 rounded hover:bg-slate-50"><div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-slate-200 text-slate-700 text-xs flex items-center justify-center">TG</div><div><div class="text-sm font-medium">Tu's Guest</div><div class="text-xs text-slate-500">ghost via share link</div></div></div><span class="pill pill-ghost">ghost</span></div>
+          <div class="flex items-center justify-between p-2 rounded hover:bg-slate-50"><div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-slate-200 text-slate-700 text-xs flex items-center justify-center">HG</div><div><div class="text-sm font-medium">Hieu's +1</div><div class="text-xs text-slate-500">ghost via share link</div></div></div><span class="pill pill-ghost">ghost</span></div>
+        </div>
+      </div>
+
+      <div class="card p-5 bg-amber-50" style="border:1px solid #fde68a;">
+        <div class="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <div class="font-medium text-amber-900">Ready to convert</div>
+            <div class="text-sm text-amber-800">Voting is closed. Convert this event into a shared CashOut for the 5 voters.</div>
+          </div>
+          <button class="btn btn-primary">Convert to expense</button>
+        </div>
+      </div>
+
+      <div class="card p-6" style="border:1px solid #c4b5fd; background:#f5f3ff;">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-semibold">Convert to expense</h3>
+          <button class="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div><label class="field">Total amount (VND)</label><input class="input" value="1,200,000" /></div>
+          <div><label class="field">Category</label><select class="input"><option>Food &amp; drink</option><option>Sport</option><option>Other</option></select></div>
+          <div><label class="field">Paid by</label><select class="input"><option>An Tran (you)</option><option>Minh Khai</option></select></div>
+          <div><label class="field">Description</label><input class="input" value="Monthly team lunch · pizza" /></div>
+        </div>
+        <div class="mt-4">
+          <label class="field">Split</label>
+          <div class="flex gap-2 mb-3 flex-wrap">
+            <button class="btn btn-primary">Equal</button>
+            <button class="btn btn-ghost">Custom amounts</button>
+            <button class="btn btn-ghost">Percentage</button>
+            <button class="btn btn-ghost">Host pays all</button>
+          </div>
+          <div class="bg-white rounded-lg border border-slate-200 p-3">
+            <div class="split-row text-xs font-semibold text-slate-500 uppercase"><div>Voter</div><div class="text-right">Share</div><div class="text-right">Amount</div></div>
+            <div class="split-row text-sm"><div>An Tran</div><div class="text-right">20%</div><div class="text-right font-mono">240,000</div></div>
+            <div class="split-row text-sm"><div>Minh Khai</div><div class="text-right">20%</div><div class="text-right font-mono">240,000</div></div>
+            <div class="split-row text-sm"><div>Linh Pham</div><div class="text-right">20%</div><div class="text-right font-mono">240,000</div></div>
+            <div class="split-row text-sm"><div>Tu's Guest</div><div class="text-right">20%</div><div class="text-right font-mono">240,000</div></div>
+            <div class="split-row text-sm"><div>Hieu's +1</div><div class="text-right">20%</div><div class="text-right font-mono">240,000</div></div>
+            <div class="split-row text-sm font-semibold"><div>Total</div><div class="text-right">100%</div><div class="text-right font-mono">1,200,000</div></div>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 mt-5">
+          <button class="btn btn-ghost">Cancel</button>
+          <button class="btn btn-primary">Create CashOut + 4 transfers</button>
+        </div>
+      </div>
+        </div><!-- /.app-inner -->
+      </div><!-- /.app-content -->
+    </main>
+  </section>
+
+  <!-- ============================================== -->
+  <!-- PAGE 6: GHOST PORTAL (no sidebar)              -->
+  <!-- ============================================== -->
+  <section class="page" data-page="ghost" style="display:none;">
+    <main class="flex-1 overflow-auto" style="display:block;">
+      <div class="app-content">
+        <div class="app-inner max-w-2xl mx-auto p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2 text-sm text-slate-500">← Back to share</div>
+        <div class="text-sm"><span class="font-medium">Tu's Guest</span><button class="ml-3 text-slate-500 hover:text-slate-700">Sign out</button></div>
+      </div>
+      <div class="card p-6">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="pill pill-event-open">open</span>
+          <span class="pill pill-ghost">ghost · 1 voter so far</span>
+        </div>
+        <h1 class="text-2xl font-bold mt-2">Saturday badminton · District 7</h1>
+        <p class="text-sm text-slate-500 mt-1">Sat, Oct 4 · 7:00 PM · VNB Court 3, District 7</p>
+        <p class="text-slate-600 mt-4">Bring your own racket. 6 courts booked, 4 hours. Host is An Tran.</p>
+        <div class="mt-5 p-4 rounded-lg bg-slate-50 flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <div class="text-sm font-medium">Are you in?</div>
+            <div class="text-xs text-slate-500">Voting closes when An says so.</div>
+          </div>
+          <button class="btn btn-primary">✓ Join this event</button>
+        </div>
+      </div>
+      <div class="card p-6">
+        <h2 class="font-semibold mb-3">Voters · 8</h2>
+        <div class="text-sm text-slate-500">Names stay private to ghost guests — only the count is shown.</div>
+        <div class="flex items-center gap-3 mt-3">
+          <div class="text-4xl font-bold">8</div>
+          <div class="text-sm text-slate-500">tenant members + ghosts have joined</div>
+        </div>
+      </div>
+        </div><!-- /.app-inner -->
+      </div><!-- /.app-content -->
+    </main>
+  </section>
+</div>
+
+<script>
+  // Tab switching — pure show/hide, no DOM mutation of sidebar markup.
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.page;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.page').forEach(p => {
+        const show = p.dataset.page === target;
+        p.classList.toggle('active', show);
+        p.style.display = show ? (target === 'ghost' ? 'block' : 'flex') : 'none';
+      });
+    });
+  });
+</script>
+</body>
+</html>

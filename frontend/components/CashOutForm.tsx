@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/select";
 import { MemberSelector } from "@/components/MemberSelector";
 import { LineItemsForm } from "@/components/LineItemsForm";
+import { digitsOnly } from "@/lib/numeric-input";
 import { Loader2 } from "lucide-react";
 import { useLocale } from "@/lib/locale-context";
 import { cn } from "@/lib/utils";
@@ -294,12 +295,14 @@ export function CashOutForm({
             <Input
               id="discount_amount"
               type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
               min={0}
               step={1000}
               value={discountAmount}
               placeholder="0"
               onChange={(e) => {
-                const parsed = parseInt(e.target.value, 10);
+                const parsed = parseInt(digitsOnly(e.target.value), 10);
                 setDiscountAmount(Number.isNaN(parsed) ? 0 : parsed);
                 if (discountError) {
                   setDiscountError(null);

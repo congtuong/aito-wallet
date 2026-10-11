@@ -73,7 +73,6 @@ const baseArchived = {
   credit: 0,
   role: "member",
   joined_at: "2026-01-01T00:00:00Z",
-  has_pin: false,
   archived_at: "2026-09-01T00:00:00Z",
   archived_reason: "left group",
 };

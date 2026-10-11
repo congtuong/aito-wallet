@@ -37,12 +37,6 @@ export function SubscribeIcalDialog({ open, onOpenChange, tenantId }: Props) {
     ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feedUrl)}`
     : "";
 
-  // Same share_token also gates the ghost portal — admins can hand this URL to
-  // members without CourtPay accounts. Rotating the token invalidates it.
-  const shareLink = token
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/share/${tenantId}?share_token=${token}`
-    : "";
-
   // Load token each time the dialog opens (cheap; backend returns existing token).
   useEffect(() => {
     if (!open) return;
@@ -71,16 +65,6 @@ export function SubscribeIcalDialog({ open, onOpenChange, tenantId }: Props) {
     if (!feedUrl) return;
     try {
       await navigator.clipboard.writeText(feedUrl);
-      toast.success(t("events.subscribe.copied"));
-    } catch {
-      toast.error(t("events.subscribe.copyFailed"));
-    }
-  };
-
-  const handleCopyShareLink = async () => {
-    if (!shareLink) return;
-    try {
-      await navigator.clipboard.writeText(shareLink);
       toast.success(t("events.subscribe.copied"));
     } catch {
       toast.error(t("events.subscribe.copyFailed"));
@@ -139,27 +123,6 @@ export function SubscribeIcalDialog({ open, onOpenChange, tenantId }: Props) {
                   className="h-8 shrink-0"
                   onClick={handleCopy}
                   disabled={!feedUrl}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
-                {t("events.subscribe.shareLink")}
-              </label>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 text-[11px] font-mono bg-muted px-3 py-2 rounded-md border border-border break-all min-w-0">
-                  {shareLink}
-                </code>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 shrink-0"
-                  onClick={handleCopyShareLink}
-                  disabled={!shareLink}
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </Button>

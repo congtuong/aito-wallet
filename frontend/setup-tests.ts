@@ -112,6 +112,20 @@ mock.module('@/lib/locale-context', () => ({
         'members.profile.phone': 'Phone',
         'members.profile.role': 'Role',
         'members.activity.empty': 'No activity yet',
+        // Phase 06 empty-state variants
+        'members.empty.noMembers.title': 'No members yet',
+        'members.empty.noMembers.body': 'Add your first player to start tracking expenses and shuttles.',
+        'members.empty.noMembers.cta': 'Add first member',
+        'members.empty.noMatches.title': 'No matches',
+        'members.empty.noMatches.body': 'Try a different name or clear the active filter.',
+        'members.empty.noMatches.clearCta': 'Clear search',
+        'members.empty.allArchived.title': 'Every member is archived',
+        'members.empty.allArchived.body': 'Restore archived members to bring them back into the active list.',
+        // Phase 05 lockout notice
+        'share.pin.lockedNotice.title': 'Account locked',
+        'share.pin.lockedNotice.body': 'Too many wrong attempts. Reach out to your admin.',
+        'share.pin.lockedNotice.contactAdmin': 'Contact your admin',
+        'share.pin.label': 'PIN',
       };
       // For tabs, sometimes it uses capitalized keys
       if (key === 'Expenses') return 'Expenses';
@@ -225,8 +239,6 @@ mock.module('@/lib/api', () => {
     tenantGroupApi: apiNamespace('tenantGroupApi'),
     bankConfigApi: apiNamespace('bankConfigApi'),
     bankListApi: apiNamespace('bankListApi'),
-    ghostApi: apiNamespace('ghostApi'),
-    joinApi: apiNamespace('joinApi'),
     agentSessionApi: apiNamespace('agentSessionApi'),
     eventApi: apiNamespace('eventApi'),
     shareTokenApi: apiNamespace('shareTokenApi'),

@@ -24,7 +24,7 @@ export default function RootNotFound() {
               Home
             </Link>
             <Link
-              href="/init"
+              href="/t/new"
               className={buttonVariants({ variant: "primary-glow" })}
             >
               <Search className="mr-2 h-4 w-4" />

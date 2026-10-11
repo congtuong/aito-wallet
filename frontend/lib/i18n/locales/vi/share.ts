@@ -1,0 +1,43 @@
+// Flat share-surface copy. Keys are dotted so `t("share.pin.heading")` looks
+// up directly in the message dictionary (`MESSAGES[key]`) instead of relying
+// on nested-object access. All other locales (members, auth, common) use the
+// same flat-key shape, so this matches the existing convention — required
+// because `Dictionary = Record<string, string>` only accepts flat keys.
+export const share: Record<string, string> = {
+  'share.eyebrow': 'Lời mời',
+  'share.heading': 'Tham gia nhóm',
+  'share.body': 'Một chạm để tạo tài khoản và vào nhóm. Không cần PIN, không cần khớp số điện thoại — bạn của bạn đang chờ.',
+  'share.cta': 'Tham gia nhóm',
+  'share.legal': 'Khi tham gia, bạn chấp nhận các giao dịch chi tiêu và chuyển khoản của nhóm.',
+  'share.badmintonManagement': 'Quản lý cầu lông',
+  'share.title': 'CourtPay',
+  'share.subtitle': 'Theo dõi sân, cầu và số dư cùng nhóm của bạn.',
+  'share.tenantFallback': 'Nhóm cầu lông',
+  'share.missingLink': 'Liên kết mời đã hết hạn',
+  'share.missingLinkDesc': 'Nhờ người gửi lại liên kết cho bạn.',
+  'share.missingLinkCta': 'Về trang chủ',
+  'share.openPin': 'Đăng nhập bằng PIN',
+  'share.ctaOpen': 'Mở bảng điều khiển',
+  'share.savedOnDevice': 'Đã lưu trên thiết bị — không cần giữ liên kết.',
+  'share.pin.eyebrow': 'Đăng nhập',
+  'share.pin.heading': 'Nhập mã PIN của bạn',
+  'share.pin.body': 'Dùng mã PIN 6 số do quản trị viên nhóm cấp. Áp dụng cho cả thành viên khách và thành viên đã có tài khoản.',
+  'share.pin.memberIdLabel': 'Mã thành viên',
+  'share.pin.memberIdPlaceholder': 'Dán mã thành viên của bạn',
+  'share.pin.pinLabel': 'Mã PIN',
+  'share.pin.pinPlaceholder': 'Mã PIN 6 số',
+  'share.pin.submit': 'Đăng nhập',
+  'share.pin.submitting': 'Đang đăng nhập…',
+  'share.pin.toast.invalidPin': 'Sai mã PIN. Vui lòng thử lại.',
+  'share.pin.toast.locked': 'Quá nhiều lần thử. Liên hệ quản trị viên để đặt lại.',
+  'share.pin.toast.rateLimited': 'Chậm lại. Thử lại sau một phút.',
+  'share.pin.toast.pinRequired': 'Thành viên này chưa đặt PIN. Liên hệ quản trị viên.',
+  'share.pin.toast.archived': 'Thành viên này đã được lưu trữ.',
+  'share.pin.toast.networkError': 'Lỗi mạng. Vui lòng thử lại.',
+  'share.pin.toast.success': 'Chào mừng bạn quay lại.',
+  'share.pin.missingToken.title': 'Liên kết mời không hợp lệ',
+  'share.pin.missingToken.body': 'Nhờ người gửi lại liên kết cho bạn.',
+  'share.pin.lockedNotice.title': 'Tài khoản đã bị khoá',
+  'share.pin.lockedNotice.body': 'Bạn đã nhập sai PIN quá nhiều lần. Liên hệ quản trị viên nhóm để đặt lại PIN cho bạn.',
+  'share.pin.lockedNotice.contactAdmin': 'Liên hệ quản trị viên',
+};

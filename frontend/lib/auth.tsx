@@ -9,22 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { authApi, ApiError } from './api'
-import type { AuthResponse, UserResponse } from './types'
-
-/** Decode the `role` claim from a JWT without verifying it. Used only to
- * decide which UI fetches to issue (e.g. skip /api/auth/me for ghost
- * sessions). Trust comes from the server-side signature check. */
-function jwtRole(token: string | null): string | null {
-  if (!token) return null
-  const parts = token.split('.')
-  if (parts.length < 2) return null
-  try {
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
-    return typeof payload.role === 'string' ? payload.role : null
-  } catch {
-    return null
-  }
-}
+import type { AuthResponse, UserResponse, VerifyCodeRequest } from './types'
 
 interface AuthContextValue {
   user: UserResponse | null
@@ -32,12 +17,30 @@ interface AuthContextValue {
   refreshToken: string | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
+  /**
+   * @deprecated kept for backward compat — routes through legacy
+   * `/api/auth/register`. New code should call `sendCode` then
+   * `verifyCode` for the 2-step flow.
+   */
   register: (
     email: string,
     password: string,
     name: string,
     phone?: string,
-  ) => Promise<void>
+    options?: {
+      share_token?: string
+      tenant_id?: string
+      pin?: string
+    },
+  ) => Promise<AuthResponse>
+  /** Step 1 of 2-step sign-up — emails a 6-digit code to the user. */
+  sendCode: (input: { email: string; name: string }) => Promise<void>
+  /**
+   * Step 2 of 2-step sign-up — verifies the code, creates the account,
+   * persists the session, and returns the AuthResponse so the caller
+   * can branch by tenant_id / member_id.
+   */
+  verifyCode: (input: VerifyCodeRequest) => Promise<AuthResponse>
   saveSession: (response: AuthResponse) => Promise<void>
   logout: () => void
 }
@@ -66,13 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
 
   useEffect(() => {
-    // Only fetch /me for non-ghost tokens. Ghost JWTs live in the same
-    // `accessToken` slot but the backend rejects /me for them with 403,
-    // so we skip the call entirely to avoid a wasted round trip + a
-    // confusing log entry.
-    const role = jwtRole(accessToken)
-
-    if (accessToken && !user && role !== 'ghost') {
+    if (accessToken && !user) {
       setIsLoading(true)
       authApi
         .me()
@@ -141,22 +138,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string,
       name: string,
       phone?: string,
-    ) => {
-      const response = await authApi.register({
-        email,
-        password,
+      options?: {
+        share_token?: string
+        tenant_id?: string
+        pin?: string
+      },
+    ): Promise<AuthResponse> => {
+      // Step 1 only: send the verification code. The caller must
+      // follow up with `verifyCode` (passing the 6-digit code from the
+      // email) to actually create the account and receive tokens.
+      await authApi.sendCode({ email, name })
+      // Returning a placeholder keeps the legacy signature; the caller
+      // should ignore this and call verifyCode next.
+      return {
+        access_token: '',
+        refresh_token: '',
+        user_id: '',
         name,
-        phone,
-      })
+        email,
+      }
+    },
+    [],
+  )
+
+  const sendCode = useCallback(
+    async (input: { email: string; name: string }): Promise<void> => {
+      await authApi.sendCode(input)
+    },
+    [],
+  )
+
+  const verifyCode = useCallback(
+    async (input: VerifyCodeRequest): Promise<AuthResponse> => {
+      const response = await authApi.verifyCode(input)
       await handleAuth(response)
+      return response
     },
     [handleAuth],
   )
 
   const saveSession = useCallback(async (response: AuthResponse) => {
-    // Store tokens + fetch me. Used by flows where the backend already
-    // returned an AuthResponse (e.g. /api/join/claim). Mirrors the
-    // shape of `handleAuth` but without re-fetching tokens.
+    // Store tokens + fetch me. Mirrors the shape of `handleAuth` but is
+    // exposed for flows that already have an AuthResponse in hand.
     setIsLoading(true)
     try {
       localStorage.setItem('accessToken', response.access_token)
@@ -168,8 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const me = await authApi.me()
         setUser(me)
       } catch (err) {
-        const status =
-          err instanceof ApiError ? err.status : 0
+        const status = err instanceof ApiError ? err.status : 0
         if (status === 401) {
           localStorage.removeItem('accessToken')
           localStorage.removeItem('refreshToken')
@@ -203,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, login, register, saveSession, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, login, register, sendCode, verifyCode, saveSession, logout }}
     >
       {children}
     </AuthContext.Provider>

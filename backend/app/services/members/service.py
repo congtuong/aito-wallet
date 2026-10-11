@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import List
 
 from sqlalchemy import or_, select
@@ -10,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.tenant_member import TenantMember
 from app.shared.activity import log_activity
 from app.shared.repository import SQLAlchemyRepository
+from app.shared.time import now_naive_utc
+from app.utils.phone import normalize_or_none
 
 
 class MemberService:
@@ -27,13 +28,30 @@ class MemberService:
         name: str,
         phone: str | None = None,
         role: str = "member",
+        user_id: uuid.UUID | None = None,
     ) -> TenantMember:
-        """Add a new member to a tenant. If no user_id provided, creates a ghost member."""
-        # Check for duplicate phone within the tenant
+        """Add a new member to a tenant. ``user_id`` is required.
+
+        New members must be linked to a real ``User``. The caller
+        (router) is responsible for providing ``user_id``; the
+        ``MemberService.add`` helper is kept only for legacy callers and
+        will reject ``user_id=None`` with a clear ``ValueError``.
+        """
+        if user_id is None:
+            raise ValueError("user_id is required")
+
+        # Check for duplicate phone within the tenant. Stored phones are
+        # canonical E.164 (model validator); compare against both forms so a
+        # caller passing raw ``0912345678`` still hits the duplicate guard.
         if phone:
+            normalized = normalize_or_none(phone)
+            trimmed = phone.strip()
+            phone_clauses = [TenantMember.phone == normalized]
+            if trimmed and trimmed != normalized:
+                phone_clauses.append(TenantMember.phone == trimmed)
             stmt = select(TenantMember).where(
                 TenantMember.tenant_id == tenant_id,
-                TenantMember.phone == phone,
+                or_(*phone_clauses),
                 TenantMember.archived_at.is_(None),
             )
             result = await self.db.execute(stmt)
@@ -43,7 +61,7 @@ class MemberService:
 
         return await self.member_repo.create(
             tenant_id=tenant_id,
-            user_id=None,  # Ghost member
+            user_id=user_id,
             name=name,
             phone=phone,
             balance=0,
@@ -57,7 +75,6 @@ class MemberService:
         page_size: int = 20,
         q: str | None = None,
         role: str | None = None,
-        is_ghost: bool | None = None,
         archived: bool | None = None,
     ) -> tuple[List[TenantMember], int]:
         """List members of a tenant. Excludes archived by default; pass
@@ -67,7 +84,6 @@ class MemberService:
         Optional fuzzy filters:
         - ``q`` matches name OR phone via case-insensitive substring
         - ``role`` exact-match on role
-        - ``is_ghost`` filters ghost members (``True``) or linked (``False``)
         """
         stmt = select(TenantMember).where(TenantMember.tenant_id == tenant_id)
 
@@ -79,17 +95,28 @@ class MemberService:
         if role is not None:
             stmt = stmt.where(TenantMember.role == role)
 
-        if is_ghost is True:
-            stmt = stmt.where(TenantMember.user_id.is_(None))
-        elif is_ghost is False:
-            stmt = stmt.where(TenantMember.user_id.is_not(None))
-
         if q:
             pattern = f"%{q}%"
+            # Stored phones are canonical E.164, so a raw ``0912`` query
+            # would miss the stored ``+84912345678``. Search the raw form,
+            # the E.164-normalized form, and a digit-stripped local form
+            # (drop leading 0) so users can still find a member by typing
+            # a familiar local fragment.
+            phone_patterns = [TenantMember.phone.ilike(pattern)]
+            if q.isdigit():
+                e164_q = normalize_or_none(q)
+                if e164_q and e164_q != q:
+                    phone_patterns.append(
+                        TenantMember.phone.ilike(f"%{e164_q}%")
+                    )
+                if q.startswith("0") and len(q) > 1:
+                    phone_patterns.append(
+                        TenantMember.phone.ilike(f"%{q[1:]}%")
+                    )
             stmt = stmt.where(
                 or_(
                     TenantMember.name.ilike(pattern),
-                    TenantMember.phone.ilike(pattern),
+                    *phone_patterns,
                 )
             )
 
@@ -149,7 +176,7 @@ class MemberService:
         if member is None:
             raise ValueError("Member not found")
 
-        member.archived_at = datetime.now()
+        member.archived_at = now_naive_utc()
         member.archived_reason = reason
         await self.db.flush()
 
@@ -205,23 +232,6 @@ class MemberService:
             entity_id=member.id,
         )
         return member
-
-    async def auto_link_ghost(
-        self, user_id: uuid.UUID, phone: str, user_name: str
-    ) -> None:
-        """Link ghost members with matching phone to a newly registered user."""
-
-        stmt = select(TenantMember).where(
-            TenantMember.phone == phone,
-            TenantMember.user_id.is_(None),
-        )
-        result = await self.db.execute(stmt)
-        ghost_members = result.scalars().all()
-
-        for ghost in ghost_members:
-            ghost.user_id = user_id
-            ghost.name = user_name
-            await self.db.flush()
 
     async def _get_member_for_tenant(
         self, tenant_id: uuid.UUID, member_id: uuid.UUID

@@ -11,7 +11,7 @@ class TestAuthRefresh:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="refresh@example.com", # pragma: allowlist secret
             password="password123", # pragma: allowlist secret
             name="Refresh User"
@@ -31,7 +31,7 @@ class TestAuthRefresh:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="rotate@example.com", # pragma: allowlist secret
             password="password123", # pragma: allowlist secret
             name="Rotate User"
@@ -62,7 +62,7 @@ class TestAuthRefresh:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        await service.register(
+        _user, _join_result = await service.register(
             email="wrongtype@example.com", # pragma: allowlist secret
             password="password123", # pragma: allowlist secret
             name="Wrong Type User"
@@ -80,7 +80,7 @@ class TestAuthRefresh:
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
 
-        user = await service.register(
+        user, _join_result = await service.register(
             email="legacy-refresh@example.com", # pragma: allowlist secret
             password="password123", # pragma: allowlist secret
             name="Legacy Refresh User"

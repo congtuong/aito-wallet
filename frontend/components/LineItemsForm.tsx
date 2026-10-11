@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select'
 import { Plus, Trash2 } from 'lucide-react'
 import { formatVnd } from '@/lib/api'
+import { digitsOnly } from '@/lib/numeric-input'
 import { calculateLineItemsTotal, createEmptyLineItem } from '@/lib/cash-out-helpers'
 import type { CashOutLineItemCreate, MemberResponse, SplitType } from '@/lib/types'
 import { useLocale } from '@/lib/locale-context'
@@ -186,9 +187,11 @@ export function LineItemsForm({
                   {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.quantity')}</Label>}
                   <Input
                     type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     min={1}
                     value={item.quantity}
-                    onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value, 10) || 1)}
+                    onChange={(e) => updateItem(index, 'quantity', parseInt(digitsOnly(e.target.value), 10) || 1)}
                     className="bg-background"
                   />
                 </div>
@@ -196,10 +199,12 @@ export function LineItemsForm({
                   {index === 0 && <Label className="text-xs text-foreground">{t('cashOut.form.lineItems.unitPrice')}</Label>}
                   <Input
                     type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     min={0}
                     step={1000}
                     value={item.unit_price || ''}
-                    onChange={(e) => updateItem(index, 'unit_price', parseInt(e.target.value, 10) || 0)}
+                    onChange={(e) => updateItem(index, 'unit_price', parseInt(digitsOnly(e.target.value), 10) || 0)}
                     className={cn(
                       'bg-background',
                       fieldErrors?.unitPrice &&
@@ -212,12 +217,14 @@ export function LineItemsForm({
                   {index === 0 && <Label className="text-xs text-foreground">Discount</Label>}
                   <Input
                     type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     min={0}
                     step={1000}
                     value={item.discount_amount}
                     placeholder="0"
                     onChange={(e) => {
-                      const parsed = parseInt(e.target.value, 10);
+                      const parsed = parseInt(digitsOnly(e.target.value), 10);
                       updateItem(index, 'discount_amount', Number.isNaN(parsed) ? 0 : parsed);
                     }}
                     className="bg-background"
@@ -307,6 +314,8 @@ export function LineItemsForm({
                       {item.split_type === 'custom' && item.participant_ids.includes(member.id) && (
                         <Input
                           type="number"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
                           min={0}
                           step={1000}
                           value={item.custom_amounts?.[member.id] ?? 0}
@@ -316,7 +325,7 @@ export function LineItemsForm({
                               index,
                               'custom_amounts',
                               member.id,
-                              parseInt(event.target.value, 10) || 0,
+                              parseInt(digitsOnly(event.target.value), 10) || 0,
                             )
                           }
                           className="w-28 bg-background h-8 text-xs"
@@ -325,6 +334,8 @@ export function LineItemsForm({
                       {item.split_type === 'percentage' && item.participant_ids.includes(member.id) && (
                         <Input
                           type="number"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
                           min={0}
                           max={100}
                           step={1}
@@ -335,7 +346,7 @@ export function LineItemsForm({
                               index,
                               'percentages',
                               member.id,
-                              parseInt(event.target.value, 10) || 0,
+                              parseInt(digitsOnly(event.target.value), 10) || 0,
                             )
                           }
                           className="w-24 bg-background h-8 text-xs"

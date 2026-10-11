@@ -1,3 +1,12 @@
+import { beforeEach, mock as localeMock } from "bun:test";
+import { createTranslator, type AppLocale } from "@/lib/i18n";
+
+let testLocale: AppLocale = "vi";
+localeMock.module("@/lib/locale-context", () => ({
+  useLocale: () => ({ locale: testLocale, t: createTranslator(testLocale), setLocale() {} }),
+}));
+beforeEach(() => { testLocale = "vi"; });
+
 import { describe, expect, it } from "bun:test";
 import { render } from "@testing-library/react";
 import { BeerClinkScene } from "../BeerClinkScene";
@@ -56,4 +65,12 @@ describe("BeerClinkScene", () => {
     expect(secondClip?.id).toBeTruthy();
     expect(firstClip?.id).not.toBe(secondClip?.id);
   });
+});
+
+
+it("translates the decorative toast for English visitors", () => {
+  testLocale = "en";
+  const { container } = render(<BeerClinkScene />);
+  expect(container.textContent).toContain("CHEERS!");
+  expect(container.textContent).not.toContain("DZÔ");
 });

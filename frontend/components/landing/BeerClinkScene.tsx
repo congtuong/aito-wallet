@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/lib/locale-context";
+
 import React, { useId } from "react";
 import styles from "./BeerClinkScene.module.css";
 
@@ -8,6 +10,7 @@ interface BeerClinkSceneProps {
 }
 
 export function BeerClinkScene({ className = "" }: BeerClinkSceneProps) {
+  const { t } = useLocale();
   const baseId = useId().replace(/:/g, "");
   const beerGradLeftId = `beer-grad-l-${baseId}`;
   const beerGradRightId = `beer-grad-r-${baseId}`;
@@ -178,9 +181,7 @@ export function BeerClinkScene({ className = "" }: BeerClinkSceneProps) {
                   letterSpacing: "0.03em",
                   fontStyle: "italic",
                 }}
-              >
-                DZÔ!!!!!
-              </text>
+              > {t("landing.celebration.cheers")} </text>
 
               {/* Bold Comic Ink Stroke */}
               <text
@@ -199,9 +200,7 @@ export function BeerClinkScene({ className = "" }: BeerClinkSceneProps) {
                   strokeLinecap: "round",
                   fill: "#13273A",
                 }}
-              >
-                DZÔ!!!!!
-              </text>
+              > {t("landing.celebration.cheers")} </text>
 
               {/* Brilliant Crisp Face Fill */}
               <text
@@ -216,9 +215,7 @@ export function BeerClinkScene({ className = "" }: BeerClinkSceneProps) {
                   fontStyle: "italic",
                   fill: "#FFFFFF",
                 }}
-              >
-                DZÔ!!!!!
-              </text>
+              > {t("landing.celebration.cheers")} </text>
 
               {/* Red Pop-Art Accents on the Exclamation Marks */}
               <text
@@ -234,9 +231,7 @@ export function BeerClinkScene({ className = "" }: BeerClinkSceneProps) {
                   fill: "#FF3B30",
                   clipPath: "inset(0 0 0 62%)",
                 }}
-              >
-                DZÔ!!!!!
-              </text>
+              > {t("landing.celebration.cheers")} </text>
             </g>
           </g>
         </g>

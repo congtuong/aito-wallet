@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/lib/locale-context";
+
 import React from "react";
 
 interface HeroSpeechBubbleProps {
@@ -12,11 +14,12 @@ interface HeroSpeechBubbleProps {
  * Đuôi thoại được thiết kế vector trỏ chuẩn xác về đầu ngón tay trỏ.
  */
 export function HeroSpeechBubble({ className = "" }: HeroSpeechBubbleProps) {
+  const { t } = useLocale();
   return (
     <div
       className={`hero-speech-bubble pointer-events-auto absolute select-none z-30 ${className}`}
       role="region"
-      aria-label="Lời thoại nhân vật: Ê tụi bây! Bill đòi nợ kìa"
+      aria-label={t("landing.speech.label")}
       style={{ transformOrigin: "bottom left" }}
     >
       <div className="relative">
@@ -25,8 +28,7 @@ export function HeroSpeechBubble({ className = "" }: HeroSpeechBubbleProps) {
           {/* Header badge */}
           <div className="flex items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-full border border-[#CA2851]/25 bg-[#CA2851]/10 px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider text-[#CA2851] sm:text-[10px]">
-              <span className="text-xs">🧾</span> HÓA ĐƠN ĐÒI NỢ
-            </span>
+              <span className="text-xs">🧾</span> {t("landing.speech.badge")} </span>
             <span className="ml-auto flex h-2 w-2 relative">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E25C5C] opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-[#CA2851]" />
@@ -34,14 +36,12 @@ export function HeroSpeechBubble({ className = "" }: HeroSpeechBubbleProps) {
           </div>
 
           {/* Câu thoại chính theo đúng yêu cầu */}
-          <p className="whitespace-nowrap text-[0.90rem] font-black leading-snug tracking-tight text-[#160B18] sm:text-[0.95rem]">
-            &ldquo;Ê tụi bây! Bill đòi nợ kìa&rdquo;
-          </p>
+          <p className="whitespace-nowrap text-[0.90rem] font-black leading-snug tracking-tight text-[#160B18] sm:text-[0.95rem]"> {t("landing.speech.quote")} </p>
 
           {/* Mini receipt detail - tăng tính chân thực và dí dỏm */}
           <div className="flex items-center justify-between border-t border-[#13273A]/15 pt-1 text-[10.5px] font-semibold text-[#5A433A] sm:pt-1.5 sm:text-[11px]">
-            <span>Tổng bill đã chia</span>
-            <span className="font-bold text-[#CA2851]">8 người • Quét QR</span>
+            <span>{t("landing.speech.summary")}</span>
+            <span className="font-bold text-[#CA2851]">{t("landing.speech.qr")}</span>
           </div>
         </div>
 

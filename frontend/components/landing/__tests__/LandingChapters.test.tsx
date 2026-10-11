@@ -1,3 +1,12 @@
+import { beforeEach, mock as localeMock } from "bun:test";
+import { createTranslator, type AppLocale } from "@/lib/i18n";
+
+let testLocale: AppLocale = "vi";
+localeMock.module("@/lib/locale-context", () => ({
+  useLocale: () => ({ locale: testLocale, t: createTranslator(testLocale), setLocale() {} }),
+}));
+beforeEach(() => { testLocale = "vi"; });
+
 import { describe, expect, it } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
 import { LandingChapters, ProofChapter, proofBill, proofCosts, proofMembers } from "../LandingChapters";
@@ -34,4 +43,14 @@ describe("LandingChapters", () => {
     const { container } = render(<LandingChapters user={{ id: 1 }} />);
     expect(within(container).getByRole("link", { name: "Tạo ví nhóm" })).toHaveAttribute("href", "/init");
   });
+});
+
+
+it("renders every chapter and FAQ in English", () => {
+  testLocale = "en";
+  const { container } = render(<LandingChapters />);
+  expect(screen.getByText("Does everyone need an account?")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Create a group wallet" })).toHaveAttribute("href", "/register");
+  expect(container.textContent).toContain("Receipt scanner");
+  expect(container.textContent).not.toContain("Người trong nhóm");
 });

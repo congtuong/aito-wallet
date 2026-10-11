@@ -1,3 +1,12 @@
+import { beforeEach, mock as localeMock } from "bun:test";
+import { createTranslator, type AppLocale } from "@/lib/i18n";
+
+let testLocale: AppLocale = "vi";
+localeMock.module("@/lib/locale-context", () => ({
+  useLocale: () => ({ locale: testLocale, t: createTranslator(testLocale), setLocale() {} }),
+}));
+beforeEach(() => { testLocale = "vi"; });
+
 import { describe, it, expect } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
 import { HandoffChatPanel, handoffBill, handoffMembers } from "../HandoffChatPanel";
@@ -34,4 +43,14 @@ describe("HandoffChatPanel", () => {
     });
     expect(handoffBill.share * rows.length).toBe(handoffBill.total);
   });
+});
+
+
+it("renders payment messages and accessible QR labels in English", () => {
+  testLocale = "en";
+  render(<HandoffChatPanel />);
+  expect(screen.getByText(`Host paid ${formatVnd(handoffBill.total)} upfront`)).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: `QR code for Minh's share: ${formatVnd(handoffBill.share)}` })).toBeInTheDocument();
+  expect(screen.getByText("I've sent the payment")).toBeInTheDocument();
+  expect(screen.getByText("All settled!")).toBeInTheDocument();
 });

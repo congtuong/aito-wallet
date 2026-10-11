@@ -98,7 +98,7 @@ function Shuttlecock({ className }: { className?: string }) {
 }
 
 export function LandingView({ user, onLogout }: LandingViewProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const heroRef = useRef<HTMLElement>(null);
@@ -1163,6 +1163,12 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
     };
   }, []);
 
+  useEffect(() => {
+    // Translated copy can change panel dimensions and pinned scroll distances.
+    const frame = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => cancelAnimationFrame(frame);
+  }, [locale]);
+
   return (
     <div
       ref={containerRef}
@@ -1174,7 +1180,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
           {/* backdrop-blur-md thay vì xl: backdrop-filter trên header FIXED phải
               re-blur mỗi frame suốt cả trang khi cuộn; pill nhỏ nên md (12px)
               nhìn không khác xl (24px) mà rẻ một nửa. */}
-          {[["Nhóm", "landing-groups"], ["Chi phí", "landing-proof"], ["AI", "landing-ai"], ["FAQ", "landing-faq"]].map(([label, id]) => <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); navigateSection(id); }} className="topbar-pill rounded-lg px-4 py-2 text-sm font-bold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{label}</a>)}
+          {[[t("landing.nav.groups"), "landing-groups"], [t("landing.nav.expenses"), "landing-proof"], ["AI", "landing-ai"], ["FAQ", "landing-faq"]].map(([label, id]) => <a key={id} href={`#${id}`} onClick={(event) => { event.preventDefault(); navigateSection(id); }} className="topbar-pill rounded-lg px-4 py-2 text-sm font-bold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{label}</a>)}
         </nav>
         <div className="topbar-actions flex items-center gap-2">
           <div className="topbar-locale">
@@ -1235,13 +1241,13 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
 
             <div className="relative z-20 ml-auto flex h-dvh min-h-dvh w-full max-w-[48rem] flex-col justify-center px-6 pb-8 pt-28 sm:px-10 lg:mr-[3.5vw] lg:w-[44vw] lg:px-0 xl:mr-[3.2vw] xl:w-[42vw]">
               <h1 className={`${playfair.className} max-w-4xl text-[4.6rem] font-semibold leading-[0.93] tracking-[-0.045em] text-[#F7E6D4] drop-shadow-[0_20px_70px_rgba(0,0,0,0.38)] sm:text-[5.6rem] lg:text-[5.8rem] xl:text-[6.2rem] 2xl:text-[6.8rem] xl:text-right`}>
-                <span className="hero-title-line block">Chốt sổ</span>
-                <span className="hero-title-line block">trước khi</span>
-                <span className="hero-title-line block italic text-[#F0CFC3]">tan cuộc.</span>
+                <span className="hero-title-line block">{t("landing.story.hero.line1")}</span>
+                <span className="hero-title-line block">{t("landing.story.hero.line2")}</span>
+                <span className="hero-title-line block italic text-[#F0CFC3]">{t("landing.story.hero.line3")}</span>
               </h1>
 
               <div className="hero-copy mt-9 max-w-lg border-t border-[#F7E6D4]/24 pt-7 text-left text-[#E8CFC5] xl:ml-auto xl:text-right">
-                <p className="text-base font-semibold leading-8 sm:text-lg">CourtPay quét hóa đơn, chia đúng phần từng người và thu qua mã QR ngay tại chỗ. Buổi cầu lông, bữa lẩu hay chuyến đi chung — tan cuộc là hết công nợ, không ai phải nhắn &ldquo;mai chuyển nhé&rdquo;.</p>
+                <p className="text-base font-semibold leading-8 sm:text-lg">{t("landing.story.hero.body")}</p>
                 <Link href={user ? "/init" : "/register"} className="hero-cta mt-9 inline-flex h-16 w-full max-w-sm items-center justify-center gap-4 rounded-2xl border border-[#F7E6D4]/24 bg-[#F7E6D4] px-6 text-center text-sm font-black uppercase tracking-[0.02em] text-[#28132B] shadow-[0_16px_45px_rgba(0,0,0,0.2)] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F7E6D4] xl:ml-auto">
                   <span>{t("landing.hero.ctaStart")}</span>
                   <ArrowRight className="h-5 w-5 shrink-0" />
@@ -1310,15 +1316,15 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
                 {/* Sân khấu chuyển tiền: ban đầu ẩn (chỉ có background), chỉ xuất hiện khi vệt màu bung rộng (>= 0.48) */}
                 <div className="handoff-stage pointer-events-none absolute inset-0 flex items-center justify-center opacity-0">
                   <div className="handoff-head absolute z-10 text-white">
-                    <p className="handoff-intro">Một bill chung. Mỗi người một phần.</p>
-                    <h2 className="handoff-title">Bạn ứng trước. <br />CourtPay lo<br className="handoff-desktop-break" /> phần còn lại.</h2>
-                    <p className="handoff-description"><span className="handoff-copy-desktop">Từ tiền sân, ống cầu đến chai nước — chia đúng phần, gửi QR riêng và theo dõi ai đã trả. Không còn nhẩm tiền hay lục lại từng tin nhắn.</span><span className="handoff-copy-mobile">Chia bill, gửi QR riêng. Ai đã trả, thấy ngay.</span></p>
+                    <p className="handoff-intro">{t("landing.handoff.intro")}</p>
+                    <h2 className="handoff-title">{t("landing.handoff.title1")} <br />{t("landing.handoff.title2")}<br className="handoff-desktop-break" /> {t("landing.handoff.title3")}</h2>
+                    <p className="handoff-description"><span className="handoff-copy-desktop">{t("landing.handoff.body")}</span><span className="handoff-copy-mobile">{t("landing.handoff.bodyMobile")}</span></p>
                     <div className="handoff-story">
-                      <p><span>01</span>Host ghi bill, CourtPay chia tiền.</p>
-                      <p><span>02</span>Mỗi người nhận QR đúng phần mình.</p>
-                      <p><span>03</span>Tiền về, danh sách tự cập nhật.</p>
+                      <p><span>01</span>{t("landing.handoff.step1")}</p>
+                      <p><span>02</span>{t("landing.handoff.step2")}</p>
+                      <p><span>03</span>{t("landing.handoff.step3")}</p>
                     </div>
-                    <p className="handoff-tagline">Cả hội vui hết mình. Chốt tiền nhẹ tênh.</p>
+                    <p className="handoff-tagline">{t("landing.handoff.tagline")}</p>
                   </div>
 
                   {/* Panel Chat chuyển tiền 3D */}

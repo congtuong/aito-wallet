@@ -1,3 +1,12 @@
+import { beforeEach, mock as localeMock } from "bun:test";
+import { createTranslator, type AppLocale } from "@/lib/i18n";
+
+let testLocale: AppLocale = "vi";
+localeMock.module("@/lib/locale-context", () => ({
+  useLocale: () => ({ locale: testLocale, t: createTranslator(testLocale), setLocale() {} }),
+}));
+beforeEach(() => { testLocale = "vi"; });
+
 import { describe, it, expect, mock } from "bun:test";
 import { render, screen } from "@testing-library/react";
 import { formatVnd } from "@/lib/api";

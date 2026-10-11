@@ -1,3 +1,12 @@
+import { beforeEach, mock as localeMock } from "bun:test";
+import { createTranslator, type AppLocale } from "@/lib/i18n";
+
+let testLocale: AppLocale = "vi";
+localeMock.module("@/lib/locale-context", () => ({
+  useLocale: () => ({ locale: testLocale, t: createTranslator(testLocale), setLocale() {} }),
+}));
+beforeEach(() => { testLocale = "vi"; });
+
 import { describe, expect, it } from "bun:test";
 import { render } from "@testing-library/react";
 import { HeroSpeechBubble } from "../HeroSpeechBubble";
@@ -34,4 +43,13 @@ describe("HeroSpeechBubble", () => {
     const bubble = container.querySelector(".hero-speech-bubble");
     expect(bubble?.classList.contains("custom-test-class")).toBe(true);
   });
+});
+
+
+it("renders English character dialogue and accessibility text", () => {
+  testLocale = "en";
+  const { container } = render(<HeroSpeechBubble />);
+  expect(container.querySelector(".hero-speech-bubble")).toHaveAttribute("aria-label", "Character dialogue: Hey folks! Time to pay!");
+  expect(container.textContent).toContain("PAYMENT REMINDER");
+  expect(container.textContent).not.toContain("Ê tụi bây");
 });

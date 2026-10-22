@@ -179,6 +179,24 @@ docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml exec -T -w /a
 `scripts/measure_chat_latency.py` measures a real turn (first event,
 total, tool calls, answer).
 
+### Agent eval harness
+`agents/harness/` is the eval framework: the eval format, the graders
+(code, model, human), the runner with pass@k / pass^k, the baseline
+diff and the coverage report. The corpus is `agents/scenarios/` plus
+`agents/evals/`.
+
+```bash
+docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml up -d
+docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml exec -T -w /app \
+  -e PYTHONPATH=/app agents uv run python scripts/run_harness.py run
+docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml exec -T -w /app \
+  -e PYTHONPATH=/app agents uv run python scripts/run_harness.py check-rules
+```
+
+`check-rules` compares the prose in the module skills with the tool
+catalogue of the MCP server: a tool call the rules mention with a
+parameter the tool does not have is a bug the model hits at runtime.
+
 ## Documentation Map
 - [README.md](./README.md) — overview and quick start
 - [PLAN.md](./PLAN.md) — architecture snapshot

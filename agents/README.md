@@ -31,17 +31,36 @@ The module skills live in `app/agent/skills/module-*/SKILL.md`:
 is its operating rules. The router reads both — do not duplicate them
 in code.
 
-## Scenario suite
+## The harness
 
-`scenarios/` holds 30 scenarios (70 turns) that run against the live
-stack through the real AG-UI endpoint:
+`harness/` is the eval framework; `scenarios/` and `evals/` are the
+corpus. An eval is a JSON file: the journey, what the assistant has to
+do, and which dimension it covers (the 12 decomposition dimensions of
+the scenario-explorer skill).
 
 ```bash
-docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml exec -T -w /app \
-  -e PYTHONPATH=/app agents uv run python scripts/simulate_user_cases.py
+# what is in the corpus
+uv run python scripts/run_harness.py list
+uv run python scripts/run_harness.py coverage
+
+# run it against the live stack
+uv run python scripts/run_harness.py run --filter settle
+uv run python scripts/run_harness.py run --trials 2 --save current
+
+# what changed against the accepted run
+uv run python scripts/run_harness.py compare current
+
+# do the skill rules still match the tools?
+uv run python scripts/run_harness.py check-rules
 ```
 
-`scripts/measure_chat_latency.py` reports the latency of a real turn.
+Grading is deterministic by default: the tool calls, the arguments, the
+answer and the latency. An eval can ask for a model grader (a rubric)
+or for a human review instead.
+
+`scripts/simulate_user_cases.py` is the older runner over the same
+corpus; `scripts/measure_chat_latency.py` reports the latency of a real
+turn.
 
 ## Installation
 

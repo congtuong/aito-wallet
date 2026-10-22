@@ -4,7 +4,7 @@ description: "Turn the ad-hoc scenario runner into a formal eval harness: richer
 type: feature
 priority: P1
 effort: 6h
-status: in_progress
+status: done
 created: 2026-10-22
 branch: main
 tags: [agent, eval, harness, regression]

@@ -23,4 +23,13 @@ node_modules/
 .env
 data/
 agents/docs/
+agents/plans/
+agents/.tmp/
 .agents/
+
+# Plan run output (screenshots, logs, credentials of a run)
+plans/**/artifacts/
+plans/**/.run/
+
+# Scratch run workspace of a finished plan (holds dev credentials)
+plans/261009-1341-qr-register-join-tenant/

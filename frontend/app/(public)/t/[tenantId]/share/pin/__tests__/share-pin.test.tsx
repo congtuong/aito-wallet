@@ -41,12 +41,17 @@ jest.mock("@/lib/locale-context", () => ({
         "share.pin.submit": "Sign in",
         "share.pin.submitting": "Signing in…",
         "share.pin.missingToken.title": "Share link is invalid",
-        "share.pin.missingToken.body": "Ask the person who sent it to re-share the link.",
+        "share.pin.missingToken.body":
+          "Ask the person who sent it to re-share the link.",
         "share.pin.toast.invalidPin": "Wrong PIN. Please try again.",
         "share.pin.toast.locked": "Too many attempts. Contact your admin.",
         "share.pin.toast.rateLimited": "Slow down. Try again in a minute.",
         "share.pin.toast.pinRequired": "This member has no PIN set.",
         "share.pin.toast.archived": "This member has been archived.",
+        "share.pin.toast.limiterUnavailable":
+          "Sign-in is temporarily unavailable. Please try again in a moment.",
+        "share.pin.toast.invalidShareToken":
+          "This sign-in link is no longer valid. Ask your admin for a fresh link.",
         "share.pin.toast.networkError": "Network error. Please retry.",
         "share.pin.toast.success": "Welcome back.",
       };
@@ -190,7 +195,9 @@ describe("/share/pin — ghost-PIN login", () => {
     fireEvent.click(screen.getByTestId("pin-submit"));
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith("Wrong PIN. Please try again.");
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Wrong PIN. Please try again.",
+      );
     });
     expect(mockRouterPush).not.toHaveBeenCalled();
   });
@@ -284,16 +291,16 @@ describe("/share/pin — ghost-PIN login", () => {
     fireEvent.click(screen.getByTestId("pin-submit"));
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith("Network error. Please retry.");
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Network error. Please retry.",
+      );
     });
   });
 
   it("shows missing-token empty state when neither URL nor storage has a share token", async () => {
     const Share = await import("@/lib/share-token");
     const Nav = await import("next/navigation");
-    const shareSpy = jest
-      .spyOn(Share, "getShareToken")
-      .mockReturnValue(null);
+    const shareSpy = jest.spyOn(Share, "getShareToken").mockReturnValue(null);
     const navSpy = jest
       .spyOn(Nav, "useSearchParams")
       .mockReturnValue(new URLSearchParams("name=Test+Club"));
@@ -305,6 +312,62 @@ describe("/share/pin — ghost-PIN login", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("pin-submit")).not.toBeInTheDocument();
     shareSpy.mockRestore();
+    navSpy.mockRestore();
+  });
+
+  it("toasts a friendly message when the rate limiter is unavailable", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mockGhostLogin.mockRejectedValueOnce(
+      new ApiError(503, "rate_limiter_unavailable"),
+    );
+
+    render(<SharePinPage />);
+    fireEvent.change(screen.getByTestId("pin-member-id"), {
+      target: { value: "m-1" },
+    });
+    typePin(screen, "000000");
+    fireEvent.click(screen.getByTestId("pin-submit"));
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Sign-in is temporarily unavailable. Please try again in a moment.",
+      );
+    });
+  });
+
+  it("toasts invalid_share_token when the link is stale", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mockGhostLogin.mockRejectedValueOnce(
+      new ApiError(403, "invalid_share_token"),
+    );
+
+    render(<SharePinPage />);
+    fireEvent.change(screen.getByTestId("pin-member-id"), {
+      target: { value: "m-1" },
+    });
+    typePin(screen, "000000");
+    fireEvent.click(screen.getByTestId("pin-submit"));
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "This sign-in link is no longer valid. Ask your admin for a fresh link.",
+      );
+    });
+    expect(mockRouterPush).not.toHaveBeenCalled();
+  });
+
+  it("pre-fills the member id from the ?member_id= link parameter", async () => {
+    const Nav = await import("next/navigation");
+    const navSpy = jest
+      .spyOn(Nav, "useSearchParams")
+      .mockReturnValue(
+        new URLSearchParams("share_token=URL-TOKEN&member_id=m-9"),
+      );
+
+    render(<SharePinPage />);
+    expect(
+      (screen.getByTestId("pin-member-id") as HTMLInputElement).value,
+    ).toBe("m-9");
     navSpy.mockRestore();
   });
 });

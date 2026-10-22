@@ -3,6 +3,7 @@
 import { QrCode, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ResetPinButton } from "@/components/members/ResetPinButton";
+import { CopyMemberPinLinkButton } from "@/components/members/CopyMemberPinLinkButton";
 import { useLocale } from "@/lib/locale-context";
 import type { MemberResponse } from "@/lib/types";
 
@@ -57,6 +58,11 @@ export function MemberActionMenu({
         tenantId={tenantId}
         memberId={member.id}
         memberName={member.name}
+      />
+      <CopyMemberPinLinkButton
+        tenantId={tenantId}
+        memberId={member.id}
+        className={btnClass}
       />
       {member.remaining_debt > 0 ? (
         <Button

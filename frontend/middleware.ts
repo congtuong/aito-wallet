@@ -36,14 +36,15 @@ export function middleware(request: NextRequest) {
   // and `(auth)` groups alone so login / register / share landing work
   // without a cookie.
   //
-  // `/t/<id>/share` (the portal landing) is gated server-side by share_token,
-  // not by the `token` cookie — anonymous visitors with a share link must
-  // reach it. `/t/<id>/share/pin` is reached from the post-register
-  // `tryAutoJoin()` 400-PIN branch, so the visitor is already logged in by
-  // the time they get there.
+  // `/t/<id>/share` (the portal landing) and `/t/<id>/share/pin` (the
+  // PIN sign-in) are gated server-side by share_token, not by the `token`
+  // cookie — anonymous visitors with a share link must reach both. The
+  // PIN page mints the session itself (`POST /api/auth/ghost-login`),
+  // so requiring a cookie here would strand the visitor on /login.
   const isShareLanding = /^\/t\/[^/]+\/share\/?$/.test(pathname);
+  const isSharePin = /^\/t\/[^/]+\/share\/pin\/?$/.test(pathname);
   const needsAuth =
-    (pathname.startsWith("/t/") && !isShareLanding) ||
+    (pathname.startsWith("/t/") && !isShareLanding && !isSharePin) ||
     pathname === "/profile";
   if (needsAuth && !request.cookies.get("token")) {
     const loginUrl = request.nextUrl.clone();

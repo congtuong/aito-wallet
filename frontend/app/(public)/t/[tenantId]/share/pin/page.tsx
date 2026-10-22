@@ -16,6 +16,7 @@ import { LockoutCountdown } from "@/components/share/LockoutCountdown";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { ApiError, authApi, setTokens } from "@/lib/api";
 import { getShareToken } from "@/lib/share-token";
+import { saveLastTenantId } from "@/lib/storage";
 import { useLocale } from "@/lib/locale-context";
 import { useGsapContext } from "@/lib/motion/gsap-context";
 import { D, E, PRESETS, STAGGER } from "@/lib/motion/tokens";
@@ -28,6 +29,8 @@ const ERROR_TOAST_KEY: Record<string, string> = {
   rate_limited: "share.pin.toast.rateLimited",
   pin_required: "share.pin.toast.pinRequired",
   archived: "share.pin.toast.archived",
+  invalid_share_token: "share.pin.toast.invalidShareToken",
+  rate_limiter_unavailable: "share.pin.toast.limiterUnavailable",
 };
 
 function SharePinInner() {
@@ -106,6 +109,11 @@ function SharePinInner() {
       // reads them back — the global AuthProvider picks them up via
       // the ``auth-token-updated`` event.
       setTokens(result.access_token, result.refresh_token);
+      // Remember the tenant this guest belongs to: the app shell
+      // resolves the active tenant from storage when the URL doesn't
+      // carry one, and a dead guest session redirects back to the
+      // tenant's share page (see lib/ghost-session.ts).
+      saveLastTenantId(tenantId);
       toast.success(t("share.pin.toast.success"));
       router.push(`/t/${tenantId}/dashboard`);
     } catch (error) {

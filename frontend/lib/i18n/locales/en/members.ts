@@ -7,6 +7,12 @@ export const members: Dictionary = {
   'members.shareCopied': 'Copied group share link!',
   'members.shareMissing': 'No share token available for this group.',
   'members.shareFailed': 'Could not copy share link. Try again.',
+  // Per-member PIN sign-in link — the admin sends this to one member so
+  // they only have to type their PIN.
+  'members.pinLink.button': 'Copy PIN sign-in link',
+  'members.pinLink.copied': 'Copied the member sign-in link!',
+  'members.pinLink.missing': 'No share token available for this group.',
+  'members.pinLink.failed': 'Could not copy the member sign-in link. Try again.',
   'members.addMember': 'Add Member',
   'members.searchPlaceholder': 'Search members by name or phone...',
   'members.total': '{{count}} Total',

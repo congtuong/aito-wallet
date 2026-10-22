@@ -7,6 +7,12 @@ export const members: Dictionary = {
   'members.shareCopied': 'Đã sao chép liên kết chia sẻ nhóm!',
   'members.shareMissing': 'Nhóm chưa có mã chia sẻ. Vui lòng tạo trong Cài đặt.',
   'members.shareFailed': 'Không thể sao chép liên kết. Vui lòng thử lại.',
+  // Liên kết đăng nhập bằng PIN riêng cho từng thành viên — quản trị
+  // viên gửi liên kết này để thành viên chỉ cần nhập mã PIN.
+  'members.pinLink.button': 'Sao chép link đăng nhập bằng PIN',
+  'members.pinLink.copied': 'Đã sao chép link đăng nhập của thành viên!',
+  'members.pinLink.missing': 'Nhóm chưa có mã chia sẻ. Vui lòng tạo trong Cài đặt.',
+  'members.pinLink.failed': 'Không thể sao chép link đăng nhập. Vui lòng thử lại.',
   'members.addMember': 'Thêm thành viên',
   'members.searchPlaceholder': 'Tìm thành viên theo tên hoặc số điện thoại...',
   'members.total': '{{count}} tổng',

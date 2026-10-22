@@ -43,6 +43,10 @@ export const share: Record<string, string> = {
   "share.pin.toast.pinRequired":
     "This member has no PIN set. Contact your admin.",
   "share.pin.toast.archived": "This member has been archived.",
+  "share.pin.toast.invalidShareToken":
+    "This sign-in link is no longer valid. Ask your admin for a fresh link.",
+  "share.pin.toast.limiterUnavailable":
+    "Sign-in is temporarily unavailable. Please try again in a moment.",
   "share.pin.toast.networkError": "Network error. Please retry.",
   "share.pin.toast.success": "Welcome back.",
   "share.pin.missingToken.title": "Share link is invalid",

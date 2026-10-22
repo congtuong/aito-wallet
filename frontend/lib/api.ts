@@ -75,6 +75,7 @@ import type {
   EventPublicView,
   EventMemberRosterResponse,
 } from './types'
+import { getGhostSignInPath } from './ghost-session'
 
 export interface PaginatedData<T> {
   items: T[];
@@ -271,9 +272,13 @@ async function request<T>(
         })
       } catch (err) {
         refreshPromise = null
+        // A guest (PIN) session is anchored to a tenant, not to a
+        // `users` row: the only way back in is the PIN page. Sending
+        // them to /login would strand them on a form they can't use.
+        const ghostPath = getGhostSignInPath()
         clearTokens()
         console.error('[Auth] Refresh failed, logging out')
-        window.location.href = '/login'
+        window.location.href = ghostPath ?? '/login'
         throw err
       }
     }
@@ -998,9 +1003,10 @@ async function agentsRequest<T>(
         })
       } catch (err) {
         refreshPromise = null
+        const ghostPath = getGhostSignInPath()
         clearTokens()
         console.error('[Auth/Agents] Refresh failed, logging out')
-        window.location.href = '/login'
+        window.location.href = ghostPath ?? '/login'
         throw err
       }
     }

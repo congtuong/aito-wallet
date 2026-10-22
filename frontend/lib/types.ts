@@ -89,6 +89,17 @@ export interface UserResponse {
   created_at: string
   /** True once the user has completed email verification. */
   email_verified: boolean
+  /**
+   * True for a guest (PIN-only) member — the session is described by the
+   * tenant member row, so there is no `users` row behind it.
+   */
+  is_ghost?: boolean
+  /** Tenant member id — the `id` of a guest session. */
+  member_id?: string
+  /** Tenant the member belongs to. */
+  tenant_id?: string
+  /** Member role inside the tenant (`admin`, `owner`, `member`, …). */
+  role?: string
 }
 
 export interface UserBankAccountUpdate {

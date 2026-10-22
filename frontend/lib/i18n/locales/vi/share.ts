@@ -33,6 +33,9 @@ export const share: Record<string, string> = {
   'share.pin.toast.rateLimited': 'Chậm lại. Thử lại sau một phút.',
   'share.pin.toast.pinRequired': 'Thành viên này chưa đặt PIN. Liên hệ quản trị viên.',
   'share.pin.toast.archived': 'Thành viên này đã được lưu trữ.',
+  'share.pin.toast.invalidShareToken': 'Link đăng nhập này không còn hợp lệ. Hãy nhờ quản trị viên gửi lại link mới.',
+  'share.pin.toast.limiterUnavailable':
+    'Đăng nhập tạm thời không khả dụng. Vui lòng thử lại sau.',
   'share.pin.toast.networkError': 'Lỗi mạng. Vui lòng thử lại.',
   'share.pin.toast.success': 'Chào mừng bạn quay lại.',
   'share.pin.missingToken.title': 'Liên kết mời không hợp lệ',

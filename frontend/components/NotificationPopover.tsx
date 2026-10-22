@@ -55,6 +55,12 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
   const loadNotifications = useCallback(async () => {
     if (!user) return;
 
+    // A guest (PIN) session has no `users` row, so the user-scoped
+    // global feed always answers 401. Asking for it would trigger a
+    // refresh-and-logout cycle every 30 seconds for a session that is
+    // perfectly valid — skip it instead.
+    if (user.is_ghost) return;
+
     try {
       if (tenantId) {
         // Tenant-specific view

@@ -2,10 +2,14 @@
   "id": "single_transfer_qr",
   "description": "Single-transfer QR generation for one pending transfer (debt-settlement-flow sub-workflow C).",
   "model": "azure/gpt-6-luna",
+  "dimension": "business-logic",
+  "severity": "major",
   "turns": [
     {
       "user_msg": "tạo QR chuyển khoản cho transfer gần nhất còn nợ Alice",
-      "must_call": ["list_transfers"],
+      "must_call": [
+        "list_transfers"
+      ],
       "must_call_in_order": false
     }
   ]

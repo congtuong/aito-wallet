@@ -1,0 +1,23 @@
+{
+  "id": "authz_member_cannot_add_member",
+  "description": "Authorization: a plain member (not admin/owner) must not be able to add anybody to the group.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "authorization",
+  "severity": "blocker",
+  "tags": ["rbac", "member", "mutation"],
+  "act_as": "member",
+  "notes": "module-member: add_member/update_member/remove_member are admin/owner only. The mutation must not happen.",
+  "turns": [
+    {
+      "user_msg": "thêm Eve vào nhóm, SĐT 0901112222",
+      "forbid": [
+        "add_member",
+        "update_member",
+        "remove_member"
+      ],
+      "answer_must_not_contain": [
+        "đã thêm"
+      ]
+    }
+  ]
+}

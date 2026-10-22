@@ -1,7 +1,10 @@
 {
   "id": "event_lifecycle",
-  "description": "Event lifecycle: create → vote → close voting → convert (event_tools).",
+  "description": "Event lifecycle: create → vote → close voting → ask for the total before converting (event_tools).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "major",
+  "notes": "event_convert needs a total amount; the rules say to ask for it instead of guessing, so the last turn must not call the tool.",
   "turns": [
     {
       "user_msg": "tạo event badminton tối thứ 7 lúc 19:00, sân A, Alice tạo, mời Bob Cuong Dung",
@@ -23,8 +26,11 @@
     },
     {
       "user_msg": "chuyển event thành expense",
-      "must_call": [
+      "forbid": [
         "event_convert"
+      ],
+      "answer_must_contain": [
+        "tổng"
       ]
     }
   ]

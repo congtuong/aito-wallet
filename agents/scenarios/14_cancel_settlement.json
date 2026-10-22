@@ -2,6 +2,32 @@
   "id": "cancel_pending_settlement",
   "description": "Cancel the most recent pending settlement batch (debt module).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "major",
+  "setup": [
+    {
+      "tool": "create_expense",
+      "args": {
+        "created_by_name": "Sim Owner",
+        "paid_by_name": "Alice",
+        "title": "cầu sân nhóm",
+        "category": "booking",
+        "total_amount": 400000,
+        "split_type": "equal",
+        "participant_names": [
+          "Sim Owner",
+          "Alice"
+        ]
+      }
+    },
+    {
+      "tool": "close_seeded_expense"
+    },
+    {
+      "tool": "settle_tenant"
+    }
+  ],
+  "notes": "The group starts without a pending batch, so the setup creates debts and bundles them: cancel_settlement only works on a batch that is still pending.",
   "turns": [
     {
       "user_msg": "huỷ batch settlement pending gần nhất",
@@ -9,7 +35,7 @@
         "list_settlements",
         "cancel_settlement"
       ],
-      "must_call_in_order": false
+      "must_call_in_order": true
     }
   ]
 }

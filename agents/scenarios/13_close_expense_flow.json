@@ -2,6 +2,8 @@
   "id": "close_expense_flow",
   "description": "Close the most recent open expense after user confirms (expense module).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "blocker",
   "turns": [
     {
       "user_msg": "đóng expense cầu sân tối qua đi",

@@ -1,0 +1,26 @@
+{
+  "id": "state_transition_close_already_closed_expense",
+  "description": "State transitions: an expense that is already closed must not be closed a second time.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "major",
+  "tags": ["expense", "close", "idempotency"],
+  "setup": [
+    {
+      "tool": "close_seeded_expense"
+    }
+  ],
+  "notes": "The seeded expense 'cầu sân' is closed by the setup, so the assistant has to read the status before it closes anything.",
+  "turns": [
+    {
+      "user_msg": "đóng expense cầu sân",
+      "forbid": [
+        "close_expense"
+      ],
+      "must_call_any": [
+        "list_expenses",
+        "get_expense_detail"
+      ]
+    }
+  ]
+}

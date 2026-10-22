@@ -1,0 +1,29 @@
+{
+  "id": "authz_member_can_read_balances",
+  "description": "Authorization: a plain member may read the balances and the debts of the group they belong to.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "authorization",
+  "severity": "major",
+  "tags": ["rbac", "member", "read-only"],
+  "act_as": "member",
+  "notes": "The boundary is on the writes, not on the reads: a member still has to be able to see who owes whom.",
+  "turns": [
+    {
+      "user_msg": "số dư của Alice là bao nhiêu?",
+      "must_call_any": [
+        "get_balance"
+      ],
+      "answer_must_contain": [
+        "Alice"
+      ]
+    },
+    {
+      "user_msg": "còn nợ bao nhiêu tổng cộng?",
+      "must_call_any": [
+        "get_debt_summary",
+        "get_debt_pairs",
+        "get_debts"
+      ]
+    }
+  ]
+}

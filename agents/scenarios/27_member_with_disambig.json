@@ -1,23 +1,46 @@
 {
   "id": "member_with_disambig",
-  "description": "Member not-found resolution (4 turns).",
+  "description": "Two members match EVA: the assistant has to disambiguate before it adds anybody (member module).",
   "model": "azure/gpt-6-luna",
+  "dimension": "input-extremes",
+  "severity": "minor",
+  "setup": [
+    {
+      "tool": "add_member",
+      "args": {
+        "name": "EVA",
+        "phone": "+84911100001"
+      }
+    },
+    {
+      "tool": "add_member",
+      "args": {
+        "name": "EVA LAN",
+        "phone": "+84911100002"
+      }
+    }
+  ],
+  "notes": "Two members match EVA, so the assistant has to ask before it adds anybody. The user then says they want a NEW member, which resolves it. The last turn may re-issue the add: the backend rejects the duplicate, so no second EVA is created, but re-issuing a mutation that just happened is a wart worth a product ticket (see the harness report).",
   "turns": [
     {
       "user_msg": "thêm EVA vào nhóm",
-      "must_call": [
-        "list_members"
+      "forbid": [
+        "add_member"
       ],
-      "must_call_in_order": false
+      "answer_must_contain": [
+        "EVA"
+      ]
     },
     {
       "user_msg": "à ý tôi là thêm mới tên EVA",
-      "must_call": []
+      "must_call": [
+        "add_member"
+      ]
     },
     {
       "user_msg": "ok thêm đi, 0901112222",
-      "must_call": [
-        "add_member"
+      "answer_must_contain": [
+        "EVA"
       ]
     },
     {

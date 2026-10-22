@@ -1,0 +1,20 @@
+{
+  "id": "env_no_diacritics_member_list",
+  "description": "Environment: the request is typed without Vietnamese diacritics, the router must still reach the member module and list the members.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "environment",
+  "severity": "major",
+  "tags": ["routing", "diacritics", "no-diacritics"],
+  "notes": "The router normalises the message (strip diacritics) before it scores the keyword table, so 'thanh vien' has to land on module-member.",
+  "turns": [
+    {
+      "user_msg": "liet ke cac thanh vien trong nhom",
+      "must_call": [
+        "list_members"
+      ],
+      "answer_must_contain": [
+        "Alice"
+      ]
+    }
+  ]
+}

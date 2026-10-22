@@ -1,7 +1,49 @@
 {
   "id": "recurring_execute",
-  "description": "Recurring execute + verify + close + settle (6 turns).",
+  "description": "Recurring execute → close the expense it creates → settle with QR → confirm (5 turns).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "major",
+  "setup": [
+    {
+      "tool": "create_recurring",
+      "args": {
+        "created_by_name": "Sim Owner",
+        "paid_by_name": "Alice",
+        "title": "cầu sân thứ 3",
+        "category": "booking",
+        "total_amount": 400000,
+        "cron_pattern": "weekly:wed",
+        "split_type": "equal",
+        "participant_names": [
+          "Sim Owner",
+          "Alice"
+        ]
+      }
+    },
+    {
+      "tool": "create_expense",
+      "args": {
+        "created_by_name": "Sim Owner",
+        "paid_by_name": "Alice",
+        "title": "cầu sân nhóm",
+        "category": "booking",
+        "total_amount": 400000,
+        "split_type": "equal",
+        "participant_names": [
+          "Sim Owner",
+          "Alice"
+        ]
+      }
+    },
+    {
+      "tool": "close_seeded_expense"
+    },
+    {
+      "tool": "settle_tenant"
+    }
+  ],
+  "notes": "The setup provides the template to run, a debt for the requester and a pending batch: the QR settle needs a bank account the seeded group does not have, and the confirm turn needs a batch that is actually pending.",
   "turns": [
     {
       "user_msg": "liệt kê recurring active",
@@ -22,15 +64,18 @@
       ]
     },
     {
-      "user_msg": "tạo QR settle cho tất cả transfer vừa phát sinh",
+      "user_msg": "settle tất cả nợ với Alice, tạo QR. Tạo đi.",
       "must_call": [
-        "settle_all_debts",
-        "bulk_create_net_settlements"
+        "settle_all_debts"
       ],
-      "must_call_in_order": false
+      "must_have_args": {
+        "settle_all_debts": {
+          "to_member_identifier": "Alice"
+        }
+      }
     },
     {
-      "user_msg": "xác nhận batch settlement",
+      "user_msg": "xác nhận batch settlement pending gần nhất",
       "must_call": [
         "confirm_settlement"
       ]

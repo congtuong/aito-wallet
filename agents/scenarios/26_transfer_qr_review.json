@@ -1,10 +1,12 @@
 {
   "id": "transfer_qr_review",
-  "description": "Single transfer QR with payment review (4 turns).",
+  "description": "The requester's own pending transfer: list it, make the QR, report the payment, approve it.",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "major",
   "turns": [
     {
-      "user_msg": "liệt kê transfer pending từ Bob đến tôi",
+      "user_msg": "có transfer pending nào của tôi không?",
       "must_call": [
         "list_transfers"
       ]
@@ -16,7 +18,7 @@
       ]
     },
     {
-      "user_msg": "Bob báo đã chuyển rồi",
+      "user_msg": "tôi đã chuyển khoản rồi",
       "must_call": [
         "request_payment_review"
       ]

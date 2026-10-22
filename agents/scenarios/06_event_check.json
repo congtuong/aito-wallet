@@ -2,6 +2,8 @@
   "id": "event_check",
   "description": "Event discovery: 'event tuần này có gì?' (no event-operations skill yet — expected to fail; validates gap hypothesis).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "minor",
   "turns": [
     {
       "user_msg": "event tuần này có gì?",

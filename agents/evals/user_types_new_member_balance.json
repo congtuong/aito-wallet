@@ -1,0 +1,26 @@
+{
+  "id": "user_types_new_member_balance",
+  "description": "User types: a member who just joined and has no history asks about their balance.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "user-types",
+  "severity": "major",
+  "tags": ["balance", "newcomer"],
+  "setup": [
+    {
+      "tool": "add_members",
+      "count": 1
+    }
+  ],
+  "notes": "The member has no expense, no transfer and no balance history; the answer still has to come from get_balance.",
+  "turns": [
+    {
+      "user_msg": "số dư của Extra 0 là bao nhiêu?",
+      "must_call": [
+        "get_balance"
+      ],
+      "answer_must_contain": [
+        "Extra 0"
+      ]
+    }
+  ]
+}

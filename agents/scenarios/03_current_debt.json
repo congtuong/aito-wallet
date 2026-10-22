@@ -2,6 +2,8 @@
   "id": "current_debt",
   "description": "Discover phase: ask 'tôi đang nợ ai bao nhiêu?' (debt-settlement-flow sub-workflow A).",
   "model": "azure/gpt-6-luna",
+  "dimension": "business-logic",
+  "severity": "blocker",
   "turns": [
     {
       "user_msg": "tôi đang nợ ai bao nhiêu?",

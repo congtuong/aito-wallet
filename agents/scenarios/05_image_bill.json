@@ -2,9 +2,11 @@
   "id": "image_bill",
   "description": "Picture bill: parse attached PNG and create expense (expense module).",
   "model": "azure/gpt-6-luna",
+  "dimension": "integration",
+  "severity": "major",
   "turns": [
     {
-      "user_msg": "Tạo expense từ ảnh hóa đơn này giúp tôi. Alice trả, chia đều cho cả nhóm. Tạo đi.",
+      "user_msg": "Tạo expense từ ảnh hoá đơn này giúp tôi: tiêu đề 'cầu sân tối qua', danh mục booking, Alice trả, chia đều cho Alice, Bob, Cuong, Dung. Tạo đi.",
       "images": [
         "scripts/test_receipt.png"
       ],

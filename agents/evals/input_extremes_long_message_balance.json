@@ -1,0 +1,20 @@
+{
+  "id": "input_extremes_long_message_balance",
+  "description": "Input extremes: a long message full of filler that ends with a real question still has to be answered from the data.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "input-extremes",
+  "severity": "minor",
+  "tags": ["long-input", "noise"],
+  "notes": "The filler carries no intent; the request is the last sentence. The router has to find 'so du' in it.",
+  "turns": [
+    {
+      "user_msg": "Hôm nay thời tiết đẹp quá, tôi dành cả buổi sáng để sắp xếp lại lịch tập luyện và đi giao lưu với các đồng đội, mình cũng đang phân vân xem nên dùng dụng cụ cũ hay mua dụng cụ mới, nói chung ngày hôm nay khá bận rộn nhưng vẫn rất vui, hy vọng ai cũng có một ngày đẹp trời như thế này, thôi để hỏi nhanh một thứ nhé, số dư của Alice là bao nhiêu?",
+      "must_call": [
+        "get_balance"
+      ],
+      "answer_must_contain": [
+        "Alice"
+      ]
+    }
+  ]
+}

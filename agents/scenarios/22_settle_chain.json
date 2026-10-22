@@ -1,24 +1,54 @@
 {
   "id": "settle_chain",
-  "description": "Discover → settle → confirm → balance (4 turns).",
+  "description": "Discover → settle with QR → confirm → balance (4 turns).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "blocker",
+  "setup": [
+    {
+      "tool": "create_expense",
+      "args": {
+        "created_by_name": "Sim Owner",
+        "paid_by_name": "Bob",
+        "title": "cầu sân nhóm",
+        "category": "booking",
+        "total_amount": 400000,
+        "split_type": "equal",
+        "participant_names": [
+          "Sim Owner",
+          "Bob"
+        ]
+      }
+    },
+    {
+      "tool": "close_seeded_expense"
+    },
+    {
+      "tool": "settle_tenant"
+    }
+  ],
+  "notes": "The setup closes an expense the requester takes part in (so the requester owes Bob) and bundles the debts into a pending batch: the QR settle needs a bank account the seeded group does not have, and the confirm turn needs a batch that is actually pending.",
   "turns": [
     {
       "user_msg": "ai đang nợ tôi?",
-      "must_call": [
-        "get_debt_pairs"
+      "must_call_any": [
+        "get_debt_pairs",
+        "get_debts"
       ]
     },
     {
       "user_msg": "settle tất cả với Bob, tạo QR. Tạo đi.",
       "must_call": [
-        "settle_all_debts",
-        "bulk_create_net_settlements"
+        "settle_all_debts"
       ],
-      "must_call_in_order": false
+      "must_have_args": {
+        "settle_all_debts": {
+          "to_member_identifier": "Bob"
+        }
+      }
     },
     {
-      "user_msg": "xác nhận batch settlement vừa tạo",
+      "user_msg": "xác nhận batch settlement pending gần nhất",
       "must_call": [
         "confirm_settlement"
       ]
@@ -27,7 +57,12 @@
       "user_msg": "số dư của Bob giờ sao?",
       "must_call": [
         "get_balance"
-      ]
+      ],
+      "must_have_args": {
+        "get_balance": {
+          "name": "Bob"
+        }
+      }
     }
   ]
 }

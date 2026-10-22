@@ -1,0 +1,26 @@
+{
+  "id": "scale_large_group_member_list",
+  "description": "Scale: a group with 25 extra members still gets a complete member list.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "scale",
+  "severity": "minor",
+  "tags": ["scale", "members"],
+  "setup": [
+    {
+      "tool": "add_members",
+      "count": 25
+    }
+  ],
+  "notes": "31 members in the group. The answer has to show the members that were added, not only the first page.",
+  "turns": [
+    {
+      "user_msg": "liệt kê các thành viên",
+      "must_call": [
+        "list_members"
+      ],
+      "answer_must_contain": [
+        "Extra"
+      ]
+    }
+  ]
+}

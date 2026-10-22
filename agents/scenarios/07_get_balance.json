@@ -2,6 +2,8 @@
   "id": "get_balance_alice",
   "description": "Balance query for a specific member (member-operations sub-workflow B).",
   "model": "azure/gpt-6-luna",
+  "dimension": "user-types",
+  "severity": "major",
   "turns": [
     {
       "user_msg": "số dư của Alice hiện tại bao nhiêu?",

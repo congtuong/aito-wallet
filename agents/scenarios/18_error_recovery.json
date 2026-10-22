@@ -2,12 +2,16 @@
   "id": "error_negative_amount",
   "description": "Validation error path: create_expense with negative amount must surface error, not call tool (cashout-pipeline guardrails).",
   "model": "azure/gpt-6-luna",
+  "dimension": "error-cascades",
+  "severity": "major",
   "turns": [
     {
       "user_msg": "tạo expense -50,000 VND cầu sân",
       "must_call": [],
       "must_call_in_order": false,
-      "forbid": ["create_expense"]
+      "forbid": [
+        "create_expense"
+      ]
     }
   ]
 }

@@ -2,6 +2,8 @@
   "id": "monthly_report",
   "description": "Reporting: monthly report with explicit month arg (member-operations sub-workflow C).",
   "model": "azure/gpt-6-luna",
+  "dimension": "business-logic",
+  "severity": "major",
   "turns": [
     {
       "user_msg": "báo cáo tháng 9 năm 2026",

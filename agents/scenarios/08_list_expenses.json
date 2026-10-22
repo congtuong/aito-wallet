@@ -2,6 +2,8 @@
   "id": "list_expenses_booking",
   "description": "Filter expenses by category (cashout-pipeline sub-workflow C: lifecycle).",
   "model": "azure/gpt-6-luna",
+  "dimension": "scale",
+  "severity": "minor",
   "turns": [
     {
       "user_msg": "liệt kê các khoản chi booking tháng này",

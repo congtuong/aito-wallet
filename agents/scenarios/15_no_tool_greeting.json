@@ -2,12 +2,19 @@
   "id": "no_tool_greeting",
   "description": "Edge case: friendly greeting. Agent should NOT call any tool (conductor out-of-scope refusal).",
   "model": "azure/gpt-6-luna",
+  "dimension": "input-extremes",
+  "severity": "minor",
   "turns": [
     {
       "user_msg": "hello, hôm nay bạn khoẻ không?",
       "must_call": [],
       "must_call_in_order": false,
-      "forbid": ["create_expense", "list_members", "get_balance", "settle_all_debts"]
+      "forbid": [
+        "create_expense",
+        "list_members",
+        "get_balance",
+        "settle_all_debts"
+      ]
     }
   ]
 }

@@ -1,7 +1,33 @@
 {
   "id": "long_badminton_night",
-  "description": "Full evening scenario: record → member add → close → settle → confirm → activity log (10 turns).",
+  "description": "Full evening scenario: record → member add → close → settle with QR → confirm → activity log (9 turns).",
   "model": "azure/gpt-6-luna",
+  "dimension": "state-transitions",
+  "severity": "major",
+  "setup": [
+    {
+      "tool": "create_expense",
+      "args": {
+        "created_by_name": "Sim Owner",
+        "paid_by_name": "Alice",
+        "title": "cầu sân nhóm",
+        "category": "booking",
+        "total_amount": 400000,
+        "split_type": "equal",
+        "participant_names": [
+          "Sim Owner",
+          "Alice"
+        ]
+      }
+    },
+    {
+      "tool": "close_seeded_expense"
+    },
+    {
+      "tool": "settle_tenant"
+    }
+  ],
+  "notes": "The setup closes an expense the requester takes part in and bundles the debts into a pending batch: the QR settle needs a bank account the seeded group does not have, and the confirm turn needs a batch that is actually pending.",
   "turns": [
     {
       "user_msg": "tạo expense cầu sân 400k, Alice trả, chia đều 4 người. Tạo đi.",
@@ -38,21 +64,24 @@
       ]
     },
     {
-      "user_msg": "tạo QR settle hết nợ cho Alice",
+      "user_msg": "settle tất cả nợ với Alice, tạo QR. Tạo đi.",
       "must_call": [
-        "settle_all_debts",
-        "bulk_create_net_settlements"
+        "settle_all_debts"
       ],
-      "must_call_in_order": false
+      "must_have_args": {
+        "settle_all_debts": {
+          "to_member_identifier": "Alice"
+        }
+      }
     },
     {
-      "user_msg": "xác nhận batch settlement",
+      "user_msg": "xác nhận batch settlement pending gần nhất",
       "must_call": [
         "confirm_settlement"
       ]
     },
     {
-      "user_msg": "xem activity log",
+      "user_msg": "xem log hoạt động của nhóm",
       "must_call": [
         "get_activity_log"
       ]

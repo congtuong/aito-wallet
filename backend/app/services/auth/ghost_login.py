@@ -20,6 +20,7 @@ The rate-limit and lockout counters live on an injectable cache
 sliding window is approximated with a per-key JSON list of attempt times
 pruned on each call; the contract is identical to a Redis sorted-set.
 """
+
 from __future__ import annotations
 
 import json
@@ -118,9 +119,7 @@ async def _sliding_window_reset(cache: CacheService, key: str) -> None:
     await cache.set(key, json.dumps([]), expire=1)
 
 
-async def verify_member_auth_version(
-    payload: dict, db: AsyncSession
-) -> None:
+async def verify_member_auth_version(payload: dict, db: AsyncSession) -> None:
     """Raise ``jwt.InvalidTokenError`` if a refresh / access token's
     ``member_auth_version`` claim is behind the live row.
 
@@ -186,9 +185,7 @@ class GhostLoginService:
 
         # Constant-time bcrypt verify against the stored hash.
         try:
-            ok = bcrypt.checkpw(
-                pin.encode("utf-8"), member.pin_hash.encode("utf-8")
-            )
+            ok = bcrypt.checkpw(pin.encode("utf-8"), member.pin_hash.encode("utf-8"))
         except (ValueError, TypeError):
             ok = False
 
@@ -210,6 +207,14 @@ class GhostLoginService:
                 raise GhostLoginError("locked")
             await self._audit(member, ip, user_agent, "invalid_pin")
             raise GhostLoginError("invalid_pin")
+
+        # The share token is the tenant's public door. It is checked after
+        # the PIN so a wrong token cannot be used to probe which member ids
+        # exist — a caller without the right PIN only ever sees
+        # ``invalid_pin``.
+        if not await self._share_token_matches(member, share_token):
+            await self._audit(member, ip, user_agent, "invalid_share_token")
+            raise GhostLoginError("invalid_share_token")
 
         # Success path resets sliding windows.
         await _sliding_window_reset(self.cache, _rl_key(member.id, ip))
@@ -261,6 +266,22 @@ class GhostLoginService:
             "member_id": str(member.id),
             "user_id": str(member.user_id) if member.user_id else None,
         }
+
+    async def _share_token_matches(
+        self, member: TenantMember, share_token: str
+    ) -> bool:
+        """Check the caller's share token against the member's tenant.
+
+        A tenant without a share token has no public door, so PIN login is
+        refused for it too.
+        """
+        from app.models.tenant import Tenant
+
+        tenant = await SQLAlchemyRepository(Tenant, self.db).get_by_id(member.tenant_id)
+        if tenant is None or not tenant.share_token:
+            return False
+        # The column is a UUID; the caller sends the UUID as a string.
+        return str(tenant.share_token) == str(share_token)
 
     async def _audit(
         self,

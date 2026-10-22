@@ -36,4 +36,8 @@ dev = [
 [tool.pytest.ini_options]
 markers = [
     "integration: end-to-end tests against real DB (CI deploy job).",
+    "e2e: live-stack end-to-end tests (need a running dev stack; run with `pytest e2e`).",
 ]
+# The live-stack e2e suite lives in `e2e/` and is NOT part of the default
+# run — it needs a running stack. Run it explicitly: `uv run pytest e2e -q`.
+testpaths = ["tests"]

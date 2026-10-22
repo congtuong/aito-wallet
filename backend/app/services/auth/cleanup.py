@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 
+from app.config import settings
 from app.database import async_session
 from app.services.auth.email_sender import VerificationCodeEmailSender
 
@@ -30,6 +31,10 @@ async def send_verification_email_job(
     delay the response or roll back the user-row write that issued the
     code.
     """
+    if settings.EMAIL_LOG_CODES:
+        from app.services.auth.verification_service import CODE_LOG_MARKER
+
+        logger.info("%s email=%s code=%s", CODE_LOG_MARKER, to_email, code)
     sender = VerificationCodeEmailSender()
     await sender.send_to(
         to_email=to_email,

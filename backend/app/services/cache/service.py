@@ -9,6 +9,16 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+class CacheUnavailableError(RuntimeError):
+    """Raised by a strict cache when the backend cannot be reached.
+
+    A lenient cache turns a backend outage into a silent no-op, which is
+    fine for a cache. It is not fine for a rate limiter: the control
+    would disappear exactly when the system is under stress. Strict
+    callers get this error instead and can fail closed.
+    """
+
+
 class CacheService(Protocol):
     """Abstract Protocol for all caching backends to achieve Dependency Inversion (DIP)."""
 
@@ -59,11 +69,23 @@ class InMemoryCacheService(CacheService):
 
 
 class RedisCacheService(CacheService):
-    """Concrete cache backend leveraging high-performance asynchronous Redis."""
+    """Concrete cache backend leveraging high-performance asynchronous Redis.
 
-    def __init__(self, host: str | None = None, port: int | None = None):
+    ``strict=True`` turns a backend outage into a
+    :class:`CacheUnavailableError` instead of a silent no-op. Use it for
+    the callers whose correctness depends on the cache being reachable —
+    a rate limiter must not silently stop limiting.
+    """
+
+    def __init__(
+        self,
+        host: str | None = None,
+        port: int | None = None,
+        strict: bool = False,
+    ):
         self.host = host or settings.REDIS_HOST
         self.port = port or settings.REDIS_PORT
+        self.strict = strict
         self._client = None
 
     def _get_client(self) -> aioredis.Redis:
@@ -74,6 +96,13 @@ class RedisCacheService(CacheService):
                 decode_responses=True,
             )
         return self._client
+
+    def _handle_error(self, operation: str, key: str, error: Exception) -> None:
+        if self.strict:
+            raise CacheUnavailableError(
+                f"Redis {operation} failed for key '{key}': {error}"
+            ) from error
+        logger.warning(f"Redis {operation} error for key '{key}': {error}")
 
     async def get(self, key: str) -> Any | None:
         try:
@@ -86,7 +115,7 @@ class RedisCacheService(CacheService):
             except json.JSONDecodeError:
                 return raw_val
         except Exception as e:
-            logger.warning(f"Redis get error for key '{key}': {e}")
+            self._handle_error("get", key, e)
             return None
 
     async def set(self, key: str, value: Any, expire: int | None = None) -> None:
@@ -95,14 +124,14 @@ class RedisCacheService(CacheService):
             serialized = json.dumps(value)
             await client.set(key, serialized, ex=expire)
         except Exception as e:
-            logger.warning(f"Redis set error for key '{key}': {e}")
+            self._handle_error("set", key, e)
 
     async def delete(self, key: str) -> None:
         try:
             client = self._get_client()
             await client.delete(key)
         except Exception as e:
-            logger.warning(f"Redis delete error for key '{key}': {e}")
+            self._handle_error("delete", key, e)
 
     async def clear_pattern(self, pattern: str) -> None:
         try:

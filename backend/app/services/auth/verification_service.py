@@ -21,6 +21,7 @@ keeps the migration additive and the verify-step atomic via a single
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.password import hash_password
+from app.config import settings
 from app.models.user import User
 from app.services.auth.email_sender import VerificationCodeEmailSender
 from app.services.auth.errors import (
@@ -45,6 +47,23 @@ from app.shared.time import now_naive_utc, now_utc, to_naive_utc
 
 # TTL for verification codes (15 minutes by plan).
 VERIFICATION_CODE_TTL_MINUTES = 15
+
+logger = logging.getLogger(__name__)
+
+# Marker used by local/dev runs to grep the code out of the container log.
+CODE_LOG_MARKER = "email-verification-code"
+
+
+def _log_code(to_email: str, code: str) -> None:
+    """Write the verification code to the log when explicitly enabled.
+
+    A local run has no real mailbox to read, so the code goes to stdout
+    where an automated run can pick it up. Off by default: enabling it
+    anywhere else would leak live codes into log storage.
+    """
+    if not settings.EMAIL_LOG_CODES:
+        return
+    logger.info("%s email=%s code=%s", CODE_LOG_MARKER, to_email, code)
 
 
 @dataclass(frozen=True)
@@ -147,6 +166,7 @@ class VerificationService:
         code_hash = _hash_code(code)
         expires_at = _now() + timedelta(minutes=VERIFICATION_CODE_TTL_MINUTES)
         password_hash_value = hash_password(password)
+        _log_code(email, code)
 
         if existing is None:
             # First-time registration: full INSERT.
@@ -260,13 +280,8 @@ class VerificationService:
                     await self._db.refresh(existing)
                     # Normalize — the column is tz-aware on Postgres,
                     # naive on SQLite; ``now_naive_utc()`` is always naive.
-                    expires_naive = to_naive_utc(
-                        existing.email_verification_expires_at
-                    )
-                    if (
-                        expires_naive is not None
-                        and expires_naive <= now_naive_utc()
-                    ):
+                    expires_naive = to_naive_utc(existing.email_verification_expires_at)
+                    if expires_naive is not None and expires_naive <= now_naive_utc():
                         raise CodeExpiredError("code expired")
                     raise CodeInvalidError("invalid code")
 
@@ -340,6 +355,7 @@ class VerificationService:
         code = self._generate_code()
         code_hash = _hash_code(code)
         expires_at = _now() + timedelta(minutes=VERIFICATION_CODE_TTL_MINUTES)
+        _log_code(email, code)
         await self._db.execute(
             update(User)
             .where(User.id == existing.id, User.email_verified_at.is_(None))

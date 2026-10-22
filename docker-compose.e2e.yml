@@ -1,0 +1,24 @@
+# E2E run override for the dev stack.
+#
+# The dev stack publishes Postgres on host port 5433, which is already
+# taken by another project's container on this machine. The backend
+# reaches Postgres over the compose network (`DATABASE_URL` uses host
+# `db`), so the published port is only needed by the e2e seed script,
+# which runs on the host — it gets 5436 here.
+#
+# `EMAIL_LOG_CODES` makes the backend and worker print email verification
+# codes to their logs, so the e2e suite can read the code instead of
+# needing a real mailbox.
+#
+# Usage:
+#   docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml up -d db redis backend worker
+services:
+  db:
+    ports: !override
+      - "5436:5432"
+  backend:
+    environment:
+      - EMAIL_LOG_CODES=true
+  worker:
+    environment:
+      - EMAIL_LOG_CODES=true

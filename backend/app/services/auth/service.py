@@ -166,10 +166,12 @@ class AuthService:
             raise ValueError("Invalid refresh token")
 
         user = await self._repository.get_by_id(user_id)
-        if (
-            user is None
-            or _password_version_from_payload(payload) != user.password_version
-        ):
+        if user is None:
+            # Ghost session — ``sub`` is the member id, so there is no user
+            # row to describe. The member's auth version stands in for the
+            # user's password version: a PIN rotation kills the session.
+            return await self._refresh_ghost(payload, refresh_token, user_id)
+        if _password_version_from_payload(payload) != user.password_version:
             raise ValueError("Invalid refresh token")
 
         # Rotate: revoke the old refresh-token jti before minting the new
@@ -184,6 +186,48 @@ class AuthService:
             ),
             "refresh_token": create_token(
                 str(user.id),
+                minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
+                token_type="refresh",
+                extra_payload=extra_payload,
+            ),
+        }
+
+    async def _refresh_ghost(
+        self, payload: dict, refresh_token: str, member_id: uuid.UUID
+    ) -> dict[str, str]:
+        """Mint a fresh token pair for a ghost (PIN-only) member.
+
+        The ghost JWT carries the tenant and member ids plus the member's
+        auth version; the refreshed pair keeps the same claims so the
+        member-scoped dependencies resolve it exactly like the original.
+        """
+        from app.models.tenant_member import TenantMember
+
+        member = await SQLAlchemyRepository(TenantMember, self._db).get_by_id(member_id)
+        if member is None:
+            raise ValueError("Invalid refresh token")
+        claimed_version = payload.get("member_auth_version", 0)
+        if member.auth_version != claimed_version:
+            raise ValueError("Invalid refresh token")
+
+        revoke_refresh_token(refresh_token)
+
+        extra_payload = {
+            "tenant_id": str(member.tenant_id),
+            "member_id": str(member.id),
+            "member_auth_version": member.auth_version,
+            "password_version": 0,
+            "ghost": True,
+        }
+        return {
+            "access_token": create_token(
+                str(member.id),
+                minutes=settings.GHOST_JWT_EXPIRE_MINUTES,
+                token_type="access",
+                extra_payload=extra_payload,
+            ),
+            "refresh_token": create_token(
+                str(member.id),
                 minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
                 token_type="refresh",
                 extra_payload=extra_payload,

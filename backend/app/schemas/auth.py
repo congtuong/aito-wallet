@@ -125,6 +125,13 @@ class UserResponse(BaseModel):
     # Email-verification gate. Backwards-compatible: callers that ignore
     # unknown fields stay green; new callers gate write-paths on this bool.
     email_verified: bool = False
+    # Ghost (PIN-only) members have no ``users`` row — their session is
+    # identified by the member row instead. The app shell needs the member
+    # and tenant ids to render the portal session.
+    is_ghost: bool = False
+    member_id: uuid.UUID | None = None
+    tenant_id: uuid.UUID | None = None
+    role: str | None = None
 
     model_config = {"from_attributes": True}
 

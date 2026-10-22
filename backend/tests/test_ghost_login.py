@@ -13,6 +13,7 @@ Covers:
 Rate-limit + lockout counters live on the injected cache backend. Tests
 inject an in-memory implementation so they run without Redis.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -66,7 +67,9 @@ async def _make_tenant_with_member(
 ) -> tuple[Tenant, TenantMember]:
     tenant_repo = SQLAlchemyRepository(Tenant, db_session)
     tenant = await tenant_repo.create(
-        name=f"T-{uuid.uuid4().hex[:6]}", invite_code=uuid.uuid4().hex[:11]
+        name=f"T-{uuid.uuid4().hex[:6]}",
+        invite_code=uuid.uuid4().hex[:11],
+        share_token=str(uuid.uuid4()),
     )
 
     archived_at = None
@@ -92,7 +95,9 @@ async def _make_tenant_with_member(
     return tenant, member
 
 
-async def _audit_rows(db_session: AsyncSession, member_id: uuid.UUID) -> list[ActivityLog]:
+async def _audit_rows(
+    db_session: AsyncSession, member_id: uuid.UUID
+) -> list[ActivityLog]:
     from sqlalchemy import select
 
     stmt = select(ActivityLog).where(
@@ -113,7 +118,7 @@ async def test_ghost_login_success_returns_jwt_pair(
     tenant, member = await _make_tenant_with_member(db_session)
 
     result = await ghost_service.login(
-        share_token="ignored",
+        share_token=str(tenant.share_token),
         member_id=member.id,
         pin=GOOD_PIN,
         ip="127.0.0.1",
@@ -139,6 +144,50 @@ async def test_ghost_login_success_returns_jwt_pair(
 
 
 @pytest.mark.asyncio
+async def test_ghost_login_rejects_foreign_share_token(
+    db_session: AsyncSession, ghost_service: GhostLoginService
+):
+    """A share token that is not the member's tenant token is refused.
+
+    The token is the tenant's public door, so rotating it must invalidate
+    PIN login. The check runs after the PIN so a caller without the right
+    PIN cannot use the error code to probe member ids.
+    """
+    tenant, member = await _make_tenant_with_member(db_session)
+
+    with pytest.raises(GhostLoginError) as exc:
+        await ghost_service.login(
+            share_token=str(uuid.uuid4()),
+            member_id=member.id,
+            pin=GOOD_PIN,
+            ip="127.0.0.1",
+            user_agent="test",
+        )
+    assert exc.value.code == "invalid_share_token"
+
+    rows = await _audit_rows(db_session, member.id)
+    assert rows[-1].changes.get("outcome") == "invalid_share_token"
+
+
+@pytest.mark.asyncio
+async def test_ghost_login_wrong_pin_does_not_leak_share_token_state(
+    db_session: AsyncSession, ghost_service: GhostLoginService
+):
+    """A wrong PIN reports ``invalid_pin`` even when the token is wrong."""
+    tenant, member = await _make_tenant_with_member(db_session)
+
+    with pytest.raises(GhostLoginError) as exc:
+        await ghost_service.login(
+            share_token=str(uuid.uuid4()),
+            member_id=member.id,
+            pin="000000",
+            ip="127.0.0.1",
+            user_agent="test",
+        )
+    assert exc.value.code == "invalid_pin"
+
+
+@pytest.mark.asyncio
 async def test_ghost_login_real_user_member(
     db_session: AsyncSession, ghost_service: GhostLoginService
 ):
@@ -150,12 +199,10 @@ async def test_ghost_login_real_user_member(
         password_hash="h",
         name="Real",
     )
-    tenant, member = await _make_tenant_with_member(
-        db_session, user_id=user.id
-    )
+    tenant, member = await _make_tenant_with_member(db_session, user_id=user.id)
 
     result = await ghost_service.login(
-        share_token="ignored",
+        share_token=str(tenant.share_token),
         member_id=member.id,
         pin=GOOD_PIN,
         ip="127.0.0.1",
@@ -175,7 +222,7 @@ async def test_ghost_login_invalid_pin(db_session, ghost_service):
     tenant, member = await _make_tenant_with_member(db_session)
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin="000000",
             ip="127.0.0.1",
@@ -191,7 +238,7 @@ async def test_ghost_login_archived_member(db_session, ghost_service):
     tenant, member = await _make_tenant_with_member(db_session, archived=True)
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin=GOOD_PIN,
             ip="127.0.0.1",
@@ -205,7 +252,7 @@ async def test_ghost_login_no_pin_set(db_session, ghost_service):
     tenant, member = await _make_tenant_with_member(db_session, pin_hash=None)
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin=GOOD_PIN,
             ip="127.0.0.1",
@@ -224,7 +271,7 @@ async def test_ghost_login_locked(db_session, ghost_service):
     )
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin=GOOD_PIN,
             ip="127.0.0.1",
@@ -237,14 +284,12 @@ async def test_ghost_login_locked(db_session, ghost_service):
 
 
 @pytest.mark.asyncio
-async def test_ghost_login_rate_limited_after_5_failures(
-    db_session, ghost_service
-):
+async def test_ghost_login_rate_limited_after_5_failures(db_session, ghost_service):
     tenant, member = await _make_tenant_with_member(db_session)
     for _ in range(5):
         with pytest.raises(GhostLoginError) as exc:
             await ghost_service.login(
-                share_token="ignored",
+                share_token=str(tenant.share_token),
                 member_id=member.id,
                 pin="000000",
                 ip="127.0.0.1",
@@ -254,7 +299,7 @@ async def test_ghost_login_rate_limited_after_5_failures(
 
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin=GOOD_PIN,  # even right PIN blocked
             ip="127.0.0.1",
@@ -274,19 +319,21 @@ async def test_ghost_login_locked_after_10_failures(db_session, ghost_service):
     for _ in range(9):
         with pytest.raises(GhostLoginError) as exc:
             await ghost_service.login(
-                share_token="ignored",
+                share_token=str(tenant.share_token),
                 member_id=member.id,
                 pin="000000",
                 ip="127.0.0.1",
                 user_agent="test",
             )
         assert exc.value.code == "invalid_pin"
-        await _sliding_window_reset(ghost_service.cache, _rl_key(member.id, "127.0.0.1"))
+        await _sliding_window_reset(
+            ghost_service.cache, _rl_key(member.id, "127.0.0.1")
+        )
 
     # 10th failure: lockout count becomes 10 → flips pin_disabled_at.
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin="000000",
             ip="127.0.0.1",
@@ -303,7 +350,7 @@ async def test_ghost_login_locked_after_10_failures(db_session, ghost_service):
     # Subsequent correct PIN is also locked.
     with pytest.raises(GhostLoginError) as exc:
         await ghost_service.login(
-            share_token="ignored",
+            share_token=str(tenant.share_token),
             member_id=member.id,
             pin=GOOD_PIN,
             ip="127.0.0.1",
@@ -313,15 +360,13 @@ async def test_ghost_login_locked_after_10_failures(db_session, ghost_service):
 
 
 @pytest.mark.asyncio
-async def test_ghost_login_success_clears_failure_window(
-    db_session, ghost_service
-):
+async def test_ghost_login_success_clears_failure_window(db_session, ghost_service):
     tenant, member = await _make_tenant_with_member(db_session)
     # 4 wrong PINs
     for _ in range(4):
         with pytest.raises(GhostLoginError):
             await ghost_service.login(
-                share_token="ignored",
+                share_token=str(tenant.share_token),
                 member_id=member.id,
                 pin="000000",
                 ip="127.0.0.1",
@@ -329,7 +374,7 @@ async def test_ghost_login_success_clears_failure_window(
             )
     # Now right PIN — should succeed and reset the sliding window
     result = await ghost_service.login(
-        share_token="ignored",
+        share_token=str(tenant.share_token),
         member_id=member.id,
         pin=GOOD_PIN,
         ip="127.0.0.1",
@@ -342,7 +387,7 @@ async def test_ghost_login_success_clears_failure_window(
     for _ in range(4):
         with pytest.raises(GhostLoginError) as exc:
             await ghost_service.login(
-                share_token="ignored",
+                share_token=str(tenant.share_token),
                 member_id=member.id,
                 pin="000000",
                 ip="127.0.0.1",
@@ -416,9 +461,7 @@ async def test_get_member_or_user_rejects_tenant_id_mismatch(db_session):
 
 @pytest.mark.asyncio
 async def test_get_member_or_user_rejects_stale_auth_version(db_session):
-    tenant, member = await _make_tenant_with_member(
-        db_session, auth_version=2
-    )
+    tenant, member = await _make_tenant_with_member(db_session, auth_version=2)
 
     extra = {
         "tenant_id": str(tenant.id),
@@ -445,12 +488,8 @@ async def test_get_member_or_user_rejects_stale_auth_version(db_session):
 
 
 @pytest.mark.asyncio
-async def test_refresh_rejects_stale_member_auth_version(
-    db_session, async_client
-):
-    tenant, member = await _make_tenant_with_member(
-        db_session, auth_version=2
-    )
+async def test_refresh_rejects_stale_member_auth_version(db_session, async_client):
+    tenant, member = await _make_tenant_with_member(db_session, auth_version=2)
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
@@ -484,12 +523,8 @@ async def test_refresh_rejects_stale_member_auth_version(
 
 
 @pytest.mark.asyncio
-async def test_refresh_accepts_current_member_auth_version(
-    db_session, async_client
-):
-    tenant, member = await _make_tenant_with_member(
-        db_session, auth_version=2
-    )
+async def test_refresh_accepts_current_member_auth_version(db_session, async_client):
+    tenant, member = await _make_tenant_with_member(db_session, auth_version=2)
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
@@ -517,6 +552,126 @@ async def test_refresh_accepts_current_member_auth_version(
         "/api/auth/refresh", json={"refresh_token": refresh_token}
     )
     assert response.status_code == 200, response.text
+
+
+# ---------- ghost session: /auth/me, /api/tenants, refresh ----------
+
+
+@pytest.mark.asyncio
+async def test_ghost_session_describes_member_on_auth_me(db_session, async_client):
+    """A ghost token resolves to the member row on ``/api/auth/me``."""
+    tenant, member = await _make_tenant_with_member(db_session)
+
+    result = await GhostLoginService(db_session, cache=InMemoryCacheService()).login(
+        share_token=str(tenant.share_token),
+        member_id=member.id,
+        pin=GOOD_PIN,
+        ip="127.0.0.1",
+        user_agent="test",
+    )
+
+    response = await async_client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {result['access_token']}"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["is_ghost"] is True
+    assert body["member_id"] == str(member.id)
+    assert body["tenant_id"] == str(tenant.id)
+    assert body["name"] == member.name
+    assert body["email"] == ""
+
+
+@pytest.mark.asyncio
+async def test_ghost_session_lists_only_own_tenant(db_session, async_client):
+    """``/api/tenants`` returns the ghost's tenant and nothing else."""
+    tenant, member = await _make_tenant_with_member(db_session)
+
+    # A second tenant the ghost is not a member of.
+    other = await SQLAlchemyRepository(Tenant, db_session).create(
+        name=f"T-{uuid.uuid4().hex[:6]}", invite_code=uuid.uuid4().hex[:11]
+    )
+
+    result = await GhostLoginService(db_session, cache=InMemoryCacheService()).login(
+        share_token=str(tenant.share_token),
+        member_id=member.id,
+        pin=GOOD_PIN,
+        ip="127.0.0.1",
+        user_agent="test",
+    )
+
+    response = await async_client.get(
+        "/api/tenants",
+        headers={"Authorization": f"Bearer {result['access_token']}"},
+    )
+    assert response.status_code == 200, response.text
+    ids = [t["id"] for t in response.json()]
+    assert ids == [str(tenant.id)]
+    assert str(other.id) not in ids
+
+
+@pytest.mark.asyncio
+async def test_ghost_refresh_token_rotates_to_a_working_pair(db_session, async_client):
+    """A ghost refresh token must rotate, not 401 — otherwise the session
+    dies on the first token refresh."""
+    tenant, member = await _make_tenant_with_member(db_session)
+
+    result = await GhostLoginService(db_session, cache=InMemoryCacheService()).login(
+        share_token=str(tenant.share_token),
+        member_id=member.id,
+        pin=GOOD_PIN,
+        ip="127.0.0.1",
+        user_agent="test",
+    )
+
+    response = await async_client.post(
+        "/api/auth/refresh", json={"refresh_token": result["refresh_token"]}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["member_id"] == str(member.id)
+    assert body["tenant_id"] == str(tenant.id)
+    assert body["user_id"] is None
+
+    # The rotated access token still resolves the ghost session.
+    me = await async_client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+    )
+    assert me.status_code == 200, me.text
+    assert me.json()["is_ghost"] is True
+
+
+@pytest.mark.asyncio
+async def test_ghost_refresh_rejects_stale_member_auth_version(
+    db_session, async_client
+):
+    """A PIN rotation (auth_version bump) kills the outstanding refresh token."""
+    tenant, member = await _make_tenant_with_member(db_session, auth_version=3)
+
+    extra = {
+        "password_version": 0,
+        "tenant_id": str(tenant.id),
+        "member_id": str(member.id),
+        "member_auth_version": 1,  # stale
+        "ghost": True,
+    }
+    refresh_token = create_token(
+        str(member.id),
+        minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
+        token_type="refresh",
+        extra_payload=extra,
+    )
+
+    response = await async_client.post(
+        "/api/auth/refresh", json={"refresh_token": refresh_token}
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] in (
+        "Member session invalidated",
+        "Invalid refresh token",
+    )
 
 
 # ---------- verify_member_auth_version helper ----------

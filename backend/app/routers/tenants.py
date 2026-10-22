@@ -15,11 +15,16 @@ from app.schemas.tenant import (
 )
 from app.services.tenants.service import TenantService
 from app.services.auth.errors import PinRequiredError
-from app.shared.dependencies import get_current_user, get_admin_member
+from app.shared.dependencies import (
+    SessionContext,
+    get_admin_member,
+    get_current_user,
+    get_session_context,
+)
 from app.dependencies import requires_verified_email
 from app.shared.repository import SQLAlchemyRepository
 from app.shared.time import now_utc
-from app.models import User, TenantMember, TenantGroupLinkToken
+from app.models import Tenant, User, TenantMember, TenantGroupLinkToken
 from app.schemas.tenant_telegram_group import TenantGroupLinkTokenResponse
 
 router = APIRouter(prefix="/api/tenants", tags=["tenants"])
@@ -50,7 +55,7 @@ async def create_tenant(
 
 @router.get("", response_model=list[TenantListResponse])
 async def list_my_tenants(
-    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[SessionContext, Depends(get_session_context)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """List all tenants the current user is a member of.
@@ -59,7 +64,27 @@ async def list_my_tenants(
     session can call this endpoint, so exposing every tenant's invite code
     would let a member enumerate other tenants' join codes. Use the
     single-tenant GET (`/api/tenants/{id}`) when the invite code is needed.
+
+    A ghost (PIN-only) member belongs to exactly one tenant, so the list
+    holds that tenant.
     """
+    if session.member is not None:
+        tenant = await SQLAlchemyRepository(Tenant, db).get_by_id(
+            session.member.tenant_id
+        )
+        if tenant is None:
+            return []
+        return [
+            TenantListResponse(
+                id=tenant.id,
+                name=tenant.name,
+                has_pin=tenant.invite_pin is not None,
+                created_at=tenant.created_at.isoformat(),
+            )
+        ]
+
+    current_user = session.user
+    assert current_user is not None  # get_session_context guarantees one of the two
     service = TenantService(db)
     tenants = await service.list_for_user(current_user.id)
     return [
@@ -76,10 +101,15 @@ async def list_my_tenants(
 @router.get("/{tenant_id}", response_model=TenantResponse)
 async def get_tenant(
     tenant_id: uuid.UUID,
-    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[SessionContext, Depends(get_session_context)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Get a single tenant by ID."""
+    if session.member is not None and session.member.tenant_id != tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tenant not found",
+        )
     service = TenantService(db)
     tenant = await service.tenant_repo.get_by_id(tenant_id)
     if not tenant:

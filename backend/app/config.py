@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     REDIS_PORT: int = 6379
     EMAIL_ENABLED: bool = False
     EMAIL_FROM: str = "noreply@example.com"
+    # Networks whose requests may carry a trusted ``X-Forwarded-For``
+    # header. The API is served through nginx, so the peer address is the
+    # proxy — the real client address is read from the header, but only
+    # when the peer is one of these networks. Empty means "trust nobody"
+    # and the peer address is used as-is.
+    TRUSTED_PROXY_CIDRS: str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    # Dev/test convenience: log email verification codes to stdout so an
+    # automated run can read the code from the container logs instead of a
+    # real mailbox. Never enable this outside local/dev environments.
+    EMAIL_LOG_CODES: bool = False
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
     SMTP_USERNAME: str | None = None

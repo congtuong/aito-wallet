@@ -15,12 +15,14 @@ FastAPI backend for CourtPay. It owns authentication, tenant and member manageme
 | `uv.lock` | Locked Python dependency graph for uv |
 | `app/main.py` | FastAPI app setup, CORS, router registration, and `/health` |
 | `tests/conftest.py` | Shared backend test fixtures and SQLite compatibility setup |
+| `e2e/README.md` | Live-stack e2e suite (real HTTP against a running dev stack) |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
 | `app/` | Application code: models, schemas, routers, services, auth, and shared infrastructure |
 | `tests/` | Backend pytest suite covering services, routers, security, and integration behavior |
+| `e2e/` | Live-stack e2e suite — real HTTP against a running dev stack, not part of the default pytest run |
 | `alembic/` | Database migration scripts |
 
 ## For AI Agents
@@ -35,6 +37,7 @@ FastAPI backend for CourtPay. It owns authentication, tenant and member manageme
 ### Testing Requirements
 - Full backend suite: `uv run pytest`
 - Coverage run: `uv run pytest --cov=app --cov-report=term-missing`
+- Live-stack e2e suite: `uv run pytest e2e -q` (needs `docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml up -d db redis backend worker`)
 - Prefer router tests for API contract changes and service tests for domain-logic changes.
 - Keep multi-tenant and auth/ghost boundaries covered when changing access rules.
 

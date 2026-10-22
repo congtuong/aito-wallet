@@ -1,11 +1,9 @@
 import asyncio
 import os
-import sys
 import uuid
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import Text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.types import UserDefinedType
 
@@ -18,12 +16,11 @@ os.environ.setdefault(
 os.environ.setdefault("JWT_ALGORITHM", "HS256")
 os.environ.setdefault("JWT_EXPIRE_MINUTES", "1440")
 os.environ.setdefault("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
-os.environ.setdefault(
-    "CORS_ORIGINS", "http://localhost:3000,http://localhost"
-)
+os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000,http://localhost")
 
 # Monkey-patch the settings before app modules are imported
 import app.config
+
 
 # Create a test settings class with the correct attribute names
 class _TestSettings:
@@ -36,8 +33,12 @@ class _TestSettings:
             "REFRESH_JWT_SECRET", "refresh-test-secret-for-testing-32-chars-min-aaaa"
         )
         self.JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "1440"))
-        self.REFRESH_TOKEN_EXPIRE_MINUTES = int(os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080"))
-        self.GHOST_JWT_EXPIRE_MINUTES = int(os.environ.get("GHOST_JWT_EXPIRE_MINUTES", "480"))
+        self.REFRESH_TOKEN_EXPIRE_MINUTES = int(
+            os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
+        )
+        self.GHOST_JWT_EXPIRE_MINUTES = int(
+            os.environ.get("GHOST_JWT_EXPIRE_MINUTES", "480")
+        )
         self.JWT_ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
         self.CORS_ORIGINS = "http://localhost:3000"
         self.TELEGRAM_BOT_TOKEN = None
@@ -46,6 +47,10 @@ class _TestSettings:
         self.REDIS_PORT = 6379
         self.EMAIL_ENABLED = False
         self.EMAIL_FROM = "noreply@example.com"
+        self.EMAIL_LOG_CODES = False
+        # No trusted proxies in the offline suite: a request that carries
+        # an X-Forwarded-For header must not have it believed.
+        self.TRUSTED_PROXY_CIDRS = ""
         self.SMTP_HOST = None
         self.SMTP_PORT = 587
         self.SMTP_USERNAME = None
@@ -60,6 +65,7 @@ class _TestSettings:
         self.jwt_expiration_minutes = self.JWT_EXPIRE_MINUTES
         self.jwt_secret = self.JWT_SECRET
         self.jwt_algorithm = self.JWT_ALGORITHM
+
 
 # Replace the settings object
 app.config.settings = _TestSettings()
@@ -81,6 +87,7 @@ class UUID(UserDefinedType):
             if value is None:
                 return None
             return value.hex if hasattr(value, "hex") else str(value)
+
         return process
 
     def result_processor(self, dialect, coltype):
@@ -93,6 +100,7 @@ class UUID(UserDefinedType):
                 return uuid.UUID(value)
             except ValueError:
                 return uuid.UUID(value)
+
         return process
 
 
@@ -132,9 +140,7 @@ def _register_sqlite_functions(dbapi_connection, connection_record):
                     month=1, day=1, hour=0, minute=0, second=0, microsecond=0
                 ).isoformat()
             if precision == "day":
-                return dt.replace(
-                    hour=0, minute=0, second=0, microsecond=0
-                ).isoformat()
+                return dt.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
             return dt.isoformat()
         except (ValueError, TypeError):
             return dt_str
@@ -162,21 +168,6 @@ def event_loop():
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
     # Import all models to ensure they're registered with Base
-    from app.models import (
-        activity_log,
-        cash_out,
-        cash_out_note,
-        notification,
-        payment,
-        tenant,
-        tenant_member,
-        transfer,
-        user,
-        recurring_cash_out,
-        cash_out_note,
-        settlement,
-        password_reset_token,
-    )
     from sqlalchemy.dialects.postgresql import JSONB
 
     # Replace Uuid with our custom UUID type for SQLite
@@ -329,7 +320,9 @@ async def test_tenant(db_session: AsyncSession) -> Tenant:
 
 
 @pytest_asyncio.fixture
-async def admin_member(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> TenantMember:
+async def admin_member(
+    db_session: AsyncSession, test_tenant: Tenant, test_user: User
+) -> TenantMember:
     """Create an admin member"""
     member = TenantMember(
         id=uuid.uuid4(),
@@ -346,7 +339,9 @@ async def admin_member(db_session: AsyncSession, test_tenant: Tenant, test_user:
 
 
 @pytest_asyncio.fixture
-async def regular_member(db_session: AsyncSession, test_tenant: Tenant, test_user: User) -> TenantMember:
+async def regular_member(
+    db_session: AsyncSession, test_tenant: Tenant, test_user: User
+) -> TenantMember:
     """Create a regular member"""
     member = TenantMember(
         id=uuid.uuid4(),
@@ -410,6 +405,7 @@ async def register_user_via_api(
     from app.services.auth.verification_service import VerificationService
 
     if monkeypatch is not None:
+
         async def noop_send_email(self, *, to_email, name, code):
             return None
 

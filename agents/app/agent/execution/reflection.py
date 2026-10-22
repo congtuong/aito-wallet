@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -291,10 +292,43 @@ async def reflect_on_run(
     agent: Any = None,
     session: Any = None,
     **kwargs: Any,
-) -> None:
-    """Post-hook: append reflection, patch prefs, write trace, ingest cortexmem."""
+) -> Any:
+    """Post-hook: append reflection, patch prefs, write trace, ingest cortexmem.
+
+    The work runs in the background: writing the profile and ingesting
+    the memory costs an embedding call and an extraction call, and the
+    user is waiting for the answer, not for the bookkeeping.
+    """
     if agent is None:
-        return
+        return None
+    try:
+        task = asyncio.get_running_loop().create_task(
+            _reflect_in_background(run_output, agent, session)
+        )
+    except RuntimeError:  # no running loop (tests)
+        await _reflect_in_background(run_output, agent, session)
+        return None
+    return task
+
+
+async def _reflect_in_background(
+    run_output: Any,
+    agent: Any,
+    session: Any,
+) -> None:
+    """The reflection itself. Failures are logged, never raised."""
+    try:
+        await _reflect(run_output, agent, session)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("reflection failed: %s", exc)
+
+
+async def _reflect(
+    run_output: Any,
+    agent: Any,
+    session: Any,
+) -> None:
+    """Append the reflection, patch the prefs, write the trace, ingest memory."""
     if not hasattr(agent, "session_state") or agent.session_state is None:
         agent.session_state = {}
 
@@ -350,7 +384,9 @@ async def _cortexmem_ingest(
                 run_data=run_data,
                 member_id=str(member_id or ""),
                 tenant_id=str(tenant_id or ""),
-                llm_extract=llm_extractor,
+                llm_extract=(
+                    llm_extractor.extract_semantic if llm_extractor is not None else None
+                ),
             )
 
         # b. GhostMemory for failure → recovery (only if plan exists)
@@ -422,7 +458,9 @@ async def _cortexmem_ingest(
                     )
     except Exception as exc:
         # cortexmem failure is non-fatal: log + continue
-        _log.warning("cortexmem ingest failed for user=%s: %s", user_id, exc)
+        _log.warning(
+            "cortexmem ingest failed for user=%s: %r", user_id, exc, exc_info=True
+        )
 
 
 # ---- cortexmem failure / workflow / ghost-pattern helpers ----

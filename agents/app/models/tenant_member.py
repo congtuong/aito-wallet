@@ -14,4 +14,11 @@ class TenantMember(Base, BaseMixin):
     balance: Mapped[int] = mapped_column(Integer, default=0)
     role: Mapped[str] = mapped_column(String, default="member")
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    pin: Mapped[str | None] = mapped_column(String, nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The PIN columns replaced the old plain ``pin`` column (alembic 037).
+    # Keeping the old name here made every ORM query on this table fail
+    # with "column tenant_members.pin does not exist".
+    pin_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    pin_disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    auth_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

@@ -65,7 +65,7 @@ async def _seed_tenant(db, name: str = "Tennis Club") -> tuple[Tenant, TenantMem
         tenant_id=tenant.id,
         name="Alice",
         role="admin",
-        pin="1234",
+        pin_hash="1234",
     )
     db.add(member)
     await db.flush()
@@ -359,7 +359,7 @@ async def test_squat_prevention_in_real_db(db_session):
         tenant_id=tenant_b.id,
         name="Bob",
         role="admin",
-        pin="5678",
+        pin_hash="5678",
     )
     db_session.add(member_b)
     await db_session.commit()

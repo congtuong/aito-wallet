@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from typing import Any
@@ -13,10 +14,18 @@ from fastapi import HTTPException, Request
 
 from app.agent.factory import create_agent
 from app.agent.agui.auth import AuthUser
+from app.agent.routing import (
+    Route,
+    is_continuation,
+    is_detail_followup,
+    route_message,
+)
 from app.agent.session import get_or_create_session
 from app.auth import verify_tenant_member
 from app.config import settings
 from app.database import async_session_maker
+
+logger = logging.getLogger(__name__)
 
 
 # Per-session Agno Agent cache. CopilotKit re-enters `create_agui_agent` for every
@@ -39,17 +48,28 @@ _AGENT_CACHE_TTL_SECONDS = 300.0
 _AGENT_CACHE: dict[tuple, tuple[float, str, Agent]] = {}
 _AGENT_LOCKS: dict[tuple, asyncio.Lock] = {}
 
+# The module of the last turn, per session. A confirmation ("ok thêm đi")
+# carries no keyword of its own, so the router keeps the module of the
+# turn it confirms — without that the assistant loses the write tools
+# exactly when the user says "go ahead".
+_LAST_MODULE: dict[str, str] = {}
+
 
 def _cache_key(
     *,
     session_id: str,
     telegram_chat_id: str | None,
     user_id: str | None,
+    module: str | None,
 ) -> tuple:
+    # The module is part of the key: the agent exposes only the tools of
+    # the routed module, so a turn that routes elsewhere needs its own
+    # agent instance.
     return (
         session_id,
         telegram_chat_id or "",
         user_id or "",
+        module or "",
         settings.LLM_PROVIDER,
         settings.LLM_MODEL,
         settings.MCP_URL,
@@ -71,6 +91,28 @@ def _housekeep_cache(now: float) -> None:
     for k in expired:
         _AGENT_CACHE.pop(k, None)
         # Locks for removed keys are harmless; leave in place.
+
+
+def _latest_user_message(run_input: RunAgentInput) -> str:
+    """The text of the newest user message in the run input."""
+    messages = getattr(run_input, "messages", None) or []
+    for message in reversed(messages):
+        role = getattr(message, "role", None)
+        if role != "user":
+            continue
+        content = getattr(message, "content", None)
+        if isinstance(content, str) and content.strip():
+            return content
+        if isinstance(content, list):
+            parts = [
+                part.get("text", "")
+                for part in content
+                if isinstance(part, dict)
+            ]
+            joined = "".join(parts).strip()
+            if joined:
+                return joined
+    return ""
 
 
 def _extract_tenant_id(run_input: RunAgentInput, request: Request) -> str:
@@ -115,6 +157,7 @@ async def create_agui_agent(
         )
 
         member_id = str(membership["member_id"])
+        member_name = membership.get("member_name")
 
         # Reuse existing session for this member (stable session affinity)
         # instead of blindly trusting CopilotKit's ephemeral thread_id
@@ -127,6 +170,35 @@ async def create_agui_agent(
         await db.commit()
 
         session_id = str(session.id)
+
+        # Route the message now that the session (and therefore the
+        # previous turn's module) is known. A confirmation carries no
+        # keyword of its own, so it keeps the module of the turn it
+        # confirms — otherwise the assistant loses the write tools
+        # exactly when the user says "go ahead".
+        message = _latest_user_message(run_input)
+        route = route_message(message)
+        previous_module = _LAST_MODULE.get(session_id, "")
+        if route.module is None and (is_continuation(message) or is_detail_followup(message)):
+            previous = previous_module
+            if previous:
+                continued = route_message(previous)
+                route = Route(
+                    module=previous,
+                    tools=continued.tools,
+                    rules=continued.rules,
+                    confidence="continued",
+                )
+        # Remember the module of this turn — including "no module" — so a
+        # confirmation never inherits the module of an older turn.
+        _LAST_MODULE[session_id] = route.module or ""
+        logger.info(
+            "AGUI route: module=%s confidence=%s tools=%d message=%r",
+            route.module,
+            route.confidence,
+            len(route.tools),
+            message[:80],
+        )
         user_id = current_user.user_id
         # Telegram channel is only known when routing through the Telegram bot;
         # AGUI requests always have None here.
@@ -135,6 +207,7 @@ async def create_agui_agent(
             session_id=session_id,
             telegram_chat_id=telegram_chat_id,
             user_id=user_id,
+            module=route.module,
         )
 
         now = time.monotonic()
@@ -163,7 +236,17 @@ async def create_agui_agent(
                 db=db,
                 user_id=user_id,
                 telegram_chat_id=telegram_chat_id,
+                route=route,
+                member_name=member_name,
             )
+            try:
+                exposed = []
+                for tool in getattr(agent, "tools", []) or []:
+                    for name in (getattr(tool, "functions", {}) or {}):
+                        exposed.append(name)
+                logger.info("AGUI exposed tools (%d): %s", len(exposed), ", ".join(exposed))
+            except Exception:  # noqa: BLE001
+                pass
             _AGENT_CACHE[key] = (time.monotonic(), tenant_id, agent)
             _housekeep_cache(time.monotonic())
             return agent

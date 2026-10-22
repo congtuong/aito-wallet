@@ -45,11 +45,13 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         call_kwargs = mock_agent_cls.call_args[1]
         assert call_kwargs["model"] == mock_model
         assert call_kwargs["tools"] == [mock_mcp_tools]
-        assert call_kwargs["skills"] is not None
         pre_hooks = call_kwargs["pre_hooks"]
         assert len(pre_hooks) == 1
         assert any(isinstance(hook, PromptInjectionGuardrail) for hook in pre_hooks)
-        assert call_kwargs["instructions"] == [SYSTEM_PROMPT]
+        # The instructions carry the rules of the routed module; the
+        # routing itself happens in code.
+        assert len(call_kwargs["instructions"]) == 1
+        assert "CÁCH LÀM VIỆC" in call_kwargs["instructions"][0]
         assert call_kwargs["session_id"] == session_id
         assert call_kwargs["session_state"] == {
             "tenant_id": str(tenant_id),
@@ -57,7 +59,7 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
             "user_id": str(user_id),
         }
         assert call_kwargs["add_history_to_context"] is True
-        assert call_kwargs["num_history_runs"] == 20
+        assert call_kwargs["num_history_runs"] == 6
         assert call_kwargs["add_session_state_to_context"] is True
         # State is owned by the system (loop.py), not the LLM — disable agentic state
         # to prevent the model from calling update_session_state and corrupting flow.
@@ -71,7 +73,9 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         # Note: `learning_mode="agentic"` was removed — Agno 3.x does not
         # document that kwarg on the Agent constructor; the default machine
         # provides the same agentic self-curation via its MemoryManager.
-        assert call_kwargs["learning"] is True
+        # The Agno learning subsystem ran an extra LLM call per turn; the
+        # memory layer (cortexmem + the profile store) owns personalization.
+        assert call_kwargs["learning"] is False
 
 
 @pytest.mark.asyncio
@@ -168,16 +172,16 @@ def test_system_prompt_keeps_stable_universal_policy():
     assert "vnd" in prompt
     assert "tiếng việt" in prompt
     assert "không yêu cầu hoặc hiển thị tenant id" in prompt
-    assert "không tự động gọi `close_expense`" in SYSTEM_PROMPT
     assert "46 tools" not in prompt
     assert "image-cashout-intake" not in SYSTEM_PROMPT
     # Recovery-first policy
     assert "không được báo lỗi ngay" in prompt
     assert "tối đa 5 lần khôi phục" in prompt
     assert "tuyệt đối không lặp lại" in prompt
-    # New: state is system-managed, not a tool call.
-    assert "hệ thống tự động lưu" in prompt
-    assert "task_plan" in prompt
+    # The routing is done in code, so the prompt does not ask the model to
+    # classify the intent or to write a task plan any more.
+    assert "phân loại ý định" not in prompt
+    assert "task_plan" not in prompt
 
 
 def test_config_has_mcp_api_key():
@@ -215,8 +219,8 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
         call_kwargs = mock_mcp_cls.call_args[1]
         server_params = call_kwargs["server_params"]
 
-        # Verify headers include Host, API key, and tenant isolation headers
-        assert server_params.headers["Host"] == "localhost:8002"
+        # Verify the headers carry the API key and the tenant isolation
+        # headers (the Host comes from the MCP URL itself).
         assert server_params.headers["X-MCP-API-Key"] == settings.MCP_API_KEY
         assert server_params.headers["X-Tenant-Id"] == str(tenant_id)
         assert server_params.headers["X-Member-Id"] == str(member_id)

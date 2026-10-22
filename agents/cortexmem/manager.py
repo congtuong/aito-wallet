@@ -44,6 +44,17 @@ class MemoryManager:
             embeddings = await self._embedder.embed_batch(texts_to_embed)
             for idx, emb in zip(doc_indices, embeddings):
                 docs[idx]["embedding"] = emb
+            # The procedural channel stores a compact hash-based behaviour
+            # vector; it is padded to the embedder's dimension so every
+            # collection holds vectors of the same size.
+            dimension = len(embeddings[0]) if embeddings else 0
+            if dimension:
+                for doc in docs:
+                    vector = doc.get("embedding")
+                    if vector and len(vector) != dimension:
+                        doc["embedding"] = list(vector) + [0.0] * (
+                            dimension - len(vector)
+                        )
 
         # Store per collection
         collection_map = {
@@ -51,6 +62,26 @@ class MemoryManager:
             "semantic": "cortex_semantic",
             "episodic": "cortex_episodic",
         }
+
+        # The collections have to exist before the first upsert, otherwise
+        # Qdrant answers 404 and the memory is silently dropped.
+        #
+        # Each collection has its own vector size: the procedural channel
+        # stores a compact hash-based behaviour vector, the other two store
+        # the embedder's vectors.
+        sizes: dict[str, int] = {}
+        for doc in docs:
+            collection = collection_map.get(doc["metadata"]["channel"])
+            embedding = doc.get("embedding") or []
+            if collection and embedding and collection not in sizes:
+                sizes[collection] = len(embedding)
+        for collection in set(collection_map.values()):
+            try:
+                await self._store.ensure_collection(
+                    collection, sizes.get(collection, 1536)
+                )
+            except Exception:  # noqa: BLE001
+                pass
 
         for doc in docs:
             channel = doc["metadata"]["channel"]

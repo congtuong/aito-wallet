@@ -7,6 +7,7 @@ from app.models.user_api_key import UserApiKey
 
 from app.models.tenant import Tenant
 from app.models.tenant_member import TenantMember
+from app.models.user import User
 from app.models.telegram_link_token import TelegramLinkToken
 from app.models.evolution import ExecutionTrace, ProposedMutation
 from app.models.tenant_telegram_group import (
@@ -23,6 +24,7 @@ __all__ = [
     "UserApiKey",
     "Tenant",
     "TenantMember",
+    "User",
     "TelegramLinkToken",
     "ExecutionTrace",
     "ProposedMutation",

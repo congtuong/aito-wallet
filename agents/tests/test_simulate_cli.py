@@ -134,7 +134,7 @@ def test_run_cli_returns_two_on_setup_error(tmp_path: Path):
         '{"id":"a","description":"a","turns":[{"user_msg":"hi","must_call":["create_expense"]}]}'
     )
 
-    async def _run_one(scenario, db, *, model=None):
+    async def _run_one(scenario, db, *, model=None, tenant_id=None, member_id=None):
         raise cli.SetupError("no owner in db")
 
     with patch.object(cli, "run_one", side_effect=_run_one):

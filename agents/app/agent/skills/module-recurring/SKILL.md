@@ -11,7 +11,7 @@ allowed-tools: [create_recurring, list_recurring, execute_recurring, toggle_recu
 - Run: `execute_recurring` mới tạo expense open.
 
 ## Routing (NO skip)
-- "đặt lịch ... Tạo đi" + đủ required (title, category, total_amount, cron_pattern, paid_by_name, participant_names) → `create_recurring(...)` NGAY turn đó. KHÔNG list_recurring trước.
+- "đặt lịch ... Tạo đi" + đủ required (title, category, total_amount, cron_pattern, paid_by_name, participant_names) → `list_recurring(active=true)` để KHÔNG tạo trùng template, rồi `create_recurring(...)` NGAY turn đó nếu chưa có template tương ứng.
 - "liệt kê recurring" / "recurring nào" → `list_recurring(active=true|false)`.
 - "chạy recurring X" → `execute_recurring(recurring_id=last_recurring_id)`.
 - "tạm dừng recurring" → `toggle_recurring(recurring_id=..., active=false)`.

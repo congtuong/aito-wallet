@@ -15,9 +15,12 @@ Public surface:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -129,6 +132,13 @@ def load_scenarios(paths: list[Path]) -> list[Scenario]:
 # ---- assertion logic ----
 
 def _tool_name(t: Any) -> str:
+    """The name of a tool call.
+
+    Accepts a plain string (the AG-UI event carries the name directly)
+    and the tool objects the in-process runner produces.
+    """
+    if isinstance(t, str):
+        return t
     return getattr(t, "tool_name", None) or "?"
 
 
@@ -311,12 +321,191 @@ async def cleanup(db: Any, prefix: str, own_tenant_id: str | None = None) -> Non
     _log.debug("cleanup done for prefix=%s across %d tables", prefix, attempted)
 
 
-# ---- driver (phase 02 uses) ----
+# ---- driver ----
 
-async def run_scenario(scenario: Scenario, db: Any, *, model: str | None = None):
-    """Execute a scenario's turns sequentially via create_agent.
+AGUI_URL = os.environ.get("AGUI_URL", "http://localhost:8001/agui")
 
-    Implementation deferred to phase 02 (real-LLM smoke). This stub keeps
-    import-time surface stable for tests.
+
+@dataclass
+class TurnOutcome:
+    """What one turn of a scenario did."""
+
+    user_msg: str
+    tools: list[str]
+    text: str
+    duration_s: float
+    error: str | None = None
+
+
+@dataclass
+class ScenarioOutcome:
+    """The result of running a scenario against the live agent."""
+
+    scenario_id: str
+    turns: list[TurnOutcome]
+    failures: list[AssertionFailure]
+
+    @property
+    def passed(self) -> bool:
+        return not self.failures and all(t.error is None for t in self.turns)
+
+    @property
+    def tools_called(self) -> list[str]:
+        return [tool for turn in self.turns for tool in turn.tools]
+
+    @property
+    def duration_s(self) -> float:
+        return sum(turn.duration_s for turn in self.turns)
+
+
+async def _auth_token(member_id: str) -> str:
+    """Mint a JWT for the member, the way the backend would."""
+    import jwt
+
+    from app.config import settings
+
+    user_id = await _user_id_for_member(member_id)
+    if user_id is None:
+        raise SetupError(f"member {member_id} has no linked user — cannot authenticate")
+    return jwt.encode(
+        {"sub": user_id, "exp": int(time.time()) + 3600},
+        settings.JWT_SECRET,
+        algorithm="HS256",
+    )
+
+
+async def _user_id_for_member(member_id: str) -> str | None:
+    """The user id behind a member row, read with raw SQL.
+
+    The agents service keeps its own model classes; raw SQL keeps this
+    harness independent of their sync with the live schema.
     """
-    raise NotImplementedError("run_scenario wired in phase 02")
+    from sqlalchemy import text
+
+    from app.database import async_session_maker
+
+    async with async_session_maker() as db:
+        result = await db.execute(
+            text("SELECT user_id FROM tenant_members WHERE id = :mid"),
+            {"mid": member_id},
+        )
+        row = result.fetchone()
+        return str(row[0]) if row and row[0] else None
+
+
+async def _drive_turn(
+    client: httpx.AsyncClient,
+    *,
+    tenant_id: str,
+    thread_id: str,
+    user_msg: str,
+    token: str,
+    images: list[str] | None = None,
+) -> tuple[list[str], str, float, str | None]:
+    """Send one message to the AG-UI endpoint and read what happened.
+
+    Returns (tool names, assistant text, seconds, error). The endpoint is
+    the same one the frontend uses, so the routing, the tool scoping and
+    the prompt are all exercised as they are in production.
+    """
+    body = {
+        "threadId": thread_id,
+        "runId": str(uuid.uuid4()),
+        "state": {"tenant_id": tenant_id},
+        "messages": [{"id": str(uuid.uuid4()), "role": "user", "content": user_msg}],
+        "tools": [],
+        "context": [],
+        "forwardedProps": {},
+    }
+    headers = {"Authorization": f"Bearer {token}"}
+    tools: list[str] = []
+    text_parts: list[str] = []
+    error: str | None = None
+    started = time.perf_counter()
+
+    try:
+        async with client.stream("POST", AGUI_URL, json=body, headers=headers, timeout=180.0) as response:
+            if response.status_code != 200:
+                payload = await response.aread()
+                return tools, "", time.perf_counter() - started, (
+                    f"HTTP {response.status_code}: {payload[:200]!r}"
+                )
+            async for line in response.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                try:
+                    event = json.loads(line[6:])
+                except json.JSONDecodeError:
+                    continue
+                kind = event.get("type")
+                if kind == "TOOL_CALL_START":
+                    tools.append(event.get("toolCallName") or "?")
+                elif kind == "TOOL_CALL_RESULT":
+                    delta = event.get("delta")
+                    if isinstance(delta, str):
+                        text_parts.append("")
+                elif kind == "TEXT_MESSAGE_CONTENT":
+                    delta = event.get("delta")
+                    if isinstance(delta, str):
+                        text_parts.append(delta)
+                    elif isinstance(delta, dict) and delta.get("content"):
+                        text_parts.append(delta["content"])
+                elif kind == "RUN_ERROR":
+                    error = str(event.get("message"))[:200]
+    except Exception as exc:  # noqa: BLE001
+        error = f"{type(exc).__name__}: {str(exc)[:200]}"
+
+    return tools, "".join(text_parts).strip(), time.perf_counter() - started, error
+
+
+async def run_scenario(
+    scenario: Scenario,
+    db: Any,
+    *,
+    model: str | None = None,
+    tenant_id: str | None = None,
+    member_id: str | None = None,
+):
+    """Execute a scenario's turns against the live agent.
+
+    Each turn is sent to the AG-UI endpoint the frontend uses, so the
+    routing, the tool scoping and the prompt are the production ones.
+    The tool trace is then checked against the scenario's expectations.
+    """
+    import httpx
+
+    tenant = tenant_id or (await setup_tenant(db))[0]
+    member = member_id or (await setup_tenant(db))[1]
+    token = await _auth_token(member)
+
+    turn_outcomes: list[TurnOutcome] = []
+    trace: dict[str, list[str]] = {}
+
+    async with httpx.AsyncClient() as client:
+        thread_id = f"sim-{scenario.id}-{uuid.uuid4().hex[:8]}"
+        for index, turn in enumerate(scenario.turns):
+            tools, text, duration, error = await _drive_turn(
+                client,
+                tenant_id=str(tenant),
+                thread_id=thread_id,
+                user_msg=turn.user_msg,
+                token=token,
+                images=turn.images or None,
+            )
+            trace[f"{scenario.id}/{index}"] = tools
+            turn_outcomes.append(
+                TurnOutcome(
+                    user_msg=turn.user_msg,
+                    tools=tools,
+                    text=text,
+                    duration_s=duration,
+                    error=error,
+                )
+            )
+
+    failures = assert_trace(trace, scenario)
+    return ScenarioOutcome(
+        scenario_id=scenario.id,
+        turns=turn_outcomes,
+        failures=failures,
+    )

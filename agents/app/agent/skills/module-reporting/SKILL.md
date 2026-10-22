@@ -7,7 +7,7 @@ allowed-tools: [get_summary, get_monthly_report, list_expenses, get_debt_summary
 # Module Reporting
 
 ## Routing
-- "tổng kết" / "tổng quan" / "summary" → `get_summary()` (no params).
+- "tổng kết" / "tổng quan" / "summary" → `get_summary()` (no params). "tổng quan chi phí tuần này" cũng là `get_summary()` — KHÔNG gọi `list_expenses` thay cho nó.
 - "báo cáo tháng X năm YYYY" → `get_monthly_report(month="YYYY-MM")`. **PHẢI truyền month.**
   - "tháng 9 năm 2026" → `month="2026-09"`.
   - "tháng trước" → compute prev month.

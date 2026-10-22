@@ -63,22 +63,27 @@ class PostgresUserProfileStore:
         user_uuid = uuid.UUID(user_id)
         profile = profile.model_copy(deep=True)
         profile.version += 1
-        profile.updated_at = datetime.now(timezone.utc)
+        # The column is a naive timestamp (no timezone), so the value has
+        # to be naive UTC — an aware datetime is rejected by the driver.
+        profile.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         profile._rebuild_index()
         payload = _profile_to_payload(profile)
 
         async with self._session_maker() as session:
+            # The column is ``profile_version`` (the Pydantic model calls
+            # it ``version``); writing ``version`` raised
+            # "AttributeError('version')" and the profile was never saved.
             stmt = pg_insert(UserSkillProfileRow).values(
                 user_id=user_uuid,
                 profile=payload,
-                version=profile.version,
+                profile_version=profile.version,
                 updated_at=profile.updated_at,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=[UserSkillProfileRow.user_id],
                 set_={
                     "profile": stmt.excluded.profile,
-                    "version": stmt.excluded.version,
+                    "profile_version": stmt.excluded.profile_version,
                     "updated_at": stmt.excluded.updated_at,
                 },
             )

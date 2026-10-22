@@ -9,6 +9,8 @@ allowed-tools: [validate_cash_out, create_expense, create_multi_line_expense, ge
 ## ID resolution
 `create_*` / `close_expense` / `update_*` / `cancel_*` / `delete_*` / `reopen_*` nhận **UUID**. Bước 1: `list_members()` → map name → UUID. Bước 2: truyền UUID vào tool. `list_expenses(paid_by_name=X)` nhận name.
 
+`created_by_name` = tên người đang đăng nhập (mục "NGƯỜI ĐANG ĐĂNG NHẬP" trong system prompt). `paid_by_name` = người user nói là đã trả. KHÔNG hỏi user "ai là người tạo" — đã biết.
+
 ## Routing (NO skip)
 - "tạo expense X VND, Y trả, chia Z" + đủ info + "Tạo đi"/"ok" → `validate_cash_out(...)` → `create_expense(...)` NGAY turn đó.
 - "nhiều món" / "tách dòng" / list nhiều amount + user đã cung cấp split → `create_multi_line_expense(...)` DIRECT. KHÔNG gọi validate_cash_out ở turn tiếp theo.

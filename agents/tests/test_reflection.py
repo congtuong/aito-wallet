@@ -90,7 +90,11 @@ async def test_reflect_on_run_stores_reflection():
 
     session = Mock()
 
-    await reflect_on_run(run_output=run_output, agent=agent, session=session)
+    # The reflection runs in the background (it must not delay the
+    # answer), so the test awaits the task it returns.
+    task = await reflect_on_run(run_output=run_output, agent=agent, session=session)
+    if task is not None:
+        await task
 
     reflections = agent.session_state.get("execution_state", {}).get("reflections", [])
     assert len(reflections) == 1
@@ -133,7 +137,11 @@ async def test_reflect_on_run_with_failure():
 
     session = Mock()
 
-    await reflect_on_run(run_output=run_output, agent=agent, session=session)
+    # The reflection runs in the background (it must not delay the
+    # answer), so the test awaits the task it returns.
+    task = await reflect_on_run(run_output=run_output, agent=agent, session=session)
+    if task is not None:
+        await task
 
     reflections = agent.session_state["execution_state"]["reflections"]
     assert len(reflections) == 1
@@ -164,7 +172,11 @@ async def test_reflect_on_run_appends_to_existing():
 
     session = Mock()
 
-    await reflect_on_run(run_output=run_output, agent=agent, session=session)
+    # The reflection runs in the background (it must not delay the
+    # answer), so the test awaits the task it returns.
+    task = await reflect_on_run(run_output=run_output, agent=agent, session=session)
+    if task is not None:
+        await task
 
     reflections = agent.session_state["execution_state"]["reflections"]
     assert len(reflections) == 2

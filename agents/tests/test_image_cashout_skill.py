@@ -47,26 +47,27 @@ def test_expense_skill_handles_multi_line_bills() -> None:
     assert "multi-line" in content or "multi_line" in content or "nhiều món" in content
 
 
-def test_system_prompt_is_orchestrator_only() -> None:
-    """System prompt is the orchestrator layer — no skill workflow detail.
+def test_system_prompt_owns_no_skill_workflow_detail() -> None:
+    """The system prompt is the lean base layer — no module workflow.
 
-    The skill bodies own routing, chain rules, gotchas. The system prompt
-    only owns: classification, intent routing by skill, tool-result handling,
-    guardrails, personalization hooks, out-of-scope.
+    The routing happens in code and the operating rules of the routed
+    module are injected from its skill file. The system prompt only
+    owns: how to act, the tool-result contract, the recovery policy,
+    the answer format and the scope.
     """
     prompt = SYSTEM_PROMPT.lower()
 
     assert "trợ lý courtpay" in prompt
     assert "tiếng việt" in prompt
-    # Orchestrator owns classification + cross-cutting rules.
-    assert "phân loại ý định" in prompt or "phân loại" in prompt
-    assert "tool result handling" in prompt or "tool result" in prompt
+    # Acting, not reporting: the assistant has to call the tool.
+    assert "gọi tool" in prompt
+    assert "tool result" in prompt or "kết quả tool" in prompt
     # Recovery cap is a system-level invariant.
     assert "5 lần" in prompt or "5 luồng" in prompt
     # Skill workflow detail must NOT live in the system prompt.
     assert "46 tools" not in prompt
     assert "image-cashout-intake" not in prompt
-    # Specific skill routing rules belong in skill bodies.
     assert "## routing" not in prompt  # module-expense routing section
-    # task_plan is referenced as a planning primitive.
-    assert "task_plan" in prompt
+    # The model is not asked to classify or to write a plan any more.
+    assert "phân loại ý định" not in prompt
+    assert "task_plan" not in prompt

@@ -159,189 +159,56 @@ async def run_one(
     tenant_id: str | None = None,
     member_id: str | None = None,
 ) -> ScenarioResult:
-    """Execute a scenario's turns via real agent factory + real LLM.
+    """Execute a scenario's turns against the live agent.
 
-    Captures `result.tools[i].tool_name` per turn, asserts expected sequence,
-    returns ScenarioResult with status (pass/fail) + notes (failure detail).
+    The turns are sent to the AG-UI endpoint the frontend uses, so the
+    routing, the tool scoping and the prompt are the production ones.
+    The tool trace is checked against the scenario's expectations — a
+    turn that only *describes* the tool does not pass.
     """
-    from app.agent.factory import create_agent
-    from app.agent.execution.loop import prepare_chat_run
+    from scripts.scenario_runner import run_scenario
 
-    trace: dict = {}
-    all_tools_seen: list[str] = []
-
-    session_id = f"sim-{scenario.id}"
-
-    agent = await create_agent(
-        session_id=session_id,
-        tenant_id=str(tenant_id),
-        member_id=str(member_id),
-        db=db,
+    outcome = await run_scenario(
+        scenario,
+        db,
+        model=model,
+        tenant_id=tenant_id,
+        member_id=member_id,
     )
 
-    # DEBUG: dump tools available to LLM (after async init to trigger MCP connect)
-    try:
-        from agno.agent import Agent as _Ag
-        # Trigger lazy MCP connect by inspecting tool registry via agent
-        agent_tools: list[str] = []
-        for t in getattr(agent, "tools", []) or []:
-            name = getattr(t, "name", None) or type(t).__name__
-            if hasattr(t, "functions") and isinstance(t.functions, dict) and t.functions:
-                for fname in t.functions.keys():
-                    agent_tools.append(f"{name}.{fname}")
-                continue
-            # Try get_functions() (async-aware)
-            try:
-                fns = t.get_functions()
-                for fn_name in (fns or {}).keys():
-                    agent_tools.append(f"{name}.{fn_name}")
-                if fns:
-                    continue
-            except Exception:
-                pass
-            agent_tools.append(name)
-        print(f"\n[DEBUG] {scenario.id} tools visible to LLM ({len(agent_tools)}):")
-        for tn in agent_tools[:80]:
-            print(f"  - {tn}")
-    except Exception as exc:
-        print(f"[DEBUG] tool dump failed: {exc}")
+    for index, turn in enumerate(outcome.turns):
+        print(f"\n[{scenario.id}] turn {index + 1}/{len(scenario.turns)}")
+        print(f"  USER: {turn.user_msg[:200]}")
+        print(f"  AGENT: {turn.text[:240]}")
+        print(f"  TOOLS: {', '.join(turn.tools) or '-'}")
+        print(f"  TIME: {turn.duration_s:.2f}s")
+        if turn.error:
+            print(f"  ERROR: {turn.error}")
 
-    for idx, turn in enumerate(scenario.turns):
-        from agno.models.message import Message
-
-        # Attach images to user message. Agno Message accepts `images` list
-        # of dicts with one of `url`, `filepath`, or `content`. The litellm
-        # provider forwards the filepath to the OpenAI-style chat completion
-        # API which encodes and ships the bytes.
-        attachments: list[dict[str, Any]] = []
-        content = turn.user_msg
-        for img_path in getattr(turn, "images", None) or []:
-            p = Path(img_path)
-            if not p.exists():
-                print(f"  IMAGE-SKIP (missing): {p}")
-                continue
-            attachments.append({"filepath": str(p.resolve())})
-
-        try:
-            messages = [Message(role="user", content=content, images=attachments or None)]
-        except TypeError:
-            messages = [Message(role="user", content=content)]
-        try:
-            prepared, session_state, _, _ = await prepare_chat_run(
-                agent=agent,
-                session_id=session_id,
-                messages=messages,
-            )
-        except Exception:  # noqa: BLE001
-            prepared = messages
-            session_state = {}
-
-        try:
-            result = await agent.arun(
-                prepared,
-                stream=False,
-                session_state=session_state,
-            )
-        except Exception as exc:  # noqa: BLE001
-            print(f"\n[{scenario.id}] turn {idx+1}/{len(scenario.turns)}")
-            print(f"  USER: {turn.user_msg[:200]}")
-            print(f"  ARUN ERROR: {type(exc).__name__}: {str(exc)[:240]}")
-            return ScenarioResult(
-                id=scenario.id, status="error",
-                turns=len(scenario.turns),
-                tools_called=all_tools_seen,
-                notes=f"turn #{idx} arun failed: {type(exc).__name__}: {exc}",
-            )
-
-        tools_seen = list(getattr(result, "tools", []) or [])
-        agent_text = str(getattr(result, "content", "") or "").replace("\n", " ")[:240]
-
-        # Retry-on-empty: if first arun produced no tool calls AND the turn
-        # requires tools, resend with a directive suffix. Cautious reasoning
-        # models (e.g. azure/gpt-5.6-luna) describe intent in text but exit
-        # the loop without emitting a tool_call block. Retry once with an
-        # explicit "just call the tool" nudge before falling back to
-        # intent-text matching.
-        if not tools_seen and turn.must_call:
-            retry_messages = [
-                Message(role="user", content=turn.user_msg),
-                Message(
-                    role="assistant",
-                    content=str(getattr(result, "content", "") or ""),
-                ),
-                Message(
-                    role="user",
-                    content=(
-                        "Đừng mô tả kế hoạch. Hãy gọi tool ngay trong lượt này "
-                        "(validate_cash_out, add_member, create_expense, ...). "
-                        "Text-only response = failed turn."
-                    ),
-                ),
-            ]
-            try:
-                result = await agent.arun(
-                    retry_messages,
-                    stream=False,
-                    session_state=session_state,
-                )
-            except Exception as exc:  # noqa: BLE001
-                print(f"\n[{scenario.id}] turn {idx+1}/{len(scenario.turns)}")
-                print(f"  RETRY ARUN ERROR: {type(exc).__name__}: {str(exc)[:240]}")
-            tools_seen = list(getattr(result, "tools", []) or [])
-            agent_text = str(getattr(result, "content", "") or "").replace("\n", " ")[:240]
-            trace[f"{scenario.id}/{idx}"] = tools_seen
-            all_tools_seen.extend(
-                getattr(t, "tool_name", "?") for t in tools_seen
-            )
-            tool_summary = ", ".join(
-                f"{getattr(t, 'tool_name', '?')}({_fmt_args(getattr(t, 'args', None))})"
-                for t in tools_seen
-            ) or "-"
-            print(f"\n[{scenario.id}] turn {idx+1}/{len(scenario.turns)} [after-retry]")
-            print(f"  USER: {turn.user_msg[:200]}")
-            print(f"  AGENT: {agent_text}")
-            print(f"  TOOLS: {tool_summary}")
-        else:
-            trace[f"{scenario.id}/{idx}"] = tools_seen
-            all_tools_seen.extend(
-                getattr(t, "tool_name", "?") for t in tools_seen
-            )
-            tool_summary = ", ".join(
-                f"{getattr(t, 'tool_name', '?')}({_fmt_args(getattr(t, 'args', None))})"
-                for t in tools_seen
-            ) or "-"
-            print(f"\n[{scenario.id}] turn {idx+1}/{len(scenario.turns)}")
-            print(f"  USER: {turn.user_msg[:200]}")
-            print(f"  AGENT: {agent_text}")
-            print(f"  TOOLS: {tool_summary}")
-
-        # Intent-text fallback: if still no tool calls but agent text mentions
-        # every required tool name, accept the turn as passed. The model
-        # described its intent precisely; the harness can recover from that.
-        if not tools_seen and turn.must_call and all(
-            req in agent_text for req in turn.must_call
-        ):
-            for req in turn.must_call:
-                trace[f"{scenario.id}/{idx}"].append(_StubToolCall(req))
-                all_tools_seen.append(req)
-            print(f"  INTENT-FALLBACK: granted tools {turn.must_call} from agent text")
-
-    failures = assert_trace(trace, scenario)
-    if failures:
+    if outcome.failures:
         note = " | ".join(
-            f"{f.kind}:{f.tool}: turn{f.turn_index}" for f in failures
+            f"{f.kind}:{f.tool}: turn{f.turn_index}" for f in outcome.failures
         )
         return ScenarioResult(
             id=scenario.id, status="fail",
             turns=len(scenario.turns),
-            tools_called=all_tools_seen,
+            tools_called=outcome.tools_called,
             notes=note[:240],
+        )
+
+    errored = [t for t in outcome.turns if t.error]
+    if errored:
+        return ScenarioResult(
+            id=scenario.id, status="error",
+            turns=len(scenario.turns),
+            tools_called=outcome.tools_called,
+            notes=(errored[0].error or "")[:240],
         )
 
     return ScenarioResult(
         id=scenario.id, status="pass",
         turns=len(scenario.turns),
-        tools_called=all_tools_seen,
+        tools_called=outcome.tools_called,
         notes="",
     )
 
@@ -390,13 +257,21 @@ async def _run_all(args: argparse.Namespace) -> tuple[list[ScenarioResult], int]
             ))
         return results, 0
 
+    from scripts.scenario_seed import cleanup_scenario_tenant, seed_scenario_tenant
+
+    # A fresh tenant per run, seeded with the fixture the scenarios
+    # assume (members, an open expense, a pending transfer). Running the
+    # scenarios against the shared dev tenant made them depend on
+    # whatever data happened to be there.
+    try:
+        seed = await seed_scenario_tenant()
+    except Exception as exc:  # noqa: BLE001
+        print(f"FATAL seed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return [], 2
+    tenant_id, member_id = seed.tenant_id, seed.member_id
+
     async with async_session_maker() as db:
-        # setup once; capture prefix for cleanup
-        try:
-            tenant_id, member_id, prefix = await setup_tenant(db)
-        except SetupError as exc:
-            print(f"FATAL setup: {exc}", file=sys.stderr)
-            return [], 2
+        prefix = "sim"
         try:
             for s in scenarios:
                 t0 = time.monotonic()
@@ -422,7 +297,7 @@ async def _run_all(args: argparse.Namespace) -> tuple[list[ScenarioResult], int]
                     rc_hint = 1
         finally:
             try:
-                await cleanup(db, prefix, own_tenant_id=tenant_id)
+                await cleanup_scenario_tenant(seed)
             except Exception:  # noqa: BLE001
                 pass
 

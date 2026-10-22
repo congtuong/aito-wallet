@@ -11,13 +11,14 @@ import logging
 import os
 from agno.agent import Agent
 from agno.guardrails import PromptInjectionGuardrail
-from agno.skills import Skills, LocalSkills
 from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.providers import create_model, resolve_api_key
-from app.agent.prompts import SYSTEM_PROMPT
+from app.agent.prompts import build_system_prompt
+from app.agent.routing import Route, route_message
+from app.agent.tools.mcp_catalog import resolve_tool_list
 from app.agent.db import get_agno_db
 from app.agent.execution.interceptor import intercept_tool_result
 from app.agent.execution.reflection import reflect_on_run
@@ -71,6 +72,9 @@ async def create_agent(
     db: AsyncSession,
     user_id: str | None = None,
     telegram_chat_id: str | None = None,
+    route: Route | None = None,
+    user_message: str | None = None,
+    member_name: str | None = None,
 ) -> Agent:
     """Create an Agno agent with code-enforced tenant isolation.
 
@@ -82,6 +86,9 @@ async def create_agent(
         user_id: Optional user ID for BYOK (Bring Your Own Key)
         telegram_chat_id: Optional Telegram chat ID. Only set for Telegram-sourced
             requests — adds TelegramTools so the LLM can send messages to the chat.
+        member_name: Display name of the member the request comes from. It
+            tells the model who "created" the record, so it stops asking
+            the user who is creating the expense.
 
     Returns:
         Configured Agno Agent instance with tenant-isolated MCP tools
@@ -100,6 +107,12 @@ async def create_agent(
     # Create model using provider registry
     model = create_model(settings.LLM_PROVIDER, settings.LLM_MODEL, api_key)
 
+    # Route the request in code: the winning module decides which tools
+    # are exposed and which operating rules are injected. Without a route
+    # (legacy callers) the message is routed here instead.
+    if route is None:
+        route = route_message(user_message or "")
+
     # CRITICAL: Pass verified tenant/member in MCP headers.
     # These are sourced from DB-verified membership (verify_tenant_member).
     # MCP middleware validates tenant exists in database before tools execute.
@@ -113,22 +126,18 @@ async def create_agent(
         },
         timeout=datetime.timedelta(seconds=settings.MCP_TIMEOUT_SECONDS),
     )
+    # Only the tools of the routed module are exposed. The full MCP tool
+    # list (56 tools, ~7.1k tokens of schemas) was sent to the model on
+    # every turn, which made the model pick wrong and cost tokens.
+    #
+    # The list is intersected with what the server really offers: one
+    # stale name makes agno refuse to connect, and the agent would run
+    # with no tools at all.
+    include_tools, _missing = resolve_tool_list(route.tools)
     mcp_tools = MCPTools(
         transport="streamable-http",
         server_params=mcp_server_params,
-    )
-
-    # Agno native Skills: progressive disclosure.
-    # SYSTEM_PROMPT (orchestrator) picks the right skill from <skills_system>
-    # snippet Agno auto-injects. Agent then calls `get_skill_instructions(name)`
-    # to load the body's operational rules on demand. This is Agno 3.x's
-    # recommended pattern — keeps system prompt lean + skills authoritative.
-    skills_dir = os.path.join(os.path.dirname(__file__), "skills")
-    skills = Skills(loaders=[LocalSkills(skills_dir)])
-    logger.info(
-        "Loaded %d skills: %s",
-        len(skills.get_all_skills()),
-        ", ".join(skills.get_skill_names()),
+        include_tools=include_tools or None,
     )
 
     from agno.tools.telegram import TelegramTools
@@ -154,38 +163,35 @@ async def create_agent(
         model=model,
         db=get_agno_db(),
         tools=tools,
-        skills=skills,
         pre_hooks=[PromptInjectionGuardrail()],
         tool_hooks=[intercept_tool_result],
         post_hooks=[reflect_on_run],
-        instructions=[SYSTEM_PROMPT],
+        instructions=[build_system_prompt(route.rules, tuple(route.tools), member_name)],
         session_id=session_id,
         user_id=user_id,
-        # Agno 3.x Learning subsystem: per-user memory + session context +
-        # entity memory + learned knowledge + decision log, all in the same db.
-        # `learning=True` creates a default LearningMachine with user-profile
-        # and user-memory stores; namespace defaults to "user" → scoped to user_id.
-        # NOTE: Agno 3.x Agent constructor accepts only `learning=` (bool|LearningMachine).
-        # `learning_mode="agentic"` was removed — not in the documented kwarg list
-        # (https://docs.agno.com/reference/agents/agent). The default machine provides
-        # the same agentic self-curation via its MemoryManager.
-        learning=True,
+        # The Agno learning subsystem ran an extra LLM call per turn to
+        # extract a user profile, and its own profile store is not the one
+        # the memory layer reads. The memory layer (cortexmem + the
+        # Postgres profile store) owns personalization, so this stays off.
+        learning=False,
         session_state={
             "tenant_id": tenant_id,
             "member_id": member_id,
             "user_id": user_id,
         },
-        # History: summary of full conversation (compaction) + last 20 turns verbatim
+        # History: the last turns verbatim. The session summary was a
+        # second LLM call on every turn and was never read by the model
+        # in a useful way, so it is off.
         add_history_to_context=True,
-        num_history_runs=20,
-        add_session_summary_to_context=True,
-        enable_session_summaries=True,
+        num_history_runs=6,
+        add_session_summary_to_context=False,
+        enable_session_summaries=False,
         add_session_state_to_context=True,
         enable_agentic_state=False,
         read_chat_history=True,
         store_events=True,
         add_datetime_to_context=True,
-        debug_mode=True,
+        debug_mode=False,
     )
     # Per-request context: user_id (for Learning subsystem, keyed by user) +
     # cortexmem MemoryManager + ProfileStore + LLMExtractor for reflection,

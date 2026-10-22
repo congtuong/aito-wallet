@@ -94,11 +94,13 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
         channel="agui",
     )
     # Verify agent uses stable session ID (not CopilotKit's thread_id)
-    mock_create.assert_awaited_once_with(
-        session_id=str(stable_session_id),
-        tenant_id="tenant-123",
-        member_id=str(membership["member_id"]),
-        db=fake_db,
-        user_id=current_user.user_id,
-        telegram_chat_id=None,
-    )
+    mock_create.assert_awaited_once()
+    create_kwargs = mock_create.await_args.kwargs
+    assert create_kwargs["session_id"] == str(stable_session_id)
+    assert create_kwargs["tenant_id"] == "tenant-123"
+    assert create_kwargs["member_id"] == str(membership["member_id"])
+    assert create_kwargs["db"] is fake_db
+    assert create_kwargs["user_id"] == current_user.user_id
+    assert create_kwargs["telegram_chat_id"] is None
+    # The route is decided in code and handed to the factory.
+    assert create_kwargs["route"].module is None

@@ -129,37 +129,25 @@ def test_get_current_task_hint_returns_empty_when_no_plan() -> None:
 
 
 @pytest.mark.asyncio
-async def test_prepare_agent_run_generates_task_plan_when_none_exists() -> None:
+async def test_prepare_agent_run_does_not_call_the_llm_planner() -> None:
+    """The planner LLM call is gone: the routing happens in code.
+
+    It cost a full model round trip (2.5-3.5s) on every turn to produce
+    a plan the model then ignored.
+    """
     agent = Mock()
     agent.aget_session = AsyncMock(return_value=None)
     agent.model = Mock()
 
-    expected_plan = TaskPlan(
-        tasks=[
-            Task(id="task-0", description="Liệt kê thành viên"),
-            Task(id="task-1", description="Tạo khoản chi"),
-        ],
-    )
-    mock_run_output = Mock()
-    mock_run_output.content = expected_plan
-
     with patch("app.agent.execution.planner.Agent") as MockAgent:
-        mock_planning_agent = Mock()
-        mock_planning_agent.arun = AsyncMock(return_value=mock_run_output)
-        MockAgent.return_value = mock_planning_agent
-
         prepared = await prepare_agent_run(
             agent,
             _make_run_input(state={"tenant_id": "tenant-123"}),
         )
 
-    assert prepared.task_plan is not None
-    assert len(prepared.task_plan.tasks) == 2
-    # Task plan should be in session_state, not injected into message
-    assert prepared.session_state["execution_state"]["task_plan"] is not None
-    last_msg = prepared.messages[-1]
-    assert "KẾ HOẠCH THỰC HIỆN" not in last_msg.content
-    assert "NHIỆM VỤ HIỆN TẠI" not in last_msg.content
+    MockAgent.assert_not_called()
+    assert prepared.task_plan is None
+    assert prepared.session_state.get("execution_state", {}).get("task_plan") is None
 
 
 @pytest.mark.asyncio

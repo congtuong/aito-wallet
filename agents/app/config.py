@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Azure OpenAI (LiteLLM-backed)
     AZURE_OPENAI_API_KEY: str | None = None
     AZURE_OPENAI_ENDPOINT: str | None = None
+    # Embedding deployment for the memory layer (Azure OpenAI). The
+    # memory used to need an OpenAI key and was therefore switched off.
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT: str = "text-embedding-3-small"
     AZURE_OPENAI_DEPLOYMENT: str | None = None
     AZURE_OPENAI_API_VERSION: str = "2024-12-01-preview"
 

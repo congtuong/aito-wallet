@@ -141,12 +141,43 @@ docker compose -f docker-compose.prod.yml up -d --no-build
 - `agents/` and `mcp/` support the app's AI/agent runtime integration.
 - `nginx/` is the public-facing reverse proxy in compose-based environments.
 - New-member onboarding is share-token driven: the share landing pushes to `/register?share_token=…&tenant_id=…`; the backend creates the user and attaches the membership atomically.
+- The API is served through nginx, so the socket peer is the proxy. The real client address is read from `X-Forwarded-For`, but only when the peer is inside `TRUSTED_PROXY_CIDRS` (see `.env.example`). The PIN-login rate limiter and its audit trail use that address.
+- The PIN-login rate limiter runs on Redis and **fails closed**: if Redis is unreachable the endpoint answers `503 rate_limiter_unavailable` instead of letting unlimited attempts through.
 
 ## Testing Guidance
 - Prefer targeted tests for the area you changed before running broad suites.
 - Backend tests are pytest-based and use SQLite-compatible overrides in `backend/tests/conftest.py`.
 - Frontend tests use Bun + Testing Library.
 - For UI changes, run `bun run lint` in addition to relevant tests.
+
+### Live-stack e2e suite
+`backend/e2e/` drives the API over real HTTP against a running dev stack
+(ghost portal: PIN login, lockout, register+join, PIN reset). It is not
+part of the default pytest run — it needs a live stack.
+
+```bash
+docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml up -d db redis backend worker
+cd backend && uv run pytest e2e -q
+```
+
+The override file publishes Postgres on host port `5436` (5433 is taken on
+some machines) and turns on `EMAIL_LOG_CODES`, so the suite reads the
+email verification code from the container logs instead of a mailbox.
+See `backend/e2e/README.md`.
+
+### Agent scenario suite
+`agents/scenarios/` holds 30 scenarios (70 turns) that drive the real
+AG-UI endpoint against the dev stack. It is the regression net for the
+assistant: routing, tool choice, and the multi-turn chains.
+
+```bash
+docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml up -d
+docker compose -f docker-compose.dev.yml -f docker-compose.e2e.yml exec -T -w /app \
+  -e PYTHONPATH=/app agents uv run python scripts/simulate_user_cases.py
+```
+
+`scripts/measure_chat_latency.py` measures a real turn (first event,
+total, tool calls, answer).
 
 ## Documentation Map
 - [README.md](./README.md) — overview and quick start

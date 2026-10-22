@@ -7,15 +7,20 @@ allowed-tools: [validate_cash_out, create_expense, create_multi_line_expense, ge
 # Module Expense
 
 ## ID resolution
-`create_*` / `close_expense` / `update_*` / `cancel_*` / `delete_*` / `reopen_*` nhận **UUID**. Bước 1: `list_members()` → map name → UUID. Bước 2: truyền UUID vào tool. `list_expenses(paid_by_name=X)` nhận name.
+- `create_expense` / `create_multi_line_expense` nhận **TÊN** (`created_by_name`, `paid_by_name`, `participant_names`, `custom_splits`) → truyền tên thẳng, KHÔNG cần `list_members()`.
+- `close_expense` / `update_expense` / `cancel_expense` / `delete_expense` / `reopen_expense` / `get_expense_detail` nhận **UUID** (`cash_out_id`) → gọi `list_expenses()` trước để lấy id, rồi truyền UUID.
+- `list_expenses(paid_by_name=X)` nhận name.
 
 `created_by_name` = tên người đang đăng nhập (mục "NGƯỜI ĐANG ĐĂNG NHẬP" trong system prompt). `paid_by_name` = người user nói là đã trả. KHÔNG hỏi user "ai là người tạo" — đã biết.
+
+Thiếu TÊN người tham gia → gọi `list_members()` để lấy danh sách nhóm, KHÔNG hỏi user ngay. Chỉ hỏi khi đã có danh sách mà vẫn không rõ ai tham gia (ví dụ nhóm nhiều người và user chỉ nói "chia đều N người").
 
 ## Routing (NO skip)
 - "tạo expense X VND, Y trả, chia Z" + đủ info + "Tạo đi"/"ok" → `validate_cash_out(...)` → `create_expense(...)` NGAY turn đó.
 - "nhiều món" / "tách dòng" / list nhiều amount + user đã cung cấp split → `create_multi_line_expense(...)` DIRECT. KHÔNG gọi validate_cash_out ở turn tiếp theo.
-- "ảnh hóa đơn" → `create_expense(...)` direct với data parse từ ảnh.
+- "ảnh hóa đơn" / "ảnh này" / "ảnh bill" → `create_expense(...)` DIRECT: total_amount = tổng đọc được TRONG ẢNH, title/category/người trả/người tham gia theo user nói. TUYỆT ĐỐI KHÔNG trả lời bằng lời, KHÔNG hỏi user nhập tay, KHÔNG bảo user tự tạo — hãy gọi tool.
 - "đóng expense X" (turn 0, mơ hồ) → `list_expenses(...)` → hỏi "Bạn muốn đóng expense nào?". KHÔNG gọi close.
+- CHỈ gọi `close_expense` khi expense có status=open. Expense đã closed/cancelled → KHÔNG gọi close_expense; nói rõ trạng thái và hỏi expense nào cần đóng.
 - "đóng luôn" / "ok đóng" (turn 1+) → `close_expense(cash_out_id=last_cash_out_id)`.
 - "chi tiết expense" → `get_expense_detail(cash_out_id=...)`.
 - "list expense booking tháng này" → `list_expenses(category=booking)`.

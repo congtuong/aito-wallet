@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.providers import create_model, resolve_api_key
 from app.agent.prompts import build_system_prompt
 from app.agent.routing import Route, route_message
-from app.agent.tools.mcp_catalog import resolve_tool_list
+from app.agent.tools.mcp_catalog import resolve_tool_list_async
 from app.agent.db import get_agno_db
 from app.agent.execution.interceptor import intercept_tool_result
 from app.agent.execution.reflection import reflect_on_run
@@ -133,7 +133,7 @@ async def create_agent(
     # The list is intersected with what the server really offers: one
     # stale name makes agno refuse to connect, and the agent would run
     # with no tools at all.
-    include_tools, _missing = resolve_tool_list(route.tools)
+    include_tools, _missing = await resolve_tool_list_async(route.tools)
     mcp_tools = MCPTools(
         transport="streamable-http",
         server_params=mcp_server_params,

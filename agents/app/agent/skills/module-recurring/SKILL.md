@@ -11,11 +11,11 @@ allowed-tools: [create_recurring, list_recurring, execute_recurring, toggle_recu
 - Run: `execute_recurring` mới tạo expense open.
 
 ## Routing (NO skip)
-- "đặt lịch ... Tạo đi" + đủ required (title, category, total_amount, cron_pattern, paid_by_name, participant_names) → `list_recurring(active=true)` để KHÔNG tạo trùng template, rồi `create_recurring(...)` NGAY turn đó nếu chưa có template tương ứng.
-- "liệt kê recurring" / "recurring nào" → `list_recurring(active=true|false)`.
+- "đặt lịch ... Tạo đi" + đủ required (title, category, total_amount, cron_pattern, paid_by_name, participant_names) → `list_recurring(is_active=true)` để KHÔNG tạo trùng template, rồi `create_recurring(...)` NGAY turn đó nếu chưa có template tương ứng.
+- "liệt kê recurring" / "recurring nào" → `list_recurring(is_active=true|false)`. Tham số tên là `is_active`.
 - "chạy recurring X" → `execute_recurring(recurring_id=last_recurring_id)`.
-- "tạm dừng recurring" → `toggle_recurring(recurring_id=..., active=false)`.
-- "tiếp tục recurring" → `toggle_recurring(active=true)`.
+- "tạm dừng recurring" / "pause" → `toggle_recurring(recurring_id=...)` — tool TỰ ĐẢO trạng thái, không có tham số `active`. TUYỆT ĐỐI KHÔNG tạo template mới. Nhiều template (thứ 3 + thứ 6) → dừng TẤT CẢ, mỗi cái một lần gọi.
+- "tiếp tục recurring" → `toggle_recurring(recurring_id=...)` — gọi lại để đảo ngược.
 - "xóa recurring" → `delete_recurring`. LUÔN confirm.
 
 ## Confirm rules
@@ -30,7 +30,7 @@ allowed-tools: [create_recurring, list_recurring, execute_recurring, toggle_recu
 
 ## gotchas
 - `execute_recurring` → tạo expense open. KHÔNG tự `close_expense`.
-- `list_recurring(active=true|false)` filter.
+- `list_recurring(is_active=true|false)` filter.
 - KHÔNG nhầm expense 1 lần (→ module-expense) với recurring.
 - Retry cùng tool cùng args tối đa 2 lần.
 

@@ -11,6 +11,7 @@ import pytest
 from app.agent.routing import (
     READ_ONLY_TOOLS,
     is_continuation,
+    is_lookup,
     is_detail_followup,
     module_rules,
     module_tools,
@@ -133,3 +134,20 @@ def test_a_detail_followup_carries_no_module_of_its_own():
     assert is_detail_followup("cầu chia 4 đều, nước chia 4 đều") is True
     assert is_detail_followup("ok thêm đi") is False
     assert is_detail_followup("") is False
+
+
+def test_a_lookup_message_is_recognised():
+    assert is_lookup("xem activity log") is True
+    assert is_lookup("liệt kê các khoản chi") is True
+    assert is_lookup("cầu chia đều cho Alice, Bob") is False
+
+
+def test_the_fallback_tools_are_all_mcp_tools():
+    """A name the server does not offer takes the whole tool list down."""
+    from app.agent.tools.mcp_catalog import available_tool_names
+
+    catalogue = available_tool_names()
+    if not catalogue:
+        # The MCP server is not reachable from the test environment.
+        return
+    assert set(READ_ONLY_TOOLS) <= set(catalogue)

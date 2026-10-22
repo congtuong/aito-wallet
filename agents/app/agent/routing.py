@@ -49,7 +49,6 @@ READ_ONLY_TOOLS: tuple[str, ...] = (
     "list_notes",
     "list_notifications",
     "get_activity_log",
-    "get_chat_history",
 )
 
 # Keyword table. Longer, more specific phrases score higher, so
@@ -203,6 +202,32 @@ def is_continuation(message: str) -> bool:
     if not text or len(text) > 40 or len(text.split()) > 6:
         return False
     return bool(CONTINUATION_PATTERN.match(text))
+
+
+# Words that mean "look something up" rather than "do something". A
+# message with one of them continues the conversation as a question, so
+# it gets the read-only tools instead of the write tools of the module
+# it happens to follow.
+LOOKUP_WORDS: tuple[str, ...] = (
+    "xem",
+    "liet ke",
+    "list",
+    "show",
+    "co bao nhieu",
+    "so du",
+    "kiem tra",
+    "tra cuu",
+    "bao cao",
+    "tong ket",
+    "tong quan",
+    "lich su",
+)
+
+
+def is_lookup(message: str) -> bool:
+    """True when the message asks to see something, not to change it."""
+    text = normalize(message)
+    return any(word in text for word in LOOKUP_WORDS)
 
 
 def is_detail_followup(message: str) -> bool:

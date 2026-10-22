@@ -12,13 +12,14 @@ allowed-tools: [list_members, add_member, update_member, remove_member, get_bala
 - Turn 0 đầy đủ info + "thêm đi" / "tạo đi" → `add_member` NGAY.
 
 ## Disambig (2+ match)
-- "thêm EVA" + `list_members(search=EVA)` 2+ kết quả → hỏi user chọn.
+- "thêm EVA" + `list_members(search=EVA)` 2+ kết quả → HỎI user chọn. TUYỆT ĐỐI KHÔNG gọi `add_member` khi có 2+ kết quả trùng tên.
 - 0 match → `add_member(name=EVA)`.
+- "thêm MỚI tên X" / "tạo mới X" → `add_member(name=X)` NGAY: user đã nói rõ là thêm mới, KHÔNG cần hỏi lại.
 - 1 fuzzy match + user muốn update → `update_member`.
 
 ## get_balance
-- "số dư X" → `get_balance(member_id=X)` (X = tên hoặc UUID). PHẢI truyền member_id.
-- KHÔNG gọi `get_balance()` thiếu `member_id` — sẽ lỗi.
+- "số dư X" → `get_balance(name=X)` (X = tên hoặc UUID). Tham số tên là `name`.
+- KHÔNG gọi `get_balance()` thiếu `name` — sẽ lỗi.
 
 ## RBAC
 - `add_member` / `update_member` / `remove_member`: chỉ admin/owner.

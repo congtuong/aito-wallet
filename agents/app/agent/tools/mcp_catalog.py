@@ -62,6 +62,46 @@ async def _fetch_tool_names() -> frozenset[str]:
         return frozenset(tool.name for tool in result.tools)
 
 
+async def fetch_tool_schemas() -> dict[str, tuple[str, ...]]:
+    """The parameter names of every tool the server offers (async)."""
+    try:
+        return await asyncio.wait_for(
+            _fetch_tool_schemas(), timeout=_CATALOG_TIMEOUT_SECONDS
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("MCP tool catalogue unavailable: %s", exc)
+        return {}
+
+
+@lru_cache(maxsize=1)
+def available_tool_schemas() -> dict[str, tuple[str, ...]]:
+    """The parameter names of every tool the server offers."""
+    try:
+        return asyncio.run(
+            asyncio.wait_for(_fetch_tool_schemas(), timeout=_CATALOG_TIMEOUT_SECONDS)
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("MCP tool catalogue unavailable: %s", exc)
+        return {}
+
+
+async def _fetch_tool_schemas() -> dict[str, tuple[str, ...]]:
+    async with mcp_session({"X-MCP-API-Key": settings.MCP_API_KEY or ""}) as session:
+        result = await session.list_tools()
+        schemas: dict[str, tuple[str, ...]] = {}
+        for tool in result.tools:
+            # The MCP client exposes the schema as `input_schema`; older
+            # builds use the wire name `inputSchema`.
+            schema = (
+                getattr(tool, "input_schema", None)
+                or getattr(tool, "inputSchema", None)
+                or {}
+            )
+            properties = schema.get("properties") or {}
+            schemas[tool.name] = tuple(properties.keys())
+        return schemas
+
+
 @lru_cache(maxsize=1)
 def available_tool_names() -> frozenset[str]:
     """The tool names the MCP server offers (empty when it is unreachable)."""
@@ -72,6 +112,24 @@ def available_tool_names() -> frozenset[str]:
     except Exception as exc:  # noqa: BLE001
         logger.warning("MCP tool catalogue unavailable: %s", exc)
         return frozenset()
+
+
+async def resolve_tool_list_async(tools: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """The same, for a running event loop.
+
+    The synchronous version cannot be used inside the service: it calls
+    `asyncio.run`, which raises inside a running loop, so the catalogue
+    stayed empty and a stale tool name took the whole tool connection
+    down with it.
+    """
+    catalogue = await fetch_tool_schemas()
+    if not catalogue:
+        return list(tools), []
+    known = [tool for tool in tools if tool in catalogue]
+    missing = [tool for tool in tools if tool not in catalogue]
+    if missing:
+        logger.warning("Tools not offered by the MCP server, skipped: %s", ", ".join(missing))
+    return known, missing
 
 
 def resolve_tool_list(tools: tuple[str, ...]) -> tuple[list[str], list[str]]:

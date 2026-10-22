@@ -10,13 +10,13 @@ allowed-tools: [list_events, create_event, event_vote, event_close_voting, event
 `open (đang vote) → voting_closed → scheduled → completed`. `open → cancelled`. `voting_closed → expense created (event.status=converted)`.
 
 ## Routing (NO skip)
-- "event tuần này" / "lịch đánh" → `list_events(period=week)`. "sắp tới" → `status=scheduled`. "đã qua" → `status=completed|cancelled`.
+- "event tuần này" / "lịch đánh" / "sắp tới" → `list_events()` (không có tham số lọc theo tuần). Lọc theo ngày trong kết quả và trả lời. Tool chỉ nhận `status_filter` ∈ open | voting_closed | converted | cancelled — dùng khi user hỏi rõ trạng thái.
 - "tạo event" + có title + ngày giờ → `create_event(title=..., start_time=..., end_time=..., location=..., description=...)` NGAY turn đó. KHÔNG cần "Tạo đi", KHÔNG list_events trước, KHÔNG hỏi ai là người tạo (người tạo là thành viên đang đăng nhập).
   - "tối thứ 7 lúc 19:00" → `start_time` = ISO-8601 của thứ 7 sắp tới lúc 19:00 (giờ địa phương), `end_time` = start + 2h.
   - Người được mời ("mời Bob, Cuong, Dung") ghi vào `description`.
   - Venue ("sân A") → `location`.
 - THIẾU title hoặc ngày giờ → hỏi 1 câu ngắn.
-- "vote yes/no/maybe" → `event_vote(event_id=last_event_id, vote=...)`. KHÔNG có state + không rõ event → hỏi.
+- "vote yes cho event X" → `event_vote(event_id=last_event_id)`. Tool KHÔNG có tham số `vote`: vote của thành viên đang đăng nhập là "yes". KHÔNG có state + không rõ event → hỏi.
 - "đóng voting" → `event_close_voting(event_id=last_event_id)`.
 - "chuyển event thành expense" → `event_convert(event_id=last_event_id)`. Nếu thiếu total_amount → hỏi.
 

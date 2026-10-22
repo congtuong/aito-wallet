@@ -8,11 +8,13 @@ allowed-tools: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summar
 
 ## Routing (CRITICAL — đọc kỹ trước khi gọi tool)
 - "tôi đang nợ ai bao nhiêu" / "ai nợ tôi" → `get_debt_pairs()` hoặc `get_debts()`.
-- "settle hết nợ cho X" / "tất toán cho X" / "gom nợ thành 1 lần cho X" → `bulk_create_net_settlements(to_member=X)` — KHÔNG `settle_all_debts`. Đây là gộp batch KHÔNG có QR.
+- "settle hết nợ cho X" / "tất toán cho X" / "gom nợ thành 1 lần cho X" → `bulk_create_net_settlements(scope="self")` — KHÔNG `settle_all_debts`. Đây là gộp batch KHÔNG có QR. (Tool nhận `scope`, không có `to_member`.)
 - "tạo QR settle cho X" / "QR chuyển khoản cho X" / "settle tất cả với X" (có chữ "QR" hoặc "tạo QR") → `settle_all_debts(to_member_identifier=X)`. Có batch + QR.
 - "xác nhận batch" / "ok xác nhận" / "xong" → `confirm_settlement(batch_id=last_batch_id)`. NGAY turn, KHÔNG hỏi lại.
 - "huỷ batch" / "cancel settlement" → `cancel_settlement(batch_id=last_batch_id)`.
 - "QR chuyển khoản cho X" / "tạo QR transfer X" → `list_transfers(to_name=X, status=pending)` → `generate_bank_transfer_qr(transfer_id)`.
+- Nhiều transfer pending → chọn transfer MỚI NHẤT (theo thời gian tạo) và tạo QR luôn. KHÔNG hỏi user, KHÔNG list lại.
+- "có bao nhiêu transfer pending" / "chuyển khoản nào chờ thanh toán" / "transfer chưa thanh toán" → `list_transfers(status="pending")`. KHÔNG dùng get_debt_summary cho câu hỏi về transfer.
 - "đã chuyển rồi" / "tôi gửi rồi" → `request_payment_review(payment_id=last_transfer_id)`.
 - "ok nhận rồi" / "duyệt" → `approve_payment_review(payment_id=last_transfer_id)`.
 - "từ chối" / "chưa nhận" → `reject_payment_review(payment_id=last_transfer_id)`.

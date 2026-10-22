@@ -16,8 +16,9 @@ from app.agent.factory import create_agent
 from app.agent.agui.auth import AuthUser
 from app.agent.routing import (
     Route,
-    is_continuation,
-    is_detail_followup,
+    is_lookup,
+    module_rules,
+    module_tools,
     route_message,
 )
 from app.agent.session import get_or_create_session
@@ -104,11 +105,18 @@ def _latest_user_message(run_input: RunAgentInput) -> str:
         if isinstance(content, str) and content.strip():
             return content
         if isinstance(content, list):
-            parts = [
-                part.get("text", "")
-                for part in content
-                if isinstance(part, dict)
-            ]
+            # The parts arrive as pydantic models (TextPart/ImagePart), not
+            # as dicts: a message with an image used to route as an empty
+            # message, so the image request fell back to the read-only
+            # tools and the assistant could only answer in text.
+            parts: list[str] = []
+            for part in content:
+                if isinstance(part, dict):
+                    text = part.get("text", "")
+                else:
+                    text = getattr(part, "text", "") or ""
+                if isinstance(text, str) and text:
+                    parts.append(text)
             joined = "".join(parts).strip()
             if joined:
                 return joined
@@ -179,14 +187,24 @@ async def create_agui_agent(
         message = _latest_user_message(run_input)
         route = route_message(message)
         previous_module = _LAST_MODULE.get(session_id, "")
-        if route.module is None and (is_continuation(message) or is_detail_followup(message)):
+        # A message the router cannot place continues the conversation:
+        # keep the module of the turn it belongs to, so a follow-up
+        # ("cầu chia đều cho Alice, Bob…") keeps the write tools of the
+        # module it is answering. Without a previous module there is
+        # nothing to continue and the read-only fallback applies.
+        if route.module is None and previous_module and not is_lookup(message):
             previous = previous_module
             if previous:
-                continued = route_message(previous)
+                # The previous module is a module name, not a message:
+                # take its tools and rules from the skill files. Routing
+                # the name as if it were a message only worked by
+                # accident (the name contains a keyword of its own
+                # module) and left every other module with the read-only
+                # fallback tools.
                 route = Route(
                     module=previous,
-                    tools=continued.tools,
-                    rules=continued.rules,
+                    tools=module_tools().get(previous, ()),
+                    rules=module_rules().get(previous, ""),
                     confidence="continued",
                 )
         # Remember the module of this turn — including "no module" — so a

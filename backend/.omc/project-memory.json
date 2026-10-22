@@ -125,14 +125,14 @@
   "hotPaths": [
     {
       "path": "app/services/auth/service.py",
-      "accessCount": 27,
-      "lastAccessed": 1791362508926,
+      "accessCount": 29,
+      "lastAccessed": 1792601987638,
       "type": "file"
     },
     {
       "path": "tests/conftest.py",
-      "accessCount": 24,
-      "lastAccessed": 1791363216822,
+      "accessCount": 26,
+      "lastAccessed": 1792605071243,
       "type": "file"
     },
     {
@@ -154,27 +154,27 @@
       "type": "file"
     },
     {
+      "path": "app/shared/dependencies.py",
+      "accessCount": 16,
+      "lastAccessed": 1792601543864,
+      "type": "file"
+    },
+    {
+      "path": "app/config.py",
+      "accessCount": 15,
+      "lastAccessed": 1792605014066,
+      "type": "file"
+    },
+    {
       "path": "app/auth/jwt.py",
       "accessCount": 13,
       "lastAccessed": 1791362513722,
       "type": "file"
     },
     {
-      "path": "app/config.py",
-      "accessCount": 13,
-      "lastAccessed": 1791362759359,
-      "type": "file"
-    },
-    {
       "path": "app/tasks/worker.py",
       "accessCount": 12,
       "lastAccessed": 1791272808412,
-      "type": "file"
-    },
-    {
-      "path": "app/shared/dependencies.py",
-      "accessCount": 12,
-      "lastAccessed": 1791362827795,
       "type": "file"
     },
     {
@@ -187,6 +187,12 @@
       "path": "alembic/versions/030_add_agent_skill_profile_columns.py",
       "accessCount": 7,
       "lastAccessed": 1790707576801,
+      "type": "file"
+    },
+    {
+      "path": "app/services/cache/service.py",
+      "accessCount": 6,
+      "lastAccessed": 1792605040209,
       "type": "file"
     },
     {
@@ -349,12 +355,6 @@
       "path": "app/routers/transfers.py",
       "accessCount": 2,
       "lastAccessed": 1790970707846,
-      "type": "file"
-    },
-    {
-      "path": "app/services/cache/service.py",
-      "accessCount": 2,
-      "lastAccessed": 1791362518578,
       "type": "file"
     },
     {

@@ -172,8 +172,8 @@
   "hotPaths": [
     {
       "path": "lib/api.ts",
-      "accessCount": 48,
-      "lastAccessed": 1791279736662,
+      "accessCount": 54,
+      "lastAccessed": 1792602318233,
       "type": "file"
     },
     {
@@ -196,14 +196,14 @@
     },
     {
       "path": "lib/types.ts",
-      "accessCount": 22,
-      "lastAccessed": 1791364030216,
+      "accessCount": 24,
+      "lastAccessed": 1792602349995,
       "type": "file"
     },
     {
       "path": "app/(app)/t/[tenantId]/members/page.tsx",
-      "accessCount": 21,
-      "lastAccessed": 1791385256098,
+      "accessCount": 22,
+      "lastAccessed": 1792601942636,
       "type": "file"
     },
     {
@@ -226,8 +226,14 @@
     },
     {
       "path": "lib/auth.tsx",
+      "accessCount": 15,
+      "lastAccessed": 1792601934756,
+      "type": "file"
+    },
+    {
+      "path": "middleware.ts",
       "accessCount": 14,
-      "lastAccessed": 1791297807974,
+      "lastAccessed": 1792602214661,
       "type": "file"
     },
     {
@@ -237,27 +243,21 @@
       "type": "file"
     },
     {
-      "path": "middleware.ts",
-      "accessCount": 12,
-      "lastAccessed": 1791385181828,
+      "path": "lib/i18n/locales/en/share.ts",
+      "accessCount": 11,
+      "lastAccessed": 1792602509455,
+      "type": "file"
+    },
+    {
+      "path": "lib/i18n/locales/vi/share.ts",
+      "accessCount": 10,
+      "lastAccessed": 1792602521507,
       "type": "file"
     },
     {
       "path": "components/ghost/GhostCalendarSection.tsx",
       "accessCount": 9,
       "lastAccessed": 1790858343522,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/en/share.ts",
-      "accessCount": 9,
-      "lastAccessed": 1791384203354,
-      "type": "file"
-    },
-    {
-      "path": "lib/i18n/locales/vi/share.ts",
-      "accessCount": 9,
-      "lastAccessed": 1791384212128,
       "type": "file"
     },
     {

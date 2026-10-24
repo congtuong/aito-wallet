@@ -10,7 +10,7 @@ export const common: Dictionary = {
   'common.finance': 'Tài chính',
   'common.community': 'Thành viên',
   'common.notifications': 'Thông báo',
-  'common.loading': 'Đang tải...',
+  'common.loading': 'Đang tải…',
   'common.courtpay': 'CourtPay',
   'common.selectGroup': 'Chọn nhóm',
   'common.goBack': 'Quay lại',

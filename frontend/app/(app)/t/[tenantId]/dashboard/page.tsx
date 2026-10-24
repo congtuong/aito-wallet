@@ -48,6 +48,7 @@ const DashboardCharts = dynamic(
 import { useAuth } from "@/components/cash-out/context/auth";
 import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { cn } from "@/components/parts/helpers/utils";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function DashboardPage({
@@ -82,20 +83,22 @@ export default function DashboardPage({
   // Reveal animation for sections (motion-craft §1 stagger rule, ≤500ms total).
   useEffect(() => {
     if (isLoading) return;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        ".animate-section",
-        { y: 16, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.4,
-          stagger: 0.06,
-          ease: E.quart,
-        },
-      );
-    }, containerRef);
-    return () => ctx.revert();
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          ".animate-section",
+          { y: 16, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.4,
+            stagger: 0.06,
+            ease: E.quart,
+          },
+        );
+      }, containerRef);
+      return () => ctx.revert();
+    });
   }, [isLoading]);
 
   if (isLoading) {
@@ -193,15 +196,15 @@ export default function DashboardPage({
         <Card className="animate-section rounded-xl border border-border bg-card overflow-hidden lg:col-span-2">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 {t("dashboard.recent.title")}
               </p>
               <Link
                 href={`/t/${tenantId}/finance`}
-                className="text-xs font-medium text-primary flex items-center gap-1 hover:gap-1.5 transition-all"
+                className="text-xs font-medium text-primary inline-flex items-center gap-1 hover:underline"
               >
-                {t("dashboard.recent.seeAll")}{" "}
-                <ChevronRight className="h-3 w-3" />
+                <span>{t("dashboard.recent.seeAll")}</span>
+                <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
               </Link>
             </div>
 
@@ -258,7 +261,7 @@ export default function DashboardPage({
                             {isOut ? "-" : "+"}
                             {formatVnd(co.total_amount)}
                           </p>
-                          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          <p className="text-xs text-muted-foreground">
                             {co.status}
                           </p>
                         </div>

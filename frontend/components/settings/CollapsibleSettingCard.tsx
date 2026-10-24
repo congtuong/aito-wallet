@@ -5,6 +5,7 @@ import { ChevronDown, LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/cash-out/ui/card";
 import gsap from "gsap";
 import { E } from "@/lib/motion/tokens";
+import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
 
 interface CollapsibleSettingCardProps {
   id: string;
@@ -38,27 +39,37 @@ export function CollapsibleSettingCard({
 }: CollapsibleSettingCardProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const isFirstRender = useRef(true);
+  const reduced = usePrefersReducedMotion();
 
   useEffect(() => {
-    if (!contentRef.current) return;
+    const content = contentRef.current;
+    if (!content) return;
 
+    // The card's height is SET, never animated: a height tween re-lays out
+    // the card on every frame. The open/close motion is a clip-path wipe
+    // (plus opacity) on the content, which is compositor-only.
     if (isFirstRender.current) {
       isFirstRender.current = false;
       // Set initial state without animation
       if (!isOpen) {
-        gsap.set(contentRef.current, { height: 0, opacity: 0 });
+        gsap.set(content, { height: 0, clipPath: "inset(0 0 100% 0)", opacity: 0 });
       } else {
-        gsap.set(contentRef.current, { height: "auto", opacity: 1 });
+        gsap.set(content, { height: "auto", clipPath: "inset(0 0 0% 0)", opacity: 1 });
       }
       return;
     }
 
     if (isOpen) {
+      gsap.set(content, { height: "auto" });
+      if (reduced) {
+        gsap.set(content, { clipPath: "inset(0 0 0% 0)", opacity: 1 });
+        return;
+      }
       gsap.fromTo(
-        contentRef.current,
-        { height: 0, opacity: 0 },
+        content,
+        { clipPath: "inset(0 0 100% 0)", opacity: 0 },
         {
-          height: "auto",
+          clipPath: "inset(0 0 0% 0)",
           opacity: 1,
           duration: 0.4,
           ease: E.quart,
@@ -66,59 +77,68 @@ export function CollapsibleSettingCard({
         }
       );
     } else {
-      gsap.to(contentRef.current, {
-        height: 0,
+      if (reduced) {
+        gsap.set(content, { height: 0, clipPath: "inset(0 0 100% 0)", opacity: 0 });
+        return;
+      }
+      gsap.to(content, {
+        clipPath: "inset(0 0 100% 0)",
         opacity: 0,
         duration: 0.3,
         ease: E.quint,
         overwrite: "auto",
+        onComplete: () => {
+          // Collapse the card once the wipe has finished, so the next open
+          // starts from a known state.
+          gsap.set(content, { height: 0 });
+        },
       });
     }
-  }, [isOpen]);
+  }, [isOpen, reduced]);
 
   // Tone → utility class tables. The default `primary` keeps the previous
-  // brand-emerald look; other tones draw from the Tailwind palette so each
-  // settings card reads as its own domain.
+  // brand-emerald look; the other tones draw from the semantic ramp so each
+  // settings card reads as its own domain without a raw palette hue.
   const TONE_OPEN_BORDER: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
     primary: "ring-1 ring-primary/20 border-primary/30 shadow-lg shadow-primary/5 bg-card/95",
     accent: "ring-1 ring-accent/20 border-accent/30 shadow-lg shadow-accent/5 bg-card/95",
-    amber: "ring-1 ring-amber-500/20 border-amber-500/30 shadow-lg shadow-amber-500/5 bg-card/95",
-    violet: "ring-1 ring-violet-500/20 border-violet-500/30 shadow-lg shadow-violet-500/5 bg-card/95",
-    rose: "ring-1 ring-rose-500/20 border-rose-500/30 shadow-lg shadow-rose-500/5 bg-card/95",
+    amber: "ring-1 ring-signal-warning/20 border-signal-warning/30 shadow-lg shadow-signal-warning/5 bg-card/95",
+    violet: "ring-1 ring-signal-info/20 border-signal-info/30 shadow-lg shadow-signal-info/5 bg-card/95",
+    rose: "ring-1 ring-destructive/20 border-destructive/30 shadow-lg shadow-destructive/5 bg-card/95",
   };
   const TONE_OPEN_ICON: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
     primary: "bg-primary/20 text-primary",
     accent: "bg-accent/20 text-accent",
-    amber: "bg-amber-500/20 text-amber-600 dark:text-amber-400",
-    violet: "bg-violet-500/20 text-violet-600 dark:text-violet-400",
-    rose: "bg-rose-500/20 text-rose-600 dark:text-rose-400",
+    amber: "bg-signal-warning-muted text-signal-warning",
+    violet: "bg-signal-info-muted text-signal-info",
+    rose: "bg-destructive/10 text-destructive",
   };
   const TONE_HOVER_BORDER: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
     primary: "hover:border-primary/30",
     accent: "hover:border-accent/30",
-    amber: "hover:border-amber-500/30",
-    violet: "hover:border-violet-500/30",
-    rose: "hover:border-rose-500/30",
+    amber: "hover:border-signal-warning/30",
+    violet: "hover:border-signal-info/30",
+    rose: "hover:border-destructive/30",
   };
   const TONE_CHEVRON: Record<NonNullable<CollapsibleSettingCardProps["tone"]>, string> = {
     primary: "text-primary",
     accent: "text-accent",
-    amber: "text-amber-600 dark:text-amber-400",
-    violet: "text-violet-600 dark:text-violet-400",
-    rose: "text-rose-600 dark:text-rose-400",
+    amber: "text-signal-warning",
+    violet: "text-signal-info",
+    rose: "text-destructive",
   };
 
   const borderClass = isDestructive
     ? isOpen
-      ? "ring-1 ring-rose-500/20 border-destructive/30 shadow-lg shadow-rose-500/5 bg-card/95"
-      : "border-border shadow-sm hover:border-rose-500/20 bg-card hover:bg-card/90"
+      ? "ring-1 ring-destructive/20 border-destructive/30 shadow-lg shadow-destructive/5 bg-card/95"
+      : "border-border shadow-sm hover:border-destructive/20 bg-card hover:bg-card/90"
     : isOpen
     ? TONE_OPEN_BORDER[tone]
     : `border-border shadow-sm ${TONE_HOVER_BORDER[tone]} bg-card hover:bg-card/90`;
 
   const iconContainerClass = isDestructive
     ? isOpen
-      ? "bg-rose-500/20 text-destructive"
+      ? "bg-destructive/10 text-destructive"
       : "bg-muted text-muted-foreground"
     : isOpen
     ? TONE_OPEN_ICON[tone]
@@ -127,7 +147,7 @@ export function CollapsibleSettingCard({
   const titleClass = isDestructive && isOpen ? "text-destructive" : "text-foreground";
 
   return (
-    <Card className={`transition-all duration-300 border ${borderClass}`}>
+    <Card className={`transition-[box-shadow] duration-300 border ${borderClass}`}>
       <div
         onClick={onToggle}
         className="flex items-center justify-between p-6 cursor-pointer select-none rounded-t-xl"

@@ -73,7 +73,7 @@ export function ThisMonthStats({
             <CardContent className="p-4">
               <div className="flex items-start justify-between">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+ <p className="text-xs font-medium text-muted-foreground">
                     {tile.label}
                   </p>
                   <p className="text-xl font-semibold tracking-tight tabular-nums text-foreground">

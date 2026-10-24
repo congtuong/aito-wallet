@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import gsap from 'gsap';
+import { whenMotionAllowed } from '@/components/motion/when-motion-allowed';
 import { E } from '@/lib/motion/tokens';
 import { settlementApi } from '@/lib/api';
 import { useLocale } from '@/components/members/context/locale-context';
@@ -47,7 +48,7 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
   }, [tenantId, batchId, t]);
 
   // GSAP entrance animation
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (isLoading || !containerRef.current) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -57,7 +58,7 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
       );
     });
     return () => ctx.revert();
-  }, [isLoading]);
+  }), [isLoading]);
 
   const handleConfirm = useCallback(async (amount: number) => {
     if (!batchId) return;

@@ -26,7 +26,7 @@ export function SidebarNavLinks({
   itemsRef
 }: SidebarNavLinksProps) {
   return (
-    <nav className={cn("flex-1 space-y-2 p-4 transition-all duration-300 overflow-y-auto", isCollapsed ? 'p-2' : 'p-6')}>
+    <nav className={cn("flex-1 space-y-2 p-4 transition-[padding] duration-300 overflow-y-auto", isCollapsed ? 'p-2' : 'p-6')}>
       {items.map((item, idx) => {
         const Icon = item.icon;
         const active = isActive(item.href);
@@ -39,7 +39,7 @@ export function SidebarNavLinks({
               <Button
                 variant="ghost"
                 className={cn(
-                  "group w-full h-12 justify-start gap-4 rounded-2xl transition-all duration-300 relative overflow-hidden",
+                  "group w-full h-10 justify-start gap-3 rounded-lg transition-colors duration-300 relative overflow-hidden",
                   isCollapsed ? 'justify-center gap-0 px-0' : 'px-4',
                   active
                     ? "bg-primary text-primary-foreground shadow-xl shadow-primary/10"
@@ -48,7 +48,7 @@ export function SidebarNavLinks({
               >
                 <Icon className={`h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110`} />
                 <span className={cn(
-                  "font-bold tracking-tight transition-all duration-300 whitespace-nowrap overflow-hidden inline-block",
+                  "font-medium tracking-tight transition-[opacity] duration-300 whitespace-nowrap overflow-hidden inline-block",
                   isCollapsed ? "opacity-0 max-w-0 -translate-x-2" : "opacity-100 max-w-xs translate-x-0"
                 )}>
                   {item.label}

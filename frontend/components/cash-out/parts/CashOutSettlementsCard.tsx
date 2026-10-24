@@ -1,6 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { Badge } from "@/components/members/ui/badge";
 import { Button } from "@/components/members/ui/button";
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import { formatVnd } from "@/lib/api";
 import { Loader2, Send } from "lucide-react";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
@@ -32,6 +34,8 @@ export function CashOutSettlementsCard({
   onReject,
   t,
 }: CashOutSettlementsCardProps) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
   const settlementTransfers = transfers
     .filter(
       (transfer) =>
@@ -107,7 +111,7 @@ export function CashOutSettlementsCard({
                     {!transfer.paid_amount && (
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {transfer.completed_at
-                          ? `${t("cashOut.detail.completed")} ${new Date(transfer.completed_at).toLocaleString()}`
+                          ? `${t("cashOut.detail.completed")} ${new Date(transfer.completed_at).toLocaleString(intlLocale)}`
                           : t("cashOut.detail.awaitingSettlement")}
                       </p>
                     )}

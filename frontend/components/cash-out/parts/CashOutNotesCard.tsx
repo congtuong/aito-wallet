@@ -3,6 +3,8 @@ import { Badge } from "@/components/members/ui/badge";
 import { Button } from "@/components/members/ui/button";
 import { Input } from "@/components/settings/ui/input";
 import { Send, X, Link as LinkIcon } from "lucide-react";
+import { toIntlLocale } from "@/lib/i18n";
+import { useLocale } from "@/components/members/context/locale-context";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { NoteResponse } from "@/components/cash-out/types/note";
 import type { Translate } from "./cash-out-detail-actions";
@@ -35,6 +37,9 @@ export function CashOutNotesCard({
   onDeleteNote,
   t,
 }: CashOutNotesCardProps) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+
   return (
     <Card className="animate-content-right border border-border flex flex-col max-h-[600px]">
       <CardHeader className="pb-3">
@@ -48,6 +53,7 @@ export function CashOutNotesCard({
       <CardContent className="space-y-3 flex-1 overflow-hidden flex flex-col">
         <form onSubmit={onAddNote} className="space-y-2">
           <Input
+            aria-label={t("cashOut.detail.notePlaceholder")}
             placeholder={t("cashOut.detail.notePlaceholder")}
             value={newNoteContent}
             onChange={(e) => onNewNoteContentChange(e.target.value)}
@@ -56,6 +62,7 @@ export function CashOutNotesCard({
           />
           <div className="flex gap-2">
             <Input
+              aria-label={t("cashOut.detail.attachmentPlaceholder")}
               placeholder={t("cashOut.detail.attachmentPlaceholder")}
               value={newNoteAttachmentUrl}
               onChange={(e) => onNewNoteAttachmentUrlChange(e.target.value)}
@@ -71,8 +78,10 @@ export function CashOutNotesCard({
                 !currentTenantMember
               }
               className="shrink-0 h-9 w-9 rounded-lg"
+              aria-label="Send note"
+              title="Send note"
             >
-              <Send className="h-4 w-4" />
+              <Send className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
         </form>
@@ -99,7 +108,7 @@ export function CashOutNotesCard({
                       {getMemberName(note.author_member_id)}
                     </span>
                     <span className="text-[10px] text-muted-foreground">
-                      {new Date(note.created_at).toLocaleDateString()}
+                      {new Date(note.created_at).toLocaleDateString(intlLocale)}
                     </span>
                   </div>
                   <p className="text-sm leading-relaxed text-foreground">
@@ -120,10 +129,12 @@ export function CashOutNotesCard({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="absolute -top-1 -right-1 h-6 w-6 rounded-md opacity-0 group-hover:opacity-100 transition-opacity hover:text-destructive"
+                      className="absolute -top-1 -right-1 h-6 w-6 rounded-md opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                       onClick={() => onDeleteNote(note.id)}
+                      aria-label="Delete note"
+                      title="Delete note"
                     >
-                      <X className="h-3 w-3" />
+                      <X className="h-3 w-3" aria-hidden="true" />
                     </Button>
                   )}
                 </div>

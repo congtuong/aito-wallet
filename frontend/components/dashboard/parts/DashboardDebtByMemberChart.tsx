@@ -9,7 +9,8 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api";
-import { PIE_COLORS, type PieDatum } from "@/components/dashboard/parts/dashboard-chart-data";
+import { PIE_COLOR_TOKENS, type PieDatum } from "@/components/dashboard/parts/dashboard-chart-data";
+import { resolveTokenColors } from "@/lib/ui/resolve-token-color";
 
 interface DashboardDebtByMemberChartProps {
   data: PieDatum[];
@@ -21,6 +22,12 @@ export function DashboardDebtByMemberChart({
   t
 }: DashboardDebtByMemberChartProps) {
   const hasPie = data.length > 0;
+  // Recharts writes the colour straight into an SVG `fill` attribute, which
+  // cannot resolve `var(--token)`, so the palette is read out of the
+  // cascade and flattened here.
+  const pieColors = resolveTokenColors(PIE_COLOR_TOKENS);
+  // Fall back to the brand hue if the tokens cannot be read (no DOM yet).
+  const palette = pieColors.length > 0 ? pieColors : ["#21bb6f"]; // --primary
 
   return (
     <Card className="rounded-xl border border-border bg-card">
@@ -52,7 +59,7 @@ export function DashboardDebtByMemberChart({
                   {data.map((_, idx) => (
                     <Cell
                       key={idx}
-                      fill={PIE_COLORS[idx % PIE_COLORS.length]}
+                      fill={palette[idx % palette.length]}
                     />
                   ))}
                 </Pie>
@@ -84,7 +91,7 @@ export function DashboardDebtByMemberChart({
                       className="h-2.5 w-2.5 rounded-full shrink-0"
                       style={{
                         backgroundColor:
-                          PIE_COLORS[idx % PIE_COLORS.length],
+                          palette[idx % palette.length],
                       }}
                     />
                     <span className="truncate text-foreground">

@@ -12,6 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api";
 import { DAYS_WINDOW, type DailyDatum } from "@/components/dashboard/parts/dashboard-chart-data";
+import { resolveTokenColor } from "@/lib/ui/resolve-token-color";
 
 interface DashboardDebtDailyChartProps {
   data: DailyDatum[];
@@ -23,6 +24,11 @@ export function DashboardDebtDailyChart({
   t
 }: DashboardDebtDailyChartProps) {
   const hasColumn = data.some((d) => d.owed > 0 || d.settled > 0);
+  // Recharts writes these straight into an SVG `fill` attribute, which cannot
+  // resolve `var(--token)`, so the two series colours are read out of the
+  // cascade and flattened here.
+  const owedColor = resolveTokenColor("--destructive") ?? "#e7000b"; // --destructive
+  const settledColor = resolveTokenColor("--signal-success") ?? "#21bb6f"; // --signal-success
 
   return (
     <Card className="rounded-xl border border-border bg-card">
@@ -82,14 +88,14 @@ export function DashboardDebtDailyChart({
               <Bar
                 dataKey="owed"
                 name={t("dashboard.charts.owed")}
-                fill="#ef4444"
+                fill={owedColor}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={10}
               />
               <Bar
                 dataKey="settled"
                 name={t("dashboard.charts.settled")}
-                fill="#059669"
+                fill={settledColor}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={10}
               />

@@ -47,7 +47,7 @@ export function CopilotDesktopPanel({
       <aside
         ref={panelRef}
         className="relative flex h-screen shrink-0 flex-col border-l border-border/60 bg-card/80 shadow-xl backdrop-blur-md"
-        style={{ width: 420 }}
+        style={{ width: isOpen ? 420 : 76 }}
       >
         <CopilotPanelHeader
           isOpen={isOpen}

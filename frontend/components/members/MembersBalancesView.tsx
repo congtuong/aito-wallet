@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, QrCode, Scale } from "lucide-react";
+import { ArrowRight, PartyPopper, QrCode, Scale } from "lucide-react";
 import { Button } from "@/components/members/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { EmptyState } from "@/components/members/ui/empty-state";
@@ -44,14 +44,18 @@ export function MembersBalancesView({ members, onSettlePair }: Props) {
     <div className="space-y-4">
       <Card className="rounded-xl border border-border bg-card overflow-hidden">
         <CardHeader>
-          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+ <CardTitle className="text-sm font-medium text-muted-foreground">
             Số dư thành viên
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {balances.length === 0 ? (
             <div className="rounded-lg border bg-muted/30 p-4 text-center text-sm text-muted-foreground">
-              Tất cả đã cân bằng 🎉
+              Tất cả đã cân bằng
+              <PartyPopper
+                aria-hidden="true"
+                className="ml-1 inline-block h-4 w-4 align-text-bottom"
+              />
             </div>
           ) : (
             balances.map((b) => {
@@ -92,14 +96,14 @@ export function MembersBalancesView({ members, onSettlePair }: Props) {
 
       <Card className="rounded-xl border border-border bg-card overflow-hidden">
         <CardHeader>
-          <CardTitle className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+ <CardTitle className="text-sm font-medium text-muted-foreground">
             Đề xuất thanh toán ({suggested.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="divide-y p-0">
           {suggested.length === 0 ? (
             <div className="p-6 text-center text-sm text-muted-foreground">
-              Không cần chuyển khoản — số dư đã cân bằng.
+              Không cần chuyển khoản, số dư đã cân bằng.
             </div>
           ) : (
             suggested.map((p, i) => (

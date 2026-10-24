@@ -67,7 +67,7 @@ export function DayPanelEventBlock({
       onClick={onClick}
       data-event-block
       className={cn(
-        "absolute rounded-md border border-l-4 px-2 py-1 text-left overflow-hidden leading-tight text-foreground transition-all hover:shadow-md",
+        "absolute rounded-md border border-l-4 px-2 py-1 text-left overflow-hidden leading-tight text-foreground transition-colors hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
         STATUS_CLASSES[ev.status],
       )}
       style={{

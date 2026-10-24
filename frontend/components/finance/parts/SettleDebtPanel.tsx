@@ -70,7 +70,7 @@ export function SettleDebtPanel({
             >
               {empty ? "—" : formatVnd(total)}
             </p>
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+ <p className="text-xs font-medium text-muted-foreground">
               {items.length} {items.length === 1 ? "entry" : "entries"}
             </p>
           </div>

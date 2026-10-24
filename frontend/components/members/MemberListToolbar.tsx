@@ -62,7 +62,7 @@ export function MemberListToolbar({ value, onChange }: Props) {
             aria-pressed={active}
             data-active={active}
             onClick={() => handleClick(chip.key)}
-            className={`px-3 h-7 rounded-md text-xs font-medium transition-colors ${
+            className={`px-3 h-7 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
               active
                 ? "bg-background shadow-sm text-foreground"
                 : "text-muted-foreground hover:text-foreground"

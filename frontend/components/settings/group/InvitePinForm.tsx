@@ -86,18 +86,18 @@ export function InvitePinForm({
     <div className="space-y-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-muted/40 border border-muted/50">
         <div className="space-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+ <span className="text-xs font-medium text-muted-foreground">
             {t("settings.pin.status")}
           </span>
           <div className="text-sm font-medium">
             {tenant.has_pin ? (
               <span className="text-accent font-semibold flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="h-2 w-2 rounded-full bg-signal-success animate-pulse" />
                 {t("settings.pin.enabled")}
               </span>
             ) : (
               <span className="text-accent font-semibold flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <span className="h-2 w-2 rounded-full bg-signal-warning" />
                 {t("settings.pin.disabled")}
               </span>
             )}

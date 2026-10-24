@@ -25,7 +25,7 @@ export function EventFormFields({
       <div className="space-y-1.5">
         <Label
           htmlFor="ev-title"
-          className="text-xs uppercase tracking-wide text-muted-foreground font-medium"
+ className="text-xs font-medium text-muted-foreground font-medium"
         >
           {t("events.form.title")}
           {!readOnly && " *"}
@@ -45,7 +45,7 @@ export function EventFormFields({
         <div className="space-y-1.5">
           <Label
             htmlFor="ev-desc"
-            className="text-xs uppercase tracking-wide text-muted-foreground font-medium"
+ className="text-xs font-medium text-muted-foreground font-medium"
           >
             {t("events.form.description")}
           </Label>
@@ -67,7 +67,7 @@ export function EventFormFields({
         <div className="space-y-1.5">
           <Label
             htmlFor="ev-start"
-            className="text-xs uppercase tracking-wide text-muted-foreground font-medium"
+ className="text-xs font-medium text-muted-foreground font-medium"
           >
             {t("events.form.startTime")}
           </Label>
@@ -85,7 +85,7 @@ export function EventFormFields({
         <div className="space-y-1.5">
           <Label
             htmlFor="ev-end"
-            className="text-xs uppercase tracking-wide text-muted-foreground font-medium"
+ className="text-xs font-medium text-muted-foreground font-medium"
           >
             {t("events.form.endTime")}
           </Label>
@@ -103,7 +103,7 @@ export function EventFormFields({
       <div className="space-y-1.5">
         <Label
           htmlFor="ev-loc"
-          className="text-xs uppercase tracking-wide text-muted-foreground font-medium"
+ className="text-xs font-medium text-muted-foreground font-medium"
         >
           {t("events.form.location")}
         </Label>

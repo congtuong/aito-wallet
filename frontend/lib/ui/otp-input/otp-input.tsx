@@ -131,6 +131,13 @@ export function OtpInput({
             }
           }}
           onPaste={(e) => {
+            // Pasting is NOT blocked here. The Web Interface Guidelines
+            // discourage intercepting paste, but a one-time code is the one
+            // field where paste is the fastest path (copy from an SMS / email
+            // straight into the first cell). The default paste would only
+            // fill the focused cell and leave the rest empty, so we take it
+            // over to spread the digits across the cells — the same
+            // end state the user would get by typing them one by one.
             const pasted = e.clipboardData.getData("text");
             if (!/\d/.test(pasted)) return;
             e.preventDefault();
@@ -142,7 +149,7 @@ export function OtpInput({
           }}
           onFocus={(e) => e.currentTarget.select()}
           className={cn(
-            "h-12 w-11 sm:w-12 text-center text-2xl font-semibold rounded-lg border border-input bg-muted/40 focus-visible:bg-background focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 outline-none transition-all shadow-sm",
+            "h-12 w-11 sm:w-12 text-center text-2xl font-semibold rounded-lg border border-input bg-muted/40 focus-visible:bg-background focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 outline-none transition-colors shadow-sm",
             "disabled:cursor-not-allowed disabled:opacity-50",
             cellClassName,
           )}

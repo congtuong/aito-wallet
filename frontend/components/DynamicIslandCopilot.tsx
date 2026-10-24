@@ -110,7 +110,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
               <input
                 ref={inputRef}
                 autoFocus
-                className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+                className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
                 placeholder="Ask AI assistant..."
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -122,8 +122,16 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
                   size="icon"
                   variant="ghost"
                   className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-primary/10"
+                  aria-label={
+                    inputValue.trim() ? "Send message" : "Open assistant panel"
+                  }
+                  title={inputValue.trim() ? "Send message" : "Open assistant panel"}
                 >
-                  {inputValue.trim() ? <Send className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+                  {inputValue.trim() ? (
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </Button>
               </div>
             </form>

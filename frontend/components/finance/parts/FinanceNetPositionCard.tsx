@@ -29,7 +29,7 @@ export function FinanceNetPositionCard({
       <CardContent className="p-4 md:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <p className="text-[10px] md:text-xs font-medium uppercase tracking-wider text-muted-foreground">
+ <p className="text-[10px] md:text-xs font-medium text-muted-foreground">
               {t("finance.summary.netPosition")}
             </p>
             <p

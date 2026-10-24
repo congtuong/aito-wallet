@@ -152,10 +152,10 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 rounded-2xl bg-slate-900 flex items-center justify-center text-white shadow-xl animate-bounce">
+          <div className="h-12 w-12 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground shadow-xl animate-bounce">
             <Trophy className="h-6 w-6" />
           </div>
-          <div className="text-lg font-bold text-slate-900 animate-pulse">
+          <div className="text-lg font-bold text-foreground animate-pulse">
             {isWaitingForTenant
               ? t("app.loading.syncGroup")
               : t("app.loading.initializing")}
@@ -191,17 +191,17 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0 overflow-x-auto overflow-y-hidden relative z-10">
         {/* Mobile Header */}
-        <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b border-slate-200/50 bg-white/40 px-4 backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/70 md:hidden">
+        <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b border-border/50 bg-background/70 px-4 backdrop-blur-xl   md:hidden">
           <div className="flex items-center gap-2 overflow-hidden mr-2">
-            <div className="w-8 h-8 rounded-xl bg-slate-900 flex items-center justify-center shadow-lg">
-              <Trophy className="h-5 w-5 text-white shrink-0" />
+            <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shadow-lg">
+              <Trophy className="h-5 w-5 text-primary-foreground shrink-0" />
             </div>
             <div className="flex flex-col leading-none overflow-hidden">
-              <span className="font-bold tracking-tight text-slate-900">
+              <span className="font-bold tracking-tight text-foreground">
                 {t("common.courtpay")}
               </span>
               {currentTenant && (
-                <span className="text-[10px] text-emerald-600 font-black uppercase truncate">
+                <span className="text-xs font-medium text-muted-foreground truncate">
                   {currentTenant.name}
                 </span>
               )}
@@ -216,16 +216,16 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="rounded-2xl hover:bg-white/50"
+                  className="rounded-2xl hover:bg-muted/50"
                 >
                   <Menu className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-72 rounded-[2rem] border border-white/50 bg-white/90 p-2 shadow-2xl backdrop-blur-xl dark:border-slate-700/40 dark:bg-slate-900/90"
+                className="w-72 rounded-[2rem] border border-border bg-popover/90 p-2 shadow-2xl backdrop-blur-xl  "
               >
-                <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
+                <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground">
                   {t("app.mobile.navigation")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="opacity-50" />
@@ -236,7 +236,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                     <DropdownMenuItem
                       key={item.href}
                       asChild
-                      className={`rounded-2xl mb-1 p-3 transition-all ${active ? "bg-slate-900 text-white shadow-lg" : "hover:bg-slate-100"}`}
+                      className={`rounded-2xl mb-1 p-3 transition-colors ${active ? "bg-primary text-primary-foreground shadow-lg" : "hover:bg-muted"}`}
                     >
                       <Link
                         href={item.href}
@@ -250,7 +250,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                 })}
 
                 <DropdownMenuSeparator className="opacity-50" />
-                <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
+                <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground">
                   {t("app.nav.myGroups")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="opacity-50" />
@@ -259,7 +259,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                     <DropdownMenuItem
                       key={t.id}
                       asChild
-                      className={`rounded-2xl mb-1 p-3 ${t.id === tenantId ? "bg-emerald-50 text-emerald-600 border border-emerald-100" : "hover:bg-slate-100"}`}
+                      className={`rounded-2xl mb-1 p-3 ${t.id === tenantId ? "bg-primary/10 text-primary border border-primary/20" : "hover:bg-muted"}`}
                     >
                       <Link
                         href={`/t/${t.id}/dashboard`}
@@ -272,13 +272,13 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                   ))}
                   <DropdownMenuItem
                     asChild
-                    className="rounded-2xl mb-1 p-3 hover:bg-emerald-50 group"
+                    className="rounded-2xl mb-1 p-3 hover:bg-primary/10 group"
                   >
                     <Link href="/t/new" className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-xl bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Plus className="h-4 w-4 text-emerald-500" />
+                      <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <Plus className="h-4 w-4 text-primary" />
                       </div>
-                      <span className="font-bold text-emerald-600">
+                      <span className="font-bold text-primary">
                         {t("app.nav.joinGroup")}
                       </span>
                     </Link>
@@ -286,13 +286,13 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <DropdownMenuSeparator className="opacity-50" />
-                <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-slate-400 font-black">
+                <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground">
                   {t("app.nav.account")}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="opacity-50" />
                 <DropdownMenuItem
                   asChild
-                  className="rounded-2xl p-3 hover:bg-slate-100"
+                  className="rounded-2xl p-3 hover:bg-muted"
                 >
                   <Link href="/profile" className="flex items-center gap-3">
                     <User className="h-4 w-4" />
@@ -301,7 +301,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={logout}
-                  className="rounded-2xl p-3 text-rose-600 focus:bg-rose-50 focus:text-rose-600 font-bold"
+                  className="rounded-2xl p-3 text-destructive focus:bg-destructive/10 focus:text-destructive font-bold"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
                   <span>{t("app.nav.signOut")}</span>
@@ -319,7 +319,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
           id="main"
           className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0"
         >
-          <div className="max-w-6xl mx-auto overflow-x-hidden">
+          <div className="max-w-6xl mx-auto overflow-x-clip">
             <PageTransition>{children}</PageTransition>
           </div>
         </main>

@@ -87,7 +87,7 @@ function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
             required
-            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
           />
         </div>
 
@@ -109,20 +109,20 @@ function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
             required
-            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
           />
         </div>
 
         <Button
           type="submit"
-          className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+          className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-shadow"
           disabled={isLoading}
         >
           {isLoading ? t("auth.action.loggingIn") : t("auth.action.login")}
         </Button>
       </form>
 
-      <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
+      <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
         <span>{t("auth.divider.or")}</span>
         <span className="h-px flex-1 bg-border" />

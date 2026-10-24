@@ -30,8 +30,8 @@ export const notifications: Dictionary = {
   'notifications.actions.cancel': 'Hủy',
   'notifications.actions.confirmApprove': 'Xác nhận đồng ý?',
   'notifications.actions.confirmReject': 'Xác nhận từ chối?',
-  'notifications.actions.approving': 'Đang đồng ý...',
-  'notifications.actions.rejecting': 'Đang từ chối...',
+  'notifications.actions.approving': 'Đang đồng ý…',
+  'notifications.actions.rejecting': 'Đang từ chối…',
 
   // Action handler: Settlement Confirm
   'notifications.actions.settlement.title': 'Yêu cầu thanh toán',
@@ -41,8 +41,8 @@ export const notifications: Dictionary = {
   'notifications.actions.settlement.confirmPayment': 'Xác nhận thanh toán',
   'notifications.actions.settlement.partialPayment': 'Thanh toán một phần',
   'notifications.actions.settlement.paidAmount': 'Số tiền đã trả',
-  'notifications.actions.settlement.confirming': 'Đang xác nhận...',
+  'notifications.actions.settlement.confirming': 'Đang xác nhận…',
   'notifications.actions.settlement.confirmed': 'Đã xác nhận!',
   'notifications.actions.settlement.alreadyPaid': 'Đã thanh toán',
-  'notifications.actions.settlement.loading': 'Đang tải...',
+  'notifications.actions.settlement.loading': 'Đang tải…',
 };

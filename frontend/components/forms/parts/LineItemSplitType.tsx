@@ -26,7 +26,7 @@ export function LineItemSplitType({
   return (
     <div className="grid gap-3 md:grid-cols-[220px_1fr] md:items-end">
       <div className="space-y-1">
-        <Label className="text-xs text-foreground">
+        <Label htmlFor={`line-item-split-type-${index}`} className="text-xs text-foreground">
           {t("cashOut.form.lineItems.splitType")}
         </Label>
         <Select
@@ -35,7 +35,11 @@ export function LineItemSplitType({
             onUpdateSplitType(index, value as SplitType)
           }
         >
-          <SelectTrigger className="bg-background">
+          <SelectTrigger
+            id={`line-item-split-type-${index}`}
+            aria-label={t("cashOut.form.lineItems.splitType")}
+            className="bg-background"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

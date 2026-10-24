@@ -63,7 +63,7 @@ export function PaginationControls({
           variant={currentPage === pageNumber ? "default" : "outline"}
           size="icon"
           className={cn(
-            "h-10 w-10 rounded-xl font-bold transition-all",
+            "h-10 w-10 rounded-xl font-bold transition-colors",
             currentPage === pageNumber
               ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
               : "hover:bg-primary/10 hover:text-primary border-primary/10"
@@ -85,8 +85,9 @@ export function PaginationControls({
           className="h-10 w-10 rounded-xl border-primary/10 hover:bg-primary/10 hover:text-primary disabled:opacity-30"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
+          aria-label="Previous page"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </Button>
 
         <div className="flex items-center gap-2">
@@ -99,19 +100,24 @@ export function PaginationControls({
           className="h-10 w-10 rounded-xl border-primary/10 hover:bg-primary/10 hover:text-primary disabled:opacity-30"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
+          aria-label="Next page"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
 
       {onPageSizeChange && pageSize && (
         <div className="flex items-center gap-2 ml-0 sm:ml-4">
-          <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground whitespace-nowrap">Show:</span>
+ <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Show:</span>
           <Select
             value={pageSize.toString()}
             onValueChange={(val) => onPageSizeChange(parseInt(val))}
           >
-            <SelectTrigger className="w-[70px] h-10 rounded-xl border-primary/10 bg-card font-bold text-foreground">
+            <SelectTrigger
+              id="pagination-page-size"
+              aria-label="Items per page"
+              className="w-[70px] h-10 rounded-xl border-primary/10 bg-card font-bold text-foreground"
+            >
               <SelectValue placeholder={pageSize.toString()} />
             </SelectTrigger>
             <SelectContent className="rounded-xl border-primary/5">

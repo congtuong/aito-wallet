@@ -14,12 +14,10 @@ export function animateDesktopPanel(
     return;
   }
 
-  gsap.to(desktopPanelRef.current, {
-    width: isOpen ? 420 : 76,
-    duration: 0.35,
-    ease: E.expo,
-    overwrite: 'auto',
-  });
+  // The panel's WIDTH is a layout property, so it is not animated by GSAP
+  // here — the element carries a CSS width transition (see
+  // `CopilotDesktopPanel`) and GSAP only drives the content's opacity/x,
+  // which are compositor-only transforms.
 
   if (!desktopContentRef.current) {
     return;

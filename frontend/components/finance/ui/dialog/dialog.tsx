@@ -58,10 +58,22 @@ interface DialogContentProps extends React.HTMLAttributes<HTMLDivElement> {
 const DialogContent = React.forwardRef<
   HTMLDivElement,
   DialogContentProps
->(({ className, children, open, onOpenChange, ...props }, ref) => {
+>(({ className, children, open, onOpenChange, ...props }, forwardedRef) => {
   const [shouldRender, setShouldRender] = React.useState(false)
   const [visible, setVisible] = React.useState(false)
   const [mounted, setMounted] = React.useState(false)
+  const panelRef = React.useRef<HTMLDivElement | null>(null)
+
+  // The forwarded ref may be a callback, and may be null. Keep our own
+  // object for the focus trap and hand the node on to whoever asked.
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      panelRef.current = node
+      if (typeof forwardedRef === "function") forwardedRef(node)
+      else if (forwardedRef) forwardedRef.current = node
+    },
+    [forwardedRef]
+  )
 
   React.useEffect(() => {
     setMounted(true)
@@ -90,6 +102,58 @@ const DialogContent = React.forwardRef<
     }
   }, [shouldRender])
 
+  // Escape closes the dialog. A modal that cannot be dismissed with the
+  // keyboard traps people inside it.
+  React.useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation()
+        onOpenChange?.(false)
+      }
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open, onOpenChange])
+
+  // Keep focus inside the dialog while it is open, and give it back to
+  // whatever opened it on close.
+  React.useEffect(() => {
+    if (!open) return
+    const node = panelRef.current
+    if (!node) return
+    const previous = document.activeElement as HTMLElement | null
+    const focusables = () =>
+      Array.from(
+        node.querySelectorAll<HTMLElement>(
+          'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(el => el.offsetParent !== null || el === document.activeElement)
+
+    const first = focusables()[0]
+    first?.focus()
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return
+      const items = focusables()
+      if (items.length === 0) return
+      const firstItem = items[0]
+      const lastItem = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === firstItem) {
+        e.preventDefault()
+        lastItem.focus()
+      } else if (!e.shiftKey && document.activeElement === lastItem) {
+        e.preventDefault()
+        firstItem.focus()
+      }
+    }
+    node.addEventListener("keydown", onKeyDown)
+    return () => {
+      node.removeEventListener("keydown", onKeyDown)
+      previous?.focus?.()
+    }
+  }, [open])
+
   if (!mounted || (!open && !shouldRender)) return null
 
   const content = (
@@ -102,9 +166,11 @@ const DialogContent = React.forwardRef<
         onClick={() => onOpenChange?.(false)}
       />
       <div
-        ref={ref}
+        ref={setRef}
+        role="dialog"
+        aria-modal="true"
         className={cn(
-          "relative z-[501] bg-background shadow-2xl rounded-[2.5rem] w-full max-w-[56rem] border border-primary/5 p-6 transition-all duration-300",
+          "relative z-[501] bg-background shadow-2xl rounded-lg w-full max-w-[56rem] border border-border p-4 transition-[opacity,transform] duration-300 overscroll-contain",
           visible ? "opacity-100 scale-100" : "opacity-0 scale-95",
           className
         )}

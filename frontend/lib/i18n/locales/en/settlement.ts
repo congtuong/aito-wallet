@@ -2,7 +2,7 @@ import { Dictionary } from "../../types";
 
 export const settlement: Dictionary = {
   'settlement.qr.title': 'Settle All',
-  'settlement.qr.creating': 'Creating settlement batch...',
+  'settlement.qr.creating': 'Creating settlement batch…',
   'settlement.qr.summary': 'Settle {{count}} debts for {{name}}',
   'settlement.qr.missingQr': 'Missing QR data',
   'settlement.qr.bankNotConfigured': 'This receiver has not configured bank details yet.',

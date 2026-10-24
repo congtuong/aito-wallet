@@ -66,7 +66,7 @@ export default function NewTenantPage() {
   return (
     <div className="max-w-xl mx-auto px-4 py-12 space-y-8">
       <div className="space-y-2">
-        <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-primary">
+        <p className="text-xs font-medium text-muted-foreground">
           {t("home.title")}
         </p>
         <h1 className="text-3xl font-heading font-black tracking-tight">

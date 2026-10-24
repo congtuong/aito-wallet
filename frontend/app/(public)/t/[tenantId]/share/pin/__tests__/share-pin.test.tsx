@@ -87,6 +87,10 @@ jest.mock("gsap", () => ({
   from: jest.fn(),
   fromTo: jest.fn(),
   context: () => ({ revert: () => undefined }),
+  // The reduced-motion helper opens a matchMedia context. The mock mirrors
+  // the real module surface: `add` registers the setup without running it,
+  // so no animation is ever executed in a test.
+  matchMedia: () => ({ add: () => undefined, revert: () => undefined }),
 }));
 
 import SharePinPage from "../page";

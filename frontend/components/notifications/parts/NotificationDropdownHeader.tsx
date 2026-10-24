@@ -19,7 +19,7 @@ export function NotificationDropdownHeader({
 }: NotificationDropdownHeaderProps) {
   return (
     <div className="flex items-center justify-between px-4 py-3">
-      <DropdownMenuLabel className="p-0 text-sm font-black uppercase tracking-widest text-muted-foreground">
+ <DropdownMenuLabel className="p-0 text-sm font-medium text-muted-foreground">
         Notifications
       </DropdownMenuLabel>
       {unreadCount > 0 && (
@@ -28,7 +28,7 @@ export function NotificationDropdownHeader({
           size="sm"
           onClick={onMarkAllRead}
           disabled={isMarkingAll}
-          className="h-8 rounded-xl text-[10px] font-bold uppercase tracking-tight hover:bg-primary/10 hover:text-primary"
+          className="h-8 rounded-xl text-xs font-medium  tracking-tight hover:bg-primary/10 hover:text-primary"
         >
           {isMarkingAll ? (
             <Loader2 className="h-3 w-3 animate-spin" />

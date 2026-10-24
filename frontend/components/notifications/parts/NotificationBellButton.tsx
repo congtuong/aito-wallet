@@ -20,11 +20,19 @@ export function NotificationBellButton({
         variant="ghost"
         size="icon"
         className={cn(
-          "relative rounded-xl bg-card/50 border border-primary/5 hover:bg-primary/5 transition-all group",
+          "relative rounded-xl bg-card/50 border border-primary/5 hover:bg-primary/5 transition-colors group",
           isCollapsed ? "h-9 w-9" : "h-12 w-12 rounded-2xl"
         )}
+        aria-label={
+          unreadCount > 0
+            ? `Notifications, ${unreadCount} unread`
+            : "Notifications"
+        }
       >
-        <Bell className={cn("text-muted-foreground group-hover:text-primary transition-colors", isCollapsed ? "h-4 w-4" : "h-5 w-5")} />
+        <Bell
+          aria-hidden="true"
+          className={cn("text-muted-foreground group-hover:text-primary transition-colors", isCollapsed ? "h-4 w-4" : "h-5 w-5")}
+        />
         {unreadCount > 0 && (
           <span className={cn(
             "absolute flex items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow-lg shadow-primary/20 animate-in zoom-in",

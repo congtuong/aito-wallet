@@ -18,7 +18,7 @@ export function getCashOutStatusColor(status: string) {
     case "open":
       return "bg-primary/10 text-primary border-primary/20";
     case "closed":
-      return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
+      return "bg-signal-success-muted text-signal-success border-signal-success/20";
     case "cancelled":
       return "bg-muted text-muted-foreground border-border";
     default:
@@ -29,17 +29,17 @@ export function getCashOutStatusColor(status: string) {
 export function getCashOutTransferStatusColor(status: string) {
   switch (status) {
     case "pending":
-      return "bg-amber-500/10 text-amber-600 border-amber-500/20";
+      return "bg-signal-warning-muted text-signal-warning border-signal-warning/20";
     case "progressing":
       return "bg-primary/10 text-primary border-primary/20";
     case "partially_paid":
-      return "bg-purple-500/10 text-purple-600 border-purple-500/20";
+      return "bg-signal-info-muted text-signal-info border-signal-info/20";
     case "completed":
-      return "bg-emerald-500/10 text-emerald-600 border-emerald-500/20";
+      return "bg-signal-success-muted text-signal-success border-signal-success/20";
     case "rejected":
       return "bg-destructive/10 text-destructive border-destructive/20";
     default:
-      return "bg-slate-500/10 text-slate-500 border-slate-500/20";
+      return "bg-muted/50 text-muted-foreground border-border";
   }
 }
 

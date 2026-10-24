@@ -12,7 +12,7 @@ export function DayPanelHeader({
   return (
     <div className="flex items-start justify-between gap-3 p-5 border-b border-border">
       <div className="min-w-0 pr-10">
-        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-medium text-muted-foreground">
           {heading}
         </p>
         <h3 className="text-base font-semibold truncate">{headerLabel}</h3>

@@ -32,7 +32,7 @@ export function NotificationDetail({
       <div className="space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
           {notification.tenant_name && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+ <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
               <Building2 className="h-3 w-3" />
               {notification.tenant_name}
             </span>

@@ -56,21 +56,21 @@ export function EmailVerificationBanner() {
 
   return (
     <div
-      className="w-full bg-amber-50 border-b border-amber-200 px-4 py-3 flex items-center gap-3"
+      className="w-full bg-signal-warning-muted border-b border-signal-warning/20 px-4 py-3 flex items-center gap-3"
       role="alert"
       data-testid="email-verification-banner"
     >
-      <Mail className="h-5 w-5 text-amber-700 shrink-0" />
+      <Mail className="h-5 w-5 text-signal-warning shrink-0" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-amber-900">
+        <p className="text-sm font-medium text-foreground">
           {t("auth.banner.title")}
         </p>
-        <p className="text-xs text-amber-800/80 truncate">
+        <p className="text-xs text-muted-foreground truncate">
           {t("auth.banner.body")}
         </p>
       </div>
       {cooldown > 0 ? (
-        <span className="text-xs text-amber-800/80 whitespace-nowrap">
+        <span className="text-xs text-muted-foreground whitespace-nowrap">
           {t("auth.verify.resendIn", { seconds: cooldown })}
         </span>
       ) : (
@@ -80,14 +80,14 @@ export function EmailVerificationBanner() {
           onClick={handleResend}
           disabled={isResending}
           data-testid="banner-resend"
-          className="border-amber-300 bg-white text-amber-900 hover:bg-amber-50"
+          className="border-signal-warning/30 bg-card text-foreground hover:bg-signal-warning-muted"
         >
           {t("auth.banner.resend")}
         </Button>
       )}
       <Link
         href="/verify-email"
-        className="text-sm font-medium text-amber-900 hover:underline whitespace-nowrap"
+        className="text-sm font-medium text-foreground hover:underline whitespace-nowrap"
         data-testid="banner-verify-now"
       >
         {t("auth.banner.verifyNow")}

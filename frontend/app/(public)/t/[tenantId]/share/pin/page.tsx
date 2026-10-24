@@ -138,10 +138,10 @@ function SharePinInner() {
       body={t("share.subtitle")}
       footer={tenantName}
     >
-      <Card className="w-full border-primary/10 shadow-lg shadow-primary/[0.02] bg-card/80 backdrop-blur-xl rounded-3xl overflow-hidden">
-        <CardContent className="p-6 lg:p-8 space-y-6">
+      <Card className="w-full border-border shadow-md bg-card/80 backdrop-blur-xl rounded-lg overflow-hidden">
+        <CardContent className="p-4 lg:p-6 space-y-5">
           <div className="space-y-1">
-            <p className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">
               {t("share.pin.eyebrow")}
             </p>
             <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
@@ -183,7 +183,7 @@ function SharePinInner() {
             <Button
               type="submit"
               variant="primary-glow"
-              className="w-full h-14 text-base font-bold rounded-xl"
+              className="w-full h-12 gap-2 text-base font-medium rounded-lg"
               data-testid="pin-submit"
               disabled={
                 submitting || locked || pin.length !== 6 || !memberId.trim()
@@ -198,7 +198,7 @@ function SharePinInner() {
                 <>
                   <KeyRound className="mr-2 h-5 w-5" />
                   {t("share.pin.submit")}
-                  <ChevronRight className="ml-2 h-5 w-5" />
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
                 </>
               )}
             </Button>

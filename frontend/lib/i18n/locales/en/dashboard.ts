@@ -4,7 +4,7 @@ export const dashboard: Dictionary = {
   'dashboard.welcome': 'Welcome back to {{group}}!',
   'dashboard.titleFallback': 'Group Dashboard',
   'dashboard.greeting': 'Hi {{name}}',
-  'dashboard.heroSubtitle': "Here's your financial snapshot.",
+  'dashboard.heroSubtitle': "Here’s your financial snapshot.",
   'dashboard.shareGroup': 'Share Group',
   'dashboard.shareCopied': 'Copied group share link!',
   'dashboard.shareMissing': 'No share token available for this group.',

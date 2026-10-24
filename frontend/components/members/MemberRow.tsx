@@ -86,6 +86,7 @@ export function MemberRow({
               size="icon"
               className="rounded-md hover:bg-muted h-8 w-8"
               title={t("members.settleDebts")}
+              aria-label={t("members.settleDebts")}
               onClick={() => onSettle(member.id)}
             >
               <QrCode className="h-4 w-4" />
@@ -95,6 +96,8 @@ export function MemberRow({
             variant="ghost"
             size="icon"
             className="rounded-md hover:bg-muted h-8 w-8"
+            title={t("members.action.edit")}
+            aria-label={t("members.action.edit")}
             onClick={() => onEdit(member.id)}
           >
             <Pencil className="h-4 w-4" />
@@ -103,6 +106,8 @@ export function MemberRow({
             variant="ghost"
             size="icon"
             className="rounded-md hover:bg-muted h-8 w-8 hover:text-destructive"
+            title={t("members.action.delete")}
+            aria-label={t("members.action.delete")}
             onClick={() => onDelete(member.id)}
           >
             <Trash2 className="h-4 w-4" />

@@ -40,10 +40,10 @@ export function SettlementQrStateShell({
         <button
           type="button"
           onClick={onClose}
-          className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
+          className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
           aria-label="Close"
         >
-          <X className="h-4 w-4 text-muted-foreground" />
+          <X className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         </button>
       </div>
       {children}
@@ -72,7 +72,7 @@ export function SettlementQrPaidState({
           {paidLabel}
         </span>
       </div>
-      <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+      <p className="text-xs font-medium text-muted-foreground  px-4">
         {footerLabel}
       </p>
     </SettlementQrStateShell>
@@ -114,7 +114,7 @@ export function SettlementQrBankMissingState({
           {notConfiguredHelp}
         </p>
       </div>
-      <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+      <p className="text-xs font-medium text-muted-foreground  px-4">
         {footerLabel}
       </p>
     </SettlementQrStateShell>

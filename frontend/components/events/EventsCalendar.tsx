@@ -10,6 +10,7 @@ import type { AppLocale } from "@/lib/i18n";
 import { useLocale } from "@/components/members/context/locale-context";
 import { Button } from "@/components/members/ui/button";
 import { E } from "@/lib/motion/tokens";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import type { EventListResponse } from "@/components/events/types/event";
 
 // Monday-first weekday labels per locale. Intl.DateTimeFormat yields
@@ -141,7 +142,7 @@ export function EventsCalendar({
   const weekdayLabels = WEEKDAY_LABELS[locale];
 
   // Subtle fade when month changes; no per-cell stagger (42 cells too noisy).
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     const root = containerRef.current;
     if (!root) return;
     const ctx = gsap.context(() => {
@@ -154,7 +155,7 @@ export function EventsCalendar({
       });
     }, root);
     return () => ctx.revert();
-  }, [monthAnchor.getFullYear(), monthAnchor.getMonth()]);
+  }), [monthAnchor.getFullYear(), monthAnchor.getMonth()]);
 
   return (
     <div ref={containerRef} className="space-y-4">

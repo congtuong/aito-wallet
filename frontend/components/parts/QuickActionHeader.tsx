@@ -29,9 +29,11 @@ export function QuickActionHeader({
               variant="ghost"
               size="sm"
               onClick={onBack}
-              className="rounded-2xl h-12 w-12 p-0 bg-background/50 hover:bg-background border border-primary/5 hover:border-primary/20 transition-all dark:bg-card/50 dark:hover:bg-card"
+              className="rounded-2xl h-12 w-12 p-0 bg-background/50 hover:bg-background border border-primary/5 hover:border-primary/20 transition-colors dark:bg-card/50 dark:hover:bg-card"
+              aria-label="Go back"
+              title="Go back"
             >
-              <ChevronLeft className="h-6 w-6" />
+              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
             </Button>
           )}
         </div>

@@ -11,6 +11,7 @@ import type { CashOutLineItemCreate, SplitType } from '@/components/cash-out/typ
 import type { MemberResponse } from '@/components/members/types/member';
 import { useLocale } from '@/components/members/context/locale-context'
 import { E } from '@/lib/motion/tokens'
+import { whenMotionAllowed } from '@/components/motion/when-motion-allowed'
 import { LineItemCard } from './forms/parts/LineItemCard'
 import {
   toggleLineItemParticipant,
@@ -43,7 +44,7 @@ export function LineItemsForm({
   const total = calculateLineItemsTotal(items)
   const defaultParticipantIds = members.map((member) => member.id)
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (!rootRef.current) {
       return
     }
@@ -58,7 +59,7 @@ export function LineItemsForm({
       { opacity: 0, y: 10 },
       { opacity: 1, y: 0, duration: 0.28, stagger: 0.05, ease: E.quart, overwrite: 'auto' },
     )
-  }, [items.length])
+  }), [items.length])
 
   const updateItem = (index: number, field: keyof CashOutLineItemCreate, value: string | number) => {
     onChange(updateLineItem(items, index, field, value))

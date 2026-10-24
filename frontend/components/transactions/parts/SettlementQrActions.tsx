@@ -63,7 +63,7 @@ export function SettlementQrConfirmActions({
   return (
     <>
       <Button
-        className="w-full h-14 rounded-2xl bg-accent text-accent-foreground font-bold text-lg shadow-xl shadow-accent/20 hover:scale-[1.02] active:scale-95 transition-all"
+        className="w-full h-14 rounded-2xl bg-accent text-accent-foreground font-bold text-lg shadow-xl shadow-accent/20 hover:scale-[1.02] active:scale-95 transition-colors"
         onClick={onConfirmFull}
         disabled={isConfirming}
       >
@@ -93,6 +93,8 @@ export function SettlementQrConfirmActions({
           <div className="flex gap-2">
             <Input
               type="text"
+              id="settlement-custom-amount"
+              aria-label={t("settlement.qr.enterAmount")}
               inputMode="numeric"
               placeholder={t("settlement.qr.enterAmount")}
               value={customAmount}
@@ -143,7 +145,7 @@ export function SettlementQrActionFooter({
       <div className="w-full space-y-3">
         <SettlementQrConfirmActions {...actions} />
       </div>
-      <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4 mt-4">
+      <p className="text-xs font-medium text-muted-foreground  px-4 mt-4">
         {footerLabel}
       </p>
     </>
@@ -156,7 +158,7 @@ export interface SettlementQrFooterNoteProps {
 
 export function SettlementQrFooterNote({ label }: SettlementQrFooterNoteProps) {
   return (
-    <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+    <p className="text-xs font-medium text-muted-foreground  px-4">
       {label}
     </p>
   );

@@ -2,6 +2,7 @@
 
 import { useRef, useEffect } from 'react';
 import gsap from 'gsap';
+import { whenMotionAllowed } from '@/components/motion/when-motion-allowed';
 import { NotificationActionFactory } from './NotificationActionFactory';
 import { E } from '@/lib/motion/tokens';
 import type { NotificationActionProps } from './types';
@@ -59,7 +60,7 @@ function LegacyActionButtons({
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (!containerRef.current) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -69,7 +70,7 @@ function LegacyActionButtons({
       );
     });
     return () => ctx.revert();
-  }, []);
+  }), []);
 
   const handleAction = useCallback(
     async (action: { id: string; label: string; url: string; method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'; payload?: Record<string, unknown> }) => {

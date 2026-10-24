@@ -77,7 +77,7 @@ export function EventModalFormBody({
             />
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-background/40 p-4 text-xs text-muted-foreground space-y-2">
-              <p className="font-semibold uppercase tracking-wider text-foreground/70 text-[10px]">
+              <p className="font-medium text-foreground/70 text-xs">
                 {t("events.form.tipsTitle") ?? "Events"}
               </p>
               <p>

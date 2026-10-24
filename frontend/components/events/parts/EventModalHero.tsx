@@ -45,7 +45,7 @@ export function EventModalHero({
           </Button>
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
+          <p className="text-xs font-medium text-muted-foreground">
             {eyebrow}
           </p>
           <h3 className="font-heading text-xl font-semibold text-foreground mt-1 break-words">

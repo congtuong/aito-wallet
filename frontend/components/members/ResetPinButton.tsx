@@ -87,6 +87,7 @@ export function ResetPinButton({ tenantId, memberId, memberName }: Props) {
         onClick={() => setPhase("confirm")}
         data-testid={`reset-pin-${memberId}`}
         title={t("members.resetPin.button")}
+        aria-label={t("members.resetPin.button")}
       >
         <KeyRound className="h-4 w-4" />
       </Button>
@@ -150,6 +151,7 @@ export function ResetPinButton({ tenantId, memberId, memberName }: Props) {
               onClick={copyToClipboard}
               data-testid="copy-new-pin"
               title={t("members.resetPin.copy")}
+              aria-label={t("members.resetPin.copy")}
             >
               <Copy className="h-4 w-4" />
             </Button>

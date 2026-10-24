@@ -7,6 +7,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { Badge } from "@/components/members/ui/badge";
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import { formatVnd } from "@/lib/api/format";
 import type { TransferInPair } from "@/components/members/types/settlement";
 
@@ -41,7 +43,7 @@ function DebtStatusBadge({ status }: DebtStatusBadgeProps) {
     return (
       <Badge
         variant="secondary"
-        className="bg-violet-500/10 text-violet-700 dark:text-violet-400 rounded-md"
+        className="bg-primary/10 text-primary rounded-md"
         title="Partially paid"
       >
         <CheckCircle2 className="h-3 w-3" />
@@ -69,7 +71,9 @@ export function DebtTransferLine({
       ? "text-destructive"
       : "text-accent dark:text-accent";
   const amountPrefix = direction === "owe" ? "-" : "+";
-  const dateLabel = new Date(transfer.created_at).toLocaleDateString();
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+  const dateLabel = new Date(transfer.created_at).toLocaleDateString(intlLocale);
   const statusBadge = <DebtStatusBadge status={transfer.status} />;
 
   return (

@@ -2,7 +2,7 @@ import { Dictionary } from "../../types";
 
 export const settlement: Dictionary = {
   'settlement.qr.title': 'Tất toán toàn bộ',
-  'settlement.qr.creating': 'Đang tạo lô tất toán...',
+  'settlement.qr.creating': 'Đang tạo lô tất toán…',
   'settlement.qr.summary': 'Tất toán {{count}} khoản nợ cho {{name}}',
   'settlement.qr.missingQr': 'Thiếu dữ liệu QR',
   'settlement.qr.bankNotConfigured': 'Người nhận chưa cấu hình thông tin ngân hàng.',

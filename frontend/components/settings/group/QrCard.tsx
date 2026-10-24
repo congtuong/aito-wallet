@@ -104,7 +104,7 @@ export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
 
   return (
     <div className="space-y-2">
-      <Label>{t("settings.qr.title")}</Label>
+      <Label htmlFor="qrJoinUrl">{t("settings.qr.title")}</Label>
       <div className="flex flex-col items-center gap-3 rounded-2xl border p-4">
         {isLoading ? (
           <div className="h-56 w-56 flex items-center justify-center text-muted-foreground">
@@ -124,6 +124,7 @@ export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
 
         <div className="flex w-full items-center gap-2">
           <Input
+            id="qrJoinUrl"
             value={joinUrl ?? ""}
             readOnly
             className="font-mono text-xs"
@@ -133,13 +134,20 @@ export function QrCard({ tenantId, tenantName, joinBaseUrl }: QrCardProps) {
             size="icon"
             onClick={handleCopy}
             disabled={!joinUrl}
+            aria-label="Copy join link"
+            title="Copy join link"
           >
-            <Copy className="h-4 w-4" />
+            <Copy className="h-4 w-4" aria-hidden="true" />
           </Button>
           {joinUrl && (
             <a href={joinUrl} target="_blank" rel="noreferrer">
-              <Button variant="outline" size="icon">
-                <ExternalLink className="h-4 w-4" />
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Open join link"
+                title="Open join link"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
               </Button>
             </a>
           )}

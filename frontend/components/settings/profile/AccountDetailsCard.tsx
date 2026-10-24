@@ -1,5 +1,8 @@
 "use client";
 
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
+
 interface AccountDetailsCardProps {
   userId: string;
   userCreatedAt: string;
@@ -13,6 +16,9 @@ export function AccountDetailsCard({
   accessToken,
   t,
 }: AccountDetailsCardProps) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between py-2 border-b">
@@ -28,7 +34,7 @@ export function AccountDetailsCard({
           {t("profile.details.memberSince")}
         </span>
         <span className="text-sm text-foreground">
-          {new Date(userCreatedAt).toLocaleDateString()}
+          {new Date(userCreatedAt).toLocaleDateString(intlLocale)}
         </span>
       </div>
       <div className="flex items-center justify-between py-2">

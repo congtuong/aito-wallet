@@ -116,7 +116,7 @@ export function RecurringTabItemCard({
             >
               <Power
                 className={`h-3 w-3 mr-1 ${
-                  item.is_active ? "text-orange-500" : "text-accent"
+                  item.is_active ? "text-signal-warning" : "text-accent"
                 }`}
               />
               {item.is_active
@@ -129,8 +129,9 @@ export function RecurringTabItemCard({
               className="h-7 w-7 rounded-md hover:text-destructive"
               onClick={() => onDelete(item.id)}
               title={t("recurring.action.delete")}
+              aria-label={t("recurring.action.delete")}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         </div>

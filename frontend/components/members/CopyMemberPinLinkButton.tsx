@@ -65,6 +65,7 @@ export function CopyMemberPinLinkButton({
       onClick={handleCopy}
       disabled={busy}
       title={t("members.pinLink.button")}
+      aria-label={t("members.pinLink.button")}
       data-testid={`copy-pin-link-${memberId}`}
     >
       {busy ? (

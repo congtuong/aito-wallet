@@ -7,6 +7,6 @@ export const app: Dictionary = {
   'app.nav.profile': 'Hồ sơ',
   'app.nav.signOut': 'Đăng xuất',
   'app.mobile.navigation': 'Điều hướng',
-  'app.loading.syncGroup': 'Đang đồng bộ nhóm...',
-  'app.loading.initializing': 'Đang khởi tạo giao diện...',
+  'app.loading.syncGroup': 'Đang đồng bộ nhóm…',
+  'app.loading.initializing': 'Đang khởi tạo giao diện…',
 };

@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { User, Info, Landmark, Webhook } from "lucide-react";
+import {
+  User,
+  Info,
+  Landmark,
+  Webhook,
+  CheckCircle2,
+  CircleAlert,
+} from "lucide-react";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { useLocale } from "@/components/members/context/locale-context";
 import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
@@ -10,6 +17,7 @@ import { AccountDetailsCard } from "@/components/settings/profile/AccountDetails
 import { BankConfigForm } from "@/components/settings/profile/BankConfigForm";
 import { WebhookConfigForm } from "@/components/settings/profile/WebhookConfigForm";
 import gsap from "gsap";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function ProfilePage() {
@@ -28,16 +36,18 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!containerRef.current) return;
-    const ctx = gsap.context(() => {
-      gsap.from(".animate-item", {
-        opacity: 0,
-        y: 20,
-        stagger: 0.1,
-        duration: 0.4,
-        ease: E.quart,
-      });
-    }, containerRef);
-    return () => ctx.revert();
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.from(".animate-item", {
+          opacity: 0,
+          y: 20,
+          stagger: 0.1,
+          duration: 0.4,
+          ease: E.quart,
+        });
+      }, containerRef);
+      return () => ctx.revert();
+    });
   }, []);
 
   const toggleSection = (section: string) => {
@@ -56,19 +66,19 @@ export default function ProfilePage() {
   const renderAccountSummary = () => {
     if (!user.name && !user.email) return null;
     return (
-      <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full max-w-[240px] truncate border border-border/40">
-        {user.name || "—"} • {user.email || "—"}
+      <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 px-3 py-1 rounded-full max-w-[240px] truncate border border-border/40">
+        {user.name || "—"}, {user.email || "—"}
       </span>
     );
   };
 
   const renderDetailsSummary = () => {
     return (
-      <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
-        ID: {user.id.slice(0, 8)}...{" "}
-        {user.created_at
-          ? `• Joined ${new Date(user.created_at).toLocaleDateString()}`
-          : ""}
+      <span className="hidden md:inline-flex flex-col gap-0.5 text-xs text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-lg border border-border/40">
+        <span>ID: {user.id.slice(0, 8)}...</span>
+        {user.created_at ? (
+          <span>Joined {new Date(user.created_at).toLocaleDateString()}</span>
+        ) : null}
       </span>
     );
   };
@@ -77,13 +87,16 @@ export default function ProfilePage() {
     return (
       <div className="flex items-center gap-2">
         {isBankConfigured ? (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-primary bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {bankSummary}
           </span>
         ) : (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20 px-3 py-1 rounded-full border border-amber-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-foreground bg-signal-warning-muted px-3 py-1 rounded-full border border-signal-warning/20">
+            <CircleAlert
+              className="h-3.5 w-3.5 shrink-0 text-signal-warning"
+              aria-hidden="true"
+            />
             {t("profile.bank.notConfigured")}
           </span>
         )}
@@ -95,12 +108,12 @@ export default function ProfilePage() {
     return (
       <div className="flex items-center gap-2">
         {isWebhookConfigured ? (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/20">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-primary bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {t("profile.bank.configured")}
           </span>
         ) : (
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground bg-muted/60 px-3 py-1 rounded-full border border-border/40">
             {t("profile.bank.notConfigured")}
           </span>
         )}

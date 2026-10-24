@@ -41,7 +41,7 @@ export default function ForgotPasswordPage() {
   if (isSubmitted) {
     return (
       <div className="p-8 text-center space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="mx-auto w-16 h-16 bg-emerald-500/10 text-emerald-500 rounded-full flex items-center justify-center">
+        <div className="mx-auto w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center">
           <CheckCircle2 className="w-10 h-10" />
         </div>
         <div className="space-y-2">
@@ -87,13 +87,13 @@ export default function ForgotPasswordPage() {
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
             required
-            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+            className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
           />
         </div>
 
         <Button
           type="submit"
-          className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+          className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-shadow"
           disabled={isLoading}
         >
           {isLoading

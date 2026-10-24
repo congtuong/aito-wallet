@@ -1,4 +1,6 @@
 import { EmptyState } from "@/components/members/ui/empty-state";
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import { History } from "lucide-react";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 
@@ -6,15 +8,20 @@ interface Props {
   activity: ActivityLogResponse[];
 }
 
-function formatTime(iso: string): string {
+// The locale is passed in: the helper runs outside React, so it cannot
+// read the app locale on its own.
+function formatTime(iso: string, intlLocale: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(intlLocale);
   } catch {
     return iso;
   }
 }
 
 export function MemberActivityTimeline({ activity }: Props) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+
   if (activity.length === 0) {
     return (
       <div data-testid="detail-activity">
@@ -46,7 +53,7 @@ export function MemberActivityTimeline({ activity }: Props) {
               </span>
             </p>
             <p className="text-xs text-muted-foreground">
-              {formatTime(entry.created_at)}
+              {formatTime(entry.created_at, intlLocale)}
             </p>
           </div>
         </li>

@@ -29,6 +29,7 @@ import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function GlobalNotificationsPage() {
@@ -51,14 +52,16 @@ export default function GlobalNotificationsPage() {
       return;
     if (!containerRef.current) return;
     hasAnimated.current = true;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        containerRef.current!.querySelectorAll("[data-notification-card]"),
-        { opacity: 0, y: 16 },
-        { opacity: 1, y: 0, duration: 0.35, stagger: 0.08, ease: E.quart },
-      );
-    }, containerRef);
-    return () => ctx.revert();
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          containerRef.current!.querySelectorAll("[data-notification-card]"),
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: 0.35, stagger: 0.08, ease: E.quart },
+        );
+      }, containerRef);
+      return () => ctx.revert();
+    });
   }, [notifications.loading, notifications.items.length]);
 
   return (
@@ -142,7 +145,7 @@ export default function GlobalNotificationsPage() {
                           {notification.tenant_name && (
                             <Link
                               href={`/t/${notification.tenant_id}/dashboard`}
-                              className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary hover:bg-primary/20 transition-colors"
+                              className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
                             >
                               <Building2 className="h-3 w-3" />
                               {notification.tenant_name}

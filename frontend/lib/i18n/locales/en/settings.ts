@@ -1,15 +1,15 @@
 import { Dictionary } from "../../types";
 
 export const settings: Dictionary = {
-  'settings.loading': 'Loading settings...',
+  'settings.loading': 'Loading settings…',
   'settings.hero.title': 'Group Settings',
-  'settings.hero.subtitle': "Manage your group's configuration",
+  'settings.hero.subtitle': "Manage your group’s configuration",
   'settings.group.title': 'Group Information',
   'settings.group.desc': 'Update your group details',
   'settings.group.name': 'Group Name',
   'settings.group.namePlaceholder': 'Enter group name',
   'settings.common.save': 'Save',
-  'settings.common.saving': 'Saving...',
+  'settings.common.saving': 'Saving…',
   'settings.group.inviteCode': 'Invite Code',
   'settings.group.inviteHelp': 'Share this code with others to let them join your group',
 
@@ -63,7 +63,7 @@ export const settings: Dictionary = {
   'settings.toast.telegramLinkFailed': 'Unable to get Telegram link token',
   'settings.confirm.leave': 'Are you sure you want to leave this group? This action cannot be undone.',
   'settings.confirm.deleteGroup': 'Are you sure you want to delete this group? All data will be permanently lost. This action cannot be undone.',
-  'settings.confirm.deleteGroup2': 'This will delete ALL data including members, payments, and cash outs. Type "DELETE" to confirm.',
+  'settings.confirm.deleteGroup2': 'This will delete ALL data including members, payments, and cash outs. Type “DELETE” to confirm.',
   'settings.pin.title': 'Invite PIN Protection',
   'settings.pin.desc': 'Add an extra layer of security by requiring a 6-digit PIN for new members joining the group.',
   'settings.pin.status': 'Status',
@@ -86,7 +86,7 @@ export const settings: Dictionary = {
   'settings.qr.copied': 'Join link copied to clipboard',
   'settings.qr.copyFailed': 'Failed to copy link',
   'settings.qr.rotate': 'Rotate share token',
-  'settings.qr.rotating': 'Rotating...',
+  'settings.qr.rotating': 'Rotating…',
   'settings.qr.rotated': 'Share token rotated. Old QR codes no longer work.',
   'settings.qr.rotateFailed': 'Failed to rotate share token',
   'settings.qr.loadFailed': 'Failed to load share token',

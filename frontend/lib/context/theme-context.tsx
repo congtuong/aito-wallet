@@ -27,9 +27,9 @@ function getSystemPrefersDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-function applyThemeClass(theme: EffectiveTheme): void {
+function applyThemeAttribute(theme: EffectiveTheme): void {
   if (typeof document === 'undefined') return
-  document.documentElement.classList.toggle('dark', theme === 'dark')
+  document.documentElement.dataset.theme = theme
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -88,7 +88,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [mode, theme, prefersDark])
 
   useEffect(() => {
-    applyThemeClass(theme)
+    applyThemeAttribute(theme)
   }, [theme])
 
   const value = useMemo(() => ({ mode, theme, setMode }), [mode, theme, setMode])

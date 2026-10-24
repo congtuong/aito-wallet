@@ -34,7 +34,7 @@ export function MyPositionCard({
       <CardContent className="p-5 md:p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+ <p className="text-xs font-medium text-muted-foreground">
               {t("dashboard.myPosition.title")}
             </p>
             <p

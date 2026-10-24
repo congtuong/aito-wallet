@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useLocale } from "@/components/members/context/locale-context";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { E } from "@/lib/motion/tokens";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { memberApi, settlementApi, transferApi } from "@/lib/api";
 import {
@@ -183,7 +184,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   };
 
   const hasAnimated = useRef(false);
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (hasAnimated.current || !currentMember) return;
     if (!containerRef.current) return;
     hasAnimated.current = true;
@@ -210,7 +211,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       });
     }, containerRef);
     return () => ctx.revert();
-  }, [currentMember]);
+  }), [currentMember]);
 
   const resolveName = (id: string) => resolveMemberName(members, id, t);
 

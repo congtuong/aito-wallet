@@ -45,6 +45,6 @@ describe("Form primitives", () => {
       />,
     );
     expect(screen.getByText(/Total:/)).toBeInTheDocument();
-    expect(screen.getByText("✓")).toBeInTheDocument();
+    expect(screen.getByTestId("split-total-settled")).toBeInTheDocument();
   });
 });

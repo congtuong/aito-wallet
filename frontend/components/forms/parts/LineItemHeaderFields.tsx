@@ -37,11 +37,13 @@ export function LineItemHeaderFields({
     <>
       <div className="space-y-1">
         {isFirst && (
-          <Label className="text-xs text-foreground">
+          <Label htmlFor={`line-item-description-${index}`} className="text-xs text-foreground">
             {t("cashOut.form.lineItems.description")}
           </Label>
         )}
         <Input
+          id={`line-item-description-${index}`}
+          aria-label={t("cashOut.form.lineItems.description")}
           placeholder={t("cashOut.form.lineItems.descriptionPlaceholder")}
           value={item.description}
           onChange={(e) => onUpdate(index, "description", e.target.value)}
@@ -55,11 +57,13 @@ export function LineItemHeaderFields({
       </div>
       <div className="space-y-1">
         {isFirst && (
-          <Label className="text-xs text-foreground">
+          <Label htmlFor={`line-item-quantity-${index}`} className="text-xs text-foreground">
             {t("cashOut.form.lineItems.quantity")}
           </Label>
         )}
         <Input
+          id={`line-item-quantity-${index}`}
+          aria-label={t("cashOut.form.lineItems.quantity")}
           type="number"
           inputMode="numeric"
           pattern="[0-9]*"
@@ -77,11 +81,13 @@ export function LineItemHeaderFields({
       </div>
       <div className="space-y-1">
         {isFirst && (
-          <Label className="text-xs text-foreground">
+          <Label htmlFor={`line-item-unit-price-${index}`} className="text-xs text-foreground">
             {t("cashOut.form.lineItems.unitPrice")}
           </Label>
         )}
         <Input
+          id={`line-item-unit-price-${index}`}
+          aria-label={t("cashOut.form.lineItems.unitPrice")}
           type="number"
           inputMode="numeric"
           pattern="[0-9]*"
@@ -104,8 +110,14 @@ export function LineItemHeaderFields({
         />
       </div>
       <div className="space-y-1">
-        {isFirst && <Label className="text-xs text-foreground">Discount</Label>}
+        {isFirst && (
+          <Label htmlFor={`line-item-discount-${index}`} className="text-xs text-foreground">
+            Discount
+          </Label>
+        )}
         <Input
+          id={`line-item-discount-${index}`}
+          aria-label="Discount"
           type="number"
           inputMode="numeric"
           pattern="[0-9]*"

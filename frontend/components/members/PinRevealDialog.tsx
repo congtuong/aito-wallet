@@ -77,6 +77,7 @@ export function PinRevealDialog({ pin, memberName, onClose }: Props) {
             onClick={copyToClipboard}
             data-testid="copy-new-pin"
             title={t("members.resetPin.copy")}
+            aria-label={t("members.resetPin.copy")}
           >
             <Copy className="h-4 w-4" />
           </Button>

@@ -77,10 +77,10 @@ export function SettingsGroupView(props: SettingsSectionProps) {
             tone="amber"
             summary={
               <span
-                className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${tenant.has_pin ? "text-accent bg-accent/10 border-emerald-500/20" : "text-accent bg-accent/10 border-amber-500/20"}`}
+                className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${tenant.has_pin ? "text-accent bg-accent/10 border-signal-success/20" : "text-accent bg-accent/10 border-signal-warning/20"}`}
               >
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${tenant.has_pin ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`}
+                  className={`h-1.5 w-1.5 rounded-full ${tenant.has_pin ? "bg-signal-success animate-pulse" : "bg-signal-warning"}`}
                 />
                 {tenant.has_pin ? t("settings.pin.enabled") : t("settings.pin.disabled")}
               </span>
@@ -159,10 +159,10 @@ export function SettingsTelegramView(props: SettingsSectionProps) {
         tone="accent"
         summary={
           <span
-            className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${isLinked ? "text-accent bg-accent/10 border-emerald-500/20" : "text-muted-foreground bg-muted/60 dark:bg-muted/30 border-border/40"}`}
+            className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${isLinked ? "text-accent bg-accent/10 border-signal-success/20" : "text-muted-foreground bg-muted/60 dark:bg-muted/30 border-border/40"}`}
           >
             {isLinked && (
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-signal-success animate-pulse" />
             )}
             {isLinked ? t("settings.telegram.linked") : t("settings.telegram.notLinked")}
           </span>
@@ -196,7 +196,7 @@ export function SettingsDangerView(props: SettingsSectionProps) {
         description={t("settings.danger.desc")}
         icon={ShieldAlert}
         summary={
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-destructive bg-destructive/10 px-3 py-1 rounded-full border border-rose-500/20">
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-destructive bg-destructive/10 px-3 py-1 rounded-full border border-destructive/20">
             {t("settings.danger.title")}
           </span>
         }

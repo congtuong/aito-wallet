@@ -5,16 +5,19 @@ import { toast } from "sonner";
 import { Button } from "@/components/members/ui/button";
 import { tenantGroupApi } from "@/components/settings/api/tenant-group";
 import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import type { TenantGroupLinkTokenResponse } from "@/components/settings/types/telegram-group";
 
 interface TelegramGroupLinkFormProps {
   tenantId: string;
 }
 
-function formatExpiry(expiresAtIso: string): string {
+// The locale is passed in: the helper runs outside React, so it cannot
+// read the app locale on its own.
+function formatExpiry(expiresAtIso: string, intlLocale: string): string {
   const date = new Date(expiresAtIso);
   if (Number.isNaN(date.getTime())) return expiresAtIso;
-  return date.toLocaleString("vi-VN", {
+  return date.toLocaleString(intlLocale, {
     hour: "2-digit",
     minute: "2-digit",
     day: "2-digit",
@@ -23,7 +26,8 @@ function formatExpiry(expiresAtIso: string): string {
 }
 
 export function TelegramGroupLinkForm({ tenantId }: TelegramGroupLinkFormProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
   const [tokenInfo, setTokenInfo] =
     useState<TenantGroupLinkTokenResponse | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -68,7 +72,7 @@ export function TelegramGroupLinkForm({ tenantId }: TelegramGroupLinkFormProps) 
             <code>{tokenInfo.token}</code>
           </div>
           <p className="text-xs text-muted-foreground">
-            Hết hạn lúc <strong>{formatExpiry(tokenInfo.expires_at)}</strong>.
+            Hết hạn lúc <strong>{formatExpiry(tokenInfo.expires_at, intlLocale)}</strong>.
             Token dùng được <strong>một lần</strong>.
           </p>
           <p className="text-xs text-muted-foreground">

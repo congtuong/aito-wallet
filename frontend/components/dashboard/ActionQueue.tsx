@@ -10,6 +10,7 @@ import { Button } from "@/components/members/ui/button";
 import { EmptyState } from "@/components/members/ui/empty-state";
 import { useLocale } from "@/components/members/context/locale-context";
 import { E } from "@/lib/motion/tokens";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import type { RecurringCashOutResponse } from "@/components/finance/types/recurring";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
@@ -35,7 +36,7 @@ export function ActionQueue({
   const total =
     pendingSettlementCount + pendingTransfers.length + upcomingRecurring.length;
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (!ref.current) return;
     const ctx = gsap.context(() => {
       const items = ref.current?.querySelectorAll("[data-queue-item]");
@@ -48,13 +49,13 @@ export function ActionQueue({
       }
     }, ref);
     return () => ctx.revert();
-  }, [total]);
+  }), [total]);
 
   if (total === 0) {
     return (
       <Card className="rounded-xl border border-border bg-card">
         <CardContent className="p-5 space-y-3">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+ <p className="text-xs font-medium text-muted-foreground flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5" />
             {t("dashboard.queue.title")}
           </p>
@@ -74,7 +75,7 @@ export function ActionQueue({
   return (
     <Card className="rounded-xl border border-border bg-card overflow-hidden">
       <CardContent className="p-5 space-y-3">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+ <p className="text-xs font-medium text-muted-foreground flex items-center gap-2">
           <ListChecks className="h-3.5 w-3.5" />
           {t("dashboard.queue.title")}
         </p>

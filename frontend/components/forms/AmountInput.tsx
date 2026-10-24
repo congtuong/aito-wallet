@@ -9,6 +9,10 @@ interface Props {
   className?: string;
   autoFocus?: boolean;
   disabled?: boolean;
+  /** Id of the underlying input, so a `<Label htmlFor>` can point at it. */
+  id?: string;
+  /** Accessible name when there is no visible label (e.g. per-row inputs). */
+  "aria-label"?: string;
 }
 
 // Integer VND input. Uses native number input + inputMode=numeric for mobile.
@@ -20,9 +24,13 @@ export function AmountInput({
   className,
   autoFocus,
   disabled,
+  id,
+  "aria-label": ariaLabel,
 }: Props) {
   return (
     <Input
+      id={id}
+      aria-label={ariaLabel}
       type="number"
       inputMode="numeric"
       min={0}

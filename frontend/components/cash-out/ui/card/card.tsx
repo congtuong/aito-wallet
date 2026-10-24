@@ -8,11 +8,11 @@ const cardVariants = cva(
   {
     variants: {
       variant: {
-        default: "rounded-2xl border bg-card shadow-sm",
-        glass: "rounded-2xl border border-border/40 bg-card/60 backdrop-blur-md supports-[backdrop-filter]:bg-card/50",
-        elevated: "rounded-2xl border bg-card shadow-lg",
-        "glow-primary": "rounded-2xl border border-primary/20 bg-card shadow-glow-primary",
-        "glow-accent": "rounded-2xl border border-accent/20 bg-card shadow-glow-accent",
+        default: "rounded-lg border bg-card shadow-sm",
+        glass: "rounded-lg border border-border/40 bg-card/60 backdrop-blur-md supports-[backdrop-filter]:bg-card/50",
+        elevated: "rounded-lg border bg-card shadow-lg",
+        "glow-primary": "rounded-lg border border-primary/20 bg-card shadow-glow-primary",
+        "glow-accent": "rounded-lg border border-accent/20 bg-card shadow-glow-accent",
       },
     },
     defaultVariants: { variant: "default" },
@@ -36,13 +36,17 @@ function Card({ className, variant, ...props }: CardProps) {
 
 function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("flex flex-col space-y-1.5 p-6", className)} {...props} />
+    <div className={cn("flex flex-col space-y-1.5 p-4", className)} {...props} />
   )
 }
 
-function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
+function CardTitle({
+  className,
+  as: Tag = "h3",
+  ...props
+}: React.HTMLAttributes<HTMLHeadingElement> & { as?: "h1" | "h2" | "h3" | "h4" }) {
   return (
-    <h3
+    <Tag
       className={cn("font-semibold leading-none tracking-tight", className)}
       {...props}
     />

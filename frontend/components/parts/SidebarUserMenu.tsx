@@ -36,7 +36,7 @@ export function SidebarUserMenu({
           <Button
             variant="ghost"
             className={cn(
-              "h-16 w-full justify-start gap-3 rounded-[2rem] transition-all hover:bg-card hover:shadow-lg dark:hover:bg-card",
+              "h-16 w-full justify-start gap-3 rounded-[2rem] transition-colors hover:bg-card hover:shadow-lg dark:hover:bg-card",
               isCollapsed ? 'justify-center gap-0 px-0' : 'p-2'
             )}
           >
@@ -44,18 +44,18 @@ export function SidebarUserMenu({
               <UserIcon className="h-6 w-6" />
             </div>
             <div className={cn(
-              "flex flex-col items-start transition-all duration-300 ease-in-out overflow-hidden",
+              "flex flex-col items-start transition-colors duration-300 ease-in-out overflow-hidden",
               isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs ml-2"
             )}>
               <span className="text-sm font-black text-foreground dark:text-foreground truncate whitespace-nowrap">{user?.name}</span>
-              <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider truncate whitespace-nowrap">
+ <span className="text-xs font-medium font-bold truncate whitespace-nowrap">
                 {user?.email}
               </span>
             </div>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side={isCollapsed ? "right" : "top"} className="w-64 rounded-[2rem] border border-border/50 bg-card/95 p-2 shadow-2xl backdrop-blur-xl dark:border-border/40 dark:bg-card/95">
-          <DropdownMenuLabel className="px-4 py-2 text-[10px] uppercase tracking-[0.2em] text-muted-foreground font-black">{t('app.nav.account')}</DropdownMenuLabel>
+          <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground  text-muted-foreground font-black">{t('app.nav.account')}</DropdownMenuLabel>
           <DropdownMenuSeparator className="opacity-50" />
           <DropdownMenuItem asChild className="rounded-2xl p-3 cursor-pointer hover:bg-muted">
             <Link href="/profile" className="flex items-center gap-3">

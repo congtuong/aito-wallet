@@ -50,7 +50,7 @@ export function AppSidebar({
     icon: it.icon,
   }));
 
-  // Width transition now driven by Tailwind (transition-all + w-* classes on
+  // Width transition now driven by Tailwind (transition-[width] + w-* classes on
   // the <aside>); GSAP was reading layout every collapse toggle and forcing
   // a reflow of every child. Pure CSS handles it in a single paint.
   // (GSAP width tween removed.)
@@ -111,7 +111,7 @@ export function AppSidebar({
         itemsRef={itemsRef}
       />
 
-      <div className={cn("p-4 transition-all duration-300", isCollapsed ? 'p-2' : 'p-6')}>
+      <div className={cn("p-4 transition-[padding] duration-300", isCollapsed ? 'p-2' : 'p-6')}>
         {/* User Card */}
         <SidebarUserMenu
           isCollapsed={isCollapsed}

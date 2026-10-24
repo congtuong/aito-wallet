@@ -24,8 +24,13 @@ export function CopilotHistoryToggle({
         showHistory ? 'text-primary bg-primary/10' : 'text-muted-foreground'
       }`}
       title={title}
+      aria-label={title ?? "Chat history"}
     >
-      {showHistory ? <MessageSquareText className="h-4 w-4" /> : <History className="h-4 w-4" />}
+      {showHistory ? (
+        <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <History className="h-4 w-4" aria-hidden="true" />
+      )}
     </Button>
   )
 }

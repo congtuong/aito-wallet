@@ -69,6 +69,7 @@ export function LineItemParticipants({
           >
             <input
               type="checkbox"
+              id={`line-item-participant-${index}-${member.id}`}
               checked={item.participant_ids.includes(member.id)}
               onChange={() => onToggleParticipant(index, member.id)}
               className="h-4 w-4 rounded border-border bg-background text-primary focus:ring-primary"
@@ -80,6 +81,8 @@ export function LineItemParticipants({
               item.participant_ids.includes(member.id) && (
                 <Input
                   type="number"
+                  id={`line-item-custom-amount-${index}-${member.id}`}
+                  aria-label={`${t("cashOut.form.lineItems.allocated")} — ${member.name}`}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   min={0}
@@ -101,6 +104,8 @@ export function LineItemParticipants({
               item.participant_ids.includes(member.id) && (
                 <Input
                   type="number"
+                  id={`line-item-percentage-${index}-${member.id}`}
+                  aria-label={`${t("cashOut.form.lineItems.totalPercentage")} — ${member.name}`}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   min={0}

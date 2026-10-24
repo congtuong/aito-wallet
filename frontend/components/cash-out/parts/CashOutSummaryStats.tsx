@@ -1,5 +1,7 @@
 import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { Badge } from "@/components/members/ui/badge";
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import { formatVnd } from "@/lib/api";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { Translate } from "./cash-out-detail-actions";
@@ -16,6 +18,9 @@ export function CashOutSummaryStats({
   getMemberName,
   t,
 }: CashOutSummaryStatsProps) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+
   return (
     <Card className="animate-stats border border-border bg-card">
       <CardContent className="p-5">
@@ -52,7 +57,7 @@ export function CashOutSummaryStats({
               {t("cashOut.detail.created")}
             </p>
             <p className="text-sm font-medium text-foreground">
-              {new Date(cashOut.created_at).toLocaleDateString()}
+              {new Date(cashOut.created_at).toLocaleDateString(intlLocale)}
             </p>
           </div>
         </div>

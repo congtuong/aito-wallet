@@ -7,7 +7,7 @@ export const debts: Dictionary = {
   'debts.tabs.completed': 'Hoàn tất',
   'debts.title': 'Sổ công nợ',
   'debts.subtitle': 'Tổng quan tất cả khoản tất toán giữa các thành viên trong nhóm.',
-  'debts.searchPlaceholder': 'Tìm theo tên hoặc mô tả...',
+  'debts.searchPlaceholder': 'Tìm theo tên hoặc mô tả…',
   'debts.summary.remainingDebt': 'Nợ còn lại',
   'debts.summary.credit': 'Tín dụng của bạn',
   'debts.summary.creditAvailable': 'Tín dụng khả dụng cho các khoản nợ sắp tới.',

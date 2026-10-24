@@ -89,8 +89,10 @@ export function LineItemCard({
             onClick={() => onRemove(index)}
             disabled={!canRemove}
             className="h-9 w-9 hover:bg-destructive/10 hover:text-destructive"
+            aria-label="Remove line item"
+            title="Remove line item"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>

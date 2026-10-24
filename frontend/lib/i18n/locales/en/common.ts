@@ -11,7 +11,7 @@ export const common: Dictionary = {
   'common.finance': 'Finance',
   'common.community': 'Community',
   'common.notifications': 'Notifications',
-  'common.loading': 'Loading...',
+  'common.loading': 'Loading…',
   'common.courtpay': 'CourtPay',
   'common.selectGroup': 'Select Group',
   'common.goBack': 'Go Back',

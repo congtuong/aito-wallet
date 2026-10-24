@@ -99,7 +99,7 @@ function getTransferStatusColor(status: string) {
     case "rejected":
       return "bg-destructive/10 text-destructive border-destructive/20";
     default:
-      return "bg-slate-500/10 text-slate-500 border-slate-500/20";
+      return "bg-muted/50 text-muted-foreground border-border";
   }
 }
 
@@ -188,7 +188,7 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
               key={expense?.id}
               type="button"
               onClick={() => expense?.id && handlers.onOpenCashOut(expense.id)}
-              className="text-left w-full"
+              className="text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
             >
               <Card className="hover:border-primary/40 hover:bg-muted/30 transition-colors rounded-xl border-border overflow-hidden cursor-pointer">
                 <CardContent className="p-0">
@@ -322,11 +322,12 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
                           disabled={isProcessing === payment.id}
                           className="h-8 w-8 rounded-md hover:text-destructive"
                           title={t("transactions.delete")}
+                          aria-label={t("transactions.delete")}
                         >
                           {isProcessing === payment.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                           ) : (
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           )}
                         </Button>
                       )}
@@ -480,11 +481,12 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                       disabled={isProcessing === transfer?.id}
                       onClick={() => handlers.onDelete(transfer.id)}
                       title={t("common.delete")}
+                      aria-label={t("common.delete")}
                     >
                       {isProcessing === transfer?.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                       ) : (
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
                     </Button>
                   )}

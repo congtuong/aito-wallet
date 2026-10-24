@@ -7,6 +7,7 @@ import { X, Landmark } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
 import { formatVnd } from "@/lib/api";
 import { cn } from "@/components/parts/helpers/utils";
+import { resolveHighContrastPair } from "@/lib/ui/resolve-token-color";
 
 /**
  * Shared QR-payment dialog primitive.
@@ -61,10 +62,18 @@ export function QrModal({
       setQrDataUrl(null);
       return;
     }
+    // The QR has to stay high-contrast (dark modules on a light ground) or
+    // scanners cannot read it. `--foreground` / `--background` are the
+    // semantic pair for exactly that, but the `qrcode` library rasterises
+    // the colour itself and cannot parse `var()`, so the tokens are read
+    // out of the cascade, flattened, and ordered dark-first.
+    const pair = resolveHighContrastPair("--foreground", "--background");
     QRCode.toDataURL(qrPayload, {
       width: 400,
       margin: 2,
-      color: { dark: "#0f172a", light: "#ffffff" },
+      // When the tokens cannot be read the library's own defaults apply —
+      // black modules on a white ground, which is still a scannable QR.
+      ...(pair ? { color: { dark: pair.dark, light: pair.light } } : {}),
     })
       .then((dataUrl) => {
         if (!cancelled) setQrDataUrl(dataUrl);
@@ -97,8 +106,8 @@ export function QrModal({
       >
         <div
           className={cn(
-            "flex flex-col items-center bg-card rounded-[2.5rem]",
-            isCompact ? "p-5 space-y-4" : "p-8 space-y-6",
+            "flex flex-col items-center",
+            isCompact ? "p-4 space-y-3" : "p-5 space-y-4",
           )}
         >
           {/* Header */}
@@ -157,7 +166,7 @@ export function QrModal({
           {/* QR Code */}
           <div className="relative group">
             <div className="absolute -inset-4 bg-gradient-to-tr from-primary/20 via-primary/5 to-primary/20 rounded-[3rem] blur-2xl group-hover:opacity-100 opacity-50 transition-opacity" />
-            <div className="relative bg-card p-6 rounded-[2rem] shadow-2xl border border-primary/10">
+            <div className="relative rounded-lg">
               {qrDataUrl ? (
                 <Image
                   src={qrDataUrl}
@@ -180,7 +189,7 @@ export function QrModal({
             <div className="w-full p-4 rounded-2xl bg-muted/50 space-y-2">
               <div className="flex items-center gap-2 mb-2">
                 <Landmark className="h-4 w-4 text-primary" />
-                <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+ <span className="text-xs font-medium text-muted-foreground">
                   Bank Info
                 </span>
               </div>

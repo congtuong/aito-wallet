@@ -12,6 +12,8 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Check, X } from "lucide-react";
+
 import { Button } from "@/components/members/ui/button";
 import { telegramApi } from "@/lib/api";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -98,14 +100,16 @@ export function LinkTelegramStep({
             className="text-sm text-accent font-medium"
             data-testid="status-linked"
           >
-            {t("settings.telegram.linked")} ✅
+            {t("settings.telegram.linked")}
+            <Check aria-hidden="true" className="ml-1 inline-block h-4 w-4 align-text-bottom" />
           </p>
         ) : (
           <p
             className="text-sm text-muted-foreground"
             data-testid="status-not-linked"
           >
-            {t("settings.telegram.notLinked")} ❌
+            {t("settings.telegram.notLinked")}
+            <X aria-hidden="true" className="ml-1 inline-block h-4 w-4 align-text-bottom" />
           </p>
         )}
       </div>

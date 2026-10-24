@@ -36,8 +36,8 @@ export default function PublicError({
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Try again. If it keeps failing, your share link may have expired —
-            ask the group admin for a new one.
+            Try again. If it keeps failing, your share link may have expired.
+            Ask the group admin for a new one.
           </p>
           {error.digest ? (
             <p className="font-mono text-xs text-muted-foreground/70">

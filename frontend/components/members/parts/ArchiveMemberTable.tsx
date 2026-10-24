@@ -2,6 +2,8 @@
 
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/members/ui/button";
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import {
   Table,
   TableBody,
@@ -28,6 +30,9 @@ export function ArchiveMemberTable({
   members,
   onRestore,
 }: ArchiveMemberTableProps) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+
   return (
     <Table>
       <TableHeader className="bg-muted sticky top-0 z-10">
@@ -54,7 +59,7 @@ export function ArchiveMemberTable({
             </TableCell>
             <TableCell className="px-4 py-2 text-xs text-muted-foreground">
               {m.archived_at
-                ? new Date(m.archived_at).toLocaleDateString()
+                ? new Date(m.archived_at).toLocaleDateString(intlLocale)
                 : "-"}
             </TableCell>
             <TableCell className="px-4 py-2 text-xs text-muted-foreground">

@@ -49,6 +49,7 @@ import {
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import gsap from "gsap";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function FinancePage({
@@ -173,19 +174,21 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
     if (!headerRef.current || !contentRef.current) return;
 
     hasAnimated.current = true;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        headerRef.current!,
-        { y: -20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, ease: E.expo },
-      );
-      gsap.fromTo(
-        contentRef.current!,
-        { y: 20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: E.expo },
-      );
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          headerRef.current!,
+          { y: -20, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.6, ease: E.expo },
+        );
+        gsap.fromTo(
+          contentRef.current!,
+          { y: 20, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: E.expo },
+        );
+      });
+      return () => ctx.revert();
     });
-    return () => ctx.revert();
   }, [isInitialLoad]);
 
   const onTabChange = (value: string) => {

@@ -14,6 +14,7 @@ import { CashOutForm } from "@/components/CashOutForm";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { E } from "@/lib/motion/tokens";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { NoteResponse } from "@/components/cash-out/types/note";
@@ -109,7 +110,7 @@ export function CashOutDetailPanel({
       .finally(() => setIsLoading(false));
   }, [tenantId, cashOutId, open]);
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (!isLoading && cashOut && containerRef.current) {
       const ctx = gsap.context(() => {
         gsap.from(".animate-header", {
@@ -142,7 +143,7 @@ export function CashOutDetailPanel({
       }, containerRef);
       return () => ctx.revert();
     }
-  }, [isLoading, cashOut, open]);
+  }), [isLoading, cashOut, open]);
 
   const getMemberName = (memberId: string) =>
     findCashOutMemberName(members, memberId, t("cashOut.detail.unknown"));

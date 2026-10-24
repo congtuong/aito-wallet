@@ -229,6 +229,10 @@ jest.mock("gsap", () => {
       kill: jest.fn(),
     }),
     context: jest.fn((fn) => ({ revert: jest.fn() })),
+    // The reduced-motion helper opens a matchMedia context. The mock
+    // mirrors the real module surface: `add` registers the setup without
+    // running it, so no animation is ever executed in a test.
+    matchMedia: jest.fn(() => ({ add: jest.fn(), revert: jest.fn() })),
     registerPlugin: jest.fn(),
   };
   return { __esModule: true, default: gsapMock, gsap: gsapMock };

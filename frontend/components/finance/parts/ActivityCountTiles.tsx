@@ -36,13 +36,13 @@ export function ActivityCountTiles({
               key={f.value}
               type="button"
               onClick={() => onSelect(f.value)}
-              className={`text-left rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 ${
+              className={`text-left rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                 empty ? "opacity-70" : ""
               }`}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground truncate">
+ <p className="text-xs font-medium text-muted-foreground truncate">
                     {f.label}
                   </p>
                   <p className="text-xl font-semibold tabular-nums mt-1">{count}</p>

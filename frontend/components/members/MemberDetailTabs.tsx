@@ -4,6 +4,7 @@ import { Badge } from "@/components/members/ui/badge";
 import { EmptyState } from "@/components/members/ui/empty-state";
 import { MemberActivityTimeline } from "./MemberActivityTimeline";
 import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import { History, Receipt, Trophy, UserCircle, Wallet } from "lucide-react";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 import type { DebtPair } from "@/components/members/types/settlement";
@@ -35,7 +36,8 @@ export function MemberDetailTabs({
   debtPairs,
   defaultTab = "profile",
 }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
 
   return (
     <Tabs defaultValue={defaultTab} className="w-full">
@@ -88,7 +90,7 @@ export function MemberDetailTabs({
                 <dt className="text-muted-foreground">Joined</dt>
                 <dd>
                   {member.joined_at
-                    ? new Date(member.joined_at).toLocaleDateString()
+                    ? new Date(member.joined_at).toLocaleDateString(intlLocale)
                     : "—"}
                 </dd>
               </div>
@@ -147,7 +149,7 @@ export function MemberDetailTabs({
                           : `← ${tr.from_member_name ?? tr.from_member_id}`}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(tr.created_at).toLocaleDateString()}
+                        {new Date(tr.created_at).toLocaleDateString(intlLocale)}
                       </p>
                     </div>
                     <div className="text-right">

@@ -4,6 +4,8 @@ import type { RefObject } from "react";
 import { Inbox } from "lucide-react";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import type { NotificationResponse } from "@/components/notifications/types/notification";
 
 interface NotificationListProps {
@@ -21,6 +23,9 @@ export function NotificationList({
   onMarkRead,
   onActionComplete,
 }: NotificationListProps) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
+
   if (notifications.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4 text-center space-y-3">
@@ -42,13 +47,13 @@ export function NotificationList({
       {notifications.map((notification) => (
         <div
           key={notification.id}
-          className="notification-item group relative flex flex-col gap-1 rounded-2xl p-4 hover:bg-primary/5 transition-all cursor-pointer border border-transparent hover:border-primary/10"
+          className="notification-item group relative flex flex-col gap-1 rounded-2xl p-4 hover:bg-primary/5 transition-colors cursor-pointer border border-transparent hover:border-primary/10"
           onClick={() => onMarkRead(notification.id, notification.tenant_id)}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-0.5">
               {notification.tenant_name && (
-                <p className="text-[9px] font-black uppercase tracking-wider text-primary/60">
+                <p className="text-[10px] font-medium text-primary/60">
                   {notification.tenant_name}
                 </p>
               )}
@@ -57,7 +62,7 @@ export function NotificationList({
               </h4>
             </div>
             <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-              {new Date(notification.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              {new Date(notification.created_at).toLocaleDateString(intlLocale, { month: 'short', day: 'numeric' })}
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">

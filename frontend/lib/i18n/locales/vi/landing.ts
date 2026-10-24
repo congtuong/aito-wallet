@@ -42,7 +42,7 @@ export const landing: Dictionary = {
   'landing.bento.ai.title': 'Quét hóa đơn AI',
   'landing.bento.ai.desc': 'Tải lên bất kỳ hóa đơn nào. AI của chúng tôi tự động trích xuất các mục và người chơi. Chỉ cần chụp ảnh, chúng tôi lo phần còn lại.',
   'landing.bento.audit.title': 'Đối soát minh bạch',
-  'landing.bento.audit.desc': 'Mọi giao dịch đều được lưu vết. Mọi lần tách tiền đều minh bạch. Không bao giờ còn tranh cãi về việc "ai đã trả cái gì".',
+  'landing.bento.audit.desc': 'Mọi giao dịch đều được lưu vết. Mọi lần tách tiền đều minh bạch. Không bao giờ còn tranh cãi về việc “ai đã trả cái gì”.',
   'landing.how.title': 'Cách hoạt động',
   'landing.how.step1.title': 'Tạo chi tiêu.',
   'landing.how.step1.desc': 'Chỉ cần tải hóa đơn và chọn những người chơi đã tham gia.',
@@ -60,7 +60,7 @@ export const landing: Dictionary = {
   'landing.ai.receipt.item3': 'Nước uống (x4)',
   'landing.ai.receipt.total': 'TỔNG CỘNG',
   'landing.footer.title': 'Sẵn sàng ra sân?',
-  'landing.footer.desc': 'Tham gia cùng hàng ngàn người chơi đang tự động hóa tài chính nhóm của họ.',
+  'landing.footer.desc': 'Ghi chép ai nợ gì, thanh toán và giữ sổ sách cho gọn.',
   'landing.footer.cta': 'Tạo nhóm của bạn',
   'landing.footer.copy': '© {{year}} CourtPay. Bảo lưu mọi quyền.',
 };

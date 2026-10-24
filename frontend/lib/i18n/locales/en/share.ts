@@ -10,7 +10,7 @@ export const share: Record<string, string> = {
     "One tap creates your account and adds you to the group. No PIN, no phone match — your friend is already waiting.",
   "share.cta": "Join this group",
   "share.legal":
-    "By joining, you accept the group's expense and transfer records.",
+    "By joining, you accept the group’s expense and transfer records.",
   "share.badmintonManagement": "Badminton Management",
   "share.title": "CourtPay",
   "share.subtitle": "Track courts, shuttles, and balances with your group.",

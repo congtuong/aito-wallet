@@ -13,6 +13,7 @@ import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleBu
 import { useLocale } from "@/components/members/context/locale-context";
 import { toast } from "sonner";
 import gsap from "gsap";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { D, E } from "@/lib/motion/tokens";
 
 /**
@@ -54,14 +55,16 @@ function RegisterPageInner() {
   // Animate the active step container on every step change: form ↔ code.
   useEffect(() => {
     if (!stepRef.current) return;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        stepRef.current,
-        { autoAlpha: 0, y: 16 },
-        { autoAlpha: 1, y: 0, duration: D.base, ease: E.expo },
-      );
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          stepRef.current,
+          { autoAlpha: 0, y: 16 },
+          { autoAlpha: 1, y: 0, duration: D.base, ease: E.expo },
+        );
+      });
+      return () => ctx.revert();
     });
-    return () => ctx.revert();
   }, [step]);
 
   // Tick down the resend cooldown once per second.
@@ -217,7 +220,7 @@ function RegisterPageInner() {
               onChange={(e) => setName(e.target.value)}
               disabled={isSubmitting}
               required
-              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
               data-testid="register-name"
             />
           </div>
@@ -232,7 +235,7 @@ function RegisterPageInner() {
               onChange={(e) => setEmail(e.target.value)}
               disabled={isSubmitting}
               required
-              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
               data-testid="register-email"
             />
           </div>
@@ -248,7 +251,7 @@ function RegisterPageInner() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 disabled={isSubmitting}
-                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
                 data-testid="register-phone"
                 aria-describedby="register-phone-help"
               />
@@ -272,7 +275,7 @@ function RegisterPageInner() {
               disabled={isSubmitting}
               required
               minLength={6}
-              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
               data-testid="register-password"
             />
             <p className="text-xs text-muted-foreground">
@@ -293,7 +296,7 @@ function RegisterPageInner() {
               disabled={isSubmitting}
               required
               minLength={6}
-              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+              className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
               data-testid="register-confirm-password"
               aria-invalid={
                 confirmPassword.length > 0 && confirmPassword !== password
@@ -325,7 +328,7 @@ function RegisterPageInner() {
                 }}
                 disabled={isSubmitting}
                 placeholder={t("auth.placeholder.pin")}
-                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-all"
+                className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
                 data-testid="register-pin"
               />
             </div>
@@ -333,7 +336,7 @@ function RegisterPageInner() {
 
           <Button
             type="submit"
-            className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+            className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-shadow"
             disabled={isSubmitting}
             data-testid="register-submit"
           >
@@ -343,7 +346,7 @@ function RegisterPageInner() {
           </Button>
         </form>
 
-        <div className="flex items-center gap-3 text-xs uppercase text-muted-foreground">
+        <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
           <span>{t("auth.divider.or")}</span>
           <span className="h-px flex-1 bg-border" />
@@ -405,7 +408,7 @@ function RegisterPageInner() {
 
       <Button
         type="button"
-        className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-all"
+        className="w-full h-11 font-bold shadow-lg shadow-primary/10 hover:shadow-primary/20 transition-shadow"
         disabled={isSubmitting}
         onClick={handleVerify}
         data-testid="register-verify-submit"

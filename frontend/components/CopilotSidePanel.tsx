@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
 import { useAuth } from '@/components/cash-out/context/auth'
 import { usePrefersReducedMotion } from '@/components/motion/hooks/use-prefers-reduced-motion'
 import {
@@ -55,12 +56,21 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
   }, [])
 
   useEffect(() => {
+    // The panel's width is a CSS transition, and the global
+    // `prefers-reduced-motion` block in globals.css already collapses every
+    // transition to 0.01ms, so the width snaps under reduced motion without
+    // any extra handling here. GSAP only drives the content's transforms.
     animateDesktopPanel(desktopPanelRef, desktopContentRef, isOpen)
-  }, [isOpen])
+  }, [isOpen, reduced])
 
   useEffect(() => {
+    if (reduced) {
+      gsap.set(mobilePanelRef.current, { xPercent: isMobileOpen ? 0 : 100, opacity: isMobileOpen ? 1 : 0.85 })
+      gsap.set(mobileBackdropRef.current, { opacity: isMobileOpen ? 1 : 0 })
+      return
+    }
     animateMobilePanel(mobilePanelRef, mobileBackdropRef, isMobileOpen)
-  }, [isMobileOpen])
+  }, [isMobileOpen, reduced])
 
   useEffect(() => {
     return attachHeaderIconHover(desktopHeaderIconRef, desktopHeaderHaloRef, reduced)

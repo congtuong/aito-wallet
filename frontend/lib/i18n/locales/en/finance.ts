@@ -2,9 +2,9 @@ import { Dictionary } from "../../types";
 
 export const finance: Dictionary = {
   'finance.title': 'Finance Hub',
-  'finance.subtitle': "Manage your group's financial records and activity.",
+  'finance.subtitle': "Manage your group’s financial records and activity.",
   'finance.newEntry': 'New Entry',
-  'finance.searchPlaceholder': 'Search records...',
+  'finance.searchPlaceholder': 'Search records…',
   'finance.member': 'Member',
   'finance.someone': 'Someone',
   'finance.receiver': 'Receiver',

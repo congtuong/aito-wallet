@@ -7,6 +7,6 @@ export const app: Dictionary = {
   'app.nav.profile': 'Profile',
   'app.nav.signOut': 'Sign Out',
   'app.mobile.navigation': 'Navigation',
-  'app.loading.syncGroup': 'Synchronizing Group...',
-  'app.loading.initializing': 'Initializing Luminous...',
+  'app.loading.syncGroup': 'Synchronizing Group…',
+  'app.loading.initializing': 'Initializing Luminous…',
 };

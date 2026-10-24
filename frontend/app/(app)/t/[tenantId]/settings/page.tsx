@@ -23,6 +23,7 @@ import {
   SettingsDangerView,
 } from "@/components/settings/SettingsSectionViews";
 import gsap from "gsap";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function SettingsPage() {
@@ -90,33 +91,35 @@ export default function SettingsPage() {
     }
 
     hasAnimated.current = true;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        ".animate-header",
-        { y: -20, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.6,
-          ease: E.expo,
-          clearProps: "opacity,transform",
-        },
-      );
-      gsap.fromTo(
-        ".animate-item",
-        { opacity: 0, y: 20 },
-        {
-          opacity: 1,
-          y: 0,
-          stagger: 0.1,
-          duration: 0.4,
-          ease: E.quart,
-          delay: 0.2,
-          clearProps: "opacity,transform",
-        },
-      );
-    }, containerRef);
-    return () => ctx.revert();
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          ".animate-header",
+          { y: -20, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.6,
+            ease: E.expo,
+            clearProps: "opacity,transform",
+          },
+        );
+        gsap.fromTo(
+          ".animate-item",
+          { opacity: 0, y: 20 },
+          {
+            opacity: 1,
+            y: 0,
+            stagger: 0.1,
+            duration: 0.4,
+            ease: E.quart,
+            delay: 0.2,
+            clearProps: "opacity,transform",
+          },
+        );
+      }, containerRef);
+      return () => ctx.revert();
+    });
   }, [isCardAnimationReady, tenant]);
 
   const toggleSection = (section: string) => {

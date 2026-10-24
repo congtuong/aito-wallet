@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   Select,
   SelectContent,
@@ -31,6 +31,9 @@ export function MemberSelector({
   const { t } = useLocale()
   const [members, setMembers] = useState<MemberResponse[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  // Ties the visible label to the select trigger so the control has an
+  // accessible name instead of being announced as a bare combobox.
+  const triggerId = useId()
 
   useEffect(() => {
     memberApi
@@ -45,9 +48,13 @@ export function MemberSelector({
   if (isLoading) {
     return (
       <div className="space-y-2">
-        {label && <label className="text-sm font-medium text-foreground">{label}</label>}
+        {label && (
+          <label htmlFor={triggerId} className="text-sm font-medium text-foreground">
+            {label}
+          </label>
+        )}
         <Select disabled>
-          <SelectTrigger className="bg-background">
+          <SelectTrigger id={triggerId} className="bg-background">
             <SelectValue placeholder={t('members.selector.loading')} />
           </SelectTrigger>
         </Select>
@@ -57,9 +64,14 @@ export function MemberSelector({
 
   return (
     <div className="space-y-2">
-      {label && <label className="text-sm font-medium text-foreground">{label}</label>}
+      {label && (
+        <label htmlFor={triggerId} className="text-sm font-medium text-foreground">
+          {label}
+        </label>
+      )}
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger
+          id={triggerId}
           className={cn(
             'bg-background',
             error && 'border-destructive ring-1 ring-destructive/40 focus:ring-destructive',

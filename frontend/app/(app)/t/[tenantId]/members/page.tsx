@@ -44,6 +44,7 @@ import { formatVnd } from "@/lib/api/format";
 import { shareTokenApi } from "@/components/events/api/share-token";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { DebtPair } from "@/components/members/types/settlement";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 type View = "list" | "balances";
@@ -212,23 +213,25 @@ export default function MembersPage({
     if (members.loading || hasAnimated.current) return;
     if (!containerRef.current) return;
     hasAnimated.current = true;
-    const ctx = gsap.context(() => {
-      gsap.from(".animate-header", {
-        y: -20,
-        opacity: 0,
-        duration: 0.6,
-        ease: E.expo,
-      });
-      gsap.from(".animate-section", {
-        y: 20,
-        opacity: 0,
-        duration: 0.6,
-        delay: 0.15,
-        ease: E.expo,
-        stagger: 0.08,
-      });
-    }, containerRef);
-    return () => ctx.revert();
+    return whenMotionAllowed(() => {
+      const ctx = gsap.context(() => {
+        gsap.from(".animate-header", {
+          y: -20,
+          opacity: 0,
+          duration: 0.6,
+          ease: E.expo,
+        });
+        gsap.from(".animate-section", {
+          y: 20,
+          opacity: 0,
+          duration: 0.6,
+          delay: 0.15,
+          ease: E.expo,
+          stagger: 0.08,
+        });
+      }, containerRef);
+      return () => ctx.revert();
+    });
   }, [members.loading]);
 
   const direction = view === "balances" ? "forward" : "back";

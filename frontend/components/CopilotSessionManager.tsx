@@ -40,7 +40,7 @@ export function CopilotSessionManager({ tenantId, onSelect }: CopilotSessionMana
 
       <ScrollArea className="flex-1">
         <div className="p-2 space-y-1">
-          <p className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground/70">
+ <p className="px-3 py-2 text-xs font-medium text-muted-foreground/70">
             Past Conversations
           </p>
 
@@ -57,14 +57,14 @@ export function CopilotSessionManager({ tenantId, onSelect }: CopilotSessionMana
               <button
                 key={session.id}
                 onClick={() => handleSelectSession(session.id)}
-                className={`w-full flex items-start gap-3 p-3 rounded-xl transition-all text-left group ${
+                className={`w-full flex items-start gap-3 p-3 rounded-xl transition-colors text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                   sessionId === session.id
                     ? 'bg-primary/10 border border-primary/20 shadow-sm'
-                    : 'hover:bg-slate-100 border border-transparent'
+                    : 'hover:bg-muted border border-transparent'
                 }`}
               >
                 <div className={`mt-0.5 shrink-0 h-8 w-8 rounded-lg flex items-center justify-center ${
-                  sessionId === session.id ? 'bg-primary text-primary-foreground' : 'bg-slate-200 text-slate-500'
+                  sessionId === session.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
                 }`}>
                   <MessageSquare className="h-4 w-4" />
                 </div>

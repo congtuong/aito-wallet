@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 interface Props {
-  /** Short uppercase eyebrow label rendered above the heading (e.g. "Badminton Management"). */
+  /** Short label rendered above the heading (e.g. "Badminton Management"). */
   eyebrow: ReactNode;
   /** Large serif heading. Renders as the page hero. */
   heading: ReactNode;
@@ -38,7 +38,7 @@ export function PublicSplitLayout({
       <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-h-screen">
         <aside className="relative bg-primary/5 border-b lg:border-b-0 lg:border-r border-primary/10 px-6 py-8 lg:px-12 lg:py-16 flex flex-col justify-between gap-10">
           <div>
-            <p className="inline-block px-3 py-1 rounded-full bg-primary/10 border border-primary/15 text-[11px] font-bold tracking-[0.18em] uppercase text-primary">
+            <p className="inline-block px-2.5 py-1 rounded-md bg-primary/10 border border-primary/15 text-xs font-medium text-primary">
               {eyebrow}
             </p>
             <h1 className="mt-6 text-4xl lg:text-6xl font-serif font-black tracking-tighter leading-[0.95]">
@@ -51,7 +51,7 @@ export function PublicSplitLayout({
             ) : null}
           </div>
           {footer ? (
-            <div className="text-[11px] uppercase tracking-[0.18em] font-bold text-muted-foreground truncate">
+            <div className="text-xs font-medium text-muted-foreground truncate">
               {footer}
             </div>
           ) : null}

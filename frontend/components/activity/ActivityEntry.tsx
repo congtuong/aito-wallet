@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/members/context/locale-context";
+import { toIntlLocale } from "@/lib/i18n";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 
 interface Props {
@@ -12,9 +14,11 @@ const EVENT_LABELS: Record<string, string> = {
   "member.restored": "Member restored",
 };
 
-function formatTimestamp(value: string): string {
+// The locale is passed in: the helper runs outside React, so it cannot
+// read the app locale on its own.
+function formatTimestamp(value: string, intlLocale: string): string {
   try {
-    return new Date(value).toLocaleString();
+    return new Date(value).toLocaleString(intlLocale);
   } catch {
     return value;
   }
@@ -25,6 +29,8 @@ function formatTimestamp(value: string): string {
  * compact changes summary so admins can scan the feed quickly.
  */
 export function ActivityEntry({ entry }: Props) {
+  const { locale } = useLocale();
+  const intlLocale = toIntlLocale(locale);
   const label = EVENT_LABELS[entry.action] ?? entry.action;
   const summary =
     entry.changes && typeof entry.changes === "object"
@@ -44,7 +50,7 @@ export function ActivityEntry({ entry }: Props) {
           {entry.action}
         </span>
         <span className="text-xs text-muted-foreground">
-          {formatTimestamp(entry.created_at)}
+          {formatTimestamp(entry.created_at, intlLocale)}
         </span>
       </div>
       <div className="mt-1.5 text-sm text-foreground">{label}</div>

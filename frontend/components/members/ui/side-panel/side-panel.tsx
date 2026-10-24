@@ -186,9 +186,13 @@ export function SidePanel({
         className={cn(
           // Base + mobile bottom-sheet styling
           "fixed z-50 flex flex-col bg-card/95 supports-[backdrop-filter]:bg-card/80 supports-[backdrop-filter]:backdrop-blur-md border border-border shadow-xl",
-          "inset-x-0 bottom-0 max-h-[92vh] rounded-t-2xl border-t",
+          "inset-x-0 bottom-0 max-h-[92vh] rounded-t-lg border-t",
+          // A sheet must not chain its scroll to the page behind it.
+          "overscroll-contain",
+          // Keep the sheet clear of a notch or a home indicator.
+          "pb-[env(safe-area-inset-bottom)]",
           // Desktop right-side panel
-          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l md:border-t-0",
+          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:bottom-0 md:max-h-none md:rounded-none md:rounded-l-lg md:border-l md:border-t-0 md:pb-0",
           // Desktop width — sourced from --side-panel-width in globals.css.
           // Belt-and-suspenders max-width so the panel never
           // overflows the variable even if a parent constrains the box.

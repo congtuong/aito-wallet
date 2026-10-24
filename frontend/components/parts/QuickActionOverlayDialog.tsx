@@ -49,7 +49,7 @@ export function QuickActionOverlayDialog({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         className={cn(
-          "rounded-[3rem] border-none shadow-2xl p-0 overflow-hidden bg-background/95 backdrop-blur-2xl transition-all duration-500 ease-in-out dark:bg-card/95",
+          "rounded-[3rem] border-none shadow-2xl p-0 overflow-hidden bg-background/95 backdrop-blur-2xl transition-[opacity,transform] duration-500 ease-in-out dark:bg-card/95",
           activeAction === "none" ? "max-w-2xl" : "max-w-4xl"
         )}
       >

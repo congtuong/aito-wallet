@@ -30,8 +30,8 @@ export const notifications: Dictionary = {
   'notifications.actions.cancel': 'Cancel',
   'notifications.actions.confirmApprove': 'Confirm approval?',
   'notifications.actions.confirmReject': 'Confirm rejection?',
-  'notifications.actions.approving': 'Approving...',
-  'notifications.actions.rejecting': 'Rejecting...',
+  'notifications.actions.approving': 'Approving…',
+  'notifications.actions.rejecting': 'Rejecting…',
 
   // Action handler: Settlement Confirm
   'notifications.actions.settlement.title': 'Settlement Request',
@@ -41,8 +41,8 @@ export const notifications: Dictionary = {
   'notifications.actions.settlement.confirmPayment': 'Confirm Payment',
   'notifications.actions.settlement.partialPayment': 'Partial Payment',
   'notifications.actions.settlement.paidAmount': 'Paid amount',
-  'notifications.actions.settlement.confirming': 'Confirming...',
+  'notifications.actions.settlement.confirming': 'Confirming…',
   'notifications.actions.settlement.confirmed': 'Confirmed!',
   'notifications.actions.settlement.alreadyPaid': 'Already paid',
-  'notifications.actions.settlement.loading': 'Loading...',
+  'notifications.actions.settlement.loading': 'Loading…',
 };

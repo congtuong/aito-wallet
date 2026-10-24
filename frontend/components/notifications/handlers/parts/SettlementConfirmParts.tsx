@@ -132,6 +132,8 @@ export function SettlementConfirmActions({
             <div className="flex gap-2">
               <Input
                 type="number"
+                id="settlement-partial-amount"
+                aria-label={t('notifications.actions.settlement.paidAmount')}
                 placeholder={t('notifications.actions.settlement.paidAmount')}
                 value={partialAmount}
                 onChange={(e) => onPartialAmountChange(e.target.value)}

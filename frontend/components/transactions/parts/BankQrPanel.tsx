@@ -59,8 +59,10 @@ export function BankQrAccountDetails({
                 "Account number",
               )
             }
+            aria-label="Copy account number"
+            title="Copy account number"
           >
-            <Copy className="h-4 w-4" />
+            <Copy className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -72,6 +74,8 @@ export function BankQrAccountDetails({
         <p className="text-muted-foreground">Transfer content</p>
         <div className="flex items-start gap-2">
           <Textarea
+            id="bank-transfer-content"
+            aria-label="Transfer content"
             readOnly
             value={qrResponse.transfer_content}
             className="min-h-[72px] font-mono"
@@ -86,8 +90,10 @@ export function BankQrAccountDetails({
                 "Transfer content",
               )
             }
+            aria-label="Copy transfer content"
+            title="Copy transfer content"
           >
-            <Copy className="h-4 w-4" />
+            <Copy className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -275,7 +281,7 @@ export function BankQrPanel({
   onReject,
 }: BankQrPanelProps) {
   return (
-    <div className="min-w-0 rounded-2xl border bg-muted/20 p-4 transition-all hover:bg-muted/30">
+    <div className="min-w-0 rounded-2xl border bg-muted/20 p-4 transition-colors hover:bg-muted/30">
       {selectedTransfer ? (
         <div className="space-y-4">
           {qrResponse && qrDataUrl && <BankQrImage dataUrl={qrDataUrl} />}

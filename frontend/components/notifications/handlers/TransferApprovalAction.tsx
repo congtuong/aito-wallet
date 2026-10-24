@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback } from 'react';
 import gsap from 'gsap';
+import { whenMotionAllowed } from '@/components/motion/when-motion-allowed';
 import { E } from '@/lib/motion/tokens';
 import { notificationApi } from '@/lib/api';
 import { useLocale } from '@/components/members/context/locale-context';
@@ -19,7 +20,7 @@ export function TransferApprovalAction({ notification, onActionComplete, compact
   const [isLoading, setIsLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (!containerRef.current) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
@@ -29,7 +30,7 @@ export function TransferApprovalAction({ notification, onActionComplete, compact
       );
     });
     return () => ctx.revert();
-  }, []);
+  }), []);
 
   const actions = notification.notif_metadata?.actions ?? [];
   const approveAction = actions.find((a) => a.id === 'approve' || a.label.toLowerCase().includes('approve'));

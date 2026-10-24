@@ -2,15 +2,25 @@ import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
-export const PIE_COLORS = [
-  "#059669",
-  "#0ea5e9",
-  "#f59e0b",
-  "#ef4444",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-  "#f97316",
+/**
+ * The palette the charts draw from, as CSS custom-property names.
+ *
+ * Recharts writes these straight into an SVG `fill` attribute, and an SVG
+ * presentation attribute cannot resolve `var(--token)` — so the values are
+ * read out of the cascade and flattened at render time by
+ * `resolveTokenColors`. Naming the tokens here (rather than baking hex
+ * literals) is what keeps the charts on the theme instead of on a
+ * hard-coded rainbow.
+ */
+export const PIE_COLOR_TOKENS = [
+  "--chart-1",
+  "--chart-3",
+  "--chart-2",
+  "--chart-5",
+  "--chart-4",
+  "--signal-info",
+  "--signal-success",
+  "--signal-warning",
 ];
 
 export const DAYS_WINDOW = 30;

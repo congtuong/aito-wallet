@@ -139,7 +139,7 @@ export function ActivityFeed({ tenantId, eventFilter, pageSize = 20 }: Props) {
         <button
           type="button"
           onClick={loadMore}
-          className="text-xs text-primary hover:underline"
+          className="text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
           {t("common.loadMore") || "Load more"}
         </button>

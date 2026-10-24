@@ -49,11 +49,12 @@ export function TransactionRowActions({
             onClick={() => onVerifyPayment(transaction.id)}
             disabled={isUpdating}
             title={t("common.verify")}
+            aria-label={t("common.verify")}
           >
             {isUpdating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
-              <Check className="h-4 w-4" />
+              <Check className="h-4 w-4" aria-hidden="true" />
             )}
           </Button>
           <Button
@@ -62,11 +63,12 @@ export function TransactionRowActions({
             onClick={() => onRejectPayment(transaction.id)}
             disabled={isUpdating}
             title={t("common.reject")}
+            aria-label={t("common.reject")}
           >
             {isUpdating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             )}
           </Button>
         </div>
@@ -91,11 +93,12 @@ export function TransactionRowActions({
               onClick={() => onApproveTransfer(transaction.id)}
               disabled={isUpdating}
               title={t("common.approve")}
+              aria-label={t("common.approve")}
             >
               {isUpdating ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Check className="h-4 w-4" />
+                <Check className="h-4 w-4" aria-hidden="true" />
               )}
             </Button>
             <Button
@@ -118,8 +121,9 @@ export function TransactionRowActions({
         size="icon"
         onClick={() => onDeleteTransfer(transaction.id)}
         title={t("common.delete")}
+        aria-label={t("common.delete")}
       >
-        <Trash2 className="h-4 w-4 text-destructive" />
+        <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
       </Button>
     </div>
   );

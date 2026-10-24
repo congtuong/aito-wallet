@@ -79,7 +79,7 @@ export function BankSelector({
                 key={bank.bin}
                 type="button"
                 className={cn(
-                  "flex flex-col w-full px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground rounded-sm transition-colors",
+                  "flex flex-col w-full px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
                   value === bank.bin && "bg-accent text-accent-foreground"
                 )}
                 onClick={() => {

@@ -10,6 +10,7 @@ import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-me
 import type { MemberResponse } from "@/components/members/types/member";
 import { useQuickAction, type ActionType } from "@/components/parts/context/quick-action-context";
 import { useLocale } from "@/components/members/context/locale-context";
+import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
 import { QuickActionOverlayDialog } from "@/components/parts/QuickActionOverlayDialog";
 
 
@@ -35,13 +36,15 @@ function animateContentHeight(
 ) {
   if (!wrapper) return;
 
-  // Animate height to match content
-  gsap.to(wrapper, {
-    height: "auto",
-    duration: 0.5,
-    ease: E.expo,
-    overwrite: true
-  });
+  // The wrapper takes the height of whatever it holds. That height is SET,
+  // never animated — a height tween re-lays out the dialog on every frame.
+  // The reveal is a clip-path wipe, which is compositor-only.
+  gsap.set(wrapper, { height: "auto" });
+  gsap.fromTo(
+    wrapper,
+    { clipPath: "inset(0 0 100% 0)" },
+    { clipPath: "inset(0 0 0% 0)", duration: 0.5, ease: E.expo, overwrite: true }
+  );
 
   if (activeAction !== "none" && forms) {
     gsap.fromTo(forms,
@@ -56,8 +59,6 @@ function animateActionSelect(
   type: ActionType,
   onSelect: (type: ActionType) => void
 ) {
-  const currentHeight = wrapper?.scrollHeight ?? 0;
-
   gsap.to(".action-card", {
     y: -20,
     opacity: 0,
@@ -65,7 +66,8 @@ function animateActionSelect(
     duration: 0.25,
     ease: E.quint,
     onComplete: () => {
-      if (wrapper) gsap.set(wrapper, { height: currentHeight });
+      // The cards are gone; the form takes the wrapper's natural height.
+      if (wrapper) gsap.set(wrapper, { height: "auto" });
       onSelect(type);
     }
   });
@@ -76,8 +78,6 @@ function animateActionBack(
   forms: HTMLDivElement | null,
   onBack: () => void
 ) {
-  const currentHeight = wrapper?.scrollHeight ?? 0;
-
   if (forms) {
     gsap.to(forms, {
       y: 20,
@@ -85,12 +85,13 @@ function animateActionBack(
       duration: 0.25,
       ease: E.quint,
       onComplete: () => {
-        if (wrapper) gsap.set(wrapper, { height: currentHeight });
+        // The form is gone; the cards take the wrapper's natural height.
+        if (wrapper) gsap.set(wrapper, { height: "auto" });
         onBack();
       }
     });
   } else {
-    if (wrapper) gsap.set(wrapper, { height: currentHeight });
+    if (wrapper) gsap.set(wrapper, { height: "auto" });
     onBack();
   }
 }
@@ -100,6 +101,7 @@ export function QuickActionOverlay({
   onSuccess
 }: QuickActionOverlayProps) {
   const { t } = useLocale();
+  const reduced = usePrefersReducedMotion();
   const { isOpen, close, activeType } = useQuickAction();
   const [activeAction, setActiveAction] = useState<ActionType>("none");
   const [members, setMembers] = useState<MemberResponse[]>([]);
@@ -150,13 +152,22 @@ export function QuickActionOverlay({
 
   // Initial cards animation
   useEffect(() => {
+    if (reduced) return;
     animateActionCards(isOpen, activeAction);
-  }, [isOpen, activeAction]);
+  }, [isOpen, activeAction, reduced]);
 
   // Smooth height transition and form entrance
   useEffect(() => {
+    if (reduced) {
+      // No motion: the wrapper still takes the natural height of its
+      // content, it just appears without a transition.
+      if (contentWrapperRef.current) {
+        gsap.set(contentWrapperRef.current, { height: "auto" });
+      }
+      return;
+    }
     animateContentHeight(contentWrapperRef.current, formsRef.current, activeAction);
-  }, [activeAction]);
+  }, [activeAction, reduced]);
 
   const handleActionSelect = (type: ActionType) => {
     animateActionSelect(contentWrapperRef.current, type, setActiveAction);

@@ -4,7 +4,7 @@ export const finance: Dictionary = {
   'finance.title': 'Trung tâm tài chính',
   'finance.subtitle': 'Quản lý giao dịch và hoạt động tài chính của nhóm.',
   'finance.newEntry': 'Thêm mục mới',
-  'finance.searchPlaceholder': 'Tìm kiếm bản ghi...',
+  'finance.searchPlaceholder': 'Tìm kiếm bản ghi…',
   'finance.member': 'Thành viên',
   'finance.someone': 'Một người',
   'finance.receiver': 'Người nhận',

@@ -26,7 +26,7 @@ function FilterChip({ active, label, onClick }: FilterChipProps) {
     <button
       type="button"
       onClick={onClick}
-      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
         active
           ? "bg-card text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground"

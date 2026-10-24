@@ -32,7 +32,7 @@ export function BaseToolRenderer({
   const displayTitle = title || (name ? `Tool: ${name}` : 'Tool Execution')
 
   return (
-    <Card className={cn('my-2 border-primary/20 bg-card/50 shadow-sm transition-all', className)}>
+    <Card className={cn('my-2 border-primary/20 bg-card/50 shadow-sm transition-colors', className)}>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-semibold flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -58,7 +58,7 @@ export function BaseToolRenderer({
             <div className="space-y-3">
               {!!args && (
                 <div>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase mb-1">Parameters</p>
+                  <p className="text-xs font-medium text-muted-foreground  mb-1">Parameters</p>
                   <pre className="text-[10px] bg-muted/50 p-2 rounded border font-mono overflow-auto max-h-40">
                     {JSON.stringify(args, null, 2)}
                   </pre>
@@ -66,7 +66,7 @@ export function BaseToolRenderer({
               )}
               {!!result && (
                 <div>
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase mb-1">Result</p>
+                  <p className="text-xs font-medium text-muted-foreground  mb-1">Result</p>
                   <div className="text-[11px] bg-background p-2 rounded border whitespace-pre-wrap">
                     {typeof result === 'string' ? result : JSON.stringify(result, null, 2)}
                   </div>

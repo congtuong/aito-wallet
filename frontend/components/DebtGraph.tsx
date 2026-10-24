@@ -8,6 +8,7 @@ import gsap from 'gsap'
 import { useLocale } from '@/components/members/context/locale-context'
 import type { DebtEntry } from '@/components/dashboard/types/report';
 import { E } from '@/lib/motion/tokens'
+import { whenMotionAllowed } from '@/components/motion/when-motion-allowed'
 
 interface DebtGraphProps {
   debts: DebtEntry[]
@@ -18,7 +19,7 @@ export function DebtGraph({ debts }: DebtGraphProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cardsRef = useRef<HTMLDivElement[]>([])
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (!containerRef.current) return
 
     const tl = gsap.timeline({ defaults: { ease: E.expo } })
@@ -37,7 +38,7 @@ export function DebtGraph({ debts }: DebtGraphProps) {
       },
       '-=0.2'
     )
-  }, [debts])
+  }), [debts])
 
   if (debts.length === 0) {
     return (

@@ -2,12 +2,12 @@ import { Dictionary } from "../../types";
 
 export const reports: Dictionary = {
   'reports.title': 'Reports',
-  'reports.subtitle': "View your group's financial summary and insights",
+  'reports.subtitle': "View your group’s financial summary and insights",
   'reports.exportCsv': 'Export CSV',
   'reports.exportSuccess': 'Report exported successfully',
   'reports.exportError': 'Failed to export report',
   'reports.loadError': 'Failed to load reports',
-  'reports.loading': 'Loading reports...',
+  'reports.loading': 'Loading reports…',
   'reports.tabs.summary': 'Summary',
   'reports.tabs.monthly': 'Monthly',
   'reports.tabs.debts': 'Debts',
@@ -22,7 +22,7 @@ export const reports: Dictionary = {
   'reports.monthly.empty': 'No monthly data available',
   'reports.debts.title': 'Debt Overview',
   'reports.debts.subtitle': 'Who owes whom within the group',
-  'reports.debts.loading': 'Loading debts...',
+  'reports.debts.loading': 'Loading debts…',
   'reports.chart.payments': 'Payments',
   'reports.chart.cashOuts': 'Cash Outs',
   'reports.chart.transfers': 'Transfers',

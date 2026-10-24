@@ -84,7 +84,7 @@ export function SimpleTransferQrModal({
       <div className="w-full space-y-4">
         {status === "pending" ? (
           <Button
-            className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all"
+            className="w-full h-14 rounded-2xl bg-primary text-primary-foreground font-bold text-lg shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-colors"
             onClick={handleRequestReview}
             disabled={isProcessing}
           >
@@ -102,7 +102,7 @@ export function SimpleTransferQrModal({
           </div>
         )}
 
-        <p className="text-[10px] text-center text-muted-foreground font-black uppercase tracking-[0.2em] px-4">
+        <p className="text-xs font-medium text-muted-foreground  px-4">
           {t("transfer.qr.footer")}
         </p>
       </div>

@@ -5,7 +5,7 @@ export const guide = {
   "guide.description": "CourtPay makes managing badminton groups effortless. Follow these simple steps to go from zero to fully automated.",
 
   "guide.step1.title": "Step 1: Create your Group",
-  "guide.step1.desc": "Start by creating a group for your badminton session. You'll get a unique invite code to share with your friends.",
+  "guide.step1.desc": "Start by creating a group for your badminton session. You’ll get a unique invite code to share with your friends.",
   "guide.step1.tip1": "Give it a recognizable name",
   "guide.step1.tip2": "You can manage multiple groups",
 
@@ -40,7 +40,7 @@ export const guide = {
 
   "guide.ai.title": "The AI Secretary",
   "guide.ai.subtitle": "Talk to your money, literally.",
-  "guide.ai.intro": "Our AI Assistant isn't just a chatbot—it's a financial engine. It can:",
+  "guide.ai.intro": "Our AI Assistant isn’t just a chatbot—it’s a financial engine. It can:",
   "guide.ai.point1": "Parse Receipts: Upload a photo, and the AI extracts dates and line items automatically.",
   "guide.ai.point2": "Handle Stories: \"I paid for 3 courts, but Tuan only played on one. Split the rest equally.\"",
   "guide.ai.point3": "Generate QR Codes: Ask for a payment link, and it generates a pre-filled VietQR for you.",
@@ -50,7 +50,7 @@ export const guide = {
   "guide.sepay.intro": "Stop manually checking your bank app. With SePay:",
   "guide.sepay.point1": "Instant Matching: We match transfers to members by phone number or memo content.",
   "guide.sepay.point2": "Real-time Balance: As soon as the money hits your bank, the member sees their debt cleared.",
-  "guide.sepay.point3": "Admin Peace of Mind: You only get involved if the system can't confidently match a payment.",
+  "guide.sepay.point3": "Admin Peace of Mind: You only get involved if the system can’t confidently match a payment.",
 
   "guide.cta.title": "Need more help?",
   "guide.cta.desc": "Our AI Assistant is trained on every feature. Just ask it \"How do I split an expense?\" or \"How do I add a new member?\" and it will guide you in real-time.",

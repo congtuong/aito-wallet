@@ -30,7 +30,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
       <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
         <button
           onClick={() => openQuickAction("expense")}
-          className="group flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left"
+          className="group flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
           <div className="h-8 w-8 rounded-md bg-primary/15 flex items-center justify-center text-primary shrink-0">
             <PlusCircle className="h-4 w-4" />
@@ -47,9 +47,9 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
 
         <button
           onClick={() => openQuickAction("transfer")}
-          className="group flex items-center gap-3 rounded-lg border border-violet-500/20 bg-violet-500/5 hover:bg-violet-500/10 transition-colors px-3 py-2.5 text-left"
+          className="group flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
-          <div className="h-8 w-8 rounded-md bg-violet-500/15 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
+          <div className="h-8 w-8 rounded-md bg-primary/15 flex items-center justify-center text-primary shrink-0">
             <Send className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -65,7 +65,7 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
         {isAdmin && (
           <button
             onClick={() => openQuickAction("topup")}
-            className="group flex items-center gap-3 rounded-lg border border-accent/20 bg-accent/5 hover:bg-accent/10 transition-colors px-3 py-2.5 text-left"
+            className="group flex items-center gap-3 rounded-lg border border-accent/20 bg-accent/5 hover:bg-accent/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
           >
             <div className="h-8 w-8 rounded-md bg-accent/15 flex items-center justify-center text-accent shrink-0">
               <Wallet className="h-4 w-4" />
@@ -84,9 +84,9 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
         {isAdmin && (
           <button
             onClick={() => openQuickAction("member")}
-            className="group flex items-center gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/10 transition-colors px-3 py-2.5 text-left"
+            className="group flex items-center gap-3 rounded-lg border border-accent/20 bg-accent/5 hover:bg-accent/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
           >
-            <div className="h-8 w-8 rounded-md bg-amber-500/15 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+            <div className="h-8 w-8 rounded-md bg-accent/15 flex items-center justify-center text-accent shrink-0">
               <UserPlus className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -102,9 +102,9 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
 
         <Link
           href={`/t/${tenantId}/calendar`}
-          className="group flex items-center gap-3 rounded-lg border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/10 transition-colors px-3 py-2.5 text-left"
+          className="group flex items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 hover:bg-destructive/10 transition-colors px-3 py-2.5 text-left"
         >
-          <div className="h-8 w-8 rounded-md bg-rose-500/15 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+          <div className="h-8 w-8 rounded-md bg-destructive/15 flex items-center justify-center text-destructive shrink-0">
             <CalendarDays className="h-4 w-4" />
           </div>
           <div className="min-w-0">

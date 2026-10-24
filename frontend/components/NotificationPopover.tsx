@@ -12,6 +12,7 @@ import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-me
 import type { NotificationResponse } from "@/components/notifications/types/notification";
 import { toast } from "sonner";
 import { gsap } from "gsap";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { useRef } from "react";
 import { NotificationBellButton } from "@/components/notifications/parts/NotificationBellButton";
 import { NotificationDropdownHeader } from "@/components/notifications/parts/NotificationDropdownHeader";
@@ -31,7 +32,7 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useEffect(() => whenMotionAllowed(() => {
     if (notifications.length > 0 && listRef.current) {
       gsap.fromTo(
         ".notification-item",
@@ -45,7 +46,7 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
         }
       );
     }
-  }, [notifications]);
+  }), [notifications]);
 
   const loadNotifications = useCallback(async () => {
     if (!user) return;

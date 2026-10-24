@@ -16,7 +16,7 @@ export function EventVoterBreakdown({
   return (
     <div className="rounded-xl border border-border bg-background/60 p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs uppercase tracking-wider font-medium text-muted-foreground">
+ <h4 className="text-xs font-medium font-medium text-muted-foreground">
           {t("events.detail.rsvp")}
         </h4>
       </div>
@@ -98,7 +98,7 @@ function RosterColumn({
     >
       <p
         className={cn(
-          "font-semibold uppercase tracking-wide text-[10px] flex items-center justify-between",
+          "font-medium text-xs flex items-center justify-between",
           TONE.text,
         )}
       >
@@ -119,7 +119,7 @@ function RosterColumn({
 function VoterRow({ name }: { name: string }) {
   return (
     <li className="flex items-center gap-1.5 truncate text-foreground/85">
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground uppercase">
+      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">
         {(name[0] || "?").trim()}
       </span>
       <span className="truncate">{name}</span>

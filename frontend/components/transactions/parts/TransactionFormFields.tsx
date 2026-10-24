@@ -1,5 +1,7 @@
 "use client";
 
+import { Info } from "lucide-react";
+
 import { numericInputChange } from "@/components/forms/helpers/numeric-input";
 import { Input } from "@/components/settings/ui/input";
 import { Label } from "@/components/settings/ui/label";
@@ -51,8 +53,9 @@ export function TransactionFormMemberFields({
             ))}
           </SelectContent>
         </Select>
-        <p className="text-xs text-muted-foreground bg-slate-500/5 p-3 rounded-xl border border-primary/5 mt-1 leading-relaxed">
-          ℹ️ <strong>Note:</strong> This records <strong>external cash / manual payments</strong> (e.g. physical cash in hand) directly to this member&apos;s group balance.
+        <p className="text-xs text-muted-foreground bg-muted/50 p-3 rounded-xl border border-primary/5 mt-1 leading-relaxed">
+          <Info aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-text-bottom" />
+          <strong>Note:</strong> This records <strong>external cash / manual payments</strong> (e.g. physical cash in hand) directly to this member&apos;s group balance.
         </p>
       </div>
     );

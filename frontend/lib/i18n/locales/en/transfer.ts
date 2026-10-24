@@ -1,7 +1,7 @@
 import { Dictionary } from "../../types";
 
 export const transfer: Dictionary = {
-  'transfer.qr.generating': 'Generating Secure VietQR...',
+  'transfer.qr.generating': 'Generating Secure VietQR…',
   'transfer.qr.scanToPay': 'Scan to Pay',
   'transfer.qr.transferAmount': 'Transfer {{amount}} to {{name}}',
   'transfer.qr.missing': 'QR Payload Missing',

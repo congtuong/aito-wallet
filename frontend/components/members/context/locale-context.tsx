@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import gsap from 'gsap'
 
 import { AppLocale, createTranslator, isAppLocale } from '@/lib/i18n'
+import { setMoneyLocale } from '@/lib/api/format'
 // Import the easing leaf directly, not the `tokens` barrel: `tokens.ts`
 // re-exports the durations and the GSAP presets, and pulling those in
 // for two easing curves would put the whole motion module on this
@@ -11,6 +12,9 @@ import { AppLocale, createTranslator, isAppLocale } from '@/lib/i18n'
 import { E } from '@/lib/motion/easings'
 
 const LOCALE_STORAGE_KEY = 'courtpay.locale'
+/** The locale the server renders. The client adopts the stored one after
+ * hydration, so the first paint matches on both sides. */
+const DEFAULT_LOCALE: AppLocale = 'vi'
 
 interface LocaleContextValue {
   locale: AppLocale
@@ -31,14 +35,30 @@ function getInitialLocale(): AppLocale {
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<AppLocale>(getInitialLocale)
-  const [displayLocale, setDisplayLocale] = useState<AppLocale>(locale)
+  // The server has no localStorage, so it always renders the default
+  // locale. Reading the stored locale on the client's first render would
+  // hand React markup that does not match the server's, and every text
+  // node would be a hydration error. Adopt the stored locale after
+  // hydration instead — the first paint is identical on both sides.
+  const [displayLocale, setDisplayLocale] = useState<AppLocale>(DEFAULT_LOCALE)
   const contentRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setDisplayLocale(locale)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const setLocale = useCallback((nextLocale: AppLocale) => {
     if (nextLocale === locale) return
 
-    // GSAP Transition
-    if (contentRef.current) {
+    // GSAP Transition. Under reduced motion the swap happens straight
+    // away instead of fading out and back in.
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (contentRef.current && !prefersReducedMotion) {
       gsap.to(contentRef.current, {
         opacity: 0,
         y: -10,
@@ -72,6 +92,10 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale
     }
+    // Money is formatted outside React in most places, so the formatter
+    // reads the locale from a module-level variable the provider keeps
+    // in sync.
+    setMoneyLocale(locale)
   }, [locale])
 
   const t = useMemo(() => createTranslator(displayLocale), [displayLocale])

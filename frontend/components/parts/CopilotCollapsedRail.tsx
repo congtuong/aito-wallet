@@ -21,7 +21,7 @@ export function CopilotCollapsedRail({
         <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-border/80 bg-card/70 text-primary shadow-sm">
           <MessageSquareText className="h-5 w-5" />
         </div>
-        <div className="[writing-mode:vertical-rl] rotate-180 text-xs font-medium uppercase tracking-[0.35em] text-muted-foreground">
+        <div className="[writing-mode:vertical-rl] rotate-180 text-xs font-medium text-muted-foreground  text-muted-foreground">
           Copilot
         </div>
       </div>

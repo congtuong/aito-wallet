@@ -1,7 +1,7 @@
 import { Dictionary } from "../../types";
 
 export const settings: Dictionary = {
-  'settings.loading': 'Đang tải cài đặt...',
+  'settings.loading': 'Đang tải cài đặt…',
   'settings.hero.title': 'Cài đặt nhóm',
   'settings.hero.subtitle': 'Quản lý cấu hình của nhóm',
   'settings.group.title': 'Thông tin nhóm',
@@ -9,7 +9,7 @@ export const settings: Dictionary = {
   'settings.group.name': 'Tên nhóm',
   'settings.group.namePlaceholder': 'Nhập tên nhóm',
   'settings.common.save': 'Lưu',
-  'settings.common.saving': 'Đang lưu...',
+  'settings.common.saving': 'Đang lưu…',
   'settings.group.inviteCode': 'Mã mời',
   'settings.group.inviteHelp': 'Chia sẻ mã này để người khác tham gia nhóm',
 
@@ -63,7 +63,7 @@ export const settings: Dictionary = {
   'settings.toast.telegramLinkFailed': 'Không thể lấy mã liên kết Telegram',
   'settings.confirm.leave': 'Bạn có chắc muốn rời nhóm này? Hành động này không thể hoàn tác.',
   'settings.confirm.deleteGroup': 'Bạn có chắc muốn xóa nhóm này? Toàn bộ dữ liệu sẽ bị mất vĩnh viễn. Hành động này không thể hoàn tác.',
-  'settings.confirm.deleteGroup2': 'Thao tác này sẽ xóa TOÀN BỘ dữ liệu gồm thành viên, thanh toán và khoản chi. Nhập "DELETE" để xác nhận.',
+  'settings.confirm.deleteGroup2': 'Thao tác này sẽ xóa TOÀN BỘ dữ liệu gồm thành viên, thanh toán và khoản chi. Nhập “DELETE” để xác nhận.',
   'settings.pin.title': 'Bảo vệ bằng mã PIN',
   'settings.pin.desc': 'Thêm một lớp bảo mật bằng cách yêu cầu mã PIN 6 chữ số đối với thành viên mới khi tham gia nhóm.',
   'settings.pin.status': 'Trạng thái',
@@ -86,7 +86,7 @@ export const settings: Dictionary = {
   'settings.qr.copied': 'Đã sao chép liên kết tham gia',
   'settings.qr.copyFailed': 'Sao chép liên kết thất bại',
   'settings.qr.rotate': 'Xoay mã chia sẻ',
-  'settings.qr.rotating': 'Đang xoay...',
+  'settings.qr.rotating': 'Đang xoay…',
   'settings.qr.rotated': 'Đã xoay mã chia sẻ. Mã QR cũ không còn dùng được nữa.',
   'settings.qr.rotateFailed': 'Xoay mã chia sẻ thất bại',
   'settings.qr.loadFailed': 'Tải mã chia sẻ thất bại',

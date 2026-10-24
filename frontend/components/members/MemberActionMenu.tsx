@@ -70,6 +70,7 @@ export function MemberActionMenu({
           size="icon"
           className={btnClass}
           title={t("members.settleDebts")}
+          aria-label={t("members.settleDebts")}
           onClick={(e) => handleRow(e, () => onSettle(member.id))}
         >
           <QrCode className="h-4 w-4" />
@@ -81,6 +82,7 @@ export function MemberActionMenu({
         className={btnClass}
         onClick={(e) => handleRow(e, () => onEdit(member.id))}
         title={t("members.action.edit")}
+        aria-label={t("members.action.edit")}
       >
         <Pencil className="h-4 w-4" />
       </Button>
@@ -90,6 +92,7 @@ export function MemberActionMenu({
         className={`${btnClass} hover:text-destructive`}
         onClick={(e) => handleRow(e, () => onDelete(member.id))}
         title={t("members.action.delete")}
+        aria-label={t("members.action.delete")}
       >
         <Trash2 className="h-4 w-4" />
       </Button>

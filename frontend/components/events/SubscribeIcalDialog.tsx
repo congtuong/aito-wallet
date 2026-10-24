@@ -123,8 +123,10 @@ export function SubscribeIcalDialog({ open, onOpenChange, tenantId }: Props) {
                   className="h-8 shrink-0"
                   onClick={handleCopy}
                   disabled={!feedUrl}
+                  aria-label="Copy feed URL"
+                  title="Copy feed URL"
                 >
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>

@@ -11,6 +11,7 @@ import {
 } from "@/components/cash-out/ui/card";
 import { History } from "lucide-react";
 import gsap from "gsap";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function ChatPage({
@@ -22,14 +23,15 @@ export default function ChatPage({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (containerRef.current) {
-      gsap.from(containerRef.current, {
+    if (!containerRef.current) return;
+    return whenMotionAllowed(() => {
+      gsap.from(containerRef.current!, {
         opacity: 0,
         y: 20,
         duration: 0.5,
         ease: E.quart,
       });
-    }
+    });
   }, []);
 
   return (
@@ -42,7 +44,7 @@ export default function ChatPage({
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <Card className="min-h-[720px] border-border/70 bg-card/80 shadow-[0_30px_120px_-80px_rgba(15,23,42,0.8)]">
+        <Card className="min-h-[720px] border-border/70 bg-card/80 shadow-xl">
           <CardContent className="h-full p-6">
             <div className="h-[660px]">
               <CopilotChat tenantId={tenantId} variant="page" />
@@ -62,7 +64,7 @@ export default function ChatPage({
           </CardContent>
         </Card>
 
-        <Card className="border-border/70 bg-[linear-gradient(180deg,rgba(250,250,250,0.9),rgba(248,250,252,0.75))] shadow-sm dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.82),rgba(15,23,42,0.68))]">
+        <Card className="border-border/70 bg-gradient-to-b from-background to-muted/40 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base">Quick Usage</CardTitle>
           </CardHeader>

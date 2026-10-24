@@ -28,7 +28,7 @@ const MetricChip = memo(function MetricChip({
   return (
     <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-card p-3">
       <div
-        className={`flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground ${toneClasses}`}
+ className={`flex items-center gap-1 text-xs font-medium text-muted-foreground ${toneClasses}`}
       >
         {icon}
         {label}

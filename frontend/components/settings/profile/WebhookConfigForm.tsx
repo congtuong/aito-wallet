@@ -93,8 +93,13 @@ export function WebhookConfigForm({
             readOnly
             className="font-mono text-xs"
           />
-          <Button onClick={handleCopyWebhookEndpoint} variant="outline">
-            <Copy className="h-4 w-4" />
+          <Button
+            onClick={handleCopyWebhookEndpoint}
+            variant="outline"
+            aria-label="Copy webhook endpoint"
+            title="Copy webhook endpoint"
+          >
+            <Copy className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -120,15 +125,26 @@ export function WebhookConfigForm({
                 ? t("profile.webhook.secretHide")
                 : t("profile.webhook.secretReveal")
             }
+            aria-label={
+              showSecret
+                ? t("profile.webhook.secretHide")
+                : t("profile.webhook.secretReveal")
+            }
           >
-            {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {showSecret ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
           </Button>
           <Button
             onClick={handleCopyWebhookSecret}
             variant="outline"
             disabled={!webhookSecret}
+            aria-label="Copy webhook secret"
+            title="Copy webhook secret"
           >
-            <Copy className="h-4 w-4" />
+            <Copy className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
         <div className="flex gap-2 mt-2">

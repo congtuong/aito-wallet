@@ -79,11 +79,16 @@ export function GroupInfoForm({
       <Separator />
 
       <div className="space-y-2">
-        <Label>{t("settings.group.inviteCode")}</Label>
+        <Label htmlFor="inviteCode">{t("settings.group.inviteCode")}</Label>
         <div className="flex gap-2">
-          <Input value={tenant.invite_code || ""} readOnly className="font-mono" />
-          <Button onClick={handleCopyInviteCode} variant="outline">
-            <Copy className="h-4 w-4" />
+          <Input id="inviteCode" value={tenant.invite_code || ""} readOnly className="font-mono" />
+          <Button
+            onClick={handleCopyInviteCode}
+            variant="outline"
+            aria-label="Copy invite code"
+            title="Copy invite code"
+          >
+            <Copy className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">

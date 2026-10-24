@@ -69,7 +69,12 @@ export function ConvertTotalAmountField({
       <Label htmlFor="total_amount">
         {t("events.convert.totalAmount")} *
       </Label>
-      <AmountInput value={value} onChange={onChange} className="w-full" />
+      <AmountInput
+        id="total_amount"
+        value={value}
+        onChange={onChange}
+        className="w-full"
+      />
     </div>
   );
 }

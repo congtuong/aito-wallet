@@ -20,7 +20,7 @@ export const home: Dictionary = {
   'home.noGroupsDesc': 'Tạo nhóm mới hoặc tham gia bằng mã mời.',
   'home.backToHome': 'Quay về trang chủ',
   'home.backToLanding': 'Quay về landing page',
-  'home.joining': 'Đang tham gia...',
+  'home.joining': 'Đang tham gia…',
   'home.toast.groupCreated': 'Đã tạo nhóm!',
   'home.toast.groupJoined': 'Đã tham gia nhóm thành công!',
   'home.toast.invalidInviteCode': 'Mã mời không hợp lệ hoặc đã hết hạn',

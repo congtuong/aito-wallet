@@ -26,7 +26,7 @@ export function FinanceTabs({ activeTab, tabs, onTabChange }: Props) {
               key={value}
               type="button"
               onClick={() => onTabChange(value)}
-              className={`rounded-md px-4 py-1.5 text-sm transition-colors ${
+              className={`rounded-md px-4 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
                 activeTab === value
                   ? "bg-card text-foreground"
                   : "text-muted-foreground hover:text-foreground"

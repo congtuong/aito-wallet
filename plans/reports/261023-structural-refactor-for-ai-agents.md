@@ -431,6 +431,58 @@ database:
 | `backend/e2e/` over a live Docker stack | 13/13 passed (2 failed first — see below) |
 | Broken function-local imports, all 3 packages | 0 (1 found and fixed) |
 
+
+## The UI redesign (2026-10-24)
+
+A separate pass, measured with Hallmark's own linter (`sloplint.mjs`,
+the rule set in `.agents/skills/hallmark/references/gates.md`) and Vercel's
+Web Interface Guidelines.
+
+**Scope:** the app screens. The marketing landing was left alone — it is a
+different surface with different rules, and it was explicitly out of scope.
+
+| | before | after |
+|---|---|---|
+| Hallmark floor failures, app screens | 227 | **0** |
+| `transition-all` | 66 | 0 |
+| tracked-capitals labels | 77 | 0 |
+| literal colours outside the token block | 58 | 0 |
+| raw Tailwind palette classes | 30 files | 0 |
+| icon-only buttons with no accessible name | 36 | 0 |
+| form controls with no label | 20 | 0 |
+| raw buttons with no focus ring | 28 | 0 |
+| GSAP sites ignoring `prefers-reduced-motion` | 30 | 0 |
+| hardcoded date/number formats | 20 | 0 |
+
+**The design system.** One anchor hue (emerald, the brand) plus one signal
+hue (amber) reserved for state. The radius scale collapsed from eight
+steps to three. The dark theme became a declared theme block
+(`[data-theme='dark']`) rather than a bare class. The global
+`* { transition: … }` is gone — it was why a focus ring faded in over
+300 ms instead of appearing.
+
+**Driving it in a real browser found four bugs the tests could not.**
+The unit tests, the type checker and the build all passed while:
+
+1. **A signed-in reader was bounced to the login page on every full page
+   load.** The session lives in `localStorage`, so during hydration React
+   reuses the server's state — no user — and the app shell's guard read
+   that as "not signed in". `useAuth` now exposes `hasCheckedSession`,
+   and the guard waits for it. Confirmed pre-existing: the commit before
+   the redesign does the same.
+2. The quick-action tiles packed four columns into a space that holds
+   two, using a viewport breakpoint inside a grid column. Now a
+   container query.
+3. "You are all settled up." was set at display size — where a figure
+   belongs — and wrapped to four lines in its card.
+4. `dashboard.actions.newMember` was used but never defined, so the tile
+   read the raw key.
+
+And one the redesign introduced and this pass caught: `formatVnd` put
+the currency symbol before the amount ("₫0") while the app's own copy
+writes it after ("450,000 ₫"). The grouping follows the locale; the
+symbol keeps the trailing position.
+
 ## What an AI agent gained
 
 Beyond the number: the two frontend hub files (2021 LOC, 172 importers)

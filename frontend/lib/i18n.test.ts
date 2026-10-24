@@ -1,3 +1,6 @@
+import { landing as enLanding } from './i18n/locales/en/landing';
+import { landing as viLanding } from './i18n/locales/vi/landing';
+
 import { createTranslator, isAppLocale, toIntlLocale } from './i18n/index';
 
 describe('i18n utility', () => {
@@ -44,5 +47,18 @@ describe('i18n utility', () => {
     it('should handle missing variables by returning empty string in placeholder', () => {
       expect(tEn('dashboard.welcome', {})).toBe('Welcome back to !');
     });
+  });
+});
+
+
+describe('landing translation coverage', () => {
+  it('has complete bilingual copy with matching interpolation variables', () => {
+    expect(Object.keys(enLanding).sort()).toEqual(Object.keys(viLanding).sort());
+    const variables = (value: string) => [...value.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(match => match[1]).sort();
+    for (const [key, value] of Object.entries(enLanding)) {
+      expect(value.trim().length).toBeGreaterThan(0);
+      expect(viLanding[key].trim().length).toBeGreaterThan(0);
+      expect(variables(value)).toEqual(variables(viLanding[key]));
+    }
   });
 });

@@ -26,9 +26,19 @@ function getInitialLocale(): AppLocale {
 }
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<AppLocale>(getInitialLocale)
+  const [locale, setLocaleState] = useState<AppLocale>('vi')
   const [displayLocale, setDisplayLocale] = useState<AppLocale>(locale)
   const contentRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    // Match the server's first render, then restore the browser preference.
+    const frame = requestAnimationFrame(() => {
+      const initialLocale = getInitialLocale()
+      setLocaleState(initialLocale)
+      setDisplayLocale(initialLocale)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   const setLocale = useCallback((nextLocale: AppLocale) => {
     if (nextLocale === locale) return

@@ -34,18 +34,26 @@ function getInitialLocale(): AppLocale {
 }
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<AppLocale>(getInitialLocale)
   // The server has no localStorage, so it always renders the default
   // locale. Reading the stored locale on the client's first render would
   // hand React markup that does not match the server's, and every text
-  // node would be a hydration error. Adopt the stored locale after
-  // hydration instead — the first paint is identical on both sides.
+  // node would be a hydration error. Start from the server's locale and
+  // adopt the stored one once the client has mounted — the first paint
+  // is identical on both sides.
+  const [locale, setLocaleState] = useState<AppLocale>(DEFAULT_LOCALE)
   const [displayLocale, setDisplayLocale] = useState<AppLocale>(DEFAULT_LOCALE)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    setDisplayLocale(locale)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Match the server's first render, then restore the browser preference.
+    // The state change is deferred to a frame so the first paint is the
+    // server's markup and the update is not a cascading render.
+    const frame = requestAnimationFrame(() => {
+      const initialLocale = getInitialLocale()
+      setLocaleState(initialLocale)
+      setDisplayLocale(initialLocale)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [])
 
   const setLocale = useCallback((nextLocale: AppLocale) => {

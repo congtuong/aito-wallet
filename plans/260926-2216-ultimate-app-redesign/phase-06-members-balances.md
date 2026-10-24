@@ -123,10 +123,10 @@ export function SuggestedPayments({ payments, onSettle }: { payments: Payment[];
 ```tsx
 "use client";
 import Link from "next/link";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/lib/ui/avatar";
+import { Badge } from "@/lib/ui/badge";
 import { formatVnd } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/helpers/utils";
 import type { MemberResponse } from "@/lib/types";
 
 interface Props {
@@ -207,7 +207,7 @@ export default function MembersPage({ params }: { params: Promise<{ tenantId: st
 
 ### T6.7 — Implement `computeSuggestedPayments()` greedy algorithm
 
-`frontend/lib/settlement-transfers.ts` (already exists per file listing). Extend with greedy match-largest-debtor-to-largest-creditor:
+`frontend/lib/helpers/settlement-transfers.ts` (already exists per file listing). Extend with greedy match-largest-debtor-to-largest-creditor:
 
 ```typescript
 export function computeSuggestedPayments(balances: MemberBalance[]): Payment[] {

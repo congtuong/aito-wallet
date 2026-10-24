@@ -20,12 +20,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.password import hash_password
-from app.models.activity_log import ActivityLog
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.auth.password import hash_password
+from courtpay.models.activity_log import ActivityLog
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 SHARE_PHONE = "+84912345678"
@@ -130,7 +130,7 @@ async def test_share_register_no_ghost_match_leaves_member_alone(
     assert same.auth_version == 0
 
     # New user got a fresh member row.
-    from app.models.user import User
+    from courtpay.models.user import User
 
     user_repo = SQLAlchemyRepository(User, db_session)
     new_user = await user_repo.get_by_id(uuid.UUID(body["user_id"]))
@@ -189,7 +189,7 @@ async def test_share_register_merge_invalidates_old_ghost_jwt(
     db_session, async_client, monkeypatch
 ):
     """A ghost JWT minted before the merge is rejected post-merge."""
-    from app.auth.jwt import create_token, verify_token
+    from courtpay.auth.jwt import create_token, verify_token
     from tests.conftest import register_user_via_api
 
     tenant_repo = SQLAlchemyRepository(Tenant, db_session)
@@ -239,8 +239,8 @@ async def test_share_register_merge_invalidates_old_ghost_jwt(
     )
 
     # The pre-merge JWT must now be rejected — auth_version bumped to 1.
-    from app.config import settings
-    from app.shared.dependencies import get_member_or_user
+    from courtpay.config import settings
+    from courtpay.shared.dependencies import get_member_or_user
 
     class _Creds:
         credentials = stale_token
@@ -261,8 +261,8 @@ async def test_share_register_merge_rolls_back_user_on_pin_mismatch(
     db_session, async_client, monkeypatch
 ):
     """Bad invite PIN during merge → user creation rolled back."""
-    from app.models.user import User
-    from app.services.auth.verification_service import VerificationService
+    from courtpay.models.user import User
+    from courtpay.services.auth.verification_service import VerificationService
 
     tenant_repo = SQLAlchemyRepository(Tenant, db_session)
     share_token = uuid.uuid4().hex
@@ -271,7 +271,7 @@ async def test_share_register_merge_rolls_back_user_on_pin_mismatch(
         invite_code=uuid.uuid4().hex[:11],
         share_token=share_token,
     )
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     tenant.invite_pin = hash_password("999999")
     db_session.add(tenant)
@@ -308,8 +308,8 @@ async def test_share_register_merge_rolls_back_user_on_pin_mismatch(
         "/api/auth/register/verify-code",
         json={
             "email": email,
-            "password": "SecurePass123!",
-            "confirm_password": "SecurePass123!",
+            "password": "SecurePass123!",  # pragma: allowlist secret
+            "confirm_password": "SecurePass123!",  # pragma: allowlist secret
             "name": "Pin",
             "code": "482910",
             "share_token": share_token,

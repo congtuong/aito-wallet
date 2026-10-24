@@ -1,18 +1,16 @@
 "use client";
 import { useMemo } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { PaginationControls } from "@/components/ui/pagination-controls";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { Button } from "@/components/members/ui/button";
+import { Badge } from "@/components/members/ui/badge";
+import { PaginationControls } from "@/components/finance/ui/pagination-controls";
+import { EmptyState } from "@/components/members/ui/empty-state";
 import { formatVnd } from "@/lib/api";
-import type {
-  CashOutResponse,
-  PaymentResponse,
-  TransferResponse,
-  ActivityLogResponse,
-  MemberResponse,
-} from "@/lib/types";
+import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
+import type { PaymentResponse } from "@/components/transactions/types/payment";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
+import type { MemberResponse } from "@/components/members/types/member";
 import {
   ArrowUpRight,
   ArrowDownLeft,
@@ -28,7 +26,7 @@ import {
   activityEntityLabel,
   statusLabel,
   statusTone,
-} from "@/lib/finance-status";
+} from "@/components/finance/helpers/finance-status";
 
 // Shared state shape that each view consumes.
 // Keeps FinancePage in charge of fetching while letting views render independently.

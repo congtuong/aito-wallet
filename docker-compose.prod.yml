@@ -61,7 +61,7 @@ services:
   worker:
     image: congtuong/courtpay-backend:latest
     build: ./backend
-    command: uv run python -m arq app.tasks.worker.WorkerSettings
+    command: uv run python -m arq courtpay.tasks.worker.WorkerSettings
     restart: always
     env_file: .env
     depends_on:

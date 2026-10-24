@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef } from "react";
 import gsap from "gsap";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/components/parts/helpers/utils";
 import { toIntlLocale } from "@/lib/i18n";
 import type { AppLocale } from "@/lib/i18n";
-import { useLocale } from "@/lib/locale-context";
-import { Button } from "@/components/ui/button";
+import { useLocale } from "@/components/members/context/locale-context";
+import { Button } from "@/components/members/ui/button";
 import { E } from "@/lib/motion/tokens";
-import type { EventListResponse } from "@/lib/types";
+import type { EventListResponse } from "@/components/events/types/event";
 
 // Monday-first weekday labels per locale. Intl.DateTimeFormat yields
 // locale-native forms ("Th 2" for vi) but the local convention is the short

@@ -1,0 +1,377 @@
+"""The cash-out lifecycle."""
+
+from __future__ import annotations
+
+import uuid
+from sqlalchemy import select
+from courtpay.models.cash_out import CashOut
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.members.balance import recalculate
+from courtpay.services.notifications.outbox import NotificationOutbox
+from courtpay.services.transfers.port import SqlTransferReads
+from courtpay.shared.activity import log_activity
+from courtpay.shared.time import now_utc
+
+
+class CashOutLifecycleMixin:
+    """The cash-out lifecycle."""
+
+    async def create(
+        self,
+        tenant_id: uuid.UUID,
+        created_by: uuid.UUID,
+        paid_by: uuid.UUID,
+        title: str | None,
+        category: str,
+        line_items_data: list[dict],
+        notes: str | None = None,
+        discount_amount: int = 0,
+    ) -> CashOut:
+        """Create a new cash out with line items and per-line equal splits."""
+        if not line_items_data:
+            raise ValueError("At least one line item is required")
+
+        processed_items = self._prepare_line_items(line_items_data)
+        discount_amount = self._normalize_cash_out_discount(
+            discount_amount, processed_items
+        )
+        all_member_ids = self._collect_member_ids(paid_by, processed_items)
+
+        await self._validate_tenant_members(tenant_id, all_member_ids)
+        total_amount = self._calculate_cash_out_total(processed_items, discount_amount)
+        effective_title = title or processed_items[0]["description"]
+        line_shares_list = self._compute_line_shares_list(
+            processed_items, discount_amount
+        )
+
+        cash_out = CashOut(
+            tenant_id=tenant_id,
+            created_by=created_by,
+            paid_by=paid_by,
+            title=effective_title,
+            category=category,
+            total_amount=total_amount,
+            discount_amount=discount_amount,
+            status="open",
+            notes=notes,
+        )
+        self.session.add(cash_out)
+        await self.session.flush()
+
+        await self._persist_line_items(cash_out, processed_items, line_shares_list)
+
+        await self.session.flush()
+
+        cash_out = await self._get_with_details(cash_out.id)
+        await self._sync_settlement_transfers(cash_out)
+
+        for member_id in self._get_affected_member_ids(cash_out):
+            await recalculate(self.session, member_id)
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            created_by,
+            "created",
+            "cash_out",
+            cash_out.id,
+            {"title": effective_title, "amount": total_amount},
+        )
+
+        # Outbox: insert notification row(s) in same TX. Worker cron drains.
+        await NotificationOutbox(self.session).enqueue(
+            tenant_id=cash_out.tenant_id,
+            member_id=cash_out.paid_by,
+            type="cash_out_created",
+            title=f"Hóa đơn mới: {cash_out.title}",
+            message=(
+                f"Bạn đã tạo hóa đơn '{cash_out.title}' "
+                f"với tổng {cash_out.total_amount:,} VND."
+            ),
+            notif_metadata={"cash_out_id": str(cash_out.id)},
+            channels=("in_app", "telegram", "email"),
+        )
+
+        return cash_out
+
+    async def validate(
+        self,
+        tenant_id: uuid.UUID,
+        paid_by: uuid.UUID,
+        line_items_data: list[dict],
+        discount_amount: int = 0,
+    ) -> dict:
+        """Dry-run a cash-out draft. Writes nothing.
+
+        Runs the same normalization and split arithmetic ``create`` runs,
+        but collects *every* problem instead of raising on the first
+        one, so a caller can fix a draft in one pass.
+
+        Returns a dict with ``valid``, ``computed_total``, the
+        per-line-item shares, and the list of ``errors``.
+        """
+        if not line_items_data:
+            return {
+                "valid": False,
+                "computed_total": 0,
+                "line_items": [],
+                "errors": ["At least one line item is required"],
+            }
+
+        errors: list[str] = []
+        prepared, line_shares = self._validate_collect_line_items(
+            line_items_data, errors
+        )
+
+        await self._validate_collect_member_errors(tenant_id, paid_by, prepared, errors)
+
+        normalized_discount = self._validate_collect_discount(
+            discount_amount, prepared, errors
+        )
+
+        computed_total = (
+            self._calculate_cash_out_total(prepared, normalized_discount)
+            if prepared
+            else 0
+        )
+
+        # Only report shares when every line item was usable — a partial
+        # split would read as a complete one.
+        reported_shares = self._validate_reported_shares(
+            prepared, line_shares, line_items_data, errors, normalized_discount
+        )
+
+        return {
+            "valid": not errors,
+            "computed_total": computed_total,
+            "line_items": self._validate_line_item_payloads(prepared, reported_shares),
+            "errors": errors,
+        }
+
+    async def reopen(
+        self,
+        cash_out_id: uuid.UUID,
+        requester_member_id: uuid.UUID,
+    ) -> CashOut:
+        """Reopen a closed or cancelled cash out for editing.
+
+        The outstanding settlement transfers are withdrawn, so the debts
+        they represented disappear; balances are recalculated
+        accordingly. Re-closing the cash out creates them again.
+
+        A cash out with a settled (or partially settled) transfer cannot
+        be reopened: the money has already moved and reopening would
+        contradict the payment record.
+        """
+        cash_out = await self._get_with_details(cash_out_id)
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+
+        requester = await self.session.get(TenantMember, requester_member_id)
+        self._assert_reopen_authorized(cash_out, requester, requester_member_id)
+
+        self._assert_reopen_status(cash_out)
+
+        transfers = await SqlTransferReads(self.session).list_for_cash_out(cash_out.id)
+        self._assert_no_settled_transfers(
+            transfers,
+            "Cannot reopen a cash out with completed or partially paid settlements",
+        )
+
+        self._cancel_pending_transfers(transfers)
+
+        cash_out.status = "open"
+        cash_out.closed_at = None
+        await self.session.flush()
+
+        await self._recalculate_affected_members(cash_out)
+
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            requester_member_id,
+            "reopened",
+            "cash_out",
+            cash_out.id,
+        )
+        return cash_out
+
+    def _assert_reopen_status(self, cash_out: CashOut) -> None:
+        """Ensure the cash out is in a state that can be reopened."""
+        if cash_out.status not in ("closed", "cancelled"):
+            raise ValueError(
+                f"Can only reopen closed or cancelled cash outs, got: {cash_out.status}"
+            )
+
+    def _assert_reopen_authorized(
+        self,
+        cash_out: CashOut,
+        requester: TenantMember | None,
+        requester_member_id: uuid.UUID,
+    ) -> None:
+        """Ensure the requester may reopen this cash out."""
+        if requester is None or requester.tenant_id != cash_out.tenant_id:
+            raise ValueError("Member not found")
+        if requester.archived_at is not None:
+            raise ValueError("Member is archived")
+
+        if not self._is_reopen_authorized(cash_out, requester, requester_member_id):
+            raise ValueError(
+                "Access denied: only the creator, payer, or admins/owners can "
+                "reopen a cash out"
+            )
+
+    def _is_reopen_authorized(
+        self,
+        cash_out: CashOut,
+        requester: TenantMember,
+        requester_member_id: uuid.UUID,
+    ) -> bool:
+        """Return whether the requester is the creator, the payer, or an admin."""
+        is_creator = cash_out.created_by == requester_member_id
+        is_payer = cash_out.paid_by == requester_member_id
+        is_admin = requester.role in ("admin", "owner", "tenant_admin")
+        return is_creator or is_payer or is_admin
+
+    async def close(self, cash_out_id: uuid.UUID) -> CashOut:
+        """Close a cash out and create pending settlement transfers."""
+        cash_out = await self._get_with_details(cash_out_id)
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+        if cash_out.status != "open":
+            raise ValueError(f"Cannot close cash out with status: {cash_out.status}")
+
+        cash_out.status = "closed"
+        cash_out.closed_at = now_utc()
+        await self.session.flush()
+
+        await self._sync_settlement_transfers(cash_out)
+
+        await self._recalculate_affected_members(cash_out)
+
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            cash_out.paid_by,
+            "closed",
+            "cash_out",
+            cash_out.id,
+        )
+
+        # Outbox: enqueue per-debtor notifications with sepay-matching QR.
+        await self._enqueue_closed_notifications(cash_out)
+
+        return cash_out
+
+    async def _recalculate_affected_members(self, cash_out: CashOut) -> None:
+        """Recompute balances for every member affected by this cash out."""
+        for member_id in self._get_affected_member_ids(cash_out):
+            await recalculate(self.session, member_id)
+
+    async def _enqueue_closed_notifications(self, cash_out: CashOut) -> None:
+        """Enqueue one notification per debtor, with a sepay-matching QR."""
+        transfers_by_debtor = await self._load_transfers_by_debtor(cash_out)
+
+        outbox = NotificationOutbox(self.session)
+        for share_row in self.get_member_shares(cash_out):
+            member_id = share_row["member_id"]
+            if member_id == cash_out.paid_by:
+                continue
+            share = share_row["share_amount"]
+            transfer = transfers_by_debtor.get(member_id)
+            qr_payload, bank_details = await self._build_share_qr(
+                tenant_id=cash_out.tenant_id,
+                transfer=transfer,
+                amount=share,
+            )
+            notif_metadata: dict = {
+                "cash_out_id": str(cash_out.id),
+                "share_amount": share,
+            }
+            if qr_payload is not None:
+                notif_metadata["qr_payload"] = qr_payload
+            if bank_details is not None:
+                notif_metadata["bank_details"] = bank_details
+            await outbox.enqueue(
+                tenant_id=cash_out.tenant_id,
+                member_id=member_id,
+                type="cash_out_closed",
+                title=f"Hóa đơn đã đóng: {cash_out.title}",
+                message=(
+                    f"Hóa đơn '{cash_out.title}' đã đóng. "
+                    f"Bạn cần thanh toán {share:,} VND."
+                ),
+                notif_metadata=notif_metadata,
+                channels=("in_app", "telegram", "email"),
+            )
+
+    async def cancel(self, cash_out_id: uuid.UUID) -> CashOut:
+        """Cancel a closed cash out and recalculate affected member balances."""
+        cash_out = await self._get_with_details(cash_out_id)
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+        if cash_out.status != "closed":
+            raise ValueError(
+                f"Can only cancel closed cash outs, got: {cash_out.status}"
+            )
+
+        transfers = await SqlTransferReads(self.session).list_for_cash_out(cash_out.id)
+        self._assert_no_settled_transfers(
+            transfers,
+            "Cannot cancel cash out with completed or partially paid settlements",
+        )
+
+        cash_out.status = "cancelled"
+        self._cancel_pending_transfers(transfers)
+        await self.session.flush()
+
+        await self._recalculate_affected_members(cash_out)
+
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            cash_out.paid_by,
+            "cancelled",
+            "cash_out",
+            cash_out.id,
+        )
+        return cash_out
+
+    async def delete(self, cash_out_id: uuid.UUID) -> bool:
+        """Delete a cash out (only if open)."""
+        cash_out = await self.get(cash_out_id)
+        if not cash_out:
+            return False
+        if cash_out.status != "open":
+            raise ValueError("Cannot delete cash out that is not open")
+
+        # Capture affected members BEFORE cascade wipes line splits,
+        # so we can recompute balances after deletion.
+        affected_member_ids = self._get_affected_member_ids(cash_out)
+
+        # Remove any transfers (pending/partial) tied to this cash-out.
+        # Once the cash-out is gone their source is meaningless, and leaving
+        # them behind leaves stale debt on member balances.
+        from courtpay.models.transfer import Transfer
+
+        transfer_stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+        transfers = (await self.session.execute(transfer_stmt)).scalars().all()
+        for transfer in transfers:
+            await self.session.delete(transfer)
+        await self.session.flush()
+
+        await self.session.delete(cash_out)
+        await self.session.flush()
+
+        for member_id in affected_member_ids:
+            await recalculate(self.session, member_id)
+
+        await log_activity(
+            self.session,
+            cash_out.tenant_id,
+            cash_out.created_by,  # Fallback
+            "deleted",
+            "cash_out",
+            cash_out_id,
+        )
+        return True

@@ -83,7 +83,7 @@ none — recommended direction is the requested one. User settled backend-OAuth2
 ## File ownership
 
 - Phase 1-3: backend only (`backend/app/config.py`, `backend/.env.example`, `backend/app/services/auth/{service,verification_service,errors}.py`, `backend/app/routers/auth.py`).
-- Phase 4: frontend only (`frontend/app/(auth)/login/page.tsx`, `frontend/app/(auth)/register/page.tsx`, `frontend/app/oauth-callback/page.tsx` (new), `frontend/lib/api.ts`, `frontend/lib/auth.tsx`, `frontend/lib/i18n/locales/{en,vi}/auth.ts`).
+- Phase 4: frontend only (`frontend/app/(auth)/login/page.tsx`, `frontend/app/(auth)/register/page.tsx`, `frontend/app/oauth-callback/page.tsx` (new), `frontend/lib/api.ts`, `frontend/lib/context/auth.tsx`, `frontend/lib/i18n/locales/{en,vi}/auth.ts`).
 - Phase 5: `backend/tests/test_oauth.py` (new), frontend `bun run build`.
 - Phase 6: full repo + `pre-commit run --all-files`.
 

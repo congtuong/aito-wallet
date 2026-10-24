@@ -1,6 +1,6 @@
 """Tests for _response helpers (TDD - RED phase)."""
 
-from app.tools._response import ok, fail
+from courtpay_mcp.tools._response import ok, fail
 
 
 def test_ok_returns_success_envelope():

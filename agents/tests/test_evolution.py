@@ -8,11 +8,11 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.evolution import ExecutionTrace, ProposedMutation
-from app.agent.evolution.tracer import TraceLogger
-from app.agent.evolution.analyzer import PatternAnalyzer
-from app.agent.evolution.mutator import PromptMutator, SkillMutator
-from app.agent.evolution.engine import EvolutionEngine
+from courtpay_agents.models.evolution import ExecutionTrace, ProposedMutation
+from courtpay_agents.agent.evolution.tracer import TraceLogger
+from courtpay_agents.agent.evolution.analyzer import PatternAnalyzer
+from courtpay_agents.agent.evolution.mutator import PromptMutator, SkillMutator
+from courtpay_agents.agent.evolution.engine import EvolutionEngine
 
 
 TEST_TENANT_ID = uuid.uuid4()

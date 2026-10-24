@@ -1,0 +1,196 @@
+"""Payment router for manual payment management."""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from courtpay.database import get_db
+from courtpay.schemas.payment import (
+    BankTransferQRRequest,
+    BankTransferQRResponse,
+    PaymentCreate,
+    PaymentResponse,
+    PaymentVerify,
+)
+from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.payments.sepay import SePayParser
+from courtpay.services.payments.service import PaymentService
+from courtpay.shared.dependencies import get_tenant_member, get_admin_member
+from courtpay.tasks.queue import ArqQueue
+
+router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"])
+
+
+async def get_payment_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> PaymentService:
+    from courtpay.services.cache.service import RedisCacheService
+
+    return PaymentService(
+        db, SePayParser(), cache=RedisCacheService(), queue=ArqQueue()
+    )
+
+
+@router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)
+async def create_payment(
+    tenant_id: uuid.UUID,
+    payment_data: PaymentCreate,
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    transfer = await service.record_manual(
+        tenant_id,
+        payment_data.member_id,
+        payment_data.amount,
+        payment_data.description,
+    )
+    return PaymentResponse.model_validate(transfer)
+
+
+@router.get("", response_model=PaginatedResponse[PaymentResponse])
+async def list_payments(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+    params: Annotated[PaginationParams, Depends()],
+    source: str | None = None,
+    status: str | None = None,
+    member_id: uuid.UUID | None = None,
+):
+    payments, total = await service.list_payments(
+        tenant_id,
+        page=params.page,
+        page_size=params.page_size,
+        source=source,
+        status=status,
+        member_id=member_id,
+    )
+    return PaginatedResponse.create(
+        items=[PaymentResponse.model_validate(p) for p in payments],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
+@router.patch("/{payment_id}", response_model=PaymentResponse)
+async def update_payment_status(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    status_data: PaymentVerify,
+    admin: Annotated[TenantMember, Depends(get_admin_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    try:
+        if status_data.status == "verified":
+            transfer = await service.verify(tenant_id, payment_id, admin.id)
+        elif status_data.status == "rejected":
+            transfer = await service.reject(tenant_id, payment_id, admin.id)
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid status: {status_data.status}",
+            )
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+
+
+@router.post(
+    "/bank-transfer-requests",
+    response_model=BankTransferQRResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_bank_transfer_qr(
+    tenant_id: uuid.UUID,
+    request_data: BankTransferQRRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Generate Bank QR for a pending bank transfer. Stateless - no DB record."""
+    try:
+        transfer, bank_details, qr_payload = await service.generate_bank_qr(
+            tenant_id,
+            current_member.id,
+            request_data.transfer_id,
+            request_data.bank_config_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return BankTransferQRResponse(
+        transfer_id=transfer.id,
+        tenant_id=transfer.tenant_id,
+        payer_member_id=transfer.from_member_id,
+        receiver_member_id=transfer.to_member_id,
+        amount=transfer.amount,
+        paid_amount=transfer.paid_amount,
+        remaining_amount=transfer.remaining_amount,
+        description=transfer.description,
+        transfer_content=f"BM{transfer.id.hex.upper()}",
+        status=transfer.status,
+        bank_bin=bank_details["bank_bin"],
+        bank_account_number=bank_details["bank_account_number"],
+        bank_account_name=bank_details["bank_account_name"],
+        qr_payload=qr_payload,
+        created_at=transfer.created_at,
+    )
+
+
+@router.post("/{payment_id}/request-review", response_model=PaymentResponse)
+async def request_payment_review(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Payer requests receiver to review the payment."""
+    try:
+        transfer = await service.request_review(
+            tenant_id, payment_id, current_member.id
+        )
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/{payment_id}/approve", response_model=PaymentResponse)
+async def approve_payment_review(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Receiver approves the payment review."""
+    try:
+        transfer = await service.approve_payment(
+            tenant_id, payment_id, current_member.id
+        )
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/{payment_id}/reject", response_model=PaymentResponse)
+async def reject_payment_review(
+    tenant_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    service: Annotated[PaymentService, Depends(get_payment_service)],
+):
+    """Receiver rejects the payment review."""
+    try:
+        transfer = await service.reject_payment(
+            tenant_id, payment_id, current_member.id
+        )
+        return PaymentResponse.model_validate(transfer)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

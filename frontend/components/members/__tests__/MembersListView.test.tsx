@@ -6,7 +6,7 @@ import {
 } from "bun:test";
 import { render, screen } from "@testing-library/react";
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => key,
     locale: "en",

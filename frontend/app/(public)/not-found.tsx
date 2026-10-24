@@ -2,8 +2,13 @@
 // missing. Most common cause: expired or revoked share token.
 
 import { ClockAlert } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/members/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/cash-out/ui/card";
 
 export default function PublicNotFound() {
   return (
@@ -20,7 +25,10 @@ export default function PublicNotFound() {
             This share link is no longer valid. Ask the group admin to send a
             new invite so you can rejoin.
           </p>
-          <a href="/login" className={buttonVariants({ variant: "primary-glow" })}>
+          <a
+            href="/login"
+            className={buttonVariants({ variant: "primary-glow" })}
+          >
             Go to sign in
           </a>
         </CardContent>

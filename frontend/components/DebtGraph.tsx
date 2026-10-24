@@ -1,12 +1,12 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Card, CardContent } from '@/components/cash-out/ui/card'
+import { Badge } from '@/components/members/ui/badge'
 import { ArrowRight } from 'lucide-react'
 import gsap from 'gsap'
-import { useLocale } from '@/lib/locale-context'
-import type { DebtEntry } from '@/lib/types'
+import { useLocale } from '@/components/members/context/locale-context'
+import type { DebtEntry } from '@/components/dashboard/types/report';
 import { E } from '@/lib/motion/tokens'
 
 interface DebtGraphProps {

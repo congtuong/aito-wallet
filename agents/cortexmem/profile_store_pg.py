@@ -16,7 +16,6 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user_skill_profile import UserSkillProfile as UserSkillProfileRow
 from cortexmem.profile_store import (
     CounterEntry,
     MemoryNote,
@@ -27,7 +26,7 @@ from cortexmem.profile_store import (
 )
 
 
-def _row_to_profile(row: UserSkillProfileRow) -> UserSkillProfile:
+def _row_to_profile(row: Any) -> UserSkillProfile:
     """Reconstruct Pydantic profile from a DB row."""
     return UserSkillProfile.model_validate(row.profile)
 
@@ -43,15 +42,21 @@ class PostgresUserProfileStore:
     Read returns the latest committed version.
     """
 
-    def __init__(self, session_maker) -> None:
-        """session_maker: an async_sessionmaker bound to the agents service DB."""
+    def __init__(self, session_maker, row_class: Any = None) -> None:
+        """session_maker: an async_sessionmaker bound to the agents service DB.
+
+        row_class: the ORM row this store persists. It is passed in rather
+        than imported so this package stays independent of the service that
+        owns the database — the caller knows which table it means.
+        """
         self._session_maker = session_maker
+        self._row_class = row_class
 
     async def get(self, user_id: str) -> UserSkillProfile:
         """Return the profile for the user, or a fresh empty profile if none exists."""
         user_uuid = uuid.UUID(user_id)  # raises if not UUID
         async with self._session_maker() as session:
-            row = await session.get(UserSkillProfileRow, user_uuid)
+            row = await session.get(self._row_class, user_uuid)
             if row is None:
                 return _empty_profile()
             profile = _row_to_profile(row)
@@ -73,14 +78,14 @@ class PostgresUserProfileStore:
             # The column is ``profile_version`` (the Pydantic model calls
             # it ``version``); writing ``version`` raised
             # "AttributeError('version')" and the profile was never saved.
-            stmt = pg_insert(UserSkillProfileRow).values(
+            stmt = pg_insert(self._row_class).values(
                 user_id=user_uuid,
                 profile=payload,
                 profile_version=profile.version,
                 updated_at=profile.updated_at,
             )
             stmt = stmt.on_conflict_do_update(
-                index_elements=[UserSkillProfileRow.user_id],
+                index_elements=[self._row_class.user_id],
                 set_={
                     "profile": stmt.excluded.profile,
                     "profile_version": stmt.excluded.profile_version,

@@ -12,8 +12,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth import get_current_user
-from app.routers import preferences
+from courtpay_agents.auth import get_current_user
+from courtpay_agents.routers import preferences
 
 
 @pytest.fixture

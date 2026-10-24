@@ -21,7 +21,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from app.models import TenantGroupLinkToken
+from courtpay.models.tenant_telegram_group import TenantGroupLinkToken
 
 pytestmark = pytest.mark.integration
 

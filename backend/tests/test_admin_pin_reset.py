@@ -12,13 +12,13 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.auth.jwt import create_token
-from app.auth.password import hash_password, verify_password
-from app.models.activity_log import ActivityLog
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.auth.jwt import create_token
+from courtpay.auth.password import hash_password, verify_password
+from courtpay.models.activity_log import ActivityLog
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 def _make_admin(
@@ -28,7 +28,7 @@ def _make_admin(
     role: str = "admin",
 ) -> tuple[User, Tenant, TenantMember]:
     """Create a verified user, a tenant, and an admin/owner member row."""
-    from app.auth.password import hash_password as _hp
+    from courtpay.auth.password import hash_password as _hp
 
     user = User(
         id=user_id or uuid.uuid4(),
@@ -80,8 +80,8 @@ async def test_admin_reset_pin_returns_plaintext_and_bumps_auth_version(
     await db_session.commit()
 
     from httpx import ASGITransport, AsyncClient
-    from app.main import app
-    from app.auth.jwt import create_token as _ct
+    from courtpay.main import app
+    from courtpay.auth.jwt import create_token as _ct
 
     token = _ct(str(user.id))
     headers = {"Authorization": f"Bearer {token}"}
@@ -91,7 +91,7 @@ async def test_admin_reset_pin_returns_plaintext_and_bumps_auth_version(
         transport=transport, base_url="http://test"
     ) as client:
         # Override get_db so the request uses our session.
-        from app.database import get_db as _gdb
+        from courtpay.database import get_db as _gdb
 
         async def _override():
             yield db_session
@@ -152,7 +152,7 @@ async def test_admin_reset_pin_rejects_non_admin(db_session, async_client):
     await db_session.commit()
 
     from httpx import ASGITransport, AsyncClient
-    from app.main import app
+    from courtpay.main import app
 
     token = create_token(str(regular_user.id))
     headers = {"Authorization": f"Bearer {token}"}
@@ -161,7 +161,7 @@ async def test_admin_reset_pin_rejects_non_admin(db_session, async_client):
     async with AsyncClient(
         transport=transport, base_url="http://test"
     ) as client:
-        from app.database import get_db as _gdb
+        from courtpay.database import get_db as _gdb
 
         async def _override():
             yield db_session
@@ -199,8 +199,8 @@ async def test_admin_reset_pin_cross_tenant_returns_404(db_session, async_client
     await db_session.commit()
 
     from httpx import ASGITransport, AsyncClient
-    from app.main import app
-    from app.auth.jwt import create_token as _ct
+    from courtpay.main import app
+    from courtpay.auth.jwt import create_token as _ct
 
     token = _ct(str(user.id))
     headers = {"Authorization": f"Bearer {token}"}
@@ -209,7 +209,7 @@ async def test_admin_reset_pin_cross_tenant_returns_404(db_session, async_client
     async with AsyncClient(
         transport=transport, base_url="http://test"
     ) as client:
-        from app.database import get_db as _gdb
+        from courtpay.database import get_db as _gdb
 
         async def _override():
             yield db_session
@@ -241,8 +241,8 @@ async def test_admin_reset_pin_writes_audit_row(db_session, async_client):
     await db_session.commit()
 
     from httpx import ASGITransport, AsyncClient
-    from app.main import app
-    from app.auth.jwt import create_token as _ct
+    from courtpay.main import app
+    from courtpay.auth.jwt import create_token as _ct
 
     token = _ct(str(user.id))
     headers = {"Authorization": f"Bearer {token}"}
@@ -251,7 +251,7 @@ async def test_admin_reset_pin_writes_audit_row(db_session, async_client):
     async with AsyncClient(
         transport=transport, base_url="http://test"
     ) as client:
-        from app.database import get_db as _gdb
+        from courtpay.database import get_db as _gdb
 
         async def _override():
             yield db_session
@@ -306,8 +306,8 @@ async def test_admin_reset_pin_invalidates_outstanding_ghost_jwt(
     )
 
     from httpx import ASGITransport, AsyncClient
-    from app.main import app
-    from app.auth.jwt import create_token as _ct
+    from courtpay.main import app
+    from courtpay.auth.jwt import create_token as _ct
 
     token = _ct(str(user.id))
     headers = {"Authorization": f"Bearer {token}"}
@@ -316,7 +316,7 @@ async def test_admin_reset_pin_invalidates_outstanding_ghost_jwt(
     async with AsyncClient(
         transport=transport, base_url="http://test"
     ) as client:
-        from app.database import get_db as _gdb
+        from courtpay.database import get_db as _gdb
 
         async def _override():
             yield db_session
@@ -331,7 +331,7 @@ async def test_admin_reset_pin_invalidates_outstanding_ghost_jwt(
     assert resp.status_code == 200, resp.text
 
     # Now the stale ghost JWT must be rejected.
-    from app.shared.dependencies import get_member_or_user
+    from courtpay.shared.dependencies import get_member_or_user
     from fastapi import HTTPException
 
     class _Creds:

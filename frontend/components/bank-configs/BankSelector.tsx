@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Input } from "@/components/settings/ui/input"
+import { Label } from "@/components/settings/ui/label"
 import { Search } from "lucide-react"
-import type { BankOption } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import type { BankOption } from "@/components/bank-configs/types/bank-list";
+import { cn } from "@/components/parts/helpers/utils"
 
 interface BankSelectorProps {
   value: string // Bank BIN

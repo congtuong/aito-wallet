@@ -8,7 +8,7 @@ import uuid
 import pytest
 from datetime import datetime, timezone
 from sqlalchemy import select
-from app.tools.expense_tools import (
+from courtpay_mcp.tools.expense_tools import (
     create_expense,
     create_multi_line_expense,
     list_expenses,
@@ -30,8 +30,8 @@ from app.tools.expense_tools import (
 @pytest.mark.asyncio
 async def test_create_expense_equal_split(db_session):
     """Test creating an expense with equal split among participants."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -75,8 +75,8 @@ async def test_create_expense_equal_split(db_session):
 @pytest.mark.asyncio
 async def test_create_expense_custom_split(db_session):
     """Test creating an expense with custom split amounts."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -110,8 +110,8 @@ async def test_create_expense_custom_split(db_session):
 @pytest.mark.asyncio
 async def test_create_expense_percentage_split(db_session):
     """Test creating an expense with percentage split."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -151,9 +151,9 @@ async def test_create_expense_percentage_split(db_session):
 @pytest.mark.asyncio
 async def test_create_multi_line_expense_assigns_members_per_line(db_session):
     """Line items can target different participant groups within one cash out."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -241,9 +241,9 @@ async def test_create_multi_line_expense_assigns_members_per_line(db_session):
 @pytest.mark.asyncio
 async def test_create_multi_line_expense_supports_custom_split_per_line(db_session):
     """A line item can define explicit member amounts."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -305,9 +305,9 @@ async def test_create_multi_line_expense_supports_custom_split_per_line(db_sessi
 @pytest.mark.asyncio
 async def test_list_expenses_filter_by_status(db_session):
     """list_expenses filters by status."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.cash_out import CashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.cash_out import CashOut
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -344,9 +344,9 @@ async def test_list_expenses_filter_by_status(db_session):
 @pytest.mark.asyncio
 async def test_list_expenses_filter_by_category(db_session):
     """list_expenses filters by category."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.cash_out import CashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.cash_out import CashOut
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -376,9 +376,9 @@ async def test_list_expenses_filter_by_category(db_session):
 @pytest.mark.asyncio
 async def test_list_expenses_filter_by_title_search(db_session):
     """list_expenses filters by title with case-insensitive partial match."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.cash_out import CashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.cash_out import CashOut
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -408,9 +408,9 @@ async def test_list_expenses_filter_by_title_search(db_session):
 @pytest.mark.asyncio
 async def test_create_multi_line_expense_supports_percentage_split_per_line(db_session):
     """A line item can define percentage-based member shares."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -477,11 +477,11 @@ async def test_create_multi_line_expense_supports_percentage_split_per_line(db_s
 @pytest.mark.asyncio
 async def test_close_expense_creates_pending_settlement_transfers(db_session):
     """Test that closing an expense creates pending settlement transfers."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.models.cash_out import CashOutLineItem, CashOutLineSplit
-    from app.repositories.cash_out_repo import CashOutRepo
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.models.cash_out import CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -536,8 +536,8 @@ async def test_close_expense_creates_pending_settlement_transfers(db_session):
 @pytest.mark.asyncio
 async def test_close_expense_with_wrong_tenant_id_raises_error(db_session):
     """Test that closing an expense with wrong tenant_id raises ValueError."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant1 = Tenant(name="Tenant 1", invite_code="TENANT1")
     tenant2 = Tenant(name="Tenant 2", invite_code="TENANT2")
@@ -571,8 +571,8 @@ async def test_close_expense_with_wrong_tenant_id_raises_error(db_session):
 @pytest.mark.asyncio
 async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
     """Test that closing an expense with correct tenant_id succeeds."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -612,8 +612,8 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
 @pytest.mark.asyncio
 async def test_list_expenses_shows_all(db_session):
     """Test that list_expenses shows all expenses for a tenant."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -669,8 +669,8 @@ async def test_list_expenses_shows_all(db_session):
 @pytest.mark.asyncio
 async def test_list_expenses_empty(db_session):
     """Test that list_expenses returns empty list when no expenses exist."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -690,8 +690,8 @@ async def test_list_expenses_empty(db_session):
 @pytest.mark.asyncio
 async def test_get_expense_detail_returns_structure(db_session):
     """Test that get_expense_detail returns structured data."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -744,8 +744,8 @@ async def test_get_expense_detail_returns_structure(db_session):
 @pytest.mark.asyncio
 async def test_update_expense_returns_structure(db_session):
     """Test that update_expense returns structured data."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -789,8 +789,8 @@ async def test_update_expense_returns_structure(db_session):
 @pytest.mark.asyncio
 async def test_update_expense_no_changes_returns_fail(db_session):
     """Test that update_expense with no changes returns a failure envelope."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -832,8 +832,8 @@ async def test_update_expense_no_changes_returns_fail(db_session):
 @pytest.mark.asyncio
 async def test_update_expense_payer_returns_structure(db_session):
     """Test that update_expense_payer returns structured data."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -879,8 +879,8 @@ async def test_update_expense_payer_returns_structure(db_session):
 @pytest.mark.asyncio
 async def test_cancel_expense_returns_structure(db_session):
     """Test that cancel_expense returns structured data."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -922,9 +922,9 @@ async def test_cancel_expense_returns_structure(db_session):
 @pytest.mark.asyncio
 async def test_delete_expense_returns_structure(db_session):
     """Test that delete_expense returns structured data."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.repositories.cash_out_repo import CashOutRepo
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -969,8 +969,8 @@ async def test_delete_expense_returns_structure(db_session):
 @pytest.mark.asyncio
 async def test_validate_cash_out_reports_missing_members_and_computed_total(db_session):
     """Validation should surface missing members and compute totals from line items."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1022,8 +1022,8 @@ async def test_validate_cash_out_prefers_final_payable_amount_over_line_item_sub
     db_session,
 ):
     """Validation should preserve final payable amount when receipt line subtotal is higher due to discount."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1067,8 +1067,8 @@ async def test_validate_cash_out_prefers_final_payable_with_thanh_toan_discount_
     db_session,
 ):
     """Validation should prefer final payable for discounted receipts using Vietnamese payment wording."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1111,8 +1111,8 @@ async def test_validate_cash_out_prefers_final_payable_with_vat_context(
     db_session,
 ):
     """Validation should prefer final payable when receipt shows VAT/service adjustment plus explicit payable row."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1155,8 +1155,8 @@ async def test_validate_cash_out_prefers_final_payable_with_vat_thanh_toan_conte
     db_session,
 ):
     """Validation should prefer final payable for VAT-adjusted receipts using Vietnamese payable wording with amounts."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1199,8 +1199,8 @@ async def test_validate_cash_out_keeps_line_item_subtotal_without_explicit_disco
     db_session,
 ):
     """Validation should keep line-item total when notes do not clearly indicate discount/payable override."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1243,8 +1243,8 @@ async def test_validate_cash_out_keeps_line_item_subtotal_when_thanh_toan_is_not
     db_session,
 ):
     """Validation should not override subtotal when 'thanh toán' is generic text, not a payable amount row."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1285,8 +1285,8 @@ async def test_validate_cash_out_keeps_line_item_subtotal_when_thanh_toan_is_not
 @pytest.mark.asyncio
 async def test_validate_cash_out_rejects_invalid_custom_split(db_session):
     """Validation should catch custom split totals that do not match line total."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1317,8 +1317,8 @@ async def test_validate_cash_out_rejects_invalid_custom_split(db_session):
 @pytest.mark.asyncio
 async def test_validate_cash_out_rejects_invalid_percentage_split(db_session):
     """Validation should catch percentage splits that do not sum to 100."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1348,8 +1348,8 @@ async def test_validate_cash_out_rejects_invalid_percentage_split(db_session):
 
 @pytest.mark.asyncio
 async def test_validate_cash_out_supports_line_item_discount_amount(db_session):
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1388,8 +1388,8 @@ async def test_validate_cash_out_supports_line_item_discount_amount(db_session):
 
 @pytest.mark.asyncio
 async def test_validate_cash_out_rejects_line_item_discount_above_subtotal(db_session):
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -1425,8 +1425,8 @@ async def test_validate_cash_out_rejects_line_item_discount_above_subtotal(db_se
 @pytest.mark.asyncio
 async def test_expense_security_and_rbac(db_session):
     """Test RBAC security enforcement across all expense-related tools."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST_SEC")
     db_session.add(tenant)
@@ -1568,11 +1568,11 @@ async def test_expense_security_and_rbac(db_session):
 @pytest.mark.asyncio
 async def test_reopen_expense_happy_path_and_rbac(db_session):
     """Test reopening closed/cancelled expenses back to open, including balance reversal and RBAC permissions."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.services.balance import recalculate
-    from app.tools.expense_tools import reopen_expense
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.services.balance import recalculate
+    from courtpay_mcp.tools.expense_tools import reopen_expense
 
     tenant = Tenant(name="Test Reopen Court", invite_code="REOPEN_TEST")
     db_session.add(tenant)

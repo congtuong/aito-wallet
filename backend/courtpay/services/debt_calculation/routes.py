@@ -1,0 +1,445 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from courtpay.database import get_db
+from courtpay.models.settlement import SettlementBatch
+from courtpay.models.tenant_member import TenantMember
+from courtpay.schemas.settlement import (
+    AllPairsResponse,
+    BulkCreateRequest,
+    DebtPairResponse,
+    NetDebtPairResponse,
+    SettlementBatchResponse,
+    SettlementConfirmRequest,
+    SettlementCreateRequest,
+    SettlementQrResponse,
+)
+from courtpay.services.debt_calculation.service import DebtCalculationService
+from courtpay.services.settlements.service import SettlementService
+from courtpay.shared.dependencies import get_tenant_member
+from courtpay.tasks.queue import ArqQueue
+
+router = APIRouter(prefix="/api/tenants", tags=["settlements"])
+
+
+SettlementScope = Annotated[
+    str,
+    Query(pattern="^(participant|tenant)$"),
+]
+
+
+# --- Endpoints ---
+
+
+@router.get("/{tenant_id}/settlements/all-pairs", response_model=AllPairsResponse)
+async def get_all_pairs(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+    member_id: uuid.UUID | None = None,
+):
+    """Return both debtor-side and creditor-side pairs for a member.
+
+    Defaults to current member. Admins can specify member_id to view another
+    member's debts in both directions.
+    """
+    target_member_id = _resolve_pairs_target_member_id(current_member, member_id)
+
+    service = SettlementService(db, queue=ArqQueue())
+
+    # Debtor-side: target owes counterparties
+    owed_raw = await service.get_debt_pairs(tenant_id, target_member_id)
+    owed = [DebtPairResponse.model_validate(p) for p in owed_raw]
+
+    # Creditor-side: counterparties owe target
+    credit_raw = await service.get_credit_pairs(tenant_id, target_member_id)
+    owed_by = _credit_pairs_to_debt_pair_responses(credit_raw)
+
+    return AllPairsResponse(owed=owed, owed_by=owed_by)
+
+
+@router.get(
+    "/{tenant_id}/settlements/debt-pairs", response_model=list[DebtPairResponse]
+)
+async def get_debt_pairs(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+    member_id: uuid.UUID | None = None,
+):
+    """List aggregated debt pairs for a member.
+
+    Defaults to current member. Admins can specify member_id to view another
+    member's debts.
+    """
+    target_member_id = _resolve_pairs_target_member_id(current_member, member_id)
+
+    service = SettlementService(db, queue=ArqQueue())
+    return await service.get_debt_pairs(tenant_id, target_member_id)
+
+
+@router.get(
+    "/{tenant_id}/settlements/simplified", response_model=list[NetDebtPairResponse]
+)
+async def get_simplified_debts(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Return pairwise net debts for the tenant (who pays whom, minimal transactions)."""
+    calc = DebtCalculationService(db)
+    net_debts = await calc.get_pairwise_net_debts(tenant_id)
+    return [
+        NetDebtPairResponse(
+            from_member_id=d.from_member_id,
+            to_member_id=d.to_member_id,
+            from_member_name=d.from_member_name,
+            to_member_name=d.to_member_name,
+            net_amount=d.net_amount,
+        )
+        for d in net_debts
+    ]
+
+
+@router.get("/{tenant_id}/settlements", response_model=list[SettlementBatchResponse])
+async def list_settlements(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+    status: str | None = None,
+    scope: SettlementScope = "participant",
+):
+    """List settlement batches for current participant by default."""
+    service = SettlementService(db, queue=ArqQueue())
+    member_id = _resolve_settlement_scope_member_id(current_member, scope)
+    rows = await service.list_batches_with_member_names(
+        tenant_id, member_id=member_id, status=status
+    )
+    responses = []
+    for batch, from_name, to_name in rows:
+        resp = _batch_to_response(batch)
+        resp.from_member_name = from_name
+        resp.to_member_name = to_name
+        responses.append(resp)
+    return responses
+
+
+@router.post("/{tenant_id}/settlements", response_model=SettlementQrResponse)
+async def get_or_create_settlement(
+    tenant_id: uuid.UUID,
+    data: SettlementCreateRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Get or create a settlement batch (idempotent) and generate QR."""
+    service = SettlementService(db, queue=ArqQueue())
+
+    from_member_id = current_member.id
+    if data.from_member_id and data.from_member_id != current_member.id:
+        if current_member.role not in ("admin", "owner"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can create settlements for another member",
+            )
+        from_member_id = data.from_member_id
+
+    try:
+        batch = await service.get_or_create_batch(
+            tenant_id=tenant_id,
+            from_member_id=from_member_id,
+            to_member_id=data.to_member_id,
+            created_by=current_member.id,
+            bank_config_id=data.bank_config_id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+    qr_payload, bank_details = await service.generate_qr(batch)
+    return SettlementQrResponse(
+        batch=_batch_to_response(batch),
+        qr_payload=qr_payload,
+        bank_details=bank_details,
+    )
+
+
+@router.post(
+    "/{tenant_id}/settlements/bulk-create", response_model=list[SettlementQrResponse]
+)
+async def bulk_create_settlements(
+    tenant_id: uuid.UUID,
+    data: BulkCreateRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Create net settlement batches for all pairwise net debts.
+
+    - scope="self": only create batches where current member is the debtor.
+    - scope="tenant": admin only, create batches for all net debts in tenant.
+    """
+    if data.scope == "tenant":
+        _ensure_admin_settlement_scope(current_member)
+        member_id = None
+    elif data.scope == "self":
+        member_id = current_member.id
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="scope must be 'self' or 'tenant'",
+        )
+
+    service = SettlementService(db, queue=ArqQueue())
+    batches = await service.bulk_create_net_settlements(
+        tenant_id=tenant_id,
+        member_id=member_id,
+        created_by=current_member.id,
+        bank_config_id=data.bank_config_id,
+    )
+
+    responses = []
+    for batch in batches:
+        qr_payload, bank_details = await service.generate_qr(batch)
+        responses.append(
+            SettlementQrResponse(
+                batch=_batch_to_response(batch),
+                qr_payload=qr_payload,
+                bank_details=bank_details,
+            )
+        )
+    return responses
+
+
+@router.get("/{tenant_id}/settlements/{batch_id}", response_model=SettlementQrResponse)
+async def get_settlement(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+    scope: SettlementScope = "participant",
+):
+    """Get settlement batch details with participant visibility by default."""
+    service = SettlementService(db, queue=ArqQueue())
+    triple = await service.get_batch_with_members(batch_id, tenant_id)
+    if triple is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
+        )
+    batch, from_member, to_member = triple
+    _ensure_settlement_batch_visible(batch, current_member, scope)
+
+    qr_payload, bank_details = await service.generate_qr(batch)
+    batch_resp = _batch_to_response(batch)
+    batch_resp.from_member_name = from_member.name if from_member else ""
+    batch_resp.to_member_name = to_member.name if to_member else ""
+    return SettlementQrResponse(
+        batch=batch_resp,
+        qr_payload=qr_payload,
+        bank_details=bank_details,
+    )
+
+
+@router.post(
+    "/{tenant_id}/settlements/{batch_id}/confirm",
+    response_model=SettlementBatchResponse,
+)
+async def confirm_settlement(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    data: SettlementConfirmRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Manual confirm settlement (debtor, creditor, or admin)."""
+    service = SettlementService(db, queue=ArqQueue())
+    batch = await service.get_batch_for_tenant(batch_id, tenant_id)
+    if batch is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
+        )
+
+    # Either party or admin can manually record a payment
+    # (debtor self-marks cash/outside-app payments; creditor confirms receipt)
+    _ensure_can_confirm_settlement(batch, current_member)
+
+    try:
+        updated = await service.apply_payment(
+            batch_id=batch_id,
+            amount=data.paid_amount,
+        )
+        return _batch_to_response(updated)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post(
+    "/{tenant_id}/settlements/{batch_id}/cancel",
+    response_model=SettlementBatchResponse,
+)
+async def cancel_settlement(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Cancel a pending settlement batch (debtor or admin).
+
+    Withdraws the settlement request. The underlying transfers keep
+    their status — the money is still owed, only the request to settle
+    it is gone.
+    """
+    service = SettlementService(db, queue=ArqQueue())
+    try:
+        batch = await service.cancel_batch(
+            batch_id=batch_id,
+            tenant_id=tenant_id,
+            actor_member_id=current_member.id,
+        )
+        return _batch_to_response(batch)
+    except ValueError as e:
+        detail = str(e)
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in detail.lower()
+            else status.HTTP_403_FORBIDDEN
+            if "access denied" in detail.lower()
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=detail)
+
+
+# --- Helpers ---
+
+
+def _resolve_settlement_scope_member_id(
+    current_member: TenantMember,
+    scope: str,
+) -> uuid.UUID | None:
+    if scope == "tenant":
+        _ensure_admin_settlement_scope(current_member)
+        return None
+    return current_member.id
+
+
+def _ensure_settlement_batch_visible(
+    batch: SettlementBatch,
+    current_member: TenantMember,
+    scope: str,
+) -> None:
+    if scope == "tenant":
+        _ensure_admin_settlement_scope(current_member)
+        return
+    if (
+        batch.from_member_id != current_member.id
+        and batch.to_member_id != current_member.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Settlement not found",
+        )
+
+
+def _ensure_admin_settlement_scope(current_member: TenantMember) -> None:
+    if current_member.role not in ("admin", "owner"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can access tenant-wide settlements",
+        )
+
+
+def _ensure_can_confirm_settlement(
+    batch: SettlementBatch,
+    current_member: TenantMember,
+) -> None:
+    """Only the debtor, the creditor, or an admin may confirm a settlement."""
+    is_debtor = batch.from_member_id == current_member.id
+    is_creditor = batch.to_member_id == current_member.id
+    is_admin = current_member.role in ("admin", "owner")
+    if not (is_debtor or is_creditor or is_admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the debtor, creditor, or an admin can confirm settlement",
+        )
+
+
+def _resolve_pairs_target_member_id(
+    current_member: TenantMember,
+    member_id: uuid.UUID | None,
+) -> uuid.UUID:
+    """Resolve whose debt pairs to read; admins may read another member's."""
+    if member_id and member_id != current_member.id:
+        if current_member.role not in ("admin", "owner"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can view another member's debts",
+            )
+        return member_id
+    return current_member.id
+
+
+def _credit_pairs_to_debt_pair_responses(
+    credit_raw: list[dict],
+) -> list[DebtPairResponse]:
+    """Flip credit pairs to the DebtPairResponse counterparty convention.
+
+    The credit pair's counterparty is ``from_member_id`` in raw form; flip to
+    the DebtPairResponse convention where the counterparty lives in
+    to_member_id so the frontend can render both sides uniformly.
+    """
+    return [
+        DebtPairResponse(
+            to_member_id=p["counterparty_id"],
+            to_member_name=p["counterparty_name"],
+            total_amount=p["total_amount"],
+            paid_amount=p["paid_amount"],
+            remaining_amount=p["remaining_amount"],
+            transfer_count=p["transfer_count"],
+            transfers=p["transfers"],
+        )
+        for p in credit_raw
+    ]
+
+
+def _batch_to_response(batch: SettlementBatch) -> SettlementBatchResponse:
+    remaining = _batch_remaining_amount(batch)
+    return SettlementBatchResponse(
+        id=batch.id,
+        tenant_id=batch.tenant_id,
+        from_member_id=batch.from_member_id,
+        to_member_id=batch.to_member_id,
+        total_amount=batch.total_amount,
+        transfer_count=batch.transfer_count,
+        status=batch.status,
+        bank_config_id=batch.bank_config_id,
+        paid_at=_batch_paid_at(batch),
+        created_by=batch.created_by,
+        transfer_ids=_batch_transfer_ids(batch),
+        paid_amount=batch.paid_amount,
+        remaining_amount=remaining,
+    )
+
+
+def _batch_paid_at(batch: SettlementBatch) -> str | None:
+    """String form of the batch paid-at timestamp, if set."""
+    if batch.paid_at:
+        return str(batch.paid_at)
+    return None
+
+
+def _batch_transfer_ids(batch: SettlementBatch) -> list[uuid.UUID]:
+    """IDs of the transfers attached to the batch."""
+    if not batch.transfers:
+        return []
+    return [t.id for t in batch.transfers]
+
+
+def _batch_remaining_amount(batch: SettlementBatch) -> int:
+    """Sum of the remaining amounts of still-outstanding transfers."""
+    if not batch.transfers:
+        return 0
+    return sum(
+        t.remaining_amount
+        for t in batch.transfers
+        if t.status in ("pending", "progressing", "partially_paid")
+    )

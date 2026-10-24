@@ -13,8 +13,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
 
 
 async def _make_member(

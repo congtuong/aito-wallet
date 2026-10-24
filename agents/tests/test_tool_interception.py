@@ -3,13 +3,13 @@
 from unittest.mock import Mock
 
 
-from app.agent.execution.interceptor import (
+from courtpay_agents.agent.execution.interceptor import (
     _is_recoverable_failure,
     _maybe_advance_task_plan,
     _maybe_save_retryable_plan,
     intercept_tool_result,
 )
-from app.agent.execution.types import Task, TaskPlan
+from courtpay_agents.agent.execution.types import Task, TaskPlan
 
 
 # --- _is_recoverable_failure ---

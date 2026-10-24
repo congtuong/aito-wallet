@@ -141,8 +141,8 @@ import { useGsapContext } from "@/lib/motion/gsap-context";
 import { D, E, PRESETS, STAGGER } from "@/lib/motion/tokens";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
+import { Button } from "@/lib/ui/button";
+import { Modal } from "@/lib/ui/modal";
 import { toast } from "@/lib/toast";
 
 export function ResetPinButton({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { buildMemberPinLink } from "../member-pin-link";
+import { buildMemberPinLink } from "@/components/members/helpers/member-pin-link";
 
 describe("buildMemberPinLink", () => {
   it("points at the tenant's PIN page with the share token and member id", () => {

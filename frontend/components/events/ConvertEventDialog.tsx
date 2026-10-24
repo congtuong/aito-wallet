@@ -1,37 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
+import type { SplitMember } from "@/components/forms/SplitEditor";
+import { eventApi } from "@/components/events/api/event";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { EventConvertRequest, EventSplitType, EventVoteResponse } from "@/components/events/types/event";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { CashOutCategory } from "@/lib/types/enums";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { AmountInput } from "@/components/forms/AmountInput";
-import { SplitEditor, type SplitMember } from "@/components/forms/SplitEditor";
-import { eventApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type {
-  EventConvertRequest,
-  EventSplitType,
-  EventVoteResponse,
-  MemberResponse,
-  CashOutCategory,
-} from "@/lib/types";
+  ConvertEventHeader,
+  ConvertTotalAmountField,
+  ConvertSplitTypeField,
+  ConvertSplitEditor,
+  ConvertPaidByCategoryFields,
+  ConvertDescriptionFields,
+  ConvertDialogFooter,
+} from "./parts/ConvertEventParts";
 
 interface Props {
   open: boolean;
@@ -43,13 +29,23 @@ interface Props {
   onSuccess: (cashOutId: string) => void;
 }
 
-const CATEGORIES: CashOutCategory[] = [
-  "booking",
-  "ministop",
-  "coaching",
-  "equipment",
-  "other",
-];
+interface ConvertibleState {
+  totalAmount: number;
+  paidBy: string | undefined;
+  category: CashOutCategory;
+  customValid: boolean;
+  percentageValid: boolean;
+}
+
+function isConvertible(state: ConvertibleState): boolean {
+  return (
+    state.totalAmount > 0 &&
+    !!state.paidBy &&
+    !!state.category &&
+    state.customValid &&
+    state.percentageValid
+  );
+}
 
 export function ConvertEventDialog({
   open,
@@ -114,8 +110,13 @@ export function ConvertEventDialog({
   const percentageValid =
     splitType !== "percentage" || Math.abs(percentagesTotal - 100) < 0.5;
 
-  const canSubmit =
-    totalAmount > 0 && !!paidBy && !!category && customValid && percentageValid;
+  const canSubmit = isConvertible({
+    totalAmount,
+    paidBy,
+    category,
+    customValid,
+    percentageValid,
+  });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,159 +149,53 @@ export function ConvertEventDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-xl p-0 overflow-hidden border-border">
         <form onSubmit={submit} className="space-y-4 p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">
-              {t("events.convert.title")}
-            </DialogTitle>
-            <p className="text-sm text-muted-foreground">
-              {t("events.convert.subtitle", { count: voters.length })}
-            </p>
-          </DialogHeader>
+          <ConvertEventHeader t={t} voterCount={voters.length} />
 
-          <div className="space-y-2">
-            <Label htmlFor="total_amount">
-              {t("events.convert.totalAmount")} *
-            </Label>
-            <AmountInput
-              value={totalAmount}
-              onChange={setTotalAmount}
-              className="w-full"
-            />
-          </div>
+          <ConvertTotalAmountField
+            t={t}
+            value={totalAmount}
+            onChange={setTotalAmount}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="split_type">{t("events.convert.splitType")}</Label>
-            <Select value={splitType} onValueChange={(v) => setSplitType(v as EventSplitType)}>
-              <SelectTrigger id="split_type" className="bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="equal">
-                  {t("events.convert.equal")}
-                </SelectItem>
-                <SelectItem value="custom">
-                  {t("events.convert.custom")}
-                </SelectItem>
-                <SelectItem value="percentage">
-                  {t("events.convert.percentage")}
-                </SelectItem>
-                <SelectItem value="host_pays_all">
-                  {t("events.convert.hostPaysAll")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <ConvertSplitTypeField
+            t={t}
+            value={splitType}
+            onChange={setSplitType}
+          />
 
-          {splitType === "custom" && (
-            <SplitEditor
-              members={splitMembers}
-              mode="exact"
-              splits={splits}
-              amount={totalAmount}
-              onChange={setSplits}
-            />
-          )}
-          {splitType === "equal" && (
-            <SplitEditor
-              members={splitMembers}
-              mode="equal"
-              splits={splits}
-              amount={totalAmount}
-              onChange={setSplits}
-            />
-          )}
-          {splitType === "percentage" && (
-            <SplitEditor
-              members={splitMembers}
-              mode="percent"
-              splits={percentages}
-              amount={100}
-              onChange={setPercentages}
-            />
-          )}
+          <ConvertSplitEditor
+            splitType={splitType}
+            splitMembers={splitMembers}
+            splits={splits}
+            percentages={percentages}
+            totalAmount={totalAmount}
+            onSplitsChange={setSplits}
+            onPercentagesChange={setPercentages}
+          />
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="paid_by">{t("events.convert.paidBy")} *</Label>
-              <Select value={paidBy} onValueChange={setPaidBy}>
-                <SelectTrigger id="paid_by" className="bg-background">
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent>
-                  {splitMembers.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <ConvertPaidByCategoryFields
+            t={t}
+            paidBy={paidBy}
+            onPaidByChange={setPaidBy}
+            category={category}
+            onCategoryChange={setCategory}
+            splitMembers={splitMembers}
+          />
 
-            <div className="space-y-2">
-              <Label htmlFor="category">
-                {t("events.convert.categories")} *
-              </Label>
-              <Select
-                value={category}
-                onValueChange={(v) => setCategory(v as CashOutCategory)}
-              >
-                <SelectTrigger id="category" className="bg-background">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CATEGORIES.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {t(`cashOut.category.${c}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          <ConvertDescriptionFields
+            t={t}
+            lineItemDescription={lineItemDescription}
+            onLineItemDescriptionChange={setLineItemDescription}
+            notes={notes}
+            onNotesChange={setNotes}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="line_item_description">
-              {t("events.convert.lineItemDescription")}
-            </Label>
-            <Input
-              id="line_item_description"
-              value={lineItemDescription}
-              onChange={(e) => setLineItemDescription(e.target.value)}
-              className="bg-background"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="notes">{t("events.convert.notes")}</Label>
-            <Textarea
-              id="notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              className="bg-background"
-            />
-          </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={submitting}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button type="submit" disabled={!canSubmit || submitting}>
-              {submitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {t("common.loading")}
-                </>
-              ) : (
-                t("events.convert.submit")
-              )}
-            </Button>
-          </DialogFooter>
+          <ConvertDialogFooter
+            t={t}
+            submitting={submitting}
+            canSubmit={canSubmit}
+            onCancel={() => onOpenChange(false)}
+          />
         </form>
       </DialogContent>
     </Dialog>

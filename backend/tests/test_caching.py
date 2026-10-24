@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.tenant_member import TenantMember
-from app.services.cache.service import InMemoryCacheService
-from app.services.transfers.service import TransferService
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.cache.service import InMemoryCacheService
+from courtpay.services.transfers.service import TransferService
 
 
 @pytest.mark.asyncio
@@ -103,8 +103,8 @@ async def test_transfer_creation_evicts_cache(db_session):
     with patch.object(service, "repo", spec=service.repo) as mock_repo:
         mock_repo.create = AsyncMock()
 
-        with patch("app.services.transfers.service.recalculate", new_callable=AsyncMock):
-            with patch("app.services.transfers.service.log_activity", new_callable=AsyncMock):
+        with patch("courtpay.services.transfers.service.recalculate", new_callable=AsyncMock):
+            with patch("courtpay.services.transfers.service.log_activity", new_callable=AsyncMock):
 
                 # Execute a write operation (transfer creation)
                 await service.create(

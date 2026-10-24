@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 import { LockoutCountdown } from "@/components/share/LockoutCountdown";
 
-// setup-tests.ts mocks `@/lib/locale-context` globally with a stubbed
+// setup-tests.ts mocks `@/components/members/context/locale-context` globally with a stubbed
 // `useLocale()` so consumers don't need to wrap in <LocaleProvider>. This
 // keeps LockoutCountdown tests aligned with every other suite in the repo.
 

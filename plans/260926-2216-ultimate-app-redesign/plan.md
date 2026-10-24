@@ -99,7 +99,7 @@ CourtPay runtime
 | 5 | Finance page (3-tab group detail + temporal grouping) | FE | finance 942→~300 | Tests pass; user flow test |
 | 6 | Members + balances (bidirectional bars + suggested payments) | FE | members 565→~200 | Tests pass; visual diff |
 | 7 | Agent harness (IntentClassifier, auth dedup, manual_commands wire) | agents | −150 | Tests pass; `/balance` roundtrip |
-| 8 | Local cache + offline-first (lib/storage extension) | FE | +80 | Tests pass; cache hit verified |
+| 8 | Local cache + offline-first (lib/context/storage extension) | FE | +80 | Tests pass; cache hit verified |
 | 9 | Ghost/invite-code on-ramp | FE+BE | +120 | Tests pass; join flow works |
 | 10 | Empty states with dual CTA (all list views) | FE | +60 | All list views audited |
 | 11 | Verification (4 gates) | meta | 0 | All gates green |

@@ -1,17 +1,15 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/members/ui/tabs";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { Badge } from "@/components/members/ui/badge";
+import { EmptyState } from "@/components/members/ui/empty-state";
 import { MemberActivityTimeline } from "./MemberActivityTimeline";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { History, Receipt, Trophy, UserCircle, Wallet } from "lucide-react";
-import type {
-  ActivityLogResponse,
-  DebtPair,
-  EventListResponse,
-  MemberResponse,
-  TransferResponse,
-} from "@/lib/types";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
+import type { DebtPair } from "@/components/members/types/settlement";
+import type { EventListResponse } from "@/components/events/types/event";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 function formatVnd(amount: number): string {
   return new Intl.NumberFormat("vi-VN", {

@@ -3,9 +3,9 @@
 import { Archive, Search, UserPlus, Users as UsersIcon } from "lucide-react";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { useLocale } from "@/lib/locale-context";
+import { Button } from "@/components/members/ui/button";
+import { EmptyState } from "@/components/members/ui/empty-state";
+import { useLocale } from "@/components/members/context/locale-context";
 
 export type MemberEmptyVariant =
   /** Tenant has zero members (first-run). Surface the add-member CTA. */

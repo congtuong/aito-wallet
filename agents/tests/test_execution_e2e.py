@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from ag_ui.core import RunAgentInput
 
-from app.agent.execution.loop import prepare_agent_run
-from app.agent.execution.state import (
+from courtpay_agents.agent.execution.loop import prepare_agent_run
+from courtpay_agents.agent.execution.state import (
     build_clear_pending_action_update,
     build_pending_action_update,
     merge_session_state_update,
 )
-from app.agent.execution.types import PendingActionType
+from courtpay_agents.agent.execution.types import PendingActionType
 
 
 def _make_run_input(content: str, state: dict | None = None) -> RunAgentInput:

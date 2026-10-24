@@ -15,7 +15,7 @@ import json
 
 import httpx
 
-from app.config import settings
+from courtpay_agents.config import settings
 
 CANDIDATES = [
     settings.AZURE_OPENAI_DEPLOYMENT,
@@ -44,6 +44,22 @@ async def probe(client: httpx.AsyncClient, endpoint: str, key: str, deployment: 
     return response
 
 
+def _error_detail(response) -> str:
+    """A short description of a non-200 response."""
+    try:
+        return json.dumps(response.json())[:160]
+    except Exception:  # noqa: BLE001
+        return response.text[:160]
+
+
+def _detail_for(response, status: int) -> str:
+    """The detail column for one probe response."""
+    if status == 200:
+        body = response.json()
+        return f"dimensions={len(body['data'][0]['embedding'])}"
+    return _error_detail(response)
+
+
 async def main() -> None:
     endpoint = settings.AZURE_OPENAI_ENDPOINT
     key = settings.AZURE_OPENAI_API_KEY
@@ -56,15 +72,7 @@ async def main() -> None:
             for version in API_VERSIONS:
                 response = await probe(client, endpoint, key, deployment, version)
                 status = response.status_code
-                detail = ""
-                if status == 200:
-                    body = response.json()
-                    detail = f"dimensions={len(body['data'][0]['embedding'])}"
-                else:
-                    try:
-                        detail = json.dumps(response.json())[:160]
-                    except Exception:  # noqa: BLE001
-                        detail = response.text[:160]
+                detail = _detail_for(response, status)
                 print(f"{deployment:28s} api-version={version:24s} -> {status} {detail}")
                 if status == 200:
                     print(f"\nWORKING EMBEDDING DEPLOYMENT: {deployment}")

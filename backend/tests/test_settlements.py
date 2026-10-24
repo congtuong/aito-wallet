@@ -16,9 +16,10 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.settlement import SettlementBatch, settlement_batch_transfers
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
+from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.services.settlements.service import SettlementService
 
 
 # --- Helpers ---
@@ -78,7 +79,7 @@ async def _create_pending_transfer(
 @pytest.mark.asyncio
 async def test_get_debt_pairs_returns_aggregated_debts(db_session):
     """Should return debts grouped by creditor with total amount and count."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -101,7 +102,7 @@ async def test_get_debt_pairs_returns_aggregated_debts(db_session):
 @pytest.mark.asyncio
 async def test_get_debt_pairs_returns_multiple_creditors(db_session):
     """Should return separate pairs for each creditor."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -123,7 +124,7 @@ async def test_get_debt_pairs_returns_multiple_creditors(db_session):
 @pytest.mark.asyncio
 async def test_get_debt_pairs_empty_when_no_debts(db_session):
     """Should return empty list when member has no pending debts."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     member = await _create_member(db_session, tenant_id, "Solo")
@@ -138,7 +139,7 @@ async def test_get_debt_pairs_empty_when_no_debts(db_session):
 @pytest.mark.asyncio
 async def test_get_debt_pairs_ignores_completed_transfers(db_session):
     """Should only include pending and progressing transfers."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -160,7 +161,7 @@ async def test_get_debt_pairs_ignores_completed_transfers(db_session):
 @pytest.mark.asyncio
 async def test_get_debt_pairs_ignores_topup_transfers(db_session):
     """Should only include transfers with a from_member_id (not topups)."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     member = await _create_member(db_session, tenant_id, "Member")
@@ -191,7 +192,7 @@ async def test_get_debt_pairs_ignores_topup_transfers(db_session):
 @pytest.mark.asyncio
 async def test_get_or_create_batch_creates_new_batch(db_session):
     """Should create a new batch when none exists."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -220,7 +221,7 @@ async def test_get_or_create_batch_creates_new_batch(db_session):
 @pytest.mark.asyncio
 async def test_get_or_create_batch_reuses_when_debts_unchanged(db_session):
     """Should return existing batch when debts haven't changed."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -250,7 +251,7 @@ async def test_get_or_create_batch_reuses_when_debts_unchanged(db_session):
 @pytest.mark.asyncio
 async def test_get_or_create_batch_updates_when_debts_changed(db_session):
     """Should update existing batch in-place when debts change."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -288,7 +289,7 @@ async def test_get_or_create_batch_updates_when_debts_changed(db_session):
 @pytest.mark.asyncio
 async def test_get_or_create_batch_raises_when_no_debts(db_session):
     """Should raise ValueError when no pending debts exist for the pair."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -309,7 +310,7 @@ async def test_get_or_create_batch_raises_when_no_debts(db_session):
 @pytest.mark.asyncio
 async def test_complete_batch_marks_all_transfers_completed(db_session):
     """Should complete all linked transfers and update balances."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -320,7 +321,7 @@ async def test_complete_batch_marks_all_transfers_completed(db_session):
     await db_session.commit()
 
     # Recalculate balances to reflect pending transfers
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -356,7 +357,7 @@ async def test_complete_batch_marks_all_transfers_completed(db_session):
 @pytest.mark.asyncio
 async def test_complete_batch_underpayment_becomes_partial(db_session):
     """Underpayment is recorded as a partial payment on the batch."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -386,7 +387,7 @@ async def test_complete_batch_underpayment_becomes_partial(db_session):
 @pytest.mark.asyncio
 async def test_complete_batch_skips_already_settled_transfers(db_session):
     """Should skip transfers that were already completed individually."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -424,7 +425,7 @@ async def test_complete_batch_skips_already_settled_transfers(db_session):
 @pytest.mark.asyncio
 async def test_complete_batch_idempotent_when_already_paid(db_session):
     """Should return existing batch without error when called twice."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -452,7 +453,7 @@ async def test_complete_batch_idempotent_when_already_paid(db_session):
 @pytest.mark.asyncio
 async def test_complete_batch_manual_by_creditor(db_session):
     """Manual confirm: creditor confirms receipt of payment."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -484,7 +485,7 @@ async def test_complete_batch_manual_by_creditor(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_partial_completes_transfers_fifo(db_session):
     """Partial payment should complete transfers in FIFO order."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -498,7 +499,7 @@ async def test_apply_payment_partial_completes_transfers_fifo(db_session):
     await db_session.commit()
 
     # Recalculate balances to reflect pending transfers
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -531,7 +532,7 @@ async def test_apply_payment_partial_completes_transfers_fifo(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_full_completes_all(db_session):
     """Full payment should force-complete all remaining transfers and mark batch paid."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -543,7 +544,7 @@ async def test_apply_payment_full_completes_all(db_session):
     await db_session.commit()
 
     # Recalculate balances
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -577,7 +578,7 @@ async def test_apply_payment_full_completes_all(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_overpayment_completes_all(db_session):
     """Overpayment should complete all transfers, extra ignored."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -588,7 +589,7 @@ async def test_apply_payment_overpayment_completes_all(db_session):
     await db_session.commit()
 
     # Recalculate balances
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -613,7 +614,7 @@ async def test_apply_payment_overpayment_completes_all(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_small_payment_no_transfers_completed(db_session):
     """Payment smaller than smallest transfer shouldn't complete any transfers."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -624,7 +625,7 @@ async def test_apply_payment_small_payment_no_transfers_completed(db_session):
     await db_session.commit()
 
     # Recalculate balances
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -656,7 +657,7 @@ async def test_apply_payment_small_payment_no_transfers_completed(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_multiple_partial_payments(db_session):
     """Multiple partial payments should eventually complete all transfers."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -668,7 +669,7 @@ async def test_apply_payment_multiple_partial_payments(db_session):
     await db_session.commit()
 
     # Recalculate balances
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -710,7 +711,7 @@ async def test_apply_payment_multiple_partial_payments(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_on_paid_batch_raises(db_session):
     """Payment on already-paid batch should raise ValueError."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -739,8 +740,8 @@ async def test_apply_payment_on_paid_batch_raises(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_recalculates_balances(db_session):
     """Balances should be recalculated for both members after payment."""
-    from app.services.settlements.service import SettlementService
-    from app.services.members.balance import recalculate
+    from courtpay.services.settlements.service import SettlementService
+    from courtpay.services.members.balance import recalculate
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -781,8 +782,8 @@ async def test_apply_payment_recalculates_balances(db_session):
 @pytest.mark.asyncio
 async def test_apply_payment_logs_activity(db_session):
     """Activity log should be created for payment application."""
-    from app.services.settlements.service import SettlementService
-    from app.models.activity_log import ActivityLog
+    from courtpay.services.settlements.service import SettlementService
+    from courtpay.models.activity_log import ActivityLog
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor", role="member")
@@ -792,7 +793,7 @@ async def test_apply_payment_logs_activity(db_session):
     await db_session.commit()
 
     # Recalculate balances
-    from app.services.members.balance import recalculate
+    from courtpay.services.members.balance import recalculate
     await recalculate(db_session, debtor.id)
     await recalculate(db_session, creditor.id)
     await db_session.commit()
@@ -829,7 +830,7 @@ async def test_apply_payment_logs_activity(db_session):
 @pytest.mark.asyncio
 async def test_list_batches_returns_all_batches_for_tenant(db_session):
     """Should return all batches for a tenant."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     other_tenant_id = uuid.uuid4()
@@ -856,7 +857,7 @@ async def test_list_batches_returns_all_batches_for_tenant(db_session):
 @pytest.mark.asyncio
 async def test_list_batches_filters_by_status(db_session):
     """Should filter batches by status."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor = await _create_member(db_session, tenant_id, "Debtor")
@@ -886,7 +887,7 @@ async def test_list_batches_filters_by_status(db_session):
 @pytest.mark.asyncio
 async def test_list_batches_filters_by_member_id(db_session):
     """Should filter batches where member is from or to."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     tenant_id = uuid.uuid4()
     debtor_a = await _create_member(db_session, tenant_id, "DebtorA")
@@ -914,7 +915,7 @@ async def test_list_batches_filters_by_member_id(db_session):
 @pytest.mark.asyncio
 async def test_list_batches_empty_for_tenant_with_no_batches(db_session):
     """Should return empty list for tenant with no batches."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
 
     service = SettlementService(db_session)
     batches = await service.list_batches(uuid.uuid4())
@@ -924,7 +925,7 @@ async def test_list_batches_empty_for_tenant_with_no_batches(db_session):
 @pytest.mark.asyncio
 async def test_list_batches_orders_by_created_at_desc(db_session):
     """Should return batches ordered by created_at descending (newest first)."""
-    from app.services.settlements.service import SettlementService
+    from courtpay.services.settlements.service import SettlementService
     from datetime import datetime, timedelta
 
     tenant_id = uuid.uuid4()
@@ -944,3 +945,150 @@ async def test_list_batches_orders_by_created_at_desc(db_session):
     assert len(batches) == 2
     batch_ids = {b.id for b in batches}
     assert batch_ids == {batch_first.id, batch_second.id}
+
+
+# --- Phase 01 (domain consolidation): cancel a pending batch ---
+
+# MCP could cancel a settlement batch; backend could not. The batch's
+# cancel withdraws the settlement *request* — the transfers keep their
+# status, because the money is still owed.
+
+
+@pytest.mark.asyncio
+async def test_debtor_can_cancel_pending_batch(db_session):
+    """The debtor who owes may withdraw the settlement request."""
+    tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    batch = await service.get_or_create_batch(
+        tenant_id, debtor.id, creditor.id, debtor.id
+    )
+    assert batch.status == "pending"
+
+    cancelled = await service.cancel_batch(batch.id, tenant_id, debtor.id)
+
+    assert cancelled.status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_admin_can_cancel_pending_batch(db_session):
+    """An admin may cancel any pending batch in the tenant."""
+    tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+    admin = await _create_member(db_session, tenant_id, "Admin", role="admin")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    batch = await service.get_or_create_batch(
+        tenant_id, debtor.id, creditor.id, debtor.id
+    )
+
+    cancelled = await service.cancel_batch(batch.id, tenant_id, admin.id)
+
+    assert cancelled.status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_creditor_cannot_cancel_batch(db_session):
+    """The creditor waiting for the money cannot withdraw the request."""
+    tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    batch = await service.get_or_create_batch(
+        tenant_id, debtor.id, creditor.id, debtor.id
+    )
+
+    with pytest.raises(ValueError, match="Access denied"):
+        await service.cancel_batch(batch.id, tenant_id, creditor.id)
+
+
+@pytest.mark.asyncio
+async def test_member_of_another_tenant_cannot_cancel_batch(db_session):
+    """A member from another tenant is refused."""
+    tenant_id = uuid.uuid4()
+    other_tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+    outsider = await _create_member(db_session, other_tenant_id, "Outsider")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    batch = await service.get_or_create_batch(
+        tenant_id, debtor.id, creditor.id, debtor.id
+    )
+
+    with pytest.raises(ValueError, match="Member not found"):
+        await service.cancel_batch(batch.id, tenant_id, outsider.id)
+
+
+@pytest.mark.asyncio
+async def test_cannot_cancel_batch_of_another_tenant(db_session):
+    """The batch lookup is tenant-scoped — another tenant's batch is gone."""
+    tenant_id = uuid.uuid4()
+    other_tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+    other_debtor = await _create_member(db_session, other_tenant_id, "OtherDebtor")
+    other_creditor = await _create_member(db_session, other_tenant_id, "OtherCreditor")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    await _create_pending_transfer(
+        db_session, other_tenant_id, other_debtor.id, other_creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    batch = await service.get_or_create_batch(
+        tenant_id, debtor.id, creditor.id, debtor.id
+    )
+
+    with pytest.raises(ValueError, match="Batch not found"):
+        await service.cancel_batch(batch.id, other_tenant_id, other_debtor.id)
+
+
+@pytest.mark.asyncio
+async def test_cannot_cancel_paid_batch(db_session):
+    """A paid batch cannot be cancelled — the money already moved."""
+    tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    batch = await service.get_or_create_batch(
+        tenant_id, debtor.id, creditor.id, debtor.id
+    )
+    batch.status = "paid"
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="Cannot cancel batch with status"):
+        await service.cancel_batch(batch.id, tenant_id, debtor.id)

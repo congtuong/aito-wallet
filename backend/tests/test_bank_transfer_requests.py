@@ -4,10 +4,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.transfer import Transfer
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.transfer import Transfer
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 async def _register_user(async_client, monkeypatch, email: str, name: str) -> tuple[str, str]:
@@ -31,7 +31,7 @@ async def _create_pending_bank_transfer(
     to_member_id: uuid.UUID,
     amount: int,
 ) -> Transfer:
-    from app.services.transfers.service import TransferService
+    from courtpay.services.transfers.service import TransferService
     return await TransferService(db_session).create(
         tenant_id=tenant_id,
         cash_out_id=None,
@@ -260,7 +260,7 @@ async def test_create_bank_qr_rejects_member_from_another_tenant(async_client, d
 
     # Create extra member in tenant B (direct DB write — ghost deprecation
     # removed the POST /api/tenants/{id}/members endpoint).
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
     extra_member = TenantMember(
         id=uuid.uuid4(),
         tenant_id=uuid.UUID(tenant_b["id"]),

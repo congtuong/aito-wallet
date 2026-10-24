@@ -1,6 +1,6 @@
 import pytest
 
-from app.agent.providers import create_model, PROVIDERS
+from courtpay_agents.agent.providers import create_model, PROVIDERS
 
 
 class TestProviderRegistry:
@@ -66,9 +66,9 @@ class TestKeyResolution:
     @pytest.mark.asyncio
     async def test_resolve_api_key_returns_user_key_when_present(self, db_session):
         """Test that user's encrypted key is decrypted and returned."""
-        from app.agent.providers import resolve_api_key
-        from app.models.user_api_key import UserApiKey
-        from app.crypto import encrypt_key
+        from courtpay_agents.agent.providers import resolve_api_key
+        from courtpay_agents.models.user_api_key import UserApiKey
+        from courtpay_agents.crypto import encrypt_key
         import uuid
 
         user_id = uuid.uuid4()
@@ -88,7 +88,7 @@ class TestKeyResolution:
     @pytest.mark.asyncio
     async def test_resolve_api_key_falls_back_to_system_key(self, db_session):
         """Test that system key is returned when user key is not present."""
-        from app.agent.providers import resolve_api_key
+        from courtpay_agents.agent.providers import resolve_api_key
         import uuid
 
         user_id = uuid.uuid4()
@@ -98,7 +98,7 @@ class TestKeyResolution:
     @pytest.mark.asyncio
     async def test_resolve_api_key_returns_none_when_no_keys_available(self, db_session):
         """Test that None is returned when neither user nor system key exists."""
-        from app.agent.providers import resolve_api_key
+        from courtpay_agents.agent.providers import resolve_api_key
         import uuid
 
         user_id = uuid.uuid4()

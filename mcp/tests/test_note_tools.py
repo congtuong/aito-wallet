@@ -2,11 +2,11 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.cash_out import CashOut
-from app.models.cash_out_note import CashOutNote
-from app.tools import note_tools
+from courtpay_mcp.models.tenant import Tenant
+from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.models.cash_out import CashOut
+from courtpay_mcp.models.cash_out_note import CashOutNote
+from courtpay_mcp.tools import note_tools
 
 
 @pytest_asyncio.fixture

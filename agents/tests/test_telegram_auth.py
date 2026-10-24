@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.telegram_bot.auth import (
+from courtpay_agents.telegram_bot.auth import (
     get_linked_member,
     create_link_token,
     verify_link_token,
@@ -43,8 +43,8 @@ def mock_telegram_user():
 @pytest.mark.asyncio
 async def test_get_linked_member_found(db_session, sample_tenant_id, sample_member_id, sample_user_id, mock_telegram_user):
     """Test retrieving linked member when link exists."""
-    from app.models.telegram_link import TelegramLink
-    from app.models.tenant_member import TenantMember
+    from courtpay_agents.models.telegram_link import TelegramLink
+    from courtpay_agents.models.tenant_member import TenantMember
 
     # Create a TenantMember with a user_id so the JOIN succeeds
     tenant_member = TenantMember(
@@ -94,7 +94,7 @@ async def test_get_linked_member_not_found(mock_db_session, mock_telegram_user):
 @pytest.mark.asyncio
 async def test_create_link_token_generates_unique_token(db_session, sample_user_id, sample_tenant_id):
     """Test that link token generation creates unique token."""
-    with patch("app.telegram_bot.auth.secrets.token_urlsafe", return_value="UNIQUE_TOKEN_123"):
+    with patch("courtpay_agents.telegram_bot.auth.secrets.token_urlsafe", return_value="UNIQUE_TOKEN_123"):
         token = await create_link_token(
             db=db_session,
             user_id=sample_user_id,
@@ -167,7 +167,7 @@ async def test_link_telegram_account(db_session, sample_member_id, mock_telegram
 @pytest.mark.asyncio
 async def test_link_telegram_account_prevents_duplicate(db_session, sample_member_id, mock_telegram_user):
     """Test that duplicate Telegram links are prevented."""
-    from app.models.telegram_link import TelegramLink
+    from courtpay_agents.models.telegram_link import TelegramLink
 
     # Create first link
     link1 = TelegramLink(

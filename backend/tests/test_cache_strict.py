@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.cache.service import CacheUnavailableError, RedisCacheService
+from courtpay.services.cache.service import CacheUnavailableError, RedisCacheService
 
 
 class _BrokenClient:

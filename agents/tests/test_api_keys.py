@@ -1,6 +1,6 @@
 import pytest
 
-from app.crypto import encrypt_key, decrypt_key
+from courtpay_agents.crypto import encrypt_key, decrypt_key
 
 
 class TestCrypto:
@@ -40,8 +40,8 @@ class TestUserApiKey:
     @pytest.mark.asyncio
     async def test_create_user_api_key(self, db_session):
         """Test creating a user API key."""
-        from app.models.user_api_key import UserApiKey
-        from app.crypto import encrypt_key
+        from courtpay_agents.models.user_api_key import UserApiKey
+        from courtpay_agents.crypto import encrypt_key
         import uuid
 
         user_id = uuid.uuid4()
@@ -63,8 +63,8 @@ class TestUserApiKey:
     @pytest.mark.asyncio
     async def test_get_user_api_key_by_user_and_provider(self, db_session):
         """Test retrieving a user API key by user_id and provider."""
-        from app.models.user_api_key import UserApiKey
-        from app.crypto import encrypt_key
+        from courtpay_agents.models.user_api_key import UserApiKey
+        from courtpay_agents.crypto import encrypt_key
         from sqlalchemy import select
         import uuid
 
@@ -94,8 +94,8 @@ class TestUserApiKey:
     @pytest.mark.asyncio
     async def test_user_can_have_multiple_keys_for_different_providers(self, db_session):
         """Test that a user can have keys for multiple providers."""
-        from app.models.user_api_key import UserApiKey
-        from app.crypto import encrypt_key
+        from courtpay_agents.models.user_api_key import UserApiKey
+        from courtpay_agents.crypto import encrypt_key
         from sqlalchemy import select
         import uuid
 

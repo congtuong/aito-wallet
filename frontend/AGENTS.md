@@ -29,8 +29,8 @@ Next.js 16 + React 19 frontend for CourtPay. It provides the authenticated tenan
 | Directory | Purpose |
 |-----------|---------|
 | `app/` | App Router pages, layouts, route groups, and the CopilotKit API route |
-| `components/` | Reusable UI/domain components including dashboard, notifications, ghost portal, landing, transactions, and copilot renderers |
-| `lib/` | API client, contexts, types, i18n, hooks, and domain helpers |
+| `components/` | Feature folders (`dashboard`, `notifications`, `members`, `cash-out`, `finance`, `events`, …), each owning its `api/`, `types/`, `ui/`, `helpers/`, `hooks/` and `context/` |
+| `lib/` | The shared layer: the `api/` and `types/` barrels, contexts, i18n, hooks, domain helpers, and the `ui/` design-system primitives package |
 | `public/` | Static assets served by Next.js |
 
 ## For AI Agents
@@ -52,7 +52,12 @@ Next.js 16 + React 19 frontend for CourtPay. It provides the authenticated tenan
 - Verify GSAP-heavy pages remain test-safe through mocked animation APIs
 
 ### Common Patterns
-- **Typed API layer**: pages/components should call `lib/api.ts`, not raw `fetch()` directly
+- **Typed API layer**: pages/components should call the `lib/api/*` domain modules, not raw `fetch()` directly
+- **Co-locate by feature**: a domain module belongs to the feature that owns it —
+  `components/<feature>/api/`, `types/`, `ui/`, `helpers/`, `hooks/`, `context/`.
+  `lib/api/index.ts` and `lib/types/index.ts` re-export them, so
+  `from "@/lib/api"` keeps working; import the specific module
+  (`@/components/members/api/member`) when the barrel would pull in an unrelated domain.
 - **Provider layering**: `ThemeProvider` → `LocaleProvider` → `AuthProvider`
 - **Route groups**: `(auth)` for login/register, `(app)` for authenticated product flows, `(public)` for ghost-member share flows
 - **GSAP-first motion**: page and list transitions commonly use GSAP hooks or `useEffect`

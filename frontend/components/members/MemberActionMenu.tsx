@@ -1,11 +1,11 @@
 "use client";
 
 import { QrCode, Pencil, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import { ResetPinButton } from "@/components/members/ResetPinButton";
 import { CopyMemberPinLinkButton } from "@/components/members/CopyMemberPinLinkButton";
-import { useLocale } from "@/lib/locale-context";
-import type { MemberResponse } from "@/lib/types";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { MemberResponse } from "@/components/members/types/member";
 
 interface Props {
   member: MemberResponse;

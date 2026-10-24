@@ -3,9 +3,9 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.services.recurring.service import RecurringService
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.recurring.service import RecurringService
 
 
 def _line_item(

@@ -6,7 +6,7 @@ import * as ReactActual from "react";
 const mockSendCode = jest.fn();
 const mockVerifyCode = jest.fn();
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: () => ({
     user: null,
     sendCode: mockSendCode,
@@ -24,7 +24,7 @@ jest.mock("@/lib/api", () => ({
   },
 }));
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string, vars?: Record<string, unknown>) => {
       const dict: Record<string, string> = {

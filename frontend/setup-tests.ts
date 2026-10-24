@@ -82,7 +82,7 @@ if (!(bunExpect as any)._JEST_DOM_EXTENDED) {
 const { mock } = require('bun:test');
 const React = require('react');
 
-mock.module('@/lib/locale-context', () => ({
+mock.module('@/components/members/context/locale-context', () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dictionary: Record<string, string> = {
@@ -139,7 +139,7 @@ mock.module('@/lib/locale-context', () => ({
   }),
 }));
 
-mock.module('@/lib/auth', () => ({
+mock.module('@/components/cash-out/context/auth', () => ({
   useAuth: () => ({
     user: { id: 'test-user-id', name: 'Test User' },
     isAuthenticated: true,
@@ -147,7 +147,7 @@ mock.module('@/lib/auth', () => ({
   }),
 }));
 
-mock.module('@/lib/theme-context', () => ({
+mock.module('@/lib/context/theme-context', () => ({
   useTheme: () => ({ mode: 'dark', theme: 'dark', setMode: () => {} }),
   ThemeProvider: ({ children }: any) => children,
 }));

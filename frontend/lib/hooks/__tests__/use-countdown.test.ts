@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { renderHook } from "@testing-library/react";
 
-import { useCountdown } from "@/lib/hooks/use-countdown";
+import { useCountdown } from "@/components/share/hooks/use-countdown";
 
 const NOW = 1_700_000_000_000;
 let originalDateNow: () => number;

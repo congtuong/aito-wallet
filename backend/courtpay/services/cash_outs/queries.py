@@ -1,0 +1,96 @@
+"""Reading cash-outs."""
+
+from __future__ import annotations
+
+import uuid
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+from courtpay.models.cash_out import CashOut, CashOutLineItem
+from courtpay.models.tenant_member import TenantMember
+
+
+class CashOutQueriesMixin:
+    """Reading cash-outs."""
+
+    async def get(self, cash_out_id: uuid.UUID) -> CashOut | None:
+        """Get a cash out by ID."""
+        stmt = select(CashOut).where(CashOut.id == cash_out_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_with_participants(self, cash_out_id: uuid.UUID) -> CashOut | None:
+        """Get a cash out with line items and line-level splits."""
+        return await self._get_with_details(cash_out_id)
+
+    async def _get_with_details(self, cash_out_id: uuid.UUID) -> CashOut | None:
+        """Get a cash out with nested line items and split rows."""
+        stmt = (
+            select(CashOut)
+            .where(CashOut.id == cash_out_id)
+            .options(
+                selectinload(CashOut.line_items).selectinload(CashOutLineItem.splits)
+            )
+        )
+        result = await self.session.execute(stmt)
+        cash_out = result.scalar_one_or_none()
+        # Force eager loading of splits to avoid SQLAlchemy lazy loading issues in async context
+        if cash_out:
+            for line_item in cash_out.line_items:
+                _ = list(line_item.splits)
+        return cash_out
+
+    async def list(
+        self,
+        tenant_id: uuid.UUID,
+        status: str | None = None,
+        category: str | None = None,
+        paid_by: uuid.UUID | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[CashOut], int]:
+        """List cash outs with optional filters."""
+        stmt = (
+            select(CashOut)
+            .where(CashOut.tenant_id == tenant_id)
+            .options(
+                selectinload(CashOut.line_items).selectinload(CashOutLineItem.splits)
+            )
+        )
+
+        if status:
+            stmt = stmt.where(CashOut.status == status)
+        if category:
+            stmt = stmt.where(CashOut.category == category)
+        if paid_by:
+            stmt = stmt.where(CashOut.paid_by == paid_by)
+
+        stmt = stmt.order_by(CashOut.created_at.desc(), CashOut.id.desc())
+        return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
+
+    def _get_affected_member_ids(self, cash_out: CashOut) -> list[uuid.UUID]:
+        """Return all members whose balance depends on this cash out."""
+        member_ids = {cash_out.paid_by}
+        for line_item in cash_out.line_items:
+            for split in line_item.splits:
+                member_ids.add(split.member_id)
+        return list(member_ids)
+
+    async def check_can_edit(self, cash_out: CashOut, member_id: uuid.UUID) -> None:
+        """Check if a member is authorized to edit a cash out."""
+        if cash_out.paid_by == member_id:
+            return
+
+        stmt = select(TenantMember).where(
+            TenantMember.id == member_id,
+            TenantMember.tenant_id == cash_out.tenant_id,
+        )
+        result = await self.session.execute(stmt)
+        member = result.scalar_one_or_none()
+
+        if not member:
+            raise ValueError("Member not found")
+
+        if member.role not in {"owner", "admin"}:
+            raise ValueError(
+                f"Member {member_id} is not authorized to edit this cash out"
+            )

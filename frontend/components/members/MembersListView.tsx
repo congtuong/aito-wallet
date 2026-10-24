@@ -7,10 +7,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+} from "@/components/members/ui/table";
+import { Badge } from "@/components/members/ui/badge";
 import { BalanceBadge } from "@/components/BalanceBadge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { GuestBadge, PinLoginIndicator } from "@/components/members/GuestBadge";
 import { MemberActionMenu } from "@/components/members/MemberActionMenu";
 import {
@@ -18,8 +18,8 @@ import {
   type MemberEmptyVariant,
 } from "@/components/members/MemberEmptyState";
 import { MemberRowSkeleton } from "@/components/members/MemberRowSkeleton";
-import { useLocale } from "@/lib/locale-context";
-import type { MemberResponse } from "@/lib/types";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { MemberResponse } from "@/components/members/types/member";
 
 interface Props {
   members: MemberResponse[];

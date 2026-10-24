@@ -23,23 +23,23 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
-from app.middleware.register_rate_limit import limiter
-from app.models.user import User
-from app.services.auth.email_sender import (
+from courtpay.config import settings
+from courtpay.middleware.register_rate_limit import limiter
+from courtpay.models.user import User
+from courtpay.services.auth.email_sender import (
     EmailSender,
     PasswordResetEmailSender,
     VerificationCodeEmailSender,
 )
-from app.services.auth.errors import (
+from courtpay.services.auth.errors import (
     CodeExpiredError,
     CodeInvalidError,
     CodeRateLimitedError,
     EmailAlreadyRegisteredError,
     EmailNotVerifiedError,
 )
-from app.services.auth.verification_service import VerificationService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.services.auth.verification_service import VerificationService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 # -------- Helpers --------
@@ -51,7 +51,7 @@ def _hash(code: str) -> str:
 
 async def _stub_arq(monkeypatch) -> None:
     """No-op ARQ enqueue so tests don't need Redis."""
-    from app.tasks.queue import ArqQueue
+    from courtpay.tasks.queue import ArqQueue
 
     async def _fake_enqueue(self, *args, **kwargs):
         return None
@@ -400,7 +400,7 @@ async def test_verification_service_verify_code_success_marks_verified(
 
 def test_send_code_rate_limit_blocks_after_threshold():
     """In-process limiter caps send_code at 5/hr/email."""
-    from app.middleware.register_rate_limit import (
+    from courtpay.middleware.register_rate_limit import (
         SEND_LIMIT,
         SEND_WINDOW,
         check_send_code,
@@ -415,7 +415,7 @@ def test_send_code_rate_limit_blocks_after_threshold():
 
 
 def test_resend_code_separate_bucket():
-    from app.middleware.register_rate_limit import (
+    from courtpay.middleware.register_rate_limit import (
         RESEND_LIMIT,
         RESEND_WINDOW,
         check_resend_code,

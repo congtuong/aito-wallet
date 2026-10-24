@@ -1,0 +1,321 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from courtpay.database import get_db
+from courtpay.models.cash_out import CashOut
+from courtpay.schemas.cash_out import (
+    CashOutCreate,
+    CashOutMemberShareResponse,
+    CashOutResponse,
+    CashOutTransferOwnership,
+    CashOutUpdate,
+    CashOutValidateRequest,
+    CashOutValidateResponse,
+)
+from courtpay.services.cash_outs.service import CashOutService
+from courtpay.shared.dependencies import get_tenant_member
+from courtpay.models.tenant_member import TenantMember
+from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
+from courtpay.tasks.queue import ArqQueue
+from typing import Annotated
+
+router = APIRouter(prefix="/api/tenants/{tenant_id}/cash-outs", tags=["cash-outs"])
+
+
+@router.post("", response_model=CashOutResponse, status_code=status.HTTP_201_CREATED)
+async def create_cash_out(
+    tenant_id: uuid.UUID,
+    data: CashOutCreate,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Create a new cash out."""
+    service = CashOutService(session, queue=ArqQueue())
+    try:
+        cash_out = await service.create(
+            tenant_id=tenant_id,
+            created_by=current_member.id,
+            paid_by=data.paid_by,
+            title=data.title,
+            category=data.category,
+            line_items_data=[item.model_dump() for item in data.line_items],
+            notes=data.notes,
+            discount_amount=data.discount_amount,
+        )
+        return CashOutResponse.model_validate(cash_out)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("", response_model=PaginatedResponse[CashOutResponse])
+async def list_cash_outs(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    params: Annotated[PaginationParams, Depends()],
+    status: str | None = None,
+    category: str | None = None,
+    session: AsyncSession = Depends(get_db),
+):
+    """List cash outs with optional filters."""
+    service = CashOutService(session)
+    items, total = await service.list(
+        tenant_id=tenant_id,
+        status=status,
+        category=category,
+        page=params.page,
+        page_size=params.page_size,
+    )
+    return PaginatedResponse.create(
+        items=[CashOutResponse.model_validate(co) for co in items],
+        total=total,
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
+@router.post("/validate", response_model=CashOutValidateResponse)
+async def validate_cash_out(
+    tenant_id: uuid.UUID,
+    data: CashOutValidateRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Dry-run a cash-out draft: split arithmetic and totals, no writes.
+
+    Returns every problem found instead of failing on the first one, so
+    a caller can correct the draft in a single pass.
+    """
+    service = CashOutService(session)
+    result = await service.validate(
+        tenant_id=tenant_id,
+        paid_by=data.paid_by,
+        line_items_data=[item.model_dump() for item in data.line_items],
+        discount_amount=data.discount_amount,
+    )
+    return CashOutValidateResponse(**result)
+
+
+@router.post("/{cash_out_id}/reopen", response_model=CashOutResponse)
+async def reopen_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Reopen a closed or cancelled cash out for editing.
+
+    Withdraws the outstanding settlement transfers and recalculates the
+    affected balances. Re-closing the cash out creates them again.
+    """
+    service = CashOutService(session)
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+
+        reopened = await service.reopen(cash_out_id, current_member.id)
+        return CashOutResponse.model_validate(reopened)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_reopen_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.get("/{cash_out_id}", response_model=CashOutResponse)
+async def get_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Get a cash out by ID."""
+    service = CashOutService(session)
+    cash_out = await service.get_with_participants(cash_out_id)
+    _ensure_cash_out_in_tenant(cash_out, tenant_id)
+    return CashOutResponse.model_validate(cash_out)
+
+
+@router.patch("/{cash_out_id}", response_model=CashOutResponse)
+async def update_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    data: CashOutUpdate,
+    session: AsyncSession = Depends(get_db),
+):
+    """Update a cash out (only if open and member is authorized)."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.get_with_participants(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+
+        await service.check_can_edit(cash_out, current_member.id)
+
+        updated = await service.update(
+            cash_out_id, **_build_cash_out_update_kwargs(data)
+        )
+        return CashOutResponse.model_validate(updated)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.delete("/{cash_out_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Delete a cash out (only if open and member is authorized)."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+
+        await service.check_can_edit(cash_out, current_member.id)
+
+        await service.delete(cash_out_id)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.post("/{cash_out_id}/close", response_model=CashOutResponse)
+async def close_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Close a cash out and update member balances."""
+    service = CashOutService(session, queue=ArqQueue())
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+
+        await service.check_can_edit(cash_out, current_member.id)
+
+        closed = await service.close(cash_out_id)
+        return CashOutResponse.model_validate(closed)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.post("/{cash_out_id}/cancel", response_model=CashOutResponse)
+async def cancel_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Cancel a closed cash out and reverse balance changes."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+
+        await service.check_can_edit(cash_out, current_member.id)
+
+        cancelled = await service.cancel(cash_out_id)
+        return CashOutResponse.model_validate(cancelled)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.patch("/{cash_out_id}/transfer-ownership", response_model=CashOutResponse)
+async def transfer_ownership(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    data: CashOutTransferOwnership,
+    session: AsyncSession = Depends(get_db),
+):
+    """Transfer cash out ownership to another member."""
+    service = CashOutService(session)
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+
+        transferred = await service.transfer_ownership(
+            cash_out_id, current_member.id, data.new_paid_by
+        )
+        return CashOutResponse.model_validate(transferred)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.get(
+    "/{cash_out_id}/participants", response_model=list[CashOutMemberShareResponse]
+)
+async def get_cash_out_participants(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Get derived member shares for a cash out."""
+    service = CashOutService(session)
+    cash_out = await service.get_with_participants(cash_out_id)
+    _ensure_cash_out_in_tenant(cash_out, tenant_id)
+    return [
+        CashOutMemberShareResponse(**share)
+        for share in service.get_member_shares(cash_out)
+    ]
+
+
+# --- Helpers ---
+
+
+def _ensure_cash_out_in_tenant(cash_out: CashOut | None, tenant_id: uuid.UUID) -> None:
+    """Raise 404 when the cash out is missing or belongs to another tenant."""
+    if not cash_out or str(cash_out.tenant_id) != str(tenant_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+        )
+
+
+def _build_cash_out_update_kwargs(data: CashOutUpdate) -> dict:
+    """Build the update payload, renaming ``line_items`` for the service."""
+    kwargs = data.model_dump(exclude_unset=True)
+    if "line_items" in kwargs and kwargs["line_items"] is not None:
+        kwargs["line_items_data"] = kwargs.pop("line_items")
+    return kwargs
+
+
+def _cash_out_error_status(detail: str) -> int:
+    """Map a service error message to an HTTP status code."""
+    if "not found" in detail.lower():
+        return status.HTTP_404_NOT_FOUND
+    return status.HTTP_400_BAD_REQUEST
+
+
+def _cash_out_reopen_error_status(detail: str) -> int:
+    """Map a reopen service error message to an HTTP status code."""
+    lowered = detail.lower()
+    if "not found" in lowered:
+        return status.HTTP_404_NOT_FOUND
+    if "access denied" in lowered:
+        return status.HTTP_403_FORBIDDEN
+    return status.HTTP_400_BAD_REQUEST

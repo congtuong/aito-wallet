@@ -29,7 +29,7 @@ Route group for authenticated application flows. The layout provides auth guardi
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `page.tsx`                     | Redirect shim to `/t/[tenantId]/dashboard`                                                                              |
 | `dashboard/page.tsx`           | Main tenant dashboard — hero, quick actions, summary cards, attention state, and recent cash-outs                       |
-| `activity/page.tsx`            | Activity feed — chronological member / cash-out / event events for the tenant                                          |
+| `activity/page.tsx`            | Activity feed — chronological member / cash-out / event events for the tenant                                           |
 | `calendar/page.tsx`            | Calendar view — month grid of events with filter chips and day-panel side drawer                                        |
 | `events/page.tsx`              | Events hub — list / calendar toggle, create event dialog, settle-all flow                                               |
 | `finance/page.tsx`             | Finance hub — tabbed expenses/payments/transfers/audit log with settlement QR support                                   |
@@ -37,7 +37,7 @@ Route group for authenticated application flows. The layout provides auth guardi
 | `members/page.tsx`             | Member directory — searchable members list with balances and PIN reset actions                                          |
 | `members/new/page.tsx`         | Member creation page — supports linked and ghost-member creation via `MemberForm`                                       |
 | `members/[memberId]/page.tsx`  | Member detail — profile / activity / transfers / events / settle tabs in a side panel                                   |
-| `members/archive/page.tsx`      | Archived members — restore + permanent-delete actions                                                                   |
+| `members/archive/page.tsx`     | Archived members — restore + permanent-delete actions                                                                   |
 | `cash-outs/[id]/page.tsx`      | Cash-out detail — line items, shares, notes, transfer/payment actions, approvals, and status management                 |
 | `cash-outs/[id]/edit/page.tsx` | Cash-out edit page with authorization checks and `CashOutForm`                                                          |
 | `recurring/page.tsx`           | Recurring expense management — list, create dialog, toggle, delete, pagination                                          |
@@ -54,7 +54,7 @@ Route group for authenticated application flows. The layout provides auth guardi
 ### Working In This Directory
 
 - Most pages are Client Components; `t/[tenantId]/page.tsx` is a small server-side redirect page
-- The layout derives `tenantId` from `usePathname()` and persists it via `lib/storage.ts`
+- The layout derives `tenantId` from `usePathname()` and persists it via `lib/context/storage.ts`
 - Sidebar/mobile nav currently expose 5 items: Dashboard, Finance, Community, Settings, and Guide
 - Copilot features are only shown when a valid tenant is loaded and `shouldShowCopilotPanel(pathname)` returns true
 - New tenant-scoped pages should live under `t/[tenantId]/` and be reflected in navigation only if they are first-class destinations
@@ -80,11 +80,11 @@ Route group for authenticated application flows. The layout provides auth guardi
 
 ### Internal
 
-- `../../lib/auth.tsx` — auth state and logout
+- `../../lib/context/auth.tsx` — auth state and logout
 - `../../lib/api.ts` — tenant, member, finance, payment, recurring, AI, Telegram, notification, and ghost-aware APIs
-- `../../lib/storage.ts` — last-tenant persistence
-- `../../lib/copilot-panel.ts` — side-panel visibility rules
-- `../../lib/copilot-session-context.tsx` — copilot session state
+- `../../lib/context/storage.ts` — last-tenant persistence
+- `../../lib/copilot/copilot-panel.ts` — side-panel visibility rules
+- `../../lib/context/copilot-session-context.tsx` — copilot session state
 - `../../lib/hooks/use-paginated-data.ts` — paginated list state
 - `../../components/` — `AppSidebar`, `NotificationPopover`, `QuickActionOverlay`, `CopilotSidePanel`, `DynamicIslandCopilot`, `CopilotSessionManager`, `Mermaid`, `BankSelector`, `MemberForm`, `CashOutForm`, `RecurringCashOutForm`, `BalanceBadge`, `PortfolioSummaryCards`, `SimpleTransferQrModal`, `SettlementQrModal`
 

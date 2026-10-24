@@ -3,14 +3,14 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/cash-out/context/auth";
 import { ApiError } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { OtpInput } from "@/components/ui/otp-input";
+import { Button } from "@/components/members/ui/button";
+import { Input } from "@/components/settings/ui/input";
+import { Label } from "@/components/settings/ui/label";
+import { OtpInput } from "@/lib/ui/otp-input";
 import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toast } from "sonner";
 import gsap from "gsap";
 import { D, E } from "@/lib/motion/tokens";
@@ -193,7 +193,10 @@ function RegisterPageInner() {
 
   if (step === "form") {
     return (
-      <div className="p-6 space-y-6 animate-in fade-in duration-500" ref={stepRef}>
+      <div
+        className="p-6 space-y-6 animate-in fade-in duration-500"
+        ref={stepRef}
+      >
         <div className="text-center space-y-2">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             {t("auth.title.register")}
@@ -375,7 +378,10 @@ function RegisterPageInner() {
 
   // step === "code"
   return (
-    <div className="p-6 space-y-6 animate-in fade-in duration-500" ref={stepRef}>
+    <div
+      className="p-6 space-y-6 animate-in fade-in duration-500"
+      ref={stepRef}
+    >
       <div className="text-center space-y-2">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
           {t("auth.verify.title")}

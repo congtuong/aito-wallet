@@ -32,16 +32,16 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.auth.oauth_client import (
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.auth.oauth_client import (
     GoogleOAuthClient,
     OAuthExchangeError,
     OAuthNotConfiguredError,
 )
-from app.services.auth.verification_service import VerificationService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.services.auth.verification_service import VerificationService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 # -------- Helpers --------
@@ -198,7 +198,7 @@ async def test_register_or_login_oauth_share_token_joins_tenant(
     db_session: AsyncSession,
 ):
     """Share-context path attaches the new OAuth user to the tenant."""
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     tenant = Tenant(
         id=uuid.uuid4(),
@@ -234,7 +234,7 @@ async def test_register_or_login_oauth_share_token_bad_pin_rolls_back(
     db_session: AsyncSession,
 ):
     """Bad PIN during OAuth share-flow rolls back the user-row insert."""
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     tenant = Tenant(
         id=uuid.uuid4(),

@@ -15,9 +15,9 @@ from datetime import datetime, timezone
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 # Pin hash produced by bcrypt with cost 12. Fixed string is fine here —
@@ -119,13 +119,13 @@ async def test_auth_version_defaults_to_zero(db_session: AsyncSession):
 @pytest.mark.asyncio
 async def test_real_user_member_still_persists(db_session: AsyncSession):
     """Companion positive: real-user rows (user_id set) are still fine."""
-    from app.models.user import User
+    from courtpay.models.user import User
 
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.create(
         id=uuid.uuid4(),
         email=f"real-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Real",
     )
     tenant = await _make_tenant(db_session)

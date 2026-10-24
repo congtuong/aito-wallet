@@ -7,18 +7,18 @@ import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.database import get_db
-from app.auth import get_current_user
+from courtpay_agents.main import app
+from courtpay_agents.database import get_db
+from courtpay_agents.auth import get_current_user
 
+
+async def override_get_current_user():
+    return mock_auth_user
 
 @pytest.fixture
 def client(db_session):
     """Test client for FastAPI app with database override."""
-    def override_get_db():
-        yield db_session
 
-    app.dependency_overrides[get_db] = override_get_db
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()
@@ -67,16 +67,14 @@ def _make_mock_prepare_chat_run():
 async def test_post_chat_message_success(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test POST /api/chat/message returns agent response."""
     # Override dependencies
-    async def override_get_current_user():
-        return mock_auth_user
 
     app.dependency_overrides[get_current_user] = override_get_current_user
 
-    with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
-         patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
-         patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
-         patch("app.routers.chat.save_message"), \
-         patch("app.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
+    with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
+         patch("courtpay_agents.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
+         patch("courtpay_agents.routers.chat.save_message"), \
+         patch("courtpay_agents.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_session.messages = [
@@ -111,16 +109,14 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
 async def test_post_chat_message_creates_agent_with_correct_params(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test that agent is created with correct tenant and member context."""
     # Override dependencies
-    async def override_get_current_user():
-        return mock_auth_user
 
     app.dependency_overrides[get_current_user] = override_get_current_user
 
-    with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
-         patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
-         patch("app.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
-         patch("app.routers.chat.save_message"), \
-         patch("app.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
+    with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
+         patch("courtpay_agents.routers.chat.create_agent", return_value=mock_agent) as mock_create_agent, \
+         patch("courtpay_agents.routers.chat.save_message"), \
+         patch("courtpay_agents.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_get_session.return_value = mock_session
@@ -147,16 +143,14 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
 async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_id, member_id, mock_auth_user, mock_membership):
     """Test that user message is saved to session."""
     # Override dependencies
-    async def override_get_current_user():
-        return mock_auth_user
 
     app.dependency_overrides[get_current_user] = override_get_current_user
 
-    with patch("app.routers.chat.get_or_create_session") as mock_get_session, \
-         patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
-         patch("app.routers.chat.create_agent", return_value=mock_agent), \
-         patch("app.routers.chat.save_message") as mock_save, \
-         patch("app.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
+    with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
+         patch("courtpay_agents.routers.chat.create_agent", return_value=mock_agent), \
+         patch("courtpay_agents.routers.chat.save_message") as mock_save, \
+         patch("courtpay_agents.routers.chat.prepare_chat_run", side_effect=_make_mock_prepare_chat_run()):
         mock_session = MagicMock()
         mock_session.id = uuid.uuid4()
         mock_get_session.return_value = mock_session
@@ -218,7 +212,7 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
     await db_session.commit()
 
     # Create a test session
-    from app.agent.session import get_or_create_session
+    from courtpay_agents.agent.session import get_or_create_session
 
     session = await get_or_create_session(
         db=db_session,
@@ -227,12 +221,10 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
         channel="web"
     )
 
-    async def override_get_current_user():
-        return mock_auth_user
 
     app.dependency_overrides[get_current_user] = override_get_current_user
 
-    with patch("app.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)):
+    with patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)):
         response = client.get(
             f"/api/chat/sessions?tenant_id={tenant_id}"
         )

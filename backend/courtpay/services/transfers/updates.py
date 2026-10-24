@@ -1,0 +1,264 @@
+"""Changing and deleting a transfer."""
+
+from __future__ import annotations
+
+import uuid
+from sqlalchemy import select
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.shared.time import now_utc
+from courtpay.services.transfers.recalculate import recalculate
+from courtpay.shared.activity import log_activity
+from courtpay.services.transfers.validation import (
+    _assert_actor_in_tenant,
+    _assert_transfer_deletable,
+    _assert_transfer_update_allowed,
+    _is_transfer_update_allowed,
+)
+
+
+class TransferUpdatesMixin:
+    """Changing and deleting a transfer."""
+
+    async def update(
+        self,
+        tenant_id: uuid.UUID,
+        transfer_id: uuid.UUID,
+        actor_member_id: uuid.UUID,
+        amount: int | None = None,
+        description: str | None = None,
+        status: str | None = None,
+    ) -> Transfer:
+        """Update a manual transfer's amount, description, or status.
+
+        Only manual transfers are editable. A transfer that a bank
+        webhook matched is an immutable source of truth — editing it would
+        contradict the payment record the webhook created it from.
+
+        The sender, the receiver, or an admin/owner may edit. Balances of
+        both sides are recalculated afterwards, because the balance of a
+        pending transfer is derived from its amount.
+        """
+        transfer = await self.session.get(Transfer, transfer_id)
+        _assert_transfer_update_allowed(transfer, tenant_id)
+
+        actor = await self.session.get(TenantMember, actor_member_id)
+        self._assert_transfer_update_authorized(
+            transfer, tenant_id, actor, actor_member_id
+        )
+
+        self._apply_transfer_changes(transfer, amount, description, status)
+
+        await self.session.flush()
+
+        await self._recalculate_transfer_participants(transfer)
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            actor_member_id,
+            "updated",
+            "transfer",
+            transfer.id,
+            {"amount": transfer.amount, "status": transfer.status},
+        )
+
+        await self._clear_tenant_cache(tenant_id)
+
+        return transfer
+
+    def _apply_transfer_changes(
+        self,
+        transfer: Transfer,
+        amount: int | None,
+        description: str | None,
+        status: str | None,
+    ) -> None:
+        """Apply the provided field changes to the transfer."""
+        if amount is not None:
+            self._apply_transfer_amount(transfer, amount)
+
+        if description is not None:
+            transfer.description = description
+
+        if status is not None:
+            self._apply_transfer_status(transfer, status)
+
+    def _assert_transfer_update_authorized(
+        self,
+        transfer: Transfer,
+        tenant_id: uuid.UUID,
+        actor: TenantMember | None,
+        actor_member_id: uuid.UUID,
+    ) -> None:
+        """Ensure the actor may edit this transfer."""
+        _assert_actor_in_tenant(tenant_id, actor)
+
+        if not _is_transfer_update_allowed(transfer, actor, actor_member_id):
+            raise ValueError(
+                "Access denied: only the sender, receiver, or admins/owners "
+                "can update transfers."
+            )
+
+    def _apply_transfer_amount(self, transfer: Transfer, amount: int) -> None:
+        """Apply a new amount to the transfer."""
+        if amount <= 0:
+            raise ValueError("Transfer amount must be greater than 0")
+        transfer.amount = amount
+        # A completed transfer's paid amount tracks the amount; keep
+        # them consistent so the balance does not go stale.
+        if transfer.status == "completed":
+            transfer.paid_amount = amount
+
+    def _apply_transfer_status(self, transfer: Transfer, status: str) -> None:
+        """Apply a new status to the transfer."""
+        valid_statuses = {
+            "pending",
+            "progressing",
+            "partially_paid",
+            "completed",
+            "rejected",
+            "cancelled",
+            "expired",
+        }
+        if status not in valid_statuses:
+            raise ValueError(
+                f"Invalid status: {status}. Must be one of {valid_statuses}"
+            )
+        transfer.status = status
+        if status == "completed":
+            transfer.paid_amount = transfer.amount
+            transfer.completed_at = now_utc()
+        elif transfer.completed_at is not None:
+            # Moving a completed transfer back out of "completed" clears
+            # the completion stamp — the money is no longer settled.
+            transfer.completed_at = None
+
+    async def delete(self, tenant_id: uuid.UUID, transfer_id: uuid.UUID) -> bool:
+        """
+        Delete a transfer and reverse balance changes.
+
+        Only manual (non-webhook settled) transfers can be deleted. Webhook-settled
+        transfers are immutable sources of truth and must never be deleted.
+        """
+        transfer = await self.session.get(Transfer, transfer_id)
+        if not transfer or transfer.tenant_id != tenant_id:
+            return False
+
+        # Webhook-settled or non-manual transfers are immutable sources of truth and cannot be deleted
+        _assert_transfer_deletable(transfer)
+
+        # Double check if any linked payment webhook exists to make absolutely sure
+        if await self._payment_webhook_exists(transfer_id):
+            raise ValueError("Cannot delete a transfer linked to a payment webhook")
+
+        from_id = transfer.from_member_id
+        to_id = transfer.to_member_id
+
+        # Cancel any pending settlement batches linked to this transfer
+        await self._cancel_linked_settlements(transfer_id)
+
+        await self.session.delete(transfer)
+        await self.session.flush()
+
+        # Recalculate balances to reverse the transfer effect
+        await self._recalculate_transfer_members(from_id, to_id)
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            to_id,  # Fallback
+            "deleted",
+            "transfer",
+            transfer_id,
+        )
+
+        await self._clear_tenant_cache(tenant_id)
+
+        return True
+
+    async def _payment_webhook_exists(self, transfer_id: uuid.UUID) -> bool:
+        """Whether a payment webhook is linked to this transfer."""
+        from courtpay.models.payment import PaymentWebhook
+        from sqlalchemy import select
+
+        stmt = select(PaymentWebhook).where(
+            PaymentWebhook.matched_transfer_id == transfer_id
+        )
+        result = await self.session.execute(stmt)
+        webhook_exists = result.first()
+        return bool(webhook_exists)
+
+    async def _cancel_linked_settlements(self, transfer_id: uuid.UUID) -> None:
+        """Cancel any pending settlement batches containing this transfer."""
+        from courtpay.models.settlement import (
+            SettlementBatch,
+            settlement_batch_transfers,
+        )
+
+        # Find pending batches that contain this transfer
+        stmt = (
+            select(SettlementBatch)
+            .join(
+                settlement_batch_transfers,
+                SettlementBatch.id == settlement_batch_transfers.c.settlement_batch_id,
+            )
+            .where(
+                settlement_batch_transfers.c.transfer_id == transfer_id,
+                SettlementBatch.status == "pending",
+            )
+        )
+        result = await self.session.execute(stmt)
+        affected_batches = list(result.scalars().all())
+
+        for batch in affected_batches:
+            batch.status = "cancelled"
+            await log_activity(
+                self.session,
+                batch.tenant_id,
+                batch.created_by,
+                "auto_cancelled",
+                "settlement_batch",
+                batch.id,
+                {"reason": "linked transfer deleted", "transfer_id": str(transfer_id)},
+            )
+        if affected_batches:
+            await self.session.flush()
+
+    async def _recalculate_transfer_members(
+        self,
+        from_member_id: uuid.UUID | None,
+        to_member_id: uuid.UUID,
+    ) -> None:
+        """Recalculate balances of both sides of a transfer."""
+        if from_member_id is not None:
+            await recalculate(self.session, from_member_id)
+        await recalculate(self.session, to_member_id)
+
+    async def _recalculate_transfer_participants(self, transfer: Transfer) -> None:
+        """Recalculate the balances of every member involved in a transfer."""
+        for member_id in {transfer.from_member_id, transfer.to_member_id}:
+            if member_id is not None:
+                await recalculate(self.session, member_id)
+
+    async def _recalculate_transfer_balances(
+        self,
+        from_id: uuid.UUID | None,
+        to_id: uuid.UUID,
+        status: str,
+    ) -> None:
+        """Recalculate the balances affected by a new transfer."""
+        if status == "pending":
+            if from_id is not None:
+                await recalculate(self.session, from_id)
+            await recalculate(self.session, to_id)
+
+        if status == "completed":
+            if from_id is not None:
+                await recalculate(self.session, from_id)
+            await recalculate(self.session, to_id)
+
+    async def _clear_tenant_cache(self, tenant_id: uuid.UUID) -> None:
+        """Invalidate the tenant's cached entries."""
+        if self.cache:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")

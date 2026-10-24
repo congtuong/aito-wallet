@@ -14,15 +14,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.notification import Notification
-from app.services.notifications.outbox import (
+from courtpay.models.notification import Notification
+from courtpay.services.notifications.outbox import (
     DEAD_LETTER,
     FAILED,
     PENDING,
     SENT,
     NotificationOutbox,
 )
-from app.services.notifications.worker import (
+from courtpay.services.notifications.worker import (
     BACKOFF_SCHEDULE,
     compute_next_retry_at,
     process_notification_outbox,
@@ -85,9 +85,9 @@ async def test_worker_drains_pending_rows(db_session):
     tg_cls = MagicMock(return_value=fake_tg)
 
     with (
-        patch("app.services.notifications.worker.async_session") as session_cm,
+        patch("courtpay.services.notifications.worker.async_session") as session_cm,
         patch.dict(
-            "app.services.notifications.worker.CHANNEL_DISPATCHERS",
+            "courtpay.services.notifications.worker.CHANNEL_DISPATCHERS",
             {"in_app": in_app_cls, "telegram": tg_cls},
         ),
     ):
@@ -122,12 +122,12 @@ async def test_worker_marks_failed_and_sets_next_retry_on_channel_error(db_sessi
     tg_cls = MagicMock(return_value=fake_tg)
 
     with (
-        patch("app.services.notifications.worker.async_session") as session_cm,
+        patch("courtpay.services.notifications.worker.async_session") as session_cm,
         patch.dict(
-            "app.services.notifications.worker.CHANNEL_DISPATCHERS",
+            "courtpay.services.notifications.worker.CHANNEL_DISPATCHERS",
             {"in_app": in_app_cls, "telegram": tg_cls},
         ),
-        patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
     ):
         session_cm.return_value.__aenter__ = AsyncMock(return_value=db_session)
         session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
@@ -163,12 +163,12 @@ async def test_worker_dead_letters_after_max_attempts(db_session):
     tg_cls = MagicMock(return_value=fake_tg)
 
     with (
-        patch("app.services.notifications.worker.async_session") as session_cm,
+        patch("courtpay.services.notifications.worker.async_session") as session_cm,
         patch.dict(
-            "app.services.notifications.worker.CHANNEL_DISPATCHERS",
+            "courtpay.services.notifications.worker.CHANNEL_DISPATCHERS",
             {"telegram": tg_cls},
         ),
-        patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
     ):
         session_cm.return_value.__aenter__ = AsyncMock(return_value=db_session)
         session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
@@ -187,9 +187,9 @@ async def test_worker_no_op_when_no_pending(db_session):
     tg_cls = MagicMock(return_value=fake_tg)
 
     with (
-        patch("app.services.notifications.worker.async_session") as session_cm,
+        patch("courtpay.services.notifications.worker.async_session") as session_cm,
         patch.dict(
-            "app.services.notifications.worker.CHANNEL_DISPATCHERS",
+            "courtpay.services.notifications.worker.CHANNEL_DISPATCHERS",
             {"telegram": tg_cls},
         ),
     ):

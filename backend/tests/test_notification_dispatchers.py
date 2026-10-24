@@ -12,11 +12,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from app.models.notification import Notification
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.models.agents import TelegramLink
-from app.services.notifications.dispatchers import (
+from courtpay.models.notification import Notification
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.models.agents import TelegramLink
+from courtpay.services.notifications.dispatchers import (
     InAppDispatcher,
     TelegramDispatcher,
     EmailDispatcher,
@@ -85,7 +85,7 @@ async def test_telegram_dispatch_succeeds_when_member_linked(db_session):
     mock_resp.status_code = 200
 
     with (
-        patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
     ):
         mock_post.return_value = mock_resp
@@ -101,7 +101,7 @@ async def test_telegram_dispatch_raises_when_bot_token_missing(db_session):
         db_session,
         delivery_status={"telegram": {"status": "pending"}},
     )
-    with patch("app.config.settings.TELEGRAM_BOT_TOKEN", None):
+    with patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", None):
         with pytest.raises(RuntimeError, match="TELEGRAM_BOT_TOKEN"):
             await TelegramDispatcher(db_session).dispatch(notif)
 
@@ -125,7 +125,7 @@ async def test_telegram_dispatch_raises_when_member_not_linked(db_session):
         member_id=member_id,
         delivery_status={"telegram": {"status": "pending"}},
     )
-    with patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"):
+    with patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"):
         with pytest.raises(RuntimeError, match="telegram link"):
             await TelegramDispatcher(db_session).dispatch(notif)
 
@@ -157,7 +157,7 @@ async def test_telegram_dispatch_raises_on_non_200_response(db_session):
     mock_resp.text = "bad request"
 
     with (
-        patch("app.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
     ):
         mock_post.return_value = mock_resp
@@ -191,8 +191,8 @@ async def test_email_dispatch_succeeds_when_user_has_email(db_session):
     )
 
     with (
-        patch("app.config.settings.EMAIL_ENABLED", True),
-        patch("app.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("courtpay.config.settings.EMAIL_ENABLED", True),
+        patch("courtpay.config.settings.SMTP_HOST", "smtp.example.com"),
     ):
         dispatcher = EmailDispatcher(db_session)
         dispatcher._send_sync = MagicMock()  # block SMTP
@@ -208,7 +208,7 @@ async def test_email_dispatch_raises_when_disabled(db_session):
         db_session,
         delivery_status={"email": {"status": "pending"}},
     )
-    with patch("app.config.settings.EMAIL_ENABLED", False):
+    with patch("courtpay.config.settings.EMAIL_ENABLED", False):
         with pytest.raises(RuntimeError, match="email disabled"):
             await EmailDispatcher(db_session).dispatch(notif)
 
@@ -222,8 +222,8 @@ async def test_email_dispatch_raises_when_member_missing(db_session):
         delivery_status={"email": {"status": "pending"}},
     )
     with (
-        patch("app.config.settings.EMAIL_ENABLED", True),
-        patch("app.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("courtpay.config.settings.EMAIL_ENABLED", True),
+        patch("courtpay.config.settings.SMTP_HOST", "smtp.example.com"),
     ):
         with pytest.raises(RuntimeError, match="has no linked user"):
             await EmailDispatcher(db_session).dispatch(notif)

@@ -12,13 +12,13 @@
 
 ### T10.1 — Create `<EmptyState>` primitive
 
-`frontend/components/ui/empty-state.tsx`:
+`frontend/lib/ui/empty-state.tsx`:
 
 ```tsx
 "use client";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/lib/ui/button";
 
 interface EmptyStateProps {
   icon: LucideIcon;

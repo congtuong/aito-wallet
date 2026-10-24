@@ -11,9 +11,9 @@ from datetime import datetime
 import pytest
 from sqlalchemy import select
 
-from app.models.notification import Notification
-from app.models.tenant_member import TenantMember
-from app.services.notifications.outbox import NotificationOutbox
+from courtpay.models.notification import Notification
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.notifications.outbox import NotificationOutbox
 
 
 @pytest.mark.asyncio

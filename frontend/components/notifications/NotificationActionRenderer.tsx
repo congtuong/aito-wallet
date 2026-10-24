@@ -5,11 +5,11 @@ import gsap from 'gsap';
 import { NotificationActionFactory } from './NotificationActionFactory';
 import { E } from '@/lib/motion/tokens';
 import type { NotificationActionProps } from './types';
-import type { NotificationResponse } from '@/lib/types';
+import type { NotificationResponse } from '@/components/notifications/types/notification';
 import { notificationApi } from '@/lib/api';
-import { useLocale } from '@/lib/locale-context';
+import { useLocale } from '@/components/members/context/locale-context';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/members/ui/button';
 import { Loader2 } from 'lucide-react';
 import { useState, useCallback } from 'react';
 

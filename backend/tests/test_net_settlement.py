@@ -13,11 +13,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.settlement import SettlementBatch, settlement_batch_transfers
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.services.debt_calculation.service import DebtCalculationService
-from app.services.settlements.service import SettlementService
+from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.services.debt_calculation.service import DebtCalculationService
+from courtpay.services.settlements.service import SettlementService
 
 
 # --- Helpers ---

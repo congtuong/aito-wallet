@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.agent.routing import (
+from courtpay_agents.agent.routing import (
     READ_ONLY_TOOLS,
     is_continuation,
     is_lookup,
@@ -144,7 +144,7 @@ def test_a_lookup_message_is_recognised():
 
 def test_the_fallback_tools_are_all_mcp_tools():
     """A name the server does not offer takes the whole tool list down."""
-    from app.agent.tools.mcp_catalog import available_tool_names
+    from courtpay_agents.agent.tools.mcp_catalog import available_tool_names
 
     catalogue = available_tool_names()
     if not catalogue:

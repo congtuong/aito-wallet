@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.agent.execution.reflection import (
+from courtpay_agents.agent.execution.reflection import (
     _extract_user_intent,
     _summarize_tool_calls,
     reflect_on_run,

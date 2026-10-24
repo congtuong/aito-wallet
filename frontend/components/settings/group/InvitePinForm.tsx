@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { PinInput } from "@/components/ui/pin-input";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { tenantApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { TenantResponse } from "@/lib/types";
+import { PinInput } from "@/components/settings/ui/pin-input";
+import { Button } from "@/components/members/ui/button";
+import { Label } from "@/components/settings/ui/label";
+import { tenantApi } from "@/components/settings/api/tenant";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { TenantResponse } from "@/components/settings/types/tenant";
 
 interface InvitePinFormProps {
   tenant: TenantResponse;

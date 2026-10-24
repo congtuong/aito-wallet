@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { D, E } from "@/lib/motion/tokens";
-import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
 
 interface Props {
   value: number;

@@ -1,12 +1,12 @@
 import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
-from app.database import get_db
-from app.main import app
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.cash_out import CashOut
-from app.shared.dependencies import get_tenant_member
+from courtpay.database import get_db
+from courtpay.main import app
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.cash_out import CashOut
+from courtpay.shared.dependencies import get_tenant_member
 
 @pytest.mark.asyncio
 async def test_update_cash_out_with_line_items_router(db_session):

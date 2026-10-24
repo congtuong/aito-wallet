@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowDownLeft, ArrowUpRight, TrendingUp, Users } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { ReportSummary } from "@/lib/types";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { ReportSummary } from "@/components/dashboard/types/report";
 
 interface ThisMonthStatsProps {
   reportSummary: ReportSummary | null;

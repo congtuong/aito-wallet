@@ -4,17 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
-import { tenantApi, memberApi } from "@/lib/api";
+import { tenantApi } from "@/components/settings/api/tenant";
+import { memberApi } from "@/components/members/api/member";
+import type { TenantResponse } from "@/components/settings/types/tenant";
 import type {
-  TenantResponse,
   AISettings,
   AIProvider,
-  TelegramStatusResponse,
-  MemberResponse,
-} from "@/lib/types";
-import { useLocale } from "@/lib/locale-context";
-import { useAuth } from "@/lib/auth";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
+} from "@/components/settings/types/ai-settings";
+import type { TelegramStatusResponse } from "@/components/settings/types/telegram";
+import type { MemberResponse } from "@/components/members/types/member";
+import { useLocale } from "@/components/members/context/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import {
   SettingsGroupView,
   SettingsAiView,

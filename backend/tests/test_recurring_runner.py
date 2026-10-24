@@ -2,9 +2,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.recurring_cash_out import RecurringCashOut
-from app.models.tenant_member import TenantMember
-from app.services.recurring.service import RecurringService
+from courtpay.models.recurring_cash_out import RecurringCashOut
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.recurring.service import RecurringService
 
 @pytest.mark.asyncio
 async def test_list_due_recurring_expenses(db_session: AsyncSession):

@@ -5,7 +5,7 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.session import (
+from courtpay_agents.agent.session import (
     create_new_session,
     delete_session,
     get_or_create_session,

@@ -4,10 +4,10 @@ import { useState } from "react";
 import { Link2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import { shareTokenApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import { buildMemberPinLink } from "@/lib/member-pin-link";
+import { useLocale } from "@/components/members/context/locale-context";
+import { buildMemberPinLink } from "@/components/members/helpers/member-pin-link";
 
 interface Props {
   tenantId: string;

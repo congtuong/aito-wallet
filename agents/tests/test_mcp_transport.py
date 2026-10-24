@@ -2,7 +2,7 @@
 import os
 from unittest.mock import MagicMock
 
-from app.config import Settings
+from courtpay_agents.config import Settings
 
 
 class TestMCPTransportConfig:
@@ -47,14 +47,14 @@ class TestMCPTransportConfig:
         from unittest.mock import AsyncMock, patch
 
         # Mock the MCPTools class to capture initialization arguments
-        with patch("app.agent.factory.MCPTools") as mock_mcp_tools, \
-             patch("app.agent.factory.create_model", return_value=MagicMock()), \
-             patch("app.agent.factory.get_agno_db", return_value=MagicMock()), \
-             patch("app.agent.factory.Agent", return_value=MagicMock()), \
-             patch("app.agent.factory.resolve_api_key", new=AsyncMock(return_value=None)):
+        with patch("courtpay_agents.agent.factory.MCPTools") as mock_mcp_tools, \
+             patch("courtpay_agents.agent.factory.create_model", return_value=MagicMock()), \
+             patch("courtpay_agents.agent.factory.get_agno_db", return_value=MagicMock()), \
+             patch("courtpay_agents.agent.factory.Agent", return_value=MagicMock()), \
+             patch("courtpay_agents.agent.factory.resolve_api_key", new=AsyncMock(return_value=None)):
             mock_mcp_tools.return_value = MagicMock()
 
-            from app.agent.factory import create_agent
+            from courtpay_agents.agent.factory import create_agent
 
             asyncio.run(
                 create_agent(

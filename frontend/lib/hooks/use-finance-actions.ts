@@ -3,7 +3,9 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { paymentApi, transferApi } from "@/lib/api";
-import type { MemberResponse, PaymentResponse, TransferResponse } from "@/lib/types";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { PaymentResponse } from "@/components/transactions/types/payment";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 // useFinanceActions owns the per-transfer action handlers (approve / reject /
 // request review / delete) plus a shared `isProcessing` flag and confirmation

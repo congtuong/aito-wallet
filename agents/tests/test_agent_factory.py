@@ -6,10 +6,10 @@ import pytest
 
 from agno.guardrails import PromptInjectionGuardrail
 
-from app.agent.factory import create_agent
-from app.agent.prompts import SYSTEM_PROMPT
-from app.auth_context import auth_token_var
-from app.config import settings
+from courtpay_agents.agent.factory import create_agent
+from courtpay_agents.agent.prompts import SYSTEM_PROMPT
+from courtpay_agents.auth_context import auth_token_var
+from courtpay_agents.config import settings
 
 
 @pytest.mark.asyncio
@@ -27,9 +27,9 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
     mock_agent.session_state = {"tenant_id": str(tenant_id), "member_id": str(member_id)}
     mock_agent.instructions = [SYSTEM_PROMPT]
 
-    with patch("app.agent.factory.create_model", return_value=mock_model), \
-         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
-         patch("app.agent.factory.Agent", return_value=mock_agent) as mock_agent_cls:
+    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent) as mock_agent_cls:
 
         agent = await create_agent(
             session_id=session_id,
@@ -89,9 +89,9 @@ async def test_create_agent_without_user_api_key(db_session, mock_mcp_tools, ten
     mock_agent = Mock()
     mock_agent.session_id = session_id
 
-    with patch("app.agent.factory.create_model", return_value=mock_model), \
-         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
-         patch("app.agent.factory.Agent", return_value=mock_agent):
+    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent):
 
         agent = await create_agent(
             session_id=session_id,
@@ -113,11 +113,11 @@ async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id)
     mock_mcp_tools = Mock()
     mock_agent = Mock()
 
-    with patch("app.agent.factory.create_model", return_value=mock_model), \
-         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
-         patch("app.agent.factory.Agent", return_value=mock_agent):
+    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
+         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent):
 
-        from app.config import settings
+        from courtpay_agents.config import settings
 
         await create_agent(
             session_id=session_id,
@@ -142,9 +142,9 @@ async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant
     mock_agent = Mock()
     mock_agent.instructions = [SYSTEM_PROMPT]
 
-    with patch("app.agent.factory.create_model", return_value=mock_model), \
-         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
-         patch("app.agent.factory.Agent", return_value=mock_agent):
+    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent):
 
         agent = await create_agent(
             session_id=session_id,
@@ -203,9 +203,9 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
     mock_mcp_tools = Mock()
     mock_agent = Mock()
 
-    with patch("app.agent.factory.create_model", return_value=mock_model), \
-         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
-         patch("app.agent.factory.Agent", return_value=mock_agent):
+    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
+         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent):
 
         await create_agent(
             session_id=session_id,
@@ -237,9 +237,9 @@ async def test_create_agent_forwards_authorization_header_when_available(db_sess
 
     token = auth_token_var.set("jwt-token")
     try:
-        with patch("app.agent.factory.create_model", return_value=mock_model), \
-             patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
-             patch("app.agent.factory.Agent", return_value=mock_agent):
+        with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+             patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools) as mock_mcp_cls, \
+             patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent):
 
             await create_agent(
                 session_id=session_id,
@@ -263,10 +263,10 @@ async def test_create_agent_uses_agno_database_storage(db_session, mock_mcp_tool
     mock_agent = Mock()
     mock_agno_db = Mock()
 
-    with patch("app.agent.factory.create_model", return_value=mock_model), \
-         patch("app.agent.factory.MCPTools", return_value=mock_mcp_tools), \
-         patch("app.agent.factory.get_agno_db", return_value=mock_agno_db), \
-         patch("app.agent.factory.Agent", return_value=mock_agent) as mock_agent_cls:
+    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
+         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools), \
+         patch("courtpay_agents.agent.factory.get_agno_db", return_value=mock_agno_db), \
+         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent) as mock_agent_cls:
 
         await create_agent(
             session_id=session_id,

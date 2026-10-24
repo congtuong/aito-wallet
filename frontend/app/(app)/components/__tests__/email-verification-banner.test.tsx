@@ -7,12 +7,12 @@ const mockResendCode = jest.fn();
 
 // Stable holder so jest.mock factories (closed over `() => useAuthHolder.value`)
 // always read the latest value. Avoids cross-test mock-state pollution
-// when other test files in the suite mock `@/lib/auth` differently.
+// when other test files in the suite mock `@/components/cash-out/context/auth` differently.
 const useAuthHolder: { value: ReturnType<typeof Object> } = {
   value: { user: null, isLoading: false },
 };
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: () => useAuthHolder.value,
 }));
 
@@ -30,7 +30,7 @@ jest.mock("@/lib/api", () => {
   };
 });
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string, vars?: Record<string, unknown>) => {
       const dict: Record<string, string> = {

@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge'
+import { Badge } from '@/components/members/ui/badge'
 import { formatVnd } from '@/lib/api'
 
 interface BalanceBadgeProps {

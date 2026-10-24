@@ -3,11 +3,11 @@
 import { useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
-import { tenantApi } from "@/lib/api";
-import type { TenantListResponse } from "@/lib/types";
-import { Button } from "@/components/ui/button";
-import { shouldShowCopilotPanel } from "@/lib/copilot-panel";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { tenantApi } from "@/components/settings/api/tenant";
+import type { TenantListResponse } from "@/components/settings/types/tenant";
+import { Button } from "@/components/members/ui/button";
+import { shouldShowCopilotPanel } from "@/lib/copilot/copilot-panel";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +15,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/components/parts/ui/dropdown-menu";
 import { Menu, LogOut, User, Trophy, Building2, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -37,17 +37,17 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-import { QuickActionProvider } from "@/lib/quick-action-context";
+import { QuickActionProvider } from "@/components/parts/context/quick-action-context";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 
 import { NotificationPopover } from "@/components/NotificationPopover";
 import {
   CopilotSessionProvider,
   useCopilotSession,
-} from "@/lib/copilot-session-context";
+} from "@/lib/context/copilot-session-context";
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
-import { useLocale } from "@/lib/locale-context";
-import { allNavItems } from "@/lib/nav-config";
+import { useLocale } from "@/components/members/context/locale-context";
+import { allNavItems } from "@/lib/helpers/nav-config";
 import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import { PageTransition } from "@/components/motion/PageTransition";
 import { EmailVerificationBanner } from "./components/EmailVerificationBanner";

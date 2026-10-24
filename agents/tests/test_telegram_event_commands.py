@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.event import Event
-from app.telegram_bot.event_commands import (
+from courtpay_agents.models.event import Event
+from courtpay_agents.telegram_bot.event_commands import (
     handle_event,
     handle_events,
     handle_events_week,
 )
-from app.telegram_bot.event_views import (
+from courtpay_agents.telegram_bot.event_views import (
     event_detail_url,
     format_event_card,
     format_event_list,
@@ -136,8 +136,8 @@ async def test_event_unlinked_member():
     ctx = MagicMock()
     ctx.args = [str(uuid.uuid4())]
     fake_db = AsyncMock()
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         new=AsyncMock(return_value=None),
     ):
         mock_get_db.return_value = _async_iter([fake_db])
@@ -163,8 +163,8 @@ async def test_event_renders_card_and_button_for_matching_tenant():
     async def fake_get_linked_member(db, telegram_user_id):
         return info
 
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         side_effect=fake_get_linked_member,
     ):
         mock_get_db.return_value = _async_iter([fake_db])
@@ -193,8 +193,8 @@ async def test_event_rejects_other_tenant_event():
     async def fake_get_linked_member(db, telegram_user_id):
         return info
 
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         side_effect=fake_get_linked_member,
     ):
         mock_get_db.return_value = _async_iter([fake_db])
@@ -220,8 +220,8 @@ async def test_events_empty_list_message():
     async def fake_get_linked_member(db, telegram_user_id):
         return info
 
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         side_effect=fake_get_linked_member,
     ):
         mock_get_db.return_value = _async_iter([fake_db])
@@ -247,8 +247,8 @@ async def test_events_renders_list_and_button():
     async def fake_get_linked_member(db, telegram_user_id):
         return info
 
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         side_effect=fake_get_linked_member,
     ):
         mock_get_db.return_value = _async_iter([fake_db])
@@ -278,8 +278,8 @@ async def test_events_week_filters_within_window():
     async def fake_get_linked_member(db, telegram_user_id):
         return info
 
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         side_effect=fake_get_linked_member,
     ):
         mock_get_db.return_value = _async_iter([fake_db])

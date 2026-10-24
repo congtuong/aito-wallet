@@ -5,7 +5,7 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/t/tenant-1/dashboard',
 }))
 
-jest.mock('@/lib/locale-context', () => ({
+jest.mock('@/components/members/context/locale-context', () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dictionary: Record<string, string> = {
@@ -36,7 +36,7 @@ jest.mock('next/link', () => {
   return MockLink
 })
 
-jest.mock('@/lib/auth', () => ({
+jest.mock('@/components/cash-out/context/auth', () => ({
   useAuth: () => ({
     user: { id: 'user-1', name: 'John Doe', email: 'john@example.com' },
   }),

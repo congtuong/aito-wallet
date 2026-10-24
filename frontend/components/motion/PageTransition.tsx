@@ -3,7 +3,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { D, E, EXIT_RATIO } from "@/lib/motion/tokens";
-import { usePrefersReducedMotion } from "@/lib/hooks/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
 
 // motion-craft §8 reveal-safe: content visible by default; JS adds `from` state, animates back.
 export function PageTransition({ children }: { children: React.ReactNode }) {

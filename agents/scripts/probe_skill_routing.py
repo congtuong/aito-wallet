@@ -17,8 +17,8 @@ import time
 
 import litellm
 
-from app.agent.prompts import SYSTEM_PROMPT
-from app.config import settings
+from courtpay_agents.agent.prompts import SYSTEM_PROMPT
+from courtpay_agents.config import settings
 
 QUESTION = "Liệt kê các thành viên trong nhóm."
 

@@ -56,7 +56,7 @@ Same — but read share context from `useSearchParams()` (the page already does 
 'use client'
 import { useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/context/auth'
 import { getCookie } from '@/lib/api' // export getCookie
 
 export default function OAuthCallbackPage() {

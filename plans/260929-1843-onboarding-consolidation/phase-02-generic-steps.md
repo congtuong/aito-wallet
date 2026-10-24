@@ -35,10 +35,10 @@ empty after this phase and can be removed in a separate cleanup commit.
 ```tsx
 "use client";
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Input } from "@/lib/ui/input";
+import { Button } from "@/lib/ui/button";
 import { onboardingApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/lib/context/locale-context";
 
 interface Props {
   entry: "qr" | "invite";

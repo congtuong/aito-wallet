@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { User, Info, Landmark, Webhook } from "lucide-react";
-import { useAuth } from "@/lib/auth";
-import { useLocale } from "@/lib/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { useLocale } from "@/components/members/context/locale-context";
 import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
 import { AccountInfoForm } from "@/components/settings/profile/AccountInfoForm";
 import { AccountDetailsCard } from "@/components/settings/profile/AccountDetailsCard";

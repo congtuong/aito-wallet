@@ -12,15 +12,15 @@ import {
   Users as UsersIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { PaginationControls } from "@/components/ui/pagination-controls";
+import { Button } from "@/components/members/ui/button";
+import { Input } from "@/components/settings/ui/input";
+import { PaginationControls } from "@/components/finance/ui/pagination-controls";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/components/finance/ui/dialog";
 import { TabTransition } from "@/components/motion/TabTransition";
 import { SlideOver } from "@/components/motion/SlideOver";
 import { MembersListView } from "@/components/members/MembersListView";
@@ -34,12 +34,16 @@ import {
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
-import { useLocale } from "@/lib/locale-context";
-import { useAuth } from "@/lib/auth";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { memberApi, settlementApi, formatVnd, shareTokenApi } from "@/lib/api";
-import type { MemberResponse, DebtPair } from "@/lib/types";
+import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
+import { useLocale } from "@/components/members/context/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
+import { memberApi } from "@/components/members/api/member";
+import { settlementApi } from "@/components/members/api/settlement";
+import { formatVnd } from "@/lib/api/format";
+import { shareTokenApi } from "@/components/events/api/share-token";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { DebtPair } from "@/components/members/types/settlement";
 import { E } from "@/lib/motion/tokens";
 
 type View = "list" | "balances";

@@ -20,11 +20,11 @@ jest.mock("@/lib/api", () => ({
   },
 }));
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: () => ({ user: null }),
 }));
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {
@@ -97,9 +97,7 @@ describe("/t/new", () => {
       });
     });
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith(
-        "/t/tenant-42/telegram-link",
-      );
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/telegram-link");
     });
   });
 

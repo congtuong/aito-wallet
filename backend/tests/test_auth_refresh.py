@@ -1,9 +1,9 @@
 import uuid
 import pytest
-from app.auth.jwt import verify_token
-from app.models.user import User
-from app.services.auth.service import AuthService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.auth.jwt import verify_token
+from courtpay.models.user import User
+from courtpay.services.auth.service import AuthService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 @pytest.mark.asyncio
 class TestAuthRefresh:
@@ -75,7 +75,7 @@ class TestAuthRefresh:
             await service.refresh(access_token)
 
     async def test_refresh_accepts_legacy_refresh_token_when_password_version_is_zero(self, db_session):
-        from app.auth.jwt import create_token
+        from courtpay.auth.jwt import create_token
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)

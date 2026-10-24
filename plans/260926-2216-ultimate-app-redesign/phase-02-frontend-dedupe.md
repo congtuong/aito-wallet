@@ -64,7 +64,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { tenantApi } from "@/lib/api";
 import type { TenantResponse } from "@/lib/types";
-import { getLastTenantId, saveLastTenantId } from "@/lib/storage";
+import { getLastTenantId, saveLastTenantId } from "@/lib/context/storage";
 
 export function useCurrentTenant(tenants: TenantResponse[], hasLoadedTenants: boolean) {
   const pathname = usePathname();
@@ -133,7 +133,7 @@ Audit which is canonical:
 
 **Decision rule**: CopilotSidePanel = primary surface for all routes. Drop `DynamicIslandCopilot` and `CopilotChat` from `(app)/layout.tsx`. Keep `CopilotChat` for `/chat` page only.
 
-Update `lib/copilot-panel.ts` (the `shouldShowCopilotPanel` function) to keep one surface per route.
+Update `lib/copilot/copilot-panel.ts` (the `shouldShowCopilotPanel` function) to keep one surface per route.
 
 ---
 

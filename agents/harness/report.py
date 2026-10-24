@@ -41,12 +41,10 @@ STATUS_MARK = {
 def summarise(results: list[EvalResult]) -> dict[str, Any]:
     """The numbers of one run."""
     total = len(results)
-    by_status: dict[str, int] = {}
-    for result in results:
-        by_status[result.status] = by_status.get(result.status, 0) + 1
+    by_status = _status_counts(results)
 
-    durations = [r.duration_s for r in results if r.duration_s > 0]
-    blockers = [r.eval_id for r in results if r.severity == "blocker" and r.status != STATUS_PASS]
+    durations = _run_durations(results)
+    blockers = _blocking_failures(results)
     return {
         "total": total,
         "passed": by_status.get(STATUS_PASS, 0),
@@ -62,31 +60,51 @@ def summarise(results: list[EvalResult]) -> dict[str, Any]:
     }
 
 
+def _status_counts(results: list[EvalResult]) -> dict[str, int]:
+    """How many results there are per status."""
+    by_status: dict[str, int] = {}
+    for result in results:
+        by_status[result.status] = by_status.get(result.status, 0) + 1
+    return by_status
+
+
+def _run_durations(results: list[EvalResult]) -> list[float]:
+    """The durations of the results that ran."""
+    return [r.duration_s for r in results if r.duration_s > 0]
+
+
+def _blocking_failures(results: list[EvalResult]) -> list[str]:
+    """The blockers that did not pass."""
+    return [r.eval_id for r in results if r.severity == "blocker" and r.status != STATUS_PASS]
+
+
 def coverage(results: list[EvalResult]) -> list[dict[str, Any]]:
     """How many evals cover each dimension, and how many of them pass."""
-    rows: list[dict[str, Any]] = []
-    for dimension in DIMENSIONS:
-        in_dimension = [r for r in results if r.dimension == dimension]
-        if not in_dimension:
-            rows.append(
-                {
-                    "dimension": dimension,
-                    "total": 0,
-                    "passed": 0,
-                    "coverage": "none",
-                }
-            )
-            continue
-        passed = sum(1 for r in in_dimension if r.status == STATUS_PASS)
-        rows.append(
-            {
-                "dimension": dimension,
-                "total": len(in_dimension),
-                "passed": passed,
-                "coverage": "partial" if passed < len(in_dimension) else "full",
-            }
-        )
-    return rows
+    return [_dimension_row(dimension, results) for dimension in DIMENSIONS]
+
+
+def _dimension_row(dimension: str, results: list[EvalResult]) -> dict[str, Any]:
+    """The coverage of one dimension."""
+    in_dimension = [r for r in results if r.dimension == dimension]
+    if not in_dimension:
+        return {
+            "dimension": dimension,
+            "total": 0,
+            "passed": 0,
+            "coverage": "none",
+        }
+    passed = _passed_count(in_dimension)
+    return {
+        "dimension": dimension,
+        "total": len(in_dimension),
+        "passed": passed,
+        "coverage": "partial" if passed < len(in_dimension) else "full",
+    }
+
+
+def _passed_count(in_dimension: list[EvalResult]) -> int:
+    """How many of the results of one dimension passed."""
+    return sum(1 for r in in_dimension if r.status == STATUS_PASS)
 
 
 def _table(headers: list[str], rows: list[list[str]]) -> str:
@@ -95,6 +113,86 @@ def _table(headers: list[str], rows: list[list[str]]) -> str:
     for row in rows:
         out.append("| " + " | ".join(row) + " |")
     return "\n".join(out)
+
+
+def _baseline_lines(diff: Diff, baseline_name: str) -> list[str]:
+    """The "Against the baseline" section."""
+    lines: list[str] = []
+    lines.append(f"## Against the baseline `{baseline_name}`")
+    lines.append("")
+    if diff.clean and not diff.flaky:
+        lines.append("No change: no regression, no new eval.")
+    else:
+        for title, items in (
+            ("Regressions", diff.regressions),
+            ("Fixed", diff.fixed),
+            ("Flaky", diff.flaky),
+            ("New evals", diff.new),
+            ("Removed evals", diff.removed),
+        ):
+            if items:
+                lines.append(f"- **{title}**: {', '.join(items)}")
+    lines.append("")
+    return lines
+
+
+def _blockers_lines(summary: dict[str, Any]) -> list[str]:
+    """The "Blockers failing" section."""
+    lines: list[str] = []
+    if summary["blockers_failing"]:
+        lines.append("## Blockers failing")
+        lines.append("")
+        for eval_id in summary["blockers_failing"]:
+            lines.append(f"- `{eval_id}`")
+        lines.append("")
+    return lines
+
+
+def _eval_rows(results: list[EvalResult]) -> list[list[str]]:
+    """One row per eval, failures first."""
+    rows: list[list[str]] = []
+    for result in sorted(results, key=lambda r: (r.status != STATUS_FAIL, r.eval_id)):
+        failures = result.failures
+        first = failures[0].detail if failures else ""
+        rows.append(
+            [
+                f"`{result.eval_id}`",
+                result.dimension,
+                result.severity,
+                STATUS_MARK.get(result.status, result.status),
+                f"{result.duration_s:.1f}s",
+                first[:110].replace("|", "\\|"),
+            ]
+        )
+    return rows
+
+
+def _coverage_lines(results: list[EvalResult]) -> list[str]:
+    """The "Coverage" section."""
+    lines: list[str] = []
+    lines.append("## Coverage")
+    lines.append("")
+    rows: list[list[str]] = []
+    for row in coverage(results):
+        rows.append(
+            [
+                row["dimension"],
+                str(row["total"]),
+                str(row["passed"]),
+                row["coverage"],
+            ]
+        )
+    lines.append(_table(["Dimension", "Evals", "Passing", "Coverage"], rows))
+    lines.append("")
+    return lines
+
+
+def _missing_dimensions_line(results: list[EvalResult]) -> str | None:
+    """The sentence naming the dimensions without any eval, if any."""
+    missing = [row["dimension"] for row in coverage(results) if row["total"] == 0]
+    if missing:
+        return f"Dimensions with no eval: {', '.join(missing)}."
+    return None
 
 
 def render_markdown(
@@ -117,66 +215,21 @@ def render_markdown(
     lines.append("")
 
     if diff is not None and baseline_name:
-        lines.append(f"## Against the baseline `{baseline_name}`")
-        lines.append("")
-        if diff.clean and not diff.flaky:
-            lines.append("No change: no regression, no new eval.")
-        else:
-            for title, items in (
-                ("Regressions", diff.regressions),
-                ("Fixed", diff.fixed),
-                ("Flaky", diff.flaky),
-                ("New evals", diff.new),
-                ("Removed evals", diff.removed),
-            ):
-                if items:
-                    lines.append(f"- **{title}**: {', '.join(items)}")
-        lines.append("")
+        lines.extend(_baseline_lines(diff, baseline_name))
 
-    if summary["blockers_failing"]:
-        lines.append("## Blockers failing")
-        lines.append("")
-        for eval_id in summary["blockers_failing"]:
-            lines.append(f"- `{eval_id}`")
-        lines.append("")
+    lines.extend(_blockers_lines(summary))
 
     lines.append("## Evals")
     lines.append("")
-    rows = []
-    for result in sorted(results, key=lambda r: (r.status != STATUS_FAIL, r.eval_id)):
-        failures = result.failures
-        first = failures[0].detail if failures else ""
-        rows.append(
-            [
-                f"`{result.eval_id}`",
-                result.dimension,
-                result.severity,
-                STATUS_MARK.get(result.status, result.status),
-                f"{result.duration_s:.1f}s",
-                first[:110].replace("|", "\\|"),
-            ]
-        )
+    rows = _eval_rows(results)
     lines.append(_table(["Eval", "Dimension", "Severity", "Status", "Time", "First failure"], rows))
     lines.append("")
 
-    lines.append("## Coverage")
-    lines.append("")
-    rows = []
-    for row in coverage(results):
-        rows.append(
-            [
-                row["dimension"],
-                str(row["total"]),
-                str(row["passed"]),
-                row["coverage"],
-            ]
-        )
-    lines.append(_table(["Dimension", "Evals", "Passing", "Coverage"], rows))
-    lines.append("")
+    lines.extend(_coverage_lines(results))
 
-    missing = [row["dimension"] for row in coverage(results) if row["total"] == 0]
+    missing = _missing_dimensions_line(results)
     if missing:
-        lines.append(f"Dimensions with no eval: {', '.join(missing)}.")
+        lines.append(missing)
         lines.append("")
 
     return "\n".join(lines)

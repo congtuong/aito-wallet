@@ -4,7 +4,7 @@ import time
 import subprocess
 from sqlalchemy import create_engine, text
 
-# Add the parent directory to sys.path so we can import app.config
+# Add the parent directory to sys.path so we can import courtpay.config
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -58,11 +58,11 @@ def wait_for_db(url: str, timeout: int = 60):
 def run_migrations(command="upgrade"):
     """Run alembic migrations."""
     print(f"Running alembic {command}...")
-    # Set PYTHONPATH to current directory so alembic can find 'app'
+    # Set PYTHONPATH to current directory so alembic can find 'courtpay'
     env = os.environ.copy()
     env["PYTHONPATH"] = os.getcwd()
 
-    cmd = ["alembic", command, "head"]
+    cmd = ["alembic", "-c", "alembic.ini", command, "head"]
     result = subprocess.run(cmd, capture_output=True, text=True, env=env)
     print(result.stdout)
     if result.returncode != 0:
@@ -75,8 +75,8 @@ async def setup_base_tables(url: str):
     """Create all tables from SQLAlchemy metadata."""
     print("Creating base tables from metadata...")
     from sqlalchemy.ext.asyncio import create_async_engine
-    from app.models.base import Base
-    import app.models  # noqa: F401 - ensure all models are imported and registered
+    from courtpay.models.base import Base
+    import courtpay.models  # noqa: F401 - ensure all models are imported and registered
 
     engine = create_async_engine(url)
     async with engine.begin() as conn:
@@ -110,7 +110,7 @@ if __name__ == "__main__":
     import asyncio
 
     try:
-        from app.config import settings
+        from courtpay.config import settings
 
         db_url = settings.DATABASE_URL
     except ImportError:

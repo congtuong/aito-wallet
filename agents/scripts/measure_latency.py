@@ -16,8 +16,8 @@ import uuid
 
 from sqlalchemy import text
 
-from app.agent.factory import create_agent
-from app.database import async_session_maker
+from courtpay_agents.agent.factory import create_agent
+from courtpay_agents.database import async_session_maker
 
 SCENARIOS = [
     "How much money does each member owe right now? Give me a short summary.",
@@ -40,6 +40,21 @@ async def _owner_member(db):
     return str(row[0]), str(row[1])
 
 
+def _print_scenario(index: int, question: str, elapsed: float, result) -> None:
+    """Print the metrics of one scenario run."""
+    print(f"\n=== scenario {index + 1}: {question}")
+    print(f"wall clock: {elapsed:.2f}s")
+    metrics = getattr(result, "metrics", None)
+    if metrics:
+        print(f"metrics: {metrics}")
+    for tool in getattr(result, "tools", None) or []:
+        name = getattr(tool, "tool_name", "?")
+        tool_time = getattr(tool, "elapsed_time", None)
+        print(f"tool: {name} ({tool_time}s)")
+    content = getattr(result, "content", "") or ""
+    print(f"answer: {content[:400]}")
+
+
 async def main() -> None:
     async with async_session_maker() as db:
         tenant_id, member_id = await _owner_member(db)
@@ -55,17 +70,7 @@ async def main() -> None:
             result = await agent.arun(question)
             elapsed = time.perf_counter() - started
 
-            print(f"\n=== scenario {index + 1}: {question}")
-            print(f"wall clock: {elapsed:.2f}s")
-            metrics = getattr(result, "metrics", None)
-            if metrics:
-                print(f"metrics: {metrics}")
-            for tool in getattr(result, "tools", None) or []:
-                name = getattr(tool, "tool_name", "?")
-                tool_time = getattr(tool, "elapsed_time", None)
-                print(f"tool: {name} ({tool_time}s)")
-            content = getattr(result, "content", "") or ""
-            print(f"answer: {content[:400]}")
+            _print_scenario(index, question, elapsed, result)
 
 
 if __name__ == "__main__":

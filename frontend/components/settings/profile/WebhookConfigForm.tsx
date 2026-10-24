@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Eye, EyeOff, RefreshCw } from "lucide-react";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { webhookSecretApi } from "@/lib/api";
+import { Label } from "@/components/settings/ui/label";
+import { Input } from "@/components/settings/ui/input";
+import { Button } from "@/components/members/ui/button";
+import { Separator } from "@/components/settings/ui/separator";
+import { webhookSecretApi } from "@/components/settings/api/webhook-secret";
 
 interface WebhookConfigFormProps {
   userId: string;

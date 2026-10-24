@@ -11,9 +11,9 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
 
 
 @pytest.mark.asyncio
@@ -21,7 +21,7 @@ async def test_user_phone_already_e164_passthrough(db_session: AsyncSession):
     user = User(
         id=uuid.uuid4(),
         email="alice@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         phone="+84912345678",
     )
     assert user.phone == "+84912345678"
@@ -32,7 +32,7 @@ async def test_user_phone_raw_form_normalized(db_session: AsyncSession):
     user = User(
         id=uuid.uuid4(),
         email="bob@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         phone="0912345678",
     )
     assert user.phone == "+84912345678"
@@ -43,7 +43,7 @@ async def test_user_phone_with_separators(db_session: AsyncSession):
     user = User(
         id=uuid.uuid4(),
         email="carol@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         phone="091 234 5678",
     )
     assert user.phone == "+84912345678"
@@ -54,7 +54,7 @@ async def test_user_phone_unparseable_collapsed_to_null(db_session: AsyncSession
     user = User(
         id=uuid.uuid4(),
         email="dave@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         phone="not-a-phone",
     )
     assert user.phone is None
@@ -65,7 +65,7 @@ async def test_user_phone_empty_string_collapsed_to_null(db_session: AsyncSessio
     user = User(
         id=uuid.uuid4(),
         email="eve@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         phone="",
     )
     assert user.phone is None
@@ -76,7 +76,7 @@ async def test_user_phone_none_preserved(db_session: AsyncSession):
     user = User(
         id=uuid.uuid4(),
         email="frank@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         phone=None,
     )
     assert user.phone is None
@@ -87,7 +87,7 @@ async def test_user_phone_setter_normalizes_each_assignment(db_session: AsyncSes
     user = User(
         id=uuid.uuid4(),
         email="grace@example.com",
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
     )
     user.phone = "0987654321"
     assert user.phone == "+84987654321"

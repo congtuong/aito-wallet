@@ -10,11 +10,11 @@ image-cash-out flow relies on:
 """
 from pathlib import Path
 
-from app.agent.prompts import SYSTEM_PROMPT
+from courtpay_agents.agent.prompts import SYSTEM_PROMPT
 
 
 # Image intake lives in module-expense as the unified expense flow.
-SKILL_PATH = Path(__file__).resolve().parents[1] / "app" / "agent" / "skills" / "module-expense" / "SKILL.md"
+SKILL_PATH = Path(__file__).resolve().parents[1] / "courtpay_agents" / "agent" / "skills" / "module-expense" / "SKILL.md"
 
 
 def test_expense_skill_file_exists() -> None:

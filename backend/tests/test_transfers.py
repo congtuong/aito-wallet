@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime
 import pytest
-from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.services.transfers.service import TransferService
+from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.services.transfers.service import TransferService
 
 
 async def _add_closed_cash_out(
@@ -257,10 +257,12 @@ async def test_list_transfers(db_session):
     transfers, total = await service.list(tenant_id)
     assert len(transfers) == 2
     assert total == 2
-    assert transfers[0].amount == 50_000
-    assert transfers[0].status == "completed"
-    assert transfers[1].amount == 30_000
-    assert transfers[1].status == "pending"
+    # Both transfers share a ``created_at`` (it is the transaction
+    # timestamp), so their relative order is decided by the tie-break,
+    # not by insertion. Assert the set, not the positions.
+    by_amount = {t.amount: t for t in transfers}
+    assert by_amount[50_000].status == "completed"
+    assert by_amount[30_000].status == "pending"
 
 
 @pytest.mark.asyncio
@@ -347,7 +349,7 @@ async def test_delete_webhook_settled_transfer_fails(db_session):
 
 @pytest.mark.asyncio
 async def test_delete_webhook_linked_transfer_fails(db_session):
-    from app.models.payment import PaymentWebhook
+    from courtpay.models.payment import PaymentWebhook
     tenant_id = uuid.uuid4()
     from_member_id = uuid.uuid4()
     to_member_id = uuid.uuid4()
@@ -396,3 +398,290 @@ async def test_delete_webhook_linked_transfer_fails(db_session):
     # Deleting a transfer linked to a payment webhook raises ValueError
     with pytest.raises(ValueError, match="Cannot delete a transfer linked to a payment webhook"):
         await service.delete(tenant_id, transfer.id)
+
+
+# --- Phase 01 (domain consolidation): update a transfer ---
+
+# MCP could update a manual transfer's amount, description, or status;
+# backend could not. The rules it carries over are pinned here: only
+# manual transfers are editable, the sender/receiver/admin may edit, and
+# a webhook-settled transfer is an immutable source of truth.
+
+
+async def _make_transfer_pair(db_session, *, role_a="member", role_b="member"):
+    tenant_id = uuid.uuid4()
+    member_a = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Sender",
+        role=role_a,
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    member_b = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Receiver",
+        role=role_b,
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add_all([member_a, member_b])
+    await db_session.flush()
+    return tenant_id, member_a, member_b
+
+
+@pytest.mark.asyncio
+async def test_sender_can_update_transfer_amount(db_session):
+    """The sender may change the amount of a manual transfer."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        description="Court",
+        created_by=sender.id,
+        status="pending",
+    )
+
+    updated = await service.update(
+        tenant_id=tenant_id,
+        transfer_id=transfer.id,
+        actor_member_id=sender.id,
+        amount=80_000,
+    )
+
+    assert updated.amount == 80_000
+
+
+@pytest.mark.asyncio
+async def test_receiver_can_update_transfer_description(db_session):
+    """The receiver may edit the description."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        description="Court",
+        created_by=sender.id,
+        status="pending",
+    )
+
+    updated = await service.update(
+        tenant_id=tenant_id,
+        transfer_id=transfer.id,
+        actor_member_id=receiver.id,
+        description="Court + shuttles",
+    )
+
+    assert updated.description == "Court + shuttles"
+
+
+@pytest.mark.asyncio
+async def test_admin_can_update_transfer(db_session):
+    """An admin may edit any transfer in the tenant."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+    admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Admin",
+        role="admin",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(admin)
+    await db_session.flush()
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    updated = await service.update(
+        tenant_id=tenant_id,
+        transfer_id=transfer.id,
+        actor_member_id=admin.id,
+        status="cancelled",
+    )
+
+    assert updated.status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_unrelated_member_cannot_update_transfer(db_session):
+    """A member with no stake in the transfer is refused."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+    outsider = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Outsider",
+        role="member",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(outsider)
+    await db_session.flush()
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="Access denied"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=outsider.id,
+            amount=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_webhook_settled_transfer_cannot_be_updated(db_session):
+    """A transfer a bank webhook settled is an immutable source of truth."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="completed",
+    )
+    transfer.settled_by_webhook_id = uuid.uuid4()
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="Only manual transfers can be updated"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=sender.id,
+            amount=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_non_positive_amount(db_session):
+    """An amount of zero or less is refused."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="greater than 0"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=sender.id,
+            amount=0,
+        )
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_unknown_status(db_session):
+    """An unknown status is refused rather than stored."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="Invalid status"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=sender.id,
+            status="teleported",
+        )
+
+
+@pytest.mark.asyncio
+async def test_update_to_completed_settles_paid_amount(db_session):
+    """Marking a transfer completed settles it — paid amount follows."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    updated = await service.update(
+        tenant_id=tenant_id,
+        transfer_id=transfer.id,
+        actor_member_id=sender.id,
+        status="completed",
+    )
+
+    assert updated.status == "completed"
+    assert updated.paid_amount == updated.amount
+    assert updated.completed_at is not None
+
+
+@pytest.mark.asyncio
+async def test_update_of_other_tenants_transfer_is_not_found(db_session):
+    """A transfer of another tenant is invisible from here."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+    other_tenant_id, other_sender, other_receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=other_tenant_id,
+        cash_out_id=None,
+        from_id=other_sender.id,
+        to_id=other_receiver.id,
+        amount=50_000,
+        created_by=other_sender.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="Transfer not found"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=sender.id,
+            amount=1,
+        )

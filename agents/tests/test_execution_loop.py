@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from ag_ui.core import RunAgentInput
 
-from app.agent.execution.loop import prepare_agent_run
+from courtpay_agents.agent.execution.loop import prepare_agent_run
 
 
 def _make_run_input(*, state: dict, content: str = "đồng ý") -> RunAgentInput:

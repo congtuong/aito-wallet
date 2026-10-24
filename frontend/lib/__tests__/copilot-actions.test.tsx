@@ -1,4 +1,4 @@
-import { COPILOT_ACTIONS } from '../copilot-actions'
+import { COPILOT_ACTIONS } from '../copilot/copilot-actions'
 
 describe('COPILOT_ACTIONS', () => {
   it('registers the bank transfer QR action', () => {

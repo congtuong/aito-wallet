@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.constants import ChatMemberStatus
 
-from app.models.event import Event
-from app.models.telegram_link import TelegramLink
-from app.models.tenant_telegram_group import TenantTelegramGroup
-from app.telegram_bot.notifications import (
+from courtpay_agents.models.event import Event
+from courtpay_agents.models.telegram_link import TelegramLink
+from courtpay_agents.models.tenant_telegram_group import TenantTelegramGroup
+from courtpay_agents.telegram_bot.notifications import (
     notify_event_attendees,
     notify_event_closed,
     notify_event_created,
@@ -78,7 +78,7 @@ async def _patch_db(db_session):
     async def _gen():
         yield db_session
 
-    return patch("app.telegram_bot.notifications.get_db", _gen)
+    return patch("courtpay_agents.telegram_bot.notifications.get_db", _gen)
 
 
 def _scalar_result(value):
@@ -113,7 +113,7 @@ async def test_notify_created_fans_out_to_all_groups_and_dms_when_no_groups():
     )
 
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
     ), await _patch_db(db):
         await notify_event_created(event.id)
@@ -157,7 +157,7 @@ async def test_notify_skips_dm_when_member_in_any_group():
     fake_app.bot.get_chat_member.side_effect = fake_get_member
 
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
     ), await _patch_db(db):
         await notify_event_created(event.id)
@@ -186,7 +186,7 @@ async def test_notify_returns_silently_when_no_bot_app():
         ]
     )
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=None,
     ), await _patch_db(db):
         await notify_event_attendees(event.id, "created")  # must not raise
@@ -198,7 +198,7 @@ async def test_notify_event_not_found_is_no_op():
     db.get = AsyncMock(return_value=None)
     fake_app = _FakeApp()
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
     ), await _patch_db(db):
         await notify_event_attendees(uuid.uuid4(), "created")
@@ -219,7 +219,7 @@ async def test_notify_vote_passes_vote_counts_into_template():
     )
     fake_app = _FakeApp()
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
     ), await _patch_db(db):
         await notify_event_voted(event.id, {"yes": 5, "no": 1, "maybe": 2})
@@ -247,7 +247,7 @@ async def test_notify_send_failure_does_not_propagate():
     fake_app.bot.send_message.side_effect = Exception("boom (Telegram 429)")
 
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
     ), await _patch_db(db):
         await notify_event_closed(event.id)  # must swallow
@@ -267,7 +267,7 @@ async def test_notify_unknown_kind_raises_value_error():
         ]
     )
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=_FakeApp(),
     ), await _patch_db(db):
         with pytest.raises(ValueError):

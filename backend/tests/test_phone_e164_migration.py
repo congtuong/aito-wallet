@@ -32,11 +32,11 @@ from sqlalchemy import (
     text as sa_text,
 )
 
-# Load the migration by path — ``alembic.versions`` isn't an importable
-# package, so ``import alembic.versions`` fails.
+# Load the migration by path — ``migrations.versions`` isn't an
+# importable package, so ``import migrations.versions`` fails.
 _MIGRATION = (
     Path(__file__).resolve().parents[1]
-    / "alembic"
+    / "migrations"
     / "versions"
     / "034_phone_e164_check.py"
 )

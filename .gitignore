@@ -27,6 +27,10 @@ agents/plans/
 agents/.tmp/
 .agents/
 
+# Skills installed by the Skills CLI (the skills themselves live in .agents/)
+skills-lock.json
+.hallmark/
+
 # Plan run output (screenshots, logs, credentials of a run)
 plans/**/artifacts/
 plans/**/.run/

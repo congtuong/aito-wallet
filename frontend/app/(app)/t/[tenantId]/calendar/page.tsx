@@ -9,20 +9,21 @@ import { DayPanel } from "@/components/events/DayPanel";
 import { EventModal } from "@/components/events/EventModal";
 import { ConvertEventDialog } from "@/components/events/ConvertEventDialog";
 import { SubscribeIcalDialog } from "@/components/events/SubscribeIcalDialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import { useEventsByMonth } from "@/lib/hooks/use-events-by-month";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
-import { useLocale } from "@/lib/locale-context";
-import { useAuth } from "@/lib/auth";
-import { eventApi, memberApi } from "@/lib/api";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { cn } from "@/lib/utils";
+import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
+import { useLocale } from "@/components/members/context/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { eventApi } from "@/components/events/api/event";
+import { memberApi } from "@/components/members/api/member";
+import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
+import { cn } from "@/components/parts/helpers/utils";
 import type { AppLocale } from "@/lib/i18n";
 import type {
   EventDetailResponse,
   EventListResponse,
-  MemberResponse,
-} from "@/lib/types";
+} from "@/components/events/types/event";
+import type { MemberResponse } from "@/components/members/types/member";
 
 type StatusKey = EventListResponse["status"];
 

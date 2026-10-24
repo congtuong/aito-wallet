@@ -26,7 +26,7 @@ jest.mock('@/lib/api', () => ({
   },
 }))
 
-jest.mock('@/lib/locale-context', () => ({
+jest.mock('@/components/members/context/locale-context', () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {

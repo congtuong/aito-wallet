@@ -13,14 +13,14 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import create_token
-from app.models.event import EventVote
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.services.tenants.service import TenantService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.auth.jwt import create_token
+from courtpay.models.event import EventVote
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
+from courtpay.services.tenants.service import TenantService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 async def _join_member(
@@ -437,7 +437,7 @@ class TestServiceUnitChecks:
     """Service-layer checks that don't fit the API flow."""
 
     async def test_non_host_cannot_close_voting(self, db_session: AsyncSession):
-        from app.services.events.service import EventService
+        from courtpay.services.events.service import EventService
 
         tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
         other = members[1]
@@ -458,7 +458,7 @@ class TestServiceUnitChecks:
         assert exc.value.status_code == 403
 
     async def test_non_host_cannot_delete(self, db_session: AsyncSession):
-        from app.services.events.service import EventService
+        from courtpay.services.events.service import EventService
 
         tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
         other = members[1]

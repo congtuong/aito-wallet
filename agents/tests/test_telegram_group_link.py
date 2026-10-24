@@ -9,11 +9,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.constants import ChatMemberStatus
 
-from app.models.tenant_telegram_group import (
+from courtpay_agents.models.tenant_telegram_group import (
     TenantGroupLinkToken,
     TenantTelegramGroup,
 )
-from app.telegram_bot.group_link import handle_link_group
+from courtpay_agents.telegram_bot.group_link import handle_link_group
 
 
 def _make_update(chat_id: int = -1001234567890, chat_type: str = "supergroup"):
@@ -83,7 +83,7 @@ async def test_link_group_rejects_unknown_token():
     fake_db = AsyncMock()
     fake_db.scalar = AsyncMock(return_value=None)  # token lookup miss
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([fake_db])
         await handle_link_group(update, ctx)
 
@@ -107,7 +107,7 @@ async def test_link_group_rejects_used_token():
     fake_db = AsyncMock()
     fake_db.scalar = AsyncMock(return_value=used_token)
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([fake_db])
         await handle_link_group(update, ctx)
 
@@ -131,7 +131,7 @@ async def test_link_group_rejects_expired_token():
     fake_db = AsyncMock()
     fake_db.scalar = AsyncMock(return_value=expired)
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([fake_db])
         await handle_link_group(update, ctx)
 
@@ -163,7 +163,7 @@ async def test_link_group_rejects_cross_tenant_squat():
     # First scalar: token lookup -> valid. Second scalar: squat check -> squat.
     fake_db.scalar = AsyncMock(side_effect=[valid_token, squat_row])
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([fake_db])
         await handle_link_group(update, ctx)
 
@@ -193,7 +193,7 @@ async def test_link_group_creates_new_row_when_not_existing():
     fake_db.add = MagicMock()
     fake_db.commit = AsyncMock()
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([fake_db])
         await handle_link_group(update, ctx)
 
@@ -236,7 +236,7 @@ async def test_link_group_upserts_existing_row():
     fake_db.add = MagicMock()
     fake_db.commit = AsyncMock()
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([fake_db])
         await handle_link_group(update, ctx)
 

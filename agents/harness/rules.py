@@ -23,6 +23,15 @@ SKILLS_DIR = Path(__file__).resolve().parent.parent / "app" / "agent" / "skills"
 # `tool_name(` or `tool_name(param=` in the prose.
 _CALL_PATTERN = re.compile(r"`?([a-z][a-z0-9_]{3,})\(([a-z0-9_,\s=\"'\.]*)\)?")
 
+# The prefixes a name has to have to look like a tool call of this product.
+TOOL_NAME_PREFIXES = (
+    "get_", "list_", "create_", "update_", "delete_",
+    "close_", "cancel_", "confirm_", "settle_", "add_",
+    "remove_", "approve_", "reject_", "request_",
+    "generate_", "bulk_", "execute_", "toggle_",
+    "reopen_", "validate_", "event_", "mark_",
+)
+
 
 @dataclass
 class RuleIssue:
@@ -60,37 +69,61 @@ def check_rules(
     for skill_file in skill_files:
         text = skill_file.read_text(encoding="utf-8")
         for tool, params, line in _iter_calls(text):
-            if tool not in schemas:
-                # Only complain about names that look like a tool call of
-                # this product; skip prose words.
-                if tool.startswith(("get_", "list_", "create_", "update_", "delete_",
-                                    "close_", "cancel_", "confirm_", "settle_", "add_",
-                                    "remove_", "approve_", "reject_", "request_",
-                                    "generate_", "bulk_", "execute_", "toggle_",
-                                    "reopen_", "validate_", "event_", "mark_")):
-                    issues.append(
-                        RuleIssue(
-                            kind="unknown_tool",
-                            skill=skill_file.parent.name,
-                            tool=tool,
-                            detail=f"the MCP server does not offer {tool!r}",
-                            line=line,
-                        )
-                    )
-                continue
-            known = schemas[tool]
-            for param in params:
-                if param and param not in known:
-                    issues.append(
-                        RuleIssue(
-                            kind="unknown_parameter",
-                            skill=skill_file.parent.name,
-                            tool=tool,
-                            detail=(
-                                f"{tool}() has no parameter {param!r} "
-                                f"(it has: {', '.join(known) or 'none'})"
-                            ),
-                            line=line,
-                        )
-                    )
+            issues.extend(_check_call(skill_file, tool, params, line, schemas))
     return issues
+
+
+def _check_call(
+    skill_file: Path,
+    tool: str,
+    params: list[str],
+    line: int,
+    schemas: dict[str, tuple[str, ...]],
+) -> list[RuleIssue]:
+    """The issues of one tool call mentioned in a skill file."""
+    if tool not in schemas:
+        # Only complain about names that look like a tool call of
+        # this product; skip prose words.
+        if _looks_like_tool(tool):
+            return [
+                RuleIssue(
+                    kind="unknown_tool",
+                    skill=skill_file.parent.name,
+                    tool=tool,
+                    detail=f"the MCP server does not offer {tool!r}",
+                    line=line,
+                )
+            ]
+        return []
+    return _check_params(skill_file, tool, params, line, schemas[tool])
+
+
+def _check_params(
+    skill_file: Path,
+    tool: str,
+    params: list[str],
+    line: int,
+    known: tuple[str, ...],
+) -> list[RuleIssue]:
+    """The issues of the parameters of one tool call."""
+    issues: list[RuleIssue] = []
+    for param in params:
+        if param and param not in known:
+            issues.append(
+                RuleIssue(
+                    kind="unknown_parameter",
+                    skill=skill_file.parent.name,
+                    tool=tool,
+                    detail=(
+                        f"{tool}() has no parameter {param!r} "
+                        f"(it has: {', '.join(known) or 'none'})"
+                    ),
+                    line=line,
+                )
+            )
+    return issues
+
+
+def _looks_like_tool(tool: str) -> bool:
+    """Whether a name looks like a tool call of this product."""
+    return tool.startswith(TOOL_NAME_PREFIXES)

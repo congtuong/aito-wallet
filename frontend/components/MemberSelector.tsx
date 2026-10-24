@@ -7,11 +7,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from '@/components/transactions/ui/select'
 import { memberApi } from '@/lib/api'
-import type { MemberResponse } from '@/lib/types'
-import { useLocale } from '@/lib/locale-context'
-import { cn } from '@/lib/utils'
+import type { MemberResponse } from '@/components/members/types/member';
+import { useLocale } from '@/components/members/context/locale-context'
+import { cn } from '@/components/parts/helpers/utils'
 
 interface MemberSelectorProps {
   tenantId: string

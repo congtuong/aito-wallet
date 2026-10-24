@@ -1,0 +1,104 @@
+# Sentrux architectural constraints for courtpay.
+#
+# The three Python services use distinct top-level packages
+# (`courtpay`, `courtpay_mcp`, `courtpay_agents`) so no module name
+# can mean two different files. The backend is layered: models are the
+# foundation, routers sit on top and depend on services, which depend on
+# the shared helpers. These constraints keep that layering honest and
+# catch regressions before a merge.
+
+[constraints]
+# The graph is acyclic today. The MCP tool modules resolve their session
+# factory through `sys.modules` at call time rather than importing
+# `courtpay_mcp.main` statically — a static import there would close a
+# cycle, because `main` imports the tool modules to register their
+# tools. Keep the headroom: one real cycle is a regression.
+max_cycles = 0
+max_coupling = "C"
+# The per-function cyclomatic-complexity ceiling. The backend, the MCP
+# service and the agents service are all at CC <= 5 per function — that
+# is what `max_cc` enforces. The remaining offenders are in the frontend
+# (React event handlers that orchestrate a form) and in `agents/cortexmem`,
+# a vendored package with its own pyproject.toml that this repo does not
+# restructure.
+max_cc = 25
+
+[[layers]]
+name = "routers"
+paths = ["backend/courtpay/routers/*", "backend/courtpay/services/*/routes.py"]
+order = 0
+
+[[layers]]
+name = "services"
+paths = ["backend/courtpay/services/*", "backend/courtpay/tasks/*"]
+order = 1
+
+[[layers]]
+name = "shared"
+paths = ["backend/courtpay/shared/*", "backend/courtpay/auth/*"]
+order = 2
+
+[[layers]]
+name = "schemas"
+paths = ["backend/courtpay/schemas/*"]
+order = 3
+
+[[layers]]
+name = "models"
+paths = ["backend/courtpay/models/*"]
+order = 4
+
+[[layers]]
+name = "utils"
+paths = ["backend/courtpay/utils/*"]
+order = 5
+
+[[boundaries]]
+from = "backend/courtpay/models/*"
+to = "backend/courtpay/services/*"
+reason = "Models must not depend on services — services depend on models"
+
+[[boundaries]]
+from = "backend/courtpay/models/*"
+to = "backend/courtpay/routers/*"
+reason = "Models must not depend on routers"
+
+[[boundaries]]
+from = "backend/courtpay/schemas/*"
+to = "backend/courtpay/services/*"
+reason = "Schemas are data only — they must not reach into services"
+
+[[boundaries]]
+from = "backend/courtpay/schemas/*"
+to = "backend/courtpay/routers/*"
+reason = "Schemas must not depend on routers"
+
+[[boundaries]]
+from = "backend/courtpay/services/*"
+to = "backend/courtpay/routers/*"
+reason = "Services must not depend on routers — the dependency points the other way"
+
+[[boundaries]]
+from = "backend/courtpay/shared/*"
+to = "backend/courtpay/routers/*"
+reason = "Shared helpers must not depend on routers"
+
+[[boundaries]]
+from = "backend/courtpay/shared/*"
+to = "backend/courtpay/services/*"
+reason = "Shared helpers must not depend on services"
+
+[[boundaries]]
+from = "mcp/courtpay_mcp/*"
+to = "backend/courtpay/*"
+reason = "MCP must not import backend — it is an HTTP client, not a sibling package"
+
+[[boundaries]]
+from = "agents/courtpay_agents/*"
+to = "backend/courtpay/*"
+reason = "Agents must not import backend — it is an HTTP client, not a sibling package"
+
+[[boundaries]]
+from = "mcp/courtpay_mcp/tools/*"
+to = "mcp/courtpay_mcp/main.py"
+reason = "The MCP tool modules must not import main — main imports them to register the tools, and a static edge the other way closes a cycle"

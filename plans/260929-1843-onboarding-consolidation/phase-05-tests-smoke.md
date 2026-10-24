@@ -107,7 +107,7 @@ jest.mock("@/lib/api", () => ({
     mintSignupToken: jest.fn(),
   },
 }));
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/lib/context/locale-context", () => ({
   useLocale: () => ({ t: (k: string) => k }),
 }));
 

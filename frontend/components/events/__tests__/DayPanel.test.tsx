@@ -12,7 +12,7 @@
 import { describe, test, expect, mock } from "bun:test";
 import { fireEvent, render, screen, act } from "@testing-library/react";
 
-mock.module("@/lib/locale-context", () => ({
+mock.module("@/components/members/context/locale-context", () => ({
   useLocale: () => ({ locale: "vi", t: (k: string) => k }),
 }));
 

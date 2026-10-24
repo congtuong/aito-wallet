@@ -12,10 +12,10 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import { telegramApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { TelegramLinkTokenResponse } from "@/lib/types";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { TelegramLinkTokenResponse } from "@/components/settings/types/telegram";
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_MAX_TICKS = 20; // 30 seconds total

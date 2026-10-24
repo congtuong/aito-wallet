@@ -1,16 +1,16 @@
 """TDD tests for report tools — structured JSON responses."""
 import uuid
 import pytest
-from app.tools.report_tools import get_summary, get_debts, get_monthly_report
+from courtpay_mcp.tools.report_tools import get_summary, get_debts, get_monthly_report
 
 
 @pytest.mark.asyncio
 async def test_get_summary_totals(db_session):
     """get_summary returns {success, data: {total_topups, total_cash_outs, categories}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -58,8 +58,8 @@ async def test_get_summary_totals(db_session):
 @pytest.mark.asyncio
 async def test_get_debts_simplification(db_session):
     """get_debts returns {success, data: {debts: [{from_name, to_name, amount}]}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -85,9 +85,9 @@ async def test_get_debts_simplification(db_session):
 @pytest.mark.asyncio
 async def test_get_monthly_report_breakdown(db_session):
     """get_monthly_report returns {success, data: {months: [{month, topups, ...}]}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)

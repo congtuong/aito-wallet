@@ -2,8 +2,11 @@
 
 import { use, useState } from "react";
 
-import { ActivityFeed, FILTERABLE_EVENTS } from "@/components/activity/ActivityFeed";
-import { useLocale } from "@/lib/locale-context";
+import {
+  ActivityFeed,
+  FILTERABLE_EVENTS,
+} from "@/components/activity/ActivityFeed";
+import { useLocale } from "@/components/members/context/locale-context";
 
 /**
  * Phase 09 — Admin activity feed.

@@ -37,7 +37,7 @@ MergeMemberDialog
 
 ### Modify
 - `frontend/lib/api.ts` — `memberApi.mergePreview`, `memberApi.merge`, `memberApi.undoMerge`
-- `frontend/components/ui/toast.tsx` — support action button
+- `frontend/lib/ui/toast.tsx` — support action button
 
 ## Implementation Steps
 

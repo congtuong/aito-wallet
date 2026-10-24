@@ -74,24 +74,40 @@ class Turn:
     images: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.user_msg, str) or not self.user_msg.strip():
-            raise ValueError("turn.user_msg must be a non-empty string")
-        if not isinstance(self.must_call, list):
-            raise ValueError("turn.must_call must be a list")
-        if not isinstance(self.must_call_any, list):
-            raise ValueError("turn.must_call_any must be a list")
-        if not isinstance(self.forbid, list):
-            raise ValueError("turn.forbid must be a list")
-        if not isinstance(self.must_have_args, dict):
-            raise ValueError("turn.must_have_args must be a dict")
-        if not isinstance(self.answer_must_contain, list):
-            raise ValueError("turn.answer_must_contain must be a list")
-        if not isinstance(self.answer_must_not_contain, list):
-            raise ValueError("turn.answer_must_not_contain must be a list")
-        if self.max_seconds is not None and (
-            not isinstance(self.max_seconds, (int, float)) or self.max_seconds <= 0
-        ):
-            raise ValueError("turn.max_seconds must be a positive number")
+        _check_user_msg(self.user_msg)
+        _require_list(self.must_call, "must_call")
+        _require_list(self.must_call_any, "must_call_any")
+        _require_list(self.forbid, "forbid")
+        _require_dict(self.must_have_args, "must_have_args")
+        _require_list(self.answer_must_contain, "answer_must_contain")
+        _require_list(self.answer_must_not_contain, "answer_must_not_contain")
+        _check_max_seconds(self.max_seconds)
+
+
+def _check_user_msg(user_msg: Any) -> None:
+    """The user message of a turn has to be a non-empty string."""
+    if not isinstance(user_msg, str) or not user_msg.strip():
+        raise ValueError("turn.user_msg must be a non-empty string")
+
+
+def _require_list(value: Any, name: str) -> None:
+    """One field of a turn has to be a list."""
+    if not isinstance(value, list):
+        raise ValueError(f"turn.{name} must be a list")
+
+
+def _require_dict(value: Any, name: str) -> None:
+    """One field of a turn has to be a dict."""
+    if not isinstance(value, dict):
+        raise ValueError(f"turn.{name} must be a dict")
+
+
+def _check_max_seconds(max_seconds: Any) -> None:
+    """The latency budget of a turn, when it has one, has to be positive."""
+    if max_seconds is not None and (
+        not isinstance(max_seconds, (int, float)) or max_seconds <= 0
+    ):
+        raise ValueError("turn.max_seconds must be a positive number")
 
 
 @dataclass
@@ -139,9 +155,10 @@ def _parse_turn(raw: dict, *, index: int) -> Turn:
         raise SchemaError(f"turn #{index} missing required key: {exc.args[0]}") from exc
 
 
-def _parse_eval(raw: Any, *, source: Path | None) -> Eval:
-    if not isinstance(raw, dict):
-        raise SchemaError(f"{source or '<inline>'}: top-level must be object")
+def _parse_eval_header(
+    raw: dict, *, source: Path | None
+) -> tuple[str, str, str, Any]:
+    """Read the required header fields, in the order they are declared."""
     try:
         eid = raw["id"]
         desc = raw["description"]
@@ -151,33 +168,56 @@ def _parse_eval(raw: Any, *, source: Path | None) -> Eval:
         raise SchemaError(
             f"{source or '<inline>'}: missing required key: {exc.args[0]}"
         ) from exc
-    if not isinstance(turns_raw, list) or not turns_raw:
-        raise SchemaError(f"{source or '<inline>'}: turns must be a non-empty list")
+    return eid, desc, model, turns_raw
 
-    dimension = str(raw.get("dimension", "business-logic"))
-    if dimension not in DIMENSIONS:
+
+def _validate_choice(
+    raw: dict,
+    key: str,
+    default: str,
+    allowed: tuple[str, ...],
+    *,
+    source: Path | None,
+) -> str:
+    """Read one enum-like field and check it against the allowed values."""
+    value = str(raw.get(key, default))
+    if value not in allowed:
         raise SchemaError(
-            f"{source or '<inline>'}: unknown dimension {dimension!r}; "
-            f"expected one of {', '.join(DIMENSIONS)}"
+            f"{source or '<inline>'}: unknown {key} {value!r}; "
+            f"expected one of {', '.join(allowed)}"
         )
-    severity = str(raw.get("severity", "major"))
-    if severity not in SEVERITIES:
-        raise SchemaError(
-            f"{source or '<inline>'}: unknown severity {severity!r}; "
-            f"expected one of {', '.join(SEVERITIES)}"
-        )
-    grader = str(raw.get("grader", "code"))
-    if grader not in GRADERS:
-        raise SchemaError(
-            f"{source or '<inline>'}: unknown grader {grader!r}; "
-            f"expected one of {', '.join(GRADERS)}"
-        )
+    return value
+
+
+def _parse_pass_at(raw: dict, *, source: Path | None) -> int:
+    """Read the pass_at budget: a positive integer."""
     try:
         pass_at = int(raw.get("pass_at", 1))
     except (TypeError, ValueError) as exc:
         raise SchemaError(f"{source or '<inline>'}: pass_at must be an integer") from exc
     if pass_at < 1:
         raise SchemaError(f"{source or '<inline>'}: pass_at must be >= 1")
+    return pass_at
+
+
+def _check_turns_list(turns_raw: Any, *, source: Path | None) -> None:
+    """The turns of an eval have to be a non-empty list."""
+    if not isinstance(turns_raw, list) or not turns_raw:
+        raise SchemaError(f"{source or '<inline>'}: turns must be a non-empty list")
+
+
+def _parse_eval(raw: Any, *, source: Path | None) -> Eval:
+    if not isinstance(raw, dict):
+        raise SchemaError(f"{source or '<inline>'}: top-level must be object")
+    eid, desc, model, turns_raw = _parse_eval_header(raw, source=source)
+    _check_turns_list(turns_raw, source=source)
+
+    dimension = _validate_choice(
+        raw, "dimension", "business-logic", DIMENSIONS, source=source
+    )
+    severity = _validate_choice(raw, "severity", "major", SEVERITIES, source=source)
+    grader = _validate_choice(raw, "grader", "code", GRADERS, source=source)
+    pass_at = _parse_pass_at(raw, source=source)
 
     turns = [_parse_turn(t, index=i) for i, t in enumerate(turns_raw)]
     return Eval(

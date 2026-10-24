@@ -1,10 +1,10 @@
 'use client'
 
 import React, { ReactNode } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/cash-out/ui/card'
 import { CheckCircle2, AlertCircle, Loader2, LucideIcon, Wrench } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { isDevEnv } from '@/lib/env'
+import { cn } from '@/components/parts/helpers/utils'
+import { isDevEnv } from '@/components/copilot/helpers/env'
 
 export interface BaseToolRendererProps {
   status: 'executing' | 'inProgress' | 'complete' | 'error'

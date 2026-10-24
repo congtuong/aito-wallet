@@ -1,27 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Pencil, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { SidePanel, SidePanelHeader, SidePanelTitle } from "@/components/ui/side-panel";
-import { MemberDetailTabs } from "./MemberDetailTabs";
-import { ResetPinButton } from "@/components/members/ResetPinButton";
-import { useLocale } from "@/lib/locale-context";
-import {
-  activityApi,
-  eventApi,
-  memberApi,
-  settlementApi,
-  transferApi,
-} from "@/lib/api";
-import type {
-  ActivityLogResponse,
-  DebtPair,
-  EventListResponse,
-  MemberResponse,
-  TransferResponse,
-} from "@/lib/types";
+import { SidePanel } from "@/components/members/ui/side-panel";
+import { useLocale } from "@/components/members/context/locale-context";
+import { activityApi } from "@/components/activity/api/activity";
+import { eventApi } from "@/components/events/api/event";
+import { memberApi } from "@/components/members/api/member";
+import { settlementApi } from "@/components/members/api/settlement";
+import { transferApi } from "@/components/members/api/transfer";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
+import type { DebtPair } from "@/components/members/types/settlement";
+import type { EventListResponse } from "@/components/events/types/event";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
+import { MemberDetailHeader } from "./parts/MemberDetailHeader";
+import { MemberDetailBody } from "./parts/MemberDetailBody";
+import { MemberDetailActionBar } from "./parts/MemberDetailActionBar";
 
 interface Props {
   tenantId: string;
@@ -119,63 +114,28 @@ export function MemberDetailSidePanel({
       showBackdrop
       ariaLabel="Member detail"
     >
-      <SidePanelHeader className="p-6 pb-3">
-        <SidePanelTitle className="text-xl font-semibold">
-          {member?.name ?? (loading ? "Loading…" : "Member")}
-        </SidePanelTitle>
-      </SidePanelHeader>
+      <MemberDetailHeader
+        memberName={member?.name}
+        loading={loading}
+      />
       <div className="flex-1 overflow-y-auto px-6 pb-6">
-        {loading && !member ? (
-          <div className="flex h-40 items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : member ? (
-          <MemberDetailTabs
-            member={member}
-            activity={activity}
-            transfers={transfers}
-            events={events}
-            debtPairs={debtPairs}
-          />
-        ) : null}
+        <MemberDetailBody
+          member={member}
+          loading={loading}
+          activity={activity}
+          transfers={transfers}
+          events={events}
+          debtPairs={debtPairs}
+        />
       </div>
 
-      {member && (onEdit || onDelete) ? (
-        <div
-          className="border-t border-border bg-background/50 px-6 py-3 flex items-center justify-end gap-2"
-          data-testid="member-detail-panel-actions"
-        >
-          {onEdit ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-md"
-              onClick={() => onEdit(member.id)}
-              data-testid="member-detail-panel-edit"
-            >
-              <Pencil className="mr-1.5 h-3.5 w-3.5" />
-              {t("members.action.edit")}
-            </Button>
-          ) : null}
-          <ResetPinButton
-            tenantId={tenantId}
-            memberId={member.id}
-            memberName={member.name}
-          />
-          {onDelete ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="rounded-md hover:text-destructive"
-              onClick={() => onDelete(member.id)}
-              data-testid="member-detail-panel-delete"
-            >
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-              {t("members.action.delete")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <MemberDetailActionBar
+        t={t}
+        tenantId={tenantId}
+        member={member}
+        onEdit={onEdit}
+        onDelete={onDelete}
+      />
     </SidePanel>
   );
 }

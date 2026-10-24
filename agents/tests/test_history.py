@@ -2,7 +2,7 @@
 
 from agno.models.message import Message
 
-from app.agent.history import build_agno_messages_from_session
+from courtpay_agents.agent.history import build_agno_messages_from_session
 
 
 def test_build_agno_messages_from_session_filters_roles() -> None:

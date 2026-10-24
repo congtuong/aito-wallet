@@ -13,14 +13,14 @@ Mode: TDD-first, GSAP-only motion, semantic tokens, no new deps.
 - `app/globals.css` — full token rewrite per `design-system.md §1`
 - `app/layout.tsx` — `next/font/google` for Outfit + variable binding
 - `components.json` — confirm base-nova, alias paths
-- `lib/utils.ts` — no change; verify `cn()` works with new tokens
-- `components/ui/button.tsx` — add `primary-glow`, `accent`, `soft` variants; tests
-- `components/ui/card.tsx` — add `variant` prop (default/glass/elevated/glow-primary/glow-accent); tests
-- `components/ui/input.tsx`, `select.tsx`, `table.tsx` — visual align to new tokens; tests
-- `components/ui/dialog.tsx` — motion hookup via GSAP tokens (reuse SlideOver pattern); tests
-- `components/ui/side-panel.tsx` — variant prop (`solid|glass`); tests already exist
-- `components/ui/sheet.tsx` — **deprecate** (mark file `// @deprecated — use SidePanel`); plan removal W3
-- `components/ui/badge.tsx` — color variants (success/warning/info); tests
+- `lib/helpers/utils.ts` — no change; verify `cn()` works with new tokens
+- `lib/ui/button.tsx` — add `primary-glow`, `accent`, `soft` variants; tests
+- `lib/ui/card.tsx` — add `variant` prop (default/glass/elevated/glow-primary/glow-accent); tests
+- `lib/ui/input.tsx`, `select.tsx`, `table.tsx` — visual align to new tokens; tests
+- `lib/ui/dialog.tsx` — motion hookup via GSAP tokens (reuse SlideOver pattern); tests
+- `lib/ui/side-panel.tsx` — variant prop (`solid|glass`); tests already exist
+- `lib/ui/sheet.tsx` — **deprecate** (mark file `// @deprecated — use SidePanel`); plan removal W3
+- `lib/ui/badge.tsx` — color variants (success/warning/info); tests
 - `components/motion/TabTransition.tsx` — `role="tabpanel"` + `aria-labelledby`; tests
 - `lib/motion/tokens.ts` — add `PRESS`, `MAGNETIC`, `GLOW_PULSE` constants
 - `app/(app)/layout.tsx` — skip-link + `<main id="main">`

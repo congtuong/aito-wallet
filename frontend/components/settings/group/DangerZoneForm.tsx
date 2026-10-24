@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LogOut, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { tenantApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { MemberResponse } from "@/lib/types";
+import { Button } from "@/components/members/ui/button";
+import { Separator } from "@/components/settings/ui/separator";
+import { tenantApi } from "@/components/settings/api/tenant";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { MemberResponse } from "@/components/members/types/member";
 
 interface DangerZoneFormProps {
   tenantId: string;

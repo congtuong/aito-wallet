@@ -4,12 +4,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut, CashOutLineSplit
-from app.models.transfer import Transfer
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.services.cash_outs.service import CashOutService
-from app.services.transfers.service import TransferService
+from courtpay.models.cash_out import CashOut, CashOutLineSplit
+from courtpay.models.transfer import Transfer
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.cash_outs.service import CashOutService
+from courtpay.services.transfers.service import TransferService
 
 
 def _aggregate_shares(cash_out) -> dict[uuid.UUID, int]:
@@ -291,7 +291,7 @@ class TestCashOutService:
     ):
         """Deleting an open cash-out with pending transfers must succeed and
         remove the orphaned transfers (regression: FK used to block delete)."""
-        from app.models.transfer import Transfer
+        from courtpay.models.transfer import Transfer
 
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
@@ -1229,3 +1229,390 @@ class TestCashOutService:
         assert len(pending_transfers) == 2
         for transfer in pending_transfers:
             assert transfer.to_member_id == jane.id
+
+
+# --- Phase 01 (domain consolidation): validate + reopen ---
+
+# Backend had no dry-run split validation and no way to reopen a closed
+# cash out. Both existed only inside MCP, on top of MCP's own drifted
+# ORM. These tests pin the backend-owned behaviour.
+
+
+@pytest.mark.asyncio
+async def test_validate_returns_computed_total_without_writing(
+    db_session: AsyncSession,
+):
+    """A dry run computes the total and shares but creates nothing."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    db_session.add_all([john, jane])
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    result = await service.validate(
+        tenant_id=tenant.id,
+        paid_by=john.id,
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 300000,
+                "participant_ids": [john.id, jane.id],
+            }
+        ],
+    )
+
+    assert result["valid"] is True
+    assert result["computed_total"] == 300000
+    assert result["errors"] == []
+    assert len(result["line_items"]) == 1
+    shares = {
+        s["member_id"]: s["share_amount"] for s in result["line_items"][0]["shares"]
+    }
+    assert shares == {john.id: 150000, jane.id: 150000}
+
+    # Nothing was written.
+    from sqlalchemy import select as sa_select
+
+    from courtpay.models.cash_out import CashOut
+
+    count = (
+        await db_session.execute(sa_select(CashOut).where(CashOut.tenant_id == tenant.id))
+    ).scalars().all()
+    assert count == []
+
+
+@pytest.mark.asyncio
+async def test_validate_collects_every_error(db_session: AsyncSession):
+    """All problems are reported at once, not just the first."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    db_session.add(john)
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    result = await service.validate(
+        tenant_id=tenant.id,
+        paid_by=john.id,
+        line_items_data=[
+            {
+                "description": "Bad price",
+                "quantity": 1,
+                "unit_price": 0,
+                "participant_ids": [john.id],
+            },
+            {
+                "description": "Bad quantity",
+                "quantity": 0,
+                "unit_price": 1000,
+                "participant_ids": [john.id],
+            },
+        ],
+    )
+
+    assert result["valid"] is False
+    assert len(result["errors"]) == 2
+    assert any("unit_price" in err for err in result["errors"])
+    assert any("quantity" in err for err in result["errors"])
+
+
+@pytest.mark.asyncio
+async def test_validate_rejects_member_outside_tenant(db_session: AsyncSession):
+    """A participant from another tenant is an error, not a share."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    outsider = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Out", balance=0)
+    other_tenant = Tenant(id=uuid.uuid4(), name="Other", invite_code="other123")
+    db_session.add_all([john, other_tenant])
+    await db_session.flush()
+    outsider.tenant_id = other_tenant.id
+    db_session.add(outsider)
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    result = await service.validate(
+        tenant_id=tenant.id,
+        paid_by=john.id,
+        line_items_data=[
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 1000,
+                "participant_ids": [john.id, outsider.id],
+            }
+        ],
+    )
+
+    assert result["valid"] is False
+    assert any("do not belong to the tenant" in err for err in result["errors"])
+
+
+@pytest.mark.asyncio
+async def test_validate_requires_a_line_item(db_session: AsyncSession):
+    """An empty draft is invalid."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    db_session.add(john)
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    result = await service.validate(
+        tenant_id=tenant.id, paid_by=john.id, line_items_data=[]
+    )
+
+    assert result["valid"] is False
+    assert result["errors"] == ["At least one line item is required"]
+
+
+@pytest.mark.asyncio
+async def test_reopen_withdraws_settlement_transfers(db_session: AsyncSession):
+    """Reopening a closed cash out cancels its pending transfers."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    db_session.add_all([john, jane])
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant.id,
+        created_by=john.id,
+        paid_by=john.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_ids": [john.id, jane.id],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+
+    transfer_service = TransferService(db_session)
+    transfers = await transfer_service.list_for_cash_out(cash_out.id)
+    assert len(transfers) == 1
+    assert transfers[0].status == "pending"
+
+    reopened = await service.reopen(cash_out.id, john.id)
+
+    assert reopened.status == "open"
+    assert reopened.closed_at is None
+
+    transfers = await transfer_service.list_for_cash_out(cash_out.id)
+    assert transfers[0].status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_reopen_refuses_completed_settlement(db_session: AsyncSession):
+    """A settled transfer means the money moved — no reopening."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    db_session.add_all([john, jane])
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant.id,
+        created_by=john.id,
+        paid_by=john.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_ids": [john.id, jane.id],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+
+    transfer_service = TransferService(db_session)
+    transfers = await transfer_service.list_for_cash_out(cash_out.id)
+    transfers[0].status = "completed"
+    transfers[0].paid_amount = transfers[0].amount
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="completed or partially paid"):
+        await service.reopen(cash_out.id, john.id)
+
+
+@pytest.mark.asyncio
+async def test_reopen_refuses_unrelated_member(db_session: AsyncSession):
+    """Only the creator, the payer, or an admin may reopen."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([john, jane, bob])
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant.id,
+        created_by=john.id,
+        paid_by=john.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_ids": [john.id, jane.id],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+
+    with pytest.raises(ValueError, match="Access denied"):
+        await service.reopen(cash_out.id, bob.id)
+
+
+@pytest.mark.asyncio
+async def test_reopen_refuses_open_cash_out(db_session: AsyncSession):
+    """An open cash out is already open — reopening is a no-op error."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    db_session.add(john)
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant.id,
+        created_by=john.id,
+        paid_by=john.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_ids": [john.id],
+            }
+        ],
+    )
+
+    with pytest.raises(ValueError, match="Can only reopen closed or cancelled"):
+        await service.reopen(cash_out.id, john.id)
+
+
+@pytest.mark.asyncio
+async def test_reopen_then_close_restores_the_debt(db_session: AsyncSession):
+    """Re-closing a reopened cash out creates the transfers again."""
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    db_session.add_all([john, jane])
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant.id,
+        created_by=john.id,
+        paid_by=john.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_ids": [john.id, jane.id],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+    await service.reopen(cash_out.id, john.id)
+    await service.close(cash_out.id)
+
+    transfer_service = TransferService(db_session)
+    transfers = await transfer_service.list_for_cash_out(cash_out.id)
+    active = [t for t in transfers if t.status == "pending"]
+    assert len(active) == 1
+    assert active[0].from_member_id == jane.id
+    assert active[0].to_member_id == john.id
+
+
+@pytest.mark.asyncio
+async def test_reopen_route_returns_403_for_unrelated_member(db_session):
+    """The route surfaces an authorization failure as 403, not 400."""
+    from httpx import ASGITransport, AsyncClient
+
+    from courtpay.database import get_db
+    from courtpay.main import app
+    from courtpay.shared.dependencies import get_tenant_member
+
+    tenant = Tenant(id=uuid.uuid4(), name="T", invite_code="test123")
+    db_session.add(tenant)
+    await db_session.flush()
+    john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([john, jane, bob])
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant.id,
+        created_by=john.id,
+        paid_by=john.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court booking",
+                "quantity": 1,
+                "unit_price": 100000,
+                "participant_ids": [john.id, jane.id],
+            }
+        ],
+    )
+    await service.close(cash_out.id)
+
+    async def override_get_db():
+        yield db_session
+
+    async def override_get_tenant_member():
+        return bob
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_tenant_member] = override_get_tenant_member
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.post(
+                f"/api/tenants/{tenant.id}/cash-outs/{cash_out.id}/reopen"
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
+    assert "Access denied" in response.json()["detail"]

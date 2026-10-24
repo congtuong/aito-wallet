@@ -4,9 +4,19 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from httpx import AsyncClient, ASGITransport
 
-from app.auth import get_current_user
-from app.main import app
+from courtpay_agents.auth import get_current_user
+from courtpay_agents.main import app
 
+
+async def mock_get_current_user():
+    return {"user_id": "user-123", "email": "test@example.com"}
+
+async def mock_prepare_chat_run(*args, **kwargs):
+    messages = kwargs.get("messages", [])
+    return messages, {}, Mock(), None
+
+async def mock_save_message(*args, **kwargs):
+    pass
 
 @pytest.mark.asyncio
 async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
@@ -19,8 +29,6 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
     }
 
     # Mock auth dependencies to return verified membership
-    async def mock_get_current_user():
-        return {"user_id": "user-123", "email": "test@example.com"}
 
     async def mock_verify_tenant_member(tenant_id, user, db):
         return mock_membership
@@ -34,9 +42,6 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
         mock_agent.arun = AsyncMock(return_value=Mock(get_content_as_string=lambda: "Response"))
         return mock_agent
 
-    async def mock_prepare_chat_run(*args, **kwargs):
-        messages = kwargs.get("messages", [])
-        return messages, {}, Mock(), None
 
     # Mock session operations
     mock_session = Mock()
@@ -46,21 +51,19 @@ async def test_chat_uses_member_id_from_auth_not_request_body(db_session):
     async def mock_get_or_create_session(*args, **kwargs):
         return mock_session
 
-    async def mock_save_message(*args, **kwargs):
-        pass
 
     app.dependency_overrides[get_current_user] = mock_get_current_user
     try:
         with patch(
-            "app.routers.chat.verify_tenant_member", side_effect=mock_verify_tenant_member
+            "courtpay_agents.routers.chat.verify_tenant_member", side_effect=mock_verify_tenant_member
         ), patch(
-            "app.routers.chat.create_agent", side_effect=mock_create_agent
+            "courtpay_agents.routers.chat.create_agent", side_effect=mock_create_agent
         ), patch(
-            "app.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
+            "courtpay_agents.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
         ), patch(
-            "app.routers.chat.save_message", side_effect=mock_save_message
+            "courtpay_agents.routers.chat.save_message", side_effect=mock_save_message
         ), patch(
-            "app.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
+            "courtpay_agents.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
         ):
             # Create async client
             transport = ASGITransport(app=app)
@@ -98,8 +101,6 @@ async def test_chat_session_state_has_verified_context(db_session):
         "role": "member",
     }
 
-    async def mock_get_current_user():
-        return {"user_id": "user-123", "email": "test@example.com"}
 
     async def mock_verify_tenant_member(tenant_id, user, db):
         return mock_membership
@@ -112,9 +113,6 @@ async def test_chat_session_state_has_verified_context(db_session):
         mock_agent.arun = AsyncMock(return_value=Mock(get_content_as_string=lambda: "Response"))
         return mock_agent
 
-    async def mock_prepare_chat_run(*args, **kwargs):
-        messages = kwargs.get("messages", [])
-        return messages, {}, Mock(), None
 
     mock_session = Mock()
     mock_session.id = "session-123"
@@ -123,21 +121,19 @@ async def test_chat_session_state_has_verified_context(db_session):
     async def mock_get_or_create_session(*args, **kwargs):
         return mock_session
 
-    async def mock_save_message(*args, **kwargs):
-        pass
 
     app.dependency_overrides[get_current_user] = mock_get_current_user
     try:
         with patch(
-            "app.routers.chat.verify_tenant_member", side_effect=mock_verify_tenant_member
+            "courtpay_agents.routers.chat.verify_tenant_member", side_effect=mock_verify_tenant_member
         ), patch(
-            "app.routers.chat.create_agent", side_effect=mock_create_agent
+            "courtpay_agents.routers.chat.create_agent", side_effect=mock_create_agent
         ), patch(
-            "app.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
+            "courtpay_agents.routers.chat.get_or_create_session", side_effect=mock_get_or_create_session
         ), patch(
-            "app.routers.chat.save_message", side_effect=mock_save_message
+            "courtpay_agents.routers.chat.save_message", side_effect=mock_save_message
         ), patch(
-            "app.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
+            "courtpay_agents.routers.chat.prepare_chat_run", side_effect=mock_prepare_chat_run
         ):
             transport = ASGITransport(app=app)
             async with AsyncClient(
@@ -165,7 +161,7 @@ async def test_chat_session_state_has_verified_context(db_session):
 async def test_chat_rejects_request_without_auth(db_session):
     """Test that chat endpoint rejects requests without JWT authentication."""
     app.dependency_overrides.clear()
-    with patch("app.database.get_db", return_value=db_session):
+    with patch("courtpay_agents.database.get_db", return_value=db_session):
         transport = ASGITransport(app=app)
         async with AsyncClient(
             transport=transport, base_url="http://test"

@@ -22,21 +22,21 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import create_token, verify_token
-from app.auth.password import hash_password
-from app.config import settings
-from app.models.activity_log import ActivityLog
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.auth.ghost_login import (
+from courtpay.auth.jwt import create_token, verify_token
+from courtpay.auth.password import hash_password
+from courtpay.config import settings
+from courtpay.models.activity_log import ActivityLog
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.auth.ghost_login import (
     GhostLoginError,
     GhostLoginService,
     verify_member_auth_version,
 )
-from app.services.cache.service import InMemoryCacheService
-from app.shared.dependencies import get_member_or_user
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.services.cache.service import InMemoryCacheService
+from courtpay.shared.dependencies import get_member_or_user
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 GOOD_PIN = "123456"
@@ -314,7 +314,7 @@ async def test_ghost_login_locked_after_10_failures(db_session, ghost_service):
     # Reset the short-window rate limit after each iteration so we can
     # drive the long-window lockout counter past 10 without tripping
     # the per-(member,ip) 5/15min guard.
-    from app.services.auth.ghost_login import _rl_key, _sliding_window_reset
+    from courtpay.services.auth.ghost_login import _rl_key, _sliding_window_reset
 
     for _ in range(9):
         with pytest.raises(GhostLoginError) as exc:

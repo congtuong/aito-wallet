@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/cash-out/context/auth";
 import { authApi, ApiError } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useLocale } from "@/components/members/context/locale-context";
+import { Button } from "@/components/members/ui/button";
+import { Input } from "@/components/settings/ui/input";
 import { toast } from "sonner";
 import Link from "next/link";
 

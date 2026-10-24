@@ -9,9 +9,9 @@ import {
   Settings,
   CalendarDays,
 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { useQuickAction } from "@/lib/quick-action-context";
-import { useLocale } from "@/lib/locale-context";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { useQuickAction } from "@/components/parts/context/quick-action-context";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface Props {
   tenantId: string;

@@ -5,14 +5,14 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import create_token
-from app.models.bank_config import BankConfig
-from app.models.transfer import Transfer
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.cash_outs.service import CashOutService
-from app.services.transfers.service import TransferService
+from courtpay.auth.jwt import create_token
+from courtpay.models.bank_config import BankConfig
+from courtpay.models.transfer import Transfer
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.cash_outs.service import CashOutService
+from courtpay.services.transfers.service import TransferService
 
 
 @pytest.mark.asyncio

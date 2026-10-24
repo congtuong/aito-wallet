@@ -8,15 +8,13 @@ import {
   reportApi,
   recurringApi,
 } from "@/lib/api";
-import type {
-  CashOutResponse,
-  DebtSummaryResponse,
-  MemberResponse,
-  RecurringCashOutResponse,
-  ReportSummary,
-  TenantResponse,
-  TransferResponse,
-} from "@/lib/types";
+import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
+import type { DebtSummaryResponse } from "@/components/members/types/settlement";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { RecurringCashOutResponse } from "@/components/finance/types/recurring";
+import type { ReportSummary } from "@/components/dashboard/types/report";
+import type { TenantResponse } from "@/components/settings/types/tenant";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 // Aggregated data needed by dashboard + finance + members pages.
 // Wraps the original 9-call Promise.allSettled so consumers can use a single hook.

@@ -14,7 +14,7 @@ import pytest
 
 from cortexmem.profile_store import UserSkillProfile
 
-from app.agent.execution.reflection import (
+from courtpay_agents.agent.execution.reflection import (
     _args_fingerprint,
     _record_failure_notes,
     _record_workflow_note,

@@ -1,12 +1,12 @@
 "use client";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/members/ui/badge";
+import { Button } from "@/components/members/ui/button";
 import { Building2, Loader2 } from "lucide-react";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
-import type { NotificationResponse } from "@/lib/types";
+import type { NotificationResponse } from "@/components/notifications/types/notification";
 
 interface Props {
   notification: NotificationResponse;

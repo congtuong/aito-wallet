@@ -4,12 +4,12 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.models.payment import PaymentWebhook
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.services.payments.service import PaymentService
-from app.services.payments.sepay import SePayParser
+from courtpay.models.payment import PaymentWebhook
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
+from courtpay.services.payments.service import PaymentService
+from courtpay.services.payments.sepay import SePayParser
 
 
 @pytest.mark.asyncio
@@ -52,7 +52,7 @@ class TestPaymentService:
         receive_member,
     ):
         """Should match webhook to transfer via BM prefix content."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
@@ -174,7 +174,7 @@ class TestPaymentService:
         receive_member,
     ):
         """Manual cash should complete the oldest pending transfer instead of creating a duplicate."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
@@ -214,7 +214,7 @@ class TestPaymentService:
         other_member,
     ):
         """Manual cash should complete oldest transfers with no leftover top-up."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
@@ -270,7 +270,7 @@ class TestPaymentService:
         receive_member,
     ):
         """Overpayment clears the debt and creates a completed top-up credit."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
@@ -313,7 +313,7 @@ class TestPaymentService:
         receive_member,
     ):
         """If cash cannot cover a pending transfer, it is recorded as a partial payment."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
@@ -346,7 +346,7 @@ class TestPaymentService:
         admin_member,
     ):
         """Should verify payment, complete transfer, and update member balance."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -380,7 +380,7 @@ class TestPaymentService:
         admin_member,
     ):
         """Should reject payment without updating balance."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -414,7 +414,7 @@ class TestPaymentService:
         member,
     ):
         """Should list topup transfers filtered by source."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -472,7 +472,7 @@ class TestPaymentService:
         other_member,
     ):
         """Should list topup transfers filtered by member."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -519,7 +519,7 @@ class TestPaymentService:
         admin_member,
     ):
         """Should list topup transfers filtered by status."""
-        from app.services.transfers.service import TransferService
+        from courtpay.services.transfers.service import TransferService
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -567,7 +567,7 @@ class TestPaymentService:
 @pytest_asyncio.fixture
 async def user(db_session):
     """Create a test user with webhook_secret."""
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     u = User(
         email="test@example.com",
@@ -584,7 +584,7 @@ async def user(db_session):
 @pytest_asyncio.fixture
 async def tenant(db_session):
     """Create a test tenant."""
-    from app.models.tenant import Tenant
+    from courtpay.models.tenant import Tenant
 
     tenant = Tenant(
         name="Test Club", invite_code="TEST001"
@@ -597,7 +597,7 @@ async def tenant(db_session):
 @pytest_asyncio.fixture
 async def member(tenant, db_session):
     """Create a test member with phone."""
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
 
     member = TenantMember(
         tenant_id=tenant.id,
@@ -614,7 +614,7 @@ async def member(tenant, db_session):
 @pytest_asyncio.fixture
 async def receive_member(tenant, db_session):
     """Create a receiver member."""
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
 
     member = TenantMember(
         tenant_id=tenant.id,
@@ -631,7 +631,7 @@ async def receive_member(tenant, db_session):
 @pytest_asyncio.fixture
 async def other_member(tenant, db_session):
     """Create another test member."""
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
 
     member = TenantMember(
         tenant_id=tenant.id,
@@ -648,7 +648,7 @@ async def other_member(tenant, db_session):
 @pytest_asyncio.fixture
 async def admin_member(tenant, db_session):
     """Create an admin member."""
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
 
     admin = TenantMember(
         tenant_id=tenant.id,

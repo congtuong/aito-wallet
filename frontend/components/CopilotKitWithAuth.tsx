@@ -1,8 +1,8 @@
 'use client'
 
 import { CopilotKit } from '@copilotkit/react-core'
-import { useAuth } from '@/lib/auth'
-import { getCopilotRuntimeUrl, getAgentName, getAuthHeaders } from '@/lib/copilot'
+import { useAuth } from '@/components/cash-out/context/auth'
+import { getCopilotRuntimeUrl, getAgentName, getAuthHeaders } from '@/lib/copilot/copilot'
 import { ReactNode, useMemo } from 'react'
 
 interface CopilotKitWithAuthProps {

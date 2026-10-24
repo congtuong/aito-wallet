@@ -44,7 +44,7 @@ New component `frontend/components/dashboard/HeroBalance.tsx`:
 
 ```tsx
 "use client";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/lib/context/locale-context";
 import { formatVnd } from "@/lib/api";
 
 interface HeroBalanceProps {

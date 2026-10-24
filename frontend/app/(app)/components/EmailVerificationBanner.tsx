@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/cash-out/context/auth";
 import { authApi, ApiError } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import { Button } from "@/components/ui/button";
+import { useLocale } from "@/components/members/context/locale-context";
+import { Button } from "@/components/members/ui/button";
 import { toast } from "sonner";
 import { Mail } from "lucide-react";
 

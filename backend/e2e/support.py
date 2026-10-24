@@ -38,14 +38,12 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 )
 from sqlalchemy.pool import NullPool  # noqa: E402
 
-from app.auth.password import hash_password  # noqa: E402
-from app.models import (  # noqa: E402
-    ActivityLog,
-    Notification,
-    Tenant,
-    TenantMember,
-    User,
-)
+from courtpay.auth.password import hash_password  # noqa: E402
+from courtpay.models.activity_log import ActivityLog  # noqa: E402
+from courtpay.models.notification import Notification  # noqa: E402
+from courtpay.models.tenant import Tenant  # noqa: E402
+from courtpay.models.tenant_member import TenantMember  # noqa: E402
+from courtpay.models.user import User  # noqa: E402
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "http://localhost:8000")
 DATABASE_URL = os.environ.get(

@@ -42,14 +42,14 @@ Nginx fronts the production-style stack, while local/dev compose files may also 
 
 ## Backend Structure
 ### Core modules
-- `backend/app/main.py` — FastAPI app, CORS, router registration, `/health`
-- `backend/app/config.py` — environment settings
-- `backend/app/database.py` — async engine and session dependency
-- `backend/app/auth/` — password hashing and JWT helpers
-- `backend/app/shared/` — repository, dependencies, activity logging
+- `backend/courtpay/main.py` — FastAPI app, CORS, router registration, `/health`
+- `backend/courtpay/config.py` — environment settings
+- `backend/courtpay/database.py` — async engine and session dependency
+- `backend/courtpay/auth/` — password hashing and JWT helpers
+- `backend/courtpay/shared/` — repository, dependencies, activity logging
 
 ### Backend routers
-Current routers registered in `backend/app/main.py`:
+Current routers registered in `backend/courtpay/main.py`:
 - `auth`
 - `webhooks`
 - `payments`
@@ -105,6 +105,16 @@ Common patterns:
 - Shared repository + dependency layer
 - Activity logging on mutating flows
 - Multi-tenant enforcement through dependencies
+- A service that outgrows one file is split into a **mixin per concern**, and the
+  service class inherits them. The public methods stay available on the service
+  class, so the import path does not change:
+  - `cash_outs/` → `validation.py`, `line_items.py`, `shares.py`, `transfers.py`
+  - `settlements/` → `batches.py`, `fifo.py`, `net_settlement.py`, `bank.py`,
+    `queries.py`, `helpers.py`, `payloads.py`
+  - `payments/` → `payment_webhooks.py`, `manual.py`, `reviews.py`, `qr.py`
+- Sibling services are reached through a **port module** that resolves the target
+  service by name (`services/{transfers,settlements,cash_outs}/port.py`), so the
+  service layer does not depend on its siblings statically.
 
 ## Frontend Structure
 ### Route groups
@@ -190,6 +200,69 @@ cd frontend
 bun test
 bun run lint
 ```
+
+### MCP service
+```bash
+cd mcp
+uv run pytest
+uv run ruff check courtpay_mcp/
+```
+
+### Agents service
+```bash
+cd agents
+uv run pytest
+uv run ruff check courtpay_agents/
+```
+
+### Structural constraints
+```bash
+sentrux check .        # enforce the architectural rules
+sentrux gate --save .  # record the Quality Signal baseline for this change
+```
+The rules live in `.sentrux/rules.toml` and encode the boundaries described in
+`AGENTS.md`: an acyclic dependency graph, per-function complexity ceilings, the
+routers → services → shared → schemas → models layering, and the isolation of
+`mcp/` and `agents/` from `backend/`.
+
+## MCP Service Structure
+The MCP service exposes the group's finance operations as tools to an agent
+runtime. It is an HTTP client of the backend, not a sibling package — it never
+imports `backend/courtpay`.
+
+- `mcp/courtpay_mcp/main.py` — HTTP app, health route, exception handlers. Imports
+  the per-domain tool modules (that import is what registers the tools) and
+  re-exports the tool functions.
+- `mcp/courtpay_mcp/server.py` — the `MCPServer` instance and the session factory.
+  Both live here so `main` and the tool modules can reach them without a cycle.
+- `mcp/courtpay_mcp/tools/_register_<domain>.py` — one module per domain
+  (activity, event, expense, member, note, notification, payment, recurring,
+  report, settlement, transfer). Each holds the `@mcp.tool()` functions the
+  model sees: their signature and docstring are the model's contract.
+- `mcp/courtpay_mcp/tools/<domain>_tools.py` — the implementation behind each
+  domain's tools. The three biggest are further split:
+  `_expense_validation.py` / `_expense_members.py` / `_expense_shares.py`, and
+  `_settlement_batches.py` / `_settlement_bank.py` / `_settlement_debts.py` /
+  `_settlement_transfers.py`.
+- `mcp/courtpay_mcp/tools/_authorization.py` — the shared
+  "is the requester the creator or an admin/owner?" rule.
+
+## Agents Service Structure
+The agents service runs the AI agent over Telegram and the AG-UI surface. Like
+the MCP service it is an HTTP client of the backend, never a sibling package.
+
+- `agents/courtpay_agents/agent/` — the agent runtime: the factory, the execution
+  loop, the interceptor, the reflection pass, the memory setup, the tools catalog.
+- `agents/courtpay_agents/agent/agui/` — the AG-UI router, auth and event mapping.
+- `agents/courtpay_agents/telegram_bot/` — the Telegram surface, split by concern:
+  `handlers.py` (the façade), `session_commands.py`, `callbacks.py`, `messages.py`,
+  `media.py`, `agent_run.py`, `agent_helpers.py`, `manual_commands.py` and the
+  `_manual_*` modules behind it, plus `auth.py`, `event_commands.py`,
+  `event_views.py`, `group_link.py`, `notifications.py` and `vietqr.py`.
+- `agents/courtpay_agents/routers/` — the HTTP surface for the chat, the
+  preferences, the Telegram link and the API keys.
+- `agents/harness/`, `agents/scripts/`, `agents/evals/` — the evaluation harness
+  and its scenarios.
 
 ## Reference Docs
 - `README.md` — overview and quick start

@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { MemberActionDialog } from "@/components/ui/member-action-dialog";
+import { MemberActionDialog } from "@/components/members/ui/member-action-dialog";
 import { memberApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface RestoreMemberDialogProps {
   tenantId: string;

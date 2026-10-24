@@ -19,10 +19,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.middleware.register_rate_limit import limiter
-from app.models.activity_log import ActivityLog
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
+from courtpay.middleware.register_rate_limit import limiter
+from courtpay.models.activity_log import ActivityLog
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -42,8 +42,8 @@ class TestShareTokenRotatedAudit:
         admin_member: TenantMember,
     ):
         """Rotating the share token must write a ``share_token.rotated`` row."""
-        from app.main import app
-        from app.shared.dependencies import get_tenant_member, security
+        from courtpay.main import app
+        from courtpay.shared.dependencies import get_tenant_member, security
 
         async def _override_member():
             return admin_member
@@ -54,7 +54,7 @@ class TestShareTokenRotatedAudit:
         app.dependency_overrides[get_tenant_member] = _override_member
         app.dependency_overrides[security] = _override_security
         try:
-            with patch("app.shared.dependencies.verify_token") as mock_verify:
+            with patch("courtpay.shared.dependencies.verify_token") as mock_verify:
                 mock_verify.return_value = {
                     "role": "user",
                     "sub": str(admin_member.user_id or uuid.uuid4()),
@@ -87,7 +87,7 @@ class TestActivityLogImmutable:
         self,
     ):
         """The activity endpoints must be read-only — no PATCH/PUT/DELETE."""
-        from app.main import app
+        from courtpay.main import app
 
         forbidden = {"PATCH", "PUT", "DELETE"}
         seen: list[tuple[str, str]] = []

@@ -83,7 +83,7 @@ hasPin: "PIN login enabled",
 
 - If the existing members list uses a different component name, find
   it via `ls frontend/app/(app)/t/[tenantId]/members/` and adjust.
-- Badge styling tokens come from `@/components/ui` if a Badge primitive
+- Badge styling tokens come from `@/lib/ui` if a Badge primitive
   exists; otherwise the inline class is fine.
 
 ## Verification

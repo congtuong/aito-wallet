@@ -22,7 +22,7 @@ Members can take two paths through the same share landing:
 - **Ghost path** — a PIN-only login backed by
   `tenant_members.pin_hash`. Ghost auth is the light, fast option for
   casual players; the security model (rate limit + lockout + audit)
-  lives in `backend/app/services/auth/ghost_login.py`.
+  lives in `backend/courtpay/services/auth/ghost_login.py`.
 
 The two paths share the same share landing, the same tenant scope,
 and the same member list. Linked rows can use the ghost portal as an
@@ -215,21 +215,21 @@ survives across the resend.
 
 ## Related files
 
-- `backend/app/services/auth/service.py` — `register()` returns
+- `backend/courtpay/services/auth/service.py` — `register()` returns
   `(User, RegisterJoinResult)` after the atomic transaction.
-- `backend/app/services/auth/errors.py` — `PinRequiredError`.
-- `backend/app/services/auth/verification_service.py` — code
+- `backend/courtpay/services/auth/errors.py` — `PinRequiredError`.
+- `backend/courtpay/services/auth/verification_service.py` — code
   generation, storage, and expiry; performs the phone-match merge
   inside the same atomic transaction.
-- `backend/app/services/auth/ghost_login.py` — PIN verify, rate
+- `backend/courtpay/services/auth/ghost_login.py` — PIN verify, rate
   limit, lockout, audit, JWT mint.
-- `backend/app/services/auth/pin_reset.py` — admin-only PIN reset;
+- `backend/courtpay/services/auth/pin_reset.py` — admin-only PIN reset;
   bumps `auth_version` and clears `pin_disabled_at`.
-- `backend/app/services/auth/oauth_client.py` — Google OAuth exchange.
-- `backend/app/routers/auth.py` — `send-code`, `verify-code`,
+- `backend/courtpay/services/auth/oauth_client.py` — Google OAuth exchange.
+- `backend/courtpay/routers/auth.py` — `send-code`, `verify-code`,
   `register`, `ghost-login` routes; maps `PinRequiredError` to 400.
-- `backend/app/routers/members.py` — admin `reset-pin` endpoint.
-- `backend/app/shared/dependencies.py` — `get_member_or_user` dep;
+- `backend/courtpay/routers/members.py` — admin `reset-pin` endpoint.
+- `backend/courtpay/shared/dependencies.py` — `get_member_or_user` dep;
   verifies `tenant_id` + `member_auth_version` on every member-scoped
   request.
 - `frontend/app/(auth)/register/page.tsx` — 2-step wizard.
@@ -238,7 +238,7 @@ survives across the resend.
   PIN form.
 - `frontend/app/(app)/t/[tenantId]/telegram-link/page.tsx` —
   post-registration Telegram-link nudge.
-- `frontend/lib/auth.tsx` — `sendCode` + `verifyCode` calls.
+- `frontend/lib/context/auth.tsx` — `sendCode` + `verifyCode` calls.
 - `frontend/lib/api.ts` — `authApi.sendCode` / `authApi.verifyCode` /
   `authApi.ghostLogin`; `memberApi.resetPin`.
 
@@ -272,7 +272,7 @@ survives across the resend.
     and hides the PIN fallback.
 - The share landing shows a "Saved on this device" hint whenever a
   share token is mirrored to `localStorage` (see
-  `frontend/lib/share-token.ts`) so the recipient knows they don't
+  `frontend/lib/helpers/share-token.ts`) so the recipient knows they don't
   need to keep the link handy.
 - The PIN form uses a real 6-cell OTP input (`OtpInput`) with
   auto-advance, paste, and arrow-key support. When the backend
@@ -283,13 +283,13 @@ survives across the resend.
 
 ## Related files
 
-- `backend/app/services/auth/service.py` — `register()` returns
+- `backend/courtpay/services/auth/service.py` — `register()` returns
   `(User, RegisterJoinResult)` after the atomic transaction.
-- `backend/app/services/auth/errors.py` — `PinRequiredError`.
-- `backend/app/services/auth/verification_service.py` — code
+- `backend/courtpay/services/auth/errors.py` — `PinRequiredError`.
+- `backend/courtpay/services/auth/verification_service.py` — code
   generation, storage, and expiry.
-- `backend/app/services/auth/oauth_client.py` — Google OAuth exchange.
-- `backend/app/routers/auth.py` — `send-code`, `verify-code`,
+- `backend/courtpay/services/auth/oauth_client.py` — Google OAuth exchange.
+- `backend/courtpay/routers/auth.py` — `send-code`, `verify-code`,
   `register` routes; maps `PinRequiredError` to 400.
 - `frontend/app/(auth)/register/page.tsx` — 2-step wizard.
 - `frontend/app/(public)/t/[tenantId]/share/page.tsx` — share landing.
@@ -297,10 +297,10 @@ survives across the resend.
   post-registration Telegram-link nudge.
 - `frontend/components/layouts/PublicSplitLayout.tsx` — shared
   2-column chrome for the public surfaces.
-- `frontend/components/ui/otp-input.tsx` — 6-cell OTP base primitive.
+- `frontend/lib/ui/otp-input.tsx` — 6-cell OTP base primitive.
 - `frontend/components/share/LockoutCountdown.tsx` — 423 lockout
   notice + contact-admin CTA.
-- `frontend/lib/auth.tsx` — `sendCode` + `verifyCode` calls.
+- `frontend/lib/context/auth.tsx` — `sendCode` + `verifyCode` calls.
 - `frontend/lib/api.ts` — `authApi.sendCode` / `authApi.verifyCode`.
-- `frontend/lib/share-token.ts` — share-token localStorage mirror
+- `frontend/lib/helpers/share-token.ts` — share-token localStorage mirror
   consumed by the share landing to detect "returning member" state.

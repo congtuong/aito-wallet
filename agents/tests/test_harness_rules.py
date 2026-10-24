@@ -5,7 +5,7 @@ from pathlib import Path
 
 from harness.rules import check_rules
 
-SKILLS = Path(__file__).resolve().parent.parent / "app" / "agent" / "skills"
+SKILLS = Path(__file__).resolve().parent.parent / "courtpay_agents" / "agent" / "skills"
 
 
 def test_a_parameter_the_tool_does_not_have_is_reported():

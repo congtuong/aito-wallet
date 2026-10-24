@@ -1,7 +1,7 @@
 import { ArrowLeft, Loader2, Phone } from "lucide-react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import type { MemberResponse } from "@/lib/types";
+import { Badge } from "@/components/members/ui/badge";
+import type { MemberResponse } from "@/components/members/types/member";
 
 interface Props {
   tenantId: string;

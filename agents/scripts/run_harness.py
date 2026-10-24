@@ -146,46 +146,67 @@ def _print_diff(diff) -> None:
         print("  no change against the baseline")
 
 
-async def _run(args: argparse.Namespace) -> int:
-    from scripts.scenario_seed import seed_scenario_tenant
+def _match_filter(evals, args: argparse.Namespace) -> list:
+    """The evals whose id contains the `--filter` substring."""
+    if not args.filter:
+        return evals
+    return [e for e in evals if args.filter in e.id]
 
-    evals = _load(args)
-    if args.filter:
-        evals = [e for e in evals if args.filter in e.id]
-    if args.dimension:
-        evals = [e for e in evals if e.dimension == args.dimension]
-    if not evals:
-        print("no evals to run")
-        return 2
 
-    print(f"running {len(evals)} evals against {[str(d) for d in _eval_dirs(args)]}")
+def _match_dimension(evals, args: argparse.Namespace) -> list:
+    """The evals of the `--dimension` dimension."""
+    if not args.dimension:
+        return evals
+    return [e for e in evals if e.dimension == args.dimension]
 
-    def on_result(result) -> None:
-        mark = {"pass": "ok", "flaky": "~~", "fail": "!!", "error": "!!", "needs_review": "??"}
-        print(
-            f"  {mark.get(result.status, '  ')} {result.eval_id:32} "
-            f"{result.duration_s:6.1f}s  {result.status}"
-        )
-        for failure in result.failures[:2]:
-            print(f"       - {failure.kind}: {failure.detail[:140]}")
 
-    results = await run_corpus(
-        evals, seed_tenant=seed_scenario_tenant, trials=args.trials, on_result=on_result
+def _select_evals(evals, args: argparse.Namespace) -> list:
+    """Apply the `--filter` and `--dimension` filters."""
+    evals = _match_filter(evals, args)
+    evals = _match_dimension(evals, args)
+    return evals
+
+
+def _print_result(result) -> None:
+    """One line per eval result, plus its first two failures."""
+    mark = {
+        "pass": "ok",
+        "flaky": "~~",
+        "fail": "!!",
+        "error": "!!",
+        "needs_review": "??",
+    }
+    print(
+        f"  {mark.get(result.status, '  ')} {result.eval_id:32} "
+        f"{result.duration_s:6.1f}s  {result.status}"
     )
+    for failure in result.failures[:2]:
+        print(f"       - {failure.kind}: {failure.detail[:140]}")
 
-    report_dir = Path(args.report_dir)
-    diff = None
-    baseline_name = args.baseline or None
-    if baseline_name:
-        try:
-            diff = baseline_mod.compare(baseline_mod.load(baseline_name), results)
-        except FileNotFoundError as exc:
-            print(f"  (no baseline: {exc})")
 
+def _baseline_diff(results, baseline_name: str | None):
+    """Compare the run against a baseline; None when there is none to compare."""
+    if not baseline_name:
+        return None
+    try:
+        return baseline_mod.compare(baseline_mod.load(baseline_name), results)
+    except FileNotFoundError as exc:
+        print(f"  (no baseline: {exc})")
+        return None
+
+
+def _write_report(
+    results,
+    report_dir: Path,
+    name: str,
+    diff,
+    baseline_name: str | None,
+) -> Path:
+    """Write the report and the "last" summary; returns the markdown path."""
     markdown_path, json_path = report_mod.write(
         results,
         directory=report_dir,
-        name=args.name,
+        name=name,
         diff=diff,
         baseline_name=baseline_name,
     )
@@ -193,24 +214,69 @@ async def _run(args: argparse.Namespace) -> int:
     (report_dir / "last.json").write_text(
         json_path.read_text(encoding="utf-8"), encoding="utf-8"
     )
+    return markdown_path
 
+
+def _save_baseline(args: argparse.Namespace, results) -> None:
+    """Save the run as a baseline when `--save` was given."""
     if args.save:
         path = baseline_mod.save(baseline_mod.snapshot(results, args.save))
         print(f"baseline saved: {path}")
 
+
+def _print_run_summary(results) -> None:
+    """Print the one-line summary of the run."""
     summary = report_mod.summarise(results)
     print(
         f"\n{summary['passed']}/{summary['total']} pass, "
         f"{summary['flaky']} flaky, {summary['failed']} fail, "
         f"{summary['errored']} error, {summary['needs_review']} to review"
     )
-    print(f"report: {markdown_path}")
+
+
+def _print_baseline_diff(diff, baseline_name: str | None) -> None:
+    """Print the baseline comparison, when there is one."""
     if diff is not None:
         print(f"against baseline {baseline_name}:")
         _print_diff(diff)
 
+
+def _has_failures(results) -> bool:
+    """True when at least one eval failed or errored."""
     failed = [r for r in results if r.status in ("fail", "error")]
-    return 1 if failed else 0
+    return bool(failed)
+
+
+async def _run(args: argparse.Namespace) -> int:
+    from scripts.scenario_seed import seed_scenario_tenant
+
+    evals = _select_evals(_load(args), args)
+    if not evals:
+        print("no evals to run")
+        return 2
+
+    print(f"running {len(evals)} evals against {[str(d) for d in _eval_dirs(args)]}")
+
+    results = await run_corpus(
+        evals,
+        seed_tenant=seed_scenario_tenant,
+        trials=args.trials,
+        on_result=_print_result,
+    )
+
+    report_dir = Path(args.report_dir)
+    baseline_name = args.baseline or None
+    diff = _baseline_diff(results, baseline_name)
+
+    markdown_path = _write_report(results, report_dir, args.name, diff, baseline_name)
+
+    _save_baseline(args, results)
+
+    _print_run_summary(results)
+    print(f"report: {markdown_path}")
+    _print_baseline_diff(diff, baseline_name)
+
+    return 1 if _has_failures(results) else 0
 
 
 def _compare(args: argparse.Namespace) -> int:
@@ -238,7 +304,7 @@ def _compare(args: argparse.Namespace) -> int:
 
 
 def _check_rules(args: argparse.Namespace) -> int:
-    from app.agent.tools.mcp_catalog import available_tool_schemas
+    from courtpay_agents.agent.tools.mcp_catalog import available_tool_schemas
     from harness.rules import check_rules
 
     schemas = available_tool_schemas()

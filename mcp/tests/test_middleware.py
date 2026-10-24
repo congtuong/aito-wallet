@@ -13,7 +13,7 @@ from httpx import ASGITransport
 @pytest.mark.asyncio
 async def test_health_endpoint_bypasses_auth():
     """Test that /health endpoint works without API key."""
-    from app.main import app
+    from courtpay_mcp.main import app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -26,7 +26,7 @@ async def test_health_endpoint_bypasses_auth():
 @pytest.mark.asyncio
 async def test_request_without_api_key_returns_401():
     """Test that request without X-MCP-API-Key header returns 401."""
-    from app.main import app
+    from courtpay_mcp.main import app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -39,8 +39,8 @@ async def test_request_without_api_key_returns_401():
 @pytest.mark.asyncio
 async def test_request_with_wrong_api_key_returns_401():
     """Test that request with wrong X-MCP-API-Key header returns 401."""
-    from app.main import app
-    from app.config import settings
+    from courtpay_mcp.main import app
+    from courtpay_mcp.config import settings
 
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"
@@ -68,8 +68,8 @@ async def test_mcp_request_without_tenant_context_passes_through():
     Tenant context is optional at the middleware level — initial AGUI
     connections won't have it. Tools enforce isolation via get_tenant_id().
     """
-    from app.main import app
-    from app.config import settings
+    from courtpay_mcp.main import app
+    from courtpay_mcp.config import settings
 
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"
@@ -94,8 +94,8 @@ async def test_mcp_request_invalid_tenant_uuid_passes_without_context():
     Invalid tenants result in no context vars being set (not a 403).
     Tools that need tenant context will raise RuntimeError.
     """
-    from app.main import app
-    from app.config import settings
+    from courtpay_mcp.main import app
+    from courtpay_mcp.config import settings
 
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"
@@ -123,8 +123,8 @@ async def test_mcp_request_invalid_tenant_uuid_passes_without_context():
 @pytest.mark.asyncio
 async def test_mcp_request_malformed_tenant_uuid_passes_without_context():
     """Test that MCP endpoint with malformed UUID passes without context."""
-    from app.main import app
-    from app.config import settings
+    from courtpay_mcp.main import app
+    from courtpay_mcp.config import settings
 
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"
@@ -149,8 +149,8 @@ async def test_mcp_request_malformed_tenant_uuid_passes_without_context():
 @pytest.mark.asyncio
 async def test_mcp_request_with_valid_tenant_succeeds():
     """Test that MCP endpoint with valid tenant passes middleware."""
-    from app.main import app
-    from app.config import settings
+    from courtpay_mcp.main import app
+    from courtpay_mcp.config import settings
 
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"
@@ -159,7 +159,7 @@ async def test_mcp_request_with_valid_tenant_succeeds():
     member_id = str(uuid.uuid4())
 
     transport = ASGITransport(app=app)
-    with patch("app.middleware.ApiKeyMiddleware._validate_membership", new_callable=AsyncMock) as mock_validate:
+    with patch("courtpay_mcp.middleware.ApiKeyMiddleware._validate_membership", new_callable=AsyncMock) as mock_validate:
         mock_validate.return_value = (tenant_id, member_id)
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -185,8 +185,8 @@ async def test_mcp_request_with_valid_tenant_succeeds():
 @pytest.mark.asyncio
 async def test_tenant_context_vars_set_after_validation():
     """Test that context vars are set after middleware validates tenant."""
-    from app.tenant_context import tenant_id_var, member_id_var
-    from app.middleware import ApiKeyMiddleware
+    from courtpay_mcp.tenant_context import tenant_id_var, member_id_var
+    from courtpay_mcp.middleware import ApiKeyMiddleware
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Route
@@ -203,7 +203,7 @@ async def test_tenant_context_vars_set_after_validation():
     test_app = Starlette(routes=[Route("/mcp/test", capture_handler)])
     test_app.add_middleware(ApiKeyMiddleware)
 
-    from app.config import settings
+    from courtpay_mcp.config import settings
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"
 
@@ -211,7 +211,7 @@ async def test_tenant_context_vars_set_after_validation():
     member_id = str(uuid.uuid4())
 
     transport = ASGITransport(app=test_app)
-    with patch("app.middleware.ApiKeyMiddleware._validate_membership", new_callable=AsyncMock) as mock_validate:
+    with patch("courtpay_mcp.middleware.ApiKeyMiddleware._validate_membership", new_callable=AsyncMock) as mock_validate:
         mock_validate.return_value = (tenant_id, member_id)
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -238,7 +238,7 @@ async def test_tenant_id_not_in_tool_schemas():
     This is the core security guarantee: the LLM cannot pass tenant_id
     as a parameter, even through prompt injection.
     """
-    from app.main import mcp
+    from courtpay_mcp.main import mcp
 
     tools = mcp._tool_manager.list_tools()
     for tool in tools:

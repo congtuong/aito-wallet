@@ -2,10 +2,10 @@
 
 import { Moon, Sun, Monitor } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
-import { useTheme } from '@/lib/theme-context'
-import { ThemeMode } from '@/lib/theme-mode'
-import { cn } from '@/lib/utils'
+import { Button } from '@/components/members/ui/button'
+import { useTheme } from '@/lib/context/theme-context'
+import { ThemeMode } from '@/lib/context/theme-mode'
+import { cn } from '@/components/parts/helpers/utils'
 
 const MODES: Array<{ mode: ThemeMode; icon: typeof Sun; label: string }> = [
   { mode: 'light', icon: Sun, label: 'Light' },

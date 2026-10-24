@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, CheckCircle2, QrCode } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { Button } from "@/components/members/ui/button";
 import { formatVnd } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { NumberTicker } from "@/components/motion/NumberTicker";
 
 interface MyPositionCardProps {

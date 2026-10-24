@@ -4,7 +4,7 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.telegram_bot.auth import (
+from courtpay_agents.telegram_bot.auth import (
     get_linked_member,
     get_user_tenants,
     set_active_tenant,
@@ -20,8 +20,8 @@ async def test_get_linked_member_uses_active_tenant(
     db_session: AsyncSession,
 ) -> None:
     """When active_tenant_id is set, return membership for that tenant only."""
-    from app.models.telegram_link import TelegramLink
-    from app.models.tenant_member import TenantMember
+    from courtpay_agents.models.telegram_link import TelegramLink
+    from courtpay_agents.models.tenant_member import TenantMember
 
     user_id = uuid.uuid4()
     tenant_a = uuid.uuid4()
@@ -62,8 +62,8 @@ async def test_get_linked_member_fallback_when_no_active_tenant(
     db_session: AsyncSession,
 ) -> None:
     """When active_tenant_id is NULL, return first membership (backward compat)."""
-    from app.models.telegram_link import TelegramLink
-    from app.models.tenant_member import TenantMember
+    from courtpay_agents.models.telegram_link import TelegramLink
+    from courtpay_agents.models.tenant_member import TenantMember
 
     user_id = uuid.uuid4()
     tenant_a = uuid.uuid4()
@@ -98,9 +98,9 @@ async def test_get_user_tenants_returns_all_tenants(
     db_session: AsyncSession,
 ) -> None:
     """Returns all tenants a Telegram user belongs to."""
-    from app.models.telegram_link import TelegramLink
-    from app.models.tenant_member import TenantMember
-    from app.models.tenant import Tenant
+    from courtpay_agents.models.telegram_link import TelegramLink
+    from courtpay_agents.models.tenant_member import TenantMember
+    from courtpay_agents.models.tenant import Tenant
 
     user_id = uuid.uuid4()
     tenant_a = uuid.uuid4()
@@ -154,7 +154,7 @@ async def test_set_active_tenant_updates_link(
     db_session: AsyncSession,
 ) -> None:
     """Sets active_tenant_id and resets active_session_id."""
-    from app.models.telegram_link import TelegramLink
+    from courtpay_agents.models.telegram_link import TelegramLink
 
     link = TelegramLink(
         user_id=uuid.uuid4(),
@@ -179,7 +179,7 @@ async def test_set_active_session_updates_link(
     db_session: AsyncSession,
 ) -> None:
     """Sets active_session_id on the link."""
-    from app.models.telegram_link import TelegramLink
+    from courtpay_agents.models.telegram_link import TelegramLink
 
     link = TelegramLink(
         user_id=uuid.uuid4(),

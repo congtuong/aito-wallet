@@ -1,8 +1,8 @@
 'use client'
 
-import { AuthProvider } from '@/lib/auth'
-import { LocaleProvider } from '@/lib/locale-context'
-import { ThemeProvider } from '@/lib/theme-context'
+import { AuthProvider } from '@/components/cash-out/context/auth'
+import { LocaleProvider } from '@/components/members/context/locale-context'
+import { ThemeProvider } from '@/lib/context/theme-context'
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (

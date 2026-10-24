@@ -185,7 +185,7 @@ const recentGroups = await getRecentGroups()  // local persistence
 
 **Why it works:** App loads instantly. Network is for detail, not list.
 
-**CourtPay fit:** Currently `dashboard/page.tsx:87-155` does `Promise.allSettled` on every mount. Move tenant/member list to local cache (already have `lib/storage.ts`). Show stale data immediately, revalidate.
+**CourtPay fit:** Currently `dashboard/page.tsx:87-155` does `Promise.allSettled` on every mount. Move tenant/member list to local cache (already have `lib/context/storage.ts`). Show stale data immediately, revalidate.
 
 ---
 
@@ -334,7 +334,7 @@ const recentGroups = await getRecentGroups()  // local persistence
 2. **Temporal grouping** in finance page. Use `date-fns` or `Intl.RelativeTimeFormat` (already in runtime) for headers.
 3. **Bidirectional balance bars** — extend `components/DebtGraph.tsx` or replace.
 4. **3-tab group detail** in `finance/page.tsx`. Splits Expenses/Balances/Settings into in-page tabs.
-5. **Local cache for tenant/member list** — `lib/storage.ts` already exists, wire it.
+5. **Local cache for tenant/member list** — `lib/context/storage.ts` already exists, wire it.
 6. **Empty states with dual CTA** across all list views.
 7. **Surface ghost/invite-code flow** as primary onboarding path.
 

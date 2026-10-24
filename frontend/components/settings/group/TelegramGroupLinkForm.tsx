@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { tenantGroupApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { TenantGroupLinkTokenResponse } from "@/lib/types";
+import { Button } from "@/components/members/ui/button";
+import { tenantGroupApi } from "@/components/settings/api/tenant-group";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { TenantGroupLinkTokenResponse } from "@/components/settings/types/telegram-group";
 
 interface TelegramGroupLinkFormProps {
   tenantId: string;

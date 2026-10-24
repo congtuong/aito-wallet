@@ -18,17 +18,17 @@ import {
   MessageSquare,
   Repeat,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
   CardDescription,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+} from "@/components/cash-out/ui/card";
+import { Badge } from "@/components/members/ui/badge";
 import dynamic from "next/dynamic";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { E } from "@/lib/motion/tokens";
 
 // Mermaid (~250KB min+gzip) loads on demand; render placeholder until then.

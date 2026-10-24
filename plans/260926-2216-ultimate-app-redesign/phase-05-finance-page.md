@@ -28,7 +28,7 @@ Identify the 3 logical sections:
 ```tsx
 "use client";
 import { useState } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/helpers/utils";
 
 interface Tab {
   id: string;

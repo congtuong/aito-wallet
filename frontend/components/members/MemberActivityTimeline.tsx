@@ -1,6 +1,6 @@
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@/components/members/ui/empty-state";
 import { History } from "lucide-react";
-import type { ActivityLogResponse } from "@/lib/types";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
 
 interface Props {
   activity: ActivityLogResponse[];

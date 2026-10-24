@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Send, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { QrModal } from "@/components/ui/qr-modal";
+import { Button } from "@/components/members/ui/button";
+import { QrModal } from "@/components/transactions/ui/qr-modal";
 import { formatVnd, paymentApi } from "@/lib/api";
-import { isMissingBankConfigError } from "@/lib/qr-bank-config";
-import { useLocale } from "@/lib/locale-context";
+import { isMissingBankConfigError } from "@/components/transactions/helpers/qr-bank-config";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface SimpleTransferQrModalProps {
   tenantId: string;

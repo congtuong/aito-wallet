@@ -22,7 +22,7 @@ The component must:
 | `frontend/lib/api.ts` | Modify | Add `telegramApi.mintSignupToken()` and `telegramApi.getMyLink()` |
 | `frontend/app/(app)/join/qr/page.tsx` | Modify | Append `<LinkTelegramStep />` after `handleClaimSuccess` (current line 66-74) |
 | `frontend/app/(app)/join/page.tsx` | Modify | Append `<LinkTelegramStep />` after invite-code join success |
-| `frontend/lib/locale-context.tsx` | Modify | Add 5-6 new locale keys (`onboarding.telegram.*`) |
+| `frontend/lib/context/locale-context.tsx` | Modify | Add 5-6 new locale keys (`onboarding.telegram.*`) |
 
 ## Component Behavior
 
@@ -64,10 +64,10 @@ import { useEffect, useState } from "react";
 import { Bot, ExternalLink, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/lib/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/lib/ui/card";
 import { telegramApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/lib/context/locale-context";
 
 type Status = "loading" | "ready" | "already_linked" | "polling" | "timeout";
 
@@ -191,7 +191,7 @@ Find the success handler (search for `joinApi.join` or `router.push(\`/t/\${`)` 
 - **`frontend/app/(auth)/register/page.tsx`** — register creates a user but no tenant membership. Linking telegram requires a tenant (the JWT carries `tid`). Out of scope; user reaches a tenant via `/init` or one of the join flows, where the step appears.
 - **`frontend/app/(app)/init/page.tsx`** — could show the step for users who already have tenants but no link, but adds prompt-fatigue for users who intentionally don't want telegram. Defer; document as a follow-up.
 
-## Locale keys (add to `lib/locale-context.tsx`)
+## Locale keys (add to `lib/context/locale-context.tsx`)
 
 ```typescript
 "onboarding.telegram.title": "Link your Telegram?",

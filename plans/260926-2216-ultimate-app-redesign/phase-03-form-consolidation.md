@@ -28,11 +28,11 @@ Confirm common patterns:
 
 ### T3.2 — Create `<AmountInput>` component
 
-`frontend/components/ui/amount-input.tsx`:
+`frontend/lib/ui/amount-input.tsx`:
 
 ```typescript
 "use client";
-import { Input } from "@/components/ui/input";
+import { Input } from "@/lib/ui/input";
 import { formatVnd, parseVnd } from "@/lib/api";
 
 interface AmountInputProps {
@@ -65,8 +65,8 @@ export function AmountInput({ value, onChange, ...props }: AmountInputProps) {
 
 ```typescript
 "use client";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Avatar } from "@/components/ui/avatar";
+import { Checkbox } from "@/lib/ui/checkbox";
+import { Avatar } from "@/lib/ui/avatar";
 import type { MemberResponse } from "@/lib/types";
 
 interface MemberPickerProps {
@@ -102,7 +102,7 @@ export function MemberPicker({ members, selected, onChange, layout = "list" }: M
 "use client";
 import { useState } from "react";
 import { MemberPicker } from "@/components/members/MemberPicker";
-import { AmountInput } from "@/components/ui/amount-input";
+import { AmountInput } from "@/lib/ui/amount-input";
 import type { MemberResponse } from "@/lib/types";
 
 type Strategy = "equal" | "custom" | "percentage";

@@ -23,9 +23,9 @@ scaffold; the actual step components are wired in Phase 02.
 
 import { useState, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useLocale } from "@/lib/locale-context";
-import { useAuth } from "@/lib/auth";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/lib/ui/card";
+import { useLocale } from "@/lib/context/locale-context";
+import { useAuth } from "@/lib/context/auth";
 import { onboardingApi } from "@/lib/api";
 
 import { IdentityStep } from "@/components/onboarding/IdentityStep";

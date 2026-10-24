@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import select
 
-from app.agent.session import get_or_create_session, save_message
-from app.models.agent_session import AgentSession
+from courtpay_agents.agent.session import get_or_create_session, save_message
+from courtpay_agents.models.agent_session import AgentSession
 
 
 @pytest.fixture

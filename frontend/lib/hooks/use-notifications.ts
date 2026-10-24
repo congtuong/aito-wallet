@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { notificationApi } from "@/lib/api";
-import type { NotificationResponse } from "@/lib/types";
+import { notificationApi } from "@/lib/api/notification";
+import type { NotificationResponse } from "@/components/notifications/types/notification";
 import { toast } from "sonner";
 
 export type NotificationFilter = "all" | "unread";

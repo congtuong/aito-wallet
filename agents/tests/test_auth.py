@@ -6,7 +6,7 @@ import pytest
 import jwt
 from fastapi import HTTPException
 
-from app.auth import get_current_user, verify_tenant_member
+from courtpay_agents.auth import get_current_user, verify_tenant_member
 
 
 # Test JWT_SECRET for testing
@@ -19,7 +19,7 @@ TEST_MEMBER_ID = str(uuid.uuid4())
 @pytest.fixture
 def valid_token(monkeypatch):
     """Fixture for valid JWT token."""
-    monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+    monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
     payload = {"sub": TEST_USER_ID, "exp": 9999999999}
     return jwt.encode(payload, TEST_JWT_SECRET, algorithm="HS256")
 
@@ -27,7 +27,7 @@ def valid_token(monkeypatch):
 @pytest.fixture
 def expired_token(monkeypatch):
     """Fixture for expired JWT token."""
-    monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+    monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
     payload = {"sub": TEST_USER_ID, "exp": 0}  # Expired
     return jwt.encode(payload, TEST_JWT_SECRET, algorithm="HS256")
 
@@ -47,7 +47,7 @@ class TestGetCurrentUser:
 
     async def test_valid_jwt_returns_user_dict(self, mock_credentials, monkeypatch):
         """Test that valid JWT returns user dict with user_id."""
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         result = await get_current_user(mock_credentials)
 
@@ -57,7 +57,7 @@ class TestGetCurrentUser:
 
     async def test_missing_credentials_raises_401(self, monkeypatch):
         """Test that missing credentials raises 401."""
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         with pytest.raises(HTTPException) as exc_info:
             await get_current_user(None)
@@ -69,7 +69,7 @@ class TestGetCurrentUser:
         """Test that invalid JWT raises 401."""
         from fastapi.security import HTTPAuthorizationCredentials
 
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         credentials = MagicMock(spec=HTTPAuthorizationCredentials)
         credentials.credentials = "invalid-token"
@@ -84,7 +84,7 @@ class TestGetCurrentUser:
         """Test that expired JWT raises 401."""
         from fastapi.security import HTTPAuthorizationCredentials
 
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         credentials = MagicMock(spec=HTTPAuthorizationCredentials)
         credentials.credentials = expired_token
@@ -99,7 +99,7 @@ class TestGetCurrentUser:
         """Test that JWT without 'sub' claim raises 401."""
         from fastapi.security import HTTPAuthorizationCredentials
 
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         payload = {"exp": 9999999999}  # No 'sub' claim
         token = jwt.encode(payload, TEST_JWT_SECRET, algorithm="HS256")
@@ -119,7 +119,7 @@ class TestVerifyTenantMember:
 
     async def test_user_in_tenant_returns_membership(self, monkeypatch, db_session):
         """Test that user in tenant returns membership info."""
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         # Create a mock user dict
         user = {"user_id": uuid.UUID(TEST_USER_ID)}
@@ -166,7 +166,7 @@ class TestVerifyTenantMember:
         async def mock_get_current_user(credentials=None):
             return user
 
-        monkeypatch.setattr("app.auth.get_current_user", mock_get_current_user)
+        monkeypatch.setattr("courtpay_agents.auth.get_current_user", mock_get_current_user)
 
         result = await verify_tenant_member(TEST_TENANT_ID, user, db_session)
 
@@ -178,7 +178,7 @@ class TestVerifyTenantMember:
 
     async def test_user_not_in_tenant_raises_403(self, monkeypatch, db_session):
         """Test that user not in tenant raises 403."""
-        monkeypatch.setattr("app.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
         user = {"user_id": uuid.UUID(TEST_USER_ID)}
 
@@ -207,7 +207,7 @@ class TestVerifyTenantMember:
         async def mock_get_current_user(credentials=None):
             return user
 
-        monkeypatch.setattr("app.auth.get_current_user", mock_get_current_user)
+        monkeypatch.setattr("courtpay_agents.auth.get_current_user", mock_get_current_user)
 
         with pytest.raises(HTTPException) as exc_info:
             await verify_tenant_member(TEST_TENANT_ID, user, db_session)

@@ -3,8 +3,13 @@
 
 import Link from "next/link";
 import { ArrowLeft, SearchX } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/members/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/cash-out/ui/card";
 
 export default function AppNotFound() {
   return (

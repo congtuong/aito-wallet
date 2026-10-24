@@ -10,11 +10,11 @@
   form (similar but for ghost portal). Reuse logic, adapt shell.
 - `frontend/lib/api.ts:954-988` — `ghostApi` shape. We add `joinApi` next to
   it.
-- `frontend/lib/share-token.ts:40-53` — `captureShareTokenFromUrl(tenantId)`.
+- `frontend/lib/helpers/share-token.ts:40-53` — `captureShareTokenFromUrl(tenantId)`.
   Reuse to persist share_token in localStorage.
-- `frontend/lib/auth.tsx` — `useAuth().register(...)`. We use it in the
+- `frontend/lib/context/auth.tsx` — `useAuth().register(...)`. We use it in the
   final step after claim.
-- `frontend/lib/locale-context.tsx` — `useLocale()` + `t(key, vars)`.
+- `frontend/lib/context/locale-context.tsx` — `useLocale()` + `t(key, vars)`.
 
 ## Overview
 
@@ -60,7 +60,7 @@ Step 4 (email/password): POST /api/join/claim
   - **C.** Have the claim endpoint return AuthResponse; frontend manually
     writes to localStorage and refreshes auth state.
   - **Decision:** Option B. Smallest, no auth-flow duplication. Add a
-    helper to `lib/auth.tsx`.
+    helper to `lib/context/auth.tsx`.
 
 - The current `(app)/join/page.tsx` uses gsap timeline. We'll reuse
   the gsap-fromTo pattern for step transitions (matches existing style).
@@ -127,9 +127,9 @@ AuthProvider
 
 - `frontend/lib/api.ts` — add `joinApi` (3 methods). Add `Join*` types in
   `frontend/lib/types.ts`.
-- `frontend/lib/auth.tsx` — add `saveSession(authResponse)` to context
+- `frontend/lib/context/auth.tsx` — add `saveSession(authResponse)` to context
   value.
-- `frontend/lib/locale-context.tsx` — add translation keys
+- `frontend/lib/context/locale-context.tsx` — add translation keys
   `join.qr.*` (no code change needed if keys auto-loaded from json).
 
 ### Translation files
@@ -242,7 +242,7 @@ Expect RED initially.
    }
    ```
 
-3. **Add `saveSession` to `AuthProvider`** in `frontend/lib/auth.tsx`:
+3. **Add `saveSession` to `AuthProvider`** in `frontend/lib/context/auth.tsx`:
    ```ts
    const saveSession = useCallback((resp: AuthResponse) => {
      localStorage.setItem('accessToken', resp.access_token)

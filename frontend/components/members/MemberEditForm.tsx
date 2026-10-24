@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import { MemberForm } from "@/components/MemberForm";
-import { memberApi } from "@/lib/api";
-import type { MemberResponse, MemberUpdate } from "@/lib/types";
-import { useLocale } from "@/lib/locale-context";
+import { memberApi } from "@/components/members/api/member";
+import type { MemberResponse, MemberUpdate } from "@/components/members/types/member";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface Props {
   tenantId: string;

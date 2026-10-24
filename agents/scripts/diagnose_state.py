@@ -1,7 +1,7 @@
 """Diagnose why an ExecutionState payload fails validation."""
 
 import sys
-from app.agent.execution.types import ExecutionState
+from courtpay_agents.agent.execution.types import ExecutionState
 
 # Exact state user showed (from session summary)
 PAYLOAD = {

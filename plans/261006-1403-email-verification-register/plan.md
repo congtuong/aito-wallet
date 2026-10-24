@@ -65,7 +65,7 @@ None.
 - `frontend/app/(auth)/register/__tests__/register-direct.test.tsx` — rename → `register-otp.test.tsx`, rewrite
 - `frontend/app/(app)/layout.tsx` — mount `<EmailVerificationBanner />` after auth check
 - `frontend/lib/api.ts` — add `authApi.sendCode()`, `authApi.verifyCode()`, `authApi.resendCode()`; keep deprecated `register()` shim or remove
-- `frontend/lib/auth.tsx` — `register` no longer exists; add `useAuth().signUp()`, `useAuth().confirmCode()`
+- `frontend/lib/context/auth.tsx` — `register` no longer exists; add `useAuth().signUp()`, `useAuth().confirmCode()`
 - `frontend/lib/i18n/locales/{en,vi}/auth.ts` — add `auth.verify.*` keys
 - `frontend/lib/types.ts` — add `SendCodeRequest`, `VerifyCodeRequest`, `EmailVerifiedFlag` on `UserResponse`
 

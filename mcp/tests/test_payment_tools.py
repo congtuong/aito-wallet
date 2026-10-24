@@ -3,12 +3,12 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from app.models.cash_out import CashOut
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.tools import payment_tools
+from courtpay_mcp.models.cash_out import CashOut
+from courtpay_mcp.models.tenant import Tenant
+from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.models.transfer import Transfer
+from courtpay_mcp.models.user import User
+from courtpay_mcp.tools import payment_tools
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -300,7 +300,7 @@ async def test_reject_fails_for_wrong_member(db_session, tenant, pending_transfe
 
 
 def test_build_bank_qr_payload_returns_emv_string():
-    from app.tools._bankqr import build_bank_qr_payload
+    from courtpay_mcp.tools._bankqr import build_bank_qr_payload
 
     payload = build_bank_qr_payload(
         bank_bin="970422",
@@ -315,7 +315,7 @@ def test_build_bank_qr_payload_returns_emv_string():
 
 
 def test_build_bank_qr_payload_rejects_zero_amount():
-    from app.tools._bankqr import build_bank_qr_payload
+    from courtpay_mcp.tools._bankqr import build_bank_qr_payload
 
     with pytest.raises(ValueError, match="greater than 0"):
         build_bank_qr_payload("970422", "123", 0, "BMTEST")

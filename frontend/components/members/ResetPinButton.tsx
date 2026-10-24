@@ -5,8 +5,8 @@ import { Copy, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ApiError, memberApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import { Button } from "@/components/ui/button";
+import { useLocale } from "@/components/members/context/locale-context";
+import { Button } from "@/components/members/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -14,7 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/components/finance/ui/dialog";
 
 interface Props {
   tenantId: string;

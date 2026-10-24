@@ -5,9 +5,9 @@ import uuid
 
 import pytest
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.tools.event_tools import (
+from courtpay_mcp.models.tenant import Tenant
+from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.tools.event_tools import (
     create_event,
     event_close_voting,
     event_convert,

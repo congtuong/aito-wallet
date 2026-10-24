@@ -2,9 +2,9 @@
 
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
-import { getCookie } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { getCookie } from "@/lib/api/http";
+import { useLocale } from "@/components/members/context/locale-context";
 
 /**
  * Bridge page that consumes the cookies + query string set by the

@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { Mail, ShieldAlert } from "lucide-react";
 
-import { useCountdown } from "@/lib/hooks/use-countdown";
-import { useLocale } from "@/lib/locale-context";
+import { useCountdown } from "@/components/share/hooks/use-countdown";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface Props {
   /**

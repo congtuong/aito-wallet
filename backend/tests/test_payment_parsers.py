@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.payments.sepay import SePayParser
+from courtpay.services.payments.sepay import SePayParser
 
 
 class TestSePayParser:

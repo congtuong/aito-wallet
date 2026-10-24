@@ -3,12 +3,12 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { Button } from "@/components/members/ui/button";
+import { Input } from "@/components/settings/ui/input";
+import { Label } from "@/components/settings/ui/label";
 import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toast } from "sonner";
 
 export default function LoginPage() {

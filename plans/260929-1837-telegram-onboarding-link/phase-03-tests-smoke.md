@@ -194,7 +194,7 @@ jest.mock("@/lib/api", () => ({
     getLinkToken: jest.fn(),
   },
 }));
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/lib/context/locale-context", () => ({
   useLocale: () => ({ t: (k: string) => k }),
 }));
 

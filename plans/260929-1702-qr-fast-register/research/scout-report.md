@@ -35,15 +35,15 @@ manual scout covered the gaps).
 | Multi-step form | same | toast.error on fail, gsap fade on success |
 | Compact register card | `frontend/components/ghost/QuickSignUpCard.tsx` | reuse form skeleton |
 | API client shape | `frontend/lib/api.ts:954-988` | `ghostApi` is closest cousin |
-| i18n | `frontend/lib/locale-context.tsx` + `i18n/locales/*.json` | `t(key, vars)` |
-| Auth context | `frontend/lib/auth.tsx` | `useAuth().register()` + new `saveSession()` |
+| i18n | `frontend/lib/context/locale-context.tsx` + `i18n/locales/*.json` | `t(key, vars)` |
+| Auth context | `frontend/lib/context/auth.tsx` | `useAuth().register()` + new `saveSession()` |
 
 ## Frontend — Decisions
 
 - New page: `frontend/app/(app)/join/qr/page.tsx`
 - New components: `frontend/components/join/qr/{QrPhoneStep,QrTenantPickerStep,QrPinStep,QrConfirmStep,QrEmailStep}.tsx`
 - New settings section: `frontend/components/settings/group/QrCard.tsx`
-- Extend: `frontend/lib/api.ts` (`joinApi`), `frontend/lib/auth.tsx` (`saveSession`), i18n json files
+- Extend: `frontend/lib/api.ts` (`joinApi`), `frontend/lib/context/auth.tsx` (`saveSession`), i18n json files
 - Tests: `frontend/components/join/qr/__tests__/*.test.tsx`,
   `frontend/components/settings/group/__tests__/QrCard.test.tsx`
 

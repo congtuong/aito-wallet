@@ -9,10 +9,10 @@
 import { Suspense } from "react";
 import { useParams, useRouter } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import { LinkTelegramStep } from "@/components/onboarding/LinkTelegramStep";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 
 function TelegramLinkInner() {
   const params = useParams();

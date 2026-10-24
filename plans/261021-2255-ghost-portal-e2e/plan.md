@@ -32,7 +32,7 @@ are fixed:
 | # | Break | Location | Effect |
 |---|-------|----------|--------|
 | 1 | Auth gating covers every `/t/*` except the share landing | `frontend/middleware.ts:47` | anonymous visitor clicking "Sign in with PIN" is redirected to `/login`; the PIN page is unreachable |
-| 2 | `GET /api/auth/me` uses `get_current_user` (User lookup by `sub`); ghost JWT `sub=member_id` | `backend/app/routers/auth.py:373`, `frontend/lib/auth.tsx:72` | `me()` → 401 → tokens wiped, `user=null` → `app/(app)/layout.tsx:79` pushes `/login` |
+| 2 | `GET /api/auth/me` uses `get_current_user` (User lookup by `sub`); ghost JWT `sub=member_id` | `backend/app/routers/auth.py:373`, `frontend/lib/context/auth.tsx:72` | `me()` → 401 → tokens wiped, `user=null` → `app/(app)/layout.tsx:79` pushes `/login` |
 | 3 | `GET /api/tenants` uses `get_current_user` | `backend/app/routers/tenants.py:53` | ghost gets 401; app shell cannot resolve tenant list (`frontend/app/(app)/layout.tsx:85`) |
 | 4 | `share_token` is accepted but never verified | `backend/app/services/auth/ghost_login.py:153`, `backend/app/schemas/auth.py:87` | any string works; token rotation does not invalidate PIN login; no tenant binding |
 

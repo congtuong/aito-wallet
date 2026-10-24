@@ -2,9 +2,9 @@
 
 import React from 'react'
 import { Plus, MessageSquare, Clock, ChevronRight } from 'lucide-react'
-import { useCopilotSession } from '@/lib/copilot-session-context'
-import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { useCopilotSession } from '@/lib/context/copilot-session-context'
+import { Button } from '@/components/members/ui/button'
+import { ScrollArea } from '@/lib/ui/scroll-area'
 import { formatDistanceToNow } from 'date-fns'
 
 interface CopilotSessionManagerProps {

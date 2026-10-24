@@ -9,38 +9,31 @@ Shared frontend infrastructure: typed API access, auth/locale/theme/session cont
 ## Key Files
 | File | Description |
 |------|-------------|
-| `api.ts` | Central API client with token/cookie handling, `ApiError`, VND formatter, and domain APIs including auth, tenants, members, payments, cash-outs, notes, transfers, settlements, recurring expenses, notifications, reports, activities, user bank accounts, webhook secret, AI settings, Telegram, bank config/list, ghost portal, and agent sessions |
-| `auth.tsx` | Auth context — manages access/refresh tokens, user bootstrap, login/register/logout, and sync with token updates |
-| `types.ts` | Source of truth for frontend request/response types across auth, tenant, member, cash-out, transfer, settlement, notifications, AI, Telegram, ghost, and copilot session domains |
-| `locale-context.tsx` | Locale context and translator wiring |
-| `theme-context.tsx` | Theme mode context (`light` / `dark` / `system`) |
-| `copilot-session-context.tsx` | Copilot session lifecycle and current session state |
-| `storage.ts` | Last-tenant persistence helpers |
-| `cash-out-helpers.ts` | Cash-out line item building, validation, totals, share extraction, participant helpers |
-| `bank-transfer.ts` | Bank-account utilities and QR-transfer support helpers |
-| `settlement-transfers.ts` | Settlement transfer filtering/aggregation logic |
-| `tenant-member.ts` | Current tenant-member resolution helper |
-| `copilot-actions.tsx` | Centralized Copilot action registry |
-| `copilot-panel.ts` | Copilot panel visibility/storage helpers |
-| `copilot-chat-config.ts` | Copilot chat attachment configuration |
-| `copilot.ts` | Copilot runtime URL and auth-header helpers |
-| `env.ts` | Environment helpers |
-| `utils.ts` | Shared `cn()` utility |
+| `api/` | The API **barrel** — `index.ts` re-exports the per-domain clients that now live with their feature (`components/<feature>/api/`). `http.ts` (token/cookie handling, `ApiError`, the request helpers) and `format.ts` stay here: they are used by every domain |
+| `types/` | The types **barrel** — `index.ts` re-exports the per-domain types that now live with their feature (`components/<feature>/types/`). `enums.ts` and `auth.ts` stay here: they are used by every feature |
+| `ui/` | Design-system package — shadcn/base-UI primitives (button, card, dialog, dropdown-menu, input, label, select, table, tabs, sheet, side-panel, OTP/PIN inputs, QR modal, pagination controls). `ui/index.ts` is the package barrel |
+| `context/` | React context providers and browser-state helpers used across features — `theme-context.tsx` + `theme-mode.ts` (`light`/`dark`/`system` resolution), `copilot-session-context.tsx` (Copilot session lifecycle and current session state), `storage.ts` (last-tenant persistence). A context that only one feature uses lives in that feature: `components/cash-out/context/auth.tsx`, `components/members/context/locale-context.tsx`, `components/parts/context/quick-action-context.tsx` |
+| `copilot/` | Copilot feature configuration and registry — `copilot-actions.tsx` (centralized action registry), `copilot.ts` (runtime URL and auth-header helpers), `copilot-panel.ts` (panel visibility/storage helpers), `copilot-chat-config.ts` (chat attachment configuration) |
+| `helpers/` | Helpers used across features — `format.ts` (VND formatter), `ghost-session.ts`, `share-token.ts`, `nav-config.ts`, `utils.ts` (shared `cn()`). A helper that only one feature uses lives in that feature: `components/cash-out/helpers/`, `components/members/helpers/`, `components/finance/helpers/`, `components/settings/helpers/` |
 
 ## Subdirectories
 | Directory | Purpose |
 |-----------|---------|
-| `hooks/` | Custom hooks: `use-paginated-data`, `use-list-animation`, `use-initial-animation` |
+| `context/` | React context providers and browser-state helpers used across features (`theme-context.tsx`, `theme-mode.ts`, `copilot-session-context.tsx`, `storage.ts`) |
+| `copilot/` | Copilot feature configuration and registry (`copilot-actions.tsx`, `copilot.ts`, `copilot-panel.ts`, `copilot-chat-config.ts`) |
+| `helpers/` | Helpers used across features (`format.ts`, `ghost-session.ts`, `share-token.ts`, `nav-config.ts`, `utils.ts`) |
+| `hooks/` | Cross-feature hooks (`use-cached-fetch`, `use-current-tenant`, `use-events-by-month`, `use-finance-actions`, `use-notifications`, `use-tenant-dashboard-data`). A hook one feature uses lives in that feature: `components/events/hooks/`, `components/finance/hooks/`, `components/motion/hooks/`, `components/share/hooks/` |
 | `i18n/` | Locale engine, schema types, and per-locale dictionaries (`en`, `vi`) including app, dashboard, guide, ghost, settlement, quickaction, etc. |
+| `ui/` | Design-system package — shadcn/base-UI primitives consumed via `@/lib/ui/*`; `ui/index.ts` is the package barrel |
 | `__tests__/` | Utility-level tests |
 
 ## For AI Agents
 
 ### Working In This Directory
-- `api.ts` is the only supported place for frontend HTTP access; avoid ad-hoc fetch logic in pages/components
+- `api/` is the only supported place for frontend HTTP access; avoid ad-hoc fetch logic in pages/components
 - Auth uses separate normal and ghost-token flows; share pages rely on `ghostAccessToken`
-- `auth.tsx` and `api.ts` coordinate token refresh/storage through events and cookies
-- `types.ts` must stay aligned with backend schemas and route behavior
+- `context/auth.tsx` and `api/http.ts` coordinate token refresh/storage through events and cookies
+- `types/` must stay aligned with backend schemas and route behavior
 - `lib/i18n/types.ts` currently understates the runtime namespaces; keep docs/schema expectations aligned when i18n domains expand
 - Copilot session state, panel visibility, and runtime URL logic are intentionally split across dedicated modules
 

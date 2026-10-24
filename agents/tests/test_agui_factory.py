@@ -7,8 +7,8 @@ import pytest
 from ag_ui.core import RunAgentInput
 from starlette.requests import Request
 
-from app.agent.agui.auth import AuthUser
-from app.agent.agui_factory import _extract_tenant_id, create_agui_agent
+from courtpay_agents.agent.agui.auth import AuthUser
+from courtpay_agents.agent.agui_factory import _extract_tenant_id, create_agui_agent
 
 
 def _make_request(path: str = "/agui") -> Request:
@@ -70,16 +70,16 @@ async def test_create_agui_agent_uses_verified_membership() -> None:
             return None
 
     with patch(
-        "app.agent.agui_factory.async_session_maker",
+        "courtpay_agents.agent.agui_factory.async_session_maker",
         return_value=FakeSessionMaker(),
     ), patch(
-        "app.agent.agui_factory.verify_tenant_member",
+        "courtpay_agents.agent.agui_factory.verify_tenant_member",
         AsyncMock(return_value=membership),
     ) as mock_verify, patch(
-        "app.agent.agui_factory.get_or_create_session",
+        "courtpay_agents.agent.agui_factory.get_or_create_session",
         AsyncMock(return_value=fake_session),
     ) as mock_get_session, patch(
-        "app.agent.agui_factory.create_agent",
+        "courtpay_agents.agent.agui_factory.create_agent",
         AsyncMock(return_value=created_agent),
     ) as mock_create:
         result = await create_agui_agent(current_user, request, run_input)

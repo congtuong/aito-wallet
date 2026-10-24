@@ -1,0 +1,79 @@
+"use client";
+
+import type { RefObject } from "react";
+import { Inbox } from "lucide-react";
+import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
+import { notificationActionFactory } from "@/components/notifications/handlers";
+import type { NotificationResponse } from "@/components/notifications/types/notification";
+
+interface NotificationListProps {
+  notifications: NotificationResponse[];
+  listRef: RefObject<HTMLDivElement | null>;
+  tenantId?: string;
+  onMarkRead: (id: string, tenantId: string) => void;
+  onActionComplete: (id: string, tenantId: string) => void;
+}
+
+export function NotificationList({
+  notifications,
+  listRef,
+  tenantId,
+  onMarkRead,
+  onActionComplete,
+}: NotificationListProps) {
+  if (notifications.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 px-4 text-center space-y-3">
+        <div className="h-12 w-12 rounded-2xl bg-primary/5 flex items-center justify-center">
+          <Inbox className="h-6 w-6 text-primary/40" />
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm font-bold">All caught up!</p>
+          <p className="text-xs text-muted-foreground">
+            You have no unread notifications{tenantId ? " for this group" : ""}.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={listRef} className="space-y-1 px-1">
+      {notifications.map((notification) => (
+        <div
+          key={notification.id}
+          className="notification-item group relative flex flex-col gap-1 rounded-2xl p-4 hover:bg-primary/5 transition-all cursor-pointer border border-transparent hover:border-primary/10"
+          onClick={() => onMarkRead(notification.id, notification.tenant_id)}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              {notification.tenant_name && (
+                <p className="text-[9px] font-black uppercase tracking-wider text-primary/60">
+                  {notification.tenant_name}
+                </p>
+              )}
+              <h4 className="text-xs font-bold leading-none group-hover:text-primary transition-colors">
+                {notification.title}
+              </h4>
+            </div>
+            <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+              {new Date(notification.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+            {notification.message}
+          </p>
+
+          <div onClick={(e) => e.stopPropagation()}>
+            <NotificationActionRenderer
+              notification={notification}
+              onActionComplete={(id) => onActionComplete(id, notification.tenant_id)}
+              factory={notificationActionFactory}
+              compact
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

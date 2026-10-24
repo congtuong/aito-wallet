@@ -4,7 +4,7 @@ import base64
 
 from ag_ui.core import RunAgentInput
 
-from app.agent.agui.utils import convert_agui_messages_to_agno_messages
+from courtpay_agents.agent.agui.utils import convert_agui_messages_to_agno_messages
 
 
 def _make_run_input(messages: list[dict]) -> RunAgentInput:

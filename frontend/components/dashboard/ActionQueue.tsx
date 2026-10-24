@@ -5,15 +5,13 @@ import { useRef } from "react";
 import gsap from "gsap";
 import { useEffect } from "react";
 import { CalendarClock, ListChecks, QrCode, Sparkles } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { useLocale } from "@/lib/locale-context";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { Button } from "@/components/members/ui/button";
+import { EmptyState } from "@/components/members/ui/empty-state";
+import { useLocale } from "@/components/members/context/locale-context";
 import { E } from "@/lib/motion/tokens";
-import type {
-  RecurringCashOutResponse,
-  TransferResponse,
-} from "@/lib/types";
+import type { RecurringCashOutResponse } from "@/components/finance/types/recurring";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 interface ActionQueueProps {
   tenantId: string;

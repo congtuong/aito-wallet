@@ -2,7 +2,7 @@
 import uuid
 import pytest
 from sqlalchemy import select
-from app.tools.transfer_tools import (
+from courtpay_mcp.tools.transfer_tools import (
     create_transfer,
     list_transfers,
     delete_transfer,
@@ -13,9 +13,9 @@ from app.tools.transfer_tools import (
 @pytest.mark.asyncio
 async def test_create_transfer_returns_structured(db_session):
     """create_transfer returns {success, message, data: {transfer_id, ...}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -34,7 +34,7 @@ async def test_create_transfer_returns_structured(db_session):
         ))
     await db_session.flush()
 
-    from app.services.balance import recalculate
+    from courtpay_mcp.services.balance import recalculate
     await recalculate(db_session, sender.id)
     await recalculate(db_session, receiver.id)
     await db_session.refresh(sender)
@@ -68,8 +68,8 @@ async def test_create_transfer_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_list_transfers_returns_structured(db_session):
     """list_transfers returns {success, message, data: {transfers: [...]}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -98,7 +98,7 @@ async def test_list_transfers_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_list_transfers_empty(db_session):
     """list_transfers on empty tenant returns success with empty list."""
-    from app.models.tenant import Tenant
+    from courtpay_mcp.models.tenant import Tenant
 
     tenant = Tenant(name="Empty Court", invite_code="EMPTY1")
     db_session.add(tenant)
@@ -113,9 +113,9 @@ async def test_list_transfers_empty(db_session):
 @pytest.mark.asyncio
 async def test_delete_transfer_returns_structured(db_session):
     """delete_transfer returns {success, message, data: {transfer_id, deleted}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -134,7 +134,7 @@ async def test_delete_transfer_returns_structured(db_session):
     ))
     await db_session.flush()
 
-    from app.services.balance import recalculate
+    from courtpay_mcp.services.balance import recalculate
     await recalculate(db_session, sender.id)
     await db_session.refresh(sender)
 
@@ -158,7 +158,7 @@ async def test_delete_transfer_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_delete_transfer_not_found(db_session):
     """delete_transfer raises ValueError for missing transfer."""
-    from app.models.tenant import Tenant
+    from courtpay_mcp.models.tenant import Tenant
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -171,8 +171,8 @@ async def test_delete_transfer_not_found(db_session):
 @pytest.mark.asyncio
 async def test_get_debt_summary_returns_structured(db_session):
     """get_debt_summary returns {success, message, data: {pending, progressing, total_owed}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -191,7 +191,7 @@ async def test_get_debt_summary_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_create_transfer_sender_not_found(db_session):
     """create_transfer raises ValueError for unknown sender."""
-    from app.models.tenant import Tenant
+    from courtpay_mcp.models.tenant import Tenant
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -206,9 +206,9 @@ async def test_create_transfer_sender_not_found(db_session):
 @pytest.mark.asyncio
 async def test_list_transfers_filter_by_status(db_session):
     """list_transfers filters by status."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -245,8 +245,8 @@ async def test_list_transfers_filter_by_status(db_session):
 @pytest.mark.asyncio
 async def test_list_transfers_filter_by_member(db_session):
     """list_transfers filters by from_name/to_name."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -259,7 +259,7 @@ async def test_list_transfers_filter_by_member(db_session):
     await db_session.flush()
 
     # Top-up Alice
-    from app.models.transfer import Transfer
+    from courtpay_mcp.models.transfer import Transfer
 
     db_session.add(Transfer(
         tenant_id=tenant.id, from_member_id=None, to_member_id=alice.id,
@@ -267,7 +267,7 @@ async def test_list_transfers_filter_by_member(db_session):
     ))
     await db_session.flush()
 
-    from app.services.balance import recalculate
+    from courtpay_mcp.services.balance import recalculate
     await recalculate(db_session, alice.id)
 
     await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice")
@@ -288,11 +288,11 @@ async def test_list_transfers_filter_by_member(db_session):
 @pytest.mark.asyncio
 async def test_update_transfer_happy_path_and_rbac(db_session):
     """Test update_transfer tool logic, including RBAC security (sender, receiver, admin/owner allowed; others blocked)."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.services.balance import recalculate
-    from app.tools.transfer_tools import update_transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.services.balance import recalculate
+    from courtpay_mcp.tools.transfer_tools import update_transfer
 
     tenant = Tenant(name="Test Transfer RBAC", invite_code="TRBAC12")
     db_session.add(tenant)

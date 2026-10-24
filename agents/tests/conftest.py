@@ -25,9 +25,9 @@ os.environ.setdefault("TELEGRAM_BOT_TOKEN", "")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 
 # Import after setting environment variables
-from app.models.base import Base
+from courtpay_agents.models.base import Base
 import sqlalchemy as sa
-from app import database as app_database
+from courtpay_agents import database as app_database
 
 
 # Custom UUID type for SQLite compatibility
@@ -105,6 +105,24 @@ async def setup_db():
 async def db_session():
     async with TestSession() as session:
         yield session
+
+
+def make_db_override(db_session: AsyncSession):
+    """The app's ``get_db`` dependency, pointed at the test session.
+
+    One implementation for every test that needs the app to talk to the
+    test database instead of a real one:
+
+        app.dependency_overrides[get_db] = make_db_override(db_session)
+    """
+    from courtpay_agents.database import get_db
+    from courtpay_agents.main import app
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    return override_get_db
 
 
 @pytest.fixture

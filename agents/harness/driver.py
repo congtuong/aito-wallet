@@ -82,7 +82,7 @@ async def user_id_for_member(member_id: str) -> str | None:
     """The user id behind a member row, read with raw SQL."""
     from sqlalchemy import text
 
-    from app.database import async_session_maker
+    from courtpay_agents.database import async_session_maker
 
     async with async_session_maker() as db:
         result = await db.execute(
@@ -97,7 +97,7 @@ async def auth_token(member_id: str) -> str:
     """Mint a JWT for the member, the way the backend would."""
     import jwt
 
-    from app.config import settings
+    from courtpay_agents.config import settings
 
     user_id = await user_id_for_member(member_id)
     if user_id is None:
@@ -107,6 +107,102 @@ async def auth_token(member_id: str) -> str:
         settings.JWT_SECRET,
         algorithm="HS256",
     )
+
+
+# Marker for "this SSE line carries no event".
+_NO_EVENT = object()
+
+
+def _build_body(
+    thread_id: str,
+    tenant_id: str,
+    user_msg: str,
+    images: list[str] | None,
+) -> dict[str, Any]:
+    """The AG-UI request body for one user message."""
+    return {
+        "threadId": thread_id,
+        "runId": str(uuid.uuid4()),
+        "state": {"tenant_id": tenant_id},
+        "messages": [
+            {
+                "id": str(uuid.uuid4()),
+                "role": "user",
+                "content": build_message(user_msg, images),
+            }
+        ],
+        "tools": [],
+        "context": [],
+        "forwardedProps": {},
+    }
+
+
+def _parse_event(line: str) -> Any:
+    """The event carried by one SSE line, or `_NO_EVENT` when there is none."""
+    if not line.startswith("data: "):
+        return _NO_EVENT
+    try:
+        return json.loads(line[6:])
+    except json.JSONDecodeError:
+        return _NO_EVENT
+
+
+def _apply_tool_call_args(
+    event: dict[str, Any],
+    args_by_call: dict[str, dict[str, Any]],
+) -> None:
+    """Fold one TOOL_CALL_ARGS event into the collected tool arguments."""
+    call_id = event.get("toolCallId") or ""
+    delta = event.get("delta")
+    if isinstance(delta, dict):
+        args_by_call.setdefault(call_id, {}).update(delta)
+    elif isinstance(delta, str) and delta.strip().startswith("{"):
+        try:
+            args_by_call.setdefault(call_id, {}).update(json.loads(delta))
+        except json.JSONDecodeError:
+            pass
+
+
+def _apply_text_delta(
+    event: dict[str, Any],
+    text_parts: list[str],
+) -> None:
+    """Fold one TEXT_MESSAGE_CONTENT event into the assistant text."""
+    delta = event.get("delta")
+    if isinstance(delta, str):
+        text_parts.append(delta)
+    elif isinstance(delta, dict) and delta.get("content"):
+        text_parts.append(delta["content"])
+
+
+def _apply_event(
+    event: dict[str, Any],
+    tools: list[str],
+    args_by_call: dict[str, dict[str, Any]],
+    text_parts: list[str],
+) -> str | None:
+    """Fold one event into the turn state; returns a RUN_ERROR message."""
+    kind = event.get("type")
+    if kind == "TOOL_CALL_START":
+        _apply_tool_call_start(event, tools, args_by_call)
+    elif kind == "TOOL_CALL_ARGS":
+        _apply_tool_call_args(event, args_by_call)
+    elif kind == "TEXT_MESSAGE_CONTENT":
+        _apply_text_delta(event, text_parts)
+    elif kind == "RUN_ERROR":
+        return str(event.get("message"))[:200]
+    return None
+
+
+def _apply_tool_call_start(
+    event: dict[str, Any],
+    tools: list[str],
+    args_by_call: dict[str, dict[str, Any]],
+) -> None:
+    """Fold one TOOL_CALL_START event into the collected tool calls."""
+    name = event.get("toolCallName") or "?"
+    tools.append(name)
+    args_by_call[event.get("toolCallId") or name] = {"__tool__": name}
 
 
 async def drive_turn(
@@ -122,21 +218,7 @@ async def drive_turn(
 
     Returns (tool names, tool arguments, assistant text, seconds, error).
     """
-    body = {
-        "threadId": thread_id,
-        "runId": str(uuid.uuid4()),
-        "state": {"tenant_id": tenant_id},
-        "messages": [
-            {
-                "id": str(uuid.uuid4()),
-                "role": "user",
-                "content": build_message(user_msg, images),
-            }
-        ],
-        "tools": [],
-        "context": [],
-        "forwardedProps": {},
-    }
+    body = _build_body(thread_id, tenant_id, user_msg, images)
     headers = {"Authorization": f"Bearer {token}"}
     tools: list[str] = []
     tool_args: list[dict[str, Any]] = []
@@ -154,36 +236,7 @@ async def drive_turn(
                 return tools, tool_args, "", time.perf_counter() - started, (
                     f"HTTP {response.status_code}: {payload[:200]!r}"
                 )
-            async for line in response.aiter_lines():
-                if not line.startswith("data: "):
-                    continue
-                try:
-                    event = json.loads(line[6:])
-                except json.JSONDecodeError:
-                    continue
-                kind = event.get("type")
-                if kind == "TOOL_CALL_START":
-                    name = event.get("toolCallName") or "?"
-                    tools.append(name)
-                    args_by_call[event.get("toolCallId") or name] = {"__tool__": name}
-                elif kind == "TOOL_CALL_ARGS":
-                    call_id = event.get("toolCallId") or ""
-                    delta = event.get("delta")
-                    if isinstance(delta, dict):
-                        args_by_call.setdefault(call_id, {}).update(delta)
-                    elif isinstance(delta, str) and delta.strip().startswith("{"):
-                        try:
-                            args_by_call.setdefault(call_id, {}).update(json.loads(delta))
-                        except json.JSONDecodeError:
-                            pass
-                elif kind == "TEXT_MESSAGE_CONTENT":
-                    delta = event.get("delta")
-                    if isinstance(delta, str):
-                        text_parts.append(delta)
-                    elif isinstance(delta, dict) and delta.get("content"):
-                        text_parts.append(delta["content"])
-                elif kind == "RUN_ERROR":
-                    error = str(event.get("message"))[:200]
+            error = await _read_stream(response, tools, args_by_call, text_parts)
     except Exception as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {str(exc)[:200]}"
 
@@ -195,6 +248,24 @@ async def drive_turn(
         time.perf_counter() - started,
         error,
     )
+
+
+async def _read_stream(
+    response: Any,
+    tools: list[str],
+    args_by_call: dict[str, dict[str, Any]],
+    text_parts: list[str],
+) -> str | None:
+    """Read the SSE stream of one turn; returns the RUN_ERROR message, if any."""
+    error: str | None = None
+    async for line in response.aiter_lines():
+        event = _parse_event(line)
+        if event is _NO_EVENT:
+            continue
+        event_error = _apply_event(event, tools, args_by_call, text_parts)
+        if event_error is not None:
+            error = event_error
+    return error
 
 
 async def run_trial(

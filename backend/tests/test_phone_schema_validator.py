@@ -10,9 +10,9 @@ from __future__ import annotations
 import pytest
 from pydantic import BaseModel
 
-from app.schemas.auth import RegisterRequest
-from app.schemas.member import MemberUpdate
-from app.schemas.phone import PhoneStr
+from courtpay.schemas.auth import RegisterRequest
+from courtpay.schemas.member import MemberUpdate
+from courtpay.schemas.phone import PhoneStr
 
 
 def _model_with_phone():

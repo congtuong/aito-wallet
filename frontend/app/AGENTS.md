@@ -54,11 +54,11 @@ Next.js App Router directory containing all pages, layouts, and one API route. U
 ### Internal
 
 - `../components/AppProviders.tsx` — root provider composition
-- `../lib/auth.tsx` — `AuthProvider` and `useAuth()`
-- `../lib/locale-context.tsx` — locale state and translator
-- `../lib/theme-context.tsx` — light/dark/system theme state
+- `../lib/context/auth.tsx` — `AuthProvider` and `useAuth()`
+- `../lib/context/locale-context.tsx` — locale state and translator
+- `../lib/context/theme-context.tsx` — light/dark/system theme state
 - `../lib/api.ts` — tenant APIs and ghost-aware API client helpers
-- `../lib/storage.ts` — last-tenant persistence helpers
+- `../lib/context/storage.ts` — last-tenant persistence helpers
 - `../components/landing/LandingView.tsx` — guest landing experience
 
 ### External

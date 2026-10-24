@@ -3,7 +3,12 @@
 import { use, useEffect, useRef } from "react";
 import { CopilotChat } from "@/components/CopilotChat";
 import { CopilotSessionManager } from "@/components/CopilotSessionManager";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/cash-out/ui/card";
 import { History } from "lucide-react";
 import gsap from "gsap";
 import { E } from "@/lib/motion/tokens";

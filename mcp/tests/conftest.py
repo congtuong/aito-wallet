@@ -14,7 +14,7 @@ from sqlalchemy import Text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.types import UserDefinedType
 
-from app.models.base import Base
+from courtpay_mcp.models.base import Base
 import sqlalchemy as sa
 
 
@@ -61,7 +61,7 @@ def event_loop():
 @pytest_asyncio.fixture(autouse=True)
 async def setup_db():
     # Import all models to ensure they're registered with Base
-    from app.models import (
+    from courtpay_mcp.models import (
         tenant, tenant_member, cash_out, transfer, user,
         bank_config, notification, activity_log, cash_out_note,
         recurring_cash_out, settlement, event,
@@ -90,6 +90,23 @@ async def setup_db():
 async def db_session():
     async with TestSession() as session:
         yield session
+
+
+def make_db_override(db_session: AsyncSession):
+    """A ``get_db`` stand-in that yields the test session.
+
+    One implementation for every test that patches the MCP server's
+    database dependency:
+
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+    """
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def override_get_db():
+        yield db_session
+
+    return override_get_db
 
 
 def make_uuid() -> str:

@@ -12,10 +12,10 @@ from agno.media import Image as AgnoImage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.factory import create_agent
-from app.agent.providers.registry import create_model
-from app.database import async_session_maker
-from app.models.tenant_member import TenantMember
+from courtpay_agents.agent.factory import create_agent
+from courtpay_agents.agent.providers.registry import create_model
+from courtpay_agents.database import async_session_maker
+from courtpay_agents.models.tenant_member import TenantMember
 
 
 async def get_existing_tenant_member(db: AsyncSession) -> tuple[str, str] | None:

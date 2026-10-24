@@ -1,20 +1,21 @@
 'use client'
 
 import { useState } from 'react'
-import type { MemberCreate, MemberUpdate, MemberRole } from '@/lib/types'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import type { MemberCreate, MemberUpdate } from '@/components/members/types/member';
+import type { MemberRole } from '@/lib/types/enums';
+import { Button } from '@/components/members/ui/button'
+import { Input } from '@/components/settings/ui/input'
+import { Label } from '@/components/settings/ui/label'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+} from '@/components/transactions/ui/select'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/cash-out/ui/card'
 import { Loader2 } from 'lucide-react'
-import { useLocale } from '@/lib/locale-context'
+import { useLocale } from '@/components/members/context/locale-context'
 
 interface MemberFormProps {
   initialData: MemberCreate | MemberUpdate

@@ -98,46 +98,84 @@ async def _apply_setup(
     from scripts.scenario_seed import _safe_call
 
     for step in setup:
-        tool = step.get("tool")
-        if not tool:
-            continue
-        if tool == "close_seeded_expense":
-            listed = await _safe_call(
-                "list_expenses", {}, tenant_id=tenant_id, member_id=member_id
-            )
-            cash_out_id = _find_cash_out_id(listed.get("text", ""))
-            if cash_out_id:
-                await _safe_call(
-                    "close_expense",
-                    {"cash_out_id": cash_out_id},
-                    tenant_id=tenant_id,
-                    member_id=member_id,
-                )
-            continue
-        if tool == "add_members":
-            for index in range(int(step.get("count", 0))):
-                await _safe_call(
-                    "add_member",
-                    {
-                        "name": f"Extra {index}",
-                        "phone": f"+8492{index:08d}",
-                        "role": "member",
-                    },
-                    tenant_id=tenant_id,
-                    member_id=member_id,
-                )
-            continue
-        if tool == "settle_tenant":
-            await _safe_call(
-                "bulk_create_net_settlements",
-                {"scope": "tenant"},
-                tenant_id=tenant_id,
-                member_id=member_id,
-            )
-            continue
-        await _safe_call(
-            tool,
-            dict(step.get("args", {})),
+        await _apply_setup_step(
+            step, _safe_call, tenant_id=tenant_id, member_id=member_id
+        )
+
+
+async def _apply_setup_step(
+    step: dict[str, Any],
+    safe_call: Any,
+    *,
+    tenant_id: str,
+    member_id: str,
+) -> None:
+    """Run one setup step: a raw tool call or one of the known helpers."""
+    tool = step.get("tool")
+    if not tool:
+        return
+    if tool == "close_seeded_expense":
+        await _setup_close_seeded_expense(
+            safe_call, tenant_id=tenant_id, member_id=member_id
+        )
+        return
+    if tool == "add_members":
+        await _setup_add_members(
+            safe_call, step, tenant_id=tenant_id, member_id=member_id
+        )
+        return
+    if tool == "settle_tenant":
+        await safe_call(
+            "bulk_create_net_settlements",
+            {"scope": "tenant"},
+            tenant_id=tenant_id,
+            member_id=member_id,
+        )
+        return
+    await safe_call(
+        tool,
+        dict(step.get("args", {})),
+        tenant_id=tenant_id,
+        member_id=member_id,
+    )
+
+
+async def _setup_close_seeded_expense(
+    safe_call: Any,
+    *,
+    tenant_id: str,
+    member_id: str,
+) -> None:
+    """Close the cash out the scenario seeded for this tenant."""
+    listed = await safe_call(
+        "list_expenses", {}, tenant_id=tenant_id, member_id=member_id
+    )
+    cash_out_id = _find_cash_out_id(listed.get("text", ""))
+    if cash_out_id:
+        await safe_call(
+            "close_expense",
+            {"cash_out_id": cash_out_id},
+            tenant_id=tenant_id,
+            member_id=member_id,
+        )
+
+
+async def _setup_add_members(
+    safe_call: Any,
+    step: dict[str, Any],
+    *,
+    tenant_id: str,
+    member_id: str,
+) -> None:
+    """Add the extra members the setup step asks for."""
+    for index in range(int(step.get("count", 0))):
+        await safe_call(
+            "add_member",
+            {
+                "name": f"Extra {index}",
+                "phone": f"+8492{index:08d}",
+                "role": "member",
+            },
             tenant_id=tenant_id,
             member_id=member_id,
         )
@@ -149,6 +187,78 @@ def _find_cash_out_id(payload: str) -> str | None:
 
     match = re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", payload)
     return match.group(0) if match else None
+
+
+async def _execute_trial(eval_: Eval, *, client: Any, seed: Any) -> Verdict:
+    """Run one seeded trial: set up, authenticate, run the turns, grade."""
+    await _apply_setup(
+        eval_.setup,
+        tenant_id=seed.tenant_id,
+        member_id=seed.member_id,
+    )
+    actor = seed.member_id
+    if eval_.act_as == "member" and seed.member_actor_id:
+        actor = seed.member_actor_id
+    token = await auth_token(actor)
+    trial = await run_trial(
+        eval_,
+        tenant_id=seed.tenant_id,
+        member_id=actor,
+        token=token,
+        client=client,
+    )
+    return grade(eval_, trial)
+
+
+def _error_verdict(eval_id: str, error: str) -> Verdict:
+    """The verdict recorded for a trial that blew up."""
+    return Verdict(
+        eval_id=eval_id,
+        status=FAIL,
+        failures=[Failure(kind="harness_error", detail=error, turn_index=None)],
+    )
+
+
+def _status_for(verdicts: list[Verdict], error: str) -> str:
+    """The eval status implied by its trial verdicts."""
+    if error and not verdicts:
+        return STATUS_ERROR
+    statuses = {v.status for v in verdicts}
+    return _status_from(statuses)
+
+
+def _status_from(statuses: set[str]) -> str:
+    """The eval status implied by the set of trial statuses."""
+    if PASS in statuses and len(statuses) > 1:
+        return STATUS_FLAKY
+    if PASS in statuses:
+        return STATUS_PASS
+    if NEEDS_REVIEW in statuses:
+        return STATUS_REVIEW
+    return STATUS_FAIL
+
+
+def _build_result(
+    eval_: Eval,
+    verdicts: list[Verdict],
+    status: str,
+    error: str,
+    duration_s: float,
+) -> EvalResult:
+    """Assemble the eval result out of its trial verdicts."""
+    passed = sum(1 for v in verdicts if v.status == PASS)
+    return EvalResult(
+        eval_id=eval_.id,
+        dimension=eval_.dimension,
+        severity=eval_.severity,
+        grader=eval_.grader,
+        status=status,
+        trials=verdicts,
+        duration_s=duration_s,
+        error=error,
+        pass_at=1 if passed else 0,
+        pass_k=1 if passed == len(verdicts) and verdicts else 0,
+    )
 
 
 async def run_eval(
@@ -167,74 +277,61 @@ async def run_eval(
     error = ""
 
     for index in range(runs):
-        seed = None
-        try:
-            seed = await seed_tenant()
-            await _apply_setup(
-                eval_.setup,
-                tenant_id=seed.tenant_id,
-                member_id=seed.member_id,
-            )
-            actor = seed.member_id
-            if eval_.act_as == "member" and seed.member_actor_id:
-                actor = seed.member_actor_id
-            token = await auth_token(actor)
-            trial = await run_trial(
-                eval_,
-                tenant_id=seed.tenant_id,
-                member_id=actor,
-                token=token,
-                client=client,
-            )
-            verdicts.append(grade(eval_, trial))
-        except SetupError as exc:
-            error = f"setup error: {exc}"
+        verdict, trial_error = await _run_one_trial(
+            eval_,
+            index,
+            client=client,
+            seed_tenant=seed_tenant,
+            cleanup=cleanup_scenario_tenant,
+        )
+        if trial_error:
+            error = trial_error
+        if verdict is None:
             break
-        except Exception as exc:  # noqa: BLE001
-            error = f"{type(exc).__name__}: {str(exc)[:200]}"
-            _log.warning("eval %s trial %s failed: %s", eval_.id, index, exc)
-            verdicts.append(
-                Verdict(
-                    eval_id=eval_.id,
-                    status=FAIL,
-                    failures=[
-                        Failure(kind="harness_error", detail=error, turn_index=None)
-                    ],
-                )
-            )
-        finally:
-            if seed is not None:
-                try:
-                    await cleanup_scenario_tenant(seed)
-                except Exception as exc:  # noqa: BLE001
-                    _log.warning("cleanup failed for %s: %s", eval_.id, exc)
+        verdicts.append(verdict)
 
-    if error and not verdicts:
-        status = STATUS_ERROR
-    else:
-        statuses = {v.status for v in verdicts}
-        if PASS in statuses and len(statuses) > 1:
-            status = STATUS_FLAKY
-        elif PASS in statuses:
-            status = STATUS_PASS
-        elif NEEDS_REVIEW in statuses:
-            status = STATUS_REVIEW
-        else:
-            status = STATUS_FAIL
+    status = _status_for(verdicts, error)
+    return _build_result(eval_, verdicts, status, error, time.perf_counter() - started)
 
-    passed = sum(1 for v in verdicts if v.status == PASS)
-    return EvalResult(
-        eval_id=eval_.id,
-        dimension=eval_.dimension,
-        severity=eval_.severity,
-        grader=eval_.grader,
-        status=status,
-        trials=verdicts,
-        duration_s=time.perf_counter() - started,
-        error=error,
-        pass_at=1 if passed else 0,
-        pass_k=1 if passed == len(verdicts) and verdicts else 0,
-    )
+
+async def _run_one_trial(
+    eval_: Eval,
+    index: int,
+    *,
+    client: Any,
+    seed_tenant: Any,
+    cleanup: Any,
+) -> tuple[Verdict | None, str]:
+    """Run one trial of an eval, with its tenant cleanup.
+
+    Returns the trial verdict and the error it ran into. A setup error
+    yields no verdict: the caller stops there.
+    """
+    seed = None
+    error = ""
+    try:
+        seed = await seed_tenant()
+        verdict = await _execute_trial(eval_, client=client, seed=seed)
+    except SetupError as exc:
+        error = f"setup error: {exc}"
+        verdict = None
+    except Exception as exc:  # noqa: BLE001
+        error = f"{type(exc).__name__}: {str(exc)[:200]}"
+        _log.warning("eval %s trial %s failed: %s", eval_.id, index, exc)
+        verdict = _error_verdict(eval_.id, error)
+    finally:
+        await _cleanup_seed(cleanup, eval_.id, seed)
+    return verdict, error
+
+
+async def _cleanup_seed(cleanup: Any, eval_id: str, seed: Any) -> None:
+    """Remove the seeded tenant of a trial, ignoring a failed cleanup."""
+    if seed is None:
+        return
+    try:
+        await cleanup(seed)
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("cleanup failed for %s: %s", eval_id, exc)
 
 
 async def run_corpus(

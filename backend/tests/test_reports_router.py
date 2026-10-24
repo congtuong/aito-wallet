@@ -10,7 +10,7 @@ import pytest
 
 def test_reports_router_module_exists():
     """Test that the reports router module can be imported."""
-    from app.routers.reports import router
+    from courtpay.services.reporting.routes import router
     assert router is not None
     assert router.prefix == "/api/tenants/{tenant_id}/reports"
     assert "reports" in router.tags
@@ -18,7 +18,7 @@ def test_reports_router_module_exists():
 
 def test_reports_router_endpoints_registered():
     """Test that all report endpoints are registered."""
-    from app.routers.reports import router
+    from courtpay.services.reporting.routes import router
 
     # Get all routes from the router
     routes = [route for route in router.routes]
@@ -33,7 +33,7 @@ def test_reports_router_endpoints_registered():
 
 def test_reports_router_endpoint_functions_exist():
     """Test that all endpoint handler functions exist."""
-    from app.routers.reports import (
+    from courtpay.services.reporting.routes import (
         get_summary,
         get_monthly_breakdown,
         get_debts,
@@ -50,8 +50,8 @@ def test_reports_router_endpoint_functions_exist():
 @pytest.mark.asyncio
 async def test_summary_service_integration(db_session):
     """Test the summary endpoint works via the service layer."""
-    from app.services.reporting.service import ReportingService
-    from app.models.tenant import Tenant
+    from courtpay.services.reporting.service import ReportingService
+    from courtpay.models.tenant import Tenant
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
     db_session.add(tenant)
@@ -71,8 +71,8 @@ async def test_summary_service_integration(db_session):
 @pytest.mark.asyncio
 async def test_monthly_service_integration(db_session):
     """Test the monthly breakdown endpoint works via the service layer."""
-    from app.services.reporting.service import ReportingService
-    from app.models.tenant import Tenant
+    from courtpay.services.reporting.service import ReportingService
+    from courtpay.models.tenant import Tenant
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
     db_session.add(tenant)
@@ -89,10 +89,10 @@ async def test_monthly_service_integration(db_session):
 @pytest.mark.asyncio
 async def test_debts_service_integration(db_session):
     """Test the debts endpoint uses pending transfers (not balances)."""
-    from app.services.reporting.service import ReportingService
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
+    from courtpay.services.reporting.service import ReportingService
+    from courtpay.models.tenant import Tenant
+    from courtpay.models.tenant_member import TenantMember
+    from courtpay.models.transfer import Transfer
     from datetime import datetime
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
@@ -144,10 +144,10 @@ async def test_debts_service_integration(db_session):
 @pytest.mark.asyncio
 async def test_debts_ignores_completed_transfers(db_session):
     """Completed transfers should not appear in debt report."""
-    from app.services.reporting.service import ReportingService
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
+    from courtpay.services.reporting.service import ReportingService
+    from courtpay.models.tenant import Tenant
+    from courtpay.models.tenant_member import TenantMember
+    from courtpay.models.transfer import Transfer
     from datetime import datetime
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
@@ -187,8 +187,8 @@ async def test_debts_ignores_completed_transfers(db_session):
 @pytest.mark.asyncio
 async def test_export_service_integration(db_session):
     """Test the export endpoint works via the service layer."""
-    from app.services.reporting.export import export_to_csv
-    from app.models.tenant import Tenant
+    from courtpay.services.reporting.export import export_to_csv
+    from courtpay.models.tenant import Tenant
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
     db_session.add(tenant)
@@ -205,8 +205,8 @@ async def test_export_service_integration(db_session):
 @pytest.mark.asyncio
 async def test_export_unsupported_format_service_integration(db_session):
     """Test that unsupported export format raises ValueError."""
-    from app.services.reporting.export import export_to_csv
-    from app.models.tenant import Tenant
+    from courtpay.services.reporting.export import export_to_csv
+    from courtpay.models.tenant import Tenant
     import pytest
 
     tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")

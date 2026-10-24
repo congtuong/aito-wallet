@@ -8,14 +8,15 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import select
 
-from app.tenant_context import tenant_id_var
+from courtpay_mcp.tenant_context import tenant_id_var
+from tests.conftest import make_db_override
 
 
 @pytest.mark.asyncio
 async def test_validate_cash_out_public_tool_returns_structured_result(db_session):
-    from app.main import validate_cash_out
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.main import validate_cash_out
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -26,13 +27,9 @@ async def test_validate_cash_out_public_tool_returns_structured_result(db_sessio
     db_session.add_all([alice, bob])
     await db_session.flush()
 
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
-
     token = tenant_id_var.set(str(tenant.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             result = await validate_cash_out(
                 created_by_name="Alice",
                 paid_by_name="Alice",
@@ -58,10 +55,10 @@ async def test_validate_cash_out_public_tool_returns_structured_result(db_sessio
 
 @pytest.mark.asyncio
 async def test_create_recurring_public_tool_supports_discount_amount(db_session):
-    from app.main import create_recurring
-    from app.models.recurring_cash_out import RecurringCashOut
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.main import create_recurring
+    from courtpay_mcp.models.recurring_cash_out import RecurringCashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST124")
     db_session.add(tenant)
@@ -72,15 +69,11 @@ async def test_create_recurring_public_tool_supports_discount_amount(db_session)
     db_session.add_all([alice, bob])
     await db_session.flush()
 
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
-
     token = tenant_id_var.set(str(tenant.id))
-    from app.tenant_context import member_id_var
+    from courtpay_mcp.tenant_context import member_id_var
     m_token = member_id_var.set(str(alice.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             result = await create_recurring(
                 created_by_name="Alice",
                 paid_by_name="Alice",
@@ -109,9 +102,9 @@ async def test_create_recurring_public_tool_supports_discount_amount(db_session)
 
 @pytest.mark.asyncio
 async def test_create_recurring_public_tool_rejects_discount_above_total(db_session):
-    from app.main import create_recurring
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.main import create_recurring
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST127")
     db_session.add(tenant)
@@ -121,15 +114,11 @@ async def test_create_recurring_public_tool_rejects_discount_above_total(db_sess
     db_session.add(alice)
     await db_session.flush()
 
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
-
     token = tenant_id_var.set(str(tenant.id))
-    from app.tenant_context import member_id_var
+    from courtpay_mcp.tenant_context import member_id_var
     m_token = member_id_var.set(str(alice.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             with pytest.raises(ValueError, match="Recurring discount_amount cannot exceed total_amount"):
                 await create_recurring(
                     created_by_name="Alice",
@@ -147,11 +136,11 @@ async def test_create_recurring_public_tool_rejects_discount_above_total(db_sess
 
 @pytest.mark.asyncio
 async def test_execute_recurring_public_tool_applies_discounts_once(db_session):
-    from app.main import execute_recurring
-    from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-    from app.models.recurring_cash_out import RecurringCashOut
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.main import execute_recurring
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.recurring_cash_out import RecurringCashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST125")
     db_session.add(tenant)
@@ -186,15 +175,11 @@ async def test_execute_recurring_public_tool_applies_discounts_once(db_session):
     db_session.add(recurring)
     await db_session.flush()
 
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
-
     token = tenant_id_var.set(str(tenant.id))
-    from app.tenant_context import member_id_var
+    from courtpay_mcp.tenant_context import member_id_var
     m_token = member_id_var.set(str(alice.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             result = await execute_recurring(recurring_id=str(recurring.id))
     finally:
         member_id_var.reset(m_token)
@@ -232,10 +217,10 @@ async def test_execute_recurring_public_tool_applies_discounts_once(db_session):
 
 @pytest.mark.asyncio
 async def test_execute_recurring_public_tool_round_trips_default_discount_template(db_session):
-    from app.main import create_recurring, execute_recurring
-    from app.models.cash_out import CashOut
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.main import create_recurring, execute_recurring
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST126")
     db_session.add(tenant)
@@ -246,15 +231,11 @@ async def test_execute_recurring_public_tool_round_trips_default_discount_templa
     db_session.add_all([alice, bob])
     await db_session.flush()
 
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
-
     token = tenant_id_var.set(str(tenant.id))
-    from app.tenant_context import member_id_var
+    from courtpay_mcp.tenant_context import member_id_var
     m_token = member_id_var.set(str(alice.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             created = await create_recurring(
                 created_by_name="Alice",
                 paid_by_name="Alice",
@@ -285,11 +266,11 @@ async def test_execute_recurring_public_tool_round_trips_default_discount_templa
 
 @pytest.mark.asyncio
 async def test_create_transfer_via_mcp_tool(db_session):
-    from app.main import create_transfer
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.tenant_context import member_id_var
+    from courtpay_mcp.main import create_transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.tenant_context import member_id_var
 
     tenant = Tenant(name="Test Court", invite_code="TEST999")
     db_session.add(tenant)
@@ -307,19 +288,15 @@ async def test_create_transfer_via_mcp_tool(db_session):
     ))
     await db_session.flush()
 
-    from app.services.balance import recalculate
+    from courtpay_mcp.services.balance import recalculate
     await recalculate(db_session, alice.id)
-
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
 
     tenant_token = tenant_id_var.set(str(tenant.id))
 
     # 1. Test unauthorized caller (Bob trying to transfer money from Alice)
     member_token = member_id_var.set(str(bob.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             with pytest.raises(ValueError, match="Access denied: only the sender or admins"):
                 await create_transfer(
                     from_name="Alice",
@@ -333,7 +310,7 @@ async def test_create_transfer_via_mcp_tool(db_session):
     # 2. Test authorized caller (Alice transferring money from Alice)
     member_token = member_id_var.set(str(alice.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             result = await create_transfer(
                 from_name="Alice",
                 to_name="Bob",
@@ -352,11 +329,11 @@ async def test_create_transfer_via_mcp_tool(db_session):
 
 @pytest.mark.asyncio
 async def test_update_transfer_via_mcp_tool(db_session):
-    from app.main import update_transfer
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
-    from app.models.transfer import Transfer
-    from app.tenant_context import member_id_var
+    from courtpay_mcp.main import update_transfer
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.tenant_context import member_id_var
 
     tenant = Tenant(name="Test Court", invite_code="TEST777")
     db_session.add(tenant)
@@ -381,16 +358,12 @@ async def test_update_transfer_via_mcp_tool(db_session):
     db_session.add(t)
     await db_session.flush()
 
-    @asynccontextmanager
-    async def fake_get_db():
-        yield db_session
-
     tenant_token = tenant_id_var.set(str(tenant.id))
 
     # 1. Test unauthorized caller (Charlie, an unrelated member, trying to update)
     member_token = member_id_var.set(str(charlie.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             with pytest.raises(ValueError, match="only the sender, receiver, or admins/owners"):
                 await update_transfer(
                     transfer_id=str(t.id),
@@ -403,7 +376,7 @@ async def test_update_transfer_via_mcp_tool(db_session):
     # 2. Test authorized caller (Alice, the debtor, updating)
     member_token = member_id_var.set(str(alice.id))
     try:
-        with patch("app.main.get_db", fake_get_db):
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
             result = await update_transfer(
                 transfer_id=str(t.id),
                 amount=15000,

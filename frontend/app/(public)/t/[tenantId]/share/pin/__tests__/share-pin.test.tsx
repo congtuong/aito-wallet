@@ -21,7 +21,7 @@ jest.mock("@/lib/api", () => {
   };
 });
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {
@@ -60,7 +60,7 @@ jest.mock("@/lib/locale-context", () => ({
   }),
 }));
 
-jest.mock("@/lib/share-token", () => ({
+jest.mock("@/lib/helpers/share-token", () => ({
   getShareToken: () => "STORAGE-TOKEN",
 }));
 
@@ -298,7 +298,7 @@ describe("/share/pin — ghost-PIN login", () => {
   });
 
   it("shows missing-token empty state when neither URL nor storage has a share token", async () => {
-    const Share = await import("@/lib/share-token");
+    const Share = await import("@/lib/helpers/share-token");
     const Nav = await import("next/navigation");
     const shareSpy = jest.spyOn(Share, "getShareToken").mockReturnValue(null);
     const navSpy = jest

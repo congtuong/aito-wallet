@@ -2,7 +2,7 @@
 
 import { KeyRound } from "lucide-react";
 
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 
 /** "Guest" badge for members with no linked user account.
  *  Renders inline next to the member name in the members list. */

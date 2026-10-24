@@ -15,6 +15,9 @@ from unittest.mock import AsyncMock, patch
 from scripts import simulate_user_cases as cli
 
 
+async def _setup(db):
+    return ("tenant-x", "member-y", "sim-test")
+
 # ---------- argparse ----------
 
 def test_parse_args_defaults():
@@ -91,8 +94,6 @@ def test_run_cli_aggregates_results_and_returns_nonzero_on_fail(tmp_path: Path):
     async def _run_one(scenario, db, *, model=None, tenant_id=None, member_id=None):
         return fake_results[0]
 
-    async def _setup(db):
-        return ("tenant-x", "member-y", "sim-test")
 
     with patch.object(cli, "run_one", side_effect=_run_one):
         with patch.object(cli, "cleanup", new=AsyncMock()):
@@ -117,8 +118,6 @@ def test_run_cli_returns_one_on_any_failure(tmp_path: Path):
     async def _run_one(scenario, db, *, model=None, tenant_id=None, member_id=None):
         return fail
 
-    async def _setup(db):
-        return ("tenant-x", "member-y", "sim-test")
 
     with patch.object(cli, "run_one", side_effect=_run_one):
         with patch.object(cli, "cleanup", new=AsyncMock()):

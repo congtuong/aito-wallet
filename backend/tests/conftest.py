@@ -19,7 +19,7 @@ os.environ.setdefault("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000,http://localhost")
 
 # Monkey-patch the settings before app modules are imported
-import app.config
+import courtpay.config
 
 
 # Create a test settings class with the correct attribute names
@@ -68,9 +68,9 @@ class _TestSettings:
 
 
 # Replace the settings object
-app.config.settings = _TestSettings()
+courtpay.config.settings = _TestSettings()
 
-from app.models.base import Base
+from courtpay.models.base import Base
 import sqlalchemy as sa
 from sqlalchemy import JSON
 
@@ -152,9 +152,9 @@ TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=F
 
 
 # Import model classes for fixtures
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
 from httpx import AsyncClient
 
 
@@ -202,7 +202,7 @@ async def _reset_register_rate_limiter():
     counters from one test bleed into the next and unrelated tests fail
     with 429s.
     """
-    from app.middleware.register_rate_limit import limiter
+    from courtpay.middleware.register_rate_limit import limiter
 
     limiter.reset()
     yield
@@ -215,15 +215,47 @@ async def db_session():
         yield session
 
 
+def make_db_override(db_session: AsyncSession):
+    """The app's ``get_db`` dependency, pointed at the test session.
+
+    One implementation for every test that needs the app to talk to the
+    test database instead of a real one:
+
+        app.dependency_overrides[get_db] = make_db_override(db_session)
+
+    Returning the function (rather than registering it) lets a test decide
+    when the override is installed and when it is removed.
+    """
+    from courtpay.database import get_db
+    from courtpay.main import app
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    return override_get_db
+
+
+@pytest.fixture
+def db_override(db_session: AsyncSession):
+    """Register the app's ``get_db`` override for the duration of the test."""
+    from courtpay.database import get_db
+    from courtpay.main import app
+
+    override = make_db_override(db_session)
+    yield override
+    app.dependency_overrides.pop(get_db, None)
+
+
 @pytest_asyncio.fixture
 async def async_client(db_session: AsyncSession):
     """Create an async HTTP client for testing the FastAPI app."""
     from httpx import AsyncClient, ASGITransport
-    from app.main import app
-    from app.database import get_db
-    from app.shared.dependencies import get_current_user as shared_get_current_user
-    from app.models.user import User
-    from app.shared.repository import SQLAlchemyRepository
+    from courtpay.main import app
+    from courtpay.database import get_db
+    from courtpay.shared.dependencies import get_current_user as shared_get_current_user
+    from courtpay.models.user import User
+    from courtpay.shared.repository import SQLAlchemyRepository
     from typing import Annotated
     from fastapi import Depends, HTTPException, status
     from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -241,7 +273,7 @@ async def async_client(db_session: AsyncSession):
         credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
     ) -> User:
         """Extract and validate user from JWT token using Bearer scheme."""
-        from app.auth.jwt import verify_token
+        from courtpay.auth.jwt import verify_token
         import uuid
 
         try:
@@ -360,7 +392,7 @@ async def regular_member(
 @pytest_asyncio.fixture
 def auth_headers(test_user: User) -> dict:
     """Get authentication headers with admin role"""
-    from app.auth.jwt import create_token
+    from courtpay.auth.jwt import create_token
 
     token = create_token(str(test_user.id))
     return {"Authorization": f"Bearer {token}"}
@@ -369,7 +401,7 @@ def auth_headers(test_user: User) -> dict:
 @pytest_asyncio.fixture
 def member_auth_headers(test_user: User) -> dict:
     """Get authentication headers for regular member"""
-    from app.auth.jwt import create_token
+    from courtpay.auth.jwt import create_token
 
     token = create_token(str(test_user.id))
     return {"Authorization": f"Bearer {token}"}
@@ -402,7 +434,7 @@ async def register_user_via_api(
     Returns the parsed JSON body of the ``verify-code`` response so
     callers can read ``access_token`` / ``user_id`` directly.
     """
-    from app.services.auth.verification_service import VerificationService
+    from courtpay.services.auth.verification_service import VerificationService
 
     if monkeypatch is not None:
 
@@ -469,8 +501,8 @@ async def verified_admin_user_headers(
     update_tenant). The first tenant is created via the service so the
     owner's TenantMember carries the owner role.
     """
-    from app.services.tenants.service import TenantService
-    from app.auth.jwt import verify_token
+    from courtpay.services.tenants.service import TenantService
+    from courtpay.auth.jwt import verify_token
 
     token_str = verified_user_headers["Authorization"].split(" ", 1)[1]
     payload = verify_token(token_str)

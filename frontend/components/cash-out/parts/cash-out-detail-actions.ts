@@ -1,0 +1,266 @@
+import { toast } from "sonner";
+import { cashOutApi, noteApi, transferApi, paymentApi } from "@/lib/api";
+import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { NoteResponse } from "@/components/cash-out/types/note";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
+
+export type Translate = (
+  key: string,
+  vars?: Record<string, string | number>,
+) => string;
+
+/**
+ * Everything the cash-out detail actions need from the owning component.
+ * Kept as one object so every action stays a small, single-purpose function.
+ */
+export interface CashOutDetailActionDeps {
+  tenantId: string;
+  cashOut: CashOutResponse | null;
+  currentTenantMember: MemberResponse | null;
+  transfers: TransferResponse[];
+  notes: NoteResponse[];
+  newOwnerId: string;
+  newNoteContent: string;
+  newNoteAttachmentUrl: string;
+  t: Translate;
+  onChanged?: () => void;
+  onClose: () => void;
+  setCashOut: (value: CashOutResponse) => void;
+  setTransfers: (value: TransferResponse[]) => void;
+  setNotes: (value: NoteResponse[]) => void;
+  setIsActionLoading: (value: boolean) => void;
+  setIsSubmittingNote: (value: boolean) => void;
+  setIsTransferring: (value: boolean) => void;
+  setIsTransferDialogOpen: (value: boolean) => void;
+  setNewOwnerId: (value: string) => void;
+  setNewNoteContent: (value: string) => void;
+  setNewNoteAttachmentUrl: (value: string) => void;
+}
+
+/** Re-fetches the cash-out detail, its transfers and its notes. */
+export function reloadCashOutDetail(
+  deps: Pick<
+    CashOutDetailActionDeps,
+    "tenantId" | "setCashOut" | "setTransfers" | "setNotes"
+  >,
+  cashOutId: string | null,
+) {
+  if (!cashOutId) return;
+  Promise.all([
+    cashOutApi.get(deps.tenantId, cashOutId),
+    transferApi.list(deps.tenantId),
+    noteApi.list(deps.tenantId, cashOutId),
+  ])
+    .then(([cashOutData, transfersRes, notesRes]) => {
+      deps.setCashOut(cashOutData);
+      deps.setTransfers(transfersRes.items);
+      deps.setNotes(notesRes.items);
+    })
+    .catch(console.error);
+}
+
+/** Refreshes the detail view and notifies the parent that data changed. */
+export function refreshCashOutDetail(
+  deps: Pick<
+    CashOutDetailActionDeps,
+    | "tenantId"
+    | "setCashOut"
+    | "setTransfers"
+    | "setNotes"
+    | "onChanged"
+  >,
+  cashOutId: string | null,
+) {
+  if (!cashOutId) return;
+  reloadCashOutDetail(deps, cashOutId);
+  deps.onChanged?.();
+}
+
+export async function closeCashOutAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
+  if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
+
+  deps.setIsActionLoading(true);
+  try {
+    const updated = await cashOutApi.close(tenantId, cashOut.id);
+    deps.setCashOut(updated);
+    toast.success(t("cashOut.detail.toast.closeSuccess"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.closeFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
+export async function cancelCashOutAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
+  if (!cashOut || cashOut.status !== "closed" || !currentTenantMember) return;
+
+  deps.setIsActionLoading(true);
+  try {
+    const updated = await cashOutApi.cancel(tenantId, cashOut.id);
+    deps.setCashOut(updated);
+    toast.success(t("cashOut.detail.toast.cancelSuccess"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.cancelFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
+export async function deleteCashOutAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, onChanged, onClose } =
+    deps;
+  if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
+
+  const pendingCount = deps.transfers.filter(
+    (tr) => tr.status === "pending" || tr.status === "progressing",
+  ).length;
+  const confirmMsg =
+    pendingCount > 0
+      ? t("cashOut.detail.confirmDeleteWithTransfers", {
+          count: pendingCount,
+        })
+      : t("cashOut.detail.confirmDelete");
+  if (!confirm(confirmMsg)) return;
+
+  deps.setIsActionLoading(true);
+  try {
+    await cashOutApi.delete(tenantId, cashOut.id);
+    toast.success(t("cashOut.detail.toast.deleteSuccess"));
+    onChanged?.();
+    onClose();
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : t("cashOut.detail.toast.deleteFailed");
+    toast.error(message);
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
+export async function addCashOutNoteAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, notes } = deps;
+  if (!deps.newNoteContent.trim() || !currentTenantMember || !cashOut) return;
+
+  deps.setIsSubmittingNote(true);
+  try {
+    const newNote = await noteApi.create(
+      tenantId,
+      cashOut.id,
+      currentTenantMember.id,
+      {
+        content: deps.newNoteContent,
+        attachment_url: deps.newNoteAttachmentUrl.trim() || undefined,
+      },
+    );
+    deps.setNotes([newNote, ...notes]);
+    deps.setNewNoteContent("");
+    deps.setNewNoteAttachmentUrl("");
+    toast.success(t("cashOut.detail.toast.noteAdded"));
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.noteFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsSubmittingNote(false);
+  }
+}
+
+export async function deleteCashOutNoteAction(
+  deps: CashOutDetailActionDeps,
+  noteId: string,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, notes } = deps;
+  if (!currentTenantMember || !cashOut) return;
+
+  try {
+    await noteApi.delete(tenantId, cashOut.id, noteId, currentTenantMember.id);
+    deps.setNotes(notes.filter((n) => n.id !== noteId));
+    toast.success(t("cashOut.detail.toast.noteDeleted"));
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.noteDeleteFailed"));
+    console.error(error);
+  }
+}
+
+export async function transferCashOutOwnershipAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
+  if (!currentTenantMember || !cashOut || !deps.newOwnerId) return;
+
+  deps.setIsTransferring(true);
+  try {
+    const updated = await cashOutApi.transferOwnership(tenantId, cashOut.id, {
+      new_paid_by: deps.newOwnerId,
+    });
+    deps.setCashOut(updated);
+    deps.setIsTransferDialogOpen(false);
+    deps.setNewOwnerId("");
+    toast.success(t("cashOut.detail.transfer.toast.success"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.transfer.toast.failed"));
+    console.error(error);
+  } finally {
+    deps.setIsTransferring(false);
+  }
+}
+
+export async function approveCashOutTransferAction(
+  deps: CashOutDetailActionDeps,
+  transferId: string,
+): Promise<void> {
+  const { currentTenantMember, tenantId, t, onChanged } = deps;
+  if (!currentTenantMember) return;
+  deps.setIsActionLoading(true);
+  try {
+    await paymentApi.approvePayment(tenantId, transferId);
+    const res = await transferApi.list(tenantId);
+    deps.setTransfers(res.items);
+    toast.success(t("cashOut.detail.toast.approveSuccess"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.approveFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
+export async function rejectCashOutTransferAction(
+  deps: CashOutDetailActionDeps,
+  transferId: string,
+): Promise<void> {
+  const { currentTenantMember, tenantId, t, onChanged } = deps;
+  if (!currentTenantMember) return;
+  deps.setIsActionLoading(true);
+  try {
+    await paymentApi.rejectPayment(tenantId, transferId);
+    const res = await transferApi.list(tenantId);
+    deps.setTransfers(res.items);
+    toast.success(t("cashOut.detail.toast.rejectSuccess"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.rejectFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}

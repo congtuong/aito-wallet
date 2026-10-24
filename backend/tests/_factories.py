@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from app.models.tenant_member import TenantMember
+from courtpay.models.tenant_member import TenantMember
 
 
 def make_member(

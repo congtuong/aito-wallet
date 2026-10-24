@@ -9,9 +9,9 @@ from datetime import datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.services.debt_calculation.service import DebtCalculationService
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.services.debt_calculation.service import DebtCalculationService
 
 
 # --- Helpers ---

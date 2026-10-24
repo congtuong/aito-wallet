@@ -14,13 +14,11 @@ import {
   settlementApi,
   transferApi,
 } from "@/lib/api";
-import type {
-  ActivityLogResponse,
-  DebtPair,
-  EventListResponse,
-  MemberResponse,
-  TransferResponse,
-} from "@/lib/types";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
+import type { DebtPair } from "@/components/members/types/settlement";
+import type { EventListResponse } from "@/components/events/types/event";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 interface Props {
   params: Promise<{ tenantId: string; memberId: string }>;

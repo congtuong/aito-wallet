@@ -5,11 +5,11 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.models.tenant_member import TenantMember
-from app.models.payment import PaymentWebhook
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.payment import PaymentWebhook
+from courtpay.shared.repository import SQLAlchemyRepository
 from sqlalchemy import select
 
 
@@ -28,7 +28,7 @@ def _sepay_payload(transaction_id: str, amount: int, content: str, description: 
 
 
 async def _get_user_secret(db_session: AsyncSession, user_id: uuid.UUID) -> str:
-    from app.shared.repository import SQLAlchemyRepository
+    from courtpay.shared.repository import SQLAlchemyRepository
     user_repo = SQLAlchemyRepository(User, db_session)
     user = await user_repo.get_by_id(user_id)
     assert user is not None
@@ -101,7 +101,7 @@ async def test_sepay_webhook_matches_transfer(
 
     # Ghost deprecation: build members directly. The conftest's
     # ``before_insert`` listener fills ``user_id`` with a synthetic UUID.
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
     m1 = TenantMember(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
@@ -126,8 +126,8 @@ async def test_sepay_webhook_matches_transfer(
     receiver_id = m2.id
 
     # Create a pending transfer via the transfers API
-    from app.services.transfers.service import TransferService
-    from app.database import get_db
+    from courtpay.services.transfers.service import TransferService
+    from courtpay.database import get_db
 
     # Use the db_session directly to create a transfer
     transfer = Transfer(

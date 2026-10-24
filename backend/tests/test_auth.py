@@ -5,10 +5,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.auth.jwt import create_token, verify_token
-from app.auth.password import hash_password, verify_password
-from app.models.user import User
-from app.schemas.auth import RegisterRequest
+from courtpay.auth.jwt import create_token, verify_token
+from courtpay.auth.password import hash_password, verify_password
+from courtpay.models.user import User
+from courtpay.schemas.auth import RegisterRequest
 
 
 class TestPasswordHelpers:
@@ -50,12 +50,12 @@ class TestTokenHelpers:
         from unittest.mock import patch
 
         user_id = str(uuid.uuid4())
-        with patch("app.shared.time.now_utc") as mock_now:
+        with patch("courtpay.shared.time.now_utc") as mock_now:
             # Create token in the past
             past = datetime.now(timezone.utc) - timedelta(days=2)
             mock_now.return_value = past
 
-            from app.config import settings
+            from courtpay.config import settings
             expiration = timedelta(minutes=settings.jwt_expiration_minutes)
 
             payload = {
@@ -78,8 +78,8 @@ class TestTokenHelpers:
 class TestAuthService:
     @pytest.mark.asyncio
     async def test_register_new_user(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -99,8 +99,8 @@ class TestAuthService:
 
     @pytest.mark.asyncio
     async def test_register_duplicate_email_raises(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -120,8 +120,8 @@ class TestAuthService:
 
     @pytest.mark.asyncio
     async def test_login_correct_password(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -138,8 +138,8 @@ class TestAuthService:
 
     @pytest.mark.asyncio
     async def test_login_wrong_password_raises(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -155,8 +155,8 @@ class TestAuthService:
 
     @pytest.mark.asyncio
     async def test_login_nonexistent_user_raises(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -166,8 +166,8 @@ class TestAuthService:
 
     @pytest.mark.asyncio
     async def test_get_current_user_valid_token(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -186,8 +186,8 @@ class TestAuthService:
 
     @pytest.mark.asyncio
     async def test_get_current_user_invalid_token_raises(self, db_session, monkeypatch):
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session)
@@ -198,19 +198,13 @@ class TestAuthService:
 
 class TestAuthRouter:
     @pytest.mark.asyncio
-    async def test_register_endpoint(self, db_session, monkeypatch):
-        from app.database import get_db
-        from app.main import app
-
-        async def override_get_db():
-            yield db_session
-
-        app.dependency_overrides[get_db] = override_get_db
+    async def test_register_endpoint(self, db_session, monkeypatch, db_override):
+        from courtpay.main import app
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             # Two-step flow: send-code + verify-code. phone is collected
             # by send-code's downstream create flow.
-            from app.services.auth.verification_service import VerificationService
+            from courtpay.services.auth.verification_service import VerificationService
 
             async def noop_send_email(self, *, to_email, name, code):
                 return None
@@ -245,16 +239,10 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_login_endpoint(self, db_session, monkeypatch):
-        from app.database import get_db
-        from app.main import app
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
-
-        async def override_get_db():
-            yield db_session
-
-        app.dependency_overrides[get_db] = override_get_db
+    async def test_login_endpoint(self, db_session, monkeypatch, db_override):
+        from courtpay.main import app
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
@@ -282,16 +270,10 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_login_wrong_password(self, db_session, monkeypatch):
-        from app.database import get_db
-        from app.main import app
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
-
-        async def override_get_db():
-            yield db_session
-
-        app.dependency_overrides[get_db] = override_get_db
+    async def test_login_wrong_password(self, db_session, monkeypatch, db_override):
+        from courtpay.main import app
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
@@ -315,16 +297,10 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_me_endpoint(self, db_session, monkeypatch):
-        from app.database import get_db
-        from app.main import app
-        from app.services.auth.service import AuthService
-        from app.shared.repository import SQLAlchemyRepository
-
-        async def override_get_db():
-            yield db_session
-
-        app.dependency_overrides[get_db] = override_get_db
+    async def test_me_endpoint(self, db_session, monkeypatch, db_override):
+        from courtpay.main import app
+        from courtpay.services.auth.service import AuthService
+        from courtpay.shared.repository import SQLAlchemyRepository
 
         # First register a user
         repo = SQLAlchemyRepository(User, db_session)
@@ -350,14 +326,8 @@ class TestAuthRouter:
         app.dependency_overrides.clear()
 
     @pytest.mark.asyncio
-    async def test_me_no_auth(self, db_session, monkeypatch):
-        from app.database import get_db
-        from app.main import app
-
-        async def override_get_db():
-            yield db_session
-
-        app.dependency_overrides[get_db] = override_get_db
+    async def test_me_no_auth(self, db_session, monkeypatch, db_override):
+        from courtpay.main import app
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.get("/api/auth/me")

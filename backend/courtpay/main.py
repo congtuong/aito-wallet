@@ -1,0 +1,77 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from courtpay.config import settings
+from courtpay.database import engine
+
+# Importing ``courtpay.models`` registers every model's table with the
+# ORM metadata. The models package does not re-export the classes — a
+# package that re-exports its own submodules' contents becomes the hub
+# every model import goes through, and the submodule importing back into
+# the package closes a cycle.
+from courtpay.models import Base
+from courtpay.routers import auth
+from courtpay.services.agents import routes as agents
+from courtpay.services.bank_configs import routes as bank_configs
+from courtpay.services.cash_outs import notes
+from courtpay.services.cash_outs import routes as cash_outs
+from courtpay.services.debt_calculation import routes as settlements
+from courtpay.services.events import ical_routes as ical
+from courtpay.services.events import routes as events
+from courtpay.services.members import member_archive
+from courtpay.services.members import members
+from courtpay.services.notifications import routes as notifications
+from courtpay.services.payments import routes as payments
+from courtpay.services.payments import webhooks
+from courtpay.services.recurring import routes as recurring
+from courtpay.services.reporting import activity
+from courtpay.services.reporting import routes as reports
+from courtpay.services.tenants import routes as tenants
+from courtpay.services.transfers import routes as transfers
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    # Create all tables on startup
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+
+
+app = FastAPI(title="Badminton Fee Management", version="0.1.0", lifespan=lifespan)
+
+origins = [o.strip() for o in settings.CORS_ORIGINS.split(",")]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router)
+app.include_router(webhooks.router)
+app.include_router(payments.router)
+app.include_router(tenants.router)
+app.include_router(member_archive.router)
+app.include_router(members.router)
+app.include_router(cash_outs.router)
+app.include_router(bank_configs.router)
+app.include_router(bank_configs.bank_list_router)
+app.include_router(transfers.router)
+app.include_router(settlements.router)
+app.include_router(notifications.router)
+app.include_router(activity.router)
+app.include_router(notes.router)
+app.include_router(recurring.router)
+app.include_router(reports.router)
+app.include_router(agents.router)
+app.include_router(events.router)
+app.include_router(ical.router)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}

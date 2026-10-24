@@ -6,9 +6,9 @@ Scope: catalog all design tokens used across `/media/congtuong/D/personal/badmin
 
 - `/media/congtuong/D/personal/badminton_management/frontend/app/globals.css` — sole source of CSS custom properties (tokens) and `@theme inline` mappings.
 - `/media/congtuong/D/personal/badminton_management/frontend/components.json` — shadcn/ui config (`style: base-nova`, baseColor `neutral`, cssVariables true, css path `app/globals.css`, no tailwind config file).
-- `/media/congtuong/D/personal/badminton_management/frontend/lib/theme-context.tsx` — ThemeProvider (mode `light | dark | system`, stored in `localStorage` under `courtpay.theme-mode`, toggles `.dark` on `<html>`).
+- `/media/congtuong/D/personal/badminton_management/frontend/lib/context/theme-context.tsx` — ThemeProvider (mode `light | dark | system`, stored in `localStorage` under `courtpay.theme-mode`, toggles `.dark` on `<html>`).
 - `/media/congtuong/D/personal/badminton_management/frontend/lib/theme-mode.ts` — `resolveEffectiveTheme` helper (no React).
-- `/media/congtuong/D/personal/badminton_management/frontend/lib/utils.ts` — `cn()` helper (`clsx` + `tailwind-merge`).
+- `/media/congtuong/D/personal/badminton_management/frontend/lib/helpers/utils.ts` — `cn()` helper (`clsx` + `tailwind-merge`).
 - `/media/congtuong/D/personal/badminton_management/frontend/lib/motion/tokens.ts` — `D` duration constants (seconds).
 - `/media/congtuong/D/personal/badminton_management/frontend/lib/motion/easings.ts` — `E` cubic-bezier easing constants.
 - `/media/congtuong/D/personal/badminton_management/frontend/lib/motion/gsap-context.ts` — `useGsapContext` hook.
@@ -57,7 +57,7 @@ All tokens are OKLCH. Light/dark pairs:
 - `font-heading` / `font-serif` aliases: both `globals.css` declarations are self-referential (`--font-serif: var(--font-serif);` and `--font-heading: var(--font-serif);`) — they resolve to nothing.
 - Layout body classes: `font-sans` (Tailwind v4 default sans-serif stack), `h-full`, `antialiased`, `bg-background text-foreground`.
 - Heading utility used in pages: `font-heading font-bold|font-black tracking-tight` with sizes `text-xl`, `text-2xl`, `text-3xl`, `text-4xl`, `lg:text-5xl`, `lg:text-6xl`.
-- UI text sizes observed in `components/ui/*`: `text-xs`, `text-sm`, `text-[0.8rem]`.
+- UI text sizes observed in `lib/ui/*`: `text-xs`, `text-sm`, `text-[0.8rem]`.
 - Weights observed: `font-normal`, `font-medium`, `font-semibold`, `font-bold`, `font-black`.
 - Custom breakpoint: `--breakpoint-xs: 380px` (added via `@theme inline`).
 

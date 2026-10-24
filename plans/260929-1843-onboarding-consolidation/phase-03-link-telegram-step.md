@@ -18,7 +18,7 @@ and polls `GET /api/me/telegram-link?tenant_id=…`.
 |---|---|---|
 | `frontend/components/onboarding/LinkTelegramStep.tsx` | Create | Terminal step component |
 | `frontend/lib/api.ts` | Modify | Add `telegramApi.mintSignupToken()` and `telegramApi.getMyLink()` |
-| `frontend/lib/locale-context.tsx` (or new i18n module) | Modify | Add locale keys |
+| `frontend/lib/context/locale-context.tsx` (or new i18n module) | Modify | Add locale keys |
 
 ## Component Behavior
 
@@ -57,10 +57,10 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, ExternalLink, Loader2, RotateCw, Check } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/lib/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/lib/ui/card";
 import { telegramApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/lib/context/locale-context";
 
 type Status = "loading" | "ready" | "polling" | "linked" | "timeout";
 

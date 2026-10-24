@@ -1,12 +1,12 @@
 "use client";
 
 import { ArrowRight, QrCode, Scale } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { formatVnd } from "@/lib/api";
-import { computeSuggestedPayments, type MemberBalance } from "@/lib/settlement-transfers";
-import type { MemberResponse } from "@/lib/types";
+import { Button } from "@/components/members/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
+import { EmptyState } from "@/components/members/ui/empty-state";
+import { formatVnd } from "@/lib/api/format";
+import { computeSuggestedPayments, type MemberBalance } from "@/components/members/helpers/settlement-transfers";
+import type { MemberResponse } from "@/components/members/types/member";
 
 interface Props {
   members: MemberResponse[];

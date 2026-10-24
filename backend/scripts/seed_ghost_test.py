@@ -2,9 +2,9 @@ import asyncio
 import uuid
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.config import settings
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.config import settings
 
 
 async def seed():
@@ -20,7 +20,7 @@ async def seed():
             session.add(tenant)
 
         # Create BankConfig for Tenant
-        from app.models.bank_config import BankConfig
+        from courtpay.models.bank_config import BankConfig
         from sqlalchemy import select
 
         bank_stmt = select(BankConfig).where(BankConfig.tenant_id == tenant_id)
@@ -53,7 +53,7 @@ async def seed():
             session.add(member)
 
         # Create or Update Pending Transfer
-        from app.models.transfer import Transfer
+        from courtpay.models.transfer import Transfer
 
         transfer_stmt = select(Transfer).where(
             Transfer.from_member_id == member_id, Transfer.status == "pending"

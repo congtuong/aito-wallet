@@ -5,11 +5,11 @@ import QRCode from "qrcode";
 import { Copy, ExternalLink, RotateCw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { shareTokenApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { Label } from "@/components/settings/ui/label";
+import { Input } from "@/components/settings/ui/input";
+import { Button } from "@/components/members/ui/button";
+import { shareTokenApi } from "@/components/events/api/share-token";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface QrCardProps {
   tenantId: string;

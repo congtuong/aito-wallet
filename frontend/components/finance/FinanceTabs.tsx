@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 
 export interface FinanceTab {
   value: string;

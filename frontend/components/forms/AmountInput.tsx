@@ -1,6 +1,6 @@
 "use client";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Input } from "@/components/settings/ui/input";
+import { cn } from "@/components/parts/helpers/utils";
 
 interface Props {
   value: number;

@@ -1,0 +1,142 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, field_validator
+
+
+class CashOutLineItemCreate(BaseModel):
+    description: str
+    quantity: int = 1
+    unit_price: int
+    discount_amount: int = 0
+    split_type: Literal["equal", "custom", "percentage"] = "equal"
+    participant_ids: list[uuid.UUID]
+    custom_amounts: dict[str, int] | None = None
+    percentages: dict[str, int] | None = None
+
+    @field_validator("participant_ids")
+    @classmethod
+    def validate_participants(cls, v: list[uuid.UUID]) -> list[uuid.UUID]:
+        if not v:
+            raise ValueError("Each line item must have at least one participant")
+        if len(set(v)) != len(v):
+            raise ValueError(
+                "Duplicate participants are not allowed within a line item"
+            )
+        return v
+
+
+class CashOutLineSplitResponse(BaseModel):
+    id: uuid.UUID
+    cash_out_line_item_id: uuid.UUID
+    member_id: uuid.UUID
+    share_amount: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class CashOutLineItemResponse(BaseModel):
+    id: uuid.UUID
+    cash_out_id: uuid.UUID
+    description: str
+    quantity: int
+    unit_price: int
+    discount_amount: int
+    amount: int
+    sort_order: int
+    splits: list[CashOutLineSplitResponse] = []
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class CashOutCreate(BaseModel):
+    paid_by: uuid.UUID
+    title: str | None = None
+    category: str  # booking, ministop, coaching, equipment, other
+    discount_amount: int = 0
+    line_items: list[CashOutLineItemCreate]
+    notes: str | None = None
+
+    @field_validator("line_items")
+    @classmethod
+    def validate_line_items(
+        cls, v: list[CashOutLineItemCreate]
+    ) -> list[CashOutLineItemCreate]:
+        if not v:
+            raise ValueError("At least one line item is required")
+        return v
+
+
+class CashOutValidateRequest(BaseModel):
+    """A draft cash out to dry-run. Same shape as ``CashOutCreate``."""
+
+    paid_by: uuid.UUID
+    title: str | None = None
+    category: str = "other"
+    discount_amount: int = 0
+    line_items: list[CashOutLineItemCreate]
+    notes: str | None = None
+
+
+class CashOutValidateShare(BaseModel):
+    member_id: uuid.UUID
+    share_amount: int
+
+
+class CashOutValidateLineItem(BaseModel):
+    description: str
+    quantity: int
+    unit_price: int
+    discount_amount: int
+    amount: int
+    split_type: str
+    shares: list[CashOutValidateShare] = []
+
+
+class CashOutValidateResponse(BaseModel):
+    """The outcome of a dry run. ``valid`` is false when errors exist."""
+
+    valid: bool
+    computed_total: int
+    line_items: list[CashOutValidateLineItem] = []
+    errors: list[str] = []
+
+
+class CashOutUpdate(BaseModel):
+    paid_by: uuid.UUID | None = None
+    title: str | None = None
+    category: str | None = None  # booking, ministop, coaching, equipment, other
+    discount_amount: int | None = None
+    line_items: list[CashOutLineItemCreate] | None = None
+    notes: str | None = None
+
+
+class CashOutResponse(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    created_by: uuid.UUID
+    paid_by: uuid.UUID
+    title: str
+    category: str
+    total_amount: int
+    discount_amount: int
+    status: str
+    notes: str | None = None
+    line_items: list[CashOutLineItemResponse] = []
+    created_at: datetime
+    closed_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class CashOutMemberShareResponse(BaseModel):
+    cash_out_id: uuid.UUID
+    member_id: uuid.UUID
+    share_amount: int
+
+
+class CashOutTransferOwnership(BaseModel):
+    new_paid_by: uuid.UUID

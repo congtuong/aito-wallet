@@ -8,7 +8,7 @@ from httpx import ASGITransport
 async def test_health_endpoint():
     """Test that /health endpoint returns 200 with healthy status."""
     # Import the app module to get the ASGI app
-    from app.main import app
+    from courtpay_mcp.main import app
 
     # Use ASGI transport to test without starting a server
     transport = ASGITransport(app=app)
@@ -22,7 +22,7 @@ async def test_health_endpoint():
 @pytest.mark.asyncio
 async def test_streamable_http_transport():
     """Test that MCP server uses streamable-http transport."""
-    from app.main import app
+    from courtpay_mcp.main import app
 
     # Verify the app is a Starlette app with streamable-http routes
     from starlette.applications import Starlette

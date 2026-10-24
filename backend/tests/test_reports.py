@@ -4,11 +4,11 @@ from datetime import date, datetime
 
 import pytest
 
-from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-from app.models.transfer import Transfer
-from app.models.tenant_member import TenantMember
-from app.services.reporting.export import export_to_csv
-from app.services.reporting.service import ReportingService
+from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay.models.transfer import Transfer
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.reporting.export import export_to_csv
+from courtpay.services.reporting.service import ReportingService
 
 
 async def _add_closed_cash_out(

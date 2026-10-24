@@ -1,5 +1,5 @@
 "use client";
-import { cn } from "@/lib/utils";
+import { cn } from "@/components/parts/helpers/utils";
 
 export interface MemberOption {
   id: string;

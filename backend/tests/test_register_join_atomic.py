@@ -17,12 +17,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.auth.verification_service import VerificationService
-from app.services.tenants.service import TenantService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.auth.verification_service import VerificationService
+from courtpay.services.tenants.service import TenantService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 FIXED_CODE = "482910"
@@ -59,19 +59,14 @@ def _patch_verification(monkeypatch):
 
 
 @pytest.fixture
-def client_register_ctx(db_session: AsyncSession, monkeypatch):
+def client_register_ctx(db_session: AsyncSession, monkeypatch, db_override):
     """Yield a configured ``AsyncClient`` + the per-test cleanup."""
     _patch_verification(monkeypatch)
 
-    from app.database import get_db
-    from app.main import app
+    from courtpay.database import get_db
+    from courtpay.main import app
 
-    async def override_get_db():
-        yield db_session
-
-    app.dependency_overrides[get_db] = override_get_db
-
-    from app.middleware.register_rate_limit import limiter
+    from courtpay.middleware.register_rate_limit import limiter
 
     limiter.reset()
     try:
@@ -170,7 +165,7 @@ async def test_register_with_share_token_pin_required_returns_400(
     """PIN-required tenant without pin → 400 with `pin_required` discriminator."""
     tenant, _owner = await _setup_tenant_with_owner(db_session)
 
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     tenant.invite_pin = hash_password("123456")
     await db_session.flush()
@@ -209,7 +204,7 @@ async def test_register_with_share_token_and_pin_succeeds(
     """Retry with PIN → both user and member created."""
     tenant, _owner = await _setup_tenant_with_owner(db_session)
 
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     tenant.invite_pin = hash_password("123456")
     await db_session.flush()
@@ -305,7 +300,7 @@ async def test_register_join_failure_rolls_back_user(
     """Wrong PIN → user row also rolled back (no orphan)."""
     tenant, _owner = await _setup_tenant_with_owner(db_session)
 
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     tenant.invite_pin = hash_password("123456")
     await db_session.flush()

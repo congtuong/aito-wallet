@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
-from app.middleware.register_rate_limit import (
+from courtpay.middleware.register_rate_limit import (
     RESEND_LIMIT,
     RESEND_WINDOW,
     SEND_LIMIT,
@@ -27,7 +27,7 @@ class TestSendCodeRateLimit:
         monkeypatch,
     ):
         # Disable the ARQ-enqueue side-effect so the test is hermetic.
-        from app.services.auth.verification_service import VerificationService
+        from courtpay.services.auth.verification_service import VerificationService
 
         async def noop_send_email(self, *, to_email, name, code):
             return None
@@ -58,7 +58,7 @@ class TestResendCodeRateLimit:
         monkeypatch,
     ):
         # First send-code to seed the user row.
-        from app.services.auth.verification_service import VerificationService
+        from courtpay.services.auth.verification_service import VerificationService
 
         async def noop_send_email(self, *, to_email, name, code):
             return None

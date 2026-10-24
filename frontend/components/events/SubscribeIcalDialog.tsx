@@ -11,10 +11,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { shareTokenApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+} from "@/components/finance/ui/dialog";
+import { Button } from "@/components/members/ui/button";
+import { shareTokenApi } from "@/components/events/api/share-token";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface Props {
   open: boolean;

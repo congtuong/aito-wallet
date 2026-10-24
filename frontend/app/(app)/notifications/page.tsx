@@ -3,24 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import gsap from "gsap";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/cash-out/ui/card";
+import { Button } from "@/components/members/ui/button";
+import { Badge } from "@/components/members/ui/badge";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@/components/transactions/ui/select";
 import { Bell, CheckCheck, Loader2, Building2 } from "lucide-react";
-import { PaginationControls } from "@/components/ui/pagination-controls";
+import { PaginationControls } from "@/components/finance/ui/pagination-controls";
 import { SlideOver } from "@/components/motion/SlideOver";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@/components/members/ui/empty-state";
 import { NotificationDetail } from "@/components/notifications/NotificationDetail";
 import { useNotifications } from "@/lib/hooks/use-notifications";
 import type { NotificationFilter } from "@/lib/hooks/use-notifications";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";

@@ -10,18 +10,18 @@
 
 ## Tasks
 
-### T8.1 — Audit existing `lib/storage.ts`
+### T8.1 — Audit existing `lib/context/storage.ts`
 
 ```bash
-wc -l frontend/lib/storage.ts
-cat frontend/lib/storage.ts
+wc -l frontend/lib/context/storage.ts
+cat frontend/lib/context/storage.ts
 ```
 
 Confirm what's already persisted (likely theme, locale, last tenant).
 
 ### T8.2 — Extend with entity cache
 
-Add to `frontend/lib/storage.ts`:
+Add to `frontend/lib/context/storage.ts`:
 
 ```typescript
 // Cache entity collections in localStorage with TTL.
@@ -68,7 +68,7 @@ export function cacheInvalidate(key: string): void {
 
 ```typescript
 import { useEffect, useState } from "react";
-import { cacheGet, cacheSet } from "@/lib/storage";
+import { cacheGet, cacheSet } from "@/lib/context/storage";
 
 interface State<T> {
   data: T | null;
@@ -124,7 +124,7 @@ Show stale data on first paint, revalidate in background.
 After successful `cashOutApi.create`, `transferApi.create`, etc.:
 
 ```typescript
-import { cacheInvalidate } from "@/lib/storage";
+import { cacheInvalidate } from "@/lib/context/storage";
 cacheInvalidate(`cashOuts:${tenantId}`);
 cacheInvalidate(`transfers:${tenantId}`);
 ```
@@ -133,7 +133,7 @@ Add to mutation wrappers in `lib/api.ts` or via a hook `useApiMutation()`.
 
 ### T8.6 — Add storage tests
 
-`frontend/lib/storage.test.ts`: cache hit, miss, TTL expiry, quota error.
+`frontend/lib/context/storage.test.ts`: cache hit, miss, TTL expiry, quota error.
 
 ---
 

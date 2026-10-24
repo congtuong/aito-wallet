@@ -83,7 +83,7 @@ async def setup_tenant(db: Any) -> tuple[str, str, str]:
     """
     from sqlalchemy import select
 
-    from app.models.tenant_member import TenantMember  # local import: avoid app boot
+    from courtpay_agents.models.tenant_member import TenantMember  # local import: avoid app boot
 
     stmt = select(TenantMember).where(TenantMember.role.in_(["owner", "admin"])).limit(1)
     res = await db.execute(stmt)

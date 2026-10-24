@@ -3,11 +3,11 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.cash_out import CashOut
-from app.models.cash_out_note import CashOutNote
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.services.cash_outs.notes_service import NotesService
+from courtpay.models.cash_out import CashOut
+from courtpay.models.cash_out_note import CashOutNote
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.services.cash_outs.notes_service import NotesService
 
 
 @pytest.mark.asyncio

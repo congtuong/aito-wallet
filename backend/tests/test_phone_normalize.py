@@ -4,7 +4,7 @@ Covers parsing of common VN phone formats into the canonical +84xxxxxxxxx
 shape used throughout the codebase. Default region is VN.
 """
 
-from app.utils.phone import is_valid_e164, to_e164
+from courtpay.utils.phone import is_valid_e164, to_e164
 
 
 # --- to_e164: happy paths ---------------------------------------------------

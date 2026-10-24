@@ -6,12 +6,12 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.auth.errors import PinRequiredError
-from app.services.tenants.service import TenantService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.auth.errors import PinRequiredError
+from courtpay.services.tenants.service import TenantService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 @pytest.mark.asyncio
@@ -334,8 +334,8 @@ async def test_join_tenant_with_pin(db_session: AsyncSession, monkeypatch):
 @pytest.mark.asyncio
 async def test_join_rate_limiter(monkeypatch):
     """Test the JoinRateLimiter class functionality."""
-    from app.services.cache.service import InMemoryCacheService
-    from app.services.tenants.rate_limit import JoinRateLimiter
+    from courtpay.services.cache.service import InMemoryCacheService
+    from courtpay.services.tenants.rate_limit import JoinRateLimiter
 
     cache = InMemoryCacheService()
     limiter = JoinRateLimiter(cache)

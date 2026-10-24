@@ -18,10 +18,10 @@ import pytest
 from sqlalchemy import select
 from telegram import Update, User, Chat, Message
 
-from app.models.tenant_member import TenantMember
-from app.models.telegram_link import TelegramLink
-from app.models.telegram_link_token import TelegramLinkToken
-from app.telegram_bot.handlers import handle_start
+from courtpay_agents.models.tenant_member import TenantMember
+from courtpay_agents.models.telegram_link import TelegramLink
+from courtpay_agents.models.telegram_link_token import TelegramLinkToken
+from courtpay_agents.telegram_bot.handlers import handle_start
 
 
 def _make_update(user_id: int) -> MagicMock:
@@ -80,7 +80,7 @@ async def test_handle_start_consumes_token_and_links_telegram_account(
     update = _make_update(user_id=7777)
     ctx = _make_context(token_value)
 
-    with patch("app.database.get_db") as mock_get_db:
+    with patch("courtpay_agents.database.get_db") as mock_get_db:
         async def fake_gen():
             yield db_session
 
@@ -147,7 +147,7 @@ async def test_handle_start_replay_yields_invalid_token_reply(
 
         return gen()
 
-    with patch("app.database.get_db") as mock_get_db:
+    with patch("courtpay_agents.database.get_db") as mock_get_db:
         # First call: succeeds
         mock_get_db.return_value = _fresh_gen()
         await handle_start(update, ctx)

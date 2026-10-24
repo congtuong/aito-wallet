@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Label } from "@/components/settings/ui/label";
+import { Input } from "@/components/settings/ui/input";
+import { Button } from "@/components/members/ui/button";
 import { BankSelector } from "@/components/bank-configs/BankSelector";
-import { userBankAccountApi, bankListApi } from "@/lib/api";
-import { maskBankAccountNumber } from "@/lib/bank-transfer";
-import type { UserBankAccountResponse, BankOption } from "@/lib/types";
+import { userBankAccountApi } from "@/components/settings/api/user-bank-account";
+import { bankListApi } from "@/components/settings/api/bank-list";
+import { maskBankAccountNumber } from "@/components/settings/helpers/bank-transfer";
+import type { UserBankAccountResponse } from "@/components/settings/types/user-bank-account";
+import type { BankOption } from "@/components/bank-configs/types/bank-list";
 
 interface BankConfigFormProps {
   t: (key: string) => string;

@@ -48,8 +48,8 @@ export function AmountInput({ value, onChange, placeholder, className, autoFocus
 
 ```tsx
 "use client";
-import { Avatar, AvatarImage } from "@/components/ui/avatar";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Avatar, AvatarImage } from "@/lib/ui/avatar";
+import { Checkbox } from "@/lib/ui/checkbox";
 import { StaggerReveal } from "@/components/motion/StaggerReveal";
 
 interface Member { id: string; name: string; avatarUrl?: string | null; }
@@ -136,18 +136,18 @@ Verify:
 - MemberPicker single/multi toggle
 - SplitEditor total reconciliation warning when off
 
-### T3.6 — Re-export `formatVnd` from `frontend/lib/format.ts`
+### T3.6 — Re-export `formatVnd` from `frontend/lib/helpers/format.ts`
 
-Per validation decision 7. Keep plan imports clean (`@/lib/format`) without churning `lib/api.ts` callers.
+Per validation decision 7. Keep plan imports clean (`@/lib/helpers/format`) without churning `lib/api.ts` callers.
 
-`frontend/lib/format.ts`:
+`frontend/lib/helpers/format.ts`:
 
 ```typescript
 // Re-export so phases and primitives import from a stable surface.
 export { formatVnd } from "./api";
 ```
 
-Verify `import { formatVnd } from "@/lib/format"` resolves in dashboard, finance, members, settings pages.
+Verify `import { formatVnd } from "@/lib/helpers/format"` resolves in dashboard, finance, members, settings pages.
 
 ---
 

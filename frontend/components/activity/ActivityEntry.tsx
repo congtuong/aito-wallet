@@ -1,6 +1,6 @@
 "use client";
 
-import type { ActivityLogResponse } from "@/lib/types";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
 
 interface Props {
   entry: ActivityLogResponse;

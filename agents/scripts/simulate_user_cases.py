@@ -235,7 +235,7 @@ async def _run_all(args: argparse.Namespace) -> tuple[list[ScenarioResult], int]
 
     Returns (results, exit_code_hint). Caller prints + writes sidecar.
     """
-    from app.database import async_session_maker  # local: import only when needed
+    from courtpay_agents.database import async_session_maker  # local: import only when needed
 
     rc_hint = 0
     results: list[ScenarioResult] = []

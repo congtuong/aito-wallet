@@ -1,0 +1,35 @@
+"use client";
+
+import { Trophy } from "lucide-react";
+import { cn } from "@/components/parts/helpers/utils";
+import { NotificationPopover } from "@/components/NotificationPopover";
+
+interface SidebarBrandHeaderProps {
+  isCollapsed: boolean;
+}
+
+export function SidebarBrandHeader({ isCollapsed }: SidebarBrandHeaderProps) {
+  return (
+    <div className={cn(
+      "relative flex h-20 items-center border-b border-border/50 transition-all duration-300",
+      isCollapsed ? "justify-center px-2" : "gap-3 px-8"
+    )}>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
+        <Trophy className="h-6 w-6" />
+      </div>
+      <div className={cn(
+        "transition-all duration-300 ease-in-out flex flex-col overflow-hidden",
+        isCollapsed ? "opacity-0 -translate-x-4 max-w-0 pointer-events-none" : "opacity-100 translate-x-0 max-w-xs"
+      )}>
+        <span className="block whitespace-nowrap text-xl font-bold tracking-tight text-foreground">CourtPay</span>
+        <span className="block text-[10px] uppercase tracking-[0.2em] text-primary font-black whitespace-nowrap">Group Manager</span>
+      </div>
+      <div className={cn(
+        "absolute transition-all duration-300",
+        isCollapsed ? "right-1 bottom-1" : "right-4 top-4"
+      )}>
+        <NotificationPopover isCollapsed={isCollapsed} />
+      </div>
+    </div>
+  );
+}

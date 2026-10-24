@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@/components/members/ui/button";
+import { Input } from "@/components/settings/ui/input";
+import { Label } from "@/components/settings/ui/label";
 import { tenantApi, ApiError } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 
 // "Create your first group" form. Reached:
 //   - post-login when the user has no tenants

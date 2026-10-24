@@ -2,7 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { LandingView } from "@/components/landing/LandingView";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/cash-out/context/auth";
 
 export default function HomePage() {
   const { user, logout, isLoading: authLoading } = useAuth();

@@ -63,11 +63,11 @@ const { mock } = require('bun:test');
 const React = require('react');
 
 // Global mocks
-mock.module('@/lib/locale-context', () => ({
+mock.module('@/components/members/context/locale-context', () => ({
   useLocale: () => ({ t: (key: string) => key, locale: 'en' }),
 }));
 
-mock.module('@/lib/auth', () => ({
+mock.module('@/components/cash-out/context/auth', () => ({
   useAuth: () => ({
     user: { id: 'test-user-id', name: 'Test User' },
     isAuthenticated: true,

@@ -2,20 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/settings/ui/label";
+import { Input } from "@/components/settings/ui/input";
+import { Button } from "@/components/members/ui/button";
+import { Separator } from "@/components/settings/ui/separator";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { aiSettingsApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { AISettings, AIProvider } from "@/lib/types";
+} from "@/components/transactions/ui/select";
+import { aiSettingsApi } from "@/components/settings/api/ai-settings";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { AISettings, AIProvider } from "@/components/settings/types/ai-settings";
 
 interface AiSettingsFormProps {
   onConfigChange: (settings: AISettings | null, activeProvider: AIProvider) => void;

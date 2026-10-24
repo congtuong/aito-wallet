@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { ActivityEntry, EVENT_LABELS } from "./ActivityEntry";
-import { activityApi, type ActivityListParams, type PaginatedData } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { ActivityLogResponse } from "@/lib/types";
+import { activityApi } from "@/lib/api";
+import type { ActivityListParams } from "@/components/activity/api/activity";
+import type { PaginatedData } from "@/lib/api/http";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
 
 interface Props {
   tenantId: string;

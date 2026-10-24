@@ -2,8 +2,8 @@
 
 import { Languages } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
-import { useLocale } from '@/lib/locale-context'
+import { Button } from '@/components/members/ui/button'
+import { useLocale } from '@/components/members/context/locale-context'
 
 const LOCALES = [
   { code: 'vi' as const, label: 'VI' },

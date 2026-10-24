@@ -1,0 +1,25 @@
+// Frontend API types — canonical mirror of the backend schemas.
+
+// --- Reports ---
+export interface CategorySummary {
+  category: string
+  total_amount: number
+  count: number
+}
+
+export interface ReportSummary {
+  total_payments: number
+  total_cash_outs: number
+  total_transfers: number
+  by_category: CategorySummary[]
+}
+
+/** A single debt row between two members — mirror of the backend
+ *  ``courtpay.schemas.report.DebtEntry`` schema. */
+export interface DebtEntry {
+  from_member_id: string
+  from_name: string
+  to_member_id: string
+  to_name: string
+  amount: number
+}

@@ -6,13 +6,13 @@ const mockGet = jest.fn();
 const mockClear = jest.fn();
 const mockRouterPush = jest.fn();
 
-jest.mock("@/lib/share-token", () => ({
+jest.mock("@/lib/helpers/share-token", () => ({
   captureShareTokenFromUrl: (...a: unknown[]) => mockCapture(...a),
   getShareToken: (...a: unknown[]) => mockGet(...a),
   clearShareToken: (...a: unknown[]) => mockClear(...a),
 }));
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: () => ({ user: null }),
 }));
 
@@ -20,7 +20,7 @@ jest.mock("@/lib/hooks/use-current-tenant", () => ({
   useCurrentTenant: () => ({ storedTenantId: null }),
 }));
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {

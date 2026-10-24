@@ -14,12 +14,12 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import create_token
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.members.service import MemberService
-from app.services.tenants.service import TenantService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.auth.jwt import create_token
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.members.service import MemberService
+from courtpay.services.tenants.service import TenantService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 def _admin_token(user_id: uuid.UUID) -> str:
@@ -33,7 +33,7 @@ async def _seed_tenant_with_admin(
     user = User(
         id=uuid.uuid4(),
         email=f"admin-{uuid.uuid4()}@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name="Admin",
         phone="+84900000001",
     )
@@ -56,7 +56,7 @@ async def _join_member(
     user = await user_repo.create(
         id=uuid.uuid4(),
         email=f"join-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
-        password_hash="hash",
+        password_hash="hash",  # pragma: allowlist secret
         name=name,
     )
     user.phone = phone
@@ -66,8 +66,8 @@ async def _join_member(
 
 
 async def _get_invite_code(db_session: AsyncSession, tenant_id: uuid.UUID) -> str:
-    from app.models.tenant import Tenant as TenantModel
-    from app.shared.repository import SQLAlchemyRepository as Repo
+    from courtpay.models.tenant import Tenant as TenantModel
+    from courtpay.shared.repository import SQLAlchemyRepository as Repo
 
     t = await Repo(TenantModel, db_session).get_by_id(tenant_id)
     return t.invite_code
@@ -128,7 +128,7 @@ async def test_list_filters_by_role(
     await _join_member(db_session, tenant_id, "One", "+84901111000")
     await _join_member(db_session, tenant_id, "Two", "+84901111001")
     # Promote "Two" to admin to exercise the role filter.
-    from app.models.tenant_member import TenantMember as TM
+    from courtpay.models.tenant_member import TenantMember as TM
     from sqlalchemy import select, update
 
     await db_session.execute(

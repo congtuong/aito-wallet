@@ -4,18 +4,18 @@ import { Suspense, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Check, ChevronRight, Loader2, Lock } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Button } from "@/components/members/ui/button";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { EmptyState } from "@/components/members/ui/empty-state";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/cash-out/context/auth";
 import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import {
   clearShareToken,
   getShareToken,
   captureShareTokenFromUrl,
-} from "@/lib/share-token";
-import { useLocale } from "@/lib/locale-context";
+} from "@/lib/helpers/share-token";
+import { useLocale } from "@/components/members/context/locale-context";
 
 function ShareLandingInner() {
   const params = useParams();

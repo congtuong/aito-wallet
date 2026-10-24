@@ -1,4 +1,4 @@
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key) => {
       const dict = {
@@ -96,7 +96,7 @@ jest.mock("@/lib/api", () => ({
   formatVnd: (val: number) => `${val} VND`,
 }));
 
-jest.mock("@/lib/quick-action-context", () => ({
+jest.mock("@/components/parts/context/quick-action-context", () => ({
   useQuickAction: () => ({ open: jest.fn() }),
 }));
 
@@ -109,13 +109,18 @@ jest.mock("gsap", () => {
       fromTo: jest.fn(),
       to: jest.fn(() => tweenLike),
       set: jest.fn(),
-      timeline: jest.fn(() => ({ ...tweenLike, to: jest.fn(() => tweenLike), from: jest.fn(() => tweenLike), fromTo: jest.fn(() => tweenLike) })),
+      timeline: jest.fn(() => ({
+        ...tweenLike,
+        to: jest.fn(() => tweenLike),
+        from: jest.fn(() => tweenLike),
+        fromTo: jest.fn(() => tweenLike),
+      })),
       context: jest.fn(() => ({ revert: jest.fn() })),
     },
   };
 });
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: () => ({ user: { id: "user-1", name: "Tester One" } }),
 }));
 

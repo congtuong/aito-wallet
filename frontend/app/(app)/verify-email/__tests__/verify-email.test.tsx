@@ -7,7 +7,7 @@ const mockSendCode = jest.fn();
 const mockVerifyCodeAuth = jest.fn();
 const mockVerifyCodeApi = jest.fn();
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: jest.fn(),
 }));
 
@@ -25,7 +25,7 @@ jest.mock("@/lib/api", () => {
   };
 });
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string, vars?: Record<string, unknown>) => {
       const dict: Record<string, string> = {
@@ -67,7 +67,7 @@ jest.mock("sonner", () => ({
   toast: { error: jest.fn(), success: jest.fn(), info: jest.fn() },
 }));
 
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/cash-out/context/auth";
 import VerifyEmailPage from "../page";
 
 const mockUseAuth = useAuth as unknown as jest.Mock;

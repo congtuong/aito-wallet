@@ -3,8 +3,8 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from app.models.tenant_member import TenantMember
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.tenant_member import TenantMember
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 async def _register_user(
@@ -51,8 +51,8 @@ async def _member_by_user_id(db_session, tenant_id: uuid.UUID, user_id: str) -> 
 
 
 async def _seed_batch(async_client: AsyncClient, db_session, monkeypatch) -> dict:
-    from app.services.settlements.service import SettlementService
-    from app.services.transfers.service import TransferService
+    from courtpay.services.settlements.service import SettlementService
+    from courtpay.services.transfers.service import TransferService
 
     admin_token, admin_user_id = await _register_user(async_client, monkeypatch, email="admin-settlement@example.com", name="Admin")
     debtor_token, debtor_user_id = await _register_user(async_client, monkeypatch, email="debtor-settlement@example.com", name="Debtor")

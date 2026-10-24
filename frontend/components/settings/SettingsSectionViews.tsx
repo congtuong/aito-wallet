@@ -7,14 +7,11 @@ import { AiSettingsForm } from "@/components/settings/group/AiSettingsForm";
 import { TelegramSettingsForm } from "@/components/settings/group/TelegramSettingsForm";
 import { TelegramGroupLinkForm } from "@/components/settings/group/TelegramGroupLinkForm";
 import { DangerZoneForm } from "@/components/settings/group/DangerZoneForm";
-import { useLocale } from "@/lib/locale-context";
-import type {
-  TenantResponse,
-  AISettings,
-  AIProvider,
-  TelegramStatusResponse,
-  MemberResponse,
-} from "@/lib/types";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { TenantResponse } from "@/components/settings/types/tenant";
+import type { AISettings, AIProvider } from "@/components/settings/types/ai-settings";
+import type { TelegramStatusResponse } from "@/components/settings/types/telegram";
+import type { MemberResponse } from "@/components/members/types/member";
 
 // Shared props for the four section views.
 export interface SettingsSectionProps {

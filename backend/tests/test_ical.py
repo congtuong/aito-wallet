@@ -9,10 +9,10 @@ from httpx import AsyncClient
 from icalendar import Calendar
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.event import Event
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.shared.dependencies import get_tenant_member
+from courtpay.models.event import Event
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.shared.dependencies import get_tenant_member
 
 
 async def _make_tenant_with_admin_and_events(db: AsyncSession):
@@ -166,7 +166,7 @@ async def test_get_events_feed_vevent_shape(
 async def test_get_share_token_requires_admin(
     db_session: AsyncSession, async_client: AsyncClient
 ):
-    from app.main import app
+    from courtpay.main import app
 
     tenant, _admin, member, _ = await _make_tenant_with_admin_and_events(db_session)
 
@@ -185,7 +185,7 @@ async def test_get_share_token_requires_admin(
 async def test_rotate_share_token_invalidates_old(
     db_session: AsyncSession, async_client: AsyncClient
 ):
-    from app.main import app
+    from courtpay.main import app
 
     tenant, admin, _, _ = await _make_tenant_with_admin_and_events(db_session)
     old_token = tenant.share_token
@@ -218,7 +218,7 @@ async def test_rotate_share_token_invalidates_old(
 async def test_rotate_share_token_non_admin_403(
     db_session: AsyncSession, async_client: AsyncClient
 ):
-    from app.main import app
+    from courtpay.main import app
 
     tenant, _admin, member, _ = await _make_tenant_with_admin_and_events(db_session)
 

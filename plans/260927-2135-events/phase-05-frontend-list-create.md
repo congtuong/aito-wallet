@@ -25,8 +25,8 @@ Two pages (list, create) + three components. Detail page + convert dialog = phas
 
 ```tsx
 "use client";
-import { Badge } from "@/components/ui/badge";
-import { useLocale } from "@/lib/locale-context";
+import { Badge } from "@/lib/ui/badge";
+import { useLocale } from "@/lib/context/locale-context";
 import type { EventListResponse } from "@/lib/types";
 
 // Map status -> variant + label key

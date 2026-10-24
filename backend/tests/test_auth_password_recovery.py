@@ -5,12 +5,12 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.auth.jwt import create_token, verify_token
-from app.models.password_reset_token import PasswordResetToken
-from app.models.tenant_member import TenantMember
-from app.models.user import User
-from app.services.auth.service import AuthService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.auth.jwt import create_token, verify_token
+from courtpay.models.password_reset_token import PasswordResetToken
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
+from courtpay.services.auth.service import AuthService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 class FakeEmailSender:
@@ -519,9 +519,9 @@ class TestAuthPasswordRecoveryRouter:
         self,
         db_session,
     ):
-        from app.database import get_db
-        from app.main import app
-        from app.routers.auth import get_auth_service
+        from courtpay.database import get_db
+        from courtpay.main import app
+        from courtpay.routers.auth import get_auth_service
 
         repo = SQLAlchemyRepository(User, db_session)
         email_sender = FakeEmailSender()
@@ -575,8 +575,8 @@ class TestAuthPasswordRecoveryRouter:
         self,
         db_session,
     ):
-        from app.database import get_db
-        from app.main import app
+        from courtpay.database import get_db
+        from courtpay.main import app
 
         async def override_get_db():
             yield db_session
@@ -599,9 +599,9 @@ class TestAuthPasswordRecoveryRouter:
         self,
         db_session,
     ):
-        from app.database import get_db
-        from app.main import app
-        from app.services.tenants.service import TenantService
+        from courtpay.database import get_db
+        from courtpay.main import app
+        from courtpay.services.tenants.service import TenantService
 
         repo = SQLAlchemyRepository(User, db_session)
         email_sender = FakeEmailSender()
@@ -641,9 +641,9 @@ class TestAuthPasswordRecoveryRouter:
         self,
         db_session,
     ):
-        from app.database import get_db
-        from app.main import app
-        from app.services.tenants.service import TenantService
+        from courtpay.database import get_db
+        from courtpay.main import app
+        from courtpay.services.tenants.service import TenantService
 
         repo = SQLAlchemyRepository(User, db_session)
         email_sender = FakeEmailSender()
@@ -683,9 +683,9 @@ class TestAuthPasswordRecoveryRouter:
         self,
         db_session,
     ):
-        from app.database import get_db
-        from app.main import app
-        from app.services.tenants.service import TenantService
+        from courtpay.database import get_db
+        from courtpay.main import app
+        from courtpay.services.tenants.service import TenantService
 
         repo = SQLAlchemyRepository(User, db_session)
         service = AuthService(repo, db_session, email_sender=FakeEmailSender())

@@ -2,11 +2,11 @@ import uuid
 import pytest
 from httpx import AsyncClient
 from unittest.mock import patch
-from app.main import app
-from app.models.tenant_member import TenantMember
-from app.models.tenant import Tenant
-from app.models.transfer import Transfer
-from app.shared.dependencies import get_tenant_member, get_admin_member, security, get_db
+from courtpay.main import app
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.tenant import Tenant
+from courtpay.models.transfer import Transfer
+from courtpay.shared.dependencies import get_tenant_member, get_admin_member, security, get_db
 from fastapi.security import HTTPAuthorizationCredentials
 
 @pytest.mark.asyncio
@@ -45,7 +45,7 @@ async def test_cross_tenant_payment_verification_fails(db_session, async_client)
     app.dependency_overrides[get_tenant_member] = override_get_tenant_member
     app.dependency_overrides[security] = override_security
 
-    with patch("app.shared.dependencies.verify_token") as mock_verify:
+    with patch("courtpay.shared.dependencies.verify_token") as mock_verify:
         mock_verify.return_value = {"role": "user", "sub": str(uuid.uuid4())}
 
         # Use the injected async_client
@@ -62,17 +62,13 @@ async def test_cross_tenant_payment_verification_fails(db_session, async_client)
     app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
-async def test_notification_endpoints_require_auth(db_session, async_client):
+async def test_notification_endpoints_require_auth(db_session, async_client, db_override):
     """Notification endpoints must not be accessible without authentication."""
     tenant_id = uuid.uuid4()
 
     # Clear overrides to ensure real auth is required
     app.dependency_overrides.clear()
     # Re-add db override because async_client needs it
-    async def override_get_db():
-        yield db_session
-    app.dependency_overrides[get_db] = override_get_db
-
     # No Authorization header provided
     resp1 = await async_client.get(f"/api/notifications/{tenant_id}?member_id={uuid.uuid4()}")
     assert resp1.status_code == 401
@@ -98,7 +94,7 @@ async def test_member_cannot_view_others_notifications(db_session, async_client)
     app.dependency_overrides[get_tenant_member] = override_get_tenant_member
     app.dependency_overrides[security] = override_security
 
-    with patch("app.shared.dependencies.verify_token") as mock_verify:
+    with patch("courtpay.shared.dependencies.verify_token") as mock_verify:
         mock_verify.return_value = {"role": "user", "sub": str(uuid.uuid4())}
 
         # member_id query param is ignored — always uses current_member.id from JWT
@@ -113,15 +109,11 @@ async def test_member_cannot_view_others_notifications(db_session, async_client)
     app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
-async def test_activity_log_requires_auth(db_session, async_client):
+async def test_activity_log_requires_auth(db_session, async_client, db_override):
     """Activity log endpoint must require authentication."""
     tenant_id = uuid.uuid4()
 
     app.dependency_overrides.clear()
-    async def override_get_db():
-        yield db_session
-    app.dependency_overrides[get_db] = override_get_db
-
     response = await async_client.get(f"/api/activity/{tenant_id}")
     assert response.status_code == 401
 
@@ -141,7 +133,7 @@ async def test_regular_member_cannot_export_data(db_session, async_client):
     app.dependency_overrides[get_tenant_member] = override_get_tenant_member
     app.dependency_overrides[security] = override_security
 
-    with patch("app.shared.dependencies.verify_token") as mock_verify:
+    with patch("courtpay.shared.dependencies.verify_token") as mock_verify:
         mock_verify.return_value = {"role": "user", "sub": str(uuid.uuid4())}
 
         response = await async_client.get(f"/api/tenants/{tenant_id}/reports/export?format=csv")
@@ -152,16 +144,12 @@ async def test_regular_member_cannot_export_data(db_session, async_client):
     app.dependency_overrides.clear()
 
 @pytest.mark.asyncio
-async def test_notes_require_auth(db_session, async_client):
+async def test_notes_require_auth(db_session, async_client, db_override):
     """Notes endpoint must require authentication."""
     tenant_id = uuid.uuid4()
     cash_out_id = uuid.uuid4()
 
     app.dependency_overrides.clear()
-    async def override_get_db():
-        yield db_session
-    app.dependency_overrides[get_db] = override_get_db
-
     response = await async_client.get(f"/api/tenants/{tenant_id}/cash-outs/{cash_out_id}/notes")
     assert response.status_code == 401
 
@@ -181,7 +169,7 @@ async def test_cannot_spoof_author_in_notes(db_session, async_client):
     app.dependency_overrides[get_tenant_member] = override_get_tenant_member
     app.dependency_overrides[security] = override_security
 
-    with patch("app.shared.dependencies.verify_token") as mock_verify:
+    with patch("courtpay.shared.dependencies.verify_token") as mock_verify:
         mock_verify.return_value = {"role": "user", "sub": str(uuid.uuid4())}
 
         # Try to post with a different author_member_id in the body/params if the API allows it

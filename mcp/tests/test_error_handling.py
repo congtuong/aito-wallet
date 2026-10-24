@@ -16,14 +16,14 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from httpx import ASGITransport
 
-from app.main import app
-from app.config import settings
+from courtpay_mcp.main import app
+from courtpay_mcp.config import settings
 
 
 @pytest.mark.asyncio
 async def test_tool_call_error_returns_200_ok_integration():
     """Test that a failed tool call via the streamable-http POST endpoint returns HTTP 200 OK with JSON-RPC error."""
-    from app.middleware import ApiKeyMiddleware
+    from courtpay_mcp.middleware import ApiKeyMiddleware
 
     original_key = settings.MCP_API_KEY
     settings.MCP_API_KEY = "test-secret-key"

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { QrCode } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Button } from "@/components/members/ui/button";
+import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
-import type { MemberResponse, TransferResponse } from "@/lib/types";
-import { useLocale } from "@/lib/locale-context";
+import type { MemberResponse } from "@/components/members/types/member";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
+import { useLocale } from "@/components/members/context/locale-context";
 
 interface Props {
   tenantId: string;

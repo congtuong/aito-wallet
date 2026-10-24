@@ -131,7 +131,7 @@ None — recommended direction matches user request. Surgical fix is the only pa
 - Extract `useTenantDashboardData()` hook from `dashboard/page.tsx`
 - Single source of truth for nav items: `lib/nav-config.ts` consumed by `AppSidebar` + `(app)/layout.tsx` mobile dropdown
 - Drop duplicate `CopilotChat` import if `CopilotSidePanel` is canonical; otherwise consolidate into one
-- Skeleton loading primitives in `components/ui/skeleton.tsx` for at least dashboard + finance
+- Skeleton loading primitives in `lib/ui/skeleton.tsx` for at least dashboard + finance
 
 **Phase 2 — Frontend form base**
 - Extract `<SplitEditor>` from `CashOutForm`/`LineItemsForm` (split-strategy + amount math)

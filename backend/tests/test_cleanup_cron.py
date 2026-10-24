@@ -15,10 +15,10 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import User
-from app.services.auth.email_sender import VerificationCodeEmailSender
-from app.services.auth.verification_service import VerificationService
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.user import User
+from courtpay.services.auth.email_sender import VerificationCodeEmailSender
+from courtpay.services.auth.verification_service import VerificationService
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 def _now() -> datetime:

@@ -10,7 +10,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 const mockReplace = jest.fn();
 let mockSearchParamsValue = new URLSearchParams();
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {

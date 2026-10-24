@@ -2,7 +2,7 @@
 import pytest
 from unittest.mock import Mock
 
-from app.agent.execution.interceptor import intercept_tool_result
+from courtpay_agents.agent.execution.interceptor import intercept_tool_result
 
 
 async def async_tool_func(**kwargs):

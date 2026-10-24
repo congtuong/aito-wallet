@@ -1,0 +1,115 @@
+"use client";
+
+import { Button } from "@/components/members/ui/button";
+import { CalendarPlus, Loader2 } from "lucide-react";
+import { EventActionBar } from "./EventActionBar";
+import type { EventDetailResponse } from "@/components/events/types/event";
+
+interface EventModalFooterProps {
+  mode: "create" | "view";
+  event: EventDetailResponse | null;
+  editing: boolean;
+  submitting: boolean;
+  isMutating: boolean;
+  isOpen: boolean;
+  isVotingClosed: boolean;
+  canManage: boolean;
+  acting: boolean;
+  myVote?: { vote_kind: "yes" | "no" };
+  onVote: (kind: "yes" | "no") => void;
+  onCloseVoting: () => void;
+  onConvert: (eventId: string) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onCancelEdit: () => void;
+  onClose: () => void;
+  t: (k: string) => string;
+}
+
+/** Sticky footer of the modal — action bar in view mode, submit actions otherwise. */
+export function EventModalFooter({
+  mode,
+  event,
+  editing,
+  submitting,
+  isMutating,
+  isOpen,
+  isVotingClosed,
+  canManage,
+  acting,
+  myVote,
+  onVote,
+  onCloseVoting,
+  onConvert,
+  onEdit,
+  onDelete,
+  onCancelEdit,
+  onClose,
+  t,
+}: EventModalFooterProps) {
+  return (
+    <div className="shrink-0 border-t border-border bg-card/95 supports-[backdrop-filter]:bg-card/70 supports-[backdrop-filter]:backdrop-blur-md">
+      {mode === "view" && event && !editing ? (
+        <div className="px-5 lg:px-6 py-3">
+          <EventActionBar
+            event={event}
+            myVote={myVote}
+            isMutating={isMutating}
+            isOpen={isOpen}
+            isVotingClosed={isVotingClosed}
+            canManage={canManage}
+            acting={acting}
+            onVote={onVote}
+            onCloseVoting={onCloseVoting}
+            onConvert={() => onConvert(event.id)}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            t={t}
+          />
+        </div>
+      ) : (
+        <div className="flex items-center justify-end gap-2 px-5 lg:px-6 py-3">
+          {mode === "view" && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onCancelEdit}
+              disabled={isMutating}
+              size="sm"
+              className="h-9 mr-auto"
+            >
+              {t("common.cancel")}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onClose}
+            disabled={isMutating}
+            size="sm"
+            className="h-9"
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="submit"
+            disabled={isMutating}
+            size="sm"
+            className="h-9 px-4"
+          >
+            {submitting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : mode === "create" ? (
+              <>
+                <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
+                {t("events.form.submitCreate")}
+              </>
+            ) : (
+              t("events.form.submitUpdate")
+            )}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

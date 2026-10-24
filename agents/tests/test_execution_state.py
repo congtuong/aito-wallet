@@ -5,14 +5,14 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.agent.execution.state import (
+from courtpay_agents.agent.execution.state import (
     build_clear_pending_action_update,
     build_session_state,
     clear_persisted_pending_action,
     load_execution_state,
     merge_session_state_update,
 )
-from app.agent.execution.types import PendingAction, PendingActionType
+from courtpay_agents.agent.execution.types import PendingAction, PendingActionType
 
 
 @pytest.mark.asyncio
@@ -124,7 +124,7 @@ async def test_load_execution_state_supports_legacy_flat_storage_shape() -> None
 
 
 def test_build_pending_action_update_payload() -> None:
-    from app.agent.execution.state import build_pending_action_update
+    from courtpay_agents.agent.execution.state import build_pending_action_update
 
     update = build_pending_action_update(
         action_type=PendingActionType.CONFIRMATION,
@@ -237,7 +237,7 @@ async def test_clear_persisted_pending_action_updates_nested_session_state() -> 
 
 
 def test_build_retryable_action_update_payload() -> None:
-    from app.agent.execution.state import build_retryable_action_update
+    from courtpay_agents.agent.execution.state import build_retryable_action_update
 
     update = build_retryable_action_update(
         reason="wrong_transfer_id",
@@ -260,7 +260,7 @@ def test_build_retryable_action_update_payload() -> None:
 
 
 def test_build_retryable_action_update_defaults() -> None:
-    from app.agent.execution.state import build_retryable_action_update
+    from courtpay_agents.agent.execution.state import build_retryable_action_update
 
     update = build_retryable_action_update(reason="missing_lookup")
     pending = update["execution_state"]["pending_action"]
@@ -291,8 +291,8 @@ async def test_load_execution_state_includes_attempts_for_retryable_plan() -> No
         )
     )
 
-    from app.agent.execution.state import load_execution_state
-    from app.agent.execution.types import PendingActionType
+    from courtpay_agents.agent.execution.state import load_execution_state
+    from courtpay_agents.agent.execution.types import PendingActionType
 
     execution_state = await load_execution_state(agent, session_id="thread-123")
     assert execution_state.pending_action is not None

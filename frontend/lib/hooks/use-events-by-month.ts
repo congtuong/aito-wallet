@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { eventApi } from "@/lib/api";
-import type { EventListResponse } from "@/lib/types";
+import { eventApi } from "@/components/events/api/event";
+import type { EventListResponse } from "@/components/events/types/event";
 
 const ACTIVE_STATUSES: ReadonlyArray<EventListResponse["status"]> = [
   "open",

@@ -7,16 +7,16 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.services.debt_calculation import DebtCalculationService
-from app.services.members.balance import credit, recalculate, remaining_debt
-from app.services.payments.sepay import SePayParser
-from app.services.payments.service import PaymentService
-from app.services.settlements.service import SettlementService
-from app.services.transfers.service import TransferService
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
+from courtpay.services.debt_calculation.service import DebtCalculationService
+from courtpay.services.members.balance import credit, recalculate, remaining_debt
+from courtpay.services.payments.sepay import SePayParser
+from courtpay.services.payments.service import PaymentService
+from courtpay.services.settlements.service import SettlementService
+from courtpay.services.transfers.service import TransferService
 
 
 @pytest_asyncio.fixture
@@ -64,7 +64,7 @@ async def flow_members(db_session, flow_tenant):
 
 @pytest_asyncio.fixture
 async def flow_user(db_session):
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     user = User(
         id=uuid.uuid4(),

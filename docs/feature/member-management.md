@@ -153,11 +153,11 @@ owner, promote another member to `owner` first, then demote yourself.
 
 ## Related files
 
-- `backend/app/routers/members.py` — list, search, create, update.
-- `backend/app/routers/member_archive.py` — archive and restore
+- `backend/courtpay/routers/members.py` — list, search, create, update.
+- `backend/courtpay/routers/member_archive.py` — archive and restore
   endpoints.
-- `backend/app/services/members/service.py` — service layer.
-- `backend/app/utils/phone.py` — E.164 normalizer.
+- `backend/courtpay/services/members/service.py` — service layer.
+- `backend/courtpay/utils/phone.py` — E.164 normalizer.
 - `frontend/app/(app)/t/[tenantId]/members/` — list + detail views.
 - `frontend/app/(app)/t/[tenantId]/members/archive/` — archived panel.
 

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TabTransition } from "@/components/motion/TabTransition";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/members/ui/button";
 import {
   getTransferStatusColor as importedGetTransferStatusColor,
   type FinanceTabState,
@@ -30,25 +30,23 @@ import {
   activityApi,
   memberApi,
 } from "@/lib/api";
-import type {
-  CashOutResponse,
-  PaymentResponse,
-  TransferResponse,
-  ActivityLogResponse,
-  MemberResponse,
-} from "@/lib/types";
-import { useQuickAction } from "@/lib/quick-action-context";
-import { useAuth } from "@/lib/auth";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
+import type { PaymentResponse } from "@/components/transactions/types/payment";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
+import type { ActivityLogResponse } from "@/components/members/types/activity";
+import type { MemberResponse } from "@/components/members/types/member";
+import { useQuickAction } from "@/components/parts/context/quick-action-context";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
+import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import {
   useFinanceActions,
   getActionBadgeVariant,
   canApproveTransfer as canApprove,
 } from "@/lib/hooks/use-finance-actions";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import gsap from "gsap";
 import { E } from "@/lib/motion/tokens";

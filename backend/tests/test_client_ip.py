@@ -10,7 +10,7 @@ from __future__ import annotations
 import ipaddress
 
 
-from app.shared.client_ip import resolve_client_ip, trusted_proxy_networks
+from courtpay.shared.client_ip import resolve_client_ip, trusted_proxy_networks
 
 
 class _FakeClient:
@@ -98,7 +98,7 @@ def test_missing_client_falls_back_to_unknown():
 
 def test_trusted_proxy_networks_parses_the_setting(monkeypatch):
     monkeypatch.setattr(
-        "app.shared.client_ip.settings",
+        "courtpay.shared.client_ip.settings",
         type("S", (), {"TRUSTED_PROXY_CIDRS": "172.16.0.0/12, 10.0.0.0/8"}),
     )
 
@@ -111,7 +111,7 @@ def test_trusted_proxy_networks_parses_the_setting(monkeypatch):
 
 def test_trusted_proxy_networks_skips_malformed_entries(monkeypatch):
     monkeypatch.setattr(
-        "app.shared.client_ip.settings",
+        "courtpay.shared.client_ip.settings",
         type("S", (), {"TRUSTED_PROXY_CIDRS": "not-an-ip, 10.0.0.0/8"}),
     )
 
@@ -122,7 +122,7 @@ def test_trusted_proxy_networks_skips_malformed_entries(monkeypatch):
 
 def test_trusted_proxy_networks_is_empty_when_unset(monkeypatch):
     monkeypatch.setattr(
-        "app.shared.client_ip.settings",
+        "courtpay.shared.client_ip.settings",
         type("S", (), {"TRUSTED_PROXY_CIDRS": ""}),
     )
 

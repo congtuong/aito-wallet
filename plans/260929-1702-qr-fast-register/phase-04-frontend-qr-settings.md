@@ -8,7 +8,7 @@
   reference for placement + Tailwind conventions.
 - `frontend/components/copilot/BankTransferQrRenderer.tsx:114-127` — QR
   rendering pattern with `QRCode.toDataURL`.
-- `frontend/lib/env.ts` — frontend base URL helper (used to build the QR
+- `frontend/lib/helpers/env.ts` — frontend base URL helper (used to build the QR
   URL).
 - `frontend/lib/i18n/locales/en.json` and `vi.json` — translation files.
 - `frontend/app/(auth)/register/page.tsx` — may need to accept
@@ -131,11 +131,11 @@ class TestJoinEndToEnd:
    import QRCode from 'qrcode'
    import { toast } from 'sonner'
    import { Copy, ExternalLink, RotateCw } from 'lucide-react'
-   import { Button } from '@/components/ui/button'
-   import { Input } from '@/components/ui/input'
-   import { Label } from '@/components/ui/label'
+   import { Button } from '@/lib/ui/button'
+   import { Input } from '@/lib/ui/input'
+   import { Label } from '@/lib/ui/label'
    import { shareTokenApi } from '@/lib/api'
-   import { useLocale } from '@/lib/locale-context'
+   import { useLocale } from '@/lib/context/locale-context'
 
    interface QrCardProps {
      tenantId: string

@@ -12,11 +12,11 @@ import {
   Share2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { Button } from "@/components/members/ui/button";
 import { formatVnd, shareTokenApi } from "@/lib/api";
 import { useTenantDashboardData } from "@/lib/hooks/use-tenant-dashboard-data";
-import { useLocale } from "@/lib/locale-context";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { MyPositionCard } from "@/components/dashboard/MyPositionCard";
 import { ThisMonthStats } from "@/components/dashboard/ThisMonthStats";
@@ -45,9 +45,9 @@ const DashboardCharts = dynamic(
     ),
   },
 );
-import { useAuth } from "@/lib/auth";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { cn } from "@/lib/utils";
+import { useAuth } from "@/components/cash-out/context/auth";
+import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
+import { cn } from "@/components/parts/helpers/utils";
 import { E } from "@/lib/motion/tokens";
 
 export default function DashboardPage({

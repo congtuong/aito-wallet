@@ -15,7 +15,7 @@ import time
 
 import httpx
 
-from app.config import settings
+from courtpay_agents.config import settings
 
 CANDIDATES = [
     settings.AZURE_OPENAI_DEPLOYMENT,
@@ -53,6 +53,31 @@ async def probe(client: httpx.AsyncClient, deployment: str, version: str):
     return response, time.perf_counter() - started
 
 
+def _error_detail(response) -> str:
+    """A short description of a non-200 response."""
+    try:
+        return json.dumps(response.json())[:120]
+    except Exception:  # noqa: BLE001
+        return response.text[:120]
+
+
+def _print_success(deployment: str, elapsed: float, body: dict) -> None:
+    """Print the line for a deployment that answered with 200."""
+    text = body["choices"][0]["message"].get("content", "")
+    print(
+        f"{deployment:24s} -> OK  {elapsed:.2f}s  "
+        f"model={body.get('model')}  reply={text[:40]!r}"
+    )
+
+
+def _print_response(deployment: str, response, elapsed: float) -> None:
+    """Print the line for one probe response."""
+    if response.status_code == 200:
+        _print_success(deployment, elapsed, response.json())
+    else:
+        print(f"{deployment:24s} -> {response.status_code} {_error_detail(response)}")
+
+
 async def main() -> None:
     if not settings.AZURE_OPENAI_ENDPOINT or not settings.AZURE_OPENAI_API_KEY:
         print("Azure is not configured")
@@ -66,19 +91,7 @@ async def main() -> None:
                 except Exception as exc:  # noqa: BLE001
                     print(f"{deployment:24s} -> ERROR {type(exc).__name__}: {exc}")
                     continue
-                if response.status_code == 200:
-                    body = response.json()
-                    text = body["choices"][0]["message"].get("content", "")
-                    print(
-                        f"{deployment:24s} -> OK  {elapsed:.2f}s  "
-                        f"model={body.get('model')}  reply={text[:40]!r}"
-                    )
-                else:
-                    try:
-                        detail = json.dumps(response.json())[:120]
-                    except Exception:  # noqa: BLE001
-                        detail = response.text[:120]
-                    print(f"{deployment:24s} -> {response.status_code} {detail}")
+                _print_response(deployment, response, elapsed)
 
 
 if __name__ == "__main__":

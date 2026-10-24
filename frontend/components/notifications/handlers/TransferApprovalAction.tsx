@@ -3,18 +3,19 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import gsap from 'gsap';
 import { E } from '@/lib/motion/tokens';
-import { Button } from '@/components/ui/button';
-import { Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { notificationApi } from '@/lib/api';
-import { useLocale } from '@/lib/locale-context';
+import { useLocale } from '@/components/members/context/locale-context';
 import { toast } from 'sonner';
 import type { NotificationActionProps } from '../types';
-
-type ConfirmState = 'idle' | 'confirming_approve' | 'confirming_reject';
+import {
+  TransferApprovalButtons,
+  TransferApprovalConfirm,
+  type TransferConfirmState,
+} from './parts/TransferApprovalParts';
 
 export function TransferApprovalAction({ notification, onActionComplete, compact }: NotificationActionProps) {
   const { t } = useLocale();
-  const [confirmState, setConfirmState] = useState<ConfirmState>('idle');
+  const [confirmState, setConfirmState] = useState<TransferConfirmState>('idle');
   const [isLoading, setIsLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -66,64 +67,24 @@ export function TransferApprovalAction({ notification, onActionComplete, compact
   return (
     <div ref={containerRef}>
       {confirmState === 'idle' ? (
-        <div className="flex gap-2 mt-2">
-          {approveAction && (
-            <Button
-              size={size}
-              onClick={() => setConfirmState('confirming_approve')}
-              disabled={isLoading}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-              {t('notifications.actions.approve')}
-            </Button>
-          )}
-          {rejectAction && (
-            <Button
-              size={size}
-              variant="destructive"
-              onClick={() => setConfirmState('confirming_reject')}
-              disabled={isLoading}
-            >
-              <XCircle className="h-3.5 w-3.5 mr-1" />
-              {t('notifications.actions.reject')}
-            </Button>
-          )}
-        </div>
+        <TransferApprovalButtons
+          t={t}
+          size={size}
+          hasApprove={!!approveAction}
+          hasReject={!!rejectAction}
+          isLoading={isLoading}
+          onApprove={() => setConfirmState('confirming_approve')}
+          onReject={() => setConfirmState('confirming_reject')}
+        />
       ) : (
-        <div className="mt-2 space-y-2">
-          <p className="text-sm text-muted-foreground">
-            {confirmState === 'confirming_approve'
-              ? t('notifications.actions.confirmApprove')
-              : t('notifications.actions.confirmReject')}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              size={size}
-              variant={confirmState === 'confirming_approve' ? 'default' : 'destructive'}
-              onClick={handleConfirm}
-              disabled={isLoading}
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                  {confirmState === 'confirming_approve'
-                    ? t('notifications.actions.approving')
-                    : t('notifications.actions.rejecting')}
-                </>
-              ) : (
-                t('notifications.actions.confirm')
-              )}
-            </Button>
-            <Button
-              size={size}
-              variant="outline"
-              onClick={() => setConfirmState('idle')}
-              disabled={isLoading}
-            >
-              {t('notifications.actions.cancel')}
-            </Button>
-          </div>
-        </div>
+        <TransferApprovalConfirm
+          t={t}
+          size={size}
+          confirmState={confirmState}
+          isLoading={isLoading}
+          onConfirm={handleConfirm}
+          onCancel={() => setConfirmState('idle')}
+        />
       )}
     </div>
   );

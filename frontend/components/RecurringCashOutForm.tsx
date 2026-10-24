@@ -2,27 +2,27 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { calculateLineItemsTotal, createEmptyLineItem, getLineItemValidationError } from '@/lib/cash-out-helpers'
+import { calculateLineItemsTotal, createEmptyLineItem, getLineItemValidationError } from '@/components/cash-out/helpers/cash-out-helpers'
 import { memberApi } from '@/lib/api'
+import type { CashOutCategory } from '@/lib/types/enums';
+import type { CashOutLineItemCreate } from '@/components/cash-out/types/cash-out';
+import type { MemberResponse } from '@/components/members/types/member';
 import type {
-  CashOutCategory,
-  CashOutLineItemCreate,
-  MemberResponse,
   RecurringCashOutCreate,
   RecurringCashOutResponse,
   RecurringCashOutUpdate,
-} from '@/lib/types'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
+} from '@/components/finance/types/recurring';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/cash-out/ui/card'
+import { Input } from '@/components/settings/ui/input'
+import { Label } from '@/components/settings/ui/label'
+import { Button } from '@/components/members/ui/button'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from '@/components/transactions/ui/select'
 import { LineItemsForm } from '@/components/LineItemsForm'
 import { Loader2 } from 'lucide-react'
 

@@ -6,18 +6,18 @@ import { ChevronRight, Loader2, Lock, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import gsap from "gsap";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { OtpInput } from "@/components/ui/otp-input";
+import { Button } from "@/components/members/ui/button";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { EmptyState } from "@/components/members/ui/empty-state";
+import { Input } from "@/components/settings/ui/input";
+import { Label } from "@/components/settings/ui/label";
+import { OtpInput } from "@/lib/ui/otp-input";
 import { LockoutCountdown } from "@/components/share/LockoutCountdown";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { ApiError, authApi, setTokens } from "@/lib/api";
-import { getShareToken } from "@/lib/share-token";
-import { saveLastTenantId } from "@/lib/storage";
-import { useLocale } from "@/lib/locale-context";
+import { getShareToken } from "@/lib/helpers/share-token";
+import { saveLastTenantId } from "@/lib/context/storage";
+import { useLocale } from "@/components/members/context/locale-context";
 import { useGsapContext } from "@/lib/motion/gsap-context";
 import { D, E, PRESETS, STAGGER } from "@/lib/motion/tokens";
 
@@ -112,7 +112,7 @@ function SharePinInner() {
       // Remember the tenant this guest belongs to: the app shell
       // resolves the active tenant from storage when the URL doesn't
       // carry one, and a dead guest session redirects back to the
-      // tenant's share page (see lib/ghost-session.ts).
+      // tenant's share page (see lib/helpers/ghost-session.ts).
       saveLastTenantId(tenantId);
       toast.success(t("share.pin.toast.success"));
       router.push(`/t/${tenantId}/dashboard`);

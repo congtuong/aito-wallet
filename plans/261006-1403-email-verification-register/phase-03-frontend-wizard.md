@@ -9,7 +9,7 @@
 - Phase 02: [`./phase-02-backend-routes-and-guards.md`](./phase-02-backend-routes-and-guards.md)
 - Current register page: [`frontend/app/(auth)/register/page.tsx`](../../frontend/app/(auth)/register/page.tsx)
 - Current test: [`frontend/app/(auth)/register/__tests__/register-direct.test.tsx`](../../frontend/app/(auth)/register/__tests__/register-direct.test.tsx)
-- `useAuth` API: [`frontend/lib/auth.tsx`](../../frontend/lib/auth.tsx)
+- `useAuth` API: [`frontend/lib/context/auth.tsx`](../../frontend/lib/context/auth.tsx)
 - API register shim: [`frontend/lib/api.ts`](../../frontend/lib/api.ts)
 - `OTPField` source: `frontend/node_modules/@base-ui/react/otp-field/`
 
@@ -19,12 +19,12 @@
 - `OTPField.Root` from Base UI takes `maxLength={6}` and a value/onChange pair. Auto-submit fires in an `useEffect` watching `code.length === 6 && !isSubmitting`.
 - The page is wrapped in `<Suspense>` because it uses `useSearchParams`. Keep that wrapper.
 - `useAuth.register(email, password, name, ...)` no longer exists; replace with `useAuth().sendCode({email, name})` and `useAuth().verifyCode({email, name, password, code, share_token?, tenant_id?, pin?})`.
-- `lib/auth.tsx` change is needed to expose the two new methods. They call `authApi.sendCode()` / `authApi.verifyCode()` and persist tokens on `verifyCode` success via `saveSession(response)`.
+- `lib/context/auth.tsx` change is needed to expose the two new methods. They call `authApi.sendCode()` / `authApi.verifyCode()` and persist tokens on `verifyCode` success via `saveSession(response)`.
 - The existing test file mocks `useAuth.register` with `mockRegister`. The new test must mock `sendCode` and `verifyCode` instead. The redirect targets stay the same (`/t/new` for direct signup, `/t/<tenantId>/telegram-link` for share flow).
 
 ## Requirements
 
-### Functional — `useAuth` (frontend/lib/auth.tsx)
+### Functional — `useAuth` (frontend/lib/context/auth.tsx)
 - Remove `register` method.
 - Add `sendCode: (input: { email: string; name: string }) => Promise<void>` — calls `authApi.sendCode(input)`; swallows 4xx but toasts errors.
 - Add `verifyCode: (input: { email: string; code: string; share_token?: string; tenant_id?: string; pin?: string }) => Promise<AuthResponse>` — calls `authApi.verifyCode(input)`; on 200 returns response so caller can branch by tenant_id/member_id; calls `handleAuth(response)` to persist tokens.
@@ -67,7 +67,7 @@
 
 - `frontend/app/(auth)/register/page.tsx` — full rewrite as 2-step.
 - `frontend/app/(auth)/register/__tests__/register-direct.test.tsx` — rename to `register-otp.test.tsx`; rewrite.
-- `frontend/lib/auth.tsx` — replace `register` with `sendCode` + `verifyCode`.
+- `frontend/lib/context/auth.tsx` — replace `register` with `sendCode` + `verifyCode`.
 - `frontend/lib/api.ts` — add 3 endpoints; deprecate `register` / `registerJoin`.
 - `frontend/lib/types.ts` — add request/response types.
 
@@ -93,13 +93,13 @@ Run → RED.
 
 12. Update `lib/types.ts` — add request/response; `UserResponse.email_verified`.
 13. Update `lib/api.ts` — add 3 endpoints; mark `register` deprecated.
-14. Update `lib/auth.tsx` — replace `register` with `sendCode` + `verifyCode`; keep `saveSession`.
+14. Update `lib/context/auth.tsx` — replace `register` with `sendCode` + `verifyCode`; keep `saveSession`.
 15. Rewrite `app/(auth)/register/page.tsx`:
     - State: `step`, fields, `code`, `resendCooldownSec`, `isSubmitting`.
     - Step1: same fields as today + pin revealed if `shareToken` is set OR if the verify-code call returned `pin_required`.
     - Step2: `OTPField.Root` with 6 inputs, auto-submit effect, error + cooldown UI.
     - Pin-required branch: when `verifyCode` throws with `pin_required`, set `step='form'`, `showPin=true`, retain fields.
-16. Verify `auth-api` useMock is wired correctly in tests (existing `jest.mock("@/lib/auth", ...)` block).
+16. Verify `auth-api` useMock is wired correctly in tests (existing `jest.mock("@/lib/context/auth", ...)` block).
 
 ### TDD: Tests After
 

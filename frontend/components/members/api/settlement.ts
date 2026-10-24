@@ -1,0 +1,64 @@
+// Frontend API client — one namespace per domain.
+import type { AllPairsResponse, BulkCreateRequest, DebtPair, NetDebtPair, SettlementBatchResponse, SettlementCreateRequest, SettlementQrResponse, SettlementScope } from '@/components/members/types/settlement'
+import { request } from '@/lib/api/http'
+
+// --- Settlements ---
+export const settlementApi = {
+  debtPairs(tenantId: string, memberId?: string): Promise<DebtPair[]> {
+    const params = new URLSearchParams()
+    if (memberId) params.set('member_id', memberId)
+    return request(`/api/tenants/${tenantId}/settlements/debt-pairs?${params.toString()}`)
+  },
+
+  allPairs(tenantId: string, memberId?: string): Promise<AllPairsResponse> {
+    const params = new URLSearchParams()
+    if (memberId) params.set('member_id', memberId)
+    return request(`/api/tenants/${tenantId}/settlements/all-pairs?${params.toString()}`)
+  },
+
+  list(
+    tenantId: string,
+    status?: string,
+    scope: SettlementScope = 'participant',
+  ): Promise<SettlementBatchResponse[]> {
+    const params = new URLSearchParams()
+    if (status) params.set('status', status)
+    params.set('scope', scope)
+    return request(`/api/tenants/${tenantId}/settlements?${params.toString()}`)
+  },
+
+  create(tenantId: string, data: SettlementCreateRequest): Promise<SettlementQrResponse> {
+    return request(`/api/tenants/${tenantId}/settlements`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  get(
+    tenantId: string,
+    batchId: string,
+    scope: SettlementScope = 'participant',
+  ): Promise<SettlementQrResponse> {
+    const params = new URLSearchParams({ scope })
+    return request(`/api/tenants/${tenantId}/settlements/${batchId}?${params.toString()}`)
+  },
+
+  confirm(tenantId: string, batchId: string, paidAmount: number): Promise<SettlementBatchResponse> {
+    return request(`/api/tenants/${tenantId}/settlements/${batchId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ paid_amount: paidAmount }),
+    })
+  },
+
+  simplified(tenantId: string): Promise<NetDebtPair[]> {
+    return request(`/api/tenants/${tenantId}/settlements/simplified`)
+  },
+
+  bulkCreate(tenantId: string, data: BulkCreateRequest): Promise<SettlementQrResponse[]> {
+    return request(`/api/tenants/${tenantId}/settlements/bulk-create`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+}

@@ -4,12 +4,12 @@ import pytest_asyncio
 from sqlalchemy import select
 from datetime import UTC, datetime
 
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.services.payments.service import PaymentService
-from app.services.payments.sepay import SePayParser
-from app.services.transfers.service import TransferService
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
+from courtpay.services.payments.service import PaymentService
+from courtpay.services.payments.sepay import SePayParser
+from courtpay.services.transfers.service import TransferService
 
 @pytest.mark.asyncio
 class TestPaymentReview:
@@ -56,7 +56,7 @@ class TestPaymentReview:
         receive_member,
     ):
         """Should create a notification for the receiver when review is requested."""
-        from app.models.notification import Notification
+        from courtpay.models.notification import Notification
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
@@ -181,7 +181,7 @@ class TestPaymentReview:
 @pytest_asyncio.fixture
 async def user(db_session):
     """Create a test user with webhook_secret."""
-    from app.auth.password import hash_password
+    from courtpay.auth.password import hash_password
 
     u = User(
         email="review@example.com",
@@ -195,7 +195,7 @@ async def user(db_session):
 
 @pytest_asyncio.fixture
 async def tenant(db_session):
-    from app.models.tenant import Tenant
+    from courtpay.models.tenant import Tenant
     t = Tenant(name="Test Tenant", invite_code="REV001")
     db_session.add(t)
     await db_session.flush()

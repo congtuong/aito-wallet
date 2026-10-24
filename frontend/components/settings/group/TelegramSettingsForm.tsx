@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { telegramApi } from "@/lib/api";
-import { useLocale } from "@/lib/locale-context";
-import type { TelegramStatusResponse } from "@/lib/types";
+import { Button } from "@/components/members/ui/button";
+import { telegramApi } from "@/components/settings/api/telegram";
+import { useLocale } from "@/components/members/context/locale-context";
+import type { TelegramStatusResponse } from "@/components/settings/types/telegram";
 
 interface TelegramSettingsFormProps {
   tenantId: string;

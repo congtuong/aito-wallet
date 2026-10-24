@@ -1,47 +1,48 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { toast } from "sonner";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ArrowDownLeft,
-  Hourglass,
-  Loader2,
-  QrCode,
-  Sparkles,
-  User,
-  Wallet,
-} from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
-import { useLocale } from "@/lib/locale-context";
-import { useAuth } from "@/lib/auth";
+import { useLocale } from "@/components/members/context/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
 import { E } from "@/lib/motion/tokens";
-import { findCurrentTenantMember } from "@/lib/tenant-member";
-import { memberApi, settlementApi, transferApi, formatVnd } from "@/lib/api";
-import { statusLabel, statusTone } from "@/lib/finance-status";
+import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
+import { memberApi, settlementApi, transferApi } from "@/lib/api";
+import {
+  SettleBatchList,
+  type SettleBatchFilter,
+} from "./parts/SettleBatchList";
+import { SettleDebtPanel, type SettleDebtPanelItem } from "./parts/SettleDebtPanel";
+import { SettleTabHeader } from "./parts/SettleTabHeader";
+import { SettleMetricStrip } from "./parts/SettleMetricStrip";
+import { SettleSettlementDialog } from "./parts/SettleSettlementDialog";
 import type {
   DebtPair,
   DebtSummaryResponse,
-  MemberResponse,
   NetDebtPair,
   SettlementBatchResponse,
-} from "@/lib/types";
+} from "@/components/members/types/settlement";
+import type { MemberResponse } from "@/components/members/types/member";
 
 interface SettleTabProps {
   tenantId: string;
+}
+
+function resolveMemberName(
+  members: MemberResponse[],
+  id: string,
+  t: (key: string) => string,
+): string {
+  return members.find((m) => m.id === id)?.name || t("debts.unknown");
+}
+
+function bulkCreateSuccessMessage(
+  scope: "self" | "tenant",
+  t: (key: string) => string,
+): string {
+  return scope === "self"
+    ? t("settlement.bulkCreateSelfSuccess")
+    : t("settlement.bulkCreateTenantSuccess");
 }
 
 // Settle tab — three stories side-by-side:
@@ -151,7 +152,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   );
 
   // Batches split into active vs completed for the bottom row.
-  const [batchFilter, setBatchFilter] = useState<"active" | "done">("active");
+  const [batchFilter, setBatchFilter] = useState<SettleBatchFilter>("active");
   const filteredBatches = useMemo(() => {
     return settlementBatches.filter((b) =>
       batchFilter === "active" ? b.status === "pending" : b.status !== "pending",
@@ -167,11 +168,7 @@ export function SettleTab({ tenantId }: SettleTabProps) {
     setIsBulkCreating(true);
     try {
       const batches = await settlementApi.bulkCreate(tenantId, { scope });
-      toast.success(
-        scope === "self"
-          ? t("settlement.bulkCreateSelfSuccess")
-          : t("settlement.bulkCreateTenantSuccess"),
-      );
+      toast.success(bulkCreateSuccessMessage(scope, t));
       if (batches.length > 0) {
         refreshSettlementBatches();
         refreshSimplifiedDebts();
@@ -203,7 +200,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
         duration: 0.6,
         delay: 0.15,
         ease: E.expo,
-        stagger: 0.1,
       });
       gsap.from(".animate-batches", {
         y: 20,
@@ -216,250 +212,123 @@ export function SettleTab({ tenantId }: SettleTabProps) {
     return () => ctx.revert();
   }, [currentMember]);
 
-  const getMemberName = (id: string) =>
-    members.find((m) => m.id === id)?.name || t("debts.unknown");
+  const resolveName = (id: string) => resolveMemberName(members, id, t);
 
-  const awaitingCount =
-    (summary?.progressing_count || 0) + (summary?.partially_paid_count || 0);
+  const owedByYouItems: SettleDebtPanelItem[] = owedByYou.map((p) => ({
+    key: p.to_member_id,
+    name: p.to_member_name,
+    meta: t("debts.settleAll.transfers", { count: p.transfer_count }),
+    amount: p.remaining_amount,
+    primaryLabel: t("debts.settleAll.settleBtn"),
+    onPrimary: () => {
+      setSettlementTarget(p);
+      setIsSettlementModalOpen(true);
+    },
+  }));
+
+  const owedToYouItems: SettleDebtPanelItem[] = owedToYou.map((p) => ({
+    key: p.from_member_id,
+    name: p.from_member_name,
+    meta: t("settle.panel.netDebt"),
+    amount: p.net_amount,
+    primaryLabel: t("debts.simplified.settleBtn"),
+    onPrimary: () => {
+      // Build a synthetic DebtPair so the existing modal can render.
+      setSettlementTarget({
+        from_member_id: p.from_member_id,
+        to_member_id: p.to_member_id,
+        to_member_name: p.from_member_name,
+        total_amount: p.net_amount,
+        paid_amount: 0,
+        remaining_amount: p.net_amount,
+        transfer_count: 1,
+      });
+      setIsSettlementModalOpen(true);
+    },
+  }));
+
+  const handleSettlementSuccess = () => {
+    refreshSettlementBatches();
+    refreshDebtPairs();
+    refreshSimplifiedDebts();
+  };
 
   return (
     <div ref={containerRef} className="space-y-4">
-      {/* Header + primary CTA */}
-      <div className="animate-summary flex flex-col md:flex-row md:items-end md:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">
-            {t("settle.title")}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t("settle.subtitle")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {simplifiedDebts.length > 0 && currentMember && (
-            <Button
-              variant="default"
-              size="sm"
-              className="rounded-md h-9"
-              onClick={() => handleBulkCreate("self")}
-              disabled={isBulkCreating}
-            >
-              {isBulkCreating ? (
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="mr-2 h-3.5 w-3.5" />
-              )}
-              {t("settle.cta.settleAllMine")}
-            </Button>
-          )}
-          {(currentMember?.role === "admin" ||
-            currentMember?.role === "owner") &&
-            simplifiedDebts.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-md h-9"
-                onClick={() => handleBulkCreate("tenant")}
-                disabled={isBulkCreating}
-              >
-                {t("settle.cta.settleAllTenant")}
-              </Button>
-            )}
-        </div>
-      </div>
+      <SettleTabHeader
+        t={t}
+        title={t("settle.title")}
+        subtitle={t("settle.subtitle")}
+        hasDebts={simplifiedDebts.length > 0}
+        hasCurrentMember={!!currentMember}
+        role={currentMember?.role}
+        isBulkCreating={isBulkCreating}
+        onSettleMine={() => handleBulkCreate("self")}
+        onSettleTenant={() => handleBulkCreate("tenant")}
+      />
 
       {/* Side-by-side panels */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Panel 1: BẠN NỞ */}
-        <DebtPanel
+        {/* Panel 1: BẠN NỚ */}
+        <SettleDebtPanel
           title={t("settle.panel.youOwe")}
           subtitle={t("settle.panel.youOweSubtitle")}
           tone="destructive"
           total={owedByYouTotal}
           emptyTitle={t("settle.panel.youOweEmpty")}
           emptyBody={t("settle.panel.youOweEmptyBody")}
-          items={owedByYou.map((p) => ({
-            key: p.to_member_id,
-            name: p.to_member_name,
-            meta: t("debts.settleAll.transfers", { count: p.transfer_count }),
-            amount: p.remaining_amount,
-            primaryLabel: t("debts.settleAll.settleBtn"),
-            onPrimary: () => {
-              setSettlementTarget(p);
-              setIsSettlementModalOpen(true);
-            },
-          }))}
+          items={owedByYouItems}
         />
 
         {/* Panel 2: ĐƯỢC NHẬN */}
-        <DebtPanel
+        <SettleDebtPanel
           title={t("settle.panel.owedToYou")}
           subtitle={t("settle.panel.owedToYouSubtitle")}
           tone="emerald"
           total={owedToYouTotal}
           emptyTitle={t("settle.panel.owedToYouEmpty")}
           emptyBody={t("settle.panel.owedToYouEmptyBody")}
-          items={owedToYou.map((p) => ({
-            key: p.from_member_id,
-            name: p.from_member_name,
-            meta: t("settle.panel.netDebt"),
-            amount: p.net_amount,
-            primaryLabel: t("debts.simplified.settleBtn"),
-            onPrimary: () => {
-              // Build a synthetic DebtPair so the existing modal can render.
-              setSettlementTarget({
-                from_member_id: p.from_member_id,
-                to_member_id: p.to_member_id,
-                to_member_name: p.from_member_name,
-                total_amount: p.net_amount,
-                paid_amount: 0,
-                remaining_amount: p.net_amount,
-                transfer_count: 1,
-              });
-              setIsSettlementModalOpen(true);
-            },
-          }))}
+          items={owedToYouItems}
         />
       </div>
 
       {/* Metric strip — kept compact, not as the focus */}
-      <div className="animate-summary grid grid-cols-3 gap-3 text-center">
-        <MetricChip
-          label={t("debts.summary.remainingDebt")}
-          value={formatVnd(summary?.my_remaining_amount || 0)}
-          tone="destructive"
-          icon={<ArrowUpRight className="h-3.5 w-3.5" />}
-        />
-        <MetricChip
-          label={t("debts.summary.credit")}
-          value={formatVnd(summary?.my_credit || 0)}
-          tone="emerald"
-          icon={<ArrowDownLeft className="h-3.5 w-3.5" />}
-        />
-        <MetricChip
-          label={t("debts.summary.awaitingVerification")}
-          value={String(awaitingCount)}
-          tone="amber"
-          icon={<Hourglass className="h-3.5 w-3.5" />}
-        />
-      </div>
+      <SettleMetricStrip
+        t={t}
+        remainingDebt={summary?.my_remaining_amount}
+        credit={summary?.my_credit}
+        progressingCount={summary?.progressing_count}
+        partiallyPaidCount={summary?.partially_paid_count}
+      />
 
       {/* Active / Done batches */}
-      <div className="animate-batches rounded-xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center justify-between gap-3 p-4 border-b border-border">
-          <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold tracking-tight">
-              {t("settlement.tab.title")}
-            </h3>
-          </div>
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-border bg-muted/40">
-            <FilterChip
-              active={batchFilter === "active"}
-              label={t("settle.batches.active", { count: activeCount })}
-              onClick={() => setBatchFilter("active")}
-            />
-            <FilterChip
-              active={batchFilter === "done"}
-              label={t("settle.batches.done", { count: doneCount })}
-              onClick={() => setBatchFilter("done")}
-            />
-          </div>
-        </div>
-
-        <div className="p-4 space-y-2">
-          {filteredBatches.length === 0 ? (
-            <EmptyState
-              title={
-                batchFilter === "active"
-                  ? t("settlement.tab.empty")
-                  : t("settle.batches.doneEmpty")
-              }
-              body={
-                batchFilter === "active"
-                  ? t("settlement.tab.emptyBody")
-                  : t("settle.batches.doneEmptyBody")
-              }
-              icon={<Wallet className="h-7 w-7" />}
-            />
-          ) : (
-            filteredBatches.map((batch) => {
-              const tone = statusTone(batch.status, "batch");
-              return (
-                <Card
-                  key={batch.id}
-                  className="hover:border-primary/40 transition-colors rounded-xl border-border bg-card"
-                >
-                  <CardContent className="p-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="min-w-0">
-                          <p className="text-xs text-muted-foreground leading-none mb-0.5">
-                            {t("settlement.tab.from")}
-                          </p>
-                          <p className="font-medium truncate">
-                            {batch.from_member_name ||
-                              getMemberName(batch.from_member_id)}
-                          </p>
-                        </div>
-                        <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-xs text-muted-foreground leading-none mb-0.5">
-                            {t("settlement.tab.to")}
-                          </p>
-                          <p className="font-medium truncate">
-                            {batch.to_member_name ||
-                              getMemberName(batch.to_member_id)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <Badge
-                            variant="outline"
-                            className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
-                          >
-                            {statusLabel(batch.status, "batch")}
-                          </Badge>
-                          <p className="font-semibold text-primary mt-1 tabular-nums">
-                            {batch.status === "pending"
-                              ? formatVnd(batch.remaining_amount)
-                              : formatVnd(batch.paid_amount)}
-                          </p>
-                        </div>
-                        <Button
-                          className="h-9 rounded-lg"
-                          onClick={() => {
-                            setViewBatch(batch);
-                            setIsViewBatchModalOpen(true);
-                          }}
-                        >
-                          {t("settlement.tab.viewBatch")}
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
-        </div>
-      </div>
+      <SettleBatchList
+        t={t}
+        batches={filteredBatches}
+        filter={batchFilter}
+        activeCount={activeCount}
+        doneCount={doneCount}
+        resolveMemberName={resolveName}
+        onFilterChange={setBatchFilter}
+        onViewBatch={(batch) => {
+          setViewBatch(batch);
+          setIsViewBatchModalOpen(true);
+        }}
+      />
 
       {/* Modals */}
-      <SettlementDialog
+      <SettleSettlementDialog
+        t={t}
         open={isSettlementModalOpen}
         onOpenChange={setIsSettlementModalOpen}
         tenantId={tenantId}
         target={settlementTarget}
         currentMember={currentMember}
         onClose={() => setSettlementTarget(null)}
-        onSuccess={() => {
-          refreshSettlementBatches();
-          refreshDebtPairs();
-          refreshSimplifiedDebts();
-        }}
+        onSuccess={handleSettlementSuccess}
       />
-      <SettlementDialog
+      <SettleSettlementDialog
+        t={t}
         open={isViewBatchModalOpen}
         onOpenChange={setIsViewBatchModalOpen}
         tenantId={tenantId}
@@ -467,261 +336,8 @@ export function SettleTab({ tenantId }: SettleTabProps) {
         members={members}
         currentMember={currentMember}
         onClose={() => setViewBatch(null)}
-        onSuccess={() => {
-          refreshSettlementBatches();
-          refreshDebtPairs();
-          refreshSimplifiedDebts();
-        }}
+        onSuccess={handleSettlementSuccess}
       />
     </div>
-  );
-}
-
-function DebtPanel({
-  title,
-  subtitle,
-  tone,
-  total,
-  items,
-  emptyTitle,
-  emptyBody,
-}: {
-  title: string;
-  subtitle: string;
-  tone: "destructive" | "emerald";
-  total: number;
-  items: Array<{
-    key: string;
-    name: string;
-    meta: string;
-    amount: number;
-    primaryLabel: string;
-    onPrimary: () => void;
-  }>;
-  emptyTitle: string;
-  emptyBody: string;
-}) {
-  const empty = items.length === 0;
-  const toneClasses = {
-    destructive: {
-      icon: "bg-destructive/10 text-destructive",
-      amount: "text-destructive",
-    },
-    emerald: {
-      icon: "bg-accent/10 text-accent",
-      amount: "text-accent",
-    },
-  }[tone];
-
-  return (
-    <Card className="animate-panel rounded-xl border border-border bg-card overflow-hidden">
-      <CardHeader className="pb-3 border-b border-border bg-muted/30">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle className="text-sm font-semibold tracking-tight">
-              {title}
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground mt-0.5">
-              {subtitle}
-            </CardDescription>
-          </div>
-          <div className="text-right shrink-0">
-            <p className={`text-2xl font-semibold tabular-nums ${toneClasses.amount}`}>
-              {empty ? "—" : formatVnd(total)}
-            </p>
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              {items.length} {items.length === 1 ? "entry" : "entries"}
-            </p>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-3 space-y-2 max-h-[40vh] overflow-y-auto custom-scrollbar">
-        {empty ? (
-          <EmptyState
-            title={emptyTitle}
-            body={emptyBody}
-            icon={<User className="h-7 w-7" />}
-          />
-        ) : (
-          items.map((it) => (
-            <div
-              key={it.key}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 hover:border-primary/40 transition-colors"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${toneClasses.icon}`}
-                >
-                  <User className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-medium truncate">{it.name}</p>
-                  <p className="text-xs text-muted-foreground">{it.meta}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <p className={`font-semibold tabular-nums ${toneClasses.amount}`}>
-                  {formatVnd(it.amount)}
-                </p>
-                <Button
-                  size="sm"
-                  className="h-8 rounded-md"
-                  onClick={it.onPrimary}
-                >
-                  <QrCode className="mr-1 h-3.5 w-3.5" />
-                  {it.primaryLabel}
-                </Button>
-              </div>
-            </div>
-          ))
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// Memoized so the dashboard can re-render without re-painting every chip.
-// Props are scalars (string/number/node identity) — stable equality is cheap.
-const MetricChip = memo(function MetricChip({
-  label,
-  value,
-  tone,
-  icon,
-}: {
-  label: string;
-  value: string;
-  tone: "destructive" | "emerald" | "amber";
-  icon: React.ReactNode;
-}) {
-  const toneClasses = {
-    destructive: "text-destructive",
-    emerald: "text-accent",
-    amber: "text-accent",
-  }[tone];
-  return (
-    <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-card p-3">
-      <div className={`flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground ${toneClasses}`}>
-        {icon}
-        {label}
-      </div>
-      <p className={`text-sm font-semibold tabular-nums ${toneClasses}`}>{value}</p>
-    </div>
-  );
-});
-
-function FilterChip({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-        active
-          ? "bg-card text-foreground shadow-sm"
-          : "text-muted-foreground hover:text-foreground"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function SettlementDialog({
-  open,
-  onOpenChange,
-  tenantId,
-  target,
-  batch,
-  members,
-  currentMember,
-  onClose,
-  onSuccess,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  tenantId: string;
-  target?: DebtPair | null;
-  batch?: SettlementBatchResponse | null;
-  members?: MemberResponse[];
-  currentMember: ReturnType<typeof findCurrentTenantMember>;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const { t } = useLocale();
-  const subject = target ?? batch;
-  if (!subject) return null;
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 overflow-hidden">
-        {target && (
-          <SettlementQrModal
-            tenantId={tenantId}
-            toMemberId={target.to_member_id}
-            toMemberName={target.to_member_name}
-            totalAmount={target.total_amount}
-            transferCount={target.transfer_count}
-            isCreditor={
-              currentMember?.id === target.to_member_id ||
-              currentMember?.role === "admin" ||
-              currentMember?.role === "owner"
-            }
-            isDebtor={
-              !!target.from_member_id &&
-              (currentMember?.id === target.from_member_id ||
-                currentMember?.role === "admin" ||
-                currentMember?.role === "owner")
-            }
-            fromMemberId={target.from_member_id ?? undefined}
-            onClose={() => {
-              onOpenChange(false);
-              onClose();
-            }}
-            onSuccess={onSuccess}
-          />
-        )}
-        {batch && members && (
-          <SettlementQrModal
-            tenantId={tenantId}
-            toMemberId={batch.to_member_id}
-            toMemberName={
-              batch.to_member_name ||
-              members.find((m) => m.id === batch.to_member_id)?.name ||
-              t("debts.unknown")
-            }
-            totalAmount={batch.remaining_amount}
-            transferCount={batch.transfer_count}
-            isCreditor={
-              currentMember?.id === batch.to_member_id ||
-              currentMember?.role === "admin" ||
-              currentMember?.role === "owner"
-            }
-            isDebtor={
-              currentMember?.id === batch.from_member_id ||
-              currentMember?.role === "admin" ||
-              currentMember?.role === "owner"
-            }
-            batchId={batch.id}
-            scope={
-              currentMember?.role === "admin" ||
-              currentMember?.role === "owner"
-                ? "tenant"
-                : "participant"
-            }
-            onClose={() => {
-              onOpenChange(false);
-              onClose();
-            }}
-            onSuccess={onSuccess}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

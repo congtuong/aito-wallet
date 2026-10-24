@@ -7,7 +7,7 @@ After implementation, they should all pass.
 import uuid
 import pytest
 
-from app.services.reporting.debt import simplify_debts
+from courtpay.services.reporting.debt import simplify_debts
 
 
 @pytest.mark.unit

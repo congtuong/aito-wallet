@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { NotificationResponse } from '@/lib/types';
+import type { NotificationResponse } from '@/components/notifications/types/notification';
 
 export interface AnimationConfig {
   from: { opacity: number; y: number; scale?: number };

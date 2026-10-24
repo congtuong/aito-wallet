@@ -4,11 +4,11 @@ from datetime import datetime
 
 import pytest
 
-from app.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.services.cash_outs.service import CashOutService
-from app.services.members.balance import recalculate
+from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.services.cash_outs.service import CashOutService
+from courtpay.services.members.balance import recalculate
 
 
 def _make_member(tenant_id: uuid.UUID, name: str) -> TenantMember:

@@ -4,8 +4,8 @@ import { use } from "react";
 import Link from "next/link";
 import { Archive as ArchiveIcon, ArrowLeft, Loader2 } from "lucide-react";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/members/ui/button";
+import { Card, CardContent } from "@/components/cash-out/ui/card";
 
 // Deep-linkable archive view: opens the side-panel on mount so the user lands
 // in the same UX as the slide-over entrypoint. Back-link returns to the main
@@ -49,11 +49,7 @@ export default function ArchivePage({
         </CardContent>
       </Card>
 
-      <ArchiveSidePanel
-        tenantId={tenantId}
-        open
-        onOpenChange={() => {}}
-      />
+      <ArchiveSidePanel tenantId={tenantId} open onOpenChange={() => {}} />
     </div>
   );
 }

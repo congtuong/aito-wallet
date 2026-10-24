@@ -5,8 +5,8 @@ import pytest
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from app.main import app
-from app.config import Settings
+from courtpay_agents.main import app
+from courtpay_agents.config import Settings
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def mock_app():
 @pytest.mark.asyncio
 async def test_webhook_returns_400_if_polling_mode(client):
     """Should return HTTP 400 if bot is not in webhook mode."""
-    with patch("app.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings:
+    with patch("courtpay_agents.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings:
         mock_settings.TELEGRAM_MODE = "polling"
         mock_settings.TELEGRAM_WEBHOOK_SECRET = "secret"
 
@@ -44,7 +44,7 @@ async def test_webhook_returns_400_if_polling_mode(client):
 @pytest.mark.asyncio
 async def test_webhook_returns_403_if_invalid_secret_token(client):
     """Should return HTTP 403 if the secret token header is missing or incorrect."""
-    with patch("app.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings:
+    with patch("courtpay_agents.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings:
         mock_settings.TELEGRAM_MODE = "webhook"
         mock_settings.TELEGRAM_WEBHOOK_SECRET = "very-secure-secret"
 
@@ -68,8 +68,8 @@ async def test_webhook_returns_403_if_invalid_secret_token(client):
 @pytest.mark.asyncio
 async def test_webhook_returns_503_if_bot_not_initialized(client):
     """Should return HTTP 503 if the bot application is not initialized."""
-    with patch("app.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings, \
-         patch("app.routers.telegram.get_telegram_application", return_value=None):
+    with patch("courtpay_agents.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings, \
+         patch("courtpay_agents.routers.telegram.get_telegram_application", return_value=None):
         mock_settings.TELEGRAM_MODE = "webhook"
         mock_settings.TELEGRAM_WEBHOOK_SECRET = "secret"
 
@@ -86,9 +86,9 @@ async def test_webhook_returns_503_if_bot_not_initialized(client):
 @pytest.mark.asyncio
 async def test_webhook_success_places_update_in_queue(client, mock_app):
     """Should return HTTP 200 and place update in the queue if all checks pass."""
-    with patch("app.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings, \
-         patch("app.routers.telegram.get_telegram_application", return_value=mock_app), \
-         patch("app.routers.telegram.Update") as mock_update_class:
+    with patch("courtpay_agents.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings, \
+         patch("courtpay_agents.routers.telegram.get_telegram_application", return_value=mock_app), \
+         patch("courtpay_agents.routers.telegram.Update") as mock_update_class:
 
         mock_settings.TELEGRAM_MODE = "webhook"
         mock_settings.TELEGRAM_WEBHOOK_SECRET = "secret"

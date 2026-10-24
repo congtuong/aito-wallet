@@ -72,7 +72,7 @@ export default function DashboardPage() {
 ```tsx
 "use client";
 import { NumberTicker } from "@/components/motion/NumberTicker";
-import { formatVnd } from "@/lib/format";
+import { formatVnd } from "@/lib/helpers/format";
 
 export function HeroBalance({ debt, isOwed, tenant }: { debt: number; isOwed: boolean; tenant: { name: string } }) {
   return (

@@ -1,4 +1,4 @@
-from app.services.cash_outs.equal_split import EqualSplit
+from courtpay.services.cash_outs.equal_split import EqualSplit
 
 
 class TestEqualSplit:

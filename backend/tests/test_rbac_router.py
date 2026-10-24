@@ -12,11 +12,11 @@ import pytest
 from fastapi.security import HTTPAuthorizationCredentials
 from httpx import ASGITransport, AsyncClient
 
-from app.database import get_db
-from app.main import app
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.shared.dependencies import get_tenant_member, security
+from courtpay.database import get_db
+from courtpay.main import app
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.shared.dependencies import get_tenant_member, security
 
 
 def _override_dependencies(tenant_id, member, db_session):
@@ -52,7 +52,7 @@ async def test_non_admin_cannot_update_tenant(db_session):
     await db_session.flush()
     _override_dependencies(tenant_id, regular_member, db_session)
 
-    with patch("app.shared.dependencies.verify_token") as mock_verify:
+    with patch("courtpay.shared.dependencies.verify_token") as mock_verify:
         mock_verify.return_value = {"role": "user", "sub": str(uuid.uuid4())}
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"

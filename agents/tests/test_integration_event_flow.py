@@ -33,21 +33,21 @@ import pytest
 from sqlalchemy import select
 from telegram.constants import ChatMemberStatus
 
-from app.config import settings
-from app.models.event import Event, EventVote
-from app.models.telegram_link import TelegramLink
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.tenant_telegram_group import (
+from courtpay_agents.config import settings
+from courtpay_agents.models.event import Event, EventVote
+from courtpay_agents.models.telegram_link import TelegramLink
+from courtpay_agents.models.tenant import Tenant
+from courtpay_agents.models.tenant_member import TenantMember
+from courtpay_agents.models.tenant_telegram_group import (
     TenantGroupLinkToken,
     TenantTelegramGroup,
 )
-from app.telegram_bot.event_commands import (
+from courtpay_agents.telegram_bot.event_commands import (
     handle_event,
     handle_events,
 )
-from app.telegram_bot.group_link import handle_link_group
-from app.telegram_bot.notifications import notify_event_created
+from courtpay_agents.telegram_bot.group_link import handle_link_group
+from courtpay_agents.telegram_bot.notifications import notify_event_created
 
 
 pytestmark = pytest.mark.integration
@@ -129,7 +129,7 @@ async def test_full_link_then_event_then_notify_chain(db_session):
         return_value=MagicMock(status=ChatMemberStatus.ADMINISTRATOR)
     )
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([db_session])
         await handle_link_group(update, ctx)
 
@@ -177,8 +177,8 @@ async def test_full_link_then_event_then_notify_chain(db_session):
     # 6. /event command renders the card + a button URL with tenantId.
     update2 = _make_update(chat_id=-1001234567890, user_id=999)
     ctx2 = _make_context([str(event.id)])
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         new=AsyncMock(
             return_value={
                 "id": str(member.id),
@@ -208,8 +208,8 @@ async def test_full_link_then_event_then_notify_chain(db_session):
     # 7. /events and /events_week also resolve the same URL.
     update3 = _make_update(chat_id=-1001234567890, user_id=999)
     ctx3 = _make_context([])
-    with patch("app.telegram_bot.event_commands.get_db") as mock_get_db, patch(
-        "app.telegram_bot.event_commands.get_linked_member",
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, patch(
+        "courtpay_agents.telegram_bot.event_commands.get_linked_member",
         new=AsyncMock(
             return_value={
                 "id": str(member.id),
@@ -236,9 +236,9 @@ async def test_full_link_then_event_then_notify_chain(db_session):
     )
 
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
-    ), patch("app.telegram_bot.notifications.get_db") as mock_get_db:
+    ), patch("courtpay_agents.telegram_bot.notifications.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([db_session])
         await notify_event_created(event.id)
 
@@ -284,9 +284,9 @@ async def test_notify_skips_dm_when_member_in_linked_group(db_session):
     )
 
     with patch(
-        "app.telegram_bot.notifications._get_application",
+        "courtpay_agents.telegram_bot.notifications._get_application",
         return_value=fake_app,
-    ), patch("app.telegram_bot.notifications.get_db") as mock_get_db:
+    ), patch("courtpay_agents.telegram_bot.notifications.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([db_session])
         await notify_event_created(event.id)
 
@@ -329,7 +329,7 @@ async def test_link_group_then_second_link_in_different_group_creates_two_rows(
             token.used_at = None
             await db_session.commit()
 
-        with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+        with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
             mock_get_db.return_value = _async_iter([db_session])
             await handle_link_group(update, ctx)
 
@@ -391,7 +391,7 @@ async def test_squat_prevention_in_real_db(db_session):
         return_value=MagicMock(status=ChatMemberStatus.ADMINISTRATOR)
     )
 
-    with patch("app.telegram_bot.group_link.get_db") as mock_get_db:
+    with patch("courtpay_agents.telegram_bot.group_link.get_db") as mock_get_db:
         mock_get_db.return_value = _async_iter([db_session])
         await handle_link_group(update, ctx)
 

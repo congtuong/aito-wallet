@@ -4,7 +4,7 @@ The skill rule 'user's final amount is the source of truth' is the canonical
 fix; this guard is the LLM-proof safety net that fails fast on malformed args.
 """
 
-from app.agent.execution.interceptor import _pre_check_cash_out_args
+from courtpay_agents.agent.execution.interceptor import _pre_check_cash_out_args
 
 
 # ── create_expense ──────────────────────────────────────────────────────────

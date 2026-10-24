@@ -10,15 +10,15 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import select
 
-from app.models.bank_config import BankConfig
-from app.models.notification import Notification
-from app.services.cash_outs.service import CashOutService
+from courtpay.models.bank_config import BankConfig
+from courtpay.models.notification import Notification
+from courtpay.services.cash_outs.service import CashOutService
 
 
 async def _make_member(db_session, tenant_id, member_id, name):
     from datetime import datetime
 
-    from app.models.tenant_member import TenantMember
+    from courtpay.models.tenant_member import TenantMember
 
     db_session.add(
         TenantMember(

@@ -240,7 +240,7 @@ A concrete pattern bank + 3 layout mockups for CourtPay's tenant app shell, dash
 ## Actionable next steps
 
 1. **Pick one screen to pilot** — recommend dashboard. Smallest blast radius, biggest impact (it's the first thing every user sees). Run as Phase 2 of the brainstorm plan.
-2. **Build a skeleton component** — `components/ui/skeleton.tsx` (currently missing). Use for loading states instead of spinners.
+2. **Build a skeleton component** — `lib/ui/skeleton.tsx` (currently missing). Use for loading states instead of spinners.
 3. **Adopt the 3-up quick action pattern** in a new `<QuickActions>` component, replace the 5-button grid in dashboard.
 4. **Consolidate nav** — single `lib/nav-config.ts` consumed by sidebar + mobile dropdown + footer tabs.
 5. **Cap quick actions at 3** — `+Record`, `Settle`, `Invite`. Move admin-only actions (topup, add member) under a "More" sheet.

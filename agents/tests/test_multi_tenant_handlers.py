@@ -7,6 +7,9 @@ import pytest
 from telegram import Update, User, Chat, Message
 
 
+async def fake_db():
+    yield _mock_db_gen()
+
 @pytest.fixture
 def mock_update():
     """Mock Telegram Update object."""
@@ -74,7 +77,7 @@ def _mock_db_gen():
 @pytest.mark.asyncio
 async def test_handle_switch_shows_inline_keyboard(mock_update, mock_context):
     """Shows inline keyboard with tenant buttons when user has 2+ tenants."""
-    from app.telegram_bot.handlers import handle_switch
+    from courtpay_agents.telegram_bot.handlers import handle_switch
 
     tenant_a = uuid.uuid4()
     tenant_b = uuid.uuid4()
@@ -87,12 +90,10 @@ async def test_handle_switch_shows_inline_keyboard(mock_update, mock_context):
         {"tenant_id": tenant_b, "tenant_name": "Club B", "member_id": uuid.uuid4(), "member_name": "User", "role": "admin"},
     ]
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_user_tenants", return_value=tenants), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_user_tenants", return_value=tenants), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_switch(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_called_once()
@@ -103,7 +104,7 @@ async def test_handle_switch_shows_inline_keyboard(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_switch_single_tenant(mock_update, mock_context):
     """Shows message when user only has 1 tenant."""
-    from app.telegram_bot.handlers import handle_switch
+    from courtpay_agents.telegram_bot.handlers import handle_switch
 
     tenant_a = uuid.uuid4()
     link_mock = MagicMock()
@@ -114,12 +115,10 @@ async def test_handle_switch_single_tenant(mock_update, mock_context):
         {"tenant_id": tenant_a, "tenant_name": "Club A", "member_id": uuid.uuid4(), "member_name": "User", "role": "member"},
     ]
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_user_tenants", return_value=tenants), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_user_tenants", return_value=tenants), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_switch(mock_update, mock_context)
 
         reply_text = mock_update.message.reply_text.call_args[0][0]
@@ -129,13 +128,11 @@ async def test_handle_switch_single_tenant(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_switch_not_linked(mock_update, mock_context):
     """Shows error when user is not linked."""
-    from app.telegram_bot.handlers import handle_switch
+    from courtpay_agents.telegram_bot.handlers import handle_switch
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=None), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=None), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_switch(mock_update, mock_context)
 
         reply_text = mock_update.message.reply_text.call_args[0][0]
@@ -148,7 +145,7 @@ async def test_handle_switch_not_linked(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_sessions_shows_inline_keyboard(mock_update, mock_context):
     """Shows session list with inline buttons."""
-    from app.telegram_bot.handlers import handle_sessions
+    from courtpay_agents.telegram_bot.handlers import handle_sessions
 
     link_mock = MagicMock()
     link_mock.active_session_id = None
@@ -160,12 +157,10 @@ async def test_handle_sessions_shows_inline_keyboard(mock_update, mock_context):
     session_mock.updated_at = datetime.now(timezone.utc)
     session_mock.messages = ["msg1", "msg2"]
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_sessions_for_member", return_value=[session_mock]), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_sessions_for_member", return_value=[session_mock]), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_sessions(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_called_once()
@@ -176,18 +171,16 @@ async def test_handle_sessions_shows_inline_keyboard(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_sessions_empty(mock_update, mock_context):
     """Shows message when no sessions exist."""
-    from app.telegram_bot.handlers import handle_sessions
+    from courtpay_agents.telegram_bot.handlers import handle_sessions
 
     link_mock = MagicMock()
     link_mock.active_session_id = None
     member_info = _make_member_info(link=link_mock)
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_sessions_for_member", return_value=[]), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_sessions_for_member", return_value=[]), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_sessions(mock_update, mock_context)
 
         reply_text = mock_update.message.reply_text.call_args[0][0]
@@ -200,7 +193,7 @@ async def test_handle_sessions_empty(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_new_session_creates_session(mock_update, mock_context):
     """Creates a new session and sets it as active."""
-    from app.telegram_bot.handlers import handle_new_session
+    from courtpay_agents.telegram_bot.handlers import handle_new_session
 
     link_mock = MagicMock()
     link_mock.active_session_id = None
@@ -212,13 +205,11 @@ async def test_handle_new_session_creates_session(mock_update, mock_context):
 
     mock_context.args = ["Thang", "5"]
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.create_new_session", return_value=new_session) as mock_create, \
-         patch("app.telegram_bot.handlers.set_active_session", new_callable=AsyncMock) as mock_set, \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_new_session", return_value=new_session) as mock_create, \
+         patch("courtpay_agents.telegram_bot.handlers.set_active_session", new_callable=AsyncMock) as mock_set, \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_new_session(mock_update, mock_context)
 
         mock_create.assert_called_once()
@@ -229,7 +220,7 @@ async def test_handle_new_session_creates_session(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_new_session_no_name(mock_update, mock_context):
     """Creates session without name when no args provided."""
-    from app.telegram_bot.handlers import handle_new_session
+    from courtpay_agents.telegram_bot.handlers import handle_new_session
 
     link_mock = MagicMock()
     link_mock.active_session_id = None
@@ -239,13 +230,11 @@ async def test_handle_new_session_no_name(mock_update, mock_context):
     new_session.id = uuid.uuid4()
     mock_context.args = []
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.create_new_session", return_value=new_session) as mock_create, \
-         patch("app.telegram_bot.handlers.set_active_session", new_callable=AsyncMock), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_new_session", return_value=new_session) as mock_create, \
+         patch("courtpay_agents.telegram_bot.handlers.set_active_session", new_callable=AsyncMock), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_new_session(mock_update, mock_context)
 
         assert mock_create.call_args[1]["name"] is None
@@ -257,18 +246,16 @@ async def test_handle_new_session_no_name(mock_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_delete_session_shows_confirmation(mock_update, mock_context):
     """Shows confirmation inline keyboard before deleting."""
-    from app.telegram_bot.handlers import handle_delete_session
+    from courtpay_agents.telegram_bot.handlers import handle_delete_session
 
     session_id = uuid.uuid4()
     link_mock = MagicMock()
     link_mock.active_session_id = session_id
     member_info = _make_member_info(link=link_mock)
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_delete_session(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_called_once()
@@ -279,17 +266,15 @@ async def test_handle_delete_session_shows_confirmation(mock_update, mock_contex
 @pytest.mark.asyncio
 async def test_handle_delete_session_no_active_session(mock_update, mock_context):
     """Shows error when no active session."""
-    from app.telegram_bot.handlers import handle_delete_session
+    from courtpay_agents.telegram_bot.handlers import handle_delete_session
 
     link_mock = MagicMock()
     link_mock.active_session_id = None
     member_info = _make_member_info(link=link_mock)
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.database.get_db", fake_db):
         await handle_delete_session(mock_update, mock_context)
 
         reply_text = mock_update.message.reply_text.call_args[0][0]
@@ -302,7 +287,7 @@ async def test_handle_delete_session_no_active_session(mock_update, mock_context
 @pytest.mark.asyncio
 async def test_handle_callback_switch_tenant(mock_callback_update, mock_context):
     """Callback handler switches active tenant."""
-    from app.telegram_bot.handlers import handle_callback
+    from courtpay_agents.telegram_bot.handlers import handle_callback
 
     new_tenant = uuid.uuid4()
     mock_callback_update.callback_query.data = f"switch_tenant:{new_tenant}"
@@ -310,15 +295,13 @@ async def test_handle_callback_switch_tenant(mock_callback_update, mock_context)
     link_mock = MagicMock()
     link_mock.active_tenant_id = None
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get, \
-         patch("app.telegram_bot.handlers.set_active_tenant", new_callable=AsyncMock) as mock_set, \
-         patch("app.telegram_bot.handlers.get_user_tenants", return_value=[
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("courtpay_agents.telegram_bot.handlers.set_active_tenant", new_callable=AsyncMock) as mock_set, \
+         patch("courtpay_agents.telegram_bot.handlers.get_user_tenants", return_value=[
              {"tenant_id": new_tenant, "tenant_name": "Club A", "member_id": uuid.uuid4(), "member_name": "User", "role": "member"},
          ]), \
-         patch("app.database.get_db", fake_db):
+         patch("courtpay_agents.database.get_db", fake_db):
         mock_get.return_value = _make_member_info(tenant_id=new_tenant, link=link_mock)
         await handle_callback(mock_callback_update, mock_context)
 
@@ -329,7 +312,7 @@ async def test_handle_callback_switch_tenant(mock_callback_update, mock_context)
 @pytest.mark.asyncio
 async def test_handle_callback_switch_session(mock_callback_update, mock_context):
     """Callback handler switches active session."""
-    from app.telegram_bot.handlers import handle_callback
+    from courtpay_agents.telegram_bot.handlers import handle_callback
 
     session_id = uuid.uuid4()
     mock_callback_update.callback_query.data = f"switch_session:{session_id}"
@@ -337,12 +320,10 @@ async def test_handle_callback_switch_session(mock_callback_update, mock_context
     link_mock = MagicMock()
     link_mock.active_session_id = None
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get, \
-         patch("app.telegram_bot.handlers.set_active_session", new_callable=AsyncMock) as mock_set, \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("courtpay_agents.telegram_bot.handlers.set_active_session", new_callable=AsyncMock) as mock_set, \
+         patch("courtpay_agents.database.get_db", fake_db):
         mock_get.return_value = _make_member_info(link=link_mock)
         await handle_callback(mock_callback_update, mock_context)
 
@@ -353,7 +334,7 @@ async def test_handle_callback_switch_session(mock_callback_update, mock_context
 @pytest.mark.asyncio
 async def test_handle_callback_new_session(mock_callback_update, mock_context):
     """Callback handler creates a new session."""
-    from app.telegram_bot.handlers import handle_callback
+    from courtpay_agents.telegram_bot.handlers import handle_callback
 
     mock_callback_update.callback_query.data = "new_session"
 
@@ -363,13 +344,11 @@ async def test_handle_callback_new_session(mock_callback_update, mock_context):
     new_session = MagicMock()
     new_session.id = uuid.uuid4()
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get, \
-         patch("app.telegram_bot.handlers.create_new_session", return_value=new_session) as mock_create, \
-         patch("app.telegram_bot.handlers.set_active_session", new_callable=AsyncMock) as mock_set, \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("courtpay_agents.telegram_bot.handlers.create_new_session", return_value=new_session) as mock_create, \
+         patch("courtpay_agents.telegram_bot.handlers.set_active_session", new_callable=AsyncMock) as mock_set, \
+         patch("courtpay_agents.database.get_db", fake_db):
         mock_get.return_value = _make_member_info(link=link_mock)
         await handle_callback(mock_callback_update, mock_context)
 
@@ -380,7 +359,7 @@ async def test_handle_callback_new_session(mock_callback_update, mock_context):
 @pytest.mark.asyncio
 async def test_handle_callback_delete_session(mock_callback_update, mock_context):
     """Callback handler deletes a session."""
-    from app.telegram_bot.handlers import handle_callback
+    from courtpay_agents.telegram_bot.handlers import handle_callback
 
     session_id = uuid.uuid4()
     mock_callback_update.callback_query.data = f"delete_session:{session_id}"
@@ -388,12 +367,10 @@ async def test_handle_callback_delete_session(mock_callback_update, mock_context
     link_mock = MagicMock()
     link_mock.active_session_id = session_id
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get, \
-         patch("app.telegram_bot.handlers.delete_session", return_value=True) as mock_del, \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("courtpay_agents.telegram_bot.handlers.delete_session", return_value=True) as mock_del, \
+         patch("courtpay_agents.database.get_db", fake_db):
         mock_get.return_value = _make_member_info(link=link_mock)
         await handle_callback(mock_callback_update, mock_context)
 
@@ -407,7 +384,7 @@ async def test_handle_callback_delete_session_keeps_other_active_session(
     mock_context,
 ):
     """Deleting a non-active session does not clear the current active session."""
-    from app.telegram_bot.handlers import handle_callback
+    from courtpay_agents.telegram_bot.handlers import handle_callback
 
     active_session_id = uuid.uuid4()
     deleted_session_id = uuid.uuid4()
@@ -416,12 +393,10 @@ async def test_handle_callback_delete_session_keeps_other_active_session(
     link_mock = MagicMock()
     link_mock.active_session_id = active_session_id
 
-    async def fake_db():
-        yield _mock_db_gen()
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get, \
-         patch("app.telegram_bot.handlers.delete_session", return_value=True) as mock_del, \
-         patch("app.database.get_db", fake_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("courtpay_agents.telegram_bot.handlers.delete_session", return_value=True) as mock_del, \
+         patch("courtpay_agents.database.get_db", fake_db):
         mock_get.return_value = _make_member_info(link=link_mock)
         await handle_callback(mock_callback_update, mock_context)
 
@@ -432,7 +407,7 @@ async def test_handle_callback_delete_session_keeps_other_active_session(
 @pytest.mark.asyncio
 async def test_handle_callback_cancel(mock_callback_update, mock_context):
     """Callback handler cancels with message."""
-    from app.telegram_bot.handlers import handle_callback
+    from courtpay_agents.telegram_bot.handlers import handle_callback
 
     mock_callback_update.callback_query.data = "cancel"
 

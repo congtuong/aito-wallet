@@ -14,7 +14,7 @@
 
 ### T11.1 — `<EmptyState>` primitive
 
-`frontend/components/ui/empty-state.tsx`:
+`frontend/lib/ui/empty-state.tsx`:
 
 ```tsx
 interface Props {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { ChevronDown, LucideIcon } from "lucide-react";
-import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardTitle } from "@/components/cash-out/ui/card";
 import gsap from "gsap";
 import { E } from "@/lib/motion/tokens";
 

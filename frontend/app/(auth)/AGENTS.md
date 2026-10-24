@@ -46,11 +46,11 @@ _None_
 
 ### Internal
 
-- `../../lib/auth.tsx` — auth actions and auth state
+- `../../lib/context/auth.tsx` — auth actions and auth state
 - `../../lib/api.ts` — `tenantApi.list()` used after registration
-- `../../lib/locale-context.tsx` — translation hook
+- `../../lib/context/locale-context.tsx` — translation hook
 - `../../components/PreferenceDock.tsx` — locale/theme dock in layout
-- `../../components/ui/button.tsx`, `input.tsx`, `label.tsx` — form primitives
+- `../../lib/ui/button.tsx`, `input.tsx`, `label.tsx` — form primitives
 
 ### External
 

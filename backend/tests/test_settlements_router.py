@@ -12,10 +12,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
 
 
 # --- Helpers ---
@@ -77,7 +77,7 @@ async def _create_pending_transfer(
 
 
 def _token_for(user: User) -> str:
-    from app.auth.jwt import create_token
+    from courtpay.auth.jwt import create_token
 
     return create_token(str(user.id))
 
@@ -571,7 +571,7 @@ async def test_get_batch_qr_amount_matches_remaining(
     transfer payment), so batch.total_amount is stale while transfer.remaining_amount
     reflects the real outstanding sum. The QR must use the live sum.
     """
-    from app.models.bank_config import BankConfig
+    from courtpay.models.bank_config import BankConfig
 
     user_a = await _create_user(db_session, "deb6@example.com", "D6")
     user_b = await _create_user(db_session, "cred6@example.com", "C6")

@@ -251,7 +251,7 @@ After 12 phases + 4 gates:
 ##### Verified (selected)
 - LOC: dashboard 447 ✓, finance 942 ✓ (single file), members 565 ✓, layout 375, loop.py 406
 - Stack: Next 16.2.3, React 19.2.4, GSAP 3.14.2, Tailwind 4 ✓
-- UI library: shadcn-style in `frontend/components/ui/` (button/dialog/tabs/sheet/dropdown-menu) on `@radix-ui/*` + `@base-ui/react` ✓
+- UI library: shadcn-style in `frontend/lib/ui/` (button/dialog/tabs/sheet/dropdown-menu) on `@radix-ui/*` + `@base-ui/react` ✓
 - 4 untracked files exist (bank_config.py, settlement.py, transfer.py, manual_commands.py) with real content ✓
 - `formatVnd()` exported at `frontend/lib/api.ts:895` ✓
 - `members/[id]/edit/` exists ✓
@@ -263,7 +263,7 @@ After 12 phases + 4 gates:
 2. **P7 Settings merge** — plan claims 4 sub-routes (`settings/{group,ai,telegram,danger}/page.tsx`) to delete. **None exist.** Actual: single `settings/page.tsx`.
 3. **P8 Notifications path** — plan deletes `t/[tenantId]/notifications/[id]/page.tsx`. **Path wrong.** Actual route lives at `(app)/notifications/` (no tenant segment). Also no detail `[id]` sub-route exists.
 4. **P9 manual_commands wiring** — confirmed not imported in `bot.py` / `handlers.py` / `__init__.py`. Plan's T9.5 "wire or remove" question is real.
-5. **P5 import path** — plan references `import { formatVnd } from "@/lib/format"`. Actual location: `@/lib/api` (line 895). Phase 5 code blocks need path fix.
+5. **P5 import path** — plan references `import { formatVnd } from "@/lib/helpers/format"`. Actual location: `@/lib/api` (line 895). Phase 5 code blocks need path fix.
 6. **P0 audit budget** — plan estimates 33 GSAP files. Actual: **245 files**. Phase 0 motion audit needs scaling.
 7. **P6 Members new** — `members/new/page.tsx` (2853 bytes) exists as orphan route. Plan doesn't address it.
 
@@ -312,8 +312,8 @@ After 12 phases + 4 gates:
    - **Rationale:** representative coverage; faster; pattern recognition sufficient
 
 7. **[Architecture] formatVnd import path**
-   - Options: Re-export from lib/format.ts | Update plan imports to @/lib/api | Move formatVnd
-   - **Answer:** Re-export from `frontend/lib/format.ts`
+   - Options: Re-export from lib/helpers/format.ts | Update plan imports to @/lib/api | Move formatVnd
+   - **Answer:** Re-export from `frontend/lib/helpers/format.ts`
    - **Rationale:** plan imports stay clean; no churn in api.ts callers
 
 #### Confirmed Decisions
@@ -323,7 +323,7 @@ After 12 phases + 4 gates:
 - P9 wire `manual_commands` in `bot.py`
 - P6 delete `members/new/` (orphan)
 - P0 audit 10 representative GSAP files
-- P3 add `frontend/lib/format.ts` re-exporting `formatVnd`
+- P3 add `frontend/lib/helpers/format.ts` re-exporting `formatVnd`
 
 #### Action Items
 - [ ] Rewrite P5 T5.1 (no route deletes — internal split)
@@ -332,7 +332,7 @@ After 12 phases + 4 gates:
 - [ ] Update P9 T9.5 (wire-it-in path)
 - [ ] Add P6 task for `members/new/` delete
 - [ ] Update P0 T0.4 (sample 10 files)
-- [ ] Add P3 task for `lib/format.ts` re-export
+- [ ] Add P3 task for `lib/helpers/format.ts` re-export
 
 #### Impact on Phases
 - Phase 0: T0.4 audit scope change (10 files, not 33 or 245)

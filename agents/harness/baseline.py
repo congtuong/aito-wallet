@@ -101,23 +101,41 @@ def compare(baseline: Baseline, results: list[EvalResult]) -> Diff:
         if old is None:
             diff.new.append(eval_id)
             continue
-        old_status = old.get("status")
-        new_status = entry.get("status")
-        if old_status == new_status:
-            if new_status == "flaky":
-                diff.flaky.append(eval_id)
-            else:
-                diff.unchanged.append(eval_id)
-            continue
-        if old_status in ("pass", "flaky") and new_status in ("fail", "error"):
-            diff.regressions.append(eval_id)
-        elif old_status in ("fail", "error") and new_status in ("pass", "flaky"):
-            diff.fixed.append(eval_id)
-        else:
-            diff.flaky.append(eval_id)
+        _compare_entry(diff, eval_id, old, entry)
 
-    for eval_id in baseline.results:
-        if eval_id not in current:
-            diff.removed.append(eval_id)
+    diff.removed.extend(e for e in baseline.results if e not in current)
 
     return diff
+
+
+def _compare_entry(
+    diff: Diff,
+    eval_id: str,
+    old: dict[str, Any],
+    entry: dict[str, Any],
+) -> None:
+    """Sort one eval into the buckets of the diff."""
+    old_status = old.get("status")
+    new_status = entry.get("status")
+    if old_status == new_status:
+        if new_status == "flaky":
+            diff.flaky.append(eval_id)
+        else:
+            diff.unchanged.append(eval_id)
+        return
+    _classify_status_change(diff, eval_id, old_status, new_status)
+
+
+def _classify_status_change(
+    diff: Diff,
+    eval_id: str,
+    old_status: Any,
+    new_status: Any,
+) -> None:
+    """Sort one eval whose status changed into the buckets of the diff."""
+    if old_status in ("pass", "flaky") and new_status in ("fail", "error"):
+        diff.regressions.append(eval_id)
+    elif old_status in ("fail", "error") and new_status in ("pass", "flaky"):
+        diff.fixed.append(eval_id)
+    else:
+        diff.flaky.append(eval_id)

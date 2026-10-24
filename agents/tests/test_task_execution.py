@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from ag_ui.core import RunAgentInput
 
-from app.agent.execution.loop import prepare_agent_run
-from app.agent.execution.planner import (
+from courtpay_agents.agent.execution.loop import prepare_agent_run
+from courtpay_agents.agent.execution.planner import (
     generate_task_plan,
     get_current_task_hint,
     should_generate_task_plan,
 )
-from app.agent.execution.types import ExecutionState, Task, TaskPlan
+from courtpay_agents.agent.execution.types import ExecutionState, Task, TaskPlan
 
 
 def _make_run_input(*, state: dict, content: str = "tạo khoản chi cầu lông 500k") -> RunAgentInput:
@@ -47,7 +47,7 @@ async def test_generate_task_plan_returns_structured_plan() -> None:
     mock_run_output = Mock()
     mock_run_output.content = expected_plan
 
-    with patch("app.agent.execution.planner.Agent") as MockAgent:
+    with patch("courtpay_agents.agent.execution.planner.Agent") as MockAgent:
         mock_planning_agent = Mock()
         mock_planning_agent.arun = AsyncMock(return_value=mock_run_output)
         MockAgent.return_value = mock_planning_agent
@@ -69,7 +69,7 @@ async def test_generate_task_plan_returns_none_on_empty_result() -> None:
     mock_run_output = Mock()
     mock_run_output.content = None
 
-    with patch("app.agent.execution.planner.Agent") as MockAgent:
+    with patch("courtpay_agents.agent.execution.planner.Agent") as MockAgent:
         mock_planning_agent = Mock()
         mock_planning_agent.arun = AsyncMock(return_value=mock_run_output)
         MockAgent.return_value = mock_planning_agent
@@ -139,7 +139,7 @@ async def test_prepare_agent_run_does_not_call_the_llm_planner() -> None:
     agent.aget_session = AsyncMock(return_value=None)
     agent.model = Mock()
 
-    with patch("app.agent.execution.planner.Agent") as MockAgent:
+    with patch("courtpay_agents.agent.execution.planner.Agent") as MockAgent:
         prepared = await prepare_agent_run(
             agent,
             _make_run_input(state={"tenant_id": "tenant-123"}),

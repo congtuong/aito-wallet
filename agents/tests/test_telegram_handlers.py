@@ -9,7 +9,7 @@ import pytest
 from agno.run.agent import RunEvent
 from telegram import Update, User, Chat, Message
 
-from app.telegram_bot.handlers import (
+from courtpay_agents.telegram_bot.handlers import (
     handle_start,
     handle_help,
     handle_text_message,
@@ -76,7 +76,7 @@ async def test_handle_start_with_link_token(mock_update, mock_context):
     """Test /start handler with a valid link token."""
     mock_update.message.text = "/start LINK_TOKEN_123"
 
-    with patch("app.telegram_bot.handlers.get_linked_member") as mock_get_member:
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get_member:
         mock_member = MagicMock()
         mock_member.id = uuid.uuid4()
         mock_member.member_name = "Test User"
@@ -95,7 +95,7 @@ async def test_handle_start_without_link(mock_update, mock_context):
     """Test /start handler when user is not linked."""
     mock_update.message.text = "/start"
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=None):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=None):
         await handle_start(mock_update, mock_context)
 
         # Verify bot sent instruction to link account
@@ -110,7 +110,7 @@ async def test_handle_help(mock_update, mock_context):
     """Test /help handler."""
     mock_update.message.text = "/help"
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=None):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=None):
         await handle_help(mock_update, mock_context)
 
         # Verify help message was sent
@@ -133,10 +133,10 @@ async def test_handle_text_message_linked_user(mock_update, mock_context, tenant
         "link": mock_link,
     }
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("app.telegram_bot.handlers.save_message"):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message"):
         # Mock agent
         mock_agent = _make_mock_agent()
         mock_agent.arun = MagicMock(return_value=_stream_chunks())
@@ -167,7 +167,7 @@ async def test_handle_text_message_unlinked_user(mock_update, mock_context):
     """Test text message handler for unlinked user returns error."""
     mock_update.message.text = "Hello"
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=None):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=None):
         await handle_text_message(mock_update, mock_context)
 
         # Verify error message sent
@@ -193,10 +193,10 @@ async def test_handle_text_message_forwards_to_agent(mock_update, mock_context, 
         "link": mock_link,
     }
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("app.telegram_bot.handlers.save_message"):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message"):
         mock_agent = _make_mock_agent()
         mock_agent.arun = AsyncMock(return_value="Đã tạo chi tiêu")
         mock_create_agent.return_value = mock_agent
@@ -224,7 +224,7 @@ async def test_handle_photo_message_forwards_image(mock_update, mock_context):
     mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-image"))
     mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
 
-    with patch("app.telegram_bot.handlers._process_user_message") as mock_process_message:
+    with patch("courtpay_agents.telegram_bot.handlers._process_user_message") as mock_process_message:
         mock_process_message.return_value = AsyncMock()
 
         await handle_photo_message(mock_update, mock_context)
@@ -245,7 +245,7 @@ async def test_handle_photo_message_without_caption_uses_default_prompt(mock_upd
     mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-image"))
     mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
 
-    with patch("app.telegram_bot.handlers._process_user_message") as mock_process_message:
+    with patch("courtpay_agents.telegram_bot.handlers._process_user_message") as mock_process_message:
         mock_process_message.return_value = AsyncMock()
 
         await handle_photo_message(mock_update, mock_context)
@@ -266,7 +266,7 @@ async def test_handle_photo_message_uses_png_mime_type(mock_update, mock_context
     mock_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"fake-png"))
     mock_update.message.photo[-1].get_file = AsyncMock(return_value=mock_file)
 
-    with patch("app.telegram_bot.handlers._process_user_message") as mock_process_message:
+    with patch("courtpay_agents.telegram_bot.handlers._process_user_message") as mock_process_message:
         mock_process_message.return_value = AsyncMock()
 
         await handle_photo_message(mock_update, mock_context)
@@ -297,10 +297,10 @@ async def test_handle_text_message_uses_link_active_session_id_for_dm(
         "link": mock_link,
     }
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("app.telegram_bot.handlers.save_message"):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message"):
         mock_agent = _make_mock_agent()
         mock_agent.arun = AsyncMock(return_value="Bạn có 500,000 VND")
         mock_create_agent.return_value = mock_agent
@@ -336,10 +336,10 @@ async def test_handle_text_message_group_uses_shared_group_session_id(
         "link": mock_link,
     }
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("app.telegram_bot.handlers.save_message"):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message"):
         mock_agent = _make_mock_agent()
         mock_agent.arun = MagicMock(return_value=_stream_chunks())
         mock_create_agent.return_value = mock_agent
@@ -398,12 +398,12 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
     status_message.edit_text = AsyncMock()
     mock_update.message.reply_text.side_effect = [status_message]
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
-         patch("app.database.get_db") as mock_get_db, \
-         patch("app.agent.db.get_agno_db") as mock_get_agno_db:
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db") as mock_get_agno_db:
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
         mock_get_db.side_effect = [
@@ -448,7 +448,7 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
     mock_update.message.text = "Tạo thành viên mới lần nữa"
     mock_update.message.reply_text.reset_mock()
     mock_update.message.reply_text = AsyncMock()
-    with patch("app.telegram_bot.handlers._process_user_message", new=AsyncMock()) as mock_process_message:
+    with patch("courtpay_agents.telegram_bot.handlers._process_user_message", new=AsyncMock()) as mock_process_message:
         await handle_text_message(mock_update, mock_context)
         mock_process_message.assert_awaited_once()
 
@@ -476,12 +476,12 @@ async def test_handle_text_message_group_retry_reuses_same_external_session_key_
     mock_session = MagicMock()
     mock_session.id = uuid.uuid4()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.save_message"), \
-         patch("app.database.get_db") as mock_get_db, \
-         patch("app.agent.db.get_agno_db") as mock_get_agno_db:
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message"), \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db") as mock_get_agno_db:
         phase1_db_first = AsyncMock()
         phase2_db_first = AsyncMock()
         phase1_db_second = AsyncMock()
@@ -576,13 +576,13 @@ async def test_handle_text_message_timeout_returns_clean_error_closes_stream_and
 
     blocking_stream = BlockingStream()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
-         patch("app.database.get_db") as mock_get_db, \
-         patch("app.agent.db.get_agno_db", return_value=mock_agno_db), \
-         patch("app.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=mock_session) as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db", return_value=mock_agno_db), \
+         patch("courtpay_agents.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
         mock_get_db.side_effect = [
@@ -616,7 +616,7 @@ async def test_handle_text_message_timeout_returns_clean_error_closes_stream_and
 
     mock_update.message.text = "Tạo thành viên mới lần nữa"
     mock_update.message.reply_text = AsyncMock()
-    with patch("app.telegram_bot.handlers._process_user_message", new=AsyncMock()) as mock_process_message:
+    with patch("courtpay_agents.telegram_bot.handlers._process_user_message", new=AsyncMock()) as mock_process_message:
         await handle_text_message(mock_update, mock_context)
         mock_process_message.assert_awaited_once()
 
@@ -641,7 +641,7 @@ async def test_handle_photo_message_returns_busy_message_when_user_lock_is_held(
         started.set()
         await release.wait()
 
-    with patch("app.telegram_bot.handlers._process_user_message", new=blocking_process):
+    with patch("courtpay_agents.telegram_bot.handlers._process_user_message", new=blocking_process):
         first_call = asyncio.create_task(handle_photo_message(mock_update, mock_context))
         await started.wait()
         await handle_photo_message(mock_update, mock_context)
@@ -703,12 +703,12 @@ async def test_recoverable_error_preserves_retryable_tool_plan(
     status_message.edit_text = AsyncMock()
     mock_update.message.reply_text.side_effect = [status_message]
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
-         patch("app.database.get_db") as mock_get_db, \
-         patch("app.agent.db.get_agno_db", return_value=mock_agno_db):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db", return_value=mock_agno_db):
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
         mock_get_db.side_effect = [
@@ -781,13 +781,13 @@ async def test_timeout_clears_confirmation_but_not_retryable_plan(
 
     blocking_stream = BlockingStream()
 
-    with patch("app.telegram_bot.handlers.get_linked_member", return_value=member_info), \
-         patch("app.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
-         patch("app.telegram_bot.handlers.create_agent") as mock_create_agent, \
-         patch("app.telegram_bot.handlers.save_message") as mock_save_message, \
-         patch("app.database.get_db") as mock_get_db, \
-         patch("app.agent.db.get_agno_db", return_value=mock_agno_db), \
-         patch("app.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
+         patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
+         patch("courtpay_agents.telegram_bot.handlers.create_agent") as mock_create_agent, \
+         patch("courtpay_agents.telegram_bot.handlers.save_message") as mock_save_message, \
+         patch("courtpay_agents.database.get_db") as mock_get_db, \
+         patch("courtpay_agents.agent.db.get_agno_db", return_value=mock_agno_db), \
+         patch("courtpay_agents.telegram_bot.handlers.STREAM_CHUNK_TIMEOUT_SECONDS", 0.01):
         phase1_db = AsyncMock()
         phase2_db = AsyncMock()
         mock_get_db.side_effect = [

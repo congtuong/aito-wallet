@@ -4,13 +4,13 @@ import uuid
 import pytest
 import pytest_asyncio
 
-from app.models.cash_out import CashOut
-from app.models.tenant import Tenant
-from app.models.tenant_member import TenantMember
-from app.models.transfer import Transfer
-from app.models.user import User
-from app.tenant_context import member_id_var, tenant_id_var
-from app.tools import settlement_tools
+from courtpay_mcp.models.cash_out import CashOut
+from courtpay_mcp.models.tenant import Tenant
+from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.models.transfer import Transfer
+from courtpay_mcp.models.user import User
+from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+from courtpay_mcp.tools import settlement_tools
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ jest.mock('@/lib/api', () => ({
   formatVnd: (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + ' ₫',
 }));
 
-jest.mock('@/lib/locale-context', () => ({
+jest.mock('@/components/members/context/locale-context', () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {

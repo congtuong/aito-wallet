@@ -179,7 +179,7 @@ Re-import share bundle (if dropped in 15fa323).
 
 ## Refactor
 
-- Form uses `Input` component from `@/components/ui/input` for
+- Form uses `Input` component from `@/lib/ui/input` for
   consistency with `/register`.
 - Reuse `ApiError` type from `@/lib/api` for typed error handling.
 - Share-landing CTA (`share/page.tsx`) gains a "Open PIN" button →

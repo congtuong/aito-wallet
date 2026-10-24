@@ -4,10 +4,10 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import gsap from 'gsap'
 import { Sparkles, Send, PanelRightOpen } from 'lucide-react'
 import { useCopilotChat } from '@copilotkit/react-core'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/members/ui/button'
 import { TextMessage, Role } from '@copilotkit/runtime-client-gql'
-import { usePrefersReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
-import { cn } from '@/lib/utils'
+import { usePrefersReducedMotion } from '@/components/motion/hooks/use-prefers-reduced-motion'
+import { cn } from '@/components/parts/helpers/utils'
 
 interface DynamicIslandCopilotProps {
   tenantId?: string

@@ -1,7 +1,7 @@
 """TDD tests for member tools — structured JSON responses."""
 import uuid
 import pytest
-from app.tools.member_tools import (
+from courtpay_mcp.tools.member_tools import (
     list_members,
     get_balance,
     add_member,
@@ -22,8 +22,8 @@ async def test_list_members_empty_tenant(db_session):
 @pytest.mark.asyncio
 async def test_list_members_returns_structured(db_session):
     """list_members returns {success, message, data: {members: [{id, name, balance, role}]}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -50,8 +50,8 @@ async def test_list_members_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_get_balance_positive(db_session):
     """get_balance returns {success, data: {id, name, balance}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -72,8 +72,8 @@ async def test_get_balance_positive(db_session):
 @pytest.mark.asyncio
 async def test_get_balance_negative(db_session):
     """get_balance returns negative balance as-is (LLM interprets)."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -93,7 +93,7 @@ async def test_get_balance_negative(db_session):
 @pytest.mark.asyncio
 async def test_get_balance_not_found(db_session):
     """get_balance raises ValueError for missing member."""
-    from app.models.tenant import Tenant
+    from courtpay_mcp.models.tenant import Tenant
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -106,7 +106,7 @@ async def test_get_balance_not_found(db_session):
 @pytest.mark.asyncio
 async def test_add_member_returns_structured(db_session):
     """add_member returns {success, data: {id, name, balance, role}}."""
-    from app.models.tenant import Tenant
+    from courtpay_mcp.models.tenant import Tenant
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -124,8 +124,8 @@ async def test_add_member_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_add_member_with_phone(db_session):
     """add_member correctly stores the phone number."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
     from sqlalchemy import select
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
@@ -145,8 +145,8 @@ async def test_add_member_with_phone(db_session):
 @pytest.mark.asyncio
 async def test_add_member_duplicate(db_session):
     """add_member returns fail for duplicate name."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -164,8 +164,8 @@ async def test_add_member_duplicate(db_session):
 @pytest.mark.asyncio
 async def test_update_member_name(db_session):
     """update_member returns {success, data: {id, name, role}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -185,8 +185,8 @@ async def test_update_member_name(db_session):
 @pytest.mark.asyncio
 async def test_update_member_phone(db_session):
     """update_member correctly updates the phone number."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -208,8 +208,8 @@ async def test_update_member_phone(db_session):
 @pytest.mark.asyncio
 async def test_update_member_no_changes(db_session):
     """update_member returns fail when no changes specified."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -227,8 +227,8 @@ async def test_update_member_no_changes(db_session):
 @pytest.mark.asyncio
 async def test_remove_member_returns_structured(db_session):
     """remove_member returns {success, data: {id, name, removed}}."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -249,7 +249,7 @@ async def test_remove_member_returns_structured(db_session):
 @pytest.mark.asyncio
 async def test_remove_member_not_found(db_session):
     """remove_member raises ValueError for missing member."""
-    from app.models.tenant import Tenant
+    from courtpay_mcp.models.tenant import Tenant
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -262,8 +262,8 @@ async def test_remove_member_not_found(db_session):
 @pytest.mark.asyncio
 async def test_list_members_search(db_session):
     """list_members filters by name search (case-insensitive partial)."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -295,8 +295,8 @@ async def test_list_members_search(db_session):
 @pytest.mark.asyncio
 async def test_add_member_unauthorized(db_session):
     """add_member raises ValueError for non-admin requester."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)
@@ -314,8 +314,8 @@ async def test_add_member_unauthorized(db_session):
 @pytest.mark.asyncio
 async def test_update_member_unauthorized(db_session):
     """update_member raises ValueError for non-admin requester."""
-    from app.models.tenant import Tenant
-    from app.models.tenant_member import TenantMember
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
 
     tenant = Tenant(name="Test Court", invite_code="TEST123")
     db_session.add(tenant)

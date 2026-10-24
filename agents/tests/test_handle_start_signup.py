@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 import pytest
 from sqlalchemy import select
 
-from app.models.telegram_link_token import TelegramLinkToken
-from app.telegram_bot.auth import verify_link_token
+from courtpay_agents.models.telegram_link_token import TelegramLinkToken
+from courtpay_agents.telegram_bot.auth import verify_link_token
 
 
 async def _insert_token(db, *, token: str, user_id, tenant_id, expires_at, used_at=None) -> TelegramLinkToken:
@@ -125,7 +125,7 @@ async def test_verify_link_token_does_not_unlink_existing_telegram_link(
 
     Guards against an over-broad UPDATE accidentally affecting sibling tables.
     """
-    from app.models.telegram_link import TelegramLink
+    from courtpay_agents.models.telegram_link import TelegramLink
 
     expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + _one_hour()
     await _insert_token(

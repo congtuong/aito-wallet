@@ -6,8 +6,12 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.models import Tenant, TenantMember, User, CashOut, Transfer
-from app.shared.repository import SQLAlchemyRepository
+from courtpay.models.cash_out import CashOut
+from courtpay.models.tenant import Tenant
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.transfer import Transfer
+from courtpay.models.user import User
+from courtpay.shared.repository import SQLAlchemyRepository
 
 
 @pytest.mark.asyncio

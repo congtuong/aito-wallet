@@ -36,7 +36,7 @@ jest.mock("gsap", () => {
   return { __esModule: true, default: gsapMock, gsap: gsapMock };
 });
 
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
       const dict: Record<string, string> = {

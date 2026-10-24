@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { usePaginatedData } from "@/lib/hooks/use-paginated-data";
+import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import * as ReactActual from "react";
 
 // 1. Mocks first
-jest.mock("@/lib/locale-context", () => ({
+jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key) => {
       const dict = {
@@ -163,7 +163,7 @@ jest.mock("@/lib/api", () => ({
   formatVnd: (val: number) => `${val} VND`,
 }));
 
-jest.mock("@/lib/hooks/use-paginated-data", () => ({
+jest.mock("@/components/finance/hooks/use-paginated-data", () => ({
   usePaginatedData: jest.fn().mockReturnValue({
     items: [],
     totalPages: 0,
@@ -184,15 +184,15 @@ jest.mock("@/lib/hooks/use-list-animation", () => ({
   useListAnimation: jest.fn(),
 }));
 
-jest.mock("@/lib/auth", () => ({
+jest.mock("@/components/cash-out/context/auth", () => ({
   useAuth: () => ({ user: null }),
 }));
 
-jest.mock("@/lib/quick-action-context", () => ({
+jest.mock("@/components/parts/context/quick-action-context", () => ({
   useQuickAction: () => ({ open: jest.fn() }),
 }));
 
-jest.mock("@/lib/tenant-member", () => ({
+jest.mock("@/components/cash-out/helpers/tenant-member", () => ({
   findCurrentTenantMember: () => null,
 }));
 
@@ -262,7 +262,13 @@ describe("FinancePage", () => {
       })
       .mockReturnValueOnce({
         items: [
-          { id: "e1", title: "Court", total_amount: 100000, status: "open", created_at: new Date().toISOString() },
+          {
+            id: "e1",
+            title: "Court",
+            total_amount: 100000,
+            status: "open",
+            created_at: new Date().toISOString(),
+          },
         ],
         totalPages: 1,
         loading: false,
@@ -274,7 +280,12 @@ describe("FinancePage", () => {
       })
       .mockReturnValueOnce({
         items: [
-          { id: "p1", amount: 50000, status: "verified", created_at: new Date().toISOString() },
+          {
+            id: "p1",
+            amount: 50000,
+            status: "verified",
+            created_at: new Date().toISOString(),
+          },
         ],
         totalPages: 1,
         loading: false,
@@ -286,7 +297,12 @@ describe("FinancePage", () => {
       })
       .mockReturnValueOnce({
         items: [
-          { id: "t1", amount: 25000, status: "pending", created_at: new Date().toISOString() },
+          {
+            id: "t1",
+            amount: 25000,
+            status: "pending",
+            created_at: new Date().toISOString(),
+          },
         ],
         totalPages: 1,
         loading: false,
@@ -298,7 +314,13 @@ describe("FinancePage", () => {
       })
       .mockReturnValueOnce({
         items: [
-          { id: "a1", action: "CREATE_CASH_OUT", entity_type: "cash_out", member_id: "u1", created_at: new Date().toISOString() },
+          {
+            id: "a1",
+            action: "CREATE_CASH_OUT",
+            entity_type: "cash_out",
+            member_id: "u1",
+            created_at: new Date().toISOString(),
+          },
         ],
         totalPages: 1,
         loading: false,

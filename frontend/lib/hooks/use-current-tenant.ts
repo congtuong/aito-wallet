@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { getLastTenantId, saveLastTenantId } from "@/lib/storage";
+import { getLastTenantId, saveLastTenantId } from "@/lib/context/storage";
 
 // Single source of truth for resolving the active tenant id from URL + storage.
 // URL takes precedence; storage is the fallback (and is updated on URL change).

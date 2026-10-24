@@ -3,11 +3,11 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { authApi } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useLocale } from "@/lib/locale-context";
+import { authApi } from "@/lib/api/auth";
+import { Button } from "@/components/members/ui/button";
+import { Input } from "@/components/settings/ui/input";
+import { Label } from "@/components/settings/ui/label";
+import { useLocale } from "@/components/members/context/locale-context";
 import { toast } from "sonner";
 import { AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 

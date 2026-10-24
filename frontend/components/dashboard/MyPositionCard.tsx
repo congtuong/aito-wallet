@@ -38,7 +38,11 @@ export function MyPositionCard({
               {t("dashboard.myPosition.title")}
             </p>
             <p
-              className={`text-3xl md:text-4xl font-semibold tracking-tight tabular-nums ${
+              className={`font-semibold tracking-tight tabular-nums ${
+                isEven
+                  ? "text-xl leading-snug"
+                  : "text-3xl md:text-4xl leading-none"
+              } ${
                 isOwed
                   ? "text-accent"
                   : isEven

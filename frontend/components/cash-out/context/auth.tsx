@@ -25,6 +25,18 @@ interface AuthContextValue {
   accessToken: string | null
   refreshToken: string | null
   isLoading: boolean
+  /**
+   * True once the client has read the stored session and settled it —
+   * either `/api/auth/me` came back, or there was no token to begin with.
+   *
+   * This is not the same as `isLoading`. The session lives in
+   * `localStorage`, which the server cannot read, so during hydration
+   * React reuses the server's state: `user` is null and `isLoading` is
+   * false. A route guard that treats "no user yet" as "not signed in"
+   * therefore bounces a signed-in reader to the login page on every
+   * full page load. Wait for this instead.
+   */
+  hasCheckedSession: boolean
   login: (email: string, password: string) => Promise<void>
   /**
    * @deprecated kept for backward compat — routes through legacy
@@ -76,6 +88,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     return false
   })
+  // False until the client has settled the stored session. See the
+  // interface note: `isLoading` is false during hydration, because React
+  // reuses the server's state, and the server cannot see localStorage.
+  const [hasCheckedSession, setHasCheckedSession] = useState(false)
 
   useEffect(() => {
     if (accessToken && !user) {
@@ -96,10 +112,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null)
           }
         })
-        .finally(() => setIsLoading(false))
+        .finally(() => {
+          setIsLoading(false)
+          setHasCheckedSession(true)
+        })
     } else if (!accessToken) {
       setIsLoading(false)
       setUser(null)
+      setHasCheckedSession(true)
     }
   }, [accessToken, user])
 
@@ -234,7 +254,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, login, register, sendCode, verifyCode, saveSession, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, hasCheckedSession, login, register, sendCode, verifyCode, saveSession, logout }}
     >
       {children}
     </AuthContext.Provider>

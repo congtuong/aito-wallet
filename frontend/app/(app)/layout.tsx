@@ -70,17 +70,22 @@ function CopilotWrapper({
 function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, logout, isLoading } = useAuth();
+  const { user, logout, hasCheckedSession } = useAuth();
   const [tenants, setTenants] = useState<TenantListResponse[]>([]);
   const [hasLoadedTenants, setHasLoadedTenants] = useState(false);
   const { t } = useLocale();
   const { urlTenantId, tenantId: resolvedTenantId } = useCurrentTenant();
 
+  // Wait for the client to settle the stored session before deciding the
+  // reader is signed out. The session lives in localStorage, so during
+  // hydration the server's state (no user) is what React reuses — guarding
+  // on `!user` alone bounces a signed-in reader to the login page on
+  // every full page load.
   useEffect(() => {
-    if (!isLoading && !user) {
+    if (hasCheckedSession && !user) {
       router.push("/login");
     }
-  }, [isLoading, router, user]);
+  }, [hasCheckedSession, router, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -148,7 +153,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     user,
   ]);
 
-  if (!mounted || isLoading || !user || isWaitingForTenant) {
+  if (!mounted || !hasCheckedSession || !user || isWaitingForTenant) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">

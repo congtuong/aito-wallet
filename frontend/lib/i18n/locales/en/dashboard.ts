@@ -14,6 +14,7 @@ export const dashboard: Dictionary = {
   'dashboard.actions.recordTopup': 'Record Top-up',
   'dashboard.actions.paymentReceived': 'Payment received',
   'dashboard.actions.addMember': 'Add Member',
+  'dashboard.actions.newMember': 'Invite to the group',
   'dashboard.actions.settings': 'Settings',
   'dashboard.actions.manageGroup': 'Manage group',
   'dashboard.actions.sendP2P': 'Send P2P',

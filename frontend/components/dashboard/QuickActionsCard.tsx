@@ -26,8 +26,11 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
   const { t } = useLocale();
 
   return (
-    <Card className="animate-section rounded-xl border border-border bg-card lg:col-span-2">
-      <CardContent className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+    <Card className="animate-section rounded-xl border border-border bg-card lg:col-span-2 @container">
+      {/* The columns follow the card's own width, not the viewport's: the card
+          sits in a grid column, so a viewport breakpoint would pack four
+          columns into a space that holds two and truncate every label. */}
+      <CardContent className="p-4 grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-4 gap-2">
         <button
           onClick={() => openQuickAction("expense")}
           className="group flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"

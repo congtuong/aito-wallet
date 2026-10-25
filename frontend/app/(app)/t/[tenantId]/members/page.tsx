@@ -323,6 +323,7 @@ export default function MembersPage({
               onSettle={openSettleModal}
               onDelete={handleDelete}
               onViewArchived={() => setArchiveOpen(true)}
+              onMemberPinChanged={() => members.refresh()}
             />
           ) : (
             <MembersBalancesView

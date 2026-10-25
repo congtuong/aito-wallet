@@ -19,6 +19,7 @@ import {
 } from "@/components/members/MemberEmptyState";
 import { MemberRowSkeleton } from "@/components/members/MemberRowSkeleton";
 import { useLocale } from "@/components/members/context/locale-context";
+import { MemberPinDialogProvider } from "@/components/members/context/pin-dialog-context";
 import type { MemberResponse } from "@/components/members/types/member";
 
 interface Props {
@@ -46,6 +47,9 @@ interface Props {
    *  state surfaces this shortcut so users can recover soft-deleted members
    *  when the main list is empty. */
   onViewArchived?: () => void;
+  /** Called after a member's PIN was set or reset, so the list can show
+   *  the new state without a manual refresh. */
+  onMemberPinChanged?: () => void;
 }
 
 /**
@@ -58,7 +62,24 @@ interface Props {
  * markup lives in exactly one place — this view only owns the chrome and the
  * per-row click logic.
  */
-export function MembersListView({
+export function MembersListView(props: Props) {
+  return (
+    /*
+      The PIN dialogs live here, above the rows. A row disappears the
+      moment the search filters that member out, and a dialog inside the
+      row vanished with it — the admin's half-typed PIN, gone. Owning
+      the dialogs here means the list can change underneath them.
+    */
+    <MemberPinDialogProvider
+      tenantId={props.tenantId}
+      onChanged={props.onMemberPinChanged}
+    >
+      <MembersListViewContent {...props} />
+    </MemberPinDialogProvider>
+  );
+}
+
+function MembersListViewContent({
   members,
   loading,
   tenantId,

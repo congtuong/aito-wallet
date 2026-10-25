@@ -6,6 +6,7 @@ import {
   beforeEach,
 } from "bun:test";
 import { render, screen } from "@testing-library/react";
+import type React from "react";
 
 jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
@@ -15,6 +16,7 @@ jest.mock("@/components/members/context/locale-context", () => ({
 }));
 
 import { MemberRow } from "../MemberRow";
+import { MemberPinDialogProvider } from "@/components/members/context/pin-dialog-context";
 import type { MemberResponse } from "@/lib/types";
 
 const baseMember: MemberResponse = {
@@ -32,13 +34,21 @@ const baseMember: MemberResponse = {
 
 const noop = () => {};
 
+/** The PIN dialogs live above the list, so a row needs the provider to
+ *  render at all — the buttons are its triggers. */
+function renderWithProvider(ui: React.ReactElement) {
+  return render(
+    <MemberPinDialogProvider tenantId="t-1">{ui}</MemberPinDialogProvider>,
+  );
+}
+
 describe("MemberRow", () => {
   beforeEach(() => {
     // noop
   });
 
   it("renders the member row with name", () => {
-    render(
+    renderWithProvider(
       <table>
         <tbody>
           <MemberRow
@@ -56,7 +66,7 @@ describe("MemberRow", () => {
   });
 
   it("shows GuestBadge when user_id is null (ghost row)", () => {
-    render(
+    renderWithProvider(
       <table>
         <tbody>
           <MemberRow
@@ -75,7 +85,7 @@ describe("MemberRow", () => {
   });
 
   it("hides GuestBadge when user_id is set", () => {
-    render(
+    renderWithProvider(
       <table>
         <tbody>
           <MemberRow
@@ -93,7 +103,7 @@ describe("MemberRow", () => {
   });
 
   it("shows PinLoginIndicator for real-user rows that opted into PIN auth", () => {
-    render(
+    renderWithProvider(
       <table>
         <tbody>
           <MemberRow
@@ -116,7 +126,7 @@ describe("MemberRow", () => {
     // the row must still render the name. The GuestBadge is keyed on
     // user_id alone, so a ghost row with a missing pin still surfaces
     // as a guest — admin can see something is off and reset the PIN.
-    render(
+    renderWithProvider(
       <table>
         <tbody>
           <MemberRow

@@ -1,12 +1,12 @@
 {
-  "timestamp": 1792860470.9263716,
-  "quality_signal": 0.691671546600841,
-  "coupling_score": 0.4627092846270928,
+  "timestamp": 1792934586.9066246,
+  "quality_signal": 0.6899873534127576,
+  "coupling_score": 0.46320216281165516,
   "cycle_count": 0,
   "god_file_count": 5,
   "hotspot_count": 2,
-  "complex_fn_count": 10,
+  "complex_fn_count": 11,
   "max_depth": 7,
-  "total_import_edges": 3285,
-  "cross_module_edges": 2140
+  "total_import_edges": 3329,
+  "cross_module_edges": 2174
 }

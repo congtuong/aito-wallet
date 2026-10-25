@@ -73,6 +73,24 @@ describe("the member PIN dialogs", () => {
     );
   });
 
+  it("puts the cursor in the PIN field, not back in the search box", async () => {
+    // The dialog mounts already open. Its focus effect has to run once
+    // the panel exists — otherwise the keystrokes meant for the PIN went
+    // to whatever was focused before (the search box behind the modal).
+    render(
+      <MemberPinDialogProvider tenantId="t1">
+        <SetPinButton tenantId="t1" memberId="m1" memberName="Alice" />
+      </MemberPinDialogProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("set-pin-m1"));
+
+    const input = await screen.findByLabelText("members.setPin.label");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(input);
+    });
+  });
+
   it("still sets the PIN for the member the dialog was opened for", async () => {
     render(
       <MemberPinDialogProvider tenantId="t1">

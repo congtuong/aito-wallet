@@ -118,17 +118,35 @@ const DialogContent = React.forwardRef<
 
   // Keep focus inside the dialog while it is open, and give it back to
   // whatever opened it on close.
+  //
+  // ``shouldRender`` is a dependency on purpose: a dialog that mounts
+  // already open (its state starts as open, rather than opening later)
+  // runs this effect once while the panel is still unrendered — the
+  // ref is null and the effect bails. Without the extra dependency it
+  // would never run again, and the dialog would never take the focus:
+  // the keystrokes meant for its input went to whatever was focused
+  // before, which is how a PIN typed into a modal ended up in the
+  // search box behind it.
   React.useEffect(() => {
     if (!open) return
     const node = panelRef.current
     if (!node) return
     const previous = document.activeElement as HTMLElement | null
-    const focusables = () =>
-      Array.from(
+    const focusables = () => {
+      const all = Array.from(
         node.querySelectorAll<HTMLElement>(
           'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'
-        )
-      ).filter(el => el.offsetParent !== null || el === document.activeElement)
+        ),
+      )
+      // Prefer the ones that are actually on screen — a collapsed
+      // section's controls should not take the focus. When nothing can
+      // be measured (no layout engine), fall back to all of them:
+      // focusing a real control beats focusing nothing.
+      const visible = all.filter(
+        el => el.offsetParent !== null || el === document.activeElement,
+      )
+      return visible.length > 0 ? visible : all
+    }
 
     const first = focusables()[0]
     first?.focus()
@@ -152,7 +170,7 @@ const DialogContent = React.forwardRef<
       node.removeEventListener("keydown", onKeyDown)
       previous?.focus?.()
     }
-  }, [open])
+  }, [open, shouldRender])
 
   if (!mounted || (!open && !shouldRender)) return null
 

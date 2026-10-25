@@ -129,12 +129,28 @@ for a phone when the URL already names the member.
 - **Phase 01 — backend.** Drop the member code; require the phone;
   resolve the member by phone inside the token's tenant; the group's guess
   budget; the phone uniqueness guarantee; the login response carries what
-  the onboarding needs.
+  the onboarding needs. — done (`a4796c5`)
 - **Phase 02 — frontend.** The PIN page asks for the phone; the legacy
   path; the post-sign-in onboarding route with the phone prefilled; the
-  member list shows and flags the phone.
+  member list shows and flags the phone. — done (`e0da55b`)
 - **Phase 03 — verification.** The e2e journeys, the unit tests, and the
-  proof that the budget holds.
+  proof that the budget holds. — done: 580 backend tests, 402 frontend
+  tests, 18 e2e journeys, and the whole flow driven through a real
+  browser.
+
+## One thing the plan did not say
+
+The merge by phone cannot see a member row with **no phone on file** —
+and the legacy per-member links are exactly those rows. Such a member
+would have ended up with a second row beside their old one, their balance
+left behind.
+
+The fix is the token the PIN sign-in already mints: it names the member
+who signed in, so the registration presents it and the join takes over
+that exact row. The token is the proof — it is minted only after the PIN
+was verified, and a row is only taken over when it is in the tenant being
+joined. The row picks up the account's phone on the way, so it is
+identifiable at the shared link from then on. — done (`75022b9`)
 
 ## Rollout
 

@@ -85,11 +85,21 @@ export function clearShareToken(tenantId: string): void {
 // pages. Does NOT strip the URL — the token is the share link itself and
 // must stay visible so re-navigation (back button, refresh, bookmark) keeps
 // working without re-issuing the link.
-export function captureShareTokenFromUrl(tenantId: string): string | null {
-  if (typeof window === "undefined") return null;
-  const params = new URLSearchParams(window.location.search);
-  const token = params.get("share_token");
-  if (!token) return null;
-  setShareToken(tenantId, token);
-  return token;
+//
+// ``token`` is the caller's already-parsed value (the app router's
+// ``useSearchParams``), which is the authoritative source on the client.
+// When it is omitted the raw ``window.location.search`` is read as a
+// fallback.
+export function captureShareTokenFromUrl(
+  tenantId: string,
+  token?: string | null,
+): string | null {
+  let value = token ?? null;
+  if (!value && typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    value = params.get("share_token");
+  }
+  if (!value) return null;
+  setShareToken(tenantId, value);
+  return value;
 }

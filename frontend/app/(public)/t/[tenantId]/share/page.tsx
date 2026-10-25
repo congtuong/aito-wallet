@@ -31,25 +31,31 @@ function ShareLandingInner() {
   const { storedTenantId } = useCurrentTenant();
   const isReturningMember = user != null && storedTenantId === tenantId;
 
-  // Resolve the stored share token lazily on mount. The share landing is
+  // Resolve the share token once on mount. The share landing is
   // tenant-scoped (`/t/[tenantId]/share`), so `tenantId` is stable for the
   // lifetime of this page — no need to re-run on every render.
   //
   // First-visit recipients arrive with `?share_token=…` in the URL but an
-  // empty localStorage; without `captureShareTokenFromUrl` the page would
-  // show the "missing link" EmptyState and the recipient could never join.
-  // `captureShareTokenFromUrl` writes the URL token to storage (and the
-  // cookie mirror) without stripping it from the address bar, so back /
+  // empty localStorage; without capturing the URL token the page would
+  // show the "missing link" EmptyState and the recipient could never
+  // join. `captureShareTokenFromUrl` writes the URL token to storage (and
+  // the cookie mirror) without stripping it from the address bar, so back /
   // refresh / bookmark keep working.
-  const [hasToken] = useState<boolean>(() => {
-    const captured = captureShareTokenFromUrl(tenantId);
-    if (captured !== null) return true;
+  //
+  // The token is held in state (not re-read from storage on click) so the
+  // "sign in with PIN" button works even when the visitor has no local
+  // storage mirror yet — the URL is the source of truth.
+  const urlShareToken = searchParams.get("share_token");
+  const [shareToken] = useState<string | null>(() => {
+    const captured = captureShareTokenFromUrl(tenantId, urlShareToken);
+    if (captured !== null) return captured;
     const token = getShareToken(tenantId);
     if (token === null) {
       clearShareToken(tenantId);
     }
-    return token !== null;
+    return token;
   });
+  const hasToken = shareToken !== null;
   // Tenant name comes from the admin's copy-link button (?name=…). If the
   // recipient tampered or the link was hand-edited, fall back to a generic
   // label. The brand panel is purely informational — a wrong label is
@@ -73,7 +79,6 @@ function ShareLandingInner() {
   }
 
   const handleJoin = () => {
-    const shareToken = getShareToken(tenantId);
     if (!shareToken) {
       toast.error(t("share.missingLinkDesc"));
       return;
@@ -99,7 +104,6 @@ function ShareLandingInner() {
   };
 
   const handlePinSignIn = () => {
-    const shareToken = getShareToken(tenantId);
     if (!shareToken) {
       toast.error(t("share.missingLinkDesc"));
       return;

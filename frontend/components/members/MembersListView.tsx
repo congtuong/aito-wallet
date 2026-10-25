@@ -136,7 +136,11 @@ export function MembersListView({
                       </div>
                     </TableCell>
                     <TableCell className="px-6 py-3 text-muted-foreground">
-                      {member.phone || "-"}
+                      {member.phone || (
+                        <span className="text-xs font-medium text-signal-warning">
+                          {t("members.noPhone")}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="px-6 py-3">
                       <Badge
@@ -193,7 +197,11 @@ export function MembersListView({
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {member.phone || t("members.noPhone")}
+                    {member.phone || (
+                      <span className="font-medium text-signal-warning">
+                        {t("members.noPhone")}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <BalanceBadge

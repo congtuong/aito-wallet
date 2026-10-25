@@ -15,6 +15,9 @@ jest.mock("@/components/cash-out/context/auth", () => ({
 }));
 
 jest.mock("@/lib/api", () => ({
+  // The register page sends the token the PIN sign-in minted, so the
+  // backend can hand the member's own row over to the new account.
+  getAccessToken: () => null,
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {

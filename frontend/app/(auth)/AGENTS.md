@@ -26,7 +26,7 @@ _None_
 - `layout.tsx` is a lightweight layout component with branding and `PreferenceDock`
 - Auth pages are Client Components because they use `useAuth()`, local form state, `useRouter()`, and `toast`
 - The auth layout does not own providers; it relies on root `AppProviders`
-- Registration supports optional phone capture, which is important for ghost-member auto-linking after signup
+- Registration supports optional phone capture, which is important for ghost-member auto-linking after signup. A member who signed in with a PIN arrives here from the PIN portal: the phone they signed in with is prefilled from the pending claim in `lib/context/storage.ts` (never from the URL — it is PII), and it is what the backend links their ghost row by.
 - Auth pages intentionally avoid sidebar/navigation chrome from `(app)`
 
 ### Testing Requirements

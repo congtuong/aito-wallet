@@ -56,7 +56,11 @@ export function MemberRow({
         </div>
       </TableCell>
       <TableCell className="px-6 py-3 text-muted-foreground">
-        {member.phone || "-"}
+        {member.phone || (
+          <span className="text-xs font-medium text-signal-warning">
+            {t("members.noPhone")}
+          </span>
+        )}
       </TableCell>
       <TableCell className="px-6 py-3">
         <Badge

@@ -7,12 +7,12 @@ export const members: Dictionary = {
   'members.shareCopied': 'Đã sao chép liên kết chia sẻ nhóm!',
   'members.shareMissing': 'Nhóm chưa có mã chia sẻ. Vui lòng tạo trong Cài đặt.',
   'members.shareFailed': 'Không thể sao chép liên kết. Vui lòng thử lại.',
-  // Liên kết đăng nhập bằng PIN riêng cho từng thành viên — quản trị
-  // viên gửi liên kết này để thành viên chỉ cần nhập mã PIN.
-  'members.pinLink.button': 'Sao chép link đăng nhập bằng PIN',
-  'members.pinLink.copied': 'Đã sao chép link đăng nhập của thành viên!',
-  'members.pinLink.missing': 'Nhóm chưa có mã chia sẻ. Vui lòng tạo trong Cài đặt.',
-  'members.pinLink.failed': 'Không thể sao chép link đăng nhập. Vui lòng thử lại.',
+  // Số điện thoại là định danh của thành viên — thứ họ nhập ở cổng
+  // nhóm. Hiện cạnh PIN khi tạo thành viên để quản trị viên đưa cho họ.
+  'members.memberPhone.title': 'Số điện thoại',
+  'members.memberPhone.body':
+    'Chia sẻ số điện thoại này với {{name}} — họ dùng số này cùng mã PIN để đăng nhập.',
+  'members.memberPhone.copy': 'Sao chép số',
   'members.addMember': 'Thêm thành viên',
   'members.searchPlaceholder': 'Tìm thành viên theo tên hoặc số điện thoại…',
   'members.total': '{{count}} tổng',
@@ -35,7 +35,9 @@ export const members: Dictionary = {
   'members.empty.noMatches.clearCta': 'Bỏ tìm kiếm',
   'members.empty.allArchived.title': 'Mọi thành viên đã được lưu trữ',
   'members.empty.allArchived.body': 'Khôi phục thành viên đã lưu trữ để đưa họ trở lại danh sách chính.',
-  'members.noPhone': 'Chưa có số điện thoại',
+  // Gắn cờ trên dòng thành viên: không có số điện thoại thì thành viên
+  // không thể đăng nhập ở cổng nhóm — số điện thoại là định danh của họ.
+  'members.noPhone': 'Chưa có số điện thoại — không thể đăng nhập',
   'members.settleDebts': 'Thanh toán nợ',
   'members.settleFetchFailed': 'Không thể tải danh sách nợ',
   'members.guest': 'Khách',
@@ -69,7 +71,7 @@ export const members: Dictionary = {
   'members.form.namePlaceholder': 'Nhập tên thành viên',
   'members.form.phone': 'Số điện thoại',
   'members.form.phonePlaceholder': 'Nhập số điện thoại',
-  'members.form.phoneOptional': '(Tùy chọn)',
+  'members.form.phoneRequired': 'Số điện thoại là bắt buộc — đó là cách họ đăng nhập.',
   'members.form.role': 'Vai trò',
   'members.form.rolePlaceholder': 'Chọn vai trò',
   'members.form.save': 'Lưu thành viên',

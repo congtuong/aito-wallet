@@ -87,6 +87,33 @@ describe("MembersListView", () => {
     expect(screen.getAllByTestId("member-has-pin").length).toBe(2);
   });
 
+  it("shows the phone and flags a member who cannot sign in", () => {
+    render(
+      <MembersListView
+        members={[
+          { ...baseMember, phone: "0900000000" },
+          { ...ghostMember, phone: null },
+          { ...pinMember, phone: null },
+        ]}
+        loading={false}
+        tenantId="t-1"
+        onMemberClick={noop}
+        onEdit={noop}
+        onSettle={noop}
+        onDelete={noop}
+      />,
+    );
+
+    // The phone is the member's identifier — it shows in both the
+    // desktop table and the mobile card.
+    expect(screen.getAllByText("0900000000").length).toBeGreaterThanOrEqual(1);
+    // A member with no phone cannot sign in at the group portal, so the
+    // list says so instead of showing a bare dash.
+    expect(
+      screen.getAllByText("members.noPhone").length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
   it("renders the empty state when members is empty", () => {
     render(
       <MembersListView

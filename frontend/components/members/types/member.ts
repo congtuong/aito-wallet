@@ -3,7 +3,10 @@
 // --- Members ---
 export interface MemberCreate {
   name: string
-  phone?: string
+  /** Required — the phone is the member's identifier: it is what they type
+   *  at the group's portal link and what links a ghost row to their
+   *  account. */
+  phone: string
   role?: string
 }
 

@@ -7,6 +7,8 @@ export const auth: Dictionary = {
   'auth.register.subtitle': 'Create a new account to get started',
   'auth.register.phoneHelp':
     'Optional. If it matches an existing member in the group, their balance and history will be linked to your new account.',
+  'auth.register.phonePrefilled':
+    'We pre-filled the number you signed in with. Keep it as is so your group history is linked to this account.',
   'auth.field.email': 'Email',
   'auth.field.password': 'Password',
   'auth.field.fullName': 'Full Name',

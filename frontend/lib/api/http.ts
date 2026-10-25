@@ -86,7 +86,7 @@ export function getCookie(name: string): string | null {
   return null
 }
 
-function getAccessToken(): string | null {
+export function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null
   // Single slot for the authenticated user's access token. Tokens are
   // only minted on /api/auth/login and /api/auth/register.

@@ -7,12 +7,13 @@ export const members: Dictionary = {
   'members.shareCopied': 'Copied group share link!',
   'members.shareMissing': 'No share token available for this group.',
   'members.shareFailed': 'Could not copy share link. Try again.',
-  // Per-member PIN sign-in link — the admin sends this to one member so
-  // they only have to type their PIN.
-  'members.pinLink.button': 'Copy PIN sign-in link',
-  'members.pinLink.copied': 'Copied the member sign-in link!',
-  'members.pinLink.missing': 'No share token available for this group.',
-  'members.pinLink.failed': 'Could not copy the member sign-in link. Try again.',
+  // The member's phone number is their identifier — what they type at the
+  // group's portal link. Revealed next to the PIN when a member is
+  // created, so the admin can hand over both.
+  'members.memberPhone.title': 'Phone number',
+  'members.memberPhone.body':
+    'Share this phone number with {{name}} — they use it with their PIN to sign in.',
+  'members.memberPhone.copy': 'Copy phone',
   'members.addMember': 'Add Member',
   'members.searchPlaceholder': 'Search members by name or phone…',
   'members.total': '{{count}} Total',
@@ -35,7 +36,9 @@ export const members: Dictionary = {
   'members.empty.noMatches.clearCta': 'Clear search',
   'members.empty.allArchived.title': 'Every member is archived',
   'members.empty.allArchived.body': 'Restore archived members to bring them back into the active list.',
-  'members.noPhone': 'No phone recorded',
+  // Flagged on the member row: without a phone the member cannot sign in
+  // at the group portal — the phone is their identifier.
+  'members.noPhone': 'No phone — can’t sign in',
   'members.settleDebts': 'Settle Debts',
   'members.settleFetchFailed': 'Failed to fetch debts',
   'members.guest': 'Guest',
@@ -67,9 +70,9 @@ export const members: Dictionary = {
   'members.form.info': 'Member Information',
   'members.form.name': 'Name',
   'members.form.namePlaceholder': 'Enter member name',
-  'members.form.phone': 'Phone',
+  'members.form.phone': 'Phone number',
   'members.form.phonePlaceholder': 'Enter phone number',
-  'members.form.phoneOptional': '(Optional)',
+  'members.form.phoneRequired': 'A phone number is required — it is how they sign in.',
   'members.form.role': 'Role',
   'members.form.rolePlaceholder': 'Select role',
   'members.form.save': 'Save Member',

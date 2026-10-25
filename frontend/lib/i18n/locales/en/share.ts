@@ -7,7 +7,7 @@ export const share: Record<string, string> = {
   "share.eyebrow": "Invitation",
   "share.heading": "Join this group",
   "share.body":
-    "One tap creates your account and adds you to the group. No PIN, no phone match — your friend is already waiting.",
+    "Create your account and join the group. Your phone number is what links your balance and history to it.",
   "share.cta": "Join this group",
   "share.legal":
     "By joining, you accept the group’s expense and transfer records.",
@@ -28,11 +28,20 @@ export const share: Record<string, string> = {
   // this tenant's public pages (PIN login, etc.) work without re-pasting.
   "share.savedOnDevice": "Saved on this device — no need to keep the link.",
   "share.pin.eyebrow": "Sign in",
-  "share.pin.heading": "Enter your PIN",
+  "share.pin.heading": "Enter your phone number and PIN",
   "share.pin.body":
-    "Use the 6-digit PIN given by your group admin. Works for guest members and existing users alike.",
+    "Use the phone number you gave your group admin and the 6-digit PIN from them. Works for guest members and existing users alike.",
+  "share.pin.phoneLabel": "Phone number",
+  "share.pin.phonePlaceholder": "Enter your phone number",
+  // Legacy per-member links (?member_id=…) still exist in old chats. The
+  // identifier field is pre-filled with the member id on those links.
   "share.pin.memberIdLabel": "Member ID",
   "share.pin.memberIdPlaceholder": "Paste your member ID",
+  "share.pin.legacyLinkHint":
+    "This link already identifies you — just enter your PIN.",
+  "share.pin.legacyHeading": "Enter your PIN",
+  "share.pin.legacyBody":
+    "Use the 6-digit PIN given by your group admin. Works for guest members and existing users alike.",
   "share.pin.pinLabel": "PIN",
   "share.pin.pinPlaceholder": "6-digit PIN",
   "share.pin.submit": "Sign in",
@@ -49,6 +58,9 @@ export const share: Record<string, string> = {
     "Sign-in is temporarily unavailable. Please try again in a moment.",
   "share.pin.toast.networkError": "Network error. Please retry.",
   "share.pin.toast.success": "Welcome back.",
+  // Shown when the sign-in leads into account creation — the member has
+  // no account yet, so the next step is creating one.
+  "share.pin.toast.onboarding": "Signed in. Let's set up your account.",
   "share.pin.missingToken.title": "Share link is invalid",
   "share.pin.missingToken.body":
     "Ask the person who sent it to re-share the link.",

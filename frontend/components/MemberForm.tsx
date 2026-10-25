@@ -36,6 +36,10 @@ export function MemberForm({
 }: MemberFormProps) {
   const { t } = useLocale()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // The phone is the member's identifier — what they type at the group's
+  // portal link. A member without one cannot sign in at all, so the form
+  // refuses to save without it.
+  const [phoneError, setPhoneError] = useState(false)
   const [formData, setFormData] = useState<MemberCreate>({
     name: initialData.name ?? '',
     phone: initialData.phone ?? '',
@@ -49,11 +53,18 @@ export function MemberForm({
       return
     }
 
+    const phone = formData.phone.trim()
+    if (!phone) {
+      setPhoneError(true)
+      return
+    }
+    setPhoneError(false)
+
     setIsSubmitting(true)
     try {
       await onSubmit({
         ...formData,
-        phone: formData.phone?.trim() ? formData.phone : undefined,
+        phone,
       })
     } finally {
       setIsSubmitting(false)
@@ -81,16 +92,28 @@ export function MemberForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="phone">{t('members.form.phone')} {t('members.form.phoneOptional')}</Label>
+            <Label htmlFor="phone">{t('members.form.phone')} *</Label>
             <Input
               id="phone"
               type="tel"
+              inputMode="tel"
               placeholder={t('members.form.phonePlaceholder')}
               value={formData.phone}
-              onChange={(event) => setFormData({ ...formData, phone: event.target.value })}
+              onChange={(event) => {
+                setFormData({ ...formData, phone: event.target.value })
+                if (phoneError) setPhoneError(false)
+              }}
               disabled={isSubmitting}
+              required
+              aria-invalid={phoneError}
+              aria-describedby={phoneError ? 'member-phone-error' : undefined}
               className="bg-background"
             />
+            {phoneError ? (
+              <p id="member-phone-error" className="text-xs text-destructive">
+                {t('members.form.phoneRequired')}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">

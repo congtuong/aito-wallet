@@ -7,6 +7,8 @@ export const auth: Dictionary = {
   'auth.register.subtitle': 'Tạo tài khoản mới để bắt đầu',
   'auth.register.phoneHelp':
     'Không bắt buộc. Nếu trùng số điện thoại của thành viên trong nhóm, số dư và lịch sử của thành viên đó sẽ được liên kết vào tài khoản mới.',
+  'auth.register.phonePrefilled':
+    'Chúng tôi đã điền số bạn dùng để đăng nhập. Hãy giữ nguyên để lịch sử trong nhóm được liên kết với tài khoản này.',
   'auth.field.email': 'Email',
   'auth.field.password': 'Mật khẩu',
   'auth.field.fullName': 'Họ và tên',

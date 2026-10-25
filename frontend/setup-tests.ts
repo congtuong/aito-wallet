@@ -243,6 +243,9 @@ mock.module('@/lib/api', () => {
     eventApi: apiNamespace('eventApi'),
     shareTokenApi: apiNamespace('shareTokenApi'),
     setTokens: noopFn,
+    // The register page sends the token the PIN sign-in minted, so the
+    // backend can hand the member's own row over to the new account.
+    getAccessToken: () => null,
     formatVnd: (n: number | string | undefined) => `${n ?? 0} ₫`,
     calculateLineItemsTotal: noopFn,
     ApiError: class ApiError extends Error {},

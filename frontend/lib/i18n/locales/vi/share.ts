@@ -6,7 +6,7 @@
 export const share: Record<string, string> = {
   'share.eyebrow': 'Lời mời',
   'share.heading': 'Tham gia nhóm',
-  'share.body': 'Một chạm để tạo tài khoản và vào nhóm. Không cần PIN, không cần khớp số điện thoại — bạn của bạn đang chờ.',
+  'share.body': 'Tạo tài khoản và tham gia nhóm. Số điện thoại của bạn là thứ liên kết số dư và lịch sử của bạn vào tài khoản.',
   'share.cta': 'Tham gia nhóm',
   'share.legal': 'Khi tham gia, bạn chấp nhận các giao dịch chi tiêu và chuyển khoản của nhóm.',
   'share.badmintonManagement': 'Quản lý cầu lông',
@@ -20,10 +20,17 @@ export const share: Record<string, string> = {
   'share.ctaOpen': 'Mở bảng điều khiển',
   'share.savedOnDevice': 'Đã lưu trên thiết bị — không cần giữ liên kết.',
   'share.pin.eyebrow': 'Đăng nhập',
-  'share.pin.heading': 'Nhập mã PIN của bạn',
-  'share.pin.body': 'Dùng mã PIN 6 số do quản trị viên nhóm cấp. Áp dụng cho cả thành viên khách và thành viên đã có tài khoản.',
-  'share.pin.memberIdLabel': 'Mã thành viên',
-  'share.pin.memberIdPlaceholder': 'Dán mã thành viên của bạn',
+  'share.pin.heading': 'Nhập số điện thoại và PIN',
+  'share.pin.body': 'Dùng số điện thoại bạn đã đưa cho quản trị viên nhóm và mã PIN 6 số của bạn. Áp dụng cho cả thành viên khách và thành viên đã có tài khoản.',
+  'share.pin.phoneLabel': 'Số điện thoại',
+  'share.pin.phonePlaceholder': 'Nhập số điện thoại của bạn',
+  // Liên kết cũ theo từng thành viên (?member_id=…) vẫn còn trong các
+  // nhóm chat. Trên các liên kết đó, ô nhập được điền sẵn ID thành viên.
+  'share.pin.memberIdLabel': 'ID thành viên',
+  'share.pin.memberIdPlaceholder': 'Dán ID thành viên của bạn',
+  'share.pin.legacyLinkHint': 'Liên kết này đã xác định bạn — chỉ cần nhập mã PIN.',
+  'share.pin.legacyHeading': 'Nhập mã PIN của bạn',
+  'share.pin.legacyBody': 'Dùng mã PIN 6 số do quản trị viên nhóm cấp. Áp dụng cho cả thành viên khách và thành viên đã có tài khoản.',
   'share.pin.pinLabel': 'Mã PIN',
   'share.pin.pinPlaceholder': 'Mã PIN 6 số',
   'share.pin.submit': 'Đăng nhập',
@@ -38,6 +45,9 @@ export const share: Record<string, string> = {
     'Đăng nhập tạm thời không khả dụng. Vui lòng thử lại sau.',
   'share.pin.toast.networkError': 'Lỗi mạng. Vui lòng thử lại.',
   'share.pin.toast.success': 'Chào mừng bạn quay lại.',
+  // Hiển thị khi đăng nhập dẫn tới tạo tài khoản — thành viên chưa có
+  // tài khoản nên bước tiếp theo là tạo tài khoản.
+  'share.pin.toast.onboarding': 'Đã đăng nhập. Hãy tạo tài khoản của bạn.',
   'share.pin.missingToken.title': 'Liên kết mời không hợp lệ',
   'share.pin.missingToken.body': 'Nhờ người gửi lại liên kết cho bạn.',
   'share.pin.lockedNotice.title': 'Tài khoản đã bị khoá',

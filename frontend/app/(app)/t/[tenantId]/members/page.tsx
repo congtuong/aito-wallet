@@ -4,13 +4,7 @@ import { use, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Loader2,
-  Share2,
-  Plus,
-  Search,
-  Users as UsersIcon,
-} from "lucide-react";
+import { Loader2, Plus, Search, Users as UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/members/ui/button";
 import { Input } from "@/components/settings/ui/input";
@@ -33,6 +27,7 @@ import {
 } from "@/components/members/MemberListToolbar";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
+import { CopyTenantShareLinkButton } from "@/components/members/CopyTenantShareLinkButton";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -41,7 +36,6 @@ import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-me
 import { memberApi } from "@/components/members/api/member";
 import { settlementApi } from "@/components/members/api/settlement";
 import { formatVnd } from "@/lib/api/format";
-import { shareTokenApi } from "@/components/events/api/share-token";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { DebtPair } from "@/components/members/types/settlement";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
@@ -280,27 +274,10 @@ export default function MembersPage({
             </button>
           </div>
 
-          <Button
-            variant="outline"
+          <CopyTenantShareLinkButton
+            tenantId={tenantId}
             className="h-9 rounded-lg"
-            onClick={async () => {
-              try {
-                const res = await shareTokenApi.get(tenantId);
-                if (!res.share_token) {
-                  toast.error(t("members.shareMissing"));
-                  return;
-                }
-                const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
-                await navigator.clipboard.writeText(url);
-                toast.success(t("members.shareCopied"));
-              } catch {
-                toast.error(t("members.shareFailed"));
-              }
-            }}
-          >
-            <Share2 className="mr-2 h-4 w-4" />
-            {t("members.shareLink")}
-          </Button>
+          />
 
           <Link href={`/t/${tenantId}/members/new`}>
             <Button className="h-9 rounded-lg">

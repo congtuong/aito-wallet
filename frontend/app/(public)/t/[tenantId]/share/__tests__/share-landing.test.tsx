@@ -80,13 +80,31 @@ describe("/share — landing page first-visit capture", () => {
 
     render(<TenantSharePage />);
 
-    expect(mockCapture).toHaveBeenCalledWith("tenant-42");
+    // The URL token is handed to the helper so the page works for a
+    // visitor with no localStorage mirror yet.
+    expect(mockCapture).toHaveBeenCalledWith("tenant-42", "URL-TOKEN");
     // The landing card renders (not the missing-link EmptyState).
     expect(
       screen.queryByText("This invitation link is missing"),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("public-split-layout")).toBeInTheDocument();
     expect(screen.getByTestId("join-cta")).toBeInTheDocument();
+  });
+
+  it("accepts ?share_token= from the URL when localStorage is empty", () => {
+    // The unified link the admin copies is
+    // `…/t/{tenantId}/share?share_token=…`. A recipient opening it for
+    // the first time has no stored token — the URL must be enough.
+    mockCapture.mockReturnValueOnce("URL-TOKEN");
+    mockGet.mockReturnValueOnce(null);
+
+    render(<TenantSharePage />);
+
+    expect(
+      screen.queryByText("This invitation link is missing"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("join-cta")).toBeInTheDocument();
+    expect(screen.getByTestId("open-pin-cta")).toBeInTheDocument();
   });
 
   it("shows missing-link EmptyState when neither URL nor storage has a token", () => {

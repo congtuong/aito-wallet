@@ -16,7 +16,7 @@ import { LockoutCountdown } from "@/components/share/LockoutCountdown";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { ApiError, authApi, setTokens } from "@/lib/api";
 import { getShareToken } from "@/lib/helpers/share-token";
-import { saveLastTenantId } from "@/lib/context/storage";
+import { saveLastTenantId, savePendingClaim } from "@/lib/context/storage";
 import { useLocale } from "@/components/members/context/locale-context";
 import { useGsapContext } from "@/lib/motion/gsap-context";
 import { D, E, PRESETS, STAGGER } from "@/lib/motion/tokens";
@@ -44,10 +44,20 @@ function SharePinInner() {
   // link; fall back to the localStorage mirror set by the landing.
   const tenantId = params.tenantId;
   const urlShareToken = searchParams.get("share_token");
+  // Legacy per-member links (``?member_id=…``) are still in group chats.
+  // When one is present the identifier field is pre-filled with the
+  // member id and the request posts ``member_id`` — unchanged behaviour.
+  // Without it the member types the **phone number** they gave the group
+  // and the request posts ``phone``.
   const urlMemberId = searchParams.get("member_id");
+  const isLegacyLink = urlMemberId != null && urlMemberId !== "";
   const shareToken = urlShareToken ?? getShareToken(tenantId) ?? "";
   const tenantName = searchParams.get("name") ?? t("share.tenantFallback");
 
+  // The phone the member signs in with — the identifier of the unified
+  // flow, one link per group. Kept separate from the legacy member id
+  // so the legacy link keeps its own identifier field.
+  const [phone, setPhone] = useState("");
   const [memberId, setMemberId] = useState(urlMemberId ?? "");
   const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -97,14 +107,17 @@ function SharePinInner() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (pin.length !== 6 || !memberId.trim()) return;
+    const typedIdentifier = isLegacyLink ? memberId.trim() : phone.trim();
+    if (pin.length !== 6 || !typedIdentifier) return;
     setSubmitting(true);
     try {
-      const result = await authApi.ghostLogin({
-        share_token: shareToken,
-        member_id: memberId.trim(),
-        pin,
-      });
+      // Legacy per-member link → the identifier IS a member id. Otherwise
+      // it is the phone number the member gave the group.
+      const result = await authApi.ghostLogin(
+        isLegacyLink
+          ? { share_token: shareToken, member_id: typedIdentifier, pin }
+          : { share_token: shareToken, phone: typedIdentifier, pin },
+      );
       // Persist tokens like the password login flow. The page never
       // reads them back — the global AuthProvider picks them up via
       // the ``auth-token-updated`` event.
@@ -114,8 +127,36 @@ function SharePinInner() {
       // carry one, and a dead guest session redirects back to the
       // tenant's share page (see lib/helpers/ghost-session.ts).
       saveLastTenantId(tenantId);
-      toast.success(t("share.pin.toast.success"));
-      router.push(`/t/${tenantId}/dashboard`);
+      // A ghost row (no account behind it) has nothing to use in the app
+      // yet — the PIN was only a way in. The next step is account
+      // creation: the registration joins the member to the group through
+      // the share context, and the backend links their ghost row to the
+      // new account by phone. A member who already has an account is
+      // signing in with their PIN as the alternate auth and goes straight
+      // into the app, as before.
+      const isGhost = !result.user_id;
+      if (isGhost) {
+        // The pending claim carries the phone from the sign-in into the
+        // registration form. It lives in storage, not the URL — a phone
+        // number in the address bar leaks into browser history. The typed
+        // number wins; the server's copy is the fallback for the legacy
+        // link, where the member never typed one.
+        savePendingClaim({
+          phone:
+            (isLegacyLink ? null : typedIdentifier) ||
+            result.member_phone ||
+            null,
+          name: result.member_name ?? null,
+          tenantId,
+        });
+        toast.success(t("share.pin.toast.onboarding"));
+        router.push(
+          `/register?share_token=${encodeURIComponent(shareToken)}&tenant_id=${encodeURIComponent(tenantId)}`,
+        );
+      } else {
+        toast.success(t("share.pin.toast.success"));
+        router.push(`/t/${tenantId}/dashboard`);
+      }
     } catch (error) {
       const message =
         error instanceof ApiError
@@ -145,27 +186,58 @@ function SharePinInner() {
               {t("share.pin.eyebrow")}
             </p>
             <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
-              {t("share.pin.heading")}
+              {isLegacyLink
+                ? t("share.pin.legacyHeading")
+                : t("share.pin.heading")}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              {t("share.pin.body")}
+              {isLegacyLink ? t("share.pin.legacyBody") : t("share.pin.body")}
             </p>
           </div>
 
           <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2" data-pin-field>
-              <Label htmlFor="member_id">{t("share.pin.memberIdLabel")}</Label>
-              <Input
-                id="member_id"
-                name="member_id"
-                data-testid="pin-member-id"
-                value={memberId}
-                onChange={(e) => setMemberId(e.target.value)}
-                placeholder={t("share.pin.memberIdPlaceholder")}
-                disabled={locked || submitting}
-                required
-              />
-            </div>
+            {isLegacyLink ? (
+              <div className="space-y-2" data-pin-field>
+                <Label htmlFor="member_id">
+                  {t("share.pin.memberIdLabel")}
+                </Label>
+                <Input
+                  id="member_id"
+                  name="member_id"
+                  data-testid="pin-member-id"
+                  value={memberId}
+                  onChange={(e) => setMemberId(e.target.value)}
+                  placeholder={t("share.pin.memberIdPlaceholder")}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={locked || submitting}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t("share.pin.legacyLinkHint")}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2" data-pin-field>
+                <Label htmlFor="phone">{t("share.pin.phoneLabel")}</Label>
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  data-testid="pin-phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder={t("share.pin.phonePlaceholder")}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={locked || submitting}
+                  required
+                />
+              </div>
+            )}
 
             <div className="space-y-2" data-pin-field>
               <Label htmlFor="pin">{t("share.pin.pinLabel")}</Label>
@@ -186,7 +258,10 @@ function SharePinInner() {
               className="w-full h-12 gap-2 text-base font-medium rounded-lg"
               data-testid="pin-submit"
               disabled={
-                submitting || locked || pin.length !== 6 || !memberId.trim()
+                submitting ||
+                locked ||
+                pin.length !== 6 ||
+                !(isLegacyLink ? memberId : phone).trim()
               }
             >
               {submitting ? (

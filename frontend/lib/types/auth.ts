@@ -22,6 +22,15 @@ export interface VerifyCodeRequest {
   share_token?: string
   tenant_id?: string
   pin?: string
+  /**
+   * The access token the member received when they signed in with their
+   * PIN at the group's shared link. It proves they are the member the
+   * portal identified, so the backend can hand that member's row over to
+   * the new account — including a row with no phone on file, which the
+   * phone match cannot find. A token that is not a ghost token is
+   * ignored by the backend.
+   */
+  ghost_token?: string
   // Optional E.164 phone. Required for the share-context register path
   // to trigger the ghost-row phone-match merge: the new user inherits
   // the share tenant's matching ghost row, which carries the
@@ -57,6 +66,29 @@ export interface AuthResponse {
 export interface ResetPasswordRequest {
   token: string
   new_password: string
+}
+
+/**
+ * Response of the PIN portal sign-in (`POST /api/auth/ghost-login`).
+ *
+ * Mirrors the backend `AuthResponse` plus the member identity the
+ * onboarding step needs: `member_name` prefills the registration form and
+ * `member_phone` is the phone the new account must carry so the ghost row
+ * merges into it. Both are null on a legacy row that has no phone on file.
+ */
+export interface GhostLoginResponse {
+  access_token: string
+  refresh_token: string
+  /** Null for a ghost row — the member has no account yet. */
+  user_id: string | null
+  name: string | null
+  email: string | null
+  tenant_id: string | null
+  member_id: string | null
+  /** The member's name as the admin knows it. */
+  member_name: string | null
+  /** The phone the member signed in with, canonical E.164 server-side. */
+  member_phone: string | null
 }
 
 export interface UserResponse {

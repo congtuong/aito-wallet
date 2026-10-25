@@ -32,10 +32,17 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "share.legal": "By joining, you accept the group's records.",
         "share.missingLinkCta": "Back to home",
         "share.pin.eyebrow": "Sign in",
-        "share.pin.heading": "Enter your PIN",
-        "share.pin.body": "Use the 6-digit PIN given by your admin.",
+        "share.pin.heading": "Enter your phone number and PIN",
+        "share.pin.body":
+          "Use the phone number you gave your admin and the 6-digit PIN.",
+        "share.pin.phoneLabel": "Phone number",
+        "share.pin.phonePlaceholder": "Enter your phone number",
         "share.pin.memberIdLabel": "Member ID",
         "share.pin.memberIdPlaceholder": "Paste your member ID",
+        "share.pin.legacyLinkHint":
+          "This link already identifies you — just enter your PIN.",
+        "share.pin.legacyHeading": "Enter your PIN",
+        "share.pin.legacyBody": "Use the 6-digit PIN given by your admin.",
         "share.pin.pinLabel": "PIN",
         "share.pin.pinPlaceholder": "6-digit PIN",
         "share.pin.submit": "Sign in",
@@ -54,6 +61,7 @@ jest.mock("@/components/members/context/locale-context", () => ({
           "This sign-in link is no longer valid. Ask your admin for a fresh link.",
         "share.pin.toast.networkError": "Network error. Please retry.",
         "share.pin.toast.success": "Welcome back.",
+        "share.pin.toast.onboarding": "Signed in. Let's set up your account.",
       };
       return dict[key] ?? key;
     },
@@ -94,6 +102,7 @@ jest.mock("gsap", () => ({
 }));
 
 import SharePinPage from "../page";
+import { getPendingClaim } from "@/lib/context/storage";
 
 /**
  * Type a PIN one cell at a time. Mirrors how a human would interact with
@@ -114,29 +123,34 @@ describe("/share/pin — ghost-PIN login", () => {
     mockToastSuccess.mockReset();
     mockToastError.mockReset();
     mockRouterPush.mockReset();
+    localStorage.clear();
   });
 
-  it("renders the PIN + member-id fields with labels", () => {
+  it("renders the phone + PIN fields with labels", () => {
     render(<SharePinPage />);
-    expect(screen.getByTestId("pin-member-id")).toBeInTheDocument();
+    expect(screen.getByTestId("pin-phone")).toBeInTheDocument();
     expect(screen.getByTestId("pin-input")).toBeInTheDocument();
-    expect(screen.getByText("Member ID")).toBeInTheDocument();
+    expect(screen.getByText("Phone number")).toBeInTheDocument();
     expect(screen.getByText("PIN")).toBeInTheDocument();
     expect(screen.getByTestId("pin-submit")).toBeDisabled();
   });
 
-  it("submits and pushes to /t/<id>/dashboard on 200", async () => {
+  it("submits the phone and routes a ghost to account creation on 200", async () => {
+    // A ghost row has no account behind it (``user_id`` is null), so
+    // the PIN was only a way in — the next step is creating the account.
     mockGhostLogin.mockResolvedValueOnce({
       access_token: "AT",
       refresh_token: "RT",
-      user_id: "u-1",
+      user_id: null,
       member_id: "m-1",
       tenant_id: "tenant-42",
+      member_name: "Bob",
+      member_phone: "+84912345678",
     });
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "123456");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -144,7 +158,7 @@ describe("/share/pin — ghost-PIN login", () => {
     await waitFor(() => {
       expect(mockGhostLogin).toHaveBeenCalledWith({
         share_token: "URL-TOKEN",
-        member_id: "m-1",
+        phone: "0912345678",
         pin: "123456",
       });
     });
@@ -152,9 +166,66 @@ describe("/share/pin — ghost-PIN login", () => {
       expect(mockSetTokens).toHaveBeenCalledWith("AT", "RT");
     });
     await waitFor(() => {
+      expect(mockRouterPush).toHaveBeenCalledWith(
+        "/register?share_token=URL-TOKEN&tenant_id=tenant-42",
+      );
+    });
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      "Signed in. Let's set up your account.",
+    );
+  });
+
+  it("routes a member who already has an account into the app", async () => {
+    // A linked member signs in with their PIN as the alternate auth —
+    // there is no account to create.
+    mockGhostLogin.mockResolvedValueOnce({
+      access_token: "AT",
+      refresh_token: "RT",
+      user_id: "u-1",
+      member_id: "m-1",
+      tenant_id: "tenant-42",
+      member_name: "Bob",
+      member_phone: "+84912345678",
+    });
+
+    render(<SharePinPage />);
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
+    });
+    typePin(screen, "123456");
+    fireEvent.click(screen.getByTestId("pin-submit"));
+
+    await waitFor(() => {
       expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/dashboard");
     });
     expect(mockToastSuccess).toHaveBeenCalledWith("Welcome back.");
+  });
+
+  it("stores the signed-in phone so the registration can pick it up", async () => {
+    // The phone is the merge key: the account the member creates must
+    // carry it, or the backend links a different row.
+    mockGhostLogin.mockResolvedValueOnce({
+      access_token: "AT",
+      refresh_token: "RT",
+      user_id: null,
+      member_id: "m-1",
+      tenant_id: "tenant-42",
+      member_name: "Bob",
+      member_phone: "+84912345678",
+    });
+
+    render(<SharePinPage />);
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
+    });
+    typePin(screen, "123456");
+    fireEvent.click(screen.getByTestId("pin-submit"));
+
+    await waitFor(() => {
+      expect(getPendingClaim()?.phone).toBe("0912345678");
+    });
+    expect(getPendingClaim()?.name).toBe("Bob");
+    expect(getPendingClaim()?.tenantId).toBe("tenant-42");
   });
 
   it("falls back to localStorage share_token when URL omits it", async () => {
@@ -173,8 +244,8 @@ describe("/share/pin — ghost-PIN login", () => {
     });
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "111111");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -192,8 +263,8 @@ describe("/share/pin — ghost-PIN login", () => {
     mockGhostLogin.mockRejectedValueOnce(new ApiError(401, "invalid_pin"));
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -211,8 +282,8 @@ describe("/share/pin — ghost-PIN login", () => {
     mockGhostLogin.mockRejectedValueOnce(new ApiError(423, "locked"));
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -225,9 +296,9 @@ describe("/share/pin — ghost-PIN login", () => {
     expect(
       (screen.getByTestId("pin-input-0") as HTMLInputElement).disabled,
     ).toBe(true);
-    expect(
-      (screen.getByTestId("pin-member-id") as HTMLInputElement).disabled,
-    ).toBe(true);
+    expect((screen.getByTestId("pin-phone") as HTMLInputElement).disabled).toBe(
+      true,
+    );
   });
 
   it("toasts slow-down on 429 rate_limited", async () => {
@@ -235,8 +306,8 @@ describe("/share/pin — ghost-PIN login", () => {
     mockGhostLogin.mockRejectedValueOnce(new ApiError(429, "rate_limited"));
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -253,8 +324,8 @@ describe("/share/pin — ghost-PIN login", () => {
     mockGhostLogin.mockRejectedValueOnce(new ApiError(400, "pin_required"));
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -271,8 +342,8 @@ describe("/share/pin — ghost-PIN login", () => {
     mockGhostLogin.mockRejectedValueOnce(new ApiError(403, "archived"));
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -288,8 +359,8 @@ describe("/share/pin — ghost-PIN login", () => {
     mockGhostLogin.mockRejectedValueOnce(new Error("socket hang up"));
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -326,8 +397,8 @@ describe("/share/pin — ghost-PIN login", () => {
     );
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -346,8 +417,8 @@ describe("/share/pin — ghost-PIN login", () => {
     );
 
     render(<SharePinPage />);
-    fireEvent.change(screen.getByTestId("pin-member-id"), {
-      target: { value: "m-1" },
+    fireEvent.change(screen.getByTestId("pin-phone"), {
+      target: { value: "0912345678" },
     });
     typePin(screen, "000000");
     fireEvent.click(screen.getByTestId("pin-submit"));
@@ -372,6 +443,36 @@ describe("/share/pin — ghost-PIN login", () => {
     expect(
       (screen.getByTestId("pin-member-id") as HTMLInputElement).value,
     ).toBe("m-9");
+    navSpy.mockRestore();
+  });
+
+  it("posts member_id (not phone) on a legacy ?member_id= link", async () => {
+    const Nav = await import("next/navigation");
+    const navSpy = jest
+      .spyOn(Nav, "useSearchParams")
+      .mockReturnValue(
+        new URLSearchParams("share_token=URL-TOKEN&member_id=m-9"),
+      );
+
+    mockGhostLogin.mockResolvedValueOnce({
+      access_token: "AT",
+      refresh_token: "RT",
+      member_id: "m-9",
+      member_name: "Bob",
+      member_phone: "+84912345678",
+    });
+
+    render(<SharePinPage />);
+    typePin(screen, "123456");
+    fireEvent.click(screen.getByTestId("pin-submit"));
+
+    await waitFor(() => {
+      expect(mockGhostLogin).toHaveBeenCalledWith({
+        share_token: "URL-TOKEN",
+        member_id: "m-9",
+        pin: "123456",
+      });
+    });
     navSpy.mockRestore();
   });
 });

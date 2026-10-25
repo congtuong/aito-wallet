@@ -4,7 +4,12 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/cash-out/context/auth";
-import { ApiError } from "@/lib/api";
+import { ApiError, getAccessToken } from "@/lib/api";
+import {
+  clearPendingClaim,
+  getPendingClaim,
+  type PendingClaim,
+} from "@/lib/context/storage";
 import { Button } from "@/components/members/ui/button";
 import { Input } from "@/components/settings/ui/input";
 import { Label } from "@/components/settings/ui/label";
@@ -49,8 +54,36 @@ function RegisterPageInner() {
   const [code, setCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  // The member who signed in with a PIN is waiting here to create an
+  // account. The phone they signed in with is the key the backend links
+  // their ghost row by, so it is prefilled — the account must carry the
+  // same number or the merge does not happen.
+  const [pendingClaim, setPendingClaim] = useState<PendingClaim | null>(null);
+  // The number the account has to carry for the merge to happen. Null
+  // when the member signed in through a legacy link and the row has no
+  // phone on file — nothing to merge against, so the field stays optional.
+  const claimPhone = pendingClaim?.phone || "";
 
   const stepRef = useRef<HTMLDivElement | null>(null);
+
+  // Prefill from the pending claim: a member who signed in with a PIN
+  // lands here to create an account, and the account must carry the same
+  // phone they signed in with — the backend links their ghost row to the
+  // new account by that number.
+  useEffect(() => {
+    // The claim only belongs to the group the member signed in against —
+    // it must never leak into an unrelated signup.
+    if (!hasShareContext) return;
+    const claim = getPendingClaim();
+    if (!claim) return;
+    if (claim.tenantId && claim.tenantId !== tenantId) {
+      clearPendingClaim();
+      return;
+    }
+    setPendingClaim(claim);
+    setPhone((current) => current || claim.phone || "");
+    setName((current) => current || claim.name || "");
+  }, [hasShareContext, tenantId]);
 
   // Animate the active step container on every step change: form ↔ code.
   useEffect(() => {
@@ -138,8 +171,16 @@ function RegisterPageInner() {
         share_token: shareToken ?? undefined,
         tenant_id: tenantId ?? undefined,
         pin: pin || undefined,
+        // The token the PIN sign-in minted. It proves the caller is the
+        // member the portal identified, so the backend hands that
+        // member's row over to this account — including a row with no
+        // phone on file, which the phone match cannot find.
+        ghost_token: pendingClaim ? (getAccessToken() ?? undefined) : undefined,
       });
       toast.success(t("auth.success.register"));
+      // The account exists now and the ghost row is linked to it — the
+      // pending claim has done its job.
+      clearPendingClaim();
       router.refresh();
       if (shareToken && tenantId && response.tenant_id && response.member_id) {
         router.push(`/t/${response.tenant_id}/telegram-link`);
@@ -242,7 +283,10 @@ function RegisterPageInner() {
 
           {hasShareContext ? (
             <div className="space-y-2">
-              <Label htmlFor="phone">{t("auth.field.phoneNumber")}</Label>
+              <Label htmlFor="phone">
+                {t("auth.field.phoneNumber")}
+                {claimPhone ? " *" : ""}
+              </Label>
               <Input
                 id="phone"
                 type="tel"
@@ -251,6 +295,7 @@ function RegisterPageInner() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 disabled={isSubmitting}
+                required={!!claimPhone}
                 className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
                 data-testid="register-phone"
                 aria-describedby="register-phone-help"
@@ -259,7 +304,9 @@ function RegisterPageInner() {
                 id="register-phone-help"
                 className="text-xs text-muted-foreground"
               >
-                {t("auth.register.phoneHelp")}
+                {claimPhone
+                  ? t("auth.register.phonePrefilled")
+                  : t("auth.register.phoneHelp")}
               </p>
             </div>
           ) : null}

@@ -104,6 +104,47 @@ def test_the_groups_guess_budget_holds_across_members(
     assert login.json()["detail"] == "rate_limited"
 
 
+def test_a_member_changes_their_own_pin_and_uses_the_new_one(
+    api_client: httpx.Client,
+    seeder: Seeder,
+) -> None:
+    """The PIN is the member's to change — and the new one is the one that works.
+
+    Proves the whole loop over plain HTTP: sign in with the old PIN,
+    change it, sign in with the new one, and the old one stops working.
+    """
+    tenant = seeder.create_tenant(label="pin-change")
+    ghost = seeder.add_ghost(tenant.tenant_id, name="Ghost Pin", pin=GHOST_PIN)
+
+    login = _login_by_phone(api_client, tenant.share_token, ghost.phone, GHOST_PIN)
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    # Without the current PIN, the change is refused.
+    refused = api_client.post(
+        f"/api/tenants/{tenant.tenant_id}/members/me/pin",
+        headers=headers,
+        json={"pin": "654321"},
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == "current_pin_required"
+
+    # With it, the PIN is changed.
+    changed = api_client.post(
+        f"/api/tenants/{tenant.tenant_id}/members/me/pin",
+        headers=headers,
+        json={"pin": "654321", "current_pin": GHOST_PIN},
+    )
+    assert changed.status_code == 200, changed.text
+
+    # The new PIN signs in; the old one no longer does.
+    with_new = _login_by_phone(api_client, tenant.share_token, ghost.phone, "654321")
+    assert with_new.status_code == 200, with_new.text
+    with_old = _login_by_phone(api_client, tenant.share_token, ghost.phone, GHOST_PIN)
+    assert with_old.status_code == 401, with_old.text
+    assert with_old.json()["detail"] == "invalid_pin"
+
+
 def test_a_legacy_per_member_link_still_signs_in(
     api_client: httpx.Client,
     seeder: Seeder,

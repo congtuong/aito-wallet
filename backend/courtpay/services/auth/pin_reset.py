@@ -32,6 +32,10 @@ class MemberNotFoundError(PinResetError):
     pass
 
 
+class InvalidPinError(PinResetError):
+    """The PIN is not six digits."""
+
+
 class PinResetService:
     def __init__(self, db: AsyncSession, cache: CacheService | None = None):
         self.db = db
@@ -45,14 +49,52 @@ class PinResetService:
         actor_member_id: uuid.UUID,
         actor_user_id: uuid.UUID | None = None,
     ) -> str:
+        """Issue a fresh, random PIN for the member.
+
+        The plaintext is returned to the caller, who hands it to the
+        member out of band. See ``set_pin`` for what happens to the row.
+        """
+        # 6-digit PIN via secrets.SystemRandom (non-bias-prone). Zero-pad
+        # so leading zeros survive the str round-trip.
+        new_pin = f"{secrets.randbelow(1_000_000):06d}"
+        await self.set_pin(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            pin=new_pin,
+            actor_member_id=actor_member_id,
+            actor_user_id=actor_user_id,
+            action="pin_reset",
+        )
+        return new_pin
+
+    async def set_pin(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        pin: str,
+        actor_member_id: uuid.UUID,
+        actor_user_id: uuid.UUID | None = None,
+        action: str = "pin_set",
+    ) -> None:
+        """Set the member's PIN to *pin*.
+
+        The PIN is the member's credential at the group's shared link:
+        they type their phone number and this PIN to sign in. Setting it
+        for the first time gives a member who has no account a way in;
+        setting it again replaces the old one.
+
+        The row's ``auth_version`` is bumped, so any session minted
+        against the old PIN stops working — a changed PIN must not leave
+        the previous holder signed in.
+        """
+        if not isinstance(pin, str) or not pin.isdigit() or len(pin) != 6:
+            raise InvalidPinError("PIN must be exactly 6 digits")
+
         member = await self.member_repo.get_by_id(member_id)
         if member is None or member.tenant_id != tenant_id:
             raise MemberNotFoundError("Member not found")
 
-        # 6-digit PIN via secrets.SystemRandom (non-bias-prone). Zero-pad
-        # so leading zeros survive the str round-trip.
-        new_pin = f"{secrets.randbelow(1_000_000):06d}"
-        member.pin_hash = hash_password(new_pin)
+        member.pin_hash = hash_password(pin)
         member.pin_disabled_at = None
         member.auth_version = (member.auth_version or 0) + 1
         await self.db.flush()
@@ -75,7 +117,7 @@ class PinResetService:
             session=self.db,
             tenant_id=tenant_id,
             member_id=actor_member_id,
-            action="pin_reset",
+            action=action,
             entity_type="member",
             entity_id=member.id,
             changes={
@@ -83,4 +125,3 @@ class PinResetService:
                 "actor_user_id": str(actor_user_id) if actor_user_id else None,
             },
         )
-        return new_pin

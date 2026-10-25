@@ -11,6 +11,7 @@ Handles user registration and login. On registration, creates a `User` record an
 |------|-------------|
 | `service.py` | `AuthService` with `register(email, password, name, phone)` and `login(email, password)` methods. Register hashes the password, creates User, and links ghost members. Login verifies password and returns JWT token |
 | `ghost_login.py` | `GhostLoginService` — PIN auth for the ghost portal. The member is identified by their **phone number** (the one they gave the group; the admin reads it off the member list) or, for the legacy per-member links still in group chats, by `member_id`. A phone resolves only inside the tenant the share token names, so one shared link serves the whole group. Three limits: 5 wrong PINs / 15 min per `(member_id, ip)`, 10 wrong / 24 h per member (locks the member), and 20 wrong / 15 min per `(tenant_id, ip)` — the **group** budget, which is what makes one shared link safe |
+| `pin_reset.py` | `PinResetService` — the member's sign-in PIN. `reset` issues a random six digits (the admin hands it over out of band); `set_pin` sets chosen digits. Both hash with bcrypt, clear `pin_disabled_at`, bump `auth_version` (so a session made against the old PIN stops working) and clear the lockout counters |
 | `verification_codes.py` | The two-step registration. `verify_code` resolves the access token the PIN sign-in minted (`ghost_token`) to the member it proves, and the join takes that member's row over to the new account — the only way to reach a row with no phone on file |
 | `__init__.py` | Package init |
 

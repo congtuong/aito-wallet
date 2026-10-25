@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.auth.password import verify_password
 from courtpay.database import get_db
 from courtpay.schemas.member import (
     MemberCreate,
@@ -12,8 +13,10 @@ from courtpay.schemas.member import (
     MemberResponse,
     MemberUpdate,
     ResetPinResponse,
+    SetPinRequest,
 )
 from courtpay.services.auth.pin_reset import (
+    InvalidPinError,
     MemberNotFoundError,
     PinResetService,
 )
@@ -221,6 +224,103 @@ async def remove_member(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+def _pin_matches(pin_hash: str | None, candidate: str | None) -> bool:
+    """True when *candidate* is the member's current PIN.
+
+    A malformed hash or a non-string candidate is a mismatch, never an
+    exception — a wrong PIN must not read as a server error.
+    """
+    if not pin_hash or not candidate:
+        return False
+    try:
+        return verify_password(candidate, pin_hash)
+    except (ValueError, TypeError):
+        return False
+
+
+@router.post("/me/pin")
+async def set_my_pin(
+    tenant_id: uuid.UUID,
+    data: SetPinRequest,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set, initialize or change **your own** sign-in PIN.
+
+    The PIN is what you type at the group's shared link, together with
+    your phone number. Setting it for the first time gives you a way in
+    without an account; setting it again replaces the old one.
+
+    When you already have a PIN, the current one is required: changing a
+    credential requires knowing the old one. Without it, whoever holds
+    your session could quietly take the PIN over.
+    """
+    if current_member.pin_hash:
+        if not data.current_pin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="current_pin_required",
+            )
+        if not _pin_matches(current_member.pin_hash, data.current_pin):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="invalid_current_pin",
+            )
+
+    service = PinResetService(db)
+    try:
+        await service.set_pin(
+            tenant_id=tenant_id,
+            member_id=current_member.id,
+            pin=data.pin,
+            actor_member_id=current_member.id,
+            actor_user_id=current_member.user_id,
+        )
+    except InvalidPinError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        )
+    except MemberNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+        )
+    return {"ok": True}
+
+
+@router.post("/{member_id}/set-pin")
+async def set_member_pin(
+    tenant_id: uuid.UUID,
+    member_id: uuid.UUID,
+    data: SetPinRequest,
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Set a chosen PIN for *member_id*. Admin-only.
+
+    The admin picks the six digits — for a member who asks for a
+    specific one. ``POST /{member_id}/reset-pin`` issues a random one
+    instead.
+    """
+    service = PinResetService(db)
+    try:
+        await service.set_pin(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            pin=data.pin,
+            actor_member_id=admin_member.id,
+            actor_user_id=admin_member.user_id,
+        )
+    except InvalidPinError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        )
+    except MemberNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+        )
+    return {"ok": True}
 
 
 @router.post(

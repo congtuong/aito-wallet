@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 from sqlalchemy.pool import NullPool  # noqa: E402
 
 from courtpay.auth.password import hash_password  # noqa: E402
+from courtpay.utils.phone import to_e164  # noqa: E402
 from courtpay.models.activity_log import ActivityLog  # noqa: E402
 from courtpay.models.notification import Notification  # noqa: E402
 from courtpay.models.tenant import Tenant  # noqa: E402
@@ -188,10 +189,12 @@ class Seeder:
         if phone is None:
             # A real, unique phone in the default region (VN) — the
             # identifier the member types at the group's shared link.
-            # Digits, not hex: a phone that does not parse would be stored
-            # raw and would not match the normalised form an account
-            # carries.
-            phone = f"09{uuid.uuid4().int % 100_000_000:08d}"
+            # The prefix is fixed to an allocated range: a number outside
+            # one does not parse, and an unparseable phone is stored as
+            # NULL — the member would then have no phone to sign in with.
+            phone = f"0912{uuid.uuid4().int % 1_000_000:06d}"
+            while to_e164(phone) is None:
+                phone = f"0912{uuid.uuid4().int % 1_000_000:06d}"
 
         async def _create(session: Any) -> str:
             session.add(

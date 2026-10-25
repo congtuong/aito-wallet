@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from courtpay.schemas.phone import PhoneStr
 
@@ -70,6 +70,26 @@ class MemberCreateResponse(MemberResponse):
     """
 
     pin: str | None = None
+
+
+class SetPinRequest(BaseModel):
+    """Body for setting a member's sign-in PIN.
+
+    ``pin`` is the six-digit PIN the member will type at the group's
+    shared link. ``current_pin`` is required when the member already has
+    a PIN: changing a credential requires knowing the old one.
+    """
+
+    pin: str
+    current_pin: str | None = None
+
+    @field_validator("pin")
+    @classmethod
+    def _six_digits(cls, value: str) -> str:
+        """The PIN is six digits — the same rule the tenant invite PIN uses."""
+        if not value.isdigit() or len(value) != 6:
+            raise ValueError("PIN must be exactly 6 digits")
+        return value
 
 
 class ResetPinResponse(BaseModel):

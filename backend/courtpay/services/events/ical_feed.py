@@ -15,11 +15,11 @@ import uuid
 from datetime import datetime, timezone
 
 from icalendar import Calendar, Event as IcalEvent
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.event import Event
-from courtpay.models.tenant import Tenant
+from courtpay.models.tenant import Tenant, share_token_clauses
 
 
 def _ical_event(event: Event, stamp: datetime) -> IcalEvent:
@@ -73,13 +73,12 @@ class IcalFeedService:
         A token that is not a UUID matches nothing: the caller turns that
         into the same 401 as a wrong token.
         """
-        try:
-            token_uuid = uuid.UUID(share_token)
-        except (ValueError, AttributeError, TypeError):
+        clauses = share_token_clauses(share_token)
+        if not clauses:
             return None
         stmt = select(Tenant).where(
             Tenant.id == tenant_id,
-            Tenant.share_token == token_uuid,
+            or_(*clauses),
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()

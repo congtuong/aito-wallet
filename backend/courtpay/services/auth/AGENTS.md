@@ -10,6 +10,7 @@ Handles user registration and login. On registration, creates a `User` record an
 | File | Description |
 |------|-------------|
 | `service.py` | `AuthService` with `register(email, password, name, phone)` and `login(email, password)` methods. Register hashes the password, creates User, and links ghost members. Login verifies password and returns JWT token |
+| `ghost_login.py` | `GhostLoginService` — PIN auth for the ghost portal. The member is identified by their **phone number** (the one they gave the group; the admin reads it off the member list) or, for the legacy per-member links still in group chats, by `member_id`. A phone resolves only inside the tenant the share token names, so one shared link serves the whole group. Three limits: 5 wrong PINs / 15 min per `(member_id, ip)`, 10 wrong / 24 h per member (locks the member), and 20 wrong / 15 min per `(tenant_id, ip)` — the **group** budget, which is what makes one shared link safe |
 | `__init__.py` | Package init |
 
 ## For AI Agents

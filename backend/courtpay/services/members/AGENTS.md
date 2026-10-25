@@ -10,6 +10,7 @@ Manages tenant members within a badminton group. Supports two member types: ghos
 | File | Description |
 |------|-------------|
 | `service.py` | `MemberService` — add ghost member (name, phone), list members by tenant, edit member profile, link ghost to user account. Validates tenant membership |
+| — | the member's **phone** is their identifier: what they type at the group's shared portal link, and what links a ghost row to the account they create on first sign-in. It is required when a member is added, and unique inside a tenant (service guard + a partial unique index) |
 | `balance.py` | `recalculate(session, member_id) -> int` — recomputes balance from scratch: `+ verified_payments + cash_outs_paid - shares_in_closed_cash_outs - transfers_received + transfers_sent`. Updates member.balance and flushes |
 | `__init__.py` | Package init |
 

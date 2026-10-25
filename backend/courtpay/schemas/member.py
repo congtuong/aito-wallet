@@ -16,7 +16,10 @@ class MemberCreate(BaseModel):
     """
 
     name: str
-    phone: PhoneStr = None
+    # Required. The phone is the member's identifier: it is what they
+    # type at the group's shared portal link, and it is what links a
+    # ghost row to the account they create on first sign-in.
+    phone: PhoneStr
     role: str = "member"
     user_id: uuid.UUID | None = None
 

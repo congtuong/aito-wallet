@@ -9,6 +9,13 @@ Security model:
 
 - 5 wrong PINs / 15 min per ``(member_id, ip)`` → 429.
 - 10 wrong PINs / 24 h per ``member_id`` → ``pin_disabled_at`` set, 423.
+- 20 wrong PINs / 15 min per ``(tenant_id, ip)`` → 429. This is the
+  **tenant-wide** bound: the group shares one link, so without it an
+  attacker holding that link could sweep the group's members, each with its
+  own fresh 5-try budget. It is checked *before* the per-member window,
+  because it is the outer bound. It is deliberately **not** reset by a
+  successful login — otherwise an attacker with one member's PIN could
+  clear the budget at will and keep guessing the others.
 - Every attempt (success + failure variant) → ``ghost_login`` audit row.
 - JWT carries ``tenant_id``, ``member_id``, ``member_auth_version``,
   ``ghost=True``; the dep verifies all three on every member-scoped
@@ -31,21 +38,29 @@ from datetime import timedelta
 
 import bcrypt
 import jwt
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.auth.jwt import create_token
 from courtpay.config import settings
+from courtpay.models.tenant import Tenant, share_token_clauses
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.cache.service import CacheService, InMemoryCacheService
 from courtpay.shared.activity import log_activity
 from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.shared.time import now_naive_utc
+from courtpay.utils.phone import normalize_or_none
 
 
 RATE_LIMIT_ATTEMPTS = 5
 RATE_LIMIT_WINDOW = timedelta(minutes=15)
 LOCKOUT_ATTEMPTS = 10
 LOCKOUT_WINDOW = timedelta(hours=24)
+# The tenant-wide bound on wrong PINs. It exists because the group shares
+# ONE link: without it, the per-member window would let an attacker try
+# 5 PINs on every member of the group, unbounded by the group's size.
+TENANT_RATE_LIMIT_ATTEMPTS = 20
+TENANT_RATE_LIMIT_WINDOW = timedelta(minutes=15)
 
 
 class GhostLoginError(Exception):
@@ -70,6 +85,16 @@ class _SlidingWindow:
 
 def _rl_key(member_id: uuid.UUID, ip: str) -> str:
     return f"ghost:rl:{member_id}:{ip}"
+
+
+def _tenant_rl_key(tenant_id: uuid.UUID, ip: str) -> str:
+    """The tenant-wide guess budget for one client.
+
+    The group shares one portal link, so the per-member window alone would
+    let a caller try five PINs on *every* member of the group. This is the
+    outer bound.
+    """
+    return f"ghost:rl:tenant:{tenant_id}:{ip}"
 
 
 def _lock_key(member_id: uuid.UUID) -> str:
@@ -153,24 +178,33 @@ class GhostLoginService:
         self,
         *,
         share_token: str,
-        member_id: uuid.UUID,
         pin: str,
         ip: str,
         user_agent: str,
+        phone: str | None = None,
+        member_id: uuid.UUID | None = None,
     ) -> dict:
-        member = await self.member_repo.get_by_id(member_id)
+        member = await self._resolve_member(
+            share_token=share_token,
+            phone=phone,
+            member_id=member_id,
+        )
         if member is None:
-            # Caller-supplied member_id that doesn't resolve — skip the
+            # Caller-supplied identifier that doesn't resolve — skip the
             # audit row (no tenant anchor). Surface the same code so the
             # rate-limiter can't be used to fingerprint valid member ids.
             raise GhostLoginError("invalid_pin")
 
         await self._reject_inactive_member(member, ip, user_agent)
+        await self._enforce_tenant_rate_limit(member, ip, user_agent)
         await self._enforce_rate_limit(member, ip, user_agent)
         await self._verify_pin(member, pin, ip, user_agent)
         await self._check_share_token(member, share_token, ip, user_agent)
 
-        # Success path resets sliding windows.
+        # Success resets this member's own sliding window and lockout. It
+        # deliberately does NOT reset the tenant-wide window: that one is
+        # the group's budget, and clearing it on any success would let
+        # someone holding one member's PIN keep sweeping the rest.
         await _sliding_window_reset(self.cache, _rl_key(member.id, ip))
         await _sliding_window_reset(self.cache, _lock_key(member.id))
         await self._audit(member, ip, user_agent, "success")
@@ -207,7 +241,73 @@ class GhostLoginService:
             "tenant_id": str(member.tenant_id),
             "member_id": str(member.id),
             "user_id": str(member.user_id) if member.user_id else None,
+            # What the portal needs to take the member into account
+            # creation: the phone the account must carry, so the ghost row
+            # is linked to it by the merge, and the name to prefill.
+            "member_name": member.name,
+            "member_phone": member.phone,
         }
+
+    async def _resolve_member(
+        self,
+        *,
+        share_token: str,
+        phone: str | None,
+        member_id: uuid.UUID | None,
+    ) -> TenantMember | None:
+        """Find the member a sign-in attempt refers to.
+
+        Two identifiers, two resolution paths:
+
+        - **``phone``** — the group's shared link. The member types the
+          number they gave the group; the admin reads it off the member
+          list. It is resolved *inside the tenant the share token names*,
+          so a wrong token resolves no member at all and costs the
+          caller nothing.
+        - **``member_id``** — a legacy per-member link, still in group
+          chats. It resolves globally, and the share token is checked
+          afterwards (after the PIN, so a wrong token cannot be used to
+          probe which member ids exist).
+
+        The phone is matched the way it is stored: canonical E.164. The
+        member types ``0912345678``, the row holds ``+84912345678``, so
+        both the normalised form and the raw form are tried — the same
+        pair of forms ``_assert_phone_available`` compares.
+
+        Returns ``None`` when the identifier does not resolve — the caller
+        turns that into ``invalid_pin``, the same code a wrong PIN gets,
+        so neither space can be enumerated by error type.
+        """
+        if phone:
+            tenant = await self._tenant_by_share_token(share_token)
+            if tenant is None:
+                return None
+            normalized = normalize_or_none(phone)
+            trimmed = phone.strip()
+            clauses = [TenantMember.phone == normalized]
+            if trimmed and trimmed != normalized:
+                clauses.append(TenantMember.phone == trimmed)
+            result = await self.db.execute(
+                select(TenantMember).where(
+                    TenantMember.tenant_id == tenant.id,
+                    TenantMember.archived_at.is_(None),
+                    or_(*clauses),
+                )
+            )
+            return result.scalars().first()
+
+        if member_id is not None:
+            return await self.member_repo.get_by_id(member_id)
+
+        return None
+
+    async def _tenant_by_share_token(self, share_token: str) -> Tenant | None:
+        """The tenant a share token names, if any."""
+        clauses = share_token_clauses(share_token)
+        if not clauses:
+            return None
+        result = await self.db.execute(select(Tenant).where(or_(*clauses)))
+        return result.scalar_one_or_none()
 
     async def _reject_inactive_member(
         self, member: TenantMember, ip: str, user_agent: str
@@ -224,6 +324,26 @@ class GhostLoginService:
         if not member.pin_hash:
             await self._audit(member, ip, user_agent, "pin_required")
             raise GhostLoginError("pin_required")
+
+    async def _enforce_tenant_rate_limit(
+        self, member: TenantMember, ip: str, user_agent: str
+    ) -> None:
+        """Sliding window per (tenant_id, ip). 20 wrong / 15min → 429.
+
+        This is the group's own budget. It is checked before the
+        per-member window because it is the outer bound: with one shared
+        link, the per-member window alone would let a caller try five PINs
+        on every member of the group, and nothing would stop the sweep
+        except the size of the group.
+        """
+        tenant_count = await _sliding_window_count(
+            self.cache,
+            _tenant_rl_key(member.tenant_id, ip),
+            int(TENANT_RATE_LIMIT_WINDOW.total_seconds()),
+        )
+        if tenant_count >= TENANT_RATE_LIMIT_ATTEMPTS:
+            await self._audit(member, ip, user_agent, "rate_limited")
+            raise GhostLoginError("rate_limited")
 
     async def _enforce_rate_limit(
         self, member: TenantMember, ip: str, user_agent: str
@@ -252,6 +372,13 @@ class GhostLoginService:
                 self.cache,
                 _rl_key(member.id, ip),
                 int(RATE_LIMIT_WINDOW.total_seconds()),
+            )
+            # The group's budget moves too — this is the attempt that the
+            # tenant-wide window counts.
+            await _sliding_window_append(
+                self.cache,
+                _tenant_rl_key(member.tenant_id, ip),
+                int(TENANT_RATE_LIMIT_WINDOW.total_seconds()),
             )
             lockout_count = await _sliding_window_append(
                 self.cache,

@@ -111,6 +111,7 @@ class SeededGhost:
     member_id: str
     name: str
     pin: str | None
+    phone: str
 
 
 class Seeder:
@@ -184,6 +185,13 @@ class Seeder:
     ) -> SeededGhost:
         """Create a PIN-only member (``user_id IS NULL``) in *tenant_id*."""
         member_id = uuid.uuid4()
+        if phone is None:
+            # A real, unique phone in the default region (VN) — the
+            # identifier the member types at the group's shared link.
+            # Digits, not hex: a phone that does not parse would be stored
+            # raw and would not match the normalised form an account
+            # carries.
+            phone = f"09{uuid.uuid4().int % 100_000_000:08d}"
 
         async def _create(session: Any) -> str:
             session.add(
@@ -208,7 +216,7 @@ class Seeder:
             return str(member_id)
 
         created = self._database.run(_create)
-        return SeededGhost(member_id=created, name=name, pin=pin)
+        return SeededGhost(member_id=created, name=name, pin=pin, phone=phone)
 
     def cleanup(self) -> None:
         """Delete every row this seeder created, leaving other rows alone."""

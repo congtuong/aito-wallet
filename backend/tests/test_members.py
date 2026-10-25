@@ -261,7 +261,8 @@ async def test_created_ghost_can_authenticate_with_the_returned_pin(
     client = _client(db_session, admin)
     async with client:
         response = await client.post(
-            f"/api/tenants/{tenant.id}/members", json={"name": "Ghost Player"}
+            f"/api/tenants/{tenant.id}/members",
+            json={"name": "Ghost Player", "phone": "+84900333000"},
         )
     app.dependency_overrides.clear()
 
@@ -287,7 +288,11 @@ async def test_create_member_with_user_id_links_the_account(db_session: AsyncSes
     async with client:
         response = await client.post(
             f"/api/tenants/{tenant.id}/members",
-            json={"name": "Linked Player", "user_id": str(user.id)},
+            json={
+                "name": "Linked Player",
+                "phone": "+84900444000",
+                "user_id": str(user.id),
+            },
         )
     app.dependency_overrides.clear()
 
@@ -346,7 +351,11 @@ async def test_create_member_rejects_user_already_in_tenant(db_session: AsyncSes
     async with client:
         response = await client.post(
             f"/api/tenants/{tenant.id}/members",
-            json={"name": "Again", "user_id": str(user.id)},
+            json={
+                "name": "Again",
+                "phone": "+84900555000",
+                "user_id": str(user.id),
+            },
         )
     app.dependency_overrides.clear()
 

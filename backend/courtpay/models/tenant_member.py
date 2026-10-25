@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String, DateTime
+import sqlalchemy as sa
+from sqlalchemy import ForeignKey, Index, Integer, String, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 
 from courtpay.models.base import Base, BaseMixin, PhoneNormalizedMixin
@@ -9,6 +10,24 @@ from courtpay.models.base import Base, BaseMixin, PhoneNormalizedMixin
 
 class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
     __tablename__ = "tenant_members"
+
+    # The phone is the member's identifier: it is what they type at the
+    # group's shared portal link, and it is what links a ghost row to the
+    # account they create on first sign-in. It must therefore identify one
+    # member inside a tenant — the same rule the service enforces, made
+    # airtight at the database so a race cannot create two members a
+    # reader cannot tell apart. Archived members are excluded: the service
+    # guard only covers active ones too.
+    __table_args__ = (
+        Index(
+            "uq_tenant_members_tenant_phone",
+            "tenant_id",
+            "phone",
+            unique=True,
+            postgresql_where=sa.text("archived_at IS NULL AND phone IS NOT NULL"),
+            sqlite_where=sa.text("archived_at IS NULL AND phone IS NOT NULL"),
+        ),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(

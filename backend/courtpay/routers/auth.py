@@ -218,10 +218,19 @@ async def ghost_login(
     service = GhostLoginService(session, cache=RedisCacheService(strict=True))
     ip = resolve_client_ip(request)
     ua = request.headers.get("user-agent", "unknown")
+    # A malformed member_id used to raise ValueError out of the handler —
+    # a 500 for what is really a bad credential. Parse it here and treat
+    # it as unresolvable, so it comes back as invalid_pin like any other
+    # unknown identifier.
+    try:
+        member_id = uuid.UUID(data.member_id) if data.member_id else None
+    except (ValueError, AttributeError, TypeError):
+        member_id = None
     try:
         result = await service.login(
             share_token=data.share_token,
-            member_id=uuid.UUID(data.member_id),
+            phone=data.phone,
+            member_id=member_id,
             pin=data.pin,
             ip=ip,
             user_agent=ua,
@@ -252,4 +261,6 @@ async def ghost_login(
         email=None,
         tenant_id=uuid.UUID(result["tenant_id"]),
         member_id=uuid.UUID(result["member_id"]),
+        member_name=result.get("member_name"),
+        member_phone=result.get("member_phone"),
     )

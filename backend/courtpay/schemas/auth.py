@@ -78,6 +78,10 @@ class AuthResponse(BaseModel):
     # ``/t/<tenantId>/dashboard`` without a follow-up ``/me`` call.
     tenant_id: uuid.UUID | None = None
     member_id: uuid.UUID | None = None
+    # The member a ghost belongs to: the name to prefill and the phone the
+    # account must carry, so the ghost row is linked to it by the merge.
+    member_name: str | None = None
+    member_phone: str | None = None
 
 
 class TokenRefreshRequest(BaseModel):
@@ -91,11 +95,25 @@ class GhostLoginRequest(BaseModel):
     because the caller already gated on it (e.g. via the share landing
     page). We accept it as-is so the JWT can carry the same context the
     caller has.
+
+    The member is identified two ways, and the group uses the first:
+
+    - ``phone`` — the number the member gave the group. It is resolved
+      inside the tenant the share token names.
+    - ``member_id`` — a legacy per-member link. Still accepted, because
+      those links are already in group chats.
     """
 
     share_token: str
-    member_id: str
+    phone: str | None = None
+    member_id: str | None = None
     pin: str
+
+    @model_validator(mode="after")
+    def _needs_an_identifier(self) -> "GhostLoginRequest":
+        if not self.phone and not self.member_id:
+            raise ValueError("phone or member_id is required")
+        return self
 
 
 class ForgotPasswordRequest(BaseModel):

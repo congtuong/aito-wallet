@@ -636,7 +636,9 @@ async def other_member(tenant, db_session):
     member = TenantMember(
         tenant_id=tenant.id,
         name="Other Member",
-        phone="0987654321",
+        # Distinct from the other member in this tenant: the phone is the
+        # member's identifier and is unique inside a tenant.
+        phone="0977777777",
         balance=0,
         role="member",
     )

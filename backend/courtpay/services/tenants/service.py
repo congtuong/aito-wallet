@@ -110,6 +110,7 @@ class TenantService:
         *,
         share_token: str | None = None,
         tenant_id: uuid.UUID | None = None,
+        ghost_member_id: uuid.UUID | None = None,
     ) -> TenantMember:
         """Join a tenant via invite code OR via share-token gating.
 
@@ -121,6 +122,11 @@ class TenantService:
           ``tenant.share_token``. Lets a brand-new user open
           ``/t/{tid}/share?share_token=…`` → onboard → register → be attached
           to the share tenant without ever learning the invite_code.
+
+        ``ghost_member_id`` is the member row a PIN sign-in at the shared
+        link proved the caller is. When it is given, that row is the one
+        the join takes over — including a row that has no phone on file,
+        which the phone match cannot find.
         """
         tenant = await self._resolve_join_tenant(
             invite_code=invite_code,
@@ -149,6 +155,16 @@ class TenantService:
             if linked_ghost is not None:
                 # Ghost row was linked; skip the create to avoid a
                 # duplicate (tenant_id, user_id) row pair.
+                return linked_ghost
+
+        if ghost_member_id is not None:
+            # The caller proved at the shared link that they are this
+            # member. Their row may carry no phone — the phone match
+            # above cannot see it — so the proven row is linked here.
+            linked_ghost = await self._merge_ghost_by_id(
+                tenant.id, user, ghost_member_id
+            )
+            if linked_ghost is not None:
                 return linked_ghost
 
         # No matching ghost — fresh member write.
@@ -200,31 +216,83 @@ class TenantService:
             raise ValueError("User not found")
         return user
 
-    async def _merge_ghost_for_phone(
+    async def _merge_ghost_by_id(
         self,
         tenant_id: uuid.UUID,
         user: User,
+        member_id: uuid.UUID,
     ) -> TenantMember | None:
-        """Find an active ghost row in ``tenant_id`` with the same E.164
-        phone and link it to ``user``. Returns the linked row or
-        ``None`` if no match.
+        """Link the exact ghost row a PIN sign-in proved the caller is.
 
-        The merge runs inside the caller's transaction; on rollback the
-        row's prior state is restored.
+        The phone match cannot see a row that carries no phone, and the
+        legacy per-member links are exactly those rows. The caller proves
+        the row with the access token the sign-in minted, so this links
+        that row and no other.
+
+        The row's phone is filled in from the account when it has none and
+        the number is free in this tenant — the phone is how the member is
+        identified at the shared link from then on.
+
+        Returns the linked row, or ``None`` when the id does not name an
+        active ghost row of this tenant.
         """
         from sqlalchemy import select
 
-        from courtpay.shared.activity import log_activity
-
         stmt = select(TenantMember).where(
+            TenantMember.id == member_id,
             TenantMember.tenant_id == tenant_id,
             TenantMember.user_id.is_(None),
-            TenantMember.phone == user.phone,
             TenantMember.archived_at.is_(None),
         )
         ghost = (await self.db.execute(stmt)).scalars().first()
         if ghost is None:
             return None
+
+        if ghost.phone is None and user.phone:
+            await self._claim_phone_for_ghost(tenant_id, ghost, user.phone)
+
+        return await self._link_ghost_to_user(
+            tenant_id=tenant_id,
+            ghost=ghost,
+            user=user,
+        )
+
+    async def _claim_phone_for_ghost(
+        self,
+        tenant_id: uuid.UUID,
+        ghost: TenantMember,
+        phone: str,
+    ) -> None:
+        """Give a phone-less ghost row the account's number, when it is free.
+
+        The phone is unique inside a tenant, so a number another member
+        already uses is left alone: the row keeps working through the
+        link it was created under.
+        """
+        from sqlalchemy import select
+
+        taken = await self.db.execute(
+            select(TenantMember.id).where(
+                TenantMember.tenant_id == tenant_id,
+                TenantMember.phone == phone,
+                TenantMember.archived_at.is_(None),
+                TenantMember.id != ghost.id,
+            )
+        )
+        if taken.scalar_one_or_none() is not None:
+            return
+        ghost.phone = phone
+        await self.db.flush()
+
+    async def _link_ghost_to_user(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        ghost: TenantMember,
+        user: User,
+    ) -> TenantMember:
+        """Hand a ghost row over to the account, and record the handover."""
+        from courtpay.shared.activity import log_activity
 
         ghost.user_id = user.id
         ghost.pin_hash = None
@@ -245,6 +313,36 @@ class TenantService:
             entity_id=ghost.id,
         )
         return ghost
+
+    async def _merge_ghost_for_phone(
+        self,
+        tenant_id: uuid.UUID,
+        user: User,
+    ) -> TenantMember | None:
+        """Find an active ghost row in ``tenant_id`` with the same E.164
+        phone and link it to ``user``. Returns the linked row or
+        ``None`` if no match.
+
+        The merge runs inside the caller's transaction; on rollback the
+        row's prior state is restored.
+        """
+        from sqlalchemy import select
+
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.user_id.is_(None),
+            TenantMember.phone == user.phone,
+            TenantMember.archived_at.is_(None),
+        )
+        ghost = (await self.db.execute(stmt)).scalars().first()
+        if ghost is None:
+            return None
+
+        return await self._link_ghost_to_user(
+            tenant_id=tenant_id,
+            ghost=ghost,
+            user=user,
+        )
 
     async def set_pin(
         self, tenant_id: uuid.UUID, pin: str, requester_member_id: uuid.UUID

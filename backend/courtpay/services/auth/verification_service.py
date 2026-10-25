@@ -78,6 +78,7 @@ class VerificationService(
         tenant_id: uuid.UUID | None,
         pin: str | None,
         phone: str | None,
+        ghost_member_id: uuid.UUID | None,
     ) -> tuple[User, uuid.UUID | None, uuid.UUID | None]:
         """Claim the code and optionally attach to a share-tenant.
 
@@ -95,6 +96,7 @@ class VerificationService(
                     tenant_id=tenant_id,
                     pin=pin,
                     phone=phone,
+                    ghost_member_id=ghost_member_id,
                 )
         except CodeInvalidError:
             raise
@@ -120,6 +122,7 @@ class VerificationService(
         tenant_id: uuid.UUID | None,
         pin: str | None,
         phone: str | None,
+        ghost_member_id: uuid.UUID | None,
     ) -> tuple[User, uuid.UUID | None, uuid.UUID | None]:
         """Claim the code, write the phone, optionally join a share-tenant."""
         claimed_id = await self._claim_code(email, code_hash, existing)
@@ -146,6 +149,7 @@ class VerificationService(
                 share_token=share_token,
                 tenant_id=tenant_id,
                 pin=pin,
+                ghost_member_id=ghost_member_id,
             )
             member_id = member.id
             joined_tenant_id = member.tenant_id

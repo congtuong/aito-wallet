@@ -145,6 +145,37 @@ def verify_token(token: str, expected_type: str = "access") -> dict:
     return payload
 
 
+def ghost_member_id_from_token(token: str | None) -> uuid.UUID | None:
+    """The member id a ghost's access token proves, when it is one.
+
+    A ghost access token is minted only after the member's PIN was
+    verified at the group's shared link, and it names that member. It is
+    the proof a registration carries that the caller is the member the
+    portal identified — the proof that lets the new account take over
+    that member's row instead of leaving it orphaned.
+
+    Returns ``None`` for anything that is not a ghost token: no token, a
+    token that does not verify, a token for a real account, or a token
+    without a member in it. A caller must treat ``None`` as "no claim",
+    never as an error.
+    """
+    if not token:
+        return None
+    try:
+        payload = verify_token(token, expected_type="access")
+    except Exception:
+        return None
+    if not payload.get("ghost"):
+        return None
+    member_id = payload.get("member_id")
+    if not member_id:
+        return None
+    try:
+        return uuid.UUID(str(member_id))
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 async def assert_refresh_not_revoked(payload: dict) -> None:
     """Raises InvalidTokenError if the refresh-token's jti is in the Redis
     denylist. Call this after `verify_token(token, expected_type="refresh")`

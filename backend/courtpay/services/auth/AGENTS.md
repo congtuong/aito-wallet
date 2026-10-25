@@ -11,12 +11,13 @@ Handles user registration and login. On registration, creates a `User` record an
 |------|-------------|
 | `service.py` | `AuthService` with `register(email, password, name, phone)` and `login(email, password)` methods. Register hashes the password, creates User, and links ghost members. Login verifies password and returns JWT token |
 | `ghost_login.py` | `GhostLoginService` — PIN auth for the ghost portal. The member is identified by their **phone number** (the one they gave the group; the admin reads it off the member list) or, for the legacy per-member links still in group chats, by `member_id`. A phone resolves only inside the tenant the share token names, so one shared link serves the whole group. Three limits: 5 wrong PINs / 15 min per `(member_id, ip)`, 10 wrong / 24 h per member (locks the member), and 20 wrong / 15 min per `(tenant_id, ip)` — the **group** budget, which is what makes one shared link safe |
+| `verification_codes.py` | The two-step registration. `verify_code` resolves the access token the PIN sign-in minted (`ghost_token`) to the member it proves, and the join takes that member's row over to the new account — the only way to reach a row with no phone on file |
 | `__init__.py` | Package init |
 
 ## For AI Agents
 
 ### Working In This Directory
-- Registration flow: hash password -> create User -> search TenantMember where `user_id IS NULL AND phone = user.phone` -> set `user_id` on matching ghosts.
+- Registration flow: hash password -> create User -> search TenantMember where `user_id IS NULL AND phone = user.phone` -> set `user_id` on matching ghosts. When the registration carries the token the PIN sign-in minted, the ghost row that token names is the one taken over — a row with no phone is invisible to the phone match.
 - Login flow: fetch User by email -> verify_password -> create_token -> return token.
 - This service does not have a `protocols.py` because it directly uses `app/auth/jwt.py` and `app/auth/password.py`.
 

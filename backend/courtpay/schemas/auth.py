@@ -41,6 +41,13 @@ class VerifyCodeRequest(BaseModel):
     share_token: str | None = None
     tenant_id: uuid.UUID | None = None
     pin: str | None = None
+    # The access token the member received when they signed in with their
+    # PIN at the group's shared link. It is the proof that they are the
+    # member the portal identified, so the registration can link their
+    # ghost row to the new account — including for a row that has no
+    # phone on file, which the phone match cannot find. A token that is
+    # not a ghost token is ignored.
+    ghost_token: str | None = None
 
     @model_validator(mode="after")
     def _passwords_match(self) -> "VerifyCodeRequest":

@@ -427,6 +427,7 @@ async def register_user_via_api(
     tenant_id: str | None = None,
     pin: str | None = None,
     phone: str | None = None,
+    ghost_token: str | None = None,
     monkeypatch=None,
 ) -> dict:
     """Two-step register helper for the email-verification flow.
@@ -462,6 +463,8 @@ async def register_user_via_api(
         verify_body["share_token"] = share_token
     if tenant_id is not None:
         verify_body["tenant_id"] = tenant_id
+    if ghost_token is not None:
+        verify_body["ghost_token"] = ghost_token
     if pin is not None:
         verify_body["pin"] = pin
     if phone is not None:

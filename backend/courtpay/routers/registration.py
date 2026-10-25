@@ -123,6 +123,7 @@ async def _claim_register_code(
             tenant_id=data.tenant_id,
             pin=data.pin,
             phone=data.phone,
+            ghost_token=data.ghost_token,
         )
     except (CodeInvalidError, CodeExpiredError, EmailAlreadyRegisteredError) as exc:
         raise HTTPException(

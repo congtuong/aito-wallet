@@ -17,7 +17,8 @@ Manages the core multi-tenant lifecycle: creating badminton groups (tenants), ge
 
 ### Working In This Directory
 - **Tenant creation**: Creates a `Tenant` record with a generated `invite_code`, then creates a `TenantMember` with `role="owner"` linking the creating user.
-- **Join flow**: Look up tenant by `invite_code` -> check user is not already a member -> create `TenantMember` with `role="member"`.
+- **Join flow**: Look up tenant by `invite_code` -> check user is not already a member -> take over the member's own row if there is one -> otherwise create `TenantMember` with `role="member"`.
+- **Ghost takeover**: a member who signed in with a PIN at the group's shared link has a row waiting for them. The join takes it over instead of creating a second row beside it: first by the phone the account carries (`_merge_ghost_for_phone`), and when the caller presents the access token the PIN sign-in minted, by that exact row (`_merge_ghost_by_id`) — which is the only way to reach a row with no phone on file. The handover clears the PIN and bumps `auth_version`, so the old ghost session stops working.
 - **Leave flow**: Remove the `TenantMember` record. May need to handle balance settlement (currently the member is simply removed).
 - **Invite code**: Generated at tenant creation. Can be regenerated for security.
 - No `protocols.py` — tenant operations are straightforward CRUD with no pluggable strategies.

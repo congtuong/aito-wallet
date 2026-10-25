@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timedelta
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
+from courtpay.auth.jwt import ghost_member_id_from_token
 from courtpay.auth.password import hash_password
 from courtpay.config import settings
 from courtpay.models.user import User
@@ -214,6 +215,7 @@ class VerificationCodesMixin:
         tenant_id: uuid.UUID | None = None,
         pin: str | None = None,
         phone: str | None = None,
+        ghost_token: str | None = None,
     ) -> tuple[User, RegisterJoinResult]:
         """Claim the verification code atomically.
 
@@ -236,6 +238,7 @@ class VerificationCodesMixin:
             tenant_id=tenant_id,
             pin=pin,
             phone=phone,
+            ghost_member_id=ghost_member_id_from_token(ghost_token),
         )
 
         await self._db.flush()

@@ -28,6 +28,9 @@ export const auth: Dictionary = {
   'auth.success.register': 'Registration successful!',
   'auth.error.loginFailed': 'Login failed',
   'auth.error.registerFailed': 'Registration failed',
+  'auth.error.emailTaken':
+    'That email already has an account.',
+  'auth.error.signInInstead': 'Sign in instead',
   'auth.error.emailNotVerified': 'Please verify your email to continue',
   'auth.error.codeInvalid': 'Wrong code',
   'auth.error.codeExpired': 'Code expired — please request a new one',

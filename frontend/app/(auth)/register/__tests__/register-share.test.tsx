@@ -47,6 +47,8 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "auth.validation.passwordMin": "Password must be 6+ chars",
         "auth.success.register": "Registered!",
         "auth.error.registerFailed": "Registration failed",
+        "auth.error.emailTaken": "That email already has an account.",
+        "auth.error.signInInstead": "Sign in instead",
         "auth.error.pinRequired": "PIN required",
         "auth.error.invalidShareToken": "Invalid share token",
         "auth.link.haveAccount": "Have an account?",
@@ -157,6 +159,25 @@ describe("/register — share context (share_token + tenant_id)", () => {
     await waitFor(() => {
       expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-1/telegram-link");
     });
+  });
+
+  it("offers the sign-in when the email already has an account", async () => {
+    // Registering an existing email cannot succeed — the account is
+    // already there. Saying so with a way in beats a raw error code.
+    const { ApiError } = await import("@/lib/api");
+    mockVerifyCode.mockRejectedValueOnce(new ApiError(401, "email_taken"));
+
+    render(<RegisterPage />);
+    await fillStep1AndAdvance();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("register-email-taken")).toHaveTextContent(
+        "That email already has an account.",
+      );
+    });
+    expect(screen.getByTestId("register-email-taken-login")).toHaveTextContent(
+      "Sign in instead",
+    );
   });
 
   it("reveals the PIN field when verifyCode returns 400 pin_required", async () => {

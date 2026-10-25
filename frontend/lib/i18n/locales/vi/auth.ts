@@ -28,6 +28,8 @@ export const auth: Dictionary = {
   'auth.success.register': 'Đăng ký thành công!',
   'auth.error.loginFailed': 'Đăng nhập thất bại',
   'auth.error.registerFailed': 'Đăng ký thất bại',
+  'auth.error.emailTaken': 'Email này đã có tài khoản.',
+  'auth.error.signInInstead': 'Đăng nhập thay thế',
   'auth.error.emailNotVerified': 'Vui lòng xác minh email để tiếp tục',
   'auth.error.codeInvalid': 'Mã không đúng',
   'auth.error.codeExpired': 'Mã đã hết hạn — vui lòng yêu cầu mã mới',

@@ -17,6 +17,13 @@ export const share: Record<string, string> = {
   'share.missingLinkDesc': 'Nhờ người gửi lại liên kết cho bạn.',
   'share.missingLinkCta': 'Về trang chủ',
   'share.openPin': 'Đăng nhập bằng PIN',
+  // Người đã có tài khoản: đường đăng nhập bằng mã PIN cần một mã PIN
+  // mà họ có thể chưa có, và đăng ký lại thì không được.
+  'share.openLogin': 'Đã có tài khoản? Đăng nhập',
+  // Nhóm có mã PIN mời sẽ yêu cầu mã đó trước khi cho vào.
+  'share.pin.groupPinLabel': 'Mã PIN mời của nhóm',
+  'share.joined': 'Bạn đã vào nhóm',
+  'share.joinFailed': 'Không thêm được bạn vào nhóm. Hãy thử lại.',
   'share.ctaOpen': 'Mở bảng điều khiển',
   'share.savedOnDevice': 'Đã lưu trên thiết bị — không cần giữ liên kết.',
   'share.pin.eyebrow': 'Đăng nhập',

@@ -59,6 +59,9 @@ function RegisterPageInner() {
   // their ghost row by, so it is prefilled — the account must carry the
   // same number or the merge does not happen.
   const [pendingClaim, setPendingClaim] = useState<PendingClaim | null>(null);
+  // The email already has an account — the form cannot create a second
+  // one, so it says so and offers the way in.
+  const [emailTaken, setEmailTaken] = useState(false);
   // The number the account has to carry for the merge to happen. Null
   // when the member signed in through a legacy link and the row has no
   // phone on file — nothing to merge against, so the field stays optional.
@@ -212,6 +215,14 @@ function RegisterPageInner() {
         toast.error(t("auth.verify.tooManyRequests"));
       } else if (status === 401 && message === "invalid_share_token") {
         toast.error(t("auth.error.invalidShareToken"));
+      } else if (status === 401 && message === "email_taken") {
+        // This email already has an account. Say so, and point at the
+        // sign-in — otherwise the person is stuck on a form that cannot
+        // succeed, with a raw error code as the only explanation.
+        setStep("form");
+        setCode("");
+        setEmailTaken(true);
+        toast.error(t("auth.error.emailTaken"));
       } else {
         toast.error(message);
       }
@@ -273,12 +284,33 @@ function RegisterPageInner() {
               type="email"
               placeholder={t("auth.placeholder.email")}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (emailTaken) setEmailTaken(false);
+              }}
               disabled={isSubmitting}
               required
               className="h-11 bg-muted/40 border-transparent focus:bg-background transition-colors"
               data-testid="register-email"
             />
+            {emailTaken ? (
+              <p
+                className="text-xs text-destructive"
+                role="alert"
+                data-testid="register-email-taken"
+              >
+                {t("auth.error.emailTaken")}{" "}
+                <Link
+                  href={`/login?next=${encodeURIComponent(
+                    `/register${window.location.search}`,
+                  )}`}
+                  className="underline underline-offset-2"
+                  data-testid="register-email-taken-login"
+                >
+                  {t("auth.error.signInInstead")}
+                </Link>
+              </p>
+            ) : null}
           </div>
 
           {hasShareContext ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it, jest, beforeEach } from "bun:test";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 
 const mockCapture = jest.fn();
 const mockGet = jest.fn();
@@ -12,8 +12,30 @@ jest.mock("@/lib/helpers/share-token", () => ({
   clearShareToken: (...a: unknown[]) => mockClear(...a),
 }));
 
+const mockJoin = jest.fn();
+const mockList = jest.fn();
+const mockUser: { current: unknown } = { current: null };
+
 jest.mock("@/components/cash-out/context/auth", () => ({
-  useAuth: () => ({ user: null }),
+  useAuth: () => ({ user: mockUser.current }),
+}));
+
+jest.mock("@/components/settings/api/tenant", () => ({
+  tenantApi: {
+    join: (...a: unknown[]) => mockJoin(...a),
+    list: (...a: unknown[]) => mockList(...a),
+  },
+}));
+
+jest.mock("@/lib/api", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
 }));
 
 jest.mock("@/lib/hooks/use-current-tenant", () => ({
@@ -34,6 +56,9 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "share.cta": "Join this group",
         "share.ctaOpen": "Open dashboard",
         "share.openPin": "Sign in with PIN",
+        "share.openLogin": "Already have an account? Sign in",
+        "share.joined": "You are in the group",
+        "share.joinFailed": "We could not add you to the group. Try again.",
         "share.savedOnDevice": "Saved on this device.",
         "share.tenantFallback": "Badminton Group",
         "share.missingLink": "This invitation link is missing",
@@ -71,6 +96,10 @@ describe("/share — landing page first-visit capture", () => {
     mockGet.mockReset();
     mockClear.mockReset();
     mockRouterPush.mockReset();
+    mockJoin.mockReset();
+    mockList.mockReset();
+    mockList.mockResolvedValue([]);
+    mockUser.current = null;
   });
 
   it("calls captureShareTokenFromUrl before consulting localStorage", () => {
@@ -105,6 +134,56 @@ describe("/share — landing page first-visit capture", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("join-cta")).toBeInTheDocument();
     expect(screen.getByTestId("open-pin-cta")).toBeInTheDocument();
+  });
+
+  it("offers a way in for someone who already has an account", () => {
+    // The PIN path needs a PIN they may not have, and registering again
+    // is not an option — so the landing needs the ordinary sign-in.
+    mockCapture.mockReturnValueOnce("URL-TOKEN");
+    mockGet.mockReturnValueOnce(null);
+
+    render(<TenantSharePage />);
+
+    expect(screen.getByTestId("open-login-cta")).toBeInTheDocument();
+  });
+
+  it("sends a member straight to the dashboard", async () => {
+    // Being signed in is not being a member — the landing asks which
+    // groups they are in.
+    mockCapture.mockReturnValueOnce("URL-TOKEN");
+    mockGet.mockReturnValueOnce(null);
+    mockUser.current = { id: "user-1" };
+    mockList.mockResolvedValueOnce([{ id: "tenant-42" }]);
+
+    const { fireEvent } = await import("@testing-library/react");
+    render(<TenantSharePage />);
+
+    // The membership is fetched, so the CTA settles on the dashboard.
+    await waitFor(() => {
+      expect(screen.getByTestId("open-dashboard-cta")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("open-dashboard-cta"));
+    expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/dashboard");
+    expect(mockJoin).not.toHaveBeenCalled();
+  });
+
+  it("joins the group when the visitor already has an account", async () => {
+    mockCapture.mockReturnValueOnce("URL-TOKEN");
+    mockGet.mockReturnValueOnce(null);
+    mockUser.current = { id: "user-1" };
+    mockJoin.mockResolvedValueOnce({ id: "tenant-42" });
+
+    const { fireEvent } = await import("@testing-library/react");
+    render(<TenantSharePage />);
+
+    fireEvent.click(screen.getByTestId("join-cta"));
+
+    expect(mockJoin).toHaveBeenCalledWith({
+      share_token: "URL-TOKEN",
+      tenant_id: "tenant-42",
+      pin: undefined,
+    });
+    mockUser.current = null;
   });
 
   it("shows missing-link EmptyState when neither URL nor storage has a token", () => {

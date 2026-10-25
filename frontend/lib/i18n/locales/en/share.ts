@@ -22,6 +22,13 @@ export const share: Record<string, string> = {
   // "Use PIN" so existing members (ghost or real-user) can sign in without
   // registering a new account.
   "share.openPin": "Sign in with PIN",
+  // A visitor who already has an account: the PIN path needs a PIN they
+  // may not have, and registering again is not an option.
+  "share.openLogin": "Already have an account? Sign in",
+  // A group with an invite PIN asks for it before letting anyone in.
+  "share.pin.groupPinLabel": "Group invite PIN",
+  "share.joined": "You are in the group",
+  "share.joinFailed": "We could not add you to the group. Try again.",
   "share.ctaOpen": "Open dashboard",
   // Reassures the recipient that they don't need to keep the link handy —
   // the share token is mirrored to localStorage so subsequent visits to

@@ -82,6 +82,10 @@ class SetPinRequest(BaseModel):
 
     pin: str
     current_pin: str | None = None
+    # The code emailed to the member's account, confirming the change.
+    # Required for a member with an account; a ghost has no email to
+    # confirm with and keeps the current-PIN rule.
+    email_code: str | None = None
 
     @field_validator("pin")
     @classmethod

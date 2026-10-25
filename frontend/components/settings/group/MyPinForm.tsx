@@ -21,6 +21,8 @@ interface MyPinFormProps {
 /** The backend's refusal codes for changing an existing PIN. */
 const CURRENT_PIN_REQUIRED = "current_pin_required";
 const INVALID_CURRENT_PIN = "invalid_current_pin";
+const EMAIL_CODE_REQUIRED = "email_code_required";
+const INVALID_EMAIL_CODE = "invalid_email_code";
 
 /**
  * The backend's `detail` for a failed request. `ApiError` carries the
@@ -44,8 +46,10 @@ export function MyPinForm({ tenantId, hasPin, onChanged }: MyPinFormProps) {
   const { t } = useLocale();
   const [pin, setPin] = useState("");
   const [currentPin, setCurrentPin] = useState("");
+  const [emailCode, setEmailCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSendingCode, setIsSendingCode] = useState(false);
 
   // The current PIN is asked for as soon as we know the member has one.
   // The backend can also tell us so (a stale local state), which flips
@@ -54,6 +58,11 @@ export function MyPinForm({ tenantId, hasPin, onChanged }: MyPinFormProps) {
   useEffect(() => {
     setNeedsCurrentPin((previous) => previous || hasPin);
   }, [hasPin]);
+
+  // The emailed code is asked for only once the backend asks for one.
+  // Sending it on every visit would put an email in the member's inbox
+  // every time they opened the settings.
+  const [needsEmailCode, setNeedsEmailCode] = useState(false);
 
   async function handleSave() {
     // Six digits is the only shape a PIN takes — checked here so the
@@ -71,6 +80,11 @@ export function MyPinForm({ tenantId, hasPin, onChanged }: MyPinFormProps) {
       return;
     }
 
+    if (needsEmailCode && !/^\d{6}$/.test(emailCode)) {
+      setError(t("settings.myPin.codeRequired"));
+      return;
+    }
+
     setError(null);
     setIsSaving(true);
     try {
@@ -78,9 +92,11 @@ export function MyPinForm({ tenantId, hasPin, onChanged }: MyPinFormProps) {
         tenantId,
         pin,
         needsCurrentPin ? currentPin : undefined,
+        needsEmailCode ? emailCode : undefined,
       );
       setPin("");
       setCurrentPin("");
+      setEmailCode("");
       toast.success(t("settings.myPin.saved"));
       await onChanged?.();
     } catch (err) {
@@ -91,12 +107,32 @@ export function MyPinForm({ tenantId, hasPin, onChanged }: MyPinFormProps) {
         setError(t("settings.myPin.currentRequired"));
       } else if (detail.includes(INVALID_CURRENT_PIN)) {
         setError(t("settings.myPin.invalidCurrent"));
+      } else if (detail.includes(EMAIL_CODE_REQUIRED)) {
+        // The backend wants the emailed code — send one and ask for it.
+        setNeedsEmailCode(true);
+        await sendCode();
+        setError(t("settings.myPin.codeSent"));
+      } else if (detail.includes(INVALID_EMAIL_CODE)) {
+        setNeedsEmailCode(true);
+        setError(t("settings.myPin.invalidCode"));
       } else {
         setError(t("settings.myPin.saveFailed"));
         toast.error(t("settings.myPin.saveFailed"));
       }
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  /** Ask the backend to email the confirmation code. */
+  async function sendCode() {
+    setIsSendingCode(true);
+    try {
+      await memberApi.sendMyPinCode(tenantId);
+    } catch {
+      setError(t("settings.myPin.codeSendFailed"));
+    } finally {
+      setIsSendingCode(false);
     }
   }
 
@@ -115,6 +151,37 @@ export function MyPinForm({ tenantId, hasPin, onChanged }: MyPinFormProps) {
             autoComplete="off"
             className="h-12 w-full max-w-[260px] font-mono text-center text-xl tracking-[0.45em] sm:flex-1"
           />
+        </div>
+      )}
+
+      {needsEmailCode && (
+        <div className="space-y-3">
+          <Label htmlFor="myEmailCode">
+            {t("settings.myPin.codeLabel")}
+          </Label>
+          <PinInput
+            id="myEmailCode"
+            value={emailCode}
+            onValueChange={setEmailCode}
+            placeholder="••••••"
+            autoComplete="one-time-code"
+            className="h-12 w-full max-w-[260px] font-mono text-center text-xl tracking-[0.45em] sm:flex-1"
+          />
+          <p className="text-xs text-muted-foreground">
+            {t("settings.myPin.codeHelp")}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={sendCode}
+            disabled={isSendingCode}
+            data-testid="my-pin-resend-code"
+          >
+            {isSendingCode
+              ? t("settings.myPin.codeSending")
+              : t("settings.myPin.codeResend")}
+          </Button>
         </div>
       )}
 

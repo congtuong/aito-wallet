@@ -15,6 +15,7 @@ from courtpay.schemas.member import (
     ResetPinResponse,
     SetPinRequest,
 )
+from courtpay.services.auth.pin_code import PinCodeService
 from courtpay.services.auth.pin_reset import (
     InvalidPinError,
     MemberNotFoundError,
@@ -24,6 +25,7 @@ from courtpay.services.members.service import AmbiguousMemberError, MemberServic
 from courtpay.services.members.balance import remaining_debt, credit as member_credit
 from courtpay.shared.dependencies import get_tenant_member, get_admin_member
 from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
 from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/members", tags=["members"])
@@ -240,6 +242,46 @@ def _pin_matches(pin_hash: str | None, candidate: str | None) -> bool:
         return False
 
 
+@router.post("/me/pin/code", status_code=status.HTTP_202_ACCEPTED)
+async def send_my_pin_code(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Email the code that confirms a PIN change.
+
+    A PIN is six digits, and it unlocks the group's shared link — so a
+    member with an account confirms a PIN change with a code sent to
+    that account's email. This endpoint issues that code.
+
+    A member with no account has no email to confirm with; the caller
+    learns that from the member row and never asks.
+    """
+    if current_member.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="no_account_to_confirm_with",
+        )
+    user = await db.get(User, current_member.user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="no_account_to_confirm_with",
+        )
+
+    from courtpay.middleware.register_rate_limit import check_resend_code
+
+    if not check_resend_code(user.email):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="rate_limited",
+        )
+
+    service = PinCodeService(db)
+    await service.send(user, name=current_member.name or user.name or "")
+    return {"email_sent": True}
+
+
 @router.post("/me/pin")
 async def set_my_pin(
     tenant_id: uuid.UUID,
@@ -253,9 +295,15 @@ async def set_my_pin(
     your phone number. Setting it for the first time gives you a way in
     without an account; setting it again replaces the old one.
 
-    When you already have a PIN, the current one is required: changing a
-    credential requires knowing the old one. Without it, whoever holds
-    your session could quietly take the PIN over.
+    Two proofs, because a PIN is a weak secret:
+
+    - the **current PIN**, when you already have one. Changing a
+      credential requires knowing the old one — without it, whoever
+      holds your session could quietly take the PIN over.
+    - a **code emailed to your account**, when you have an account. Six
+      digits are guessable; an emailed code is not. A member with no
+      account has no email to confirm with and relies on the current
+      PIN alone.
     """
     if current_member.pin_hash:
         if not data.current_pin:
@@ -268,6 +316,24 @@ async def set_my_pin(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="invalid_current_pin",
             )
+
+    # An account holder confirms by email. The code is requested
+    # separately (POST /members/me/pin/code) and consumed here.
+    code_service = PinCodeService(db)
+    if current_member.user_id is not None:
+        user = await db.get(User, current_member.user_id)
+        if user is not None:
+            if not data.email_code:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="email_code_required",
+                )
+            if not await code_service.verify(user, data.email_code):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="invalid_email_code",
+                )
+            await code_service.consume(user)
 
     service = PinResetService(db)
     try:

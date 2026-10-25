@@ -90,6 +90,18 @@ export const settings: Dictionary = {
   'settings.myPin.disabled': 'No PIN set yet',
   'settings.myPin.newLabel': 'New 6-digit PIN',
   'settings.myPin.currentLabel': 'Current 6-digit PIN',
+  // The emailed code that confirms a PIN change. Six digits are a weak
+  // secret, and this is the credential that unlocks the shared link.
+  'settings.myPin.codeLabel': 'Confirmation code',
+  'settings.myPin.codeHelp':
+    'We sent a 6-digit code to the email on your account. Enter it to confirm the change.',
+  'settings.myPin.codeRequired': 'Enter the code we emailed you.',
+  'settings.myPin.codeSent':
+    'We sent a 6-digit code to your account email. Enter it below to confirm.',
+  'settings.myPin.invalidCode': 'That code is not right or has expired.',
+  'settings.myPin.codeResend': 'Send a new code',
+  'settings.myPin.codeSending': 'Sending…',
+  'settings.myPin.codeSendFailed': 'We could not send the code. Try again.',
   'settings.myPin.save': 'Save PIN',
   'settings.myPin.saved': 'Your PIN has been updated',
   'settings.myPin.saveFailed': 'Failed to update your PIN',

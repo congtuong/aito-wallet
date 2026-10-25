@@ -90,6 +90,18 @@ export const settings: Dictionary = {
   'settings.myPin.disabled': 'Chưa đặt mã PIN',
   'settings.myPin.newLabel': 'Mã PIN 6 chữ số mới',
   'settings.myPin.currentLabel': 'Mã PIN hiện tại',
+  // Mã xác nhận gửi qua email để đổi PIN. Sáu chữ số là mật khẩu yếu,
+  // và đây chính là thông tin mở khóa liên kết chung của nhóm.
+  'settings.myPin.codeLabel': 'Mã xác nhận',
+  'settings.myPin.codeHelp':
+    'Chúng tôi đã gửi mã 6 chữ số tới email trên tài khoản của bạn. Nhập mã để xác nhận.',
+  'settings.myPin.codeRequired': 'Nhập mã chúng tôi đã gửi qua email.',
+  'settings.myPin.codeSent':
+    'Chúng tôi đã gửi mã 6 chữ số tới email tài khoản của bạn. Nhập mã bên dưới để xác nhận.',
+  'settings.myPin.invalidCode': 'Mã không đúng hoặc đã hết hạn.',
+  'settings.myPin.codeResend': 'Gửi mã mới',
+  'settings.myPin.codeSending': 'Đang gửi…',
+  'settings.myPin.codeSendFailed': 'Không gửi được mã. Hãy thử lại.',
   'settings.myPin.save': 'Lưu mã PIN',
   'settings.myPin.saved': 'Mã PIN của bạn đã được cập nhật',
   'settings.myPin.saveFailed': 'Cập nhật mã PIN thất bại',

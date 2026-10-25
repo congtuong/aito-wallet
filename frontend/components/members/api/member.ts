@@ -94,12 +94,23 @@ export const memberApi = {
     tenantId: string,
     pin: string,
     currentPin?: string,
+    emailCode?: string,
   ): Promise<{ ok: boolean }> {
     return request(`/api/tenants/${tenantId}/members/me/pin`, {
       method: 'POST',
-      body: JSON.stringify(
-        currentPin === undefined ? { pin } : { pin, current_pin: currentPin },
-      ),
+      body: JSON.stringify({
+        pin,
+        ...(currentPin === undefined ? {} : { current_pin: currentPin }),
+        ...(emailCode === undefined ? {} : { email_code: emailCode }),
+      }),
+    })
+  },
+
+  /** Member-facing: ask the backend to email the code that confirms a
+   *  PIN change. Only a member with an account has one to confirm with. */
+  sendMyPinCode(tenantId: string): Promise<{ email_sent: boolean }> {
+    return request(`/api/tenants/${tenantId}/members/me/pin/code`, {
+      method: 'POST',
     })
   },
 

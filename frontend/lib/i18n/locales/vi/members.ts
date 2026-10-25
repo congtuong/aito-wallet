@@ -53,6 +53,19 @@ export const members: Dictionary = {
   'members.resetPin.copied': 'Đã sao chép',
   'members.resetPin.error': 'Đặt lại PIN thất bại. Vui lòng thử lại.',
   'members.resetPin.done': 'Xong',
+  // Quản trị viên tự chọn mã PIN cho thành viên — không cần hiển thị
+  // lại mã sau đó, nên luồng kết thúc bằng một thông báo.
+  'members.setPin.button': 'Đặt mã PIN',
+  'members.setPin.title': 'Đặt mã PIN của thành viên',
+  'members.setPin.body':
+    'Chọn mã PIN 6 chữ số mà {{name}} sẽ dùng để đăng nhập bằng số điện thoại.',
+  'members.setPin.label': 'Mã PIN 6 chữ số mới',
+  'members.setPin.confirm': 'Đặt mã PIN',
+  'members.setPin.cancel': 'Huỷ',
+  'members.setPin.success': 'Đã đặt mã PIN cho {{name}}',
+  'members.setPin.error': 'Đặt mã PIN thất bại. Vui lòng thử lại.',
+  'members.setPin.forbidden': 'Chỉ quản trị viên mới có thể đặt mã PIN cho thành viên.',
+  'members.setPin.invalid': 'Mã PIN phải đúng 6 chữ số.',
   'members.noDebts': 'Không có khoản nợ nào cần thanh toán.',
   'members.deleteConfirm': 'Bạn có chắc muốn xóa thành viên này?',
   'members.deleteSuccess': 'Đã xóa thành viên thành công',

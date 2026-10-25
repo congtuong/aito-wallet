@@ -5,6 +5,7 @@ export const common: Dictionary = {
   'common.login': 'Đăng nhập',
   'common.register': 'Đăng ký',
   'common.settings': 'Cài đặt',
+  'common.userGuide': 'Hướng dẫn sử dụng',
   'common.profile': 'Hồ sơ',
   'common.dashboard': 'Bảng điều khiển',
   'common.finance': 'Tài chính',

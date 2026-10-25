@@ -54,6 +54,19 @@ export const members: Dictionary = {
   'members.resetPin.copied': 'Copied to clipboard',
   'members.resetPin.error': 'Failed to reset PIN. Try again.',
   'members.resetPin.done': 'Done',
+  // The admin picks the digits for the member — nothing is revealed
+  // afterwards, so the flow ends with a toast.
+  'members.setPin.button': 'Set PIN',
+  'members.setPin.title': "Set the member's PIN",
+  'members.setPin.body':
+    'Choose the 6-digit PIN {{name}} will use to sign in with their phone number.',
+  'members.setPin.label': 'New 6-digit PIN',
+  'members.setPin.confirm': 'Set PIN',
+  'members.setPin.cancel': 'Cancel',
+  'members.setPin.success': 'PIN set for {{name}}',
+  'members.setPin.error': 'Failed to set the PIN. Try again.',
+  'members.setPin.forbidden': 'Only an admin can set a PIN for a member.',
+  'members.setPin.invalid': 'The PIN must be exactly 6 digits.',
   'members.noDebts': 'No pending debts to settle.',
   'members.deleteConfirm': 'Are you sure you want to delete this member?',
   'members.deleteSuccess': 'Member removed successfully',

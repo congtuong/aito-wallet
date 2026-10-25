@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
@@ -25,6 +25,10 @@ import {
 import gsap from "gsap";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
+
+/** The member list is paginated; the caller's own row must be in it for
+ *  the "My PIN" card to know whether a PIN is set. */
+const MEMBERS_PAGE_SIZE = 100;
 
 export default function SettingsPage() {
   const params = useParams();
@@ -64,7 +68,7 @@ export default function SettingsPage() {
         setIsLoading(true);
         const [tenantData, membersData] = await Promise.all([
           tenantApi.get(tenantId),
-          memberApi.list(tenantId),
+          memberApi.list(tenantId, 1, MEMBERS_PAGE_SIZE),
         ]);
         setTenant(tenantData);
         setTenantName(tenantData.name);
@@ -79,6 +83,17 @@ export default function SettingsPage() {
 
     loadTenant();
   }, [tenantId, t]);
+
+  // Re-read the member list after the caller changes their own PIN — the
+  // member row carries the PIN marker, so the card's summary follows it.
+  const refreshMembers = useCallback(async () => {
+    try {
+      const membersData = await memberApi.list(tenantId, 1, MEMBERS_PAGE_SIZE);
+      setMembers(membersData.items);
+    } catch (error) {
+      console.error("Failed to refresh members:", error);
+    }
+  }, [tenantId]);
 
   useEffect(() => {
     if (
@@ -151,6 +166,7 @@ export default function SettingsPage() {
     setSelectedProvider,
     telegramStatus,
     setTelegramStatus,
+    refreshMembers,
   };
 
   return (

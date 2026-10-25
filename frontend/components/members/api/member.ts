@@ -85,4 +85,34 @@ export const memberApi = {
       method: 'POST',
     })
   },
+
+  /** Member-facing: set, initialize or change the caller's own PIN.
+   *  `currentPin` is required once the member already has a PIN — the
+   *  backend answers 403 `current_pin_required` (missing) or
+   *  403 `invalid_current_pin` (wrong). */
+  setMyPin(
+    tenantId: string,
+    pin: string,
+    currentPin?: string,
+  ): Promise<{ ok: boolean }> {
+    return request(`/api/tenants/${tenantId}/members/me/pin`, {
+      method: 'POST',
+      body: JSON.stringify(
+        currentPin === undefined ? { pin } : { pin, current_pin: currentPin },
+      ),
+    })
+  },
+
+  /** Admin-only: set a chosen six-digit PIN for a member. The admin
+   *  picks the digits, so nothing is revealed afterwards. */
+  setMemberPin(
+    tenantId: string,
+    memberId: string,
+    pin: string,
+  ): Promise<{ ok: boolean }> {
+    return request(`/api/tenants/${tenantId}/members/${memberId}/set-pin`, {
+      method: 'POST',
+      body: JSON.stringify({ pin }),
+    })
+  },
 }

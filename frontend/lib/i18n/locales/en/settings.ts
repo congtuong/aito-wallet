@@ -81,6 +81,22 @@ export const settings: Dictionary = {
   'settings.toast.pinResetSuccess': 'Invite PIN successfully reset to: {{pin}}',
   'settings.toast.pinResetFailed': 'Failed to reset invite PIN',
 
+  // The member's own sign-in PIN — the one they type at the group's
+  // shared link together with their phone number.
+  'settings.myPin.title': 'My PIN',
+  'settings.myPin.desc':
+    'Set or change the 6-digit PIN you use to sign in to this group with your phone number.',
+  'settings.myPin.enabled': 'Your PIN is set (6-digit code is active)',
+  'settings.myPin.disabled': 'No PIN set yet',
+  'settings.myPin.newLabel': 'New 6-digit PIN',
+  'settings.myPin.currentLabel': 'Current 6-digit PIN',
+  'settings.myPin.save': 'Save PIN',
+  'settings.myPin.saved': 'Your PIN has been updated',
+  'settings.myPin.saveFailed': 'Failed to update your PIN',
+  'settings.myPin.invalidFormat': 'The PIN must be exactly 6 digits.',
+  'settings.myPin.currentRequired': 'Enter your current PIN to change it.',
+  'settings.myPin.invalidCurrent': 'That current PIN is not correct.',
+
   'settings.qr.title': 'Share via QR',
   'settings.qr.description': 'Anyone scanning this QR with their phone camera lands on the quick-register flow.',
   'settings.qr.copied': 'Join link copied to clipboard',

@@ -1,8 +1,9 @@
 "use client";
-import { Building2, Key, Bot, Send, ShieldAlert } from "lucide-react";
+import { Building2, Key, KeyRound, Bot, Send, ShieldAlert } from "lucide-react";
 import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
 import { GroupInfoForm } from "@/components/settings/group/GroupInfoForm";
 import { InvitePinForm } from "@/components/settings/group/InvitePinForm";
+import { MyPinForm } from "@/components/settings/group/MyPinForm";
 import { AiSettingsForm } from "@/components/settings/group/AiSettingsForm";
 import { TelegramSettingsForm } from "@/components/settings/group/TelegramSettingsForm";
 import { TelegramGroupLinkForm } from "@/components/settings/group/TelegramGroupLinkForm";
@@ -30,14 +31,20 @@ export interface SettingsSectionProps {
   setSelectedProvider: (p: AIProvider) => void;
   telegramStatus: TelegramStatusResponse | null;
   setTelegramStatus: (s: TelegramStatusResponse | null) => void;
+  /** Re-reads the member list — the caller's own PIN state lives on the
+   *  member row, so the card follows the refreshed state. */
+  refreshMembers?: () => Promise<void>;
 }
 
 export function SettingsGroupView(props: SettingsSectionProps) {
   const { t } = useLocale();
-  const { tenant, tenantId, openSection, onToggle, tenantName, setTenantName, setTenant, members, currentTenantMember } = props;
+  const { tenant, tenantId, openSection, onToggle, tenantName, setTenantName, setTenant, members, currentTenantMember, refreshMembers } = props;
   const canManageTenantPin =
     currentTenantMember?.role === "owner" ||
     currentTenantMember?.role === "admin";
+  // The caller's own row carries the PIN marker: `pin_hash` is non-null
+  // exactly when the member has a PIN set.
+  const hasMyPin = currentTenantMember?.pin_hash != null;
 
   return (
     <>
@@ -90,6 +97,37 @@ export function SettingsGroupView(props: SettingsSectionProps) {
               tenant={tenant}
               tenantId={tenantId}
               onPinUpdate={setTenant}
+            />
+          </CollapsibleSettingCard>
+        </div>
+      )}
+      {currentTenantMember && (
+        <div className="animate-item">
+          <CollapsibleSettingCard
+            id="myPin"
+            isOpen={openSection === "myPin"}
+            onToggle={() => onToggle("myPin")}
+            title={t("settings.myPin.title")}
+            description={t("settings.myPin.desc")}
+            icon={KeyRound}
+            tone="accent"
+            summary={
+              <span
+                className={`hidden md:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${hasMyPin ? "text-accent bg-accent/10 border-signal-success/20" : "text-accent bg-accent/10 border-signal-warning/20"}`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${hasMyPin ? "bg-signal-success animate-pulse" : "bg-signal-warning"}`}
+                />
+                {hasMyPin
+                  ? t("settings.myPin.enabled")
+                  : t("settings.myPin.disabled")}
+              </span>
+            }
+          >
+            <MyPinForm
+              tenantId={tenantId}
+              hasPin={hasMyPin}
+              onChanged={refreshMembers}
             />
           </CollapsibleSettingCard>
         </div>

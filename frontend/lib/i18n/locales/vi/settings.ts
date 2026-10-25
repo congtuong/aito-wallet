@@ -81,6 +81,22 @@ export const settings: Dictionary = {
   'settings.toast.pinResetSuccess': 'Mã PIN mời đã được đặt lại thành: {{pin}}',
   'settings.toast.pinResetFailed': 'Đặt lại mã PIN mời thất bại',
 
+  // Mã PIN đăng nhập của chính thành viên — mã họ nhập cùng số điện
+  // thoại ở liên kết chung của nhóm.
+  'settings.myPin.title': 'Mã PIN của tôi',
+  'settings.myPin.desc':
+    'Đặt hoặc thay đổi mã PIN 6 chữ số bạn dùng để đăng nhập vào nhóm này bằng số điện thoại.',
+  'settings.myPin.enabled': 'Mã PIN của bạn đã được đặt (mã 6 chữ số đang hoạt động)',
+  'settings.myPin.disabled': 'Chưa đặt mã PIN',
+  'settings.myPin.newLabel': 'Mã PIN 6 chữ số mới',
+  'settings.myPin.currentLabel': 'Mã PIN hiện tại',
+  'settings.myPin.save': 'Lưu mã PIN',
+  'settings.myPin.saved': 'Mã PIN của bạn đã được cập nhật',
+  'settings.myPin.saveFailed': 'Cập nhật mã PIN thất bại',
+  'settings.myPin.invalidFormat': 'Mã PIN phải đúng 6 chữ số.',
+  'settings.myPin.currentRequired': 'Nhập mã PIN hiện tại của bạn để thay đổi.',
+  'settings.myPin.invalidCurrent': 'Mã PIN hiện tại của bạn không đúng.',
+
   'settings.qr.title': 'Chia sẻ qua QR',
   'settings.qr.description': 'Ai quét mã QR này bằng điện thoại sẽ vào thẳng luồng đăng ký nhanh.',
   'settings.qr.copied': 'Đã sao chép liên kết tham gia',

@@ -3,6 +3,7 @@
 import { QrCode, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/members/ui/button";
 import { ResetPinButton } from "@/components/members/ResetPinButton";
+import { SetPinButton } from "@/components/members/SetPinButton";
 import { useLocale } from "@/components/members/context/locale-context";
 import type { MemberResponse } from "@/components/members/types/member";
 
@@ -54,6 +55,11 @@ export function MemberActionMenu({
   return (
     <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
       <ResetPinButton
+        tenantId={tenantId}
+        memberId={member.id}
+        memberName={member.name}
+      />
+      <SetPinButton
         tenantId={tenantId}
         memberId={member.id}
         memberName={member.name}

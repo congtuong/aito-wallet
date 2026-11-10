@@ -22,7 +22,7 @@ import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
 import { FinanceSummary } from "@/components/finance/FinanceSummary";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
-import { Plus, Download, Loader2 } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import {
   cashOutApi,
   paymentApi,
@@ -50,7 +50,16 @@ import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import gsap from "gsap";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { E } from "@/lib/motion/tokens";
+import { D, E } from "@/lib/motion/tokens";
+
+const FINANCE_TABS = ["activity", "recurring", "settle"] as const;
+type FinanceTabValue = (typeof FINANCE_TABS)[number];
+
+function normalizeFinanceTab(value: string | null): FinanceTabValue {
+  return FINANCE_TABS.includes(value as FinanceTabValue)
+    ? (value as FinanceTabValue)
+    : "activity";
+}
 
 export default function FinancePage({
   params,
@@ -78,7 +87,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const intlLocale = toIntlLocale(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") || "activity";
+  const initialTab = normalizeFinanceTab(searchParams.get("tab"));
   const cashOutIdParam = searchParams.get("cashOut");
 
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -160,8 +169,11 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   );
 
   useEffect(() => {
-    const tab = searchParams.get("tab");
-    if (tab && tab !== activeTab) {
+    // Legacy links may point at the old split tabs (?tab=transfers, …).
+    // Normalize them to the consolidated Activity view instead of leaving
+    // the page with a tab selected that has no matching panel.
+    const tab = normalizeFinanceTab(searchParams.get("tab"));
+    if (tab !== activeTab) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab(tab);
     }
@@ -179,12 +191,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         gsap.fromTo(
           headerRef.current!,
           { y: -20, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, ease: E.expo },
+          { y: 0, opacity: 1, duration: D.entrance, ease: E.expo },
         );
         gsap.fromTo(
           contentRef.current!,
           { y: 20, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.6, delay: 0.2, ease: E.expo },
+          { y: 0, opacity: 1, duration: D.entrance, delay: 0.2, ease: E.expo },
         );
       });
       return () => ctx.revert();
@@ -192,9 +204,10 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   }, [isInitialLoad]);
 
   const onTabChange = (value: string) => {
-    setActiveTab(value);
+    const tab = normalizeFinanceTab(value);
+    setActiveTab(tab);
     const params = new URLSearchParams(searchParams);
-    params.set("tab", value);
+    params.set("tab", tab);
     router.replace(`?${params.toString()}`, { scroll: false });
   };
 
@@ -297,8 +310,28 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   if (isInitialLoad) {
     return (
-      <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-6 pb-20">
+        <div className="rounded-2xl border border-border/70 bg-card p-6">
+          <div className="h-7 w-40 animate-pulse rounded bg-muted" />
+          <div className="mt-2 h-4 w-64 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-28 animate-pulse rounded-xl bg-muted/60"
+            />
+          ))}
+        </div>
+        <div className="h-10 w-72 animate-pulse rounded-lg bg-muted" />
+        <div className="space-y-3">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="h-24 animate-pulse rounded-xl bg-muted/60"
+            />
+          ))}
+        </div>
       </div>
     );
   }
@@ -308,7 +341,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
       {/* Header */}
       <div
         ref={headerRef}
-        className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 md:p-6 rounded-xl border border-border"
+        className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 md:p-6 rounded-2xl border border-border/70"
       >
         <div className="space-y-0.5">
           <h1 className="text-2xl font-semibold tracking-tight">
@@ -322,9 +355,6 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
           <Button onClick={() => openQuickAction()} className="h-9 rounded-lg">
             <Plus className="mr-2 h-4 w-4" />
             {t("finance.newEntry")}
-          </Button>
-          <Button variant="outline" className="h-9 w-9 rounded-lg p-0">
-            <Download className="h-4 w-4 text-muted-foreground" />
           </Button>
         </div>
       </div>

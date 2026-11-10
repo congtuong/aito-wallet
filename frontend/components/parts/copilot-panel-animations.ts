@@ -9,6 +9,7 @@ export function animateDesktopPanel(
   desktopPanelRef: React.RefObject<HTMLDivElement | null>,
   desktopContentRef: React.RefObject<HTMLDivElement | null>,
   isOpen: boolean,
+  reduced: boolean,
 ) {
   if (!desktopPanelRef.current) {
     return;
@@ -20,6 +21,12 @@ export function animateDesktopPanel(
   // which are compositor-only transforms.
 
   if (!desktopContentRef.current) {
+    return;
+  }
+
+  if (reduced) {
+    // Skip the tween and apply the end state directly.
+    gsap.set(desktopContentRef.current, isOpen ? { opacity: 1, x: 0 } : { opacity: 0, x: 12 });
     return;
   }
 
@@ -47,8 +54,22 @@ export function animateMobilePanel(
   mobilePanelRef: React.RefObject<HTMLDivElement | null>,
   mobileBackdropRef: React.RefObject<HTMLDivElement | null>,
   isMobileOpen: boolean,
+  reduced: boolean,
 ) {
   if (!mobilePanelRef.current || !mobileBackdropRef.current) {
+    return;
+  }
+
+  if (reduced) {
+    // Skip the tweens and apply the end state directly.
+    gsap.set(mobileBackdropRef.current, {
+      opacity: isMobileOpen ? 1 : 0,
+      pointerEvents: isMobileOpen ? 'auto' : 'none',
+    });
+    gsap.set(mobilePanelRef.current, {
+      xPercent: isMobileOpen ? 0 : 100,
+      opacity: isMobileOpen ? 1 : 0.85,
+    });
     return;
   }
 

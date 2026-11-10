@@ -80,8 +80,10 @@ describe('AppSidebar', () => {
         onToggleCollapse={() => {}}
       />
     )
-    const dashboardLink = screen.getByText('Dashboard').closest('button')
-    // Check for active styles in the new premium design
-    expect(dashboardLink).toHaveClass('bg-primary')
+    // The active state is exposed as a data attribute so the visual
+    // treatment (soft primary tint) can evolve without breaking the test.
+    expect(
+      screen.getByText('Dashboard').closest('[data-nav-active]'),
+    ).toHaveAttribute('data-nav-active', 'true')
   })
 })

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { MemberDetailHeader } from "@/components/members/MemberDetailHeader";
 import { MemberDetailTabs } from "@/components/members/MemberDetailTabs";
+import { useLocale } from "@/components/members/context/locale-context";
 import {
   activityApi,
   eventApi,
@@ -27,6 +28,7 @@ interface Props {
 export default function MemberDetailPage({ params }: Props) {
   const router = useRouter();
   const { tenantId, memberId } = use(params);
+  const { t } = useLocale();
 
   const [member, setMember] = useState<MemberResponse | null>(null);
   const [activity, setActivity] = useState<ActivityLogResponse[]>([]);
@@ -85,7 +87,7 @@ export default function MemberDetailPage({ params }: Props) {
       } catch (err: unknown) {
         if (cancelled) return;
         const message =
-          (err as { message?: string })?.message || "Failed to load member";
+          (err as { message?: string })?.message || t("members.detail.loadFailed");
         setError(message);
         setLoading(false);
         toast.error(message);
@@ -115,7 +117,7 @@ export default function MemberDetailPage({ params }: Props) {
           onClick={() => router.push(`/t/${tenantId}/members`)}
           className="text-sm underline"
         >
-          Back to members
+          {t("members.detail.back")}
         </button>
       </div>
     );

@@ -104,7 +104,7 @@ export default function CalendarPage({
       [tenantId],
     ),
     deps: [tenantId],
-    pageSize: 200,
+    pageSize: 100,
   });
 
   const currentMember = useMemo(
@@ -176,7 +176,7 @@ export default function CalendarPage({
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(19, 0, 0, 0);
-    setModalPrefill(selectedDate ?? tomorrow);
+    setModalPrefill(tomorrow);
     setModalPrefillEnd(null);
     setModalSourceDate(selectedDate);
     setModalMode("create");

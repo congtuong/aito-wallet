@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 interface Props {
   /** Short label rendered above the heading (e.g. "Badminton Management"). */
   eyebrow: ReactNode;
-  /** Large serif heading. Renders as the page hero. */
+  /** Large heading. Renders as the page hero. */
   heading: ReactNode;
   /** Supporting paragraph under the heading. */
   body?: ReactNode;
@@ -21,10 +21,10 @@ interface Props {
 }
 
 // Shared chrome for the public / onboarding split surfaces — share landing,
-// share PIN, and telegram-link. Two-column grid: brand aside on the left,
-// interactive content on the right. The layout is identical across pages so
-// the per-page files only own the actual content. Eliminates the duplicated
-// `grid lg:grid-cols-[…]` markup that lived in three places.
+// share PIN, and telegram-link. Two floating panels in the Duo material
+// language: a glass brand panel on the left and the interactive content on
+// the right. The layout is identical across pages so the per-page files only
+// own the actual content.
 export function PublicSplitLayout({
   eyebrow,
   heading,
@@ -34,30 +34,38 @@ export function PublicSplitLayout({
   contentClassName,
 }: Props) {
   return (
-    <div className="min-h-screen bg-background selection:bg-primary/10">
-      <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-h-screen">
-        <aside className="relative bg-primary/5 border-b lg:border-b-0 lg:border-r border-primary/10 px-6 py-8 lg:px-12 lg:py-16 flex flex-col justify-between gap-10">
-          <div>
-            <p className="inline-block px-2.5 py-1 rounded-md bg-primary/10 border border-primary/15 text-xs font-medium text-primary">
+    <div className="min-h-screen bg-background p-3 selection:bg-primary/10 lg:p-5">
+      <div className="mx-auto grid min-h-[calc(100vh-1.5rem)] w-full max-w-7xl gap-3 lg:min-h-[calc(100vh-2.5rem)] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-5">
+        <aside className="duo-glass relative flex flex-col justify-between gap-10 overflow-hidden rounded-[var(--duo-radius)] px-6 py-8 lg:px-10 lg:py-14">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/20 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-[var(--orb-emerald)]/30 blur-3xl"
+          />
+          <div className="relative z-10">
+            <p className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary ring-1 ring-inset ring-primary/15">
               {eyebrow}
             </p>
-            <h1 className="mt-6 text-4xl lg:text-6xl font-serif font-black tracking-tighter leading-[0.95]">
+            <h1 className="mt-6 text-4xl font-black leading-[0.95] tracking-tighter lg:text-6xl">
               {heading}
             </h1>
             {body ? (
-              <p className="mt-4 text-muted-foreground text-base lg:text-lg max-w-md leading-relaxed">
+              <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground lg:text-lg">
                 {body}
               </p>
             ) : null}
           </div>
           {footer ? (
-            <div className="text-xs font-medium text-muted-foreground truncate">
+            <div className="relative z-10 truncate text-xs font-medium text-muted-foreground">
               {footer}
             </div>
           ) : null}
         </aside>
 
-        <main className="px-6 py-8 lg:px-12 lg:py-16 flex items-start lg:items-center justify-center">
+        <main className="flex items-center justify-center px-1 py-6 lg:px-6 lg:py-14">
           <div className={`w-full max-w-md ${contentClassName ?? ""}`}>
             {children}
           </div>

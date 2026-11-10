@@ -66,7 +66,7 @@ export default function GlobalNotificationsPage() {
 
   return (
     <div ref={containerRef} className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
             {t("notifications.title")}
@@ -139,8 +139,8 @@ export default function GlobalNotificationsPage() {
                     }}
                     className="rounded-xl border bg-card/70 p-4 cursor-pointer hover:border-primary/40 transition-colors"
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-2">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                      <div className="min-w-0 space-y-2">
                         <div className="flex items-center gap-2 flex-wrap">
                           {notification.tenant_name && (
                             <Link
@@ -179,7 +179,7 @@ export default function GlobalNotificationsPage() {
                       </div>
                       {!notification.is_read && (
                         <div
-                          className="flex flex-col gap-2"
+                          className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-stretch"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <NotificationActionRenderer

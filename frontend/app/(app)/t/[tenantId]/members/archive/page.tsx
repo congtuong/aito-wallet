@@ -4,6 +4,7 @@ import { use } from "react";
 import Link from "next/link";
 import { Archive as ArchiveIcon, ArrowLeft, Loader2 } from "lucide-react";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
+import { useLocale } from "@/components/members/context/locale-context";
 import { Button } from "@/components/members/ui/button";
 import { Card, CardContent } from "@/components/cash-out/ui/card";
 
@@ -17,6 +18,7 @@ export default function ArchivePage({
   params: Promise<{ tenantId: string }>;
 }) {
   const { tenantId } = use(params);
+  const { t } = useLocale();
 
   return (
     <div className="space-y-6 pb-20">
@@ -25,16 +27,16 @@ export default function ArchivePage({
           <div className="space-y-0.5 min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-3">
               <ArchiveIcon className="h-5 w-5 text-primary" />
-              Archived members
+              {t("members.archive.title")}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Soft-deleted members. Restoring brings their history back.
+              {t("members.archive.subtitle")}
             </p>
           </div>
           <Link href={`/t/${tenantId}/members`}>
             <Button variant="outline" className="h-9 rounded-lg">
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to members
+              {t("members.archive.back")}
             </Button>
           </Link>
         </div>
@@ -44,7 +46,7 @@ export default function ArchivePage({
         <CardContent className="p-6">
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Opening archive…
+            {t("members.archive.loading")}
           </div>
         </CardContent>
       </Card>

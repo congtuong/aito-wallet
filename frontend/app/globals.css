@@ -25,6 +25,9 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-chart-8: var(--chart-8);
+  --color-chart-7: var(--chart-7);
+  --color-chart-6: var(--chart-6);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -81,12 +84,24 @@
     --ease-quart: cubic-bezier(0.25, 1, 0.5, 1);
     --ease-quint: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    /* Duo / Liquid Glass: a soft overshoot for controls. Still a
+       cubic-bezier token, never a raw GSAP ease string. */
+    --ease-duo: cubic-bezier(0.34, 1.56, 0.64, 1);
     --d-fast: 100ms;
     --d-base: 300ms;
     --d-layout: 400ms;
     --d-entrance: 600ms;
 
-    --background: oklch(0.985 0.005 250);
+    /* Duo shell geometry — the rail and canvas read as one inset glass
+       surface, like the inner display of iPhone Duo. */
+    --duo-radius: 1.75rem;
+    --duo-blur: 28px;
+    --duo-rail-width: 18rem;
+    --duo-rail-width-collapsed: 5rem;
+
+    /* A soft neutral canvas so white cards and the glass rail separate
+       instead of dissolving into one another. */
+    --background: oklch(0.968 0.006 255);
     --foreground: oklch(0.18 0.02 260);
     --card: oklch(1 0 0 / 0.78);
     --card-foreground: oklch(0.18 0.02 260);
@@ -143,6 +158,11 @@
     --chart-3: oklch(0.6 0.14 240);
     --chart-4: oklch(0.55 0.02 260);
     --chart-5: oklch(0.6 0.18 30);
+    /* Three more series hues so a donut can paint eight slices without
+       repeating a colour. */
+    --chart-6: oklch(0.58 0.19 300);
+    --chart-7: oklch(0.68 0.12 195);
+    --chart-8: oklch(0.62 0.2 340);
 
     /* Sidebar tokens — bound to brand so sidebar feels part of the system. */
     --sidebar: oklch(0.99 0.005 260 / 0.85);
@@ -169,8 +189,8 @@
     /* Luminous Background System Tokens */
     --luminous-base: radial-gradient(
       ellipse at top,
-      rgba(255, 255, 255, 0.8) 0%,
-      rgba(250, 250, 250, 1) 100%
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(238, 241, 246, 1) 100%
     );
 
     /* Side panel width — single source of truth for every side-panel
@@ -314,4 +334,134 @@
 .scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * iPhone Duo / Liquid Glass surfaces
+ * ---------------------------------------------------------------------------
+ * The Duo design language reads as one continuous material: controls sit on a
+ * translucent rail, content sits on an inset canvas, and both carry a thin
+ * specular edge instead of a hard border. These utilities are compositor-only
+ * (blur + box-shadow + gradient); no layout properties are animated.
+ */
+
+.duo-glass {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 96%, white 4%),
+      color-mix(in oklab, var(--card) 88%, transparent)
+    );
+  border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklab, white 55%, transparent),
+    inset 0 -1px 0 0 color-mix(in oklab, black 5%, transparent),
+    0 24px 60px -32px color-mix(in oklab, var(--foreground) 45%, transparent);
+  -webkit-backdrop-filter: blur(var(--duo-blur)) saturate(180%);
+  backdrop-filter: blur(var(--duo-blur)) saturate(180%);
+}
+
+/* Floating bars (mobile header, tab tracks) want a touch more presence. */
+.duo-glass-strong {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 98%, white 2%),
+      color-mix(in oklab, var(--card) 84%, transparent)
+    );
+  border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklab, white 65%, transparent),
+    0 18px 44px -24px color-mix(in oklab, var(--foreground) 50%, transparent);
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  backdrop-filter: blur(32px) saturate(190%);
+}
+
+/* The floating navigation rail — the "outer display" edge. */
+.duo-rail {
+  border-radius: var(--duo-radius);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 96%, white 4%),
+      color-mix(in oklab, var(--card) 84%, transparent)
+    );
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklab, white 55%, transparent),
+    0 32px 80px -40px color-mix(in oklab, var(--foreground) 55%, transparent);
+  -webkit-backdrop-filter: blur(var(--duo-blur)) saturate(180%);
+  backdrop-filter: blur(var(--duo-blur)) saturate(180%);
+}
+
+/* The content canvas — the "inner display". Inset, quieter than the rail. */
+.duo-canvas {
+  border-radius: var(--duo-radius);
+  background: color-mix(in oklab, var(--background) 64%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--border) 48%, transparent),
+    0 40px 90px -60px color-mix(in oklab, var(--foreground) 45%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(16px) saturate(130%);
+}
+
+/* Scroll-linked liquid progress line (see app/(app)/layout.tsx). */
+.duo-progress {
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    var(--primary),
+    color-mix(in oklab, var(--accent) 70%, var(--primary))
+  );
+}
+
+/* Press state — a soft spring, no bounce preset. */
+.duo-press {
+  transition: transform 140ms var(--ease-duo);
+  -webkit-tap-highlight-color: transparent;
+}
+.duo-press:active {
+  transform: scale(0.975);
+}
+
+/* Dark glass needs a dimmer specular edge, not a white one. */
+[data-theme="dark"] .duo-glass,
+[data-theme="dark"] .duo-glass-strong,
+[data-theme="dark"] .duo-rail {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 96%, white 2%),
+      color-mix(in oklab, var(--card) 88%, transparent)
+    );
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklab, white 14%, transparent),
+    0 32px 80px -44px color-mix(in oklab, black 70%, transparent);
+}
+
+[data-theme="dark"] .duo-canvas {
+  background: color-mix(in oklab, var(--background) 58%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--border) 65%, transparent),
+    0 40px 90px -60px color-mix(in oklab, black 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duo-press {
+    transition: none;
+  }
+  .duo-press:active {
+    transform: none;
+  }
+}
+
+/* Mobile: the Duo canvas is the whole screen, so it loses its inset radius
+   and shadow. That lets the iOS nav bar and tab bar sit edge-to-edge and
+   respect the device safe area instead of floating inside a rounded sheet. */
+@media (max-width: 767px) {
+  .duo-canvas {
+    border-radius: 0;
+    box-shadow: none;
+  }
 }

@@ -50,7 +50,7 @@ function OAuthCallbackInner() {
         if (tenantId) {
           router.replace(`/t/${tenantId}/telegram-link`);
         } else {
-          router.replace("/t");
+          router.replace("/t/new");
         }
       })
       .catch(() => {

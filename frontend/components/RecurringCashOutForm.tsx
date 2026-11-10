@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/cash-out/
 import { Input } from '@/components/settings/ui/input'
 import { Label } from '@/components/settings/ui/label'
 import { Button } from '@/components/members/ui/button'
+import { useLocale } from '@/components/members/context/locale-context'
 import {
   Select,
   SelectContent,
@@ -35,15 +36,15 @@ const CATEGORIES: CashOutCategory[] = [
 ]
 
 const CRON_OPTIONS = [
-  { value: 'weekly:mon', label: 'Weekly on Monday' },
-  { value: 'weekly:tue', label: 'Weekly on Tuesday' },
-  { value: 'weekly:wed', label: 'Weekly on Wednesday' },
-  { value: 'weekly:thu', label: 'Weekly on Thursday' },
-  { value: 'weekly:fri', label: 'Weekly on Friday' },
-  { value: 'weekly:sat', label: 'Weekly on Saturday' },
-  { value: 'weekly:sun', label: 'Weekly on Sunday' },
-  { value: 'monthly:1', label: 'Monthly on 1st' },
-  { value: 'monthly:15', label: 'Monthly on 15th' },
+  { value: 'weekly:mon', labelKey: 'recurring.cron.weeklyMon' },
+  { value: 'weekly:tue', labelKey: 'recurring.cron.weeklyTue' },
+  { value: 'weekly:wed', labelKey: 'recurring.cron.weeklyWed' },
+  { value: 'weekly:thu', labelKey: 'recurring.cron.weeklyThu' },
+  { value: 'weekly:fri', labelKey: 'recurring.cron.weeklyFri' },
+  { value: 'weekly:sat', labelKey: 'recurring.cron.weeklySat' },
+  { value: 'weekly:sun', labelKey: 'recurring.cron.weeklySun' },
+  { value: 'monthly:1', labelKey: 'recurring.cron.monthly1' },
+  { value: 'monthly:15', labelKey: 'recurring.cron.monthly15' },
 ]
 
 interface RecurringCashOutFormProps {
@@ -59,8 +60,12 @@ export function RecurringCashOutForm({
   initialData,
   onSubmit,
   onCancel,
-  submitLabel = initialData ? 'Save Changes' : 'Create Recurring',
+  submitLabel,
 }: RecurringCashOutFormProps) {
+  const { t } = useLocale()
+  const submitText =
+    submitLabel ??
+    (initialData ? t('recurring.form.save') : t('recurring.form.create'))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [members, setMembers] = useState<MemberResponse[]>([])
@@ -160,17 +165,17 @@ export function RecurringCashOutForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Recurring Details</CardTitle>
+          <CardTitle>{t('recurring.form.details')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="title">Title *</Label>
+            <Label htmlFor="title">{t('recurring.table.header.title')} *</Label>
             <Input id="title" value={title} onChange={(event) => setTitle(event.target.value)} required />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="category">Category *</Label>
+              <Label htmlFor="category">{t('recurring.table.header.category')} *</Label>
               <Select value={category} onValueChange={(value) => setCategory(value as CashOutCategory)}>
                 <SelectTrigger id="category">
                   <SelectValue />
@@ -178,7 +183,7 @@ export function RecurringCashOutForm({
                 <SelectContent>
                   {CATEGORIES.map((item) => (
                     <SelectItem key={item} value={item}>
-                      {item.charAt(0).toUpperCase() + item.slice(1)}
+                      {t(`cashOut.category.${item}`)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -186,7 +191,7 @@ export function RecurringCashOutForm({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cronPattern">Schedule *</Label>
+              <Label htmlFor="cronPattern">{t('recurring.table.header.schedule')} *</Label>
               <Select value={cronPattern} onValueChange={setCronPattern}>
                 <SelectTrigger id="cronPattern">
                   <SelectValue />
@@ -194,7 +199,7 @@ export function RecurringCashOutForm({
                 <SelectContent>
                   {CRON_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
-                      {option.label}
+                      {t(option.labelKey)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -203,10 +208,10 @@ export function RecurringCashOutForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="paidBy">Paid By *</Label>
+            <Label htmlFor="paidBy">{t('cashOut.form.paidBy')} *</Label>
             <Select value={paidById} onValueChange={setPaidById}>
               <SelectTrigger id="paidBy">
-                <SelectValue placeholder="Select member" />
+                <SelectValue placeholder={t('recurring.form.selectMember')} />
               </SelectTrigger>
               <SelectContent>
                 {members.map((member) => (
@@ -219,7 +224,7 @@ export function RecurringCashOutForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="discountAmount">Recurring discount</Label>
+            <Label htmlFor="discountAmount">{t('recurring.form.discount')}</Label>
             <Input
               id="discountAmount"
               type="number"
@@ -237,7 +242,7 @@ export function RecurringCashOutForm({
       <div className="flex gap-4">
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {submitLabel}
+          {submitText}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
           Cancel

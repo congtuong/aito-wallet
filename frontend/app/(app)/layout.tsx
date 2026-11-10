@@ -1,23 +1,16 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import gsap from "gsap";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { tenantApi } from "@/components/settings/api/tenant";
+import { memberApi } from "@/components/members/api/member";
+import { isStaffRole } from "@/lib/helpers/roles";
 import type { TenantListResponse } from "@/components/settings/types/tenant";
-import { Button } from "@/components/members/ui/button";
 import { shouldShowCopilotPanel } from "@/lib/copilot/copilot-panel";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/parts/ui/dropdown-menu";
-import { Menu, LogOut, User, Trophy, Building2, Plus } from "lucide-react";
-import Link from "next/link";
+import { Trophy } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 // CopilotKit runtime (~80KB+ for graphql client + chat UI) loads on demand.
@@ -34,13 +27,12 @@ const DynamicIslandCopilot = dynamic(
   { ssr: false },
 );
 import { AppSidebar } from "@/components/AppSidebar";
-import { LocaleToggle } from "@/components/LocaleToggle";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppMobileHeader } from "@/components/parts/AppMobileHeader";
+import { MobileTabBar } from "@/components/parts/MobileTabBar";
 
 import { QuickActionProvider } from "@/components/parts/context/quick-action-context";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
 
-import { NotificationPopover } from "@/components/NotificationPopover";
 import {
   CopilotSessionProvider,
   useCopilotSession,
@@ -75,6 +67,20 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const [hasLoadedTenants, setHasLoadedTenants] = useState(false);
   const { t } = useLocale();
   const { urlTenantId, tenantId: resolvedTenantId } = useCurrentTenant();
+
+  // Duo shell: the mobile header carries a liquid scroll-progress line.
+  // GSAP writes a compositor-only scaleX so the scroller never re-lays out.
+  const mainRef = useRef<HTMLElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+
+  // Staff (owner/admin/tenant_admin) use the management shell; members and
+  // ghosts are sent to the share-page portal instead. The result is keyed by
+  // tenant so a tenant switch counts as "not checked yet" without a
+  // synchronous setState in the effect.
+  const [membership, setMembership] = useState<{
+    tenantId: string;
+    role: string | null;
+  } | null>(null);
 
   // Wait for the client to settle the stored session before deciding the
   // reader is signed out. The session lives in localStorage, so during
@@ -136,6 +142,74 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   // Only block rendering for tenant-scoped routes while tenant metadata is still loading.
   const isWaitingForTenant = isTenantScopedRoute && !hasLoadedTenants;
 
+  // Resolve the caller's role in the active tenant. A member/ghost must
+  // not see the management shell — the share page is their surface.
+  useEffect(() => {
+    if (!user || !requestedTenantId) return;
+    let cancelled = false;
+    // Start this in parallel with the tenant-list fetch: the URL already
+    // tells us which tenant to check, so there is no reason to wait for the
+    // list to resolve before asking for the caller's role.
+    const currentTenantId = requestedTenantId;
+    memberApi
+      .me(currentTenantId)
+      .then((result) => {
+        if (!cancelled) {
+          setMembership({ tenantId: currentTenantId, role: result.role });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMembership({ tenantId: currentTenantId, role: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, requestedTenantId]);
+
+  const membershipSettled =
+    !user || !tenantId || membership?.tenantId === tenantId;
+  const membershipRole =
+    membership && membership.tenantId === tenantId ? membership.role : null;
+  const isMemberSurface =
+    membershipSettled &&
+    Boolean(membershipRole) &&
+    !isStaffRole(membershipRole);
+
+  useEffect(() => {
+    if (!isTenantScopedRoute || !isMemberSurface || !tenantId) return;
+    router.replace(`/t/${tenantId}/share`);
+  }, [isTenantScopedRoute, isMemberSurface, router, tenantId]);
+
+  // Duo shell: drive the mobile header's liquid scroll-progress line.
+  // Depends on the loading gate because `main` only mounts once it clears.
+  useEffect(() => {
+    const scroller = mainRef.current;
+    const bar = progressRef.current;
+    if (!scroller || !bar) return;
+
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      const progress =
+        max > 0 ? Math.min(Math.max(scroller.scrollTop / max, 0), 1) : 0;
+      gsap.set(bar, { scaleX: progress });
+    };
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(update);
+    };
+
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    update();
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [isWaitingForTenant]);
+
   useEffect(() => {
     if (!mounted || !user || !isTenantScopedRoute || isWaitingForTenant) {
       return;
@@ -153,7 +227,13 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     user,
   ]);
 
-  if (!mounted || !hasCheckedSession || !user || isWaitingForTenant) {
+  if (
+    !mounted ||
+    !hasCheckedSession ||
+    !user ||
+    isWaitingForTenant ||
+    (isTenantScopedRoute && !membershipSettled)
+  ) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
@@ -170,19 +250,19 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(href + "/");
-
-  // Single source of truth from lib/nav-config (P2 dedupe).
-  const navItems = allNavItems(tenantId, t).map((it) => ({
-    href: it.href,
-    label: t(it.labelKey),
-    icon: it.icon,
-  }));
+  // The URL already names the tenant; using it keeps the header and tab bar
+  // stable on the first paint instead of popping in after the groups load.
+  const shellTenantId = tenantId ?? urlTenantId;
+  const activeTab = allNavItems(shellTenantId, t).find(
+    (it) => pathname === it.href || pathname.startsWith(`${it.href}/`),
+  );
+  const activeNavLabel = activeTab
+    ? t(activeTab.labelKey)
+    : t("common.courtpay");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent">
-      {/* Sidebar - Desktop */}
+    <div className="flex h-[100dvh] overflow-hidden bg-transparent md:gap-3 md:p-3">
+      {/* Duo rail — the floating side toolbar (hidden on compact). */}
       <AppSidebar
         tenantId={tenantId}
         tenant={tenants.find((t) => t.id === tenantId)}
@@ -193,146 +273,43 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
       />
 
-      {/* Main Content Area */}
-      <div className="flex flex-1 flex-col min-w-0 overflow-x-auto overflow-y-hidden relative z-10">
-        {/* Mobile Header */}
-        <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b border-border/50 bg-background/70 px-4 backdrop-blur-xl   md:hidden">
-          <div className="flex items-center gap-2 overflow-hidden mr-2">
-            <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shadow-lg">
-              <Trophy className="h-5 w-5 text-primary-foreground shrink-0" />
-            </div>
-            <div className="flex flex-col leading-none overflow-hidden">
-              <span className="font-bold tracking-tight text-foreground">
-                {t("common.courtpay")}
-              </span>
-              {currentTenant && (
-                <span className="text-xs font-medium text-muted-foreground truncate">
-                  {currentTenant.name}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
-            <NotificationPopover />
-            <LocaleToggle />
-            <ThemeToggle />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="rounded-2xl hover:bg-muted/50"
-                >
-                  <Menu className="h-5 w-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="w-72 rounded-[2rem] border border-border bg-popover/90 p-2 shadow-2xl backdrop-blur-xl  "
-              >
-                <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground">
-                  {t("app.mobile.navigation")}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="opacity-50" />
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(item.href);
-                  return (
-                    <DropdownMenuItem
-                      key={item.href}
-                      asChild
-                      className={`rounded-2xl mb-1 p-3 transition-colors ${active ? "bg-primary text-primary-foreground shadow-lg" : "hover:bg-muted"}`}
-                    >
-                      <Link
-                        href={item.href}
-                        className="flex items-center gap-3"
-                      >
-                        <Icon className="h-4 w-4" />
-                        <span className="font-bold">{item.label}</span>
-                      </Link>
-                    </DropdownMenuItem>
-                  );
-                })}
-
-                <DropdownMenuSeparator className="opacity-50" />
-                <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground">
-                  {t("app.nav.myGroups")}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="opacity-50" />
-                <div className="max-h-48 overflow-y-auto px-1">
-                  {tenants.map((t) => (
-                    <DropdownMenuItem
-                      key={t.id}
-                      asChild
-                      className={`rounded-2xl mb-1 p-3 ${t.id === tenantId ? "bg-primary/10 text-primary border border-primary/20" : "hover:bg-muted"}`}
-                    >
-                      <Link
-                        href={`/t/${t.id}/dashboard`}
-                        className="flex items-center gap-3"
-                      >
-                        <Building2 className="h-4 w-4" />
-                        <span className="font-bold truncate">{t.name}</span>
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuItem
-                    asChild
-                    className="rounded-2xl mb-1 p-3 hover:bg-primary/10 group"
-                  >
-                    <Link href="/t/new" className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Plus className="h-4 w-4 text-primary" />
-                      </div>
-                      <span className="font-bold text-primary">
-                        {t("app.nav.joinGroup")}
-                      </span>
-                    </Link>
-                  </DropdownMenuItem>
-                </div>
-
-                <DropdownMenuSeparator className="opacity-50" />
-                <DropdownMenuLabel className="px-4 py-2 text-xs font-medium text-muted-foreground">
-                  {t("app.nav.account")}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="opacity-50" />
-                <DropdownMenuItem
-                  asChild
-                  className="rounded-2xl p-3 hover:bg-muted"
-                >
-                  <Link href="/profile" className="flex items-center gap-3">
-                    <User className="h-4 w-4" />
-                    <span className="font-bold">{t("app.nav.profile")}</span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={logout}
-                  className="rounded-2xl p-3 text-destructive focus:bg-destructive/10 focus:text-destructive font-bold"
-                >
-                  <LogOut className="mr-2 h-4 w-4" />
-                  <span>{t("app.nav.signOut")}</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </header>
+      {/* Main Content Area — the inset "inner display" canvas. */}
+      <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+        <AppMobileHeader
+          tenantId={shellTenantId}
+          tenantName={currentTenant?.name}
+          tenants={tenants}
+          activeLabel={activeNavLabel}
+          onLogout={logout}
+          progressRef={progressRef}
+        />
 
         {/* Verification banner (only renders when email_verified=false) */}
         <EmailVerificationBanner />
 
         {/* Main Content */}
         <main
+          ref={mainRef}
           id="main"
-          className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative z-0"
+          className="custom-scrollbar relative z-0 flex-1 overflow-auto px-4 pb-28 pt-4 md:px-8 md:pb-24 md:pt-7"
         >
-          <div className="max-w-6xl mx-auto overflow-x-clip">
+          <div className="w-full overflow-x-clip">
             <PageTransition>{children}</PageTransition>
           </div>
         </main>
+
+        {/* iOS-style tab bar: a flex row, so the scroller ends above it. */}
+        <MobileTabBar tenantId={shellTenantId} />
       </div>
 
       <QuickActionOverlay tenantId={tenantId} />
 
-      {showCopilotPanel && <CopilotSidePanel tenantId={tenantId} />}
+      {showCopilotPanel && (
+        <CopilotSidePanel
+          tenantId={tenantId}
+          mobileFabOffsetClassName="bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
+        />
+      )}
       {showCopilotPanel && <DynamicIslandCopilot tenantId={tenantId} />}
     </div>
   );
@@ -340,7 +317,9 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
+  const tenantIdMatch = pathname.match(
+    /^\/t\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+  );
   const tenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
 
   return (

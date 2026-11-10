@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { Toaster } from "sonner";
 import { AppProviders } from "@/components/AppProviders";
@@ -16,6 +16,15 @@ const outfit = Outfit({
 export const metadata: Metadata = {
   title: "CourtPay - Badminton Fee Management",
   description: "Group expense management for badminton groups",
+};
+
+// `viewportFit: "cover"` is what makes `env(safe-area-inset-*)` resolve on
+// iOS, so the owner shell's nav bar and tab bar can sit edge-to-edge and
+// still clear the notch and the home indicator.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -53,7 +62,7 @@ export default function RootLayout({
           </div>
 
           {/* Grid & Noise */}
-          <div className="absolute inset-0 opacity-[0.03] bg-[url('https://grainy-gradients.vercel.app/noise.svg')]" />
+          <div className="absolute inset-0 opacity-[0.03] bg-[url('/noise.svg')]" />
           <div
             className="absolute inset-0 opacity-[0.15]"
             style={{

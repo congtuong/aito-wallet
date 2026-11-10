@@ -30,7 +30,7 @@ import { Badge } from "@/components/members/ui/badge";
 import dynamic from "next/dynamic";
 import { useLocale } from "@/components/members/context/locale-context";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { E } from "@/lib/motion/tokens";
+import { D, E, PRESETS, STAGGER, STAGGER_MAX_TOTAL } from "@/lib/motion/tokens";
 
 // Mermaid (~250KB min+gzip) loads on demand; render placeholder until then.
 const Mermaid = dynamic(
@@ -59,7 +59,7 @@ export default function GuidePage() {
         gsap.fromTo(
           ".guide-header-content",
           { y: 60, opacity: 0 },
-          { y: 0, opacity: 1, duration: 1.2, ease: "expo.out" },
+          { y: 0, opacity: 1, duration: D.entrance, ease: E.expo },
         );
 
         // 2. Sophisticated stagger for cards
@@ -75,9 +75,9 @@ export default function GuidePage() {
             y: 0,
             opacity: 1,
             rotateX: 0,
-            duration: 1.4,
+            duration: D.entrance,
             stagger: {
-              amount: 0.6,
+              amount: STAGGER_MAX_TOTAL,
               grid: [2, 3],
               from: "start",
             },
@@ -90,12 +90,9 @@ export default function GuidePage() {
         // 3. Floating animation for step icons
         gsap.to(".step-icon", {
           y: -8,
-          duration: 2,
-          repeat: -1,
-          yoyo: true,
-          ease: "sine.inOut",
+          ...PRESETS.GLOW_PULSE,
           stagger: {
-            each: 0.2,
+            each: STAGGER,
             from: "random",
           },
         });

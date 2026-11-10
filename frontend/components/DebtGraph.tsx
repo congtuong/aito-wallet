@@ -9,6 +9,7 @@ import { useLocale } from '@/components/members/context/locale-context'
 import type { DebtEntry } from '@/components/dashboard/types/report';
 import { E } from '@/lib/motion/tokens'
 import { whenMotionAllowed } from '@/components/motion/when-motion-allowed'
+import { formatVnd } from '@/lib/api'
 
 interface DebtGraphProps {
   debts: DebtEntry[]
@@ -81,10 +82,7 @@ export function DebtGraph({ debts }: DebtGraphProps) {
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-foreground">{t('debts.amount')}</span>
                     <span className="text-lg font-bold text-primary">
-                      {new Intl.NumberFormat('vi-VN', {
-                        style: 'currency',
-                        currency: 'VND',
-                      }).format(debt.amount)}
+                      {formatVnd(debt.amount)}
                     </span>
                   </div>
                 </div>

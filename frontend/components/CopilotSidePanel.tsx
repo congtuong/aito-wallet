@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import gsap from 'gsap'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/components/cash-out/context/auth'
+import { useLocale } from '@/components/members/context/locale-context'
 import { usePrefersReducedMotion } from '@/components/motion/hooks/use-prefers-reduced-motion'
 import {
   getInitialCopilotPanelOpen,
@@ -20,9 +20,14 @@ import {
 
 interface CopilotSidePanelProps {
   tenantId?: string
+  /** Lifts the mobile FAB above a bottom nav (the share portal). */
+  mobileFabOffsetClassName?: string
 }
 
-export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
+export function CopilotSidePanel({
+  tenantId,
+  mobileFabOffsetClassName,
+}: CopilotSidePanelProps) {
   const { user } = useAuth()
   const reduced = usePrefersReducedMotion()
   const [isOpen, setIsOpen] = useState(getInitialCopilotPanelOpen)
@@ -60,16 +65,11 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
     // `prefers-reduced-motion` block in globals.css already collapses every
     // transition to 0.01ms, so the width snaps under reduced motion without
     // any extra handling here. GSAP only drives the content's transforms.
-    animateDesktopPanel(desktopPanelRef, desktopContentRef, isOpen)
+    animateDesktopPanel(desktopPanelRef, desktopContentRef, isOpen, reduced)
   }, [isOpen, reduced])
 
   useEffect(() => {
-    if (reduced) {
-      gsap.set(mobilePanelRef.current, { xPercent: isMobileOpen ? 0 : 100, opacity: isMobileOpen ? 1 : 0.85 })
-      gsap.set(mobileBackdropRef.current, { opacity: isMobileOpen ? 1 : 0 })
-      return
-    }
-    animateMobilePanel(mobilePanelRef, mobileBackdropRef, isMobileOpen)
+    animateMobilePanel(mobilePanelRef, mobileBackdropRef, isMobileOpen, reduced)
   }, [isMobileOpen, reduced])
 
   useEffect(() => {
@@ -103,13 +103,10 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
     })
   }, [])
 
-  const subtitle = useMemo(() => {
-    if (user?.name) {
-      return `Assisting ${user.name} in current tenant`
-    }
-
-    return 'AI Assistant for expenses, transfers, and reports'
-  }, [user?.name])
+  const { t } = useLocale()
+  const subtitle = user?.name
+    ? t('copilot.subtitle.assisting', { name: user.name })
+    : t('copilot.subtitle.default')
 
   return (
     <>
@@ -135,6 +132,7 @@ export function CopilotSidePanel({ tenantId }: CopilotSidePanelProps) {
       <CopilotMobileFab
         triggerRef={mobileTriggerRef}
         haloRef={mobileTriggerHaloRef}
+        offsetClassName={mobileFabOffsetClassName}
         onOpen={() => setIsMobileOpen(true)}
       />
 

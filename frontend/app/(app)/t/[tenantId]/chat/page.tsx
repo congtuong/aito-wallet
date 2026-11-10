@@ -12,6 +12,7 @@ import {
 import { History } from "lucide-react";
 import gsap from "gsap";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
+import { useLocale } from "@/components/members/context/locale-context";
 import { E } from "@/lib/motion/tokens";
 
 export default function ChatPage({
@@ -20,6 +21,7 @@ export default function ChatPage({
   params: Promise<{ tenantId: string }>;
 }) {
   const { tenantId } = use(params);
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,9 +39,9 @@ export default function ChatPage({
   return (
     <div ref={containerRef} className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">AI Assistant</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t("copilot.chat.title")}</h1>
         <p className="text-muted-foreground">
-          Expanded workspace to handle complex badminton costs with Copilot.
+          {t("copilot.chat.subtitle")}
         </p>
       </div>
 
@@ -56,7 +58,7 @@ export default function ChatPage({
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2">
               <History className="h-4 w-4" />
-              Conversations
+              {t("copilot.chat.conversations")}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0 h-[600px]">
@@ -66,21 +68,17 @@ export default function ChatPage({
 
         <Card className="border-border/70 bg-gradient-to-b from-background to-muted/40 shadow-sm">
           <CardHeader>
-            <CardTitle className="text-base">Quick Usage</CardTitle>
+            <CardTitle className="text-base">{t("copilot.chat.quickUsage")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-muted-foreground">
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Describe a session just as you would message in a group. Copilot
-              will help separate expenses, participants, and next steps.
+              {t("copilot.chat.tip.session")}
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              If there&apos;s a new person, just state their name. The assistant
-              may pause for confirmation before creating a new member and
-              proceeding.
+              {t("copilot.chat.tip.member")}
             </div>
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">
-              Use this page when you want more space than the right panel to
-              handle complex cases or review long chat history.
+              {t("copilot.chat.tip.space")}
             </div>
           </CardContent>
         </Card>

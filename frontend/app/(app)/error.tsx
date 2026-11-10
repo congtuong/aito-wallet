@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { AlertTriangle, ArrowLeft, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/members/ui/button";
+import { useLocale } from "@/components/members/context/locale-context";
 import {
   Card,
   CardContent,
@@ -22,6 +23,8 @@ export default function AppError({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
+  const { t } = useLocale();
+
   useEffect(() => {
     console.error("[(app)/error.tsx] unhandled error:", error);
   }, [error]);
@@ -33,22 +36,21 @@ export default function AppError({
           <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
             <AlertTriangle className="h-5 w-5" />
           </div>
-          <CardTitle>This screen ran into a problem</CardTitle>
+          <CardTitle>{t('app.appError.title')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Reload the view, or jump back to the dashboard. The error has been
-            logged.
+            {t('app.appError.body')}
           </p>
           {error.digest ? (
             <p className="font-mono text-xs text-muted-foreground/70">
-              ref: {error.digest}
+              {t('app.refLabel')}: {error.digest}
             </p>
           ) : null}
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button onClick={retry} variant="primary-glow" className="flex-1">
               <RotateCcw className="mr-2 h-4 w-4" />
-              Try again
+              {t('app.error.retry')}
             </Button>
             <Link
               href="/"
@@ -58,7 +60,7 @@ export default function AppError({
               })}
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Dashboard
+              {t('app.itemNotFound.back')}
             </Link>
           </div>
         </CardContent>

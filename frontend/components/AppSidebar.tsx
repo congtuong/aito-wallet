@@ -81,7 +81,8 @@ export function AppSidebar({
     <aside
       ref={navRef}
       className={cn(
-        "relative z-30 hidden shrink-0 flex-col border-r border-border/50 bg-card/60 backdrop-blur-md dark:border-border/40 dark:bg-card/80 md:flex",
+        // Duo rail: floating glass side toolbar, inset from the canvas.
+        "duo-rail relative z-30 hidden shrink-0 flex-col md:flex transition-[width]",
         isCollapsed ? 'w-20' : 'w-72'
       )}
     >
@@ -92,7 +93,7 @@ export function AppSidebar({
       />
 
       {/* Brand Header */}
-      <SidebarBrandHeader isCollapsed={isCollapsed} />
+      <SidebarBrandHeader isCollapsed={isCollapsed} tenantId={tenantId} />
 
       {/* Group Selector */}
       <SidebarGroupSelector

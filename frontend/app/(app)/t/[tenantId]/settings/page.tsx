@@ -24,7 +24,7 @@ import {
 } from "@/components/settings/SettingsSectionViews";
 import gsap from "gsap";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { E } from "@/lib/motion/tokens";
+import { D, E, STAGGER } from "@/lib/motion/tokens";
 
 /** The member list is paginated; the caller's own row must be in it for
  *  the "My PIN" card to know whether a PIN is set. */
@@ -114,7 +114,7 @@ export default function SettingsPage() {
           {
             y: 0,
             opacity: 1,
-            duration: 0.6,
+            duration: D.entrance,
             ease: E.expo,
             clearProps: "opacity,transform",
           },
@@ -125,8 +125,8 @@ export default function SettingsPage() {
           {
             opacity: 1,
             y: 0,
-            stagger: 0.1,
-            duration: 0.4,
+            stagger: STAGGER,
+            duration: D.layout,
             ease: E.quart,
             delay: 0.2,
             clearProps: "opacity,transform",
@@ -171,20 +171,18 @@ export default function SettingsPage() {
 
   return (
     <div ref={containerRef} className="space-y-10 pb-12">
-      {/* Premium Hero Card */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-card p-8 rounded-[2.5rem] border border-primary/5 shadow-sm">
-        <div className="flex items-center gap-6">
-          <div className="h-16 w-16 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner">
-            <Settings className="h-8 w-8" />
-          </div>
-          <div className="space-y-1">
-            <h1 className="text-4xl font-heading font-black tracking-tight text-foreground">
-              {t("settings.hero.title")}
-            </h1>
-            <p className="text-muted-foreground font-medium italic">
-              {t("settings.hero.subtitle")}
-            </p>
-          </div>
+      {/* Page header */}
+      <div className="animate-header flex items-center gap-4 rounded-2xl border border-border/70 bg-card p-5 md:p-6">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Settings className="h-6 w-6" />
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            {t("settings.hero.title")}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {t("settings.hero.subtitle")}
+          </p>
         </div>
       </div>
 

@@ -57,7 +57,7 @@ export default function ProfilePage() {
   if (!user) {
     return (
       <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">Loading profile...</p>
+        <p className="text-muted-foreground">{t("profile.loading")}</p>
       </div>
     );
   }
@@ -75,9 +75,9 @@ export default function ProfilePage() {
   const renderDetailsSummary = () => {
     return (
       <span className="hidden md:inline-flex flex-col gap-0.5 text-xs text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-lg border border-border/40">
-        <span>ID: {user.id.slice(0, 8)}...</span>
+        <span>{t("profile.summary.id")}: {user.id.slice(0, 8)}...</span>
         {user.created_at ? (
-          <span>Joined {new Date(user.created_at).toLocaleDateString()}</span>
+          <span>{t("profile.summary.joined")} {new Date(user.created_at).toLocaleDateString()}</span>
         ) : null}
       </span>
     );
@@ -128,7 +128,7 @@ export default function ProfilePage() {
         <p className="text-muted-foreground mt-1">{t("profile.subtitle")}</p>
       </div>
 
-      <div ref={containerRef} className="max-w-5xl space-y-4">
+      <div ref={containerRef} className="w-full space-y-4">
         {/* Account Information Card */}
         <div className="animate-item">
           <CollapsibleSettingCard

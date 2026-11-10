@@ -6,9 +6,8 @@ import {
   DropdownMenuContent,
   DropdownMenuSeparator,
 } from "@/components/parts/ui/dropdown-menu";
-import { notificationApi, memberApi } from "@/lib/api";
+import { notificationApi } from "@/lib/api";
 import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import type { NotificationResponse } from "@/components/notifications/types/notification";
 import { toast } from "sonner";
 import { gsap } from "gsap";
@@ -22,9 +21,15 @@ import { NotificationViewAllLink } from "@/components/notifications/parts/Notifi
 interface NotificationPopoverProps {
   tenantId?: string;
   isCollapsed?: boolean;
+  /** Borderless icon button that sits inside a shared control capsule. */
+  compact?: boolean;
 }
 
-export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopoverProps) {
+export function NotificationPopover({
+  tenantId,
+  isCollapsed,
+  compact,
+}: NotificationPopoverProps) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -59,11 +64,8 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
 
     try {
       if (tenantId) {
-        // Tenant-specific view
-        const membersRes = await memberApi.list(tenantId, 1, 100);
-        const member = findCurrentTenantMember(membersRes.items, user.id);
-        if (!member) return;
-
+        // Tenant-specific view: the endpoint already scopes to the caller's
+        // member row, so no separate member lookup is needed.
         const res = await notificationApi.list(tenantId, true);
         setNotifications(res.items.slice(0, 10));
         setUnreadCount(res.total);
@@ -93,10 +95,6 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
 
     setIsMarkingAll(true);
     try {
-      const membersRes = await memberApi.list(tenantId, 1, 1000);
-      const member = findCurrentTenantMember(membersRes.items, user.id);
-      if (!member) return;
-
       await notificationApi.markAllRead(tenantId);
       setNotifications([]);
       setUnreadCount(0);
@@ -123,6 +121,7 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
       <NotificationBellButton
         unreadCount={unreadCount}
         isCollapsed={isCollapsed}
+        compact={compact}
       />
       <DropdownMenuContent
         align="end"
@@ -149,7 +148,7 @@ export function NotificationPopover({ tenantId, isCollapsed }: NotificationPopov
         </div>
 
         <DropdownMenuSeparator className="bg-primary/5" />
-        <NotificationViewAllLink tenantId={tenantId} />
+        <NotificationViewAllLink />
       </DropdownMenuContent>
     </DropdownMenu>
   );

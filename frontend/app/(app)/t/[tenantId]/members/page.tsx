@@ -16,17 +16,19 @@ import {
   DialogTitle,
 } from "@/components/finance/ui/dialog";
 import { TabTransition } from "@/components/motion/TabTransition";
-import { SlideOver } from "@/components/motion/SlideOver";
+import { SidePanel } from "@/components/members/ui/side-panel";
 import { MembersListView } from "@/components/members/MembersListView";
 import { MembersBalancesView } from "@/components/members/MembersBalancesView";
 import { MemberEditForm } from "@/components/members/MemberEditForm";
 import { CreateMemberForm } from "@/components/members/CreateMemberForm";
+import { MergeMemberDialog } from "@/components/members/MergeMemberDialog";
 import {
   MemberListToolbar,
   type MemberFilter,
 } from "@/components/members/MemberListToolbar";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
+import { MemberPinDialogProvider } from "@/components/members/context/pin-dialog-context";
 import { CopyTenantShareLinkButton } from "@/components/members/CopyTenantShareLinkButton";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
@@ -39,7 +41,7 @@ import { formatVnd } from "@/lib/api/format";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { DebtPair } from "@/components/members/types/settlement";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { E } from "@/lib/motion/tokens";
+import { D, E, STAGGER } from "@/lib/motion/tokens";
 
 type View = "list" | "balances";
 
@@ -74,6 +76,9 @@ export default function MembersPage({
     null,
   );
   const [archiveOpen, setArchiveOpen] = useState(false);
+  // Admin merge: the row that will be absorbed + the survivor candidates.
+  const [mergeSourceId, setMergeSourceId] = useState<string | null>(null);
+  const [mergeCandidates, setMergeCandidates] = useState<MemberResponse[]>([]);
   // Row click → open side panel (no navigation). MemberDetailSidePanel owns
   // the data fetch so the list state stays clean.
   const [detailMemberId, setDetailMemberId] = useState<string | null>(null);
@@ -212,16 +217,16 @@ export default function MembersPage({
         gsap.from(".animate-header", {
           y: -20,
           opacity: 0,
-          duration: 0.6,
+          duration: D.entrance,
           ease: E.expo,
         });
         gsap.from(".animate-section", {
           y: 20,
           opacity: 0,
-          duration: 0.6,
+          duration: D.entrance,
           delay: 0.15,
           ease: E.expo,
-          stagger: 0.08,
+          stagger: STAGGER,
         });
       }, containerRef);
       return () => ctx.revert();
@@ -232,277 +237,322 @@ export default function MembersPage({
   const isAdmin =
     currentMember?.role === "admin" || currentMember?.role === "owner";
 
+  const openMerge = async (memberId: string) => {
+    setMergeSourceId(memberId);
+    try {
+      const res = await memberApi.list(tenantId, 1, 100);
+      setMergeCandidates(res.items);
+    } catch {
+      setMergeCandidates(members.items);
+    }
+  };
+
+  const mergeSource = useMemo(
+    () =>
+      mergeCandidates.find((m) => m.id === mergeSourceId) ??
+      members.items.find((m) => m.id === mergeSourceId) ??
+      null,
+    [mergeCandidates, members.items, mergeSourceId],
+  );
+
   return (
-    <div ref={containerRef} className="space-y-6 pb-20">
-      {/* Header — same compact shape as finance/dashboard: title left, action
-          group right. View toggle lives in the same row so switching contexts
-          never requires leaving the header. */}
-      <div className="animate-header flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 md:p-6 rounded-xl border border-border">
-        <div className="space-y-0.5 min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-3">
-            <UsersIcon className="h-5 w-5 text-primary" />
-            {t("members.title")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("members.subtitle")}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-          <div className="flex gap-1 rounded-lg border border-border bg-muted/30 p-1">
-            <button
-              type="button"
-              onClick={() => setView("list")}
-              className={`px-3 h-7 rounded-md text-xs font-medium transition-colors ${
-                view === "list"
-                  ? "bg-background shadow-sm text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("members.view.list")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("balances")}
-              className={`px-3 h-7 rounded-md text-xs font-medium transition-colors ${
-                view === "balances"
-                  ? "bg-background shadow-sm text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t("members.view.balances")}
-            </button>
+    // One owner for the member PIN dialogs: both the list rows and the
+    // detail panel's action bar trigger them, and a dialog must survive the
+    // row that opened it disappearing from a search.
+    <MemberPinDialogProvider
+      tenantId={tenantId}
+      onChanged={() => members.refresh()}
+    >
+      <div ref={containerRef} className="space-y-6 pb-20">
+        {/* Header — same compact shape as finance/dashboard: title left, action
+            group right. View toggle lives in the same row so switching contexts
+            never requires leaving the header. */}
+        <div className="animate-header flex flex-col gap-4 rounded-2xl border border-border/70 bg-card p-5 md:flex-row md:items-center md:justify-between md:p-6">
+          <div className="min-w-0 space-y-0.5">
+            <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+              <UsersIcon className="h-5 w-5 text-primary" />
+              {t("members.title")}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {t("members.subtitle")}
+            </p>
           </div>
 
-          <CopyTenantShareLinkButton
-            tenantId={tenantId}
-            className="h-9 rounded-lg"
-          />
-
-          <Link href={`/t/${tenantId}/members/new`}>
-            <Button className="h-9 rounded-lg">
-              <Plus className="mr-2 h-4 w-4" />
-              {t("members.addMember")}
-            </Button>
-          </Link>
-        </div>
-      </div>
-
-      {/* Search — list view only, sits in its own compact row. */}
-      {view === "list" && (
-        <div className="animate-section flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full md:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder={t("members.searchPlaceholder")}
-              className="pl-9 h-9 rounded-lg border-border bg-card"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <MemberListToolbar value={filter} onChange={setFilter} />
-        </div>
-      )}
-
-      {/* View switcher */}
-      <div className="animate-section">
-        <TabTransition tabKey={view} direction={direction}>
-          {view === "list" ? (
-            <MembersListView
-              members={filteredMembers}
-              loading={members.loading}
-              tenantId={tenantId}
-              emptyVariant={emptyVariant}
-              hasActiveFilter={hasActiveFilter}
-              onClearFilter={() => {
-                setFilter("all");
-                setSearchQuery("");
-              }}
-              onMemberClick={handleMemberClick}
-              onEdit={setEditingId}
-              onSettle={openSettleModal}
-              onDelete={handleDelete}
-              onViewArchived={() => setArchiveOpen(true)}
-              onMemberPinChanged={() => members.refresh()}
-            />
-          ) : (
-            <MembersBalancesView
-              members={filteredMembers}
-              onSettlePair={(fromId) => openSettleModal(fromId)}
-            />
-          )}
-        </TabTransition>
-      </div>
-
-      {view === "list" && (
-        <div className="animate-section">
-          <PaginationControls
-            currentPage={members.page}
-            totalPages={members.totalPages}
-            onPageChange={members.setPage}
-            pageSize={members.pageSize}
-            onPageSizeChange={members.setPageSize}
-          />
-        </div>
-      )}
-
-      {/* Settlement Dialog — picker when multiple counterparties, full QR
-          modal otherwise. The QR modal renders BOTH a confirm-full and
-          partial-paid action because isCreditor / isDebtor are wired here. */}
-      <Dialog open={settleModalOpen} onOpenChange={setSettleModalOpen}>
-        <DialogContent className="sm:max-w-lg rounded-xl p-0 overflow-hidden border-border">
-          {selectedDebtPair ? (
-            <SettlementQrModal
-              tenantId={tenantId}
-              toMemberId={selectedDebtPair.to_member_id}
-              toMemberName={selectedDebtPair.to_member_name}
-              totalAmount={selectedDebtPair.total_amount}
-              transferCount={selectedDebtPair.transfer_count}
-              // Debtor view when opening from a member row — current user is
-              // paying. Admin/owner get both flags so they can confirm on
-              // behalf of anyone.
-              isCreditor={isAdmin}
-              isDebtor={
-                currentMember?.id === targetMemberId ||
-                currentMember?.id === selectedDebtPair.from_member_id ||
-                isAdmin
-              }
-              fromMemberId={
-                selectedDebtPair.from_member_id ?? targetMemberId ?? undefined
-              }
-              onClose={() => {
-                setSelectedDebtPair(null);
-                setSettleModalOpen(false);
-              }}
-              onSuccess={() => {
-                members.refresh();
-                setSelectedDebtPair(null);
-                setSettleModalOpen(false);
-              }}
-            />
-          ) : (
-            <div className="p-6 space-y-4">
-              <DialogHeader>
-                <DialogTitle className="text-lg font-semibold">
-                  {t("members.settle.choosePair")}
-                </DialogTitle>
-              </DialogHeader>
-
-              {debtPairsLoading ? (
-                <div className="flex flex-col items-center justify-center py-10 space-y-3">
-                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">
-                    {t("common.loading")}
-                  </p>
-                </div>
-              ) : debtPairs.length === 0 ? (
-                <div className="text-center py-6">
-                  <p className="text-sm text-muted-foreground">
-                    {t("members.noDebts") || "No pending debts to settle."}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {debtPairs.map((pair) => (
-                    <div
-                      key={pair.to_member_id}
-                      className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/40 transition-colors"
-                    >
-                      <div className="space-y-0.5 min-w-0">
-                        <p className="font-medium truncate">
-                          {pair.to_member_name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {pair.transfer_count}{" "}
-                          {pair.transfer_count === 1
-                            ? t("settlement.tab.from") || "transfer"
-                            : t("debts.settleAll.transfers") || "transfers"}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <p className="font-semibold text-destructive tabular-nums">
-                            {formatVnd(pair.remaining_amount)}
-                          </p>
-                          {pair.paid_amount > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                              {t("settlement.qr.alreadyPaid", {
-                                amount: formatVnd(pair.paid_amount),
-                              })}
-                            </p>
-                          )}
-                        </div>
-                        <Button
-                          className="h-9 rounded-lg"
-                          onClick={() => setSelectedDebtPair(pair)}
-                        >
-                          {t("debts.settleAll.settleBtn") || "Settle"}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2 md:flex-nowrap">
+            <div className="flex gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
+              <button
+                type="button"
+                onClick={() => setView("list")}
+                className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                  view === "list"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t("members.view.list")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("balances")}
+                className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                  view === "balances"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t("members.view.balances")}
+              </button>
             </div>
-          )}
-        </DialogContent>
-      </Dialog>
 
-      {/* Phase 08: DebtListPanel removed. The detail page Settle tab now owns
-          the per-counterparty debt breakdown so we no longer pop a side-panel
-          from the list. */}
+            <CopyTenantShareLinkButton
+              tenantId={tenantId}
+              className="h-9 rounded-lg px-3 text-xs"
+            />
 
-      <ArchiveSidePanel
-        tenantId={tenantId}
-        open={archiveOpen}
-        onOpenChange={setArchiveOpen}
-        onRestored={() => members.refresh()}
-      />
+            <Link href={`/t/${tenantId}/members/new`}>
+              <Button className="h-9 rounded-lg px-3 text-xs">
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                {t("members.addMember")}
+              </Button>
+            </Link>
+          </div>
+        </div>
 
-      <MemberDetailSidePanel
-        tenantId={tenantId}
-        memberId={detailMemberId}
-        open={detailMemberId !== null}
-        onClose={() => setDetailMemberId(null)}
-        onEdit={(id) => {
-          setEditingId(id);
-          setDetailMemberId(null);
-        }}
-        onDelete={handleDelete}
-      />
-
-      <SlideOver
-        open={editingId !== null}
-        onClose={() => setEditingId(null)}
-        side="right"
-      >
-        {editingId && (
-          <MemberEditForm
-            tenantId={tenantId}
-            memberId={editingId}
-            onSaved={() => {
-              members.refresh();
-              setEditingId(null);
-            }}
-            onClose={() => setEditingId(null)}
-          />
+        {/* Search — list view only, sits in its own compact row. */}
+        {view === "list" && (
+          <div className="animate-section flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full md:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder={t("members.searchPlaceholder")}
+                className="pl-9 h-9 rounded-lg border-border bg-card"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <MemberListToolbar value={filter} onChange={setFilter} />
+          </div>
         )}
-      </SlideOver>
 
-      <SlideOver
-        open={creating}
-        onClose={() => setCreating(false)}
-        side="right"
-      >
-        <CreateMemberForm
+        {/* View switcher */}
+        <div className="animate-section">
+          <TabTransition tabKey={view} direction={direction}>
+            {view === "list" ? (
+              <MembersListView
+                members={filteredMembers}
+                loading={members.loading}
+                tenantId={tenantId}
+                emptyVariant={emptyVariant}
+                hasActiveFilter={hasActiveFilter}
+                onClearFilter={() => {
+                  setFilter("all");
+                  setSearchQuery("");
+                }}
+                onMemberClick={handleMemberClick}
+                onEdit={setEditingId}
+                onSettle={openSettleModal}
+                onDelete={handleDelete}
+                onViewArchived={() => setArchiveOpen(true)}
+                isAdmin={isAdmin}
+                onMerge={(id) => {
+                  void openMerge(id);
+                }}
+              />
+            ) : (
+              <MembersBalancesView
+                members={filteredMembers}
+                onSettlePair={(fromId) => openSettleModal(fromId)}
+              />
+            )}
+          </TabTransition>
+        </div>
+
+        {view === "list" && members.totalPages > 1 && (
+          <div className="animate-section">
+            <PaginationControls
+              currentPage={members.page}
+              totalPages={members.totalPages}
+              onPageChange={members.setPage}
+              pageSize={members.pageSize}
+              onPageSizeChange={members.setPageSize}
+            />
+          </div>
+        )}
+
+        {/* Settlement Dialog — picker when multiple counterparties, full QR
+            modal otherwise. The QR modal renders BOTH a confirm-full and
+            partial-paid action because isCreditor / isDebtor are wired here. */}
+        <Dialog open={settleModalOpen} onOpenChange={setSettleModalOpen}>
+          <DialogContent className="sm:max-w-lg rounded-xl p-0 overflow-hidden border-border">
+            {selectedDebtPair ? (
+              <SettlementQrModal
+                tenantId={tenantId}
+                toMemberId={selectedDebtPair.to_member_id}
+                toMemberName={selectedDebtPair.to_member_name}
+                totalAmount={selectedDebtPair.total_amount}
+                transferCount={selectedDebtPair.transfer_count}
+                // Debtor view when opening from a member row — current user is
+                // paying. Admin/owner get both flags so they can confirm on
+                // behalf of anyone.
+                isCreditor={isAdmin}
+                isDebtor={
+                  currentMember?.id === targetMemberId ||
+                  currentMember?.id === selectedDebtPair.from_member_id ||
+                  isAdmin
+                }
+                fromMemberId={
+                  selectedDebtPair.from_member_id ?? targetMemberId ?? undefined
+                }
+                onClose={() => {
+                  setSelectedDebtPair(null);
+                  setSettleModalOpen(false);
+                }}
+                onSuccess={() => {
+                  members.refresh();
+                  setSelectedDebtPair(null);
+                  setSettleModalOpen(false);
+                }}
+              />
+            ) : (
+              <div className="p-6 space-y-4">
+                <DialogHeader>
+                  <DialogTitle className="text-lg font-semibold">
+                    {t("members.settle.choosePair")}
+                  </DialogTitle>
+                </DialogHeader>
+
+                {debtPairsLoading ? (
+                  <div className="flex flex-col items-center justify-center py-10 space-y-3">
+                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">
+                      {t("common.loading")}
+                    </p>
+                  </div>
+                ) : debtPairs.length === 0 ? (
+                  <div className="text-center py-6">
+                    <p className="text-sm text-muted-foreground">
+                      {t("members.noDebts") || "No pending debts to settle."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {debtPairs.map((pair) => (
+                      <div
+                        key={pair.to_member_id}
+                        className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/40 transition-colors"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="font-medium truncate">
+                            {pair.to_member_name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {pair.transfer_count}{" "}
+                            {pair.transfer_count === 1
+                              ? t("settlement.tab.from") || "transfer"
+                              : t("debts.settleAll.transfers") || "transfers"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            <p className="font-semibold text-destructive tabular-nums">
+                              {formatVnd(pair.remaining_amount)}
+                            </p>
+                            {pair.paid_amount > 0 && (
+                              <p className="text-xs text-muted-foreground">
+                                {t("settlement.qr.alreadyPaid", {
+                                  amount: formatVnd(pair.paid_amount),
+                                })}
+                              </p>
+                            )}
+                          </div>
+                          <Button
+                            className="h-9 rounded-lg"
+                            onClick={() => setSelectedDebtPair(pair)}
+                          >
+                            {t("debts.settleAll.settleBtn") || "Settle"}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Phase 08: DebtListPanel removed. The detail page Settle tab now owns
+            the per-counterparty debt breakdown so we no longer pop a side-panel
+            from the list. */}
+
+        <ArchiveSidePanel
           tenantId={tenantId}
-          onCreated={() => {
-            members.refresh();
-            setCreating(false);
-          }}
-          onClose={() => setCreating(false)}
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          onRestored={() => members.refresh()}
         />
-      </SlideOver>
-    </div>
+
+        <MemberDetailSidePanel
+          tenantId={tenantId}
+          memberId={detailMemberId}
+          open={detailMemberId !== null}
+          onClose={() => setDetailMemberId(null)}
+          onEdit={(id) => {
+            setEditingId(id);
+            setDetailMemberId(null);
+          }}
+          onDelete={handleDelete}
+        />
+
+        <SidePanel
+          open={editingId !== null}
+          onClose={() => setEditingId(null)}
+          ariaLabel={t("members.edit.title")}
+          className="overflow-hidden"
+        >
+          {editingId && (
+            <MemberEditForm
+              tenantId={tenantId}
+              memberId={editingId}
+              onSaved={() => {
+                members.refresh();
+                setEditingId(null);
+              }}
+              onClose={() => setEditingId(null)}
+            />
+          )}
+        </SidePanel>
+
+        <SidePanel
+          open={creating}
+          onClose={() => setCreating(false)}
+          ariaLabel={t("members.new.title")}
+          className="overflow-hidden"
+        >
+          <CreateMemberForm
+            tenantId={tenantId}
+            onCreated={() => {
+              members.refresh();
+              setCreating(false);
+            }}
+            onClose={() => setCreating(false)}
+          />
+        </SidePanel>
+
+        <MergeMemberDialog
+          tenantId={tenantId}
+          source={mergeSource}
+          members={mergeCandidates.length ? mergeCandidates : members.items}
+          open={mergeSourceId !== null}
+          onOpenChange={(open) => {
+            if (!open) setMergeSourceId(null);
+          }}
+          onMerged={() => {
+            members.refresh();
+            setMergeCandidates([]);
+          }}
+        />
+      </div>
+    </MemberPinDialogProvider>
   );
 }

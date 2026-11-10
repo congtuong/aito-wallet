@@ -85,7 +85,7 @@ export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
   }
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 select-none hidden md:block">
+    <div className="fixed bottom-6 left-1/2 z-[90] hidden -translate-x-1/2 select-none md:block xl:hidden">
       <div
         ref={containerRef}
         className={cn(

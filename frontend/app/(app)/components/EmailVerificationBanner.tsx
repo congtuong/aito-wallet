@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { authApi, ApiError } from "@/lib/api";
+import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/members/context/locale-context";
 import { Button } from "@/components/members/ui/button";
 import { toast } from "sonner";
@@ -20,6 +21,7 @@ const RESEND_COOLDOWN_SEC = 60;
 export function EmailVerificationBanner() {
   const { user, isLoading } = useAuth();
   const { t } = useLocale();
+  const router = useRouter();
   const [cooldown, setCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
 
@@ -39,16 +41,28 @@ export function EmailVerificationBanner() {
     if (cooldown > 0 || isResending) return;
     setIsResending(true);
     try {
-      await authApi.resendCode({ email: user.email });
+      const dispatched = await authApi.resendCode({ email: user.email });
+      if (dispatched && dispatched.email_sent === false) {
+        toast.error(t("auth.error.emailDispatchFailed"));
+        return;
+      }
       toast.success(t("auth.verify.resent"));
       setCooldown(RESEND_COOLDOWN_SEC);
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
-      if (status === 429) {
-        toast.error(t("auth.verify.tooManyRequests"));
-      } else {
-        toast.error(t("auth.verify.resendFailed"));
+      const message = error instanceof Error ? error.message : "";
+      if (status === 409 && message === "email_taken") {
+        toast.success(t("auth.success.emailVerified"));
+        router.refresh();
+        return;
       }
+      toast.error(
+        status === 503 || message === "email_dispatch_failed"
+          ? t("auth.error.emailDispatchFailed")
+          : status === 429
+            ? t("auth.verify.tooManyRequests")
+            : t("auth.verify.resendFailed"),
+      );
     } finally {
       setIsResending(false);
     }

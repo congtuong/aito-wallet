@@ -43,11 +43,11 @@ export function CopilotDesktopPanel({
   onSelectSession,
 }: CopilotDesktopPanelProps) {
   return (
-    <div className="hidden xl:flex">
+    <div className="hidden h-full xl:flex">
       <aside
         ref={panelRef}
-        className="relative flex h-screen shrink-0 flex-col border-l border-border/60 bg-card/80 shadow-xl backdrop-blur-md"
-        style={{ width: isOpen ? 420 : 76 }}
+        className="duo-glass relative flex h-full shrink-0 flex-col overflow-hidden rounded-[var(--duo-radius)] transition-[width] duration-300 ease-[var(--ease-expo)]"
+        style={{ width: isOpen ? 400 : 72 }}
       >
         <CopilotPanelHeader
           isOpen={isOpen}

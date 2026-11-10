@@ -13,13 +13,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/transactions/ui/select'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/cash-out/ui/card'
-import { Loader2 } from 'lucide-react'
+import { Loader2, ShieldCheck } from 'lucide-react'
 import { useLocale } from '@/components/members/context/locale-context'
 
 interface MemberFormProps {
   initialData: MemberCreate | MemberUpdate
   title: string
+  /** Optional line under the sheet title. */
+  subtitle?: string
+  /** Optional overline above the sheet title. */
+  eyebrow?: string
   submitLabel: string
   onSubmit: (data: MemberCreate | MemberUpdate) => Promise<void>
   onCancel: () => void
@@ -27,22 +30,33 @@ interface MemberFormProps {
 
 const ROLES: MemberRole[] = ['owner', 'admin', 'member', 'guest']
 
+/**
+ * Member create/edit form, rendered inside the shared `SidePanel`.
+ *
+ * Layout mirrors the event sheet: a hero header, a scrollable body with the
+ * fields (and a short sign-in explainer on wide screens), and a sticky
+ * footer. The old version was a `Card` dropped into a plain `SlideOver`,
+ * which left the submit buttons below the fold with no way to scroll to
+ * them.
+ */
 export function MemberForm({
   initialData,
   title,
+  subtitle,
+  eyebrow,
   submitLabel,
   onSubmit,
   onCancel,
 }: MemberFormProps) {
   const { t } = useLocale()
   const [isSubmitting, setIsSubmitting] = useState(false)
-  // The phone is the member's identifier — what they type at the group's
-  // portal link. A member without one cannot sign in at all, so the form
-  // refuses to save without it.
-  const [phoneError, setPhoneError] = useState(false)
+  // Phone OR email identifies the member at the group's portal link.
+  // Either is enough; both are optional individually.
+  const [contactError, setContactError] = useState(false)
   const [formData, setFormData] = useState<MemberCreate>({
     name: initialData.name ?? '',
     phone: initialData.phone ?? '',
+    email: initialData.email ?? '',
     role: initialData.role ?? 'member',
   })
 
@@ -53,18 +67,20 @@ export function MemberForm({
       return
     }
 
-    const phone = formData.phone.trim()
-    if (!phone) {
-      setPhoneError(true)
+    const phone = formData.phone?.trim() ?? ''
+    const email = formData.email?.trim() ?? ''
+    if (!phone && !email) {
+      setContactError(true)
       return
     }
-    setPhoneError(false)
+    setContactError(false)
 
     setIsSubmitting(true)
     try {
       await onSubmit({
         ...formData,
-        phone,
+        phone: phone || undefined,
+        email: email || undefined,
       })
     } finally {
       setIsSubmitting(false)
@@ -72,87 +88,149 @@ export function MemberForm({
   }
 
   return (
-    <Card className="max-w-5xl bg-card">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="name">{t('members.form.name')} *</Label>
-            <Input
-              id="name"
-              placeholder={t('members.form.namePlaceholder')}
-              value={formData.name}
-              onChange={(event) => setFormData({ ...formData, name: event.target.value })}
-              disabled={isSubmitting}
-              required
-              className="bg-background"
-            />
-          </div>
+    <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
+      {/* Hero */}
+      <div className="shrink-0 border-b border-border bg-gradient-to-br from-muted/40 to-transparent p-5 pb-4">
+        <p className="text-xs font-medium text-muted-foreground">
+          {eyebrow ?? t('members.title')}
+        </p>
+        <h3 className="mt-1 font-heading text-xl font-semibold text-foreground">
+          {title}
+        </h3>
+        {subtitle ? (
+          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+        ) : null}
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="phone">{t('members.form.phone')} *</Label>
-            <Input
-              id="phone"
-              type="tel"
-              inputMode="tel"
-              placeholder={t('members.form.phonePlaceholder')}
-              value={formData.phone}
-              onChange={(event) => {
-                setFormData({ ...formData, phone: event.target.value })
-                if (phoneError) setPhoneError(false)
-              }}
-              disabled={isSubmitting}
-              required
-              aria-invalid={phoneError}
-              aria-describedby={phoneError ? 'member-phone-error' : undefined}
-              className="bg-background"
-            />
-            {phoneError ? (
-              <p id="member-phone-error" className="text-xs text-destructive">
-                {t('members.form.phoneRequired')}
+      {/* Body */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-6">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            <div className="space-y-2">
+              <Label htmlFor="name">{t('members.form.name')} *</Label>
+              <Input
+                id="name"
+                placeholder={t('members.form.namePlaceholder')}
+                value={formData.name}
+                onChange={(event) =>
+                  setFormData({ ...formData, name: event.target.value })
+                }
+                disabled={isSubmitting}
+                required
+                className="bg-background"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="phone">{t('members.form.phone')}</Label>
+              <Input
+                id="phone"
+                type="tel"
+                inputMode="tel"
+                placeholder={t('members.form.phonePlaceholder')}
+                value={formData.phone}
+                onChange={(event) => {
+                  setFormData({ ...formData, phone: event.target.value })
+                  if (contactError) setContactError(false)
+                }}
+                disabled={isSubmitting}
+                aria-invalid={contactError}
+                aria-describedby={contactError ? 'member-contact-error' : undefined}
+                className="bg-background"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email">{t('members.form.email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder={t('members.form.emailPlaceholder')}
+                value={formData.email ?? ''}
+                onChange={(event) => {
+                  setFormData({ ...formData, email: event.target.value })
+                  if (contactError) setContactError(false)
+                }}
+                disabled={isSubmitting}
+                aria-invalid={contactError}
+                aria-describedby={contactError ? 'member-contact-error' : undefined}
+                className="bg-background"
+              />
+            </div>
+
+            {contactError ? (
+              <p id="member-contact-error" className="text-xs text-destructive">
+                {t('members.form.identityRequired')}
               </p>
             ) : null}
+
+            <div className="space-y-2">
+              <Label htmlFor="role">{t('members.form.role')}</Label>
+              <Select
+                value={formData.role}
+                onValueChange={(value) =>
+                  setFormData({ ...formData, role: value as MemberRole })
+                }
+                disabled={isSubmitting}
+              >
+                <SelectTrigger id="role" className="bg-background">
+                  <SelectValue placeholder={t('members.form.rolePlaceholder')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLES.map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {t(`members.role.${role}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="role">{t('members.form.role')}</Label>
-            <Select
-              value={formData.role}
-              onValueChange={(value) => setFormData({ ...formData, role: value as MemberRole })}
-              disabled={isSubmitting}
-            >
-              <SelectTrigger id="role" className="bg-background">
-                <SelectValue placeholder={t('members.form.rolePlaceholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                {ROLES.map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {t(`members.role.${role}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {/* Sign-in explainer — mirrors the event sheet's side column. */}
+          <aside className="lg:col-span-1">
+            <div className="space-y-2 rounded-xl border border-dashed border-border bg-background/40 p-4">
+              <div className="flex items-center gap-2 text-xs font-medium text-foreground/80">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                {t('members.form.helpTitle')}
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t('members.form.helpBody')}
+              </p>
+            </div>
+          </aside>
+        </div>
+      </div>
 
-          <div className="flex items-center gap-4">
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {t('members.form.saving')}
-                </>
-              ) : (
-                submitLabel
-              )}
-            </Button>
-            <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
-              {t('members.form.cancel')}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+      {/* Sticky footer */}
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card/95 px-5 py-3 supports-[backdrop-filter]:bg-card/70 supports-[backdrop-filter]:backdrop-blur-md">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onCancel}
+          disabled={isSubmitting}
+          size="sm"
+          className="h-9"
+        >
+          {t('members.form.cancel')}
+        </Button>
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          size="sm"
+          className="h-9 px-4"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              {t('members.form.saving')}
+            </>
+          ) : (
+            submitLabel
+          )}
+        </Button>
+      </div>
+    </form>
   )
 }

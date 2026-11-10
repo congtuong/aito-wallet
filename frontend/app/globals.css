@@ -405,6 +405,30 @@
   backdrop-filter: blur(16px) saturate(130%);
 }
 
+/* Mobile compositor budget: a full-screen backdrop-filter on the content
+ * canvas forces the browser to re-blur the page behind every scroll frame.
+ * On phones that alone drops scrolling to ~40 fps. The luminous background
+ * is subtle enough that an opaque surface reads the same, so drop the filter
+ * and keep the card material solid on compact viewports. */
+@media (max-width: 767px) {
+  .duo-canvas,
+  .duo-glass,
+  .duo-glass-strong,
+  .duo-rail {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .duo-canvas {
+    background: var(--background);
+  }
+
+  .duo-glass,
+  .duo-glass-strong {
+    background: var(--card);
+  }
+}
+
 /* Scroll-linked liquid progress line (see app/(app)/layout.tsx). */
 .duo-progress {
   transform: scaleX(0);

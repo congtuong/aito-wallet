@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import Image from "next/image";
 import Link from "next/link";
@@ -56,9 +57,9 @@ interface LandingViewProps {
 const playfair = Playfair_Display({ subsets: ["latin", "vietnamese"], weight: ["600", "700"] });
 
 const topbarThemes = [
-  { trigger: ".hero-stage", brand: "#F7E6D4", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
-  { trigger: ".proof-slide", brand: "#52708E", text: "rgba(16, 35, 59, 0.7)", surface: "rgba(247, 250, 253, 0.72)", ctaBg: "#0A1A2E", ctaText: "#F2F8FD", ring: "rgba(31, 78, 121, 0.16)" },
-  { trigger: ".handoff-section", brand: "#FFE3B3", text: "rgba(255, 227, 179, 0.8)", surface: "rgba(8, 21, 39, 0.72)", ctaBg: "#FFE3B3", ctaText: "#0A1A2E", ring: "rgba(255, 227, 179, 0.24)" },
+  { trigger: ".hero-stage", brand: "#F7E6D4", pay: "#1BD37D", text: "rgba(247, 230, 212, 0.9)", surface: "rgba(247, 230, 212, 0.12)", ctaBg: "rgba(247, 230, 212, 0.92)", ctaText: "#170817", ring: "rgba(247, 230, 212, 0.28)" },
+  { trigger: ".proof-slide", brand: "#52708E", pay: "#0B8F58", text: "rgba(16, 35, 59, 0.7)", surface: "rgba(247, 250, 253, 0.72)", ctaBg: "#0A1A2E", ctaText: "#F2F8FD", ring: "rgba(31, 78, 121, 0.16)" },
+  { trigger: ".handoff-section", brand: "#FFE3B3", pay: "#1BD37D", text: "rgba(255, 227, 179, 0.8)", surface: "rgba(8, 21, 39, 0.72)", ctaBg: "#FFE3B3", ctaText: "#0A1A2E", ring: "rgba(255, 227, 179, 0.24)" },
 ];
 
 // Theme topbar cho từng panel của khối scroll ngang (đổi theo zone tiến độ
@@ -67,15 +68,15 @@ const topbarThemes = [
 // Palette navy (xanh đen) chủ đạo cho toàn bộ phần sau hero: ink #0E2238,
 // navy #1F4E79, steel #3E6D9C, sky #7FB4D9, pale #DCEAF7, ice #F5F9FE;
 // vàng cát #FFE3B3 giữ làm màu nhấn (quả cầu / badge) trên nền tối.
-const iceTheme = { trigger: "", brand: "#1F4E79", text: "rgba(14, 34, 56, 0.74)", surface: "rgba(255, 255, 255, 0.72)", ctaBg: "#1F4E79", ctaText: "#FFFFFF", ring: "rgba(31, 78, 121, 0.18)" };
-const paleTheme = { trigger: "", brand: "#0E2238", text: "rgba(14, 34, 56, 0.72)", surface: "rgba(255, 255, 255, 0.6)", ctaBg: "#1F4E79", ctaText: "#FFFFFF", ring: "rgba(31, 78, 121, 0.16)" };
-const navyTheme = { trigger: "", brand: "#DCEAF7", text: "rgba(220, 234, 247, 0.85)", surface: "rgba(220, 234, 247, 0.12)", ctaBg: "#DCEAF7", ctaText: "#081527", ring: "rgba(220, 234, 247, 0.28)" };
+const iceTheme = { trigger: "", brand: "#1F4E79", pay: "#0B8F58", text: "rgba(14, 34, 56, 0.74)", surface: "rgba(255, 255, 255, 0.72)", ctaBg: "#1F4E79", ctaText: "#FFFFFF", ring: "rgba(31, 78, 121, 0.18)" };
+const paleTheme = { trigger: "", brand: "#0E2238", pay: "#0B8F58", text: "rgba(14, 34, 56, 0.72)", surface: "rgba(255, 255, 255, 0.6)", ctaBg: "#1F4E79", ctaText: "#FFFFFF", ring: "rgba(31, 78, 121, 0.16)" };
+const navyTheme = { trigger: "", brand: "#DCEAF7", pay: "#1BD37D", text: "rgba(220, 234, 247, 0.85)", surface: "rgba(220, 234, 247, 0.12)", ctaBg: "#DCEAF7", ctaText: "#081527", ring: "rgba(220, 234, 247, 0.28)" };
 const horizontalThemes = [iceTheme, iceTheme, paleTheme, navyTheme, iceTheme];
 
 // Theme topbar cho phần vệt xanh phủ màn của section 3 — trắng trên xanh
 // phẳng, khớp ngôn ngữ minh họa của beat chuyển tiền (thay cho theme vàng/navy
 // cũ vốn lạc tông trên nền xanh dương).
-const handoffBlueTheme = { trigger: "", brand: "#FFFFFF", text: "rgba(255, 255, 255, 0.85)", surface: "rgba(255, 255, 255, 0.16)", ctaBg: "#FFFFFF", ctaText: "#2C4E9E", ring: "rgba(255, 255, 255, 0.35)" };
+const handoffBlueTheme = { trigger: "", brand: "#FFFFFF", pay: "#1BD37D", text: "rgba(255, 255, 255, 0.85)", surface: "rgba(255, 255, 255, 0.16)", ctaBg: "#FFFFFF", ctaText: "#2C4E9E", ring: "rgba(255, 255, 255, 0.35)" };
 
 /**
  * Quả cầu lông cách điệu — “chữ ký” của nhóm. Cork hướng xuống dưới ở trạng
@@ -173,6 +174,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
 
         method(headerRef.current, {
           "--topbar-brand": theme.brand,
+          "--topbar-pay": theme.pay,
           "--topbar-text": theme.text,
           "--topbar-surface": theme.surface,
           "--topbar-cta-bg": theme.ctaBg,
@@ -1176,7 +1178,10 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       className="relative min-h-screen overflow-hidden bg-[#FFFDF8] text-[#2A1218] selection:bg-[#FF6766]/30 selection:text-[#2A1218]"
     >
       <header ref={headerRef} className="landing-header fixed inset-x-0 top-0 z-[9999] isolate flex items-center justify-between px-6 py-6 transition-colors duration-500 sm:px-10">
-        <BrandWordmark className="topbar-brand text-2xl font-black tracking-[-0.06em] transition-colors duration-500" />
+        <div className="flex items-center gap-2.5">
+          <BrandMark size={30} className="rounded-lg" priority />
+          <BrandWordmark adaptive className="topbar-brand text-2xl font-black tracking-[-0.06em] transition-colors duration-500" />
+        </div>
         <nav className="hidden items-center gap-2 sm:flex">
           {/* backdrop-blur-md thay vì xl: backdrop-filter trên header FIXED phải
               re-blur mỗi frame suốt cả trang khi cuộn; pill nhỏ nên md (12px)

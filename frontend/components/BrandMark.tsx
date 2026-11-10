@@ -10,9 +10,9 @@ interface BrandMarkProps {
 }
 
 /**
- * The CourtPay wallet mark. The PNG has transparent padding around the
- * artwork; the white backing keeps the dark outline readable on both the
- * luminous light canvas and dark mode surfaces.
+ * The CourtPay wallet mark. The artwork is already transparent around the
+ * wallet and inside its highlights, so it sits directly on light and dark
+ * surfaces without a background tile.
  */
 export function BrandMark({
   size = 40,
@@ -22,7 +22,7 @@ export function BrandMark({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm",
+        "inline-flex shrink-0 items-center justify-center",
         className,
       )}
       style={{ width: size, height: size }}

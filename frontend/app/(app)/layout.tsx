@@ -238,7 +238,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-bounce">
-            <BrandMark size={48} className="rounded-2xl shadow-xl" priority />
+            <BrandMark size={48} priority />
           </div>
           <div className="text-lg font-bold text-foreground animate-pulse">
             {isWaitingForTenant

@@ -61,7 +61,10 @@ class GoogleOAuthClient:
             "response_type": "code",
             "client_id": self._client_id,  # type: ignore[arg-type]
             "redirect_uri": self._redirect_uri,
-            "scope": "+".join(GOOGLE_SCOPES),
+            # Scopes are space-separated. Joining them with "+" and then
+            # urlencoding produced a literal ``openid+email+profile``, which
+            # Google rejects as one unknown scope (400 invalid_scope).
+            "scope": " ".join(GOOGLE_SCOPES),
             "state": state,
             "access_type": "online",
             "prompt": "select_account",

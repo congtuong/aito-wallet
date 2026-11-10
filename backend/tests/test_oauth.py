@@ -286,7 +286,9 @@ async def test_oauth_login_redirect_constructs_google_authorize_url(
     qs = parse_qs(parsed.query)
     assert qs["client_id"]
     assert qs["redirect_uri"] == ["http://localhost:8000/api/auth/google/callback"]
-    assert qs["scope"] == ["openid+email+profile"]
+    # parse_qs turns the wire's `+` (encoded space) back into spaces; a
+    # literal `openid+email+profile` here means the request is invalid_scope.
+    assert qs["scope"] == ["openid email profile"]
     assert qs["state"]
     assert qs["response_type"] == ["code"]
 

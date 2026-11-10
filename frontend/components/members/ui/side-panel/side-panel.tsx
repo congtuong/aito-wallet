@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/members/ui/button";
 import { cn } from "@/components/parts/helpers/utils";
 import { E } from "@/lib/motion/tokens";
+import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
 
 /**
  * Responsive side panel: bottom sheet on mobile, right-side panel on desktop.
@@ -51,6 +52,9 @@ export function SidePanel({
 }: SidePanelProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const backdropRef = useRef<HTMLButtonElement | null>(null);
+  // Reduced-motion readers get the end state applied directly — no slide,
+  // no fade.
+  const reduced = usePrefersReducedMotion();
   // Mount the panel while `open` is true OR an exit animation is in flight,
   // so the close transition can play out before the nodes unmount.
   const [mounted, setMounted] = useState(open);
@@ -82,28 +86,38 @@ export function SidePanel({
     const panel = panelRef.current;
     const backdrop = backdropRef.current;
     const tweens: gsap.core.Tween[] = [];
-    if (panel) {
-      tweens.push(
-        gsap.to(panel, {
-          x: 24,
-          y: 16,
-          opacity: 0,
-          duration: 0.2,
-          ease: E.quint,
-        }),
-      );
-    }
-    if (backdrop) {
-      tweens.push(
-        gsap.to(backdrop, { opacity: 0, duration: 0.2, ease: E.quint }),
-      );
+    if (reduced) {
+      // Skip the tween and jump straight to the hidden end state.
+      if (panel) {
+        gsap.set(panel, { x: 24, y: 16, opacity: 0 });
+      }
+      if (backdrop) {
+        gsap.set(backdrop, { opacity: 0 });
+      }
+    } else {
+      if (panel) {
+        tweens.push(
+          gsap.to(panel, {
+            x: 24,
+            y: 16,
+            opacity: 0,
+            duration: 0.2,
+            ease: E.quint,
+          }),
+        );
+      }
+      if (backdrop) {
+        tweens.push(
+          gsap.to(backdrop, { opacity: 0, duration: 0.2, ease: E.quint }),
+        );
+      }
     }
     const killTimer = window.setTimeout(() => setMounted(false), 220);
     return () => {
       window.clearTimeout(killTimer);
       tweens.forEach((t) => t.kill());
     };
-  }, [open]);
+  }, [open, reduced]);
 
   // After mount with open=true, run the enter animation.
   //
@@ -121,6 +135,14 @@ export function SidePanel({
     const backdrop = backdropRef.current;
     if (!panel) return;
     const ctx = gsap.context(() => {
+      if (reduced) {
+        // Skip the tween and apply the visible end state directly.
+        gsap.set(panel, { x: 0, y: 0, opacity: 1 });
+        if (backdrop) {
+          gsap.set(backdrop, { opacity: 1 });
+        }
+        return;
+      }
       gsap.fromTo(
         panel,
         { x: 24, y: 16, opacity: 0 },
@@ -142,7 +164,7 @@ export function SidePanel({
       }
     }, panel);
     return () => ctx.revert();
-  }, [mounted, open]);
+  }, [mounted, open, reduced]);
 
   // Escape closes the panel — consistent across all sheet-like surfaces.
   useEffect(() => {
@@ -163,6 +185,57 @@ export function SidePanel({
       document.body.style.overflow = prev;
     };
   }, [open]);
+
+  // Keep focus inside the panel while it is open, and give it back to
+  // whatever held it before the panel opened. Mirrors the hand-rolled finance
+  // dialog (`components/finance/ui/dialog/dialog.tsx`).
+  //
+  // `mounted` is a dependency on purpose: the panel unmounts on a timer after
+  // the exit tween, so the effect must re-run once the DOM node exists.
+  useEffect(() => {
+    if (!open || !mounted) return;
+    const node = panelRef.current;
+    if (!node) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const focusables = () => {
+      const all = Array.from(
+        node.querySelectorAll<HTMLElement>(
+          'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      // Prefer the ones that are actually on screen — a collapsed section's
+      // controls should not take the focus. When nothing can be measured (no
+      // layout engine), fall back to all of them: focusing a real control
+      // beats focusing nothing.
+      const visible = all.filter(
+        (el) => el.offsetParent !== null || el === document.activeElement,
+      );
+      return visible.length > 0 ? visible : all;
+    };
+
+    const first = focusables()[0];
+    first?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === firstItem) {
+        e.preventDefault();
+        lastItem.focus();
+      } else if (!e.shiftKey && document.activeElement === lastItem) {
+        e.preventDefault();
+        firstItem.focus();
+      }
+    };
+    node.addEventListener("keydown", onKeyDown);
+    return () => {
+      node.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, [open, mounted]);
 
   if (!mounted) return null;
   if (typeof document === "undefined") return null;

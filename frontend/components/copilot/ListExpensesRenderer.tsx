@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { BaseToolRenderer } from './BaseToolRenderer'
+import { isDevEnv } from './helpers/env'
 import { Search } from 'lucide-react'
 
 interface ListExpensesRendererProps {
@@ -9,7 +10,18 @@ interface ListExpensesRendererProps {
   result?: string
 }
 
+/**
+ * Read-only expense-list tool card.
+ *
+ * Same rule as the report card: the prose answer is the user-facing
+ * surface, and the raw tool payload is debug noise. Development keeps it;
+ * production renders nothing.
+ */
 export function ListExpensesRenderer({ status, result }: ListExpensesRendererProps) {
+  if (!isDevEnv()) {
+    return <></>
+  }
+
   return (
     <BaseToolRenderer
       status={status}

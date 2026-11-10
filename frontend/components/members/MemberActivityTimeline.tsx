@@ -19,14 +19,24 @@ function formatTime(iso: string, intlLocale: string): string {
 }
 
 export function MemberActivityTimeline({ activity }: Props) {
-  const { locale } = useLocale();
+  const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
+
+  /** Localized action label, falling back to the raw enum for unknown codes. */
+  const actionLabel = (action: string) => {
+    const key = `finance.status.activity.${action}`;
+    const label = t(key);
+    if (label !== key) return label;
+    const memberKey = `activity.filter.member.${action}`;
+    const memberLabel = t(memberKey);
+    return memberLabel === memberKey ? action.replace(/_/g, " ") : memberLabel;
+  };
 
   if (activity.length === 0) {
     return (
       <div data-testid="detail-activity">
         <EmptyState
-          title="No activity yet"
+          title={t("members.activity.empty")}
           icon={<History className="h-10 w-10" />}
         />
       </div>
@@ -45,11 +55,11 @@ export function MemberActivityTimeline({ activity }: Props) {
         >
           <div className="mt-1 h-2 w-2 rounded-full bg-primary shrink-0" />
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-sm font-medium capitalize">
-              {entry.action.replace(/_/g, " ")}
+            <p className="text-sm font-medium">
+              {actionLabel(entry.action)}
               <span className="text-muted-foreground">
                 {" "}
-                · {entry.entity_type}
+                · {t(`finance.status.entity.${entry.entity_type}`)}
               </span>
             </p>
             <p className="text-xs text-muted-foreground">

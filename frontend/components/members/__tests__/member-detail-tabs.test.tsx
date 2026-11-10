@@ -63,7 +63,7 @@ describe("MemberDetailTabs", () => {
     expect(screen.getByTestId("detail-profile")).toBeInTheDocument();
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("0900000000")).toBeInTheDocument();
-    expect(screen.getByText("member")).toBeInTheDocument();
+    expect(screen.getAllByText("Member").length).toBeGreaterThanOrEqual(1);
   });
 
   it("activity tab shows timeline entries", () => {
@@ -103,7 +103,11 @@ describe("MemberDetailTabs", () => {
         defaultTab="activity"
       />,
     );
-    expect(screen.getByText(/no activity/i)).toBeInTheDocument();
+    // Locale-agnostic: the empty state replaces the timeline, so no list is
+    // rendered and the panel keeps its heading/icon block.
+    const panel = screen.getByTestId("detail-activity");
+    expect(panel.querySelector("ol")).toBeNull();
+    expect(panel.querySelector("svg")).toBeInTheDocument();
   });
 
   it("transfers tab lists items", () => {

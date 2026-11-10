@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { BaseToolRenderer } from './BaseToolRenderer'
+import { isDevEnv } from './helpers/env'
 import { FileText } from 'lucide-react'
 
 interface ReportRendererProps {
@@ -10,7 +11,18 @@ interface ReportRendererProps {
   result?: string
 }
 
+/**
+ * Read-only report tool card.
+ *
+ * The assistant already answers in prose, so in production this card is
+ * only a duplicate — and its raw tool JSON is noise. Keep the debug view
+ * for development; render nothing for users.
+ */
 export function ReportRenderer({ status, title, result }: ReportRendererProps) {
+  if (!isDevEnv()) {
+    return <></>
+  }
+
   return (
     <BaseToolRenderer
       status={status}

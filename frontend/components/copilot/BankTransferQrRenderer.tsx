@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import QRCode from 'qrcode'
 import { Landmark } from 'lucide-react'
@@ -15,6 +15,7 @@ import {
   unwrapToolResult,
 } from './parts/bank-transfer-qr-payload'
 import { paymentApi } from '@/lib/api'
+import { usePrefersReducedMotion } from '@/components/motion/hooks/use-prefers-reduced-motion'
 import type { BankTransferQRResponse, PaymentResponse } from '@/components/transactions/types/payment';
 
 interface BankTransferQrRendererProps {
@@ -31,6 +32,8 @@ export function BankTransferQrRenderer({ status, result }: BankTransferQrRendere
   const [qrResponse, setQrResponse] = useState<BankTransferQRResponse | null>(initialQrResponse)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const reduced = usePrefersReducedMotion()
 
   useEffect(() => {
     setQrResponse(initialQrResponse)
@@ -65,6 +68,17 @@ export function BankTransferQrRenderer({ status, result }: BankTransferQrRendere
       disposed = true
     }
   }, [qrResponse?.qr_payload])
+
+  useEffect(() => {
+    if (!qrDataUrl) return
+    const timer = window.setTimeout(() => {
+      containerRef.current?.scrollIntoView({
+        block: 'center',
+        behavior: reduced ? 'auto' : 'smooth',
+      })
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [qrDataUrl, reduced])
 
   const copyTransferContent = async () => {
     if (!qrResponse?.transfer_content || !navigator?.clipboard) {
@@ -128,18 +142,20 @@ export function BankTransferQrRenderer({ status, result }: BankTransferQrRendere
       icon={Landmark}
       result={!qrResponse ? result : undefined}
     >
-      <BankTransferQrBody
-        status={status}
-        hasError={hasError}
-        errorMessage={errorMessage}
-        qrResponse={qrResponse}
-        qrDataUrl={qrDataUrl}
-        result={result}
-        tenantId={tenantId}
-        isSubmitting={isSubmitting}
-        onCopy={() => void copyTransferContent()}
-        onAction={handleAction}
-      />
+      <div ref={containerRef}>
+        <BankTransferQrBody
+          status={status}
+          hasError={hasError}
+          errorMessage={errorMessage}
+          qrResponse={qrResponse}
+          qrDataUrl={qrDataUrl}
+          result={result}
+          tenantId={tenantId}
+          isSubmitting={isSubmitting}
+          onCopy={() => void copyTransferContent()}
+          onAction={handleAction}
+        />
+      </div>
     </BaseToolRenderer>
   )
 }

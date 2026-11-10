@@ -25,7 +25,7 @@ export function EventStatusPill({
   return (
     <Badge
       variant={cfg.variant}
-      className="rounded-md text-[10px] px-1.5 py-0 h-4 capitalize"
+      className="rounded-md text-[10px] px-1.5 py-0 h-4"
     >
       {t(cfg.key)}
     </Badge>

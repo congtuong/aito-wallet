@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { BaseToolRenderer } from './BaseToolRenderer'
+import { isDevEnv } from './helpers/env'
 import { formatVnd } from '@/lib/api'
 import { Receipt } from 'lucide-react'
 
@@ -62,7 +63,7 @@ export function CreateExpenseRenderer({ status, args, result }: CreateExpenseRen
           </div>
         )}
 
-        {result && (
+        {isDevEnv() && result && (
           <div className="mt-3 pt-3 border-t text-[11px] text-muted-foreground whitespace-pre-wrap italic bg-muted/20 p-2 rounded">
             {typeof result === 'string' ? result : JSON.stringify(result, null, 2)}
           </div>

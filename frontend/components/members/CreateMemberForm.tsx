@@ -27,6 +27,7 @@ export function CreateMemberForm({ tenantId, onCreated, onClose }: Props) {
   // identifier the member types on the PIN page, so the admin needs it
   // in the same breath as the PIN.
   const [revealedPhone, setRevealedPhone] = useState<string | null>(null);
+  const [revealedEmail, setRevealedEmail] = useState<string | null>(null);
   const [createdName, setCreatedName] = useState("");
 
   const handleSubmit = async (data: MemberCreate) => {
@@ -36,6 +37,7 @@ export function CreateMemberForm({ tenantId, onCreated, onClose }: Props) {
     if (created?.pin) {
       setRevealedPin(created.pin ?? null);
       setRevealedPhone(created.phone ?? null);
+      setRevealedEmail(created.email ?? null);
       setCreatedName(created.name);
       return;
     }
@@ -45,8 +47,10 @@ export function CreateMemberForm({ tenantId, onCreated, onClose }: Props) {
   return (
     <>
       <MemberForm
-        initialData={{ name: "", phone: "", role: "member" }}
+        initialData={{ name: "", phone: "", email: "", role: "member" }}
+        eyebrow={t("members.title")}
         title={t("members.new.title")}
+        subtitle={t("members.new.subtitle")}
         submitLabel={t("members.form.create")}
         onSubmit={(data) => handleSubmit(data as MemberCreate)}
         onCancel={onClose}
@@ -54,10 +58,12 @@ export function CreateMemberForm({ tenantId, onCreated, onClose }: Props) {
       <PinRevealDialog
         pin={revealedPin}
         memberPhone={revealedPhone}
+        memberEmail={revealedEmail}
         memberName={createdName}
         onClose={() => {
           setRevealedPin(null);
           setRevealedPhone(null);
+          setRevealedEmail(null);
           onCreated();
         }}
       />

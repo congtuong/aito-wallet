@@ -19,7 +19,6 @@ import {
 } from "@/components/members/MemberEmptyState";
 import { MemberRowSkeleton } from "@/components/members/MemberRowSkeleton";
 import { useLocale } from "@/components/members/context/locale-context";
-import { MemberPinDialogProvider } from "@/components/members/context/pin-dialog-context";
 import type { MemberResponse } from "@/components/members/types/member";
 
 interface Props {
@@ -43,43 +42,29 @@ interface Props {
   onEdit: (memberId: string) => void;
   onSettle: (memberId: string) => void;
   onDelete: (memberId: string) => void;
+  /** Admin-only merge entry point. */
+  isAdmin?: boolean;
+  onMerge?: (memberId: string) => void;
   /** Phase 07 archive entrypoint — opens the side-panel via parent. The empty
    *  state surfaces this shortcut so users can recover soft-deleted members
    *  when the main list is empty. */
   onViewArchived?: () => void;
-  /** Called after a member's PIN was set or reset, so the list can show
-   *  the new state without a manual refresh. */
-  onMemberPinChanged?: () => void;
 }
 
 /**
  * Member list view: desktop table + mobile cards. Row click opens the debt
- * panel; the action cluster at the end of each row handles reset-PIN,
- * settle, edit, and delete. Empty state is shown when the filtered list is
- * empty (motion-craft §8: visible by default; we don't fade to opacity 0).
+ * panel; every per-row action (PIN, settle, edit, merge, delete) sits behind
+ * one kebab menu so the row stays compact. Empty state is shown when the
+ * filtered list is empty (motion-craft §8: visible by default; we don't fade
+ * to opacity 0).
  *
- * The action cluster is rendered by ``MemberActionMenu`` so the button
- * markup lives in exactly one place — this view only owns the chrome and the
- * per-row click logic.
+ * The menu is rendered by ``MemberActionMenu`` so the action list lives in
+ * exactly one place — this view only owns the chrome and the per-row click
+ * logic. The PIN dialogs it triggers are owned by the page
+ * (``MemberPinDialogProvider``), which also holds the detail panel that
+ * triggers the same dialogs.
  */
-export function MembersListView(props: Props) {
-  return (
-    /*
-      The PIN dialogs live here, above the rows. A row disappears the
-      moment the search filters that member out, and a dialog inside the
-      row vanished with it — the admin's half-typed PIN, gone. Owning
-      the dialogs here means the list can change underneath them.
-    */
-    <MemberPinDialogProvider
-      tenantId={props.tenantId}
-      onChanged={props.onMemberPinChanged}
-    >
-      <MembersListViewContent {...props} />
-    </MemberPinDialogProvider>
-  );
-}
-
-function MembersListViewContent({
+export function MembersListView({
   members,
   loading,
   tenantId,
@@ -91,6 +76,8 @@ function MembersListViewContent({
   onEdit,
   onSettle,
   onDelete,
+  isAdmin,
+  onMerge,
   onViewArchived,
 }: Props) {
   const { t } = useLocale();
@@ -120,19 +107,19 @@ function MembersListViewContent({
             <Table>
               <TableHeader className="bg-muted sticky top-0 z-10">
                 <TableRow className="border-none">
-                  <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
+                  <TableHead className="px-4 py-3 text-xs font-medium text-muted-foreground">
                     {t("members.table.name")}
                   </TableHead>
-                  <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
+                  <TableHead className="hidden px-4 py-3 text-xs font-medium text-muted-foreground 2xl:table-cell">
                     {t("members.table.phone")}
                   </TableHead>
-                  <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground">
+                  <TableHead className="px-4 py-3 text-xs font-medium text-muted-foreground">
                     {t("members.table.role")}
                   </TableHead>
-                  <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground text-right">
+                  <TableHead className="px-4 py-3 text-xs font-medium text-muted-foreground text-right">
                     {t("members.table.balance")}
                   </TableHead>
-                  <TableHead className="px-6 py-3 text-xs font-medium text-muted-foreground text-right">
+                  <TableHead className="px-4 py-3 text-xs font-medium text-muted-foreground text-right">
                     {t("members.table.actions")}
                   </TableHead>
                 </TableRow>
@@ -147,7 +134,7 @@ function MembersListViewContent({
                       onMemberClick(member.id, member.name);
                     }}
                   >
-                    <TableCell className="px-6 py-3 font-medium">
+                    <TableCell className="px-4 py-3 font-medium">
                       <div className="flex items-center gap-2">
                         <span>{member.name}</span>
                         {member.user_id == null ? <GuestBadge /> : null}
@@ -155,38 +142,43 @@ function MembersListViewContent({
                           <PinLoginIndicator />
                         ) : null}
                       </div>
+                      {member.email ? (
+                        <p className="mt-0.5 break-all text-xs font-normal text-muted-foreground">
+                          {member.email}
+                        </p>
+                      ) : null}
                     </TableCell>
-                    <TableCell className="px-6 py-3 text-muted-foreground">
-                      {member.phone || (
+                    <TableCell className="hidden px-4 py-3 text-muted-foreground 2xl:table-cell">
+                      {member.phone || member.email || (
                         <span className="text-xs font-medium text-signal-warning">
                           {t("members.noPhone")}
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="px-6 py-3">
+                    <TableCell className="px-4 py-3">
                       <Badge
                         variant="outline"
-                        className="capitalize rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground"
+                        className="rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground"
                       >
-                        {member.role}
+                        {t(`members.role.${member.role}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell className="px-6 py-3 text-right">
+                    <TableCell className="px-4 py-3 text-right">
                       <BalanceBadge
                         balance={member.balance}
                         remainingDebt={member.remaining_debt}
                         credit={member.credit}
                       />
                     </TableCell>
-                    <TableCell className="px-6 py-3 text-right">
+                    <TableCell className="px-4 py-3 text-right">
                       <div className="flex justify-end">
                         <MemberActionMenu
                           member={member}
-                          tenantId={tenantId}
                           onEdit={onEdit}
                           onSettle={onSettle}
                           onDelete={onDelete}
-                          variant="table"
+                          isAdmin={isAdmin}
+                          onMerge={onMerge}
                         />
                       </div>
                     </TableCell>
@@ -217,13 +209,17 @@ function MembersListViewContent({
                       <PinLoginIndicator />
                     ) : null}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {member.phone || (
+                  <div className="text-xs text-muted-foreground">
+                    {member.phone ? <p>{member.phone}</p> : null}
+                    {member.email ? (
+                      <p className="break-all">{member.email}</p>
+                    ) : null}
+                    {!member.phone && !member.email ? (
                       <span className="font-medium text-signal-warning">
                         {t("members.noPhone")}
                       </span>
-                    )}
-                  </p>
+                    ) : null}
+                  </div>
                 </div>
                 <BalanceBadge
                   balance={member.balance}
@@ -235,18 +231,18 @@ function MembersListViewContent({
               <div className="flex items-center justify-between pt-2 border-t border-border">
                 <Badge
                   variant="outline"
-                  className="capitalize rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground text-xs"
+                  className="rounded-md px-2 py-0.5 border-border bg-muted/50 text-foreground text-xs"
                 >
-                  {member.role}
+                  {t(`members.role.${member.role}`)}
                 </Badge>
 
                 <MemberActionMenu
                   member={member}
-                  tenantId={tenantId}
                   onEdit={onEdit}
                   onSettle={onSettle}
                   onDelete={onDelete}
-                  variant="card"
+                  isAdmin={isAdmin}
+                  onMerge={onMerge}
                 />
               </div>
             </div>

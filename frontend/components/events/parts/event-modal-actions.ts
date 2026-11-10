@@ -39,11 +39,11 @@ export async function submitEventModal(
   const startIso = toIso(form.start_time);
   const endIso = toIso(form.end_time);
   if (form.start_time && !startIso) {
-    deps.setError("Invalid start time");
+    deps.setError(deps.t("events.form.invalidStartTime"));
     return;
   }
   if (form.end_time && !endIso) {
-    deps.setError("Invalid end time");
+    deps.setError(deps.t("events.form.invalidEndTime"));
     return;
   }
   if (

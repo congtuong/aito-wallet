@@ -75,9 +75,12 @@ export function MemberEditForm({ tenantId, memberId, onSaved, onClose }: Props) 
       initialData={{
         name: member.name,
         phone: member.phone ?? "",
+        email: member.email ?? "",
         role: member.role,
       }}
+      eyebrow={t("members.title")}
       title={t("members.form.info")}
+      subtitle={t("members.edit.subtitle")}
       submitLabel={t("members.form.save")}
       onSubmit={(data) => handleSubmit(data as MemberUpdate)}
       onCancel={onClose}

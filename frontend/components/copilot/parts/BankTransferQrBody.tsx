@@ -1,4 +1,5 @@
 import { BankTransferQrActions, type BankTransferQrAction } from './BankTransferQrActions'
+import { BankTransferQrDescription } from './BankTransferQrDescription'
 import { BankTransferQrDetails } from './BankTransferQrDetails'
 import { BankTransferQrError } from './BankTransferQrError'
 import { BankTransferQrGenerating } from './BankTransferQrGenerating'
@@ -51,11 +52,19 @@ export function BankTransferQrBody({
     <div className="space-y-4">
       {qrDataUrl ? <BankTransferQrImage dataUrl={qrDataUrl} /> : null}
 
+      <BankTransferQrDescription
+        amount={qrResponse.remaining_amount ?? qrResponse.amount}
+        receiverName={qrResponse.to_member_name}
+        senderName={qrResponse.from_member_name}
+        description={qrResponse.description}
+      />
+
       <BankTransferQrDetails
-        amount={qrResponse.amount}
+        amount={qrResponse.remaining_amount ?? qrResponse.amount}
         bankAccountNumber={qrResponse.bank_account_number}
         bankAccountName={qrResponse.bank_account_name}
         bankBin={qrResponse.bank_bin}
+        bankName={qrResponse.bank_name}
       />
 
       <BankTransferQrTransferContent

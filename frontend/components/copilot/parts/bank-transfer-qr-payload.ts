@@ -63,6 +63,13 @@ export function extractQrData(value: unknown): BankTransferQRResponse | null {
   if (!value || typeof value !== 'object') return null
   const raw = 'data' in (value as McpEnvelope) ? (value as McpEnvelope).data : value
   if (!raw || typeof raw !== 'object') return null
+  if (
+    !('transfer_id' in (raw as Record<string, unknown>)) ||
+    !('qr_payload' in (raw as Record<string, unknown>)) ||
+    !('bank_account_number' in (raw as Record<string, unknown>))
+  ) {
+    return null
+  }
   return raw as BankTransferQRResponse
 }
 

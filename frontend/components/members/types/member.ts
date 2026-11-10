@@ -3,16 +3,17 @@
 // --- Members ---
 export interface MemberCreate {
   name: string
-  /** Required — the phone is the member's identifier: it is what they type
-   *  at the group's portal link and what links a ghost row to their
-   *  account. */
-  phone: string
+  /** One of phone/email is required. Phone is the primary identifier
+   *  (E.164); email is the alternate for phone-less ghosts. */
+  phone?: string
+  email?: string
   role?: string
 }
 
 export interface MemberUpdate {
   name?: string
   phone?: string
+  email?: string
   role?: string
 }
 
@@ -24,6 +25,17 @@ export interface MemberCreateResponse extends MemberResponse {
   pin?: string | null
 }
 
+export interface MemberMeResponse {
+  id: string
+  tenant_id: string
+  user_id: string | null
+  name: string
+  email?: string | null
+  phone?: string | null
+  role: string
+  pin_hash?: string | null
+}
+
 export interface MemberResponse {
   id: string
   tenant_id: string
@@ -32,6 +44,7 @@ export interface MemberResponse {
   user_id: string | null
   name: string
   phone?: string | null
+  email?: string | null
   balance: number
   remaining_debt: number
   credit: number

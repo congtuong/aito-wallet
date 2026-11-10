@@ -1,5 +1,5 @@
 // Frontend API client — one namespace per domain.
-import type { MemberCreate, MemberCreateResponse, MemberResponse, MemberUpdate } from '@/components/members/types/member'
+import type { MemberCreate, MemberCreateResponse, MemberMeResponse, MemberResponse, MemberUpdate } from '@/components/members/types/member'
 import { request } from '@/lib/api/http'
 import type { PaginatedData } from '@/lib/api/http'
 
@@ -27,6 +27,11 @@ export const memberApi = {
       params.set('archived', String(filters.archived))
     }
     return request(`/api/tenants/${tenantId}/members?${params.toString()}`)
+  },
+
+  /** The caller's own membership in this tenant (role + contact). */
+  me(tenantId: string): Promise<MemberMeResponse> {
+    return request(`/api/tenants/${tenantId}/members/me`)
   },
 
   getById(tenantId: string, memberId: string): Promise<MemberResponse> {
@@ -76,6 +81,23 @@ export const memberApi = {
     return request(`/api/tenants/${tenantId}/members/${memberId}/restore`, {
       method: 'POST',
     })
+  },
+
+  /** Admin-only: merge a member (source) into another member (target).
+   *  Moves every expense/transfer/note/event reference, then archives the
+   *  source with ``archived_reason="merged_into:<target>"``. */
+  merge(
+    tenantId: string,
+    sourceMemberId: string,
+    targetMemberId: string,
+  ): Promise<MemberResponse> {
+    return request(
+      `/api/tenants/${tenantId}/members/${sourceMemberId}/merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ target_member_id: targetMemberId }),
+      },
+    )
   },
 
   /** Admin-only: generate a fresh PIN for a member. Returns the

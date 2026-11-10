@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/members/ui/tabs";
 import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { Badge } from "@/components/members/ui/badge";
+import { EventStatusPill } from "@/components/events/EventStatusPill";
 import { EmptyState } from "@/components/members/ui/empty-state";
 import { MemberActivityTimeline } from "./MemberActivityTimeline";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -81,8 +82,8 @@ export function MemberDetailTabs({
               <div className="space-y-1">
                 <dt className="text-muted-foreground">Role</dt>
                 <dd>
-                  <Badge variant="outline" className="capitalize rounded-md">
-                    {member.role}
+                  <Badge variant="outline" className="rounded-md">
+                    {t(`members.role.${member.role}`)}
                   </Badge>
                 </dd>
               </div>
@@ -190,12 +191,10 @@ export function MemberDetailTabs({
                   >
                     <div className="min-w-0">
                       <p className="font-medium truncate">{ev.title}</p>
-                      <p className="text-xs text-muted-foreground capitalize">
-                        {ev.status.replace(/_/g, " ")}
-                      </p>
+                      <EventStatusPill status={ev.status} />
                     </div>
                     <Badge variant="outline" className="rounded-md">
-                      {ev.vote_count} votes
+                      {t("members.detail.votes", { count: ev.vote_count })}
                     </Badge>
                   </li>
                 ))}

@@ -21,6 +21,8 @@ interface Props {
    *  Shown next to the PIN so the admin can hand both over without
    *  leaving the dialog. */
   memberPhone?: string | null;
+  /** The member's email — the alternate identifier when it has no phone. */
+  memberEmail?: string | null;
   /** The member the PIN belongs to — named in the dialog body. */
   memberName: string;
   onClose: () => void;
@@ -40,6 +42,7 @@ interface Props {
 export function PinRevealDialog({
   pin,
   memberPhone,
+  memberEmail,
   memberName,
   onClose,
 }: Props) {
@@ -68,10 +71,11 @@ export function PinRevealDialog({
 
   const hasPin = pin != null && pin !== "";
   const hasPhone = memberPhone != null && memberPhone !== "";
+  const hasEmail = memberEmail != null && memberEmail !== "";
 
   return (
     <Dialog
-      open={hasPin || hasPhone}
+      open={hasPin || hasPhone || hasEmail}
       onOpenChange={(open) => !open && onClose()}
     >
       <DialogContent data-testid="pin-reveal-dialog">
@@ -79,12 +83,16 @@ export function PinRevealDialog({
           <DialogTitle>
             {hasPin
               ? t("members.resetPin.successTitle")
-              : t("members.memberPhone.title")}
+              : hasPhone
+                ? t("members.memberPhone.title")
+                : t("members.memberEmail.title")}
           </DialogTitle>
           <DialogDescription>
             {hasPin
               ? t("members.resetPin.successBody", { name: memberName })
-              : t("members.memberPhone.body", { name: memberName })}
+              : hasPhone
+                ? t("members.memberPhone.body", { name: memberName })
+                : t("members.memberEmail.body", { name: memberName })}
           </DialogDescription>
         </DialogHeader>
         {hasPin ? (
@@ -126,6 +134,31 @@ export function PinRevealDialog({
                 data-testid="copy-member-phone"
                 title={t("members.memberPhone.copy")}
                 aria-label={t("members.memberPhone.copy")}
+              >
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {hasEmail ? (
+          <div className="space-y-2 my-4">
+            <p className="text-xs font-medium text-muted-foreground">
+              {t("members.memberEmail.title")}
+            </p>
+            <div className="flex items-center gap-3">
+              <code
+                data-testid="new-member-email"
+                className="font-mono text-lg font-semibold px-4 py-3 rounded-xl bg-primary/5 border border-primary/10 break-all"
+              >
+                {memberEmail}
+              </code>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => copyToClipboard(memberEmail ?? "", "new-member-email")}
+                data-testid="copy-member-email"
+                title={t("members.memberEmail.copy")}
+                aria-label={t("members.memberEmail.copy")}
               >
                 <Copy className="h-4 w-4" />
               </Button>

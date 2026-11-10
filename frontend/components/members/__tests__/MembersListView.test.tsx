@@ -5,6 +5,7 @@ import {
   jest,
 } from "bun:test";
 import { render, screen } from "@testing-library/react";
+import type React from "react";
 
 jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
@@ -14,6 +15,7 @@ jest.mock("@/components/members/context/locale-context", () => ({
 }));
 
 import { MembersListView } from "../MembersListView";
+import { MemberPinDialogProvider } from "@/components/members/context/pin-dialog-context";
 import type { MemberResponse } from "@/lib/types";
 
 const baseMember: MemberResponse = {
@@ -45,9 +47,16 @@ const pinMember: MemberResponse = {
 
 const noop = () => {};
 
+/** The list's row menus trigger the PIN dialogs, which the page owns. */
+function renderList(ui: React.ReactElement) {
+  return render(
+    <MemberPinDialogProvider tenantId="t-1">{ui}</MemberPinDialogProvider>,
+  );
+}
+
 describe("MembersListView", () => {
-  it("renders a ResetPinButton per row using tenantId", () => {
-    render(
+  it("gives every row exactly one action menu trigger", () => {
+    renderList(
       <MembersListView
         members={[baseMember, ghostMember, pinMember]}
         loading={false}
@@ -59,16 +68,16 @@ describe("MembersListView", () => {
       />,
     );
 
-    // ResetPinButton renders in both desktop table and mobile card views;
-    // jsdom doesn't apply the `hidden md:block` / `md:hidden` responsive
-    // classes, so each row contributes at least one button.
-    expect(screen.getAllByTestId("reset-pin-m-1").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByTestId("reset-pin-m-2").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByTestId("reset-pin-m-3").length).toBeGreaterThanOrEqual(1);
+    // One trigger per row per view; jsdom doesn't apply the
+    // `hidden md:block` / `md:hidden` responsive classes, so each row
+    // contributes two triggers (desktop table + mobile card).
+    for (const id of ["m-1", "m-2", "m-3"]) {
+      expect(screen.getAllByTestId(`member-actions-${id}`).length).toBe(2);
+    }
   });
 
   it("renders GuestBadge for ghost rows and PinLoginIndicator for real-user PIN rows", () => {
-    render(
+    renderList(
       <MembersListView
         members={[baseMember, ghostMember, pinMember]}
         loading={false}
@@ -88,7 +97,7 @@ describe("MembersListView", () => {
   });
 
   it("shows the phone and flags a member who cannot sign in", () => {
-    render(
+    renderList(
       <MembersListView
         members={[
           { ...baseMember, phone: "0900000000" },
@@ -115,7 +124,7 @@ describe("MembersListView", () => {
   });
 
   it("renders the empty state when members is empty", () => {
-    render(
+    renderList(
       <MembersListView
         members={[]}
         loading={false}

@@ -39,7 +39,7 @@ export function TelegramGroupLinkForm({ tenantId }: TelegramGroupLinkFormProps) 
       setTokenInfo(info);
     } catch (error) {
       console.error("Failed to generate group link token:", error);
-      toast.error("Không thể tạo token. Thử lại sau.");
+      toast.error(t("settings.telegram.groupLink.error"));
     } finally {
       setIsGenerating(false);
     }
@@ -49,20 +49,22 @@ export function TelegramGroupLinkForm({ tenantId }: TelegramGroupLinkFormProps) 
     <div className="space-y-4">
       <div className="rounded-lg bg-primary/5 p-3 border border-primary/10">
         <p className="text-xs text-primary leading-tight">
-          <strong>Liên kết group Telegram:</strong> tạo token, sau đó trong
-          group chat chạy <code>/link_group &lt;token&gt;</code> (cần quyền
-          admin group). Một tenant có thể liên kết nhiều group.
+          {t("settings.telegram.groupLink.hint")}
         </p>
       </div>
 
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium">Token liên kết group</p>
+        <p className="text-sm font-medium">
+          {t("settings.telegram.groupLink.label")}
+        </p>
         <Button
           onClick={handleGenerateToken}
           disabled={isGenerating}
           variant="outline"
         >
-          {isGenerating ? "Đang tạo..." : "Tạo token mới"}
+          {isGenerating
+            ? t("settings.telegram.groupLink.generating")
+            : t("settings.telegram.groupLink.newToken")}
         </Button>
       </div>
 
@@ -72,11 +74,12 @@ export function TelegramGroupLinkForm({ tenantId }: TelegramGroupLinkFormProps) 
             <code>{tokenInfo.token}</code>
           </div>
           <p className="text-xs text-muted-foreground">
-            Hết hạn lúc <strong>{formatExpiry(tokenInfo.expires_at, intlLocale)}</strong>.
-            Token dùng được <strong>một lần</strong>.
+            {t("settings.telegram.groupLink.expiry", {
+              time: formatExpiry(tokenInfo.expires_at, intlLocale),
+            })}
           </p>
           <p className="text-xs text-muted-foreground">
-            Lệnh trong group:{" "}
+            {t("settings.telegram.groupLink.command")}{" "}
             <code>/link_group {tokenInfo.token}</code>
           </p>
         </div>

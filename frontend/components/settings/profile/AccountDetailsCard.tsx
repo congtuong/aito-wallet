@@ -44,7 +44,7 @@ export function AccountDetailsCard({
         <span className="text-sm font-mono text-xs text-foreground truncate max-w-[200px]">
           {accessToken
             ? `${accessToken.slice(0, 10)}...`
-            : "Not available"}
+            : t("profile.details.tokenUnavailable")}
         </span>
       </div>
     </div>

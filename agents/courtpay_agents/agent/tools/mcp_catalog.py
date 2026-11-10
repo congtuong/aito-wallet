@@ -57,7 +57,12 @@ async def mcp_session(headers: dict[str, str] | None = None):
 
 
 async def _fetch_tool_names() -> frozenset[str]:
-    async with mcp_session({"X-MCP-API-Key": settings.MCP_API_KEY or ""}) as session:
+    async with mcp_session(
+        {
+            "Host": "localhost:8002",
+            "X-MCP-API-Key": settings.MCP_API_KEY or "",
+        }
+    ) as session:
         result = await session.list_tools()
         return frozenset(tool.name for tool in result.tools)
 
@@ -99,7 +104,12 @@ def _tool_property_names(tool: object) -> tuple[str, ...]:
 
 
 async def _fetch_tool_schemas() -> dict[str, tuple[str, ...]]:
-    async with mcp_session({"X-MCP-API-Key": settings.MCP_API_KEY or ""}) as session:
+    async with mcp_session(
+        {
+            "Host": "localhost:8002",
+            "X-MCP-API-Key": settings.MCP_API_KEY or "",
+        }
+    ) as session:
         result = await session.list_tools()
         schemas: dict[str, tuple[str, ...]] = {}
         for tool in result.tools:

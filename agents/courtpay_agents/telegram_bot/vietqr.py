@@ -96,28 +96,15 @@ class VietQR:
         return f"{payload}{crc}"
 
 
-def generate_qr_image(
-    bank_bin: str,
-    bank_account_number: str,
-    amount: int,
-    transfer_content: str,
-) -> BytesIO:
-    """Generate a QR image bytes from bank transfer details."""
-    emv = (
-        VietQR()
-        .set_beneficiary(bank_bin, bank_account_number)
-        .set_transaction_amount(str(amount))
-        .set_content(transfer_content)
-        .build()
-    )
-
+def generate_qr_image_from_payload(payload: str) -> BytesIO:
+    """Render an existing EMV payload as a PNG QR image."""
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_L,
         box_size=10,
         border=4,
     )
-    qr.add_data(emv)
+    qr.add_data(payload)
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
 
@@ -126,3 +113,20 @@ def generate_qr_image(
     buf.seek(0)
     buf.name = "qr.png"
     return buf
+
+
+def generate_qr_image(
+    bank_bin: str,
+    bank_account_number: str,
+    amount: int,
+    transfer_content: str,
+) -> BytesIO:
+    """Build the EMV payload from bank details and render it as a PNG."""
+    emv = (
+        VietQR()
+        .set_beneficiary(bank_bin, bank_account_number)
+        .set_transaction_amount(str(amount))
+        .set_content(transfer_content)
+        .build()
+    )
+    return generate_qr_image_from_payload(emv)

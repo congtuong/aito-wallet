@@ -10,13 +10,14 @@ from contextlib import asynccontextmanager
 
 from agno.db.postgres import AsyncPostgresDb
 from agno.os import AgentOS
-from courtpay_agents.agent.agui.agui import AGUI
-from courtpay_agents.agent.agui_factory import create_agui_agent
 from fastapi import FastAPI
 
-
+from courtpay_agents.agent.agui.agui import AGUI
+from courtpay_agents.agent.agui_factory import create_agui_agent
+from courtpay_agents.agent.db import get_agno_db, verify_agno_db
 from courtpay_agents.config import settings
 from courtpay_agents.database import engine
+from courtpay_agents.envelope import ApiEnvelopeMiddleware, install_error_handlers
 from courtpay_agents.middleware import AguiAuthMiddleware
 
 # Importing ``courtpay_agents.models`` registers every model's table
@@ -27,7 +28,6 @@ from courtpay_agents.middleware import AguiAuthMiddleware
 from courtpay_agents.models import Base
 from courtpay_agents.routers import api_keys, chat, preferences, telegram
 from courtpay_agents.telegram_bot.bot import create_telegram_bot
-from courtpay_agents.agent.db import verify_agno_db, get_agno_db
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s | %(message)s")
@@ -126,6 +126,11 @@ base_app = FastAPI(
     version=settings.APP_VERSION,
     lifespan=lifespan,
 )
+
+# One REST envelope for /api (the web client's surface); /agui and /health
+# stay untouched. Pure ASGI so the AG-UI event stream is not buffered.
+install_error_handlers(base_app)
+base_app.add_middleware(ApiEnvelopeMiddleware)
 
 # Register AGUI authentication middleware
 base_app.add_middleware(AguiAuthMiddleware)

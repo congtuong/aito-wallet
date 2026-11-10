@@ -394,9 +394,6 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
         result=None,
     )
     started_chunk = _make_stream_chunk(event=RunEvent.tool_call_started, tool=tool_call)
-    status_message = MagicMock()
-    status_message.edit_text = AsyncMock()
-    mock_update.message.reply_text.side_effect = [status_message]
 
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session") as mock_get_session, \
@@ -437,10 +434,14 @@ async def test_handle_text_message_recoverable_stream_failure_returns_clean_erro
         assert len(call_kwargs["input"]) == 1
         assert call_kwargs["input"][0].role == "user"
         assert mock_update.message.reply_text.await_count >= 1
-        tracker_messages = [call.args[0] for call in mock_update.message.reply_text.await_args_list]
-        assert any("add_member" in text for text in tracker_messages)
-        assert status_message.edit_text.await_count >= 1
-        final_error_text = status_message.edit_text.await_args_list[-1].args[0]
+        replies = [
+            str(call.args[0])
+            for call in mock_update.message.reply_text.await_args_list
+            if call.args
+        ]
+        # The tool-progress transcript is gone: no reply mentions the tool.
+        assert not any("add_member" in text for text in replies)
+        final_error_text = replies[-1]
         assert "404" not in final_error_text
         assert "có lỗi xảy ra" in final_error_text.lower()
         assert mock_save_message.await_count == 1
@@ -699,9 +700,6 @@ async def test_recoverable_error_preserves_retryable_tool_plan(
         result=None,
     )
     started_chunk = _make_stream_chunk(event=RunEvent.tool_call_started, tool=tool_call)
-    status_message = MagicMock()
-    status_message.edit_text = AsyncMock()
-    mock_update.message.reply_text.side_effect = [status_message]
 
     with patch("courtpay_agents.telegram_bot.handlers.get_linked_member", return_value=member_info), \
          patch("courtpay_agents.telegram_bot.handlers.get_or_create_session", return_value=MagicMock(id=active_session_id)) as mock_get_session, \
@@ -728,8 +726,12 @@ async def test_recoverable_error_preserves_retryable_tool_plan(
 
         # upsert_session should NOT have been called to clear the pending action
         mock_agno_db.upsert_session.assert_not_awaited()
-        final_error_text = status_message.edit_text.await_args_list[-1].args[0]
-        assert "có lỗi xảy ra" in final_error_text.lower()
+        replies = [
+            str(call.args[0])
+            for call in mock_update.message.reply_text.await_args_list
+            if call.args
+        ]
+        assert "có lỗi xảy ra" in replies[-1].lower()
 
 
 @pytest.mark.asyncio

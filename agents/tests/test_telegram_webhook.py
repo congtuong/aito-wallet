@@ -38,7 +38,7 @@ async def test_webhook_returns_400_if_polling_mode(client):
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "not configured in webhook mode" in response.json()["detail"]
+        assert "not configured in webhook mode" in response.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -54,7 +54,7 @@ async def test_webhook_returns_403_if_invalid_secret_token(client):
             json={"update_id": 12345}
         )
         assert response1.status_code == status.HTTP_403_FORBIDDEN
-        assert "Invalid webhook secret token" in response1.json()["detail"]
+        assert "Invalid webhook secret token" in response1.json()["error"]["message"]
 
         # Incorrect header
         response2 = client.post(
@@ -80,7 +80,7 @@ async def test_webhook_returns_503_if_bot_not_initialized(client):
         )
 
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
-        assert "bot application is not initialized" in response.json()["detail"]
+        assert "bot application is not initialized" in response.json()["error"]["message"]
 
 
 @pytest.mark.asyncio
@@ -103,7 +103,7 @@ async def test_webhook_success_places_update_in_queue(client, mock_app):
         )
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.json() == {"status": "ok"}
+        assert response.json() == {"ok": True, "data": {"status": "ok"}}
 
         # Verify it converted JSON to Update object
         mock_update_class.de_json.assert_called_once_with(data={"update_id": 12345, "message": {"text": "hello"}}, bot=mock_app.bot)

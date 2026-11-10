@@ -1,7 +1,7 @@
 ---
 name: module-expense
 description: 'Tạo expense 1 dòng / multi-line / ảnh. close / cancel / delete / reopen / list / update. Use khi user nói tạo expense, đặt sân, bill, ảnh hóa đơn, ghi chi, đóng expense.'
-allowed-tools: [validate_cash_out, create_expense, create_multi_line_expense, get_expense_detail, list_expenses, update_expense, update_expense_payer, close_expense, cancel_expense, delete_expense, reopen_expense]
+allowed-tools: [validate_cash_out, create_expense, create_multi_line_expense, get_expense_detail, list_expenses, list_members, update_expense, update_expense_payer, close_expense, cancel_expense, delete_expense, reopen_expense]
 ---
 
 # Module Expense
@@ -33,6 +33,15 @@ Turn 0 mơ hồ → text hỏi, KHÔNG tool. Turn 1+ user confirm → tool.
 - `cancel_expense`: chỉ admin, status=closed → cancelled.
 - `delete_expense`: chỉ status=open.
 - `reopen_expense`: closed|cancelled → open.
+
+## Nhiều slot / dẫn thêm bạn (NO guess)
+Một người có thể ăn nhiều "slot" trong cùng một bill (dẫn thêm bạn, chơi 2 suất). Đó là **trọng số tiền**, không phải một cái tên thứ hai:
+- Người đó xuất hiện **một lần** trong `participant_names`. Danh sách trùng tên sẽ bị từ chối — không im lặng gộp, cũng không chia sai.
+- Phần của họ tính bằng `split_type='custom'` (hoặc `'percentage'`), `custom_splits` khoá theo **tên hiển thị chính xác**, và tổng phải đúng `total_amount`.
+- Ví dụ: 400.000 VND, 4 người, An 2 slot → `participant_names=[An, Bình, Châu, Dũng]`, `split_type='custom'`, `custom_splits={An: 160000, Bình: 80000, Châu: 80000, Dũng: 80000}`.
+- `split_type='equal'` **không** nhận `custom_splits`; đừng gửi kèm.
+- Người đi kèm **chưa là thành viên** của nhóm: mặc định gộp slot vào người dẫn (custom split) và nói rõ điều đó trong câu trả lời. Nếu user muốn người đó thành viên riêng (có số dư, tự đăng nhập) thì hướng họ thêm ở mục Thành viên trước — không tự thêm trong luồng tạo bill.
+- Không chắc tên hiển thị: gọi `list_members(search=<tên>)` rồi dùng đúng tên; chỉ hỏi user khi vẫn còn nhiều người trùng tên.
 
 ## gotchas
 - `category` enum: `booking | ministop | coaching | equipment | other`.

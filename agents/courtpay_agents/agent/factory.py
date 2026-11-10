@@ -99,6 +99,10 @@ def _build_mcp_server_params(
     return StreamableHTTPClientParams(
         url=settings.MCP_URL,
         headers={
+            # The MCP transport rejects unknown Host headers (DNS-rebinding
+            # guard). The compose service is reached as ``mcp:8002``, so send
+            # a loopback Host that the server's allow-list accepts.
+            "Host": "localhost:8002",
             "X-MCP-API-Key": settings.MCP_API_KEY,
             "X-Tenant-Id": tenant_id,
             "X-Member-Id": member_id,

@@ -151,3 +151,17 @@ def test_the_fallback_tools_are_all_mcp_tools():
         # The MCP server is not reachable from the test environment.
         return
     assert set(READ_ONLY_TOOLS) <= set(catalogue)
+
+
+def test_expense_module_can_look_up_members():
+    """Creating a bill must be able to resolve names without leaving the module.
+
+    The expense skill tells the model to call ``list_members()`` when a
+    participant name is unclear, so that tool has to be exposed with the
+    expense module — otherwise "who exactly is Bình?" is unanswerable
+    mid-flow and the assistant can only ask the user to retype names.
+    """
+    route = route_message("tạo bill 400k chia cho Alice, Bob, Charlie")
+
+    assert route.module == "module-expense"
+    assert "list_members" in route.tools

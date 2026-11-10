@@ -8,12 +8,13 @@ allowed-tools: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summar
 
 ## Routing (CRITICAL — đọc kỹ trước khi gọi tool)
 - "tôi đang nợ ai bao nhiêu" / "ai nợ tôi" → `get_debt_pairs()` hoặc `get_debts()`.
-- "settle hết nợ cho X" / "tất toán cho X" / "gom nợ thành 1 lần cho X" → `bulk_create_net_settlements(scope="self")` — KHÔNG `settle_all_debts`. Đây là gộp batch KHÔNG có QR. (Tool nhận `scope`, không có `to_member`.)
-- "tạo QR settle cho X" / "QR chuyển khoản cho X" / "settle tất cả với X" (có chữ "QR" hoặc "tạo QR") → `settle_all_debts(to_member_identifier=X)`. Có batch + QR.
+- "tạo QR cho X" / "gửi QR cho X" / "QR chuyển khoản cho X" / "settle với X" (X là MỘT người) → gọi `get_debt_pairs()` trước để xem X có nợ không.
+  - Có nợ với X → `settle_all_debts(to_member_identifier=X)` NGAY. Trả về MỘT batch + MỘT QR. KHÔNG hỏi số tiền khi nợ đã có.
+  - Không có nợ với X → hỏi đúng 1 câu "Bạn muốn chuyển bao nhiêu cho X?".
+  - ĐÂY LÀ ĐƯỜNG DUY NHẤT cho QR theo tên người.
+- "tất toán tất cả" / "gom hết nợ" / "settle hết" (KHÔNG nêu tên ai) → `bulk_create_net_settlements(scope="self")` — mỗi người một batch, mỗi batch có QR riêng.
 - "xác nhận batch" / "ok xác nhận" / "xong" → `confirm_settlement(batch_id=last_batch_id)`. NGAY turn, KHÔNG hỏi lại.
 - "huỷ batch" / "cancel settlement" → `cancel_settlement(batch_id=last_batch_id)`.
-- "QR chuyển khoản cho X" / "tạo QR transfer X" → `list_transfers(to_name=X, status=pending)` → `generate_bank_transfer_qr(transfer_id)`.
-- Nhiều transfer pending → chọn transfer MỚI NHẤT (theo thời gian tạo) và tạo QR luôn. KHÔNG hỏi user, KHÔNG list lại.
 - "có bao nhiêu transfer pending" / "chuyển khoản nào chờ thanh toán" / "transfer chưa thanh toán" → `list_transfers(status="pending")`. KHÔNG dùng get_debt_summary cho câu hỏi về transfer.
 - "đã chuyển rồi" / "tôi gửi rồi" → `request_payment_review(payment_id=last_transfer_id)`.
 - "ok nhận rồi" / "duyệt" → `approve_payment_review(payment_id=last_transfer_id)`.
@@ -21,19 +22,34 @@ allowed-tools: [get_debt_pairs, get_debts, get_simplified_debts, get_debt_summar
 - "transfer pending" / "transfer nào partially_paid" → `list_transfers(status=...)`.
 - "tổng nợ" / "còn nợ bao nhiêu" → `get_debt_summary()`.
 
+## QUY TẮC QR (BẮT BUỘC)
+- **Mỗi người được nêu = MỘT QR.** Một người → `settle_all_debts(X)`. Hai người X và Y → `settle_all_debts(X)` rồi `settle_all_debts(Y)` (2 QR). KHÔNG tạo QR cho người không được nêu.
+- **"Settle 2 người" không nêu tên** → `get_debt_pairs()`: nếu đúng 2 người có nợ → `settle_all_debts` cho từng người; nếu nhiều hơn 2 → hỏi chọn đúng 2 người.
+- **"Settle tất cả" / "hết nợ"** → `bulk_create_net_settlements(scope="self")` — một batch mỗi người, UI hiển thị một QR cho mỗi người.
+- **KHÔNG hỏi xác nhận.** User đã yêu cầu "gửi QR cho X" → gọi `settle_all_debts` NGAY; không hỏi "bạn có xác nhận không", không hỏi "toàn bộ hay một phần".
+- **QR theo tên = tất toán TOÀN BỘ nợ hiện tại với người đó.** "Gửi QR cho X" KHÔNG mơ hồ: mặc định `settle_all_debts(to_member_identifier=X)` cho toàn bộ nợ. KHÔNG hỏi "toàn bộ hay một phần", KHÔNG hỏi số tiền khi đã có nợ.
+- `generate_bank_transfer_qr(transfer_id)` CHỈ dùng khi user chỉ đích danh MỘT transfer đã có (vd "QR của khoản chuyển khoản này", "QR transfer <id>") — một lần gọi duy nhất.
+- TUYỆT ĐỐI không dùng `bulk_create_net_settlements(scope="tenant")` khi user chỉ hỏi QR cho một người; nó tạo batch cho toàn bộ nhóm.
+- Nếu user không nêu tên và có nhiều người: hỏi đúng 1 câu "Bạn muốn QR cho ai?" — KHÔNG tự chọn và KHÔNG tạo nhiều QR.
+
 ## Chain confirm_settlement
 1. `bulk_create_net_settlements` hoặc `settle_all_debts` → trả `batch_id` + `qr_payload`. LƯU `last_batch_id`.
 2. User nói "xác nhận" / "ok" / "xong" → `confirm_settlement(batch_id=last_batch_id)` NGAY.
 
-## Chain QR
-1. `list_transfers(status=pending, to_name=X)` → lấy transfer.
-2. `generate_bank_transfer_qr(transfer_id)` → encode full amount hoặc `remaining_amount`.
-3. LƯU `last_transfer_id`.
-4. Payer nói "đã chuyển" → `request_payment_review`.
-5. Receiver nói "ok nhận rồi" → `approve_payment_review`.
+## Chain QR theo người
+1. `settle_all_debts(to_member_identifier=X)` → MỘT batch + MỘT QR.
+2. LƯU `last_batch_id`.
+3. Payer nói "đã chuyển" → `confirm_settlement(batch_id=last_batch_id)` (creditor/admin xác nhận).
+4. KHÔNG gọi thêm `generate_bank_transfer_qr` sau `settle_all_debts`.
+
+## Chain QR cho một transfer cụ thể
+1. User chỉ đích danh transfer → `generate_bank_transfer_qr(transfer_id)`.
+2. LƯU `last_transfer_id`.
+3. Payer nói "đã chuyển" → `request_payment_review(payment_id=last_transfer_id)`.
+4. Receiver nói "ok nhận rồi" → `approve_payment_review(payment_id=last_transfer_id)`.
 
 ## gotchas
-- `bulk_create_net_settlements` = batch gộp nhiều transfer. `settle_all_debts` = QR + batch.
+- `bulk_create_net_settlements` = một batch mỗi người (mỗi batch có QR). `settle_all_debts` = một batch + một QR cho một người.
 - `get_balance(member_id)`: `balance>0` = credit, `<0` = nợ, `0` = hòa.
 - KHÔNG hiển thị raw EMV `qr_payload`. KHÔNG duyệt khi chưa có "đã chuyển".
 - `not_linked` (bank config thiếu) → DỪNG.

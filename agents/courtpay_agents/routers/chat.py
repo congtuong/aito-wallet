@@ -70,12 +70,16 @@ async def chat_message(
         },
     )
 
-    # Create agent
+    # Create agent. Pass the message so the factory routes it in code —
+    # without it the route falls back to read-only tools and the assistant
+    # cannot generate a QR or create anything.
     agent = await create_agent(
         session_id=str(session.id),
         tenant_id=request.tenant_id,
         member_id=str(membership["member_id"]),
         db=db,
+        user_message=request.message,
+        member_name=membership.get("member_name"),
     )
 
     # Run agent with explicit history so Agno DB failures don't erase context

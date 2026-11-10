@@ -1,0 +1,15 @@
+{
+  "id": "two_slot_custom_split",
+  "description": "One player takes two slots because they brought a friend: the bill splits 5 shares across 4 names through a custom split, not a repeated participant.",
+  "model": "azure/gpt-6-luna",
+  "dimension": "business-logic",
+  "severity": "blocker",
+  "turns": [
+    {
+      "user_msg": "tạo bill 400k đánh cầu hôm nay, Alice trả. Chia cho Alice, Bob, Cuong, Dung nhưng Alice tính 2 slot vì dẫn thêm bạn. Tạo đi.",
+      "must_call": [
+        "create_expense"
+      ]
+    }
+  ]
+}

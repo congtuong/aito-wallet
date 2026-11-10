@@ -97,16 +97,25 @@ TELEGRAM_BOT_TOKEN=your-bot-token
 ## Running
 
 ```bash
-uv run uvicorn app.main:app --reload
+uv run uvicorn courtpay_agents.main:app --reload
 ```
 
 ## API Endpoints
+
+Every `/api` response uses the same REST envelope as the backend:
+`{"ok": true, "data": …}` on success, `{"ok": false, "error": {"code", "message"}}`
+on failure (422 adds `error.fields`). `/health` and the `/agui` event stream are
+**not** wrapped — the AG-UI protocol owns its own stream.
 
 - `POST /api/chat/message` - Send message to agent
 - `GET /api/chat/sessions` - List chat sessions
 - `POST /api/keys` - Store encrypted API key
 - `GET /api/keys` - List user's API keys (masked)
-- `DELETE /api/keys/{provider}` - Remove API key
+- `DELETE /api/keys/{provider}` - Remove API key (204, no body)
+- `GET /api/v1/preferences` / `PATCH /api/v1/preferences` - Read/update scalar preferences
+- `GET /api/telegram/link-token` - Deep-link token to connect a Telegram account
+- `GET /api/telegram/status` - Whether the tenant has a linked Telegram chat
+- `POST /api/telegram/webhook` - Telegram update webhook
 
 ## Telegram Commands
 

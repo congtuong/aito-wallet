@@ -13,11 +13,17 @@ from telegram import Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ContextTypes
 from typing import Any, Dict, List, NamedTuple
+import asyncio
 import html
 import json
 import uuid
 
 from courtpay_agents.telegram_bot.dependencies import deps
+from courtpay_agents.telegram_bot.qr_delivery import (
+    extract_qr_items,
+    format_qr_caption,
+)
+from courtpay_agents.telegram_bot.vietqr import generate_qr_image_from_payload
 from courtpay_agents.telegram_bot.agent_helpers import _is_timeout_error, _is_recoverable_agent_error, _clear_agno_pending_action, _has_retryable_tool_plan, _iterate_agent_stream, _is_error_tool_result
 import logging
 from telegram import Message as TelegramMessage
@@ -82,6 +88,7 @@ class _ResolvedMessageContext(NamedTuple):
 
     tenant_id: str
     member_id: str
+    member_name: str
     agno_session_id: str
     session_messages: Any
     session_id: str | None
@@ -94,6 +101,9 @@ class _TelegramRunState:
         self.tracker = ToolCallTracker()
         self.full_response = ""
         self.last_tracker_text = ""
+        # QR results are held until the run finishes, then sent as photos.
+        self.qr_items: list[dict] = []
+        self.qr_ids: set[tuple[str, str]] = set()
 
 async def _reply_unlinked_user(update: Update, context: ContextTypes.DEFAULT_TYPE, chat) -> None:
     """Notify a user whose Telegram account is not linked to a member account."""
@@ -199,6 +209,7 @@ async def _resolve_message_context(
     return _ResolvedMessageContext(
         tenant_id=tenant_id_str,
         member_id=member_id_str,
+        member_name=member_info.get("member_name") or "",
         agno_session_id=agno_session_id,
         session_messages=session.messages,
         session_id=session_id,
@@ -208,9 +219,16 @@ async def _create_agent_for_run(
     agno_session_id: str,
     tenant_id_str: str,
     member_id_str: str,
+    member_name: str,
+    user_text: str,
     chat_id_str: str,
 ):
-    """Create the agent in a fresh, short-lived DB session."""
+    """Create the agent in a fresh, short-lived DB session.
+
+    The user's text and name are passed through so the factory routes the
+    turn in code. Without them every Telegram turn fell back to the
+    read-only tool set, and the assistant could not create anything.
+    """
     from courtpay_agents.database import get_db
 
     async for db in get_db():
@@ -220,6 +238,8 @@ async def _create_agent_for_run(
             member_id=member_id_str,
             db=db,
             telegram_chat_id=chat_id_str,
+            user_message=user_text,
+            member_name=member_name or None,
         )
         break
 
@@ -243,6 +263,27 @@ async def _log_agno_precheck(agno_session_id: str) -> None:
     except Exception as e:
         logger.error("Telegram pre-check FAILED: %s", e)
 
+async def _keep_typing(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+) -> None:
+    """Refresh the typing indicator while a long run streams.
+
+    Telegram's typing action expires after a few seconds. Refreshing it is
+    the quiet alternative to posting a tool-progress message.
+    """
+    try:
+        while True:
+            await context.bot.send_chat_action(
+                chat_id=chat_id, action=ChatAction.TYPING
+            )
+            await asyncio.sleep(4)
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        pass
+
+
 async def _start_typing_indicator(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Add a thinking reaction and send the typing indicator."""
     if update.message:
@@ -256,32 +297,13 @@ async def _start_typing_indicator(update: Update, context: ContextTypes.DEFAULT_
             action=ChatAction.TYPING
         )
 
-async def _apply_tracker_status(
-    update: Update,
-    status_msg: TelegramMessage | None,
-    current_text: str,
-) -> TelegramMessage | None:
-    """Write the tracker text to the status message, creating it on first use."""
-    if status_msg is None:
-        return await update.message.reply_text(current_text, parse_mode=ParseMode.HTML)
-
-    await status_msg.edit_text(current_text, parse_mode=ParseMode.HTML)
-    return status_msg
-
-async def _sync_tracker_status(update: Update, state: _TelegramRunState) -> None:
-    """Push the tracker text to the status message when it changed."""
-    current_text = state.tracker.format_for_telegram()
-    if current_text == state.last_tracker_text:
-        return
-
-    try:
-        state.status_msg = await _apply_tracker_status(update, state.status_msg, current_text)
-        state.last_tracker_text = current_text
-    except Exception:
-        pass
-
 async def _handle_tool_call_started(chunk, update: Update, state: _TelegramRunState) -> None:
-    """Record a tool call and refresh the tracker."""
+    """Record a tool call.
+
+    The call is tracked for the run summary, but it is deliberately NOT
+    posted to the chat. Users asked for an answer, not a live transcript
+    of tool names and arguments — the typing indicator covers "working".
+    """
     tool_call = chunk.tool
     if not tool_call:
         return
@@ -290,16 +312,29 @@ async def _handle_tool_call_started(chunk, update: Update, state: _TelegramRunSt
         tool_call.tool_name,
         tool_call.tool_args
     )
-    await _sync_tracker_status(update, state)
+
+
+def _remember_qr_items(state: _TelegramRunState, tool_name: str, result: Any) -> None:
+    """Collect any QR payload carried by a completed tool call.
+
+    Deduplicated by (kind, id) because a retry or an idempotent settlement
+    can report the same batch twice.
+    """
+    for item in extract_qr_items(tool_name, result):
+        key = (item["kind"], item["id"])
+        if key in state.qr_ids:
+            continue
+        state.qr_ids.add(key)
+        state.qr_items.append(item)
 
 
 async def _handle_tool_call_completed(chunk, update: Update, state: _TelegramRunState) -> None:
-    """Record a tool call's result and refresh the tracker."""
+    """Record a tool call's result (never posted to the chat)."""
     tool_call = chunk.tool
     if not tool_call:
         return
     state.tracker.add_result(tool_call.tool_call_id, tool_call.result)
-    await _sync_tracker_status(update, state)
+    _remember_qr_items(state, tool_call.tool_name, tool_call.result)
 
 
 async def _consume_agent_stream(
@@ -399,30 +434,36 @@ async def _persist_assistant_response(
         await db.commit()
         break
 
-async def _finalize_status_message(update: Update, state: _TelegramRunState) -> None:
-    """Update the status message to its final state."""
-    final_tracker_text = state.tracker.format_for_telegram()
-    if state.tracker.order:
+async def _send_final_response(update: Update, state: _TelegramRunState) -> None:
+    """Send the final text response — the only chat message for the turn."""
+    # Defensive: an older build may have created a progress message. Delete
+    # it so the chat holds the answer alone.
+    if state.status_msg is not None:
         try:
-            completion_text = f"{final_tracker_text}\n\n✅ <b>Hoàn thành</b>"
-            if state.status_msg is not None:
-                await state.status_msg.edit_text(completion_text, parse_mode=ParseMode.HTML)
-            else:
-                await update.message.reply_text(completion_text, parse_mode=ParseMode.HTML)
+            await state.status_msg.delete()
         except Exception:
             pass
 
-async def _send_final_response(update: Update, state: _TelegramRunState) -> None:
-    """Send the final text response (or the fallback acknowledgement)."""
     if state.full_response:
         await update.message.reply_text(
             state.full_response,
             parse_mode=ParseMode.MARKDOWN,
             disable_web_page_preview=True,
         )
-    elif not state.tracker.order:
+    elif state.qr_items:
+        # The QR photo caption already answers; no extra ack needed.
+        return
+    elif state.tracker.order:
+        # Tools ran but the model returned no prose — never leave the
+        # user with silence now that the progress log is gone.
+        await update.message.reply_text(
+            "✅ Đã xử lý xong.", parse_mode=ParseMode.MARKDOWN
+        )
+    else:
         # Fallback if no content and no tools
-        await update.message.reply_text("✅ Đã xử lý yêu cầu của bạn.", parse_mode=ParseMode.MARKDOWN)
+        await update.message.reply_text(
+            "✅ Đã xử lý yêu cầu của bạn.", parse_mode=ParseMode.MARKDOWN
+        )
 
 async def _set_completion_reaction(update: Update) -> None:
     """Update the message reaction to show completion."""
@@ -445,8 +486,44 @@ def _build_agno_messages(
     return agno_messages
 
 
+async def _send_qr_photos(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    items: list[dict],
+) -> None:
+    """Send one QR photo per item to the current chat.
+
+    Telegram is the delivery surface here: the agent's text alone cannot
+    be scanned. The caption carries the same information as the web card
+    (who, how much, bank, transfer content).
+    """
+    if not items:
+        return
+
+    chat_id = (
+        update.effective_chat.id
+        if update.effective_chat
+        else getattr(update.message, "chat_id", None)
+    )
+    if chat_id is None:
+        return
+
+    for item in items[:8]:
+        try:
+            photo = generate_qr_image_from_payload(item["qr_payload"])
+            await context.bot.send_photo(
+                chat_id=chat_id,
+                photo=photo,
+                caption=format_qr_caption(item),
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception as exc:  # noqa: BLE001 - one bad QR must not drop the answer
+            logger.warning("Failed to send QR photo: %s", exc)
+
+
 async def _finish_agent_run(
     update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
     state: _TelegramRunState,
     agno_session_id,
     agent,
@@ -469,10 +546,8 @@ async def _finish_agent_run(
         response_text,
     )
 
-    # Update status message to final state
-    await _finalize_status_message(update, state)
-
-    # Send final text response
+    # QR images first, then the short prose answer.
+    await _send_qr_photos(update, context, state.qr_items)
     await _send_final_response(update, state)
 
     # Update reaction to show completion
@@ -506,6 +581,8 @@ async def _process_user_message(
         message_context.agno_session_id,
         message_context.tenant_id,
         message_context.member_id,
+        message_context.member_name,
+        user_text,
         chat_id_str,
     )
 
@@ -528,6 +605,9 @@ async def _process_user_message(
     await _start_typing_indicator(update, context)
 
     state = _TelegramRunState()
+    typing_task = asyncio.create_task(
+        _keep_typing(context, update.effective_chat.id)
+    )
 
     try:
         # Get response from agent with streaming to capture tool calls
@@ -542,6 +622,9 @@ async def _process_user_message(
         )
         return
 
+    finally:
+        typing_task.cancel()
+
     await _finish_agent_run(
-        update, state, message_context.agno_session_id, agent
+        update, context, state, message_context.agno_session_id, agent
     )

@@ -91,7 +91,9 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
         )
 
         assert response.status_code == status.HTTP_200_OK
-        data = response.json()
+        body = response.json()
+        assert body["ok"] is True
+        data = body["data"]
         assert "response" in data
         assert "session_id" in data
         assert data["response"] == "Bạn có 500,000 VND"
@@ -230,7 +232,9 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
         )
 
         assert response.status_code == status.HTTP_200_OK
-        data = response.json()
+        body = response.json()
+        assert body["ok"] is True
+        data = body["data"]
         assert len(data) >= 1
         assert data[0]["channel"] == "web"
 

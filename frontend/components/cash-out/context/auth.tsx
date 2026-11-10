@@ -10,6 +10,11 @@ import {
 } from 'react'
 import { authApi, ApiError } from '@/lib/api'
 import { setLogoutDestination } from '@/lib/api/http'
+import {
+  clearSessionCookies,
+  readInitialSession,
+  syncTokenCookie,
+} from '@/lib/session-bootstrap'
 import { getGhostSignInPath } from '@/lib/helpers/ghost-session'
 import type {
   AuthResponse,
@@ -79,25 +84,20 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [accessToken, setAccessToken] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('accessToken')
-    }
-    return null
-  })
-  const [refreshToken, setRefreshToken] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('refreshToken')
-    }
-    return null
-  })
+  // The OAuth callback arrives as a full page load carrying nothing but the
+  // cookies the backend set on its 302 — localStorage is empty. Seeding from
+  // the cookies here is what stops the token-sync effect below from wiping
+  // the freshly minted `token` cookie and bouncing the user back to /login.
+  const [accessToken, setAccessToken] = useState<string | null>(
+    () => readInitialSession().accessToken,
+  )
+  const [refreshToken, setRefreshToken] = useState<string | null>(
+    () => readInitialSession().refreshToken,
+  )
   const [user, setUser] = useState<UserResponse | null>(null)
-  const [isLoading, setIsLoading] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return !!localStorage.getItem('accessToken')
-    }
-    return false
-  })
+  const [isLoading, setIsLoading] = useState(
+    () => readInitialSession().hasSession,
+  )
   // False until the client has settled the stored session. See the
   // interface note: `isLoading` is false during hydration, because React
   // reuses the server's state, and the server cannot see localStorage.
@@ -117,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (status === 401) {
             localStorage.removeItem('accessToken')
             localStorage.removeItem('refreshToken')
+            clearSessionCookies()
             setAccessToken(null)
             setRefreshToken(null)
             setUser(null)
@@ -246,19 +247,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
+    clearSessionCookies()
     setAccessToken(null)
     setRefreshToken(null)
     setUser(null)
     setIsLoading(false)
   }, [])
 
-  // Sync token to cookie so server-side routes (e.g. /api/copilotkit) can read it
+  // Sync token to cookie so server-side routes (e.g. /api/copilotkit) can read it.
+  // Never clears a cookie it did not set: on /oauth-callback the cookie *is*
+  // the session, and state is still empty on the first render.
   useEffect(() => {
-    if (accessToken) {
-      document.cookie = `token=${accessToken}; path=/; SameSite=Lax`
-    } else {
-      document.cookie = 'token=; path=/; Max-Age=0'
-    }
+    syncTokenCookie(accessToken)
   }, [accessToken])
 
   return (

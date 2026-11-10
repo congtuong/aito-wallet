@@ -6,7 +6,7 @@ export const auth: Dictionary = {
   'auth.login.subtitle': 'Enter email and password to continue',
   'auth.register.subtitle': 'Create a new account to get started',
   'auth.register.phoneHelp':
-    'Optional. If it matches an existing member in the group, their balance and history will be linked to your new account.',
+    'Optional. If it matches an existing member in the group, their balance and history will be linked to your new account. Your email is also tried.',
   'auth.register.phonePrefilled':
     'We pre-filled the number you signed in with. Keep it as is so your group history is linked to this account.',
   'auth.field.email': 'Email',
@@ -86,4 +86,5 @@ export const auth: Dictionary = {
   'auth.error.invalidResetToken': 'Invalid reset link',
   'auth.error.invalidResetTokenBody':
     'This password reset link is invalid, expired, or missing a token. Please request a new one.',
+  'auth.error.emailDispatchFailed': 'We could not queue the verification email. Please try again.',
 };

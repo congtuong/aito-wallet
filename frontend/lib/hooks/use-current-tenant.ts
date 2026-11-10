@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { getLastTenantId, saveLastTenantId } from "@/lib/context/storage";
 
@@ -11,7 +11,10 @@ export function useCurrentTenant(): {
   tenantId: string | undefined;
 } {
   const pathname = usePathname();
-  const tenantIdMatch = pathname.match(/^\/t\/([^/]+)/);
+  // Tenant ids are UUIDs. Do not treat `/t/new` as a tenant.
+  const tenantIdMatch = pathname.match(
+    /^\/t\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+  );
   const urlTenantId = tenantIdMatch ? tenantIdMatch[1] : undefined;
 
   const [storedTenantId, setStoredTenantId] = useState<string | undefined>(() => {

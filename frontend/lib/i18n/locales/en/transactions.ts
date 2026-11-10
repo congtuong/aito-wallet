@@ -1,6 +1,8 @@
 import { Dictionary } from "../../types";
 
 export const transactions: Dictionary = {
+  'transactions.delete': 'Delete',
+
   'transactions.title': 'Transaction History',
   'transactions.filter.type': 'Type',
   'transactions.filter.status': 'Status',

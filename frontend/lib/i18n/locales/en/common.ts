@@ -1,6 +1,13 @@
 import { Dictionary } from "../../types";
 
 export const common: Dictionary = {
+  'common.approve': 'Approve',
+  'common.close': 'Close',
+  'common.confirm': 'Confirm',
+  'common.loadMore': 'Load more',
+  'common.reject': 'Reject',
+  'common.verify': 'Verify',
+
   'common.logout': 'Logout',
   'common.login': 'Login',
   'common.register': 'Register',

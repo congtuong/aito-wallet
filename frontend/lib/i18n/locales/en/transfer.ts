@@ -13,4 +13,11 @@ export const transfer: Dictionary = {
   'transfer.qr.toast.settlementGenerateFailed': 'Failed to generate Bank QR for this settlement',
   'transfer.qr.toast.requestSent': 'Approval request sent to {{name}}',
   'transfer.qr.toast.requestFailed': 'Failed to send approval request',
+  'transfer.account.receiving': 'Receiving account',
+  'transfer.account.personal': 'Personal account',
+  'transfer.account.default': 'Default',
+  'transfer.qr.statusLabel': 'Transfer status',
+  'transfer.qr.referenceLabel': 'Transfer reference',
+  'transfer.qr.amountLabel': 'Amount',
+  'transfer.qr.receiverLabel': 'Receiver',
 };

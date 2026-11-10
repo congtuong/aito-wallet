@@ -1,6 +1,8 @@
 import { Dictionary } from "../../types";
 
 export const transactions: Dictionary = {
+  'transactions.delete': 'Xóa',
+
   'transactions.title': 'Lịch sử giao dịch',
   'transactions.filter.type': 'Loại',
   'transactions.filter.status': 'Trạng thái',
@@ -12,7 +14,7 @@ export const transactions: Dictionary = {
   'transactions.filter.pending': 'Chờ xử lý',
   'transactions.filter.completed': 'Hoàn tất',
   'transactions.filter.verified': 'Đã xác minh',
-  'transactions.filter.rejected': 'Từ chối',
+  'transactions.filter.rejected': 'Đã từ chối',
   'transactions.filter.allMembers': 'Tất cả thành viên',
   'transactions.table.type': 'Loại',
   'transactions.table.from': 'Từ',
@@ -20,13 +22,13 @@ export const transactions: Dictionary = {
   'transactions.table.amount': 'Số tiền',
   'transactions.table.status': 'Trạng thái',
   'transactions.table.source': 'Nguồn/Phương thức',
-  'transactions.table.date': 'Thời gian',
+  'transactions.table.date': 'Ngày',
   'transactions.table.actions': 'Thao tác',
   'transactions.empty': 'Không có giao dịch nào',
   'transactions.noActions': 'Không có thao tác',
   'transactions.unknown': 'Không rõ',
   'transactions.confirmDelete': 'Bạn có chắc muốn xóa khoản chuyển này?',
-  'transactions.confirmDeleteCashOutTransfer': 'Khoản chuyển này được tạo tự động bởi một chi phí đã đóng (chia hóa đơn). Việc xóa nó sẽ chỉ gỡ bỏ giao dịch riêng lẻ này. Để hủy bỏ toàn bộ và đảo ngược số dư đúng cách, hãy hủy chi phí gốc.\n\nBạn có chắc chắn muốn tiếp tục xóa khoản chuyển này?',
+  'transactions.confirmDeleteCashOutTransfer': 'Khoản chuyển này được tạo tự động từ một khoản chi đã chốt (chia tiền). Xóa khoản này chỉ gỡ bỏ giao dịch riêng lẻ. Để huỷ toàn bộ và trả lại số dư đúng cách, hãy huỷ khoản chi gốc.\\n\\nBạn có chắc muốn xóa khoản chuyển này?',
   'transactions.toast.unlinked': 'Tài khoản của bạn chưa liên kết với thành viên trong nhóm',
   'transactions.toast.paymentVerified': 'Đã xác minh thanh toán',
   'transactions.toast.verifyFailed': 'Không thể xác minh thanh toán',
@@ -36,5 +38,5 @@ export const transactions: Dictionary = {
   'transactions.toast.deleteFailed': 'Không thể xóa khoản chuyển',
   'transactions.toast.paymentApproved': 'Đã duyệt thanh toán',
   'transactions.toast.approveFailed': 'Không thể duyệt thanh toán',
-  'transactions.confirmDeleteTitle': 'Xoá khoản chuyển này?',
+  'transactions.confirmDeleteTitle': 'Xóa khoản chuyển này?',
 };

@@ -109,9 +109,11 @@ mock.module('@/components/members/context/locale-context', () => ({
         'members.detail.tab.transfers': 'Transfers',
         'members.detail.tab.events': 'Events',
         'members.detail.tab.settle': 'Settle',
+        'members.role.member': 'Member',
         'members.profile.phone': 'Phone',
         'members.profile.role': 'Role',
         'members.activity.empty': 'No activity yet',
+        'members.detail.votes': '{{count}} votes',
         // Phase 06 empty-state variants
         'members.empty.noMembers.title': 'No members yet',
         'members.empty.noMembers.body': 'Add your first player to start tracking expenses and shuttles.',
@@ -121,6 +123,14 @@ mock.module('@/components/members/context/locale-context', () => ({
         'members.empty.noMatches.clearCta': 'Clear search',
         'members.empty.allArchived.title': 'Every member is archived',
         'members.empty.allArchived.body': 'Restore archived members to bring them back into the active list.',
+        // Boundary pages
+        'app.notFound.title': 'Page not found',
+        'app.notFound.home': 'Home',
+        'app.notFound.findGroup': 'Find a group',
+        'app.itemNotFound.back': 'Back to dashboard',
+        'app.error.retry': 'Try again',
+        'app.shareExpired.title': 'Share link expired',
+        'app.shareExpired.signIn': 'Go to sign in',
         // Phase 05 lockout notice
         'share.pin.lockedNotice.title': 'Account locked',
         'share.pin.lockedNotice.body': 'Too many wrong attempts. Reach out to your admin.',
@@ -266,7 +276,27 @@ if (!(globalThis as any).jest) {
   (globalThis as any).jest = jestPolyfill;
 }
 
-// 5. Lifecycle Management
+// 5. react-aria compatibility
+// `useFocusVisible` (pulled in by Button/Sheet) replaces
+// `HTMLElement.prototype.focus` on first use. bun test runs every file in one
+// process, so the second file that mounts those components re-assigns it — and
+// throws "Attempted to assign to readonly property" when the first pass left a
+// non-writable descriptor behind. Keep the hook writable for the whole run.
+if ((global as any).window?.HTMLElement) {
+  const proto = (global as any).window.HTMLElement.prototype;
+  let currentFocus = proto.focus;
+  Object.defineProperty(proto, 'focus', {
+    configurable: true,
+    get() {
+      return currentFocus;
+    },
+    set(fn) {
+      currentFocus = fn;
+    },
+  });
+}
+
+// 6. Lifecycle Management
 beforeEach(() => {
   if (document.body) {
     document.body.innerHTML = '';

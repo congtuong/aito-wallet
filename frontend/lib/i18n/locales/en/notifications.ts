@@ -1,6 +1,8 @@
 import { Dictionary } from "../../types";
 
 export const notifications: Dictionary = {
+  'notifications.actions.settlement.transferOne': 'transfer',
+
   'notifications.title': 'Notifications',
   'notifications.subtitle': 'Stay on top of payment, transfer, and expense updates',
   'notifications.subtitleGlobal': 'All notifications from across your groups',

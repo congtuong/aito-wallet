@@ -46,6 +46,7 @@ export const authApi = {
    */
   ghostLogin(data:
     | { share_token: string; phone: string; pin: string }
+    | { share_token: string; email: string; pin: string }
     | { share_token: string; member_id: string; pin: string }
   ): Promise<GhostLoginResponse> {
     return request('/api/auth/ghost-login', {

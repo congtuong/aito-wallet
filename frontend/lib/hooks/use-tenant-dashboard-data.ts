@@ -18,9 +18,9 @@ import type { TransferResponse } from "@/components/transactions/types/transfer"
 
 // Aggregated data needed by dashboard + finance + members pages.
 // Wraps the original 9-call Promise.allSettled so consumers can use a single hook.
-// NOTE: useCachedFetch is exposed as a primitive for direct URL fetches; this hook
-// uses typed api.ts calls which are easier to test. A wrapper-level cache is left
-// for a follow-up that converts api.ts to URL-based fetches.
+// Every call goes through ``lib/api/http``, the single HTTP transport: it
+// attaches the token, retries once after a refresh, and unwraps the API
+// envelope. A raw ``fetch`` here would bypass all three.
 export interface TenantDashboardData {
   tenant: TenantResponse | null;
   members: MemberResponse[];
@@ -58,11 +58,11 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
 
     Promise.allSettled([
       tenantApi.get(tenantId),
-      memberApi.list(tenantId),
-      cashOutApi.list(tenantId, { limit: "5" }),
-      cashOutApi.list(tenantId, { limit: "200" }),
+      memberApi.list(tenantId, 1, 100),
+      cashOutApi.list(tenantId, { page: 1, page_size: 5 }),
+      cashOutApi.list(tenantId, { page: 1, page_size: 100 }),
       transferApi.list(tenantId, 1, 100, "progressing"),
-      transferApi.list(tenantId, 1, 200),
+      transferApi.list(tenantId, 1, 100),
       reportApi.summary(tenantId),
       transferApi
         .debtSummary(tenantId)

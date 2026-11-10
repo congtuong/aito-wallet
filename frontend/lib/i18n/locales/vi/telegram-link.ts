@@ -9,5 +9,5 @@ export const telegramLink: Dictionary = {
   "telegramLink.heading": "Liên kết Telegram",
   "telegramLink.body":
     "Liên kết Telegram để ghi nhận thanh toán, nhận nhắc sự kiện và chat với nhóm. Bạn có thể làm sau trong Cài đặt.",
-  "telegramLink.done": "Mở dashboard",
+  "telegramLink.done": "Mở tổng quan",
 };

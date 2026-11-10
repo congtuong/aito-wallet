@@ -6,7 +6,7 @@ export const auth: Dictionary = {
   'auth.login.subtitle': 'Nhập email và mật khẩu để tiếp tục',
   'auth.register.subtitle': 'Tạo tài khoản mới để bắt đầu',
   'auth.register.phoneHelp':
-    'Không bắt buộc. Nếu trùng số điện thoại của thành viên trong nhóm, số dư và lịch sử của thành viên đó sẽ được liên kết vào tài khoản mới.',
+    'Không bắt buộc. Nếu trùng số điện thoại hoặc email của thành viên trong nhóm, số dư và lịch sử của thành viên đó sẽ được liên kết vào tài khoản mới.',
   'auth.register.phonePrefilled':
     'Chúng tôi đã điền số bạn dùng để đăng nhập. Hãy giữ nguyên để lịch sử trong nhóm được liên kết với tài khoản này.',
   'auth.field.email': 'Email',
@@ -29,7 +29,7 @@ export const auth: Dictionary = {
   'auth.error.loginFailed': 'Đăng nhập thất bại',
   'auth.error.registerFailed': 'Đăng ký thất bại',
   'auth.error.emailTaken': 'Email này đã có tài khoản.',
-  'auth.error.signInInstead': 'Đăng nhập thay thế',
+  'auth.error.signInInstead': 'Đăng nhập bằng email này',
   'auth.error.emailNotVerified': 'Vui lòng xác minh email để tiếp tục',
   'auth.error.codeInvalid': 'Mã không đúng',
   'auth.error.codeExpired': 'Mã đã hết hạn — vui lòng yêu cầu mã mới',
@@ -60,7 +60,7 @@ export const auth: Dictionary = {
   'auth.link.forgotPassword': 'Quên mật khẩu?',
   'auth.title.forgotPassword': 'Quên mật khẩu',
   'auth.forgotPassword.subtitle': 'Nhập email của bạn để nhận liên kết đặt lại mật khẩu',
-  'auth.action.sendResetLink': 'Gửi liên kết đặt lại',
+  'auth.action.sendResetLink': 'Gửi liên kết đặt lại mật khẩu',
   'auth.action.sending': 'Đang gửi…',
   'auth.success.resetLinkSent': 'Nếu email tồn tại, một liên kết đặt lại mật khẩu đã được gửi.',
   'auth.title.resetPassword': 'Đặt lại mật khẩu',
@@ -85,4 +85,5 @@ export const auth: Dictionary = {
   'auth.error.invalidResetToken': 'Liên kết đặt lại không hợp lệ',
   'auth.error.invalidResetTokenBody':
     'Liên kết đặt lại mật khẩu không hợp lệ, đã hết hạn hoặc thiếu mã. Vui lòng yêu cầu liên kết mới.',
+  'auth.error.emailDispatchFailed': 'Không gửi được email xác minh. Vui lòng thử lại.',
 };

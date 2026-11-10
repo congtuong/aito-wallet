@@ -87,7 +87,7 @@ function toHex(value: string): string | null {
     }
   }
 
-  const oklch = /^oklch\(\s*([0-9.]+%?)\s+([0-9.]+%?)\s+([0-9.]+)(?:\s*\/\s*[0-9.]+%?)?\s*\)$/i.exec(value);
+  const oklch = /^oklch\(\s*([0-9.]+%?)\s+([0-9.]+%?)\s+([0-9.]+%?)(?:\s*\/\s*[0-9.]+%?)?\s*\)$/i.exec(value);
   if (oklch) {
     const lightness = parsePercentOrNumber(oklch[1]);
     const chroma = parsePercentOrNumber(oklch[2]);
@@ -95,6 +95,51 @@ function toHex(value: string): string | null {
     if (Number.isFinite(lightness) && Number.isFinite(chroma) && Number.isFinite(hue)) {
       const [r, g, b] = oklchToRgb(lightness, chroma, hue);
       return rgbToHex(r, g, b);
+    }
+  }
+
+  const oklab = /^oklab\(\s*([0-9.]+%?)\s+(-?[0-9.]+%?)\s+(-?[0-9.]+%?)(?:\s*\/\s*[0-9.]+%?)?\s*\)$/i.exec(value);
+  if (oklab) {
+    const lightness = parsePercentOrNumber(oklab[1]);
+    const a = Number(oklab[2]);
+    const b = Number(oklab[3]);
+    if (Number.isFinite(lightness) && Number.isFinite(a) && Number.isFinite(b)) {
+      const [r, g, bl] = oklabToRgb(lightness, a, b);
+      return rgbToHex(r, g, bl);
+    }
+  }
+
+  // Chrome serialises computed colours from `oklch()` tokens as `lab()`, so
+  // this branch is the one that actually runs on the dashboard charts.
+  const lab = /^lab\(\s*([0-9.]+%?)\s+(-?[0-9.]+%?)\s+(-?[0-9.]+%?)(?:\s*\/\s*[0-9.]+%?)?\s*\)$/i.exec(value);
+  if (lab) {
+    // `lab()` lightness is 0..100; a percentage maps 100% → 100.
+    const lightness = Number(lab[1].replace("%", ""));
+    const a = Number(lab[2]);
+    const b = Number(lab[3]);
+    if (Number.isFinite(lightness) && Number.isFinite(a) && Number.isFinite(b)) {
+      const [r, g, bl] = labToRgb(lightness, a, b);
+      return rgbToHex(r, g, bl);
+    }
+  }
+
+  const lch = /^lch\(\s*([0-9.]+%?)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*[0-9.]+%?)?\s*\)$/i.exec(value);
+  if (lch) {
+    const lightness = Number(lch[1].replace("%", ""));
+    const chroma = Number(lch[2]);
+    const hue = Number(lch[3]);
+    if (Number.isFinite(lightness) && Number.isFinite(chroma) && Number.isFinite(hue)) {
+      const hRad = (hue * Math.PI) / 180;
+      const [r, g, bl] = labToRgb(lightness, chroma * Math.cos(hRad), chroma * Math.sin(hRad));
+      return rgbToHex(r, g, bl);
+    }
+  }
+
+  const srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*[0-9.]+)?\s*\)$/i.exec(value);
+  if (srgb) {
+    const channels = [srgb[1], srgb[2], srgb[3]].map(Number);
+    if (channels.every((n) => Number.isFinite(n))) {
+      return rgbToHex(...(channels.map((c) => c * 255) as [number, number, number]));
     }
   }
 
@@ -112,9 +157,11 @@ function parsePercentOrNumber(raw: string): number {
  */
 function oklchToRgb(lightness: number, chroma: number, hue: number): [number, number, number] {
   const hRad = (hue * Math.PI) / 180;
-  const a = chroma * Math.cos(hRad);
-  const b = chroma * Math.sin(hRad);
+  return oklabToRgb(lightness, chroma * Math.cos(hRad), chroma * Math.sin(hRad));
+}
 
+/** OKLab → linear sRGB → sRGB, each channel in 0..255. */
+function oklabToRgb(lightness: number, a: number, b: number): [number, number, number] {
   const l_ = lightness + 0.3963377774 * a + 0.2158037573 * b;
   const m_ = lightness - 0.1055613458 * a - 0.0638541728 * b;
   const s_ = lightness - 0.0894841775 * a - 1.291485548 * b;
@@ -126,6 +173,41 @@ function oklchToRgb(lightness: number, chroma: number, hue: number): [number, nu
   const linearR = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
   const linearG = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
   const linearB = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+
+  return [
+    clampChannel(gammaEncode(linearR)),
+    clampChannel(gammaEncode(linearG)),
+    clampChannel(gammaEncode(linearB)),
+  ];
+}
+
+/**
+ * CIELAB (D50, as CSS `lab()` is defined) → XYZ D50 → XYZ D65 → linear sRGB
+ * → sRGB, each channel in 0..255.
+ */
+function labToRgb(lightness: number, a: number, b: number): [number, number, number] {
+  // CSS `lab()` L is 0..100; the maths below works in that range.
+  const fy = (lightness + 16) / 116;
+  const fx = fy + a / 500;
+  const fz = fy - b / 200;
+
+  const kappa = 24389 / 27;
+  const epsilon = 216 / 24389;
+  const inverse = (t: number) => (t * t * t > epsilon ? t * t * t : (116 * t - 16) / kappa);
+
+  // D50 reference white.
+  const x50 = 0.96422 * inverse(fx);
+  const y50 = 1 * inverse(fy);
+  const z50 = 0.82521 * inverse(fz);
+
+  // Bradford chromatic adaptation D50 → D65.
+  const x = 0.9555766 * x50 - 0.0230393 * y50 + 0.0631636 * z50;
+  const y = -0.0282895 * x50 + 1.0099416 * y50 + 0.0210077 * z50;
+  const z = 0.0122982 * x50 - 0.020483 * y50 + 1.3299098 * z50;
+
+  const linearR = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z;
+  const linearG = -0.969266 * x + 1.8760108 * y + 0.041556 * z;
+  const linearB = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z;
 
   return [
     clampChannel(gammaEncode(linearR)),

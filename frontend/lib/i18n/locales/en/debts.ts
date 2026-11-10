@@ -1,6 +1,9 @@
 import { Dictionary } from "../../types";
 
 export const debts: Dictionary = {
+  'debts.settleAll.entryOne': 'entry',
+  'debts.settleAll.entries': 'entries',
+
   'debts.tabs.all': 'All',
   'debts.tabs.pending': 'Pending',
   'debts.tabs.progressing': 'In Review',
@@ -42,7 +45,20 @@ export const debts: Dictionary = {
   'debts.owedToMeEmpty': 'No one owes this member.',
   'debts.netPosition': 'Net',
   'debts.settleSuccess': 'Settlement recorded',
-  'debts.summary.count': '{count} debts',
-  'debts.summary.openCount': '{count} open',
+  'debts.summary.count': '{{count}} debts',
+  'debts.summary.openCount': '{{count}} open',
   'debts.empty.title': 'Nothing to settle here',
+  // Settle-all / simplified-settlement copy (moved here from settlement.ts)
+  'debts.settleAll.title': 'Settle All',
+  'debts.settleAll.subtitle': 'Pay off all debts to one person in a single transfer.',
+  'debts.settleAll.settleBtn': 'Settle',
+  'debts.settleAll.transferOne': '1 transfer',
+  'debts.settleAll.transfers': '{{count}} transfers',
+  'debts.settleAll.empty': 'No debts to settle.',
+  'debts.simplified.title': 'Simplified Debts',
+  'debts.simplified.subtitle': 'Minimal payments to settle all debts.',
+  'debts.simplified.empty': 'No net debts to display.',
+  'debts.simplified.settleBtn': 'Settle',
+  'debts.simplified.bulkCreateSelf': 'Settle My Net Debts',
+  'debts.simplified.bulkCreateTenant': 'Create All Net Settlements',
 };

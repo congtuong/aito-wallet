@@ -3,6 +3,9 @@ import { Dictionary } from "../../types";
 export const profile: Dictionary = {
   'profile.title': 'Profile',
   'profile.subtitle': 'Manage your account settings',
+  'profile.loading': 'Loading profile…',
+  'profile.summary.id': 'ID',
+  'profile.summary.joined': 'Joined',
   'profile.accountInfo.title': 'Account Information',
   'profile.accountInfo.desc': 'Update your personal details',
   'profile.accountInfo.name': 'Name',
@@ -22,6 +25,7 @@ export const profile: Dictionary = {
   'profile.details.userId': 'User ID',
   'profile.details.memberSince': 'Member Since',
   'profile.details.authToken': 'Authentication Token',
+  'profile.details.tokenUnavailable': 'Not available',
   'profile.bank.title': 'Bank QR',
   'profile.bank.desc': 'Save your receiving bank details so other members can generate your Bank QR in tenant payment flows.',
   'profile.bank.loading': 'Loading bank transfer settings…',

@@ -1,4 +1,6 @@
-export const guide = {
+import { Dictionary } from "../../types";
+
+export const guide: Dictionary = {
   "guide.badge": "User Guide",
   "guide.title": "How to master your ",
   "guide.titleHighlight": "group finances.",

@@ -1,6 +1,8 @@
 import { Dictionary } from "../../types";
 
 export const notifications: Dictionary = {
+  'notifications.actions.settlement.transferOne': 'khoản',
+
   'notifications.title': 'Thông báo',
   'notifications.subtitle': 'Theo dõi cập nhật thanh toán, chuyển khoản và khoản chi',
   'notifications.subtitleGlobal': 'Tất cả thông báo từ mọi nhóm của bạn',
@@ -24,20 +26,20 @@ export const notifications: Dictionary = {
   'notifications.toast.actionError': 'Lỗi: {{label}}',
 
   // Action handler: Transfer Approval
-  'notifications.actions.approve': 'Đồng ý',
+  'notifications.actions.approve': 'Duyệt',
   'notifications.actions.reject': 'Từ chối',
   'notifications.actions.confirm': 'Xác nhận',
-  'notifications.actions.cancel': 'Hủy',
-  'notifications.actions.confirmApprove': 'Xác nhận đồng ý?',
+  'notifications.actions.cancel': 'Huỷ',
+  'notifications.actions.confirmApprove': 'Xác nhận duyệt?',
   'notifications.actions.confirmReject': 'Xác nhận từ chối?',
-  'notifications.actions.approving': 'Đang đồng ý…',
+  'notifications.actions.approving': 'Đang duyệt…',
   'notifications.actions.rejecting': 'Đang từ chối…',
 
   // Action handler: Settlement Confirm
   'notifications.actions.settlement.title': 'Yêu cầu thanh toán',
   'notifications.actions.settlement.amount': 'Số tiền',
   'notifications.actions.settlement.from': 'Từ',
-  'notifications.actions.settlement.transfers': 'giao dịch',
+  'notifications.actions.settlement.transfers': 'khoản chuyển',
   'notifications.actions.settlement.confirmPayment': 'Xác nhận thanh toán',
   'notifications.actions.settlement.partialPayment': 'Thanh toán một phần',
   'notifications.actions.settlement.paidAmount': 'Số tiền đã trả',

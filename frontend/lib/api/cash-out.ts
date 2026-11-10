@@ -42,6 +42,14 @@ export const cashOutApi = {
     return request(`/api/tenants/${tenantId}/cash-outs/${id}`, { method: 'DELETE' })
   },
 
+  approve(tenantId: string, id: string): Promise<CashOutResponse> {
+    return request(`/api/tenants/${tenantId}/cash-outs/${id}/approve`, { method: 'POST' })
+  },
+
+  reject(tenantId: string, id: string): Promise<CashOutResponse> {
+    return request(`/api/tenants/${tenantId}/cash-outs/${id}/reject`, { method: 'POST' })
+  },
+
   close(tenantId: string, id: string): Promise<CashOutResponse> {
     return request(`/api/tenants/${tenantId}/cash-outs/${id}/close`, { method: 'POST' })
   },

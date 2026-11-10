@@ -1,6 +1,8 @@
 import { Dictionary } from "../../types";
 
 export const app: Dictionary = {
+  'app.nav.appearance': 'Appearance',
+
   'app.nav.myGroups': 'My Groups',
   'app.nav.joinGroup': 'Join New Group',
   'app.nav.account': 'My Account',
@@ -9,4 +11,23 @@ export const app: Dictionary = {
   'app.mobile.navigation': 'Navigation',
   'app.loading.syncGroup': 'Synchronizing Group…',
   'app.loading.initializing': 'Initializing Luminous…',
+  'app.nav.groupManager': 'Group Manager',
+  'app.notFound.title': 'Page not found',
+  'app.notFound.body': 'The link you followed is broken or the page has been moved.',
+  'app.notFound.home': 'Home',
+  'app.notFound.findGroup': 'Find a group',
+  'app.itemNotFound.title': 'Item not found',
+  'app.itemNotFound.body': 'The record you were looking for may have been deleted, or the link is no longer valid.',
+  'app.itemNotFound.back': 'Back to dashboard',
+  'app.shareExpired.title': 'Share link expired',
+  'app.shareExpired.body': 'This share link is no longer valid. Ask the group admin to send a new invite so you can rejoin.',
+  'app.shareExpired.signIn': 'Go to sign in',
+  'app.error.title': 'Something went wrong',
+  'app.error.body': 'An unexpected error broke this view. The team has been notified.',
+  'app.error.retry': 'Try again',
+  'app.appError.title': 'This screen ran into a problem',
+  'app.appError.body': 'Reload the view, or jump back to the dashboard. The error has been logged.',
+  'app.publicError.title': "Couldn't load this view",
+  'app.publicError.body': 'Try again. If it keeps failing, your share link may have expired. Ask the group admin for a new one.',
+  'app.refLabel': 'ref',
 };

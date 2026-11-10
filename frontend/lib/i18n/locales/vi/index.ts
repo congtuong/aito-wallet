@@ -22,6 +22,7 @@ import { settlement } from "./settlement";
 import { share } from "./share";
 import { events } from "./events";
 import { telegramLink } from "./telegram-link";
+import { activity } from "./activity";
 import { Dictionary } from "../../types";
 
 export const viMessages: Dictionary = {
@@ -49,4 +50,5 @@ export const viMessages: Dictionary = {
   ...share,
   ...events,
   ...telegramLink,
+  ...activity,
 };

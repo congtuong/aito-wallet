@@ -1,6 +1,11 @@
 import { Dictionary } from "../../types";
 
 export const dashboard: Dictionary = {
+  'dashboard.month.pendingApprovals': 'Awaiting approval',
+  'dashboard.month.helperPendingApprovals': 'Pending expenses · {{amount}}',
+  'dashboard.queue.pendingApprovals': '{{count}} expense awaiting your approval',
+  'dashboard.queue.pendingApprovals_other': '{{count}} expenses awaiting your approval',
+
   'dashboard.welcome': 'Welcome back to {{group}}!',
   'dashboard.titleFallback': 'Group Dashboard',
   'dashboard.greeting': 'Hi {{name}}',
@@ -67,4 +72,15 @@ export const dashboard: Dictionary = {
   'dashboard.charts.owed': 'Owed',
   'dashboard.charts.settled': 'Settled',
   'dashboard.charts.noActivity': 'No activity in the last 30 days.',
+  'dashboard.charts.others': 'Others',
+  'dashboard.charts.creditByMember': 'Credit by Member',
+  'dashboard.charts.creditByMemberHelp': 'Who the group owes money to',
+  'dashboard.charts.noCredit': 'Nobody is holding credit right now.',
+  'dashboard.charts.netBalance': 'Net Debt Trend',
+  'dashboard.charts.netBalanceHelp': 'Cumulative owed minus settled, last {{days}} days',
+  'dashboard.charts.netBalanceSeries': 'Net debt',
+  'dashboard.charts.spendByCategory': 'Spend by Category',
+  'dashboard.charts.spendByCategoryHelp': 'Cash-outs in the last {{days}} days',
+  'dashboard.charts.spendTotal': 'Total spend',
+  'dashboard.charts.noCategory': 'No cash-outs in this window.',
 };

@@ -8,6 +8,6 @@ export type CashOutCategory =
   | 'equipment'
   | 'other'
 
-export type CashOutStatus = 'open' | 'closed' | 'cancelled'
+export type CashOutStatus = 'pending_approval' | 'open' | 'closed' | 'cancelled'
 
 export type MemberRole = 'owner' | 'admin' | 'member' | 'guest'

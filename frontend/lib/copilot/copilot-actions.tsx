@@ -5,6 +5,7 @@ import { CheckCircle2, Send, XCircle } from 'lucide-react'
 import { CreateExpenseRenderer } from '@/components/copilot/CreateExpenseRenderer'
 import { BankTransferQrRenderer, unwrapToolResult } from '@/components/copilot/BankTransferQrRenderer'
 import { ListExpensesRenderer } from '@/components/copilot/ListExpensesRenderer'
+import { SettlementQrRenderer } from '@/components/copilot/SettlementQrRenderer'
 import { ReportRenderer } from '@/components/copilot/ReportRenderer'
 import { BaseToolRenderer } from '@/components/copilot/BaseToolRenderer'
 
@@ -100,8 +101,36 @@ export const COPILOT_ACTIONS: CentralizedCopilotAction[] = [
     },
   },
   {
+    name: 'settle_all_debts',
+    description: 'Settle all debts to one creditor in one batch with a single QR',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'to_member_identifier',
+        type: 'string',
+        description: 'Name or UUID of the creditor',
+        required: true,
+      },
+    ],
+    render: (props) => <SettlementQrRenderer {...props} />,
+  },
+  {
+    name: 'bulk_create_net_settlements',
+    description: 'Create settlement batches and QRs for all net debts',
+    available: 'remote',
+    parameters: [
+      {
+        name: 'scope',
+        type: 'string',
+        description: "Scope: 'self' or 'tenant'",
+        required: true,
+      },
+    ],
+    render: (props) => <SettlementQrRenderer {...props} />,
+  },
+  {
     name: 'generate_bank_transfer_qr',
-    description: 'Generate a Bank QR for a pending settlement transfer',
+    description: 'Generate a Bank QR for one specific pending transfer',
     available: 'remote',
     parameters: [
       {

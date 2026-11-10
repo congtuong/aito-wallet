@@ -29,9 +29,60 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Stable discriminator from the envelope (`email_taken`, `pin_required`, …). */
+    public code?: string,
   ) {
     super(message)
     this.name = 'ApiError'
+  }
+}
+
+interface ApiEnvelope {
+  ok: boolean
+  data?: unknown
+  error?: { code?: string; message?: string; fields?: unknown }
+}
+
+/**
+ * True when *body* is the API envelope.
+ *
+ * A payload that merely contains an `ok` key is not enough: the envelope
+ * also carries `data` (success) or `error` (failure).
+ */
+function isEnvelope(body: unknown): body is ApiEnvelope {
+  if (!body || typeof body !== 'object') return false
+  const candidate = body as Partial<ApiEnvelope>
+  if (typeof candidate.ok !== 'boolean') return false
+  return candidate.ok ? 'data' in candidate : 'error' in candidate
+}
+
+/**
+ * Unwrap an enveloped body, or pass a legacy body through untouched.
+ *
+ * Every JSON route under `/api` answers `{ok, data}` / `{ok:false, error}`.
+ * The pass-through keeps a stale deployment working during a rollout.
+ */
+export function unwrapEnvelope<T>(body: unknown): T {
+  if (!isEnvelope(body)) return body as T
+  if (body.ok) return body.data as T
+  throw new ApiError(
+    200,
+    body.error?.message ?? body.error?.code ?? 'Request failed',
+    body.error?.code,
+  )
+}
+
+/** The stable discriminator of an envelope error, when present. */
+export function getApiErrorCode(body: string): string | undefined {
+  if (!body) return undefined
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (!parsed || typeof parsed !== "object") return undefined
+    const candidate = parsed as ApiEnvelope
+    if (candidate.ok !== false) return undefined
+    return candidate.error?.code
+  } catch {
+    return undefined
   }
 }
 
@@ -46,6 +97,14 @@ function getApiErrorMessage(body: string, fallback: string): string {
     }
 
     if (parsed && typeof parsed === 'object') {
+      if ('ok' in parsed && parsed.ok === false) {
+        // The human sentence wins for display; `code` is the fallback and
+        // remains available on ApiError for branching.
+        const error = (parsed as ApiEnvelope).error
+        if (error?.message) return error.message
+        if (error?.code) return error.code
+      }
+
       if ('message' in parsed && typeof parsed.message === 'string' && parsed.message) {
         return parsed.message
       }
@@ -141,7 +200,57 @@ async function refreshAuthTokens(refreshToken: string): Promise<AuthResponse> {
 }
 
 
+const GET_CACHE_TTL_MS = 10_000;
+const getCache = new Map<string, { value: unknown; expires: number }>();
+const inFlightGets = new Map<string, Promise<unknown>>();
+let cacheEpoch = 0;
+
+/**
+ * Share identical in-flight GETs between components. The owner pages mount
+ * several widgets that ask for the same member/tenant/list endpoint at once;
+ * without this, the same URL is fetched two to four times per navigation.
+ *
+ * Only concurrent requests are shared. Completed responses are not cached, so
+ * a mutation is visible on the next request.
+ */
 export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method !== "GET" || options.body) {
+    const result = await requestInternal<T>(path, options);
+    // Any write invalidates every cached GET so lists reflect the change.
+    cacheEpoch += 1;
+    getCache.clear();
+    return result;
+  }
+
+  const key = `${method} ${path} ${getAccessToken() ?? ""}`;
+  const cached = getCache.get(key) as { value: T; expires: number } | undefined;
+  if (cached && cached.expires > Date.now()) return cached.value;
+
+  const existing = inFlightGets.get(key);
+  if (existing) return existing as Promise<T>;
+
+  const startEpoch = cacheEpoch;
+  const pending = requestInternal<T>(path, options);
+  inFlightGets.set(key, pending);
+  try {
+    const result = await pending;
+    if (startEpoch === cacheEpoch) {
+      getCache.set(key, {
+        value: result,
+        expires: Date.now() + GET_CACHE_TTL_MS,
+      });
+    }
+    return result;
+  } finally {
+    inFlightGets.delete(key);
+  }
+}
+
+async function requestInternal<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
@@ -205,12 +314,16 @@ export async function request<T>(
 
   if (!response.ok) {
     const body = await response.text()
-    throw new ApiError(response.status, getApiErrorMessage(body, response.statusText))
+    throw new ApiError(
+      response.status,
+      getApiErrorMessage(body, response.statusText),
+      getApiErrorCode(body),
+    )
   }
 
   if (response.status === 204) return undefined as T
 
-  return response.json() as Promise<T>
+  return unwrapEnvelope<T>(await response.json())
 }
 
 // --- Agents service ---
@@ -276,10 +389,14 @@ export async function agentsRequest<T>(
 
   if (!response.ok) {
     const body = await response.text()
-    throw new ApiError(response.status, getApiErrorMessage(body, response.statusText))
+    throw new ApiError(
+      response.status,
+      getApiErrorMessage(body, response.statusText),
+      getApiErrorCode(body),
+    )
   }
 
   if (response.status === 204) return undefined as T
 
-  return response.json() as Promise<T>
+  return unwrapEnvelope<T>(await response.json())
 }

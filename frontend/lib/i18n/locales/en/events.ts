@@ -1,6 +1,8 @@
 import { Dictionary } from "../../types";
 
 export const events: Dictionary = {
+  'events.detail.rsvp': 'RSVPs',
+
   "events.title": "Events",
   "events.subtitle": "Plan activities, collect RSVPs, convert into shared expenses.",
   "events.newEvent": "New event",
@@ -20,6 +22,8 @@ export const events: Dictionary = {
   "events.form.endTime": "Ends at",
   "events.form.location": "Location",
   "events.form.endBeforeStart": "End time must be on or after start time.",
+  "events.form.invalidStartTime": "Start time is invalid.",
+  "events.form.invalidEndTime": "End time is invalid.",
   "events.detail.noStartTime": "Time TBD",
   "events.form.submitCreate": "Create event",
   "events.form.submitUpdate": "Save changes",
@@ -99,4 +103,6 @@ export const events: Dictionary = {
   "events.modal.deleteFailed": "Could not delete the event.",
   "events.modal.actionFailed": "Action failed.",
   "events.modal.loadFailed": "Could not load the event.",
+  'events.form.tipsTitle': 'Event tips',
+  'events.form.tipsBody': 'Set a start time and location so members can vote and plan. You can close voting later.',
 };

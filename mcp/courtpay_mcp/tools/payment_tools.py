@@ -173,14 +173,28 @@ def _build_qr_payload(
     return transfer_content, qr_payload
 
 
+async def _member_name(db: AsyncSession, member_id) -> str | None:
+    """The display name of a member id, or None when it does not resolve."""
+    if not member_id:
+        return None
+    member = await db.get(TenantMember, member_id)
+    return member.name if member else None
+
+
 def _qr_response_data(
     transfer: Transfer,
     bank_user: User,
     qr_amount: int,
     transfer_content: str,
     qr_payload: str,
+    from_member_name: str | None = None,
+    to_member_name: str | None = None,
 ) -> dict:
-    """Assemble the machine-readable payload returned for a generated QR."""
+    """Assemble the machine-readable payload returned for a generated QR.
+
+    The member names ride along so the UI can caption the image with
+    "Transfer X to Y" instead of only the raw account number.
+    """
     return {
         "transfer_id": str(transfer.id),
         "amount": transfer.amount,
@@ -189,6 +203,8 @@ def _qr_response_data(
         "description": transfer.description,
         "transfer_content": transfer_content,
         "status": transfer.status,
+        "from_member_name": from_member_name,
+        "to_member_name": to_member_name,
         "bank_name": get_bank_name(bank_user.bank_bin),
         "bank_bin": bank_user.bank_bin,
         "bank_account_number": bank_user.bank_account_number,
@@ -225,10 +241,20 @@ async def generate_bank_transfer_qr(
         return fail("Transfer has no remaining amount to settle")
 
     transfer_content, qr_payload = _build_qr_payload(bank_user, qr_amount, transfer_uuid)
+    from_member_name = await _member_name(db, transfer.from_member_id)
+    to_member_name = await _member_name(db, transfer.to_member_id)
 
     return ok(
         "Bank transfer QR generated",
-        _qr_response_data(transfer, bank_user, qr_amount, transfer_content, qr_payload),
+        _qr_response_data(
+            transfer,
+            bank_user,
+            qr_amount,
+            transfer_content,
+            qr_payload,
+            from_member_name=from_member_name,
+            to_member_name=to_member_name,
+        ),
     )
 
 
@@ -266,6 +292,7 @@ async def request_payment_review(
 
     transfer.status = "progressing"
     await db.flush()
+    await db.commit()
 
     return ok(
         "Payment review requested",
@@ -317,6 +344,8 @@ async def approve_payment_review(
     # Recalculate balances for both members
     await _recalculate_transfer_balances(db, transfer)
 
+    await db.commit()
+
     return ok(
         "Payment approved",
         {
@@ -361,6 +390,7 @@ async def reject_payment_review(
 
     transfer.status = "rejected"
     await db.flush()
+    await db.commit()
 
     return ok(
         "Payment rejected",

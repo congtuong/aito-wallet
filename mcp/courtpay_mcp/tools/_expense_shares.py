@@ -5,6 +5,7 @@ discount is taken off the shares.
 """
 
 from collections import defaultdict
+from fractions import Fraction
 from typing import Any
 import uuid
 
@@ -138,7 +139,8 @@ def _percentage_shares(
     result = {}
     for pid in participant_ids:
         pct = custom_splits.get(pid, 0)
-        share = round(total_amount * pct / 100)
+        # Exact integer math: no float ever enters the money path.
+        share = round(Fraction(total_amount * pct, 100))
         result[pid] = share
 
     # Adjust for rounding errors
@@ -167,7 +169,15 @@ def calculate_shares(
     if split_type == "equal":
         return _equal_shares(total_amount, participant_ids)
     if split_type == "custom":
-        return _custom_shares(participant_ids, custom_splits)
+        shares = _custom_shares(participant_ids, custom_splits)
+        # The custom split must account for the whole total, exactly as
+        # the dry-run validator requires (_validate_custom_split_total).
+        total_split = sum(shares.values())
+        if total_split != total_amount:
+            raise ValueError(
+                f"Custom split must sum to {total_amount:,} VND; got {total_split:,} VND."
+            )
+        return shares
     if split_type == "percentage":
         return _percentage_shares(total_amount, participant_ids, custom_splits)
     raise ValueError(f"Unknown split_type: {split_type}")

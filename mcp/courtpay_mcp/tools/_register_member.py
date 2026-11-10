@@ -47,16 +47,20 @@ async def get_balance(name: str) -> dict:
 
 
 @mcp.tool()
-async def add_member(name: str, phone: str | None = None) -> dict:
+async def add_member(
+    name: str,
+    phone: str | None = None,
+    email: str | None = None,
+) -> dict:
     """Add a new member to the group.
 
-    The new member is created with a placeholder User row linked to the
-    phone (if provided). Useful for adding players who will register
-    later.
+    One of ``phone`` or ``email`` is required. Both are tried when a real
+    account later joins, so either one links the account to this row.
 
     Args:
         name: The display name of the new member.
-        phone: The phone number of the member (optional). Used for auto-linking to real accounts.
+        phone: The phone number of the member (optional).
+        email: The email address of the member (optional).
 
     Returns:
         Structured dict: {success, message, data: {id, name, balance, role}}.
@@ -65,7 +69,9 @@ async def add_member(name: str, phone: str | None = None) -> dict:
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await member_tools.add_member(db, tenant_id, name, phone, requester_member_id=member_id)
+        return await member_tools.add_member(
+            db, tenant_id, name, phone, email, requester_member_id=member_id
+        )
 
 
 @mcp.tool()

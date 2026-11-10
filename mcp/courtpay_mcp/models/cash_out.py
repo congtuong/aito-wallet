@@ -4,7 +4,7 @@ import uuid
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from courtpay_mcp.models.base import Base, BaseMixin
 
@@ -20,7 +20,7 @@ class CashOut(Base, BaseMixin):
     category: Mapped[str] = mapped_column(String)
     total_amount: Mapped[int] = mapped_column(Integer)
     discount_amount: Mapped[int] = mapped_column(Integer, default=0)
-    status: Mapped[str] = mapped_column(String, default="open")
+    status: Mapped[str] = mapped_column(String, default="pending_approval")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -48,3 +48,20 @@ class CashOutLineSplit(Base, BaseMixin):
     )
     member_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"), index=True)
     share_amount: Mapped[int] = mapped_column(Integer)
+
+
+class CashOutApproval(Base, BaseMixin):
+    """A participant's approve/reject vote on a pending cash out."""
+
+    __tablename__ = "cash_out_approvals"
+    __table_args__ = (
+        UniqueConstraint("cash_out_id", "member_id", name="uq_cash_out_approvals_member"),
+    )
+
+    cash_out_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cash_outs.id", ondelete="CASCADE"), index=True
+    )
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenant_members.id", ondelete="CASCADE")
+    )
+    decision: Mapped[str] = mapped_column(String)

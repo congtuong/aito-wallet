@@ -17,17 +17,23 @@ async def _authorize_expense_close(
     cash_out,
     tenant_uuid: uuid.UUID,
     requester_member_id: str | None,
-) -> None:
-    """RBAC guard: creator, payer, or an admin/owner may close an expense."""
+) -> bool:
+    """RBAC guard: creator, payer, or an admin/owner may close an expense.
+
+    Returns True when the requester is an admin/owner, who may override the
+    participant approval threshold.
+    """
     if not requester_member_id:
-        return
+        return False
     requester_uuid = uuid.UUID(requester_member_id)
-    if cash_out.created_by == requester_uuid or cash_out.paid_by == requester_uuid:
-        return
     member_repo = MemberRepo(db)
     requester_member = await member_repo.get_by_id(requester_uuid)
-    if not is_tenant_admin(requester_member, tenant_uuid):
+    is_admin = is_tenant_admin(requester_member, tenant_uuid)
+    if cash_out.created_by == requester_uuid or cash_out.paid_by == requester_uuid:
+        return is_admin
+    if not is_admin:
         raise ValueError("Access denied: only the creator, payer, or admins/owners can close this expense.")
+    return True
 
 def _build_transfer_list(transfers, member_names: dict) -> list[dict]:
     """Build the transfer payload of a closed expense."""
@@ -70,11 +76,16 @@ async def close_expense(
     if not cash_out or cash_out.tenant_id != tenant_uuid:
         raise ValueError("Expense not found or access denied.")
 
-    # Security check: only the creator, payer, or admin/owner can close an expense
-    await _authorize_expense_close(db, cash_out, tenant_uuid, requester_member_id)
+    # Security check: only the creator, payer, or admin/owner can close an
+    # expense; a non-admin still needs the participant approval threshold.
+    is_admin_override = await _authorize_expense_close(
+        db, cash_out, tenant_uuid, requester_member_id
+    )
 
     try:
-        cash_out = await repo.close_and_update_balances(cash_out_uuid, tenant_uuid)
+        cash_out = await repo.close_and_update_balances(
+            cash_out_uuid, tenant_uuid, allow_override=is_admin_override
+        )
         await db.commit()
     except ValueError:
         await db.rollback()

@@ -2,18 +2,45 @@
 
 Validating a draft and writing it with its line items and splits.
 """
+
 from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.tools._authorization import authorize_creator_or_admin, is_tenant_admin
+from courtpay_mcp.tools._authorization import (
+    authorize_creator_or_admin,
+    is_tenant_admin,
+)
+from courtpay_mcp.tools._expense_members import (
+    _apply_line_item_discounts,
+    _prepare_multi_line_item,
+    _resolve_expense_actors,
+    _resolve_participants,
+)
+from courtpay_mcp.tools._expense_shares import (
+    _aggregate_shares,
+    _build_shares_list,
+    _expense_shares_list,
+    calculate_shares,
+)
+from courtpay_mcp.tools._expense_validation import (
+    _dedupe_preserve_order,
+    _load_member_name_map,
+    _normalize_split_mapping,
+    _participant_name_map,
+    _track_missing_members,
+    _validate_line_items,
+    _validate_multi_line_items,
+    _validate_simple_cash_out,
+    validate_participant_list,
+)
 from courtpay_mcp.tools._response import ok
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Any
-import uuid
-from courtpay_mcp.tools._expense_members import _apply_line_item_discounts, _prepare_multi_line_item, _resolve_expense_actors, _resolve_participants
-from courtpay_mcp.tools._expense_shares import _aggregate_shares, _build_shares_list, _expense_shares_list, calculate_shares
-from courtpay_mcp.tools._expense_validation import _dedupe_preserve_order, _load_member_name_map, _normalize_split_mapping, _participant_name_map, _track_missing_members, _validate_line_items, _validate_multi_line_items, _validate_simple_cash_out
+
 
 async def validate_cash_out(
     db: AsyncSession,
@@ -43,6 +70,7 @@ async def validate_cash_out(
         member_name_map, missing_members, [created_by_name, paid_by_name]
     )
 
+    validate_participant_list(list(participant_names or []), errors)
     normalized_participants = _dedupe_preserve_order(participant_names or [])
     normalized_line_items: list[dict] = []
 
@@ -94,6 +122,7 @@ async def validate_cash_out(
         "warnings": warnings,
         "normalized_draft": normalized_draft,
     }
+
 
 async def create_expense(
     db: AsyncSession,
@@ -185,10 +214,10 @@ async def create_expense(
         category=category,
         line_items_data=[
             {
-                'description': title,
-                'quantity': 1,
-                'unit_price': total_amount,
-                'participant_shares': {
+                "description": title,
+                "quantity": 1,
+                "unit_price": total_amount,
+                "participant_shares": {
                     uuid.UUID(pid): amount for pid, amount in shares_by_id.items()
                 },
             }
@@ -213,6 +242,7 @@ async def create_expense(
         },
     )
 
+
 async def _authorize_expense_creation(
     repo: MemberRepo,
     tenant_uuid: uuid.UUID,
@@ -227,7 +257,10 @@ async def _authorize_expense_creation(
         return
     requester_member = await repo.get_by_id(requester_uuid)
     if not is_tenant_admin(requester_member, tenant_uuid):
-        raise ValueError("Access denied: only the creator or admins/owners can create expenses.")
+        raise ValueError(
+            "Access denied: only the creator or admins/owners can create expenses."
+        )
+
 
 async def create_multi_line_expense(
     db: AsyncSession,

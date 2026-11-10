@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.repositories.transfer_repo import TransferRepo
-from courtpay_mcp.tools._response import ok
+from courtpay_mcp.tools._response import fail, ok
 
 
 async def _resolve_member(
@@ -177,6 +177,15 @@ async def list_transfers(
 
     from_member_id = await _resolve_member_id(member_repo, tenant_uuid, from_name)
     to_member_id = await _resolve_member_id(member_repo, tenant_uuid, to_name)
+
+    # A name filter that does not resolve must fail, never fall back to the
+    # unfiltered list. Otherwise "QR for Bob" (a typo / missing member) would
+    # return every pending transfer and the agent could generate a QR for
+    # each member instead of the one the user asked for.
+    if from_name and from_member_id is None:
+        return fail(f"Sender '{from_name}' not found in this group.")
+    if to_name and to_member_id is None:
+        return fail(f"Receiver '{to_name}' not found in this group.")
 
     transfers = await repo.list_by_tenant(
         tenant_uuid, status=status, from_member_id=from_member_id, to_member_id=to_member_id,

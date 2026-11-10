@@ -131,12 +131,20 @@ async def settle_all_debts(
 
     # Build settlement QR with STL prefix
     transfer_content, qr_payload = _build_settlement_qr(batch, bank_details)
+    from_member = await db.get(TenantMember, batch.from_member_id)
 
     await db.commit()
 
     return ok(
         f"Settlement batch created: {format_vnd(batch.total_amount)} across {batch.transfer_count} transfers",
-        _settlement_response_payload(batch, to_member, bank_details, transfer_content, qr_payload),
+        _settlement_response_payload(
+            batch,
+            to_member,
+            bank_details,
+            transfer_content,
+            qr_payload,
+            from_member_name=from_member.name if from_member else None,
+        ),
     )
 
 async def confirm_settlement(
@@ -332,12 +340,14 @@ def _settlement_response_payload(
     bank_details: dict,
     transfer_content: str,
     qr_payload: str,
+    from_member_name: str | None = None,
 ) -> dict:
     """Build the response data payload for a settlement batch."""
     return {
         "batch_id": str(batch.id),
         "from_member_id": str(batch.from_member_id),
         "to_member_id": str(batch.to_member_id),
+        "from_member_name": from_member_name,
         "to_member_name": to_member.name,
         "total_amount": batch.total_amount,
         "transfer_count": batch.transfer_count,

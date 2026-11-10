@@ -161,11 +161,19 @@ async def delete_expense(
     # Security check: only the creator or admin/owner can delete an open expense
     await _authorize_expense_delete(db, cash_out, tenant_uuid, requester_member_id)
 
-    if cash_out.status != "open":
-        raise ValueError(f"Can only delete open expenses. Current status: {cash_out.status}")
+    if cash_out.status not in ("pending_approval", "open"):
+        raise ValueError(
+            f"Can only delete pending expenses. Current status: {cash_out.status}"
+        )
+
+    # Collect the affected members before the rows (and their transfers) are gone
+    affected_ids = await _collect_affected_member_ids(db, cash_out, cash_out_uuid)
 
     # Delete splits -> line items -> cash out (cascade)
     await _delete_expense_rows(db, cash_out_uuid)
+
+    # Recalculate the balance of every affected member
+    await _recalculate_member_balances(db, affected_ids)
 
     await db.commit()
     return ok(

@@ -143,6 +143,7 @@ async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str)
     participant_totals = _aggregate_participant_totals(all_splits)
 
     shares_data = _build_shares_data(participant_totals, member_names)
+    voters, approvals_count, rejections_count = await repo.approval_state(cash_out_uuid)
 
     return ok(
         "Expense detail",
@@ -157,5 +158,8 @@ async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str)
             "notes": cash_out.notes,
             "line_items": line_items_data,
             "shares": shares_data,
+            "approvals_required": voters // 2 + 1 if voters else 0,
+            "approvals_count": approvals_count,
+            "rejections_count": rejections_count,
         },
     )

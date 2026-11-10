@@ -108,7 +108,7 @@ async def event_convert(
 ) -> dict:
     """Convert a voting-closed event into a shared expense (CashOut).
 
-    WORKFLOW: event_close_voting → event_convert → close_expense (to update balances).
+    WORKFLOW: event_close_voting → event_convert → approve_expense (participants) → close_expense (to update balances).
     Voters become the default participant pool.
 
     Args:
@@ -126,7 +126,8 @@ async def event_convert(
     Returns:
         Structured dict: {success, message, data: {cash_out_id, event_id, title, category,
         total_amount, status: 'open', voter_count}}.
-        Next: close_expense(cash_out_id) to update balances.
+        Next: approve_expense(cash_out_id) from a majority of participants, then
+        close_expense(cash_out_id) to update balances.
     """
     tenant_id = get_tenant_id()
     member_id = get_member_id()

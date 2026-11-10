@@ -286,6 +286,48 @@ async def test_list_transfers_filter_by_member(db_session):
 
 
 @pytest.mark.asyncio
+async def test_list_transfers_unknown_name_filter_fails(db_session):
+    """An unresolved name filter must fail, never list every transfer.
+
+    This is the guard behind "QR for <person>": if the name is a typo,
+    the agent must see an error, not a full transfer list it could turn
+    into one QR per member.
+    """
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    db_session.add(Transfer(
+        tenant_id=tenant.id, from_member_id=None, to_member_id=alice.id,
+        amount=200000, status="completed", source="manual", created_by=alice.id,
+    ))
+    await db_session.flush()
+
+    from courtpay_mcp.services.balance import recalculate
+    await recalculate(db_session, alice.id)
+
+    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice")
+
+    result = await list_transfers(db_session, str(tenant.id), to_name="Nobody")
+    assert result["success"] is False
+    assert "not found" in result["message"].lower()
+    assert result["data"] is None
+
+    result = await list_transfers(db_session, str(tenant.id), from_name="Nobody")
+    assert result["success"] is False
+    assert "not found" in result["message"].lower()
+
+
+@pytest.mark.asyncio
 async def test_update_transfer_happy_path_and_rbac(db_session):
     """Test update_transfer tool logic, including RBAC security (sender, receiver, admin/owner allowed; others blocked)."""
     from courtpay_mcp.models.tenant import Tenant

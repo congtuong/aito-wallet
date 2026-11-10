@@ -14,6 +14,8 @@ class TenantMember(Base, BaseMixin):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String)
     phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    email: Mapped[str | None] = mapped_column(String, nullable=True)
     balance: Mapped[int] = mapped_column(Integer, default=0)
     role: Mapped[str] = mapped_column(String, default="member")
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now())
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

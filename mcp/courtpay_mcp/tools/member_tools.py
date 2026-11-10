@@ -1,6 +1,8 @@
 """MCP tools for member management."""
 import uuid
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import ok, fail
@@ -13,7 +15,14 @@ async def list_members(db: AsyncSession, tenant_id: str, search: str | None = No
     members = await repo.get_by_tenant(tenant_uuid, search=search)
 
     items = [
-        {"id": str(m.id), "name": m.name, "balance": m.balance, "role": m.role}
+        {
+            "id": str(m.id),
+            "name": m.name,
+            "phone": m.phone,
+            "email": m.email,
+            "balance": m.balance,
+            "role": m.role,
+        }
         for m in members
     ]
 
@@ -43,9 +52,14 @@ async def add_member(
     tenant_id: str,
     name: str,
     phone: str | None = None,
+    email: str | None = None,
     requester_member_id: str | None = None,
 ) -> dict:
-    """Add a new member to the group. Requires admin/owner."""
+    """Add a new member to the group. Requires admin/owner.
+
+    One of ``phone`` or ``email`` is required; either links a later
+    account to this member row.
+    """
     repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 
@@ -57,11 +71,32 @@ async def add_member(
         "Access denied: only admins or owners can add members.",
     )
 
+    if not phone and not email:
+        return fail("A phone number or email is required.")
+
     existing = await repo.get_by_name(tenant_uuid, name)
     if existing:
         return fail(f"Member '{name}' already exists.")
 
-    member = await repo.create(tenant_id=tenant_uuid, name=name, phone=phone, balance=0)
+    normalized_email = email.lower().strip() if email else None
+    if normalized_email:
+        taken = await db.execute(
+            select(TenantMember.id).where(
+                TenantMember.tenant_id == tenant_uuid,
+                func.lower(TenantMember.email) == normalized_email,
+                TenantMember.archived_at.is_(None),
+            )
+        )
+        if taken.scalar_one_or_none() is not None:
+            return fail("Email already registered.")
+
+    member = await repo.create(
+        tenant_id=tenant_uuid,
+        name=name,
+        phone=phone,
+        email=normalized_email,
+        balance=0,
+    )
     await db.commit()
 
     return ok(

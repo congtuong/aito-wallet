@@ -131,7 +131,13 @@ async def reopen_expense(
     # Cancel all pending transfers to reverse outstanding debts
     await _cancel_pending_transfers(db, cash_out_uuid)
 
-    cash_out.status = "open"
+    from sqlalchemy import delete as sa_delete
+    from courtpay_mcp.models.cash_out import CashOutApproval
+
+    await db.execute(
+        sa_delete(CashOutApproval).where(CashOutApproval.cash_out_id == cash_out_uuid)
+    )
+    cash_out.status = "pending_approval"
     await db.flush()
 
     # Recalculate balances for all affected members
@@ -143,7 +149,7 @@ async def reopen_expense(
         "Expense reopened for editing",
         {
             "cash_out_id": str(cash_out.id),
-            "status": "open",
+            "status": "pending_approval",
         },
     )
 

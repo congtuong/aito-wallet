@@ -42,6 +42,11 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
         # Validate service auth (API key)
         if not self._has_valid_api_key(request):
+            logger.warning(
+                "Rejected request with a missing or invalid MCP API key: %s %s",
+                request.method,
+                request.url.path,
+            )
             return JSONResponse(status_code=401, content={"error": "Unauthorized"})
 
         # For MCP endpoints, resolve tenant context if available.

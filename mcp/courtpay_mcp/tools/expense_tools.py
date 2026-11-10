@@ -22,6 +22,7 @@ import uuid
 from courtpay_mcp.tools._expense_create import validate_cash_out, create_expense, _authorize_expense_creation, create_multi_line_expense  # noqa: F401  (re-exported)
 from courtpay_mcp.tools._expense_detail import list_expenses, _build_line_item_details, _aggregate_participant_totals, _build_shares_data, get_expense_detail  # noqa: F401  (re-exported)
 from courtpay_mcp.tools._expense_close import _authorize_expense_close, _build_transfer_list, close_expense  # noqa: F401  (re-exported)
+from courtpay_mcp.tools._expense_vote import cast_expense_vote  # noqa: F401  (re-exported)
 from courtpay_mcp.tools._expense_cancel import _authorize_expense_cancel, _assert_no_completed_cancellation_transfers, cancel_expense, _authorize_expense_delete, _delete_expense_rows, delete_expense  # noqa: F401  (re-exported)
 from courtpay_mcp.tools._expense_update import _load_expense_for_payer_update, _authorize_expense_payer_update, update_expense_payer, reopen_expense, _authorize_expense_update, _apply_expense_updates, _may_reopen_expense, _authorize_expense_reopen, _assert_no_completed_transfers, _cancel_pending_transfers  # noqa: F401  (re-exported)
 
@@ -42,7 +43,7 @@ async def update_expense(
     notes: str | None = None,
     requester_member_id: str | None = None,
 ) -> dict[str, Any]:
-    """Update details of an open expense.
+    """Update details of a pending expense.
 
     Args:
         db: Database session
@@ -67,7 +68,7 @@ async def update_expense(
     # Security check: only the creator or admin/owner can update an expense
     await _authorize_expense_update(db, cash_out, tenant_uuid, requester_member_id)
 
-    if cash_out.status != "open":
+    if cash_out.status not in ("pending_approval", "open"):
         raise ValueError(f"Cannot update expense with status: {cash_out.status}")
 
     updates = _apply_expense_updates(cash_out, title, category, notes)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import get_args
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +12,7 @@ from courtpay_mcp.models.tenant import Tenant
 from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.repositories.event_repo import EventRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
-from courtpay_mcp.schemas.event import EventConvertRequest, EventCreate
+from courtpay_mcp.schemas.event import EventConvertRequest, EventCreate, EventSplitType
 from courtpay_mcp.tools._response import ok
 
 
@@ -284,7 +285,8 @@ def _validate_event_convert_arguments(
     """Validate the caller-supplied arguments of an event conversion."""
     if total_amount <= 0:
         raise ValueError("total_amount must be > 0.")
-    allowed_splits = {"equal", "custom", "percentage", "host_pays_all"}
+    # Single source of truth: the EventSplitType Literal.
+    allowed_splits = set(get_args(EventSplitType))
     if split_type not in allowed_splits:
         raise ValueError(
             f"split_type must be one of {sorted(allowed_splits)}"
@@ -390,7 +392,7 @@ async def event_convert(
 ) -> dict:
     """Convert a voting-closed event into a shared expense (CashOut).
 
-    WORKFLOW: event_close_voting → event_convert → close_expense (to update balances).
+    WORKFLOW: event_close_voting → event_convert → approve_expense (participants) → close_expense (to update balances).
     This MCP tool materialises a CashOut + CashOutLineItem + splits + transfers
     directly (mirrors backend.app.services.events.conversion).
 

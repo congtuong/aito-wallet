@@ -13,8 +13,8 @@ async def recalculate(session: AsyncSession, member_id: uuid.UUID) -> int:
 
     Balance formula:
     + SUM(completed topup transfers to member, from_member_id IS NULL)
-    + SUM(pending settlement transfers to member, from_member_id IS NOT NULL)
-    - SUM(pending transfers from member)
+    + SUM(remaining amount of pending/progressing/partially_paid settlements to member)
+    - SUM(remaining amount of pending/progressing/partially_paid settlements from member)
 
     Args:
         session: Database session
@@ -32,19 +32,23 @@ async def recalculate(session: AsyncSession, member_id: uuid.UUID) -> int:
     topup_result = await session.execute(topup_stmt)
     topup_total = topup_result.scalar() or 0
 
-    # Pending/progressing settlements received (from_member_id IS NOT NULL)
-    received_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
+    # Pending/progressing/partially_paid settlements received (from_member_id IS NOT NULL)
+    received_stmt = select(
+        func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0)
+    ).where(
         Transfer.to_member_id == member_id,
         Transfer.from_member_id.isnot(None),
-        Transfer.status.in_(["pending", "progressing"]),
+        Transfer.status.in_(["pending", "progressing", "partially_paid"]),
     )
     received_result = await session.execute(received_stmt)
     received_total = received_result.scalar() or 0
 
-    # Pending/progressing settlements sent
-    sent_stmt = select(func.coalesce(func.sum(Transfer.amount), 0)).where(
+    # Pending/progressing/partially_paid settlements sent
+    sent_stmt = select(
+        func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0)
+    ).where(
         Transfer.from_member_id == member_id,
-        Transfer.status.in_(["pending", "progressing"]),
+        Transfer.status.in_(["pending", "progressing", "partially_paid"]),
     )
     sent_result = await session.execute(sent_stmt)
     sent_total = sent_result.scalar() or 0

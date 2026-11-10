@@ -61,7 +61,7 @@ async def test_create_expense_equal_split(db_session):
     assert result["data"]["total_amount"] == 150000
     assert result["data"]["title"] == "Court booking"
     assert result["data"]["category"] == "booking"
-    assert result["data"]["status"] == "open"
+    assert result["data"]["status"] == "pending_approval"
     assert result["data"]["paid_by_name"] == "Alice"
     assert isinstance(result["data"]["cash_out_id"], str)
     # Verify shares have all three members
@@ -193,7 +193,7 @@ async def test_create_multi_line_expense_assigns_members_per_line(db_session):
     assert result["success"] is True
     assert "created" in result["message"].lower()
     assert result["data"]["total_amount"] == 120000
-    assert result["data"]["status"] == "open"
+    assert result["data"]["status"] == "pending_approval"
     assert result["data"]["paid_by_name"] == "Alice"
     assert isinstance(result["data"]["cash_out_id"], str)
 
@@ -489,12 +489,15 @@ async def test_close_expense_creates_pending_settlement_transfers(db_session):
 
     payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
     member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([payer, member2])
+    owner = TenantMember(tenant_id=tenant.id, name="Owner", role="owner", balance=0)
+    db_session.add_all([payer, member2, owner])
     await db_session.flush()
+    tenant_id = tenant.id
+    payer_id, member2_id, owner_id = payer.id, member2.id, owner.id
 
     create_result = await create_expense(
         db_session,
-        str(tenant.id),
+        str(tenant_id),
         "Alice",
         "Alice",
         "Ministop",
@@ -506,8 +509,14 @@ async def test_close_expense_creates_pending_settlement_transfers(db_session):
 
     cash_out_id = create_result["data"]["cash_out_id"]
 
-    # Close expense -- now returns structured dict
-    result = await close_expense(db_session, cash_out_id, str(tenant.id))
+    # A non-voting payer cannot force-close; an owner override can.
+    with pytest.raises(ValueError, match="requires 2 participant approval"):
+        await close_expense(
+            db_session, cash_out_id, str(tenant_id), requester_member_id=str(payer_id)
+        )
+    result = await close_expense(
+        db_session, cash_out_id, str(tenant_id), requester_member_id=str(owner_id)
+    )
 
     assert result["success"] is True
     assert "closed" in result["message"].lower()
@@ -527,8 +536,8 @@ async def test_close_expense_creates_pending_settlement_transfers(db_session):
 
     assert len(transfers) == 1
     transfer = transfers[0]
-    assert transfer.from_member_id == member2.id
-    assert transfer.to_member_id == payer.id
+    assert transfer.from_member_id == member2_id
+    assert transfer.to_member_id == payer_id
     assert transfer.amount == 30000
     assert transfer.status == "pending"
 
@@ -580,8 +589,10 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
 
     payer = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
     member2 = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([payer, member2])
+    owner = TenantMember(tenant_id=tenant.id, name="Owner", role="owner", balance=0)
+    db_session.add_all([payer, member2, owner])
     await db_session.flush()
+    owner_id = owner.id
 
     create_result = await create_expense(
         db_session,
@@ -597,7 +608,9 @@ async def test_close_expense_with_correct_tenant_id_succeeds(db_session):
 
     cash_out_id = create_result["data"]["cash_out_id"]
 
-    result = await close_expense(db_session, cash_out_id, str(tenant.id))
+    result = await close_expense(
+        db_session, cash_out_id, str(tenant.id), requester_member_id=str(owner_id)
+    )
 
     assert result["success"] is True
     assert "closed" in result["message"].lower()
@@ -723,7 +736,7 @@ async def test_get_expense_detail_returns_structure(db_session):
     assert result["data"]["title"] == "Test Expense"
     assert result["data"]["category"] == "booking"
     assert result["data"]["total_amount"] == 80000
-    assert result["data"]["status"] == "open"
+    assert result["data"]["status"] == "pending_approval"
     assert result["data"]["paid_by_name"] == "Alice"
     assert result["data"]["created_by_name"] == "Alice"
 
@@ -888,8 +901,10 @@ async def test_cancel_expense_returns_structure(db_session):
 
     alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
     bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
-    db_session.add_all([alice, bob])
+    owner = TenantMember(tenant_id=tenant.id, name="Owner", role="owner", balance=0)
+    db_session.add_all([alice, bob, owner])
     await db_session.flush()
+    owner_id = owner.id
 
     create_result = await create_expense(
         db_session,
@@ -904,9 +919,13 @@ async def test_cancel_expense_returns_structure(db_session):
     )
 
     cash_out_id = create_result["data"]["cash_out_id"]
-    await close_expense(db_session, cash_out_id, str(tenant.id))
+    await close_expense(
+        db_session, cash_out_id, str(tenant.id), requester_member_id=str(owner_id)
+    )
 
-    result = await cancel_expense(db_session, str(tenant.id), cash_out_id)
+    result = await cancel_expense(
+        db_session, str(tenant.id), cash_out_id, requester_member_id=str(owner_id)
+    )
 
     assert result["success"] is True
     assert "cancelled" in result["message"].lower()
@@ -1442,13 +1461,16 @@ async def test_expense_security_and_rbac(db_session):
     dave = TenantMember(tenant_id=tenant.id, name="Dave", role="member", balance=0)
     db_session.add_all([alice, bob, charlie, dave])
     await db_session.flush()
+    tenant_id = tenant.id
+    alice_id, bob_id = alice.id, bob.id
+    charlie_id, dave_id = charlie.id, dave.id
 
     # 1. Test create_expense permission
     # Charlie tries to create an expense where created_by is Alice (unauthorized)
     with pytest.raises(ValueError, match="only the creator or admins/owners"):
         await create_expense(
             db_session,
-            str(tenant.id),
+            str(tenant_id),
             "Alice",
             "Alice",
             "Sân 1",
@@ -1456,13 +1478,13 @@ async def test_expense_security_and_rbac(db_session):
             100000,
             "equal",
             ["Alice", "Bob"],
-            requester_member_id=str(charlie.id)
+            requester_member_id=str(charlie_id)
         )
 
     # Dave creates a valid open expense
     created = await create_expense(
         db_session,
-        str(tenant.id),
+        str(tenant_id),
         "Dave",
         "Charlie", # Charlie paid
         "Court book",
@@ -1470,7 +1492,7 @@ async def test_expense_security_and_rbac(db_session):
         120000,
         "equal",
         ["Dave", "Charlie"],
-        requester_member_id=str(dave.id)
+        requester_member_id=str(dave_id)
     )
     cash_out_id = created["data"]["cash_out_id"]
 
@@ -1479,45 +1501,53 @@ async def test_expense_security_and_rbac(db_session):
     with pytest.raises(ValueError, match="only the creator or admins/owners"):
         await update_expense(
             db_session,
-            str(tenant.id),
+            str(tenant_id),
             cash_out_id,
             title="Hacked title",
-            requester_member_id=str(charlie.id)
+            requester_member_id=str(charlie_id)
         )
 
     # 3. Test update_expense_payer permission
     # Dave (creator) can update payer
     await update_expense_payer(
         db_session,
-        str(tenant.id),
+        str(tenant_id),
         cash_out_id,
         "Dave",
-        requester_member_id=str(dave.id)
+        requester_member_id=str(dave_id)
     )
 
     # Charlie (non-creator member) cannot update payer
     with pytest.raises(ValueError, match="only the creator or admins/owners"):
         await update_expense_payer(
             db_session,
-            str(tenant.id),
+            str(tenant_id),
             cash_out_id,
             "Charlie",
-            requester_member_id=str(charlie.id)
+            requester_member_id=str(charlie_id)
         )
 
     # 4. Test close_expense permission
-    # Dave (creator) can close the expense
+    # Dave (creator, non-admin) cannot skip the participant majority.
+    with pytest.raises(ValueError, match="requires 2 participant approval"):
+        await close_expense(
+            db_session,
+            cash_out_id,
+            str(tenant_id),
+            requester_member_id=str(dave_id)
+        )
+    # Alice (owner) may override the threshold.
     await close_expense(
         db_session,
         cash_out_id,
-        str(tenant.id),
-        requester_member_id=str(dave.id)
+        str(tenant_id),
+        requester_member_id=str(alice_id)
     )
 
     # Dave creates another open expense to test deletion
     del_created = await create_expense(
         db_session,
-        str(tenant.id),
+        str(tenant_id),
         "Dave",
         "Dave",
         "Court book 2",
@@ -1525,7 +1555,7 @@ async def test_expense_security_and_rbac(db_session):
         100000,
         "equal",
         ["Dave"],
-        requester_member_id=str(dave.id)
+        requester_member_id=str(dave_id)
     )
     del_cash_out_id = del_created["data"]["cash_out_id"]
 
@@ -1533,17 +1563,17 @@ async def test_expense_security_and_rbac(db_session):
     with pytest.raises(ValueError, match="only the creator or admins/owners"):
         await delete_expense(
             db_session,
-            str(tenant.id),
+            str(tenant_id),
             del_cash_out_id,
-            requester_member_id=str(charlie.id)
+            requester_member_id=str(charlie_id)
         )
 
     # Dave (creator) can delete the open expense
     await delete_expense(
         db_session,
-        str(tenant.id),
+        str(tenant_id),
         del_cash_out_id,
-        requester_member_id=str(dave.id)
+        requester_member_id=str(dave_id)
     )
 
     # 5. Test cancel_expense permission
@@ -1551,17 +1581,17 @@ async def test_expense_security_and_rbac(db_session):
     with pytest.raises(ValueError, match="only admins or owners"):
         await cancel_expense(
             db_session,
-            str(tenant.id),
+            str(tenant_id),
             cash_out_id,
-            requester_member_id=str(dave.id)
+            requester_member_id=str(dave_id)
         )
 
     # Bob (admin) can cancel the CLOSED expense
     await cancel_expense(
         db_session,
-        str(tenant.id),
+        str(tenant_id),
         cash_out_id,
-        requester_member_id=str(bob.id)
+        requester_member_id=str(bob_id)
     )
 
 
@@ -1605,12 +1635,12 @@ async def test_reopen_expense_happy_path_and_rbac(db_session):
     )
     cash_out_id = created["data"]["cash_out_id"]
 
-    # Close the expense (Bob owes Charlie 30000 VND)
+    # Close the expense (Bob owes Charlie 30000 VND) with the owner override.
     await close_expense(
         db_session,
         cash_out_id,
         str(tenant.id),
-        requester_member_id=str(charlie.id)
+        requester_member_id=str(alice.id)
     )
 
     # Dave (creator) wants to reopen it
@@ -1621,7 +1651,7 @@ async def test_reopen_expense_happy_path_and_rbac(db_session):
         requester_member_id=str(dave.id)
     )
     assert result["success"] is True
-    assert result["data"]["status"] == "open"
+    assert result["data"]["status"] == "pending_approval"
 
     # Verify that the pending transfer from Bob to Charlie was cancelled
     stmt = select(Transfer).where(Transfer.cash_out_id == uuid.UUID(cash_out_id))
@@ -1636,12 +1666,12 @@ async def test_reopen_expense_happy_path_and_rbac(db_session):
     assert bob.balance == 0
 
     # 2. Reopening a CANCELLED expense
-    # Close it again
+    # Close it again with the owner override.
     await close_expense(
         db_session,
         cash_out_id,
         str(tenant.id),
-        requester_member_id=str(charlie.id)
+        requester_member_id=str(alice.id)
     )
     # Cancel it
     await cancel_expense(
@@ -1658,15 +1688,15 @@ async def test_reopen_expense_happy_path_and_rbac(db_session):
         requester_member_id=str(charlie.id)
     )
     assert result2["success"] is True
-    assert result2["data"]["status"] == "open"
+    assert result2["data"]["status"] == "pending_approval"
 
     # 3. RBAC checks on reopen
-    # Close it again
+    # Close it again with the owner override.
     await close_expense(
         db_session,
         cash_out_id,
         str(tenant.id),
-        requester_member_id=str(charlie.id)
+        requester_member_id=str(alice.id)
     )
     # Bob is neither creator (Dave) nor payer (Charlie) nor admin/owner. Reopen should fail!
     with pytest.raises(ValueError, match="only the creator, payer, or admins/owners"):
@@ -1692,3 +1722,129 @@ async def test_reopen_expense_happy_path_and_rbac(db_session):
             cash_out_id,
             requester_member_id=str(alice.id)
         )
+
+
+# ---------------------------------------------------------------------------
+# participant approval gate
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_approve_expense_majority_closes_and_settles(db_session):
+    """Two participants: each approval is one vote; the second closes."""
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.tools._expense_vote import cast_expense_vote
+
+    tenant = Tenant(name="Votes", invite_code="VOTE1")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    dave = TenantMember(tenant_id=tenant.id, name="Dave", balance=0)
+    db_session.add_all([alice, bob, dave])
+    await db_session.flush()
+    tenant_id, alice_id, bob_id, dave_id = (
+        tenant.id,
+        alice.id,
+        bob.id,
+        dave.id,
+    )
+
+    created = await create_expense(
+        db_session,
+        str(tenant_id),
+        "Alice",
+        "Alice",
+        "Court",
+        "booking",
+        100000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+    cash_out_id = created["data"]["cash_out_id"]
+
+    first = await cast_expense_vote(
+        db_session, str(tenant_id), cash_out_id, str(alice_id), "approve"
+    )
+    assert first["data"]["status"] == "pending_approval"
+    assert first["data"]["approvals_count"] == 1
+
+    with pytest.raises(ValueError, match="only participants"):
+        await cast_expense_vote(
+            db_session, str(tenant_id), cash_out_id, str(dave_id), "approve"
+        )
+
+    second = await cast_expense_vote(
+        db_session, str(tenant_id), cash_out_id, str(bob_id), "approve"
+    )
+    assert second["data"]["status"] == "closed"
+    assert second["data"]["approvals_count"] == 2
+
+    transfers = list(
+        (
+            await db_session.execute(
+                select(Transfer).where(
+                    Transfer.cash_out_id == uuid.UUID(cash_out_id)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(transfers) == 1
+    assert transfers[0].from_member_id == bob_id
+    assert transfers[0].to_member_id == alice_id
+
+
+@pytest.mark.asyncio
+async def test_reject_expense_majority_cancels(db_session):
+    """Two rejections cancel the expense and create no transfers."""
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.tools._expense_vote import cast_expense_vote
+
+    tenant = Tenant(name="Rejects", invite_code="VOTE2")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+    tenant_id, alice_id, bob_id = tenant.id, alice.id, bob.id
+
+    created = await create_expense(
+        db_session,
+        str(tenant_id),
+        "Alice",
+        "Alice",
+        "Court",
+        "booking",
+        100000,
+        "equal",
+        ["Alice", "Bob"],
+    )
+    cash_out_id = created["data"]["cash_out_id"]
+
+    await cast_expense_vote(
+        db_session, str(tenant_id), cash_out_id, str(alice_id), "reject"
+    )
+    result = await cast_expense_vote(
+        db_session, str(tenant_id), cash_out_id, str(bob_id), "reject"
+    )
+    assert result["data"]["status"] == "cancelled"
+
+    transfers = list(
+        (
+            await db_session.execute(
+                select(Transfer).where(
+                    Transfer.cash_out_id == uuid.UUID(cash_out_id)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert transfers == []

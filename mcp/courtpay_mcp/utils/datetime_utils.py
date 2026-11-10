@@ -9,7 +9,7 @@ def parse_iso_datetime(value: str | None) -> datetime | None:
     Accepts a trailing ``Z`` as UTC. Returns ``None`` for ``None`` or empty input.
     Raises ``ValueError`` for unparseable strings.
     """
-    if value is None:
+    if value is None or value == "":
         return None
     try:
         return datetime.fromisoformat(value)

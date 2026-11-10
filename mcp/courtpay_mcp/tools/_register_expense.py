@@ -7,12 +7,11 @@ implementation lives in ``courtpay_mcp.tools.expense_tools``.
 from courtpay_mcp.server import current_db, mcp
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import expense_tools
-
-
-
+from courtpay_mcp.tools.domain_errors import failure_envelope
 
 
 @mcp.tool()
+@failure_envelope
 async def create_expense(
     created_by_name: str,
     paid_by_name: str,
@@ -27,7 +26,8 @@ async def create_expense(
     """Create a shared expense with automatic split calculation.
 
     WORKFLOW: validate_cash_out → create_expense → close_expense
-    Creates an OPEN expense. Balances do NOT change until close_expense is called.
+    Creates a PENDING expense. Balances do NOT change until a majority approves
+    and close_expense runs.
 
     Args:
         created_by_name: Name/ID of the member creating the record.
@@ -99,6 +99,7 @@ async def create_cash_out(
 
 
 @mcp.tool()
+@failure_envelope
 async def create_multi_line_expense(
     created_by_name: str,
     paid_by_name: str,
@@ -114,7 +115,8 @@ async def create_multi_line_expense(
 
     WORKFLOW: validate_cash_out → create_multi_line_expense → close_expense
     Use when one payment covers multiple items where different groups share different items.
-    Creates an OPEN expense. Balances do NOT change until close_expense is called.
+    Creates a PENDING expense. Balances do NOT change until a majority approves
+    and close_expense runs.
 
     Args:
         created_by_name: Name/ID of the member creating the record.
@@ -265,7 +267,7 @@ async def list_expenses(
     """List expenses (cash-outs) for the current tenant with optional filters.
 
     Args:
-        status: Filter by status ('open', 'closed', 'cancelled').
+        status: Filter by status ('pending_approval', 'closed', 'cancelled').
         category: Filter by category (e.g., 'booking', 'shuttlecock').
         title_search: Case-insensitive partial match on expense title.
         paid_by_name: Filter by the member who paid (name or ID).
@@ -275,15 +277,20 @@ async def list_expenses(
     """
     tenant_id = get_tenant_id()
     async with current_db() as db:
-        return await expense_tools.list_expenses(db, tenant_id, status, category, title_search, paid_by_name)
+        return await expense_tools.list_expenses(
+            db, tenant_id, status, category, title_search, paid_by_name
+        )
 
 
 @mcp.tool()
+@failure_envelope
 async def close_expense(cash_out_id: str) -> dict:
-    """Finalize an OPEN expense — creates settlement transfers and updates member balances.
+    """Finalize a PENDING expense — creates settlement transfers and updates balances.
 
-    STATE: open → closed. This is the CRITICAL step that makes balances change.
-    Before calling: expense must be in 'open' status (check via get_expense_detail).
+    STATE: pending_approval → closed. This is the CRITICAL step that makes
+    balances change. The expense needs a strict majority of participant
+    approvals; an admin/owner may override. The final approve_expense vote
+    closes it automatically, so call this only to force an admin close.
 
     Side effects:
     - Sets expense status to 'closed'.
@@ -291,7 +298,7 @@ async def close_expense(cash_out_id: str) -> dict:
     - Recalculates balances for all affected members.
 
     Args:
-        cash_out_id: The UUID of the OPEN expense (from create_expense return value).
+        cash_out_id: The UUID of the PENDING expense (from create_expense return value).
 
     Returns:
         Structured dict: {success, message, data: {cash_out_id, status, transfers:
@@ -301,17 +308,65 @@ async def close_expense(cash_out_id: str) -> dict:
     via QR code (generate_bank_transfer_qr) or request_payment_review/approve_payment_review.
 
     Raises:
-        ValueError: If expense not found, access denied, or not in 'open' status.
+        ValueError: If expense not found, access denied, or the approval threshold
+            is not met (non-admin).
     """
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await expense_tools.close_expense(db, cash_out_id, tenant_id, requester_member_id=member_id)
+        return await expense_tools.close_expense(
+            db, cash_out_id, tenant_id, requester_member_id=member_id
+        )
 
 
 @mcp.tool()
+@failure_envelope
+async def approve_expense(cash_out_id: str) -> dict:
+    """Approve a PENDING shared expense as one of its participants.
+
+    A strict majority of the members with a non-zero share must approve before
+    the expense closes. The final approval creates the settlement transfers.
+
+    Args:
+        cash_out_id: The UUID of the pending expense.
+
+    Returns:
+        Structured dict with the status and the approval tally.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with current_db() as db:
+        return await expense_tools.cast_expense_vote(
+            db, tenant_id, cash_out_id, member_id, "approve"
+        )
+
+
+@mcp.tool()
+@failure_envelope
+async def reject_expense(cash_out_id: str) -> dict:
+    """Reject a PENDING shared expense as one of its participants.
+
+    A strict majority of rejections cancels the expense; no settlements are
+    created.
+
+    Args:
+        cash_out_id: The UUID of the pending expense.
+
+    Returns:
+        Structured dict with the status and the approval tally.
+    """
+    tenant_id = get_tenant_id()
+    member_id = get_member_id()
+    async with current_db() as db:
+        return await expense_tools.cast_expense_vote(
+            db, tenant_id, cash_out_id, member_id, "reject"
+        )
+
+
+@mcp.tool()
+@failure_envelope
 async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
-    """Change the member who paid for an open expense.
+    """Change the member who paid for a pending expense.
 
     Args:
         cash_out_id: The expense/cash out UUID
@@ -321,19 +376,22 @@ async def update_expense_payer(cash_out_id: str, new_paid_by_name: str) -> dict:
         Structured dict: {success, message, data: {cash_out_id, new_paid_by_name}}.
 
     Raises:
-        ValueError: If new payer not found or expense not open.
+        ValueError: If new payer not found or the expense is not pending.
     """
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await expense_tools.update_expense_payer(db, tenant_id, cash_out_id, new_paid_by_name, requester_member_id=member_id)
+        return await expense_tools.update_expense_payer(
+            db, tenant_id, cash_out_id, new_paid_by_name, requester_member_id=member_id
+        )
 
 
 @mcp.tool()
 async def get_expense_detail(cash_out_id: str) -> dict:
     """Get detailed information about a specific expense, including its status.
 
-    Shows title, category, total amount, current status (open/closed/cancelled),
+    Shows title, category, total amount, current status
+        (pending_approval/closed/cancelled), approval tally,
     all line items, and each participant's share breakdown.
     Use this before calling update_expense, close_expense, or cancel_expense
     to verify the current status and determine allowed actions.
@@ -344,7 +402,7 @@ async def get_expense_detail(cash_out_id: str) -> dict:
     Returns:
         Structured dict: {success, message, data: {id, title, category, total_amount, status,
         paid_by_name, created_by_name, notes, line_items, shares: [{member_id, name, amount}]}}.
-        Check data.status to determine next action: 'open' → update/close/delete,
+        Check data.status to determine next action: 'pending_approval' → approve/reject/update/delete,
         'closed' → cancel, 'cancelled' → final state.
 
     Raises:
@@ -356,15 +414,16 @@ async def get_expense_detail(cash_out_id: str) -> dict:
 
 
 @mcp.tool()
+@failure_envelope
 async def update_expense(
     cash_out_id: str,
     title: str | None = None,
     category: str | None = None,
     notes: str | None = None,
 ) -> dict:
-    """Update title, category, or notes of an OPEN expense.
+    """Update title, category, or notes of a PENDING expense.
 
-    STATE: Only works on 'open' expenses. Closed/cancelled expenses cannot be updated.
+    STATE: Only works on 'pending_approval' expenses. Closed/cancelled expenses cannot be updated.
     At least one optional field must be provided.
 
     Args:
@@ -378,19 +437,28 @@ async def update_expense(
         Returns fail envelope if no changes specified.
 
     Raises:
-        ValueError: If expense not found or not in 'open' status.
+        ValueError: If expense not found or not pending.
     """
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await expense_tools.update_expense(db, tenant_id, cash_out_id, title, category, notes, requester_member_id=member_id)
+        return await expense_tools.update_expense(
+            db,
+            tenant_id,
+            cash_out_id,
+            title,
+            category,
+            notes,
+            requester_member_id=member_id,
+        )
 
 
 @mcp.tool()
+@failure_envelope
 async def cancel_expense(cash_out_id: str) -> dict:
     """Cancel a CLOSED expense and reverse all its settlement transfers.
 
-    STATE: closed → cancelled. Only works on closed expenses (not open, not already cancelled).
+    STATE: closed → cancelled. Only works on closed expenses (not pending, not already cancelled).
     DESTRUCTIVE: Always confirm with user before calling.
 
     What happens:
@@ -410,12 +478,14 @@ async def cancel_expense(cash_out_id: str) -> dict:
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await expense_tools.cancel_expense(db, tenant_id, cash_out_id, requester_member_id=member_id)
+        return await expense_tools.cancel_expense(
+            db, tenant_id, cash_out_id, requester_member_id=member_id
+        )
 
 
 @mcp.tool()
 async def reopen_expense(cash_out_id: str) -> dict:
-    """Reopen a CLOSED or CANCELLED expense back to OPEN status for editing.
+    """Reopen a CLOSED or CANCELLED expense back to PENDING for editing.
 
     STATE: closed/cancelled → open. Reverses all balance changes from closure.
     DESTRUCTIVE: Always confirm with user before calling.
@@ -423,7 +493,7 @@ async def reopen_expense(cash_out_id: str) -> dict:
     What happens:
     - All PENDING settlement transfers from this expense are cancelled.
     - Member balances are recalculated (reversing the split balance logic).
-    - Status transitions back to 'open' so it can be edited/updated.
+    - Status transitions back to 'pending_approval' so it can be edited and re-approved.
     - Cannot reopen if any settlement transfer is already completed.
 
     Args:
@@ -435,26 +505,31 @@ async def reopen_expense(cash_out_id: str) -> dict:
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await expense_tools.reopen_expense(db, tenant_id, cash_out_id, requester_member_id=member_id)
+        return await expense_tools.reopen_expense(
+            db, tenant_id, cash_out_id, requester_member_id=member_id
+        )
 
 
 @mcp.tool()
+@failure_envelope
 async def delete_expense(cash_out_id: str) -> dict:
-    """Delete an OPEN expense permanently. For closed expenses, use cancel_expense instead.
+    """Delete a PENDING expense permanently. For closed expenses, use cancel_expense instead.
 
-    STATE: open → deleted. Only works on open (unfinalized) expenses.
+    STATE: pending_approval → deleted. Only works on unfinalized expenses.
     DESTRUCTIVE: Always confirm with user before calling.
 
     Args:
-        cash_out_id: The UUID of the OPEN expense to delete.
+        cash_out_id: The UUID of the PENDING expense to delete.
 
     Returns:
         Structured dict: {success, message, data: {cash_out_id, deleted}}.
 
     Raises:
-        ValueError: If expense not found or not in 'open' status.
+        ValueError: If expense not found or not pending.
     """
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await expense_tools.delete_expense(db, tenant_id, cash_out_id, requester_member_id=member_id)
+        return await expense_tools.delete_expense(
+            db, tenant_id, cash_out_id, requester_member_id=member_id
+        )

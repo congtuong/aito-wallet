@@ -6,7 +6,12 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay_mcp.models.cash_out import (
+    CashOut,
+    CashOutApproval,
+    CashOutLineItem,
+    CashOutLineSplit,
+)
 from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.models.transfer import Transfer
 from courtpay_mcp.repositories.base import SQLAlchemyRepository
@@ -126,7 +131,7 @@ class CashOutRepo(SQLAlchemyRepository):
             category=category,
             total_amount=total_amount,
             discount_amount=discount_amount,
-            status="open",
+            status="pending_approval",
             notes=notes,
         )
         self.session.add(cash_out)
@@ -139,14 +144,14 @@ class CashOutRepo(SQLAlchemyRepository):
         return cash_out
 
     async def update_payer(
-        self, cash_out_id: uuid.UUID, new_payer_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+        self, cash_out_id: uuid.UUID, new_payer_id: uuid.UUID, tenant_id: uuid.UUID
     ) -> CashOut:
         """Update the member who paid a cash out.
 
         Args:
             cash_out_id: CashOut UUID
             new_payer_id: New payer (TenantMember UUID)
-            tenant_id: Optional tenant UUID for authorization
+            tenant_id: Tenant UUID for authorization
 
         Returns:
             The updated CashOut
@@ -154,18 +159,16 @@ class CashOutRepo(SQLAlchemyRepository):
         Raises:
             ValueError: If cash out not found, wrong status, or tenant mismatch
         """
-        stmt = select(CashOut).where(CashOut.id == cash_out_id)
+        stmt = select(CashOut).where(
+            CashOut.id == cash_out_id, CashOut.tenant_id == tenant_id
+        )
         result = await self.session.execute(stmt)
         cash_out = result.scalar_one_or_none()
 
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
 
-        # Verify tenant_id matches
-        if cash_out.tenant_id != tenant_id:
-            raise ValueError("Expense not found or access denied.")
-
-        if cash_out.status != "open":
+        if cash_out.status not in ("pending_approval", "open"):
             raise ValueError(f"Cannot update payer of cash out with status: {cash_out.status}")
 
         payer_stmt = select(TenantMember).where(TenantMember.id == new_payer_id)
@@ -176,26 +179,30 @@ class CashOutRepo(SQLAlchemyRepository):
             raise ValueError(f"Payer not found: {new_payer_id}")
 
         cash_out.paid_by = new_payer_id
+        # Changing the payer invalidates every vote cast against the old payer.
+        await self.session.execute(
+            CashOutApproval.__table__.delete().where(
+                CashOutApproval.cash_out_id == cash_out_id
+            )
+        )
         await self.session.flush()
 
         return cash_out
 
     async def _load_closable_cash_out(
-        self, cash_out_id: uuid.UUID, tenant_id: uuid.UUID | None
+        self, cash_out_id: uuid.UUID, tenant_id: uuid.UUID
     ) -> CashOut:
         """Load the cash out and check it may be closed."""
-        stmt = select(CashOut).where(CashOut.id == cash_out_id)
+        stmt = select(CashOut).where(
+            CashOut.id == cash_out_id, CashOut.tenant_id == tenant_id
+        )
         result = await self.session.execute(stmt)
         cash_out = result.scalar_one_or_none()
 
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
 
-        # Verify tenant_id matches
-        if cash_out.tenant_id != tenant_id:
-            raise ValueError("Expense not found or access denied.")
-
-        if cash_out.status != "open":
+        if cash_out.status not in ("pending_approval", "open"):
             raise ValueError(f"Cannot close cash out with status: {cash_out.status}")
 
         return cash_out
@@ -245,8 +252,26 @@ class CashOutRepo(SQLAlchemyRepository):
             )
             self.session.add(transfer)
 
+    async def approval_state(
+        self, cash_out_id: uuid.UUID
+    ) -> tuple[int, int, int]:
+        """Return (voters, approvals, rejections) for a cash out."""
+        member_totals, _ = await self._load_line_splits(cash_out_id)
+        voters = len([amount for amount in member_totals.values() if amount > 0])
+        stmt = select(CashOutApproval.decision).where(
+            CashOutApproval.cash_out_id == cash_out_id
+        )
+        decisions = list((await self.session.execute(stmt)).scalars().all())
+        approvals = decisions.count("approve")
+        rejections = decisions.count("reject")
+        return voters, approvals, rejections
+
     async def close_and_update_balances(
-        self, cash_out_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+        self,
+        cash_out_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        *,
+        allow_override: bool = False,
     ) -> CashOut:
         """Close a cash out and update member balances.
 
@@ -254,15 +279,25 @@ class CashOutRepo(SQLAlchemyRepository):
 
         Args:
             cash_out_id: CashOut UUID
-            tenant_id: Optional tenant UUID for authorization
+            tenant_id: Tenant UUID for authorization
+            allow_override: Admin/owner override of the approval threshold.
 
         Returns:
             The closed CashOut
 
         Raises:
-            ValueError: If cash out not found, wrong status, or tenant mismatch
+            ValueError: If cash out not found, wrong status, tenant mismatch,
+                or the approval threshold is not met without an override.
         """
         cash_out = await self._load_closable_cash_out(cash_out_id, tenant_id)
+
+        voters, approvals, _ = await self.approval_state(cash_out_id)
+        required = voters // 2 + 1 if voters else 0
+        if required > 1 and approvals < required and not allow_override:
+            raise ValueError(
+                f"Expense requires {required} participant approval(s); "
+                f"only {approvals} recorded. An admin/owner can override."
+            )
 
         member_totals, member_split_ids = await self._load_line_splits(cash_out_id)
 

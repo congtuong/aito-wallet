@@ -112,7 +112,9 @@ async def test_add_member_returns_structured(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    result = await add_member(db_session, str(tenant.id), "Alice")
+    result = await add_member(
+        db_session, str(tenant.id), "Alice", phone="+84900000001"
+    )
 
     assert result["success"] is True
     assert result["data"]["name"] == "Alice"
@@ -143,6 +145,44 @@ async def test_add_member_with_phone(db_session):
 
 
 @pytest.mark.asyncio
+async def test_add_member_with_email_only(db_session):
+    """A member may be created with an email instead of a phone."""
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from sqlalchemy import select
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await add_member(
+        db_session, str(tenant.id), "Email Only", email="Only@Example.com"
+    )
+
+    assert result["success"] is True
+    stmt = select(TenantMember).where(
+        TenantMember.id == uuid.UUID(result["data"]["id"])
+    )
+    member = (await db_session.execute(stmt)).scalar_one()
+    assert member.email == "only@example.com"
+    assert member.phone is None
+
+
+@pytest.mark.asyncio
+async def test_add_member_requires_a_contact(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+
+    tenant = Tenant(name="Test Court", invite_code="TEST123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    result = await add_member(db_session, str(tenant.id), "No Contact")
+
+    assert result["success"] is False
+    assert "phone number or email" in result["message"]
+
+
+@pytest.mark.asyncio
 async def test_add_member_duplicate(db_session):
     """add_member returns fail for duplicate name."""
     from courtpay_mcp.models.tenant import Tenant
@@ -152,10 +192,19 @@ async def test_add_member_duplicate(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    db_session.add(TenantMember(tenant_id=tenant.id, name="Alice", balance=0))
+    db_session.add(
+        TenantMember(
+            tenant_id=tenant.id,
+            name="Alice",
+            phone="+84900000002",
+            balance=0,
+        )
+    )
     await db_session.flush()
 
-    result = await add_member(db_session, str(tenant.id), "Alice")
+    result = await add_member(
+        db_session, str(tenant.id), "Alice", phone="+84900000003"
+    )
 
     assert result["success"] is False
     assert "already exists" in result["message"]

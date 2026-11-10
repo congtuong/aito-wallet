@@ -253,6 +253,11 @@ describe("/register — share context (share_token + tenant_id)", () => {
     );
   });
 
+  it("does not ask for a group PIN before the backend requires one", () => {
+    render(<RegisterPage />);
+    expect(screen.queryByTestId("register-pin")).toBeNull();
+  });
+
   it("reveals the PIN field when verifyCode returns 400 pin_required", async () => {
     const { ApiError } = await import("@/lib/api");
     mockVerifyCode.mockRejectedValueOnce(new ApiError(400, "pin_required"));

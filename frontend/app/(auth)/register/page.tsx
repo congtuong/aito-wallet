@@ -65,7 +65,10 @@ function RegisterPageInner() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
-  const [showPin, setShowPin] = useState(hasShareContext);
+  // A group PIN is a join gate, not a field the account needs at signup.
+  // Hide it unless the backend explicitly says this group requires one;
+  // the member can set their own portal PIN after signing in.
+  const [showPin, setShowPin] = useState(false);
   const [code, setCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);

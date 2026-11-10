@@ -23,6 +23,10 @@ jobs:
   build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # DOCKERHUB_* are environment secrets on `production`. A job only sees
+    # them when it declares the environment; without this the login step gets
+    # empty credentials ("Username and password required").
+    environment: production
     timeout-minutes: 60
     strategy:
       fail-fast: false

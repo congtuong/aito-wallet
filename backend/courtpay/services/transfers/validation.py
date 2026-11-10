@@ -73,13 +73,68 @@ def _assert_actor_in_tenant(tenant_id: uuid.UUID, actor: TenantMember | None) ->
         raise ValueError("Member is archived")
 
 
-def _is_transfer_update_allowed(
+#: The statuses that settle or refuse a debt. Only the receiver (the member
+#: who is owed) or an admin may move a transfer into one of them.
+APPROVAL_STATUSES = frozenset({"completed", "rejected"})
+
+#: Statuses a transfer may be approved or refused from.
+APPROVABLE_STATUSES = frozenset({"pending", "progressing"})
+
+
+def _is_transfer_admin(actor: TenantMember) -> bool:
+    return actor.role in ("admin", "owner", "tenant_admin")
+
+
+def _assert_transfer_changes_allowed(
     transfer: Transfer,
     actor: TenantMember,
     actor_member_id: uuid.UUID,
-) -> bool:
-    """Whether the actor is the sender, the receiver, or an admin/owner."""
+    *,
+    amount: int | None,
+    status: str | None,
+) -> None:
+    """Gate the fields whose change moves money.
+
+    A debt is agreed between two people, so the debtor cannot settle it, shrink
+    it, or re-open it on their own — that is the accountant's signature the
+    review flow exists to collect. Non-admins may:
+
+    - edit the description (cosmetic);
+    - as the **receiver**, approve or refuse a pending/progressing transfer.
+
+    Everything else — the amount, and every other status transition — needs an
+    admin/owner. Without this, the sender could PATCH their own pending debt to
+    ``completed`` (erasing it) or to ``amount = 1`` (erasing most of it), which
+    bypassed ``/payments/{id}/approve`` entirely.
+    """
+    if _is_transfer_admin(actor):
+        return
+
     is_sender = transfer.from_member_id == actor_member_id
     is_receiver = transfer.to_member_id == actor_member_id
-    is_admin = actor.role in ("admin", "owner", "tenant_admin")
-    return is_sender or is_receiver or is_admin
+    if not (is_sender or is_receiver):
+        raise ValueError(
+            "Access denied: only the sender, receiver, or admins/owners "
+            "can update transfers."
+        )
+
+    if amount is not None:
+        raise ValueError(
+            "Access denied: only admins/owners can change a transfer amount."
+        )
+
+    if status is not None:
+        if not is_receiver:
+            raise ValueError(
+                "Access denied: only the receiver can approve or refuse a "
+                "transfer. The payer can request a review instead."
+            )
+        if transfer.status not in APPROVABLE_STATUSES:
+            raise ValueError(
+                f"Cannot {status} a transfer with status: {transfer.status}"
+            )
+        if status not in APPROVAL_STATUSES:
+            raise ValueError(
+                f"Access denied: the receiver may only approve (completed) or "
+                f"refuse (rejected) a transfer, not set {status}."
+            )

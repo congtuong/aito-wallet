@@ -1,4 +1,5 @@
 """TDD tests for transfer tools — structured JSON responses."""
+
 import uuid
 import pytest
 from sqlalchemy import select
@@ -28,21 +29,34 @@ async def test_create_transfer_returns_structured(db_session):
 
     # Top-up balances
     for member, amt in [(sender, 100000), (receiver, 50000)]:
-        db_session.add(Transfer(
-            tenant_id=tenant.id, from_member_id=None, to_member_id=member.id,
-            amount=amt, status="completed", source="manual", created_by=member.id,
-        ))
+        db_session.add(
+            Transfer(
+                tenant_id=tenant.id,
+                from_member_id=None,
+                to_member_id=member.id,
+                amount=amt,
+                status="completed",
+                source="manual",
+                created_by=member.id,
+            )
+        )
     await db_session.flush()
 
     from courtpay_mcp.services.balance import recalculate
+
     await recalculate(db_session, sender.id)
     await recalculate(db_session, receiver.id)
     await db_session.refresh(sender)
     await db_session.refresh(receiver)
 
     result = await create_transfer(
-        db_session, str(tenant.id), "Alice", "Bob",
-        50000, "Payment for share", "Alice",
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Bob",
+        50000,
+        "Payment for share",
+        "Alice",
     )
 
     assert result["success"] is True
@@ -80,8 +94,12 @@ async def test_list_transfers_returns_structured(db_session):
     db_session.add_all([sender, receiver])
     await db_session.flush()
 
-    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "First", "Alice")
-    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 30000, "Second", "Alice")
+    await create_transfer(
+        db_session, str(tenant.id), "Alice", "Bob", 50000, "First", "Alice"
+    )
+    await create_transfer(
+        db_session, str(tenant.id), "Alice", "Bob", 30000, "Second", "Alice"
+    )
 
     result = await list_transfers(db_session, str(tenant.id))
 
@@ -128,27 +146,45 @@ async def test_delete_transfer_returns_structured(db_session):
     await db_session.flush()
 
     # Top-up
-    db_session.add(Transfer(
-        tenant_id=tenant.id, from_member_id=None, to_member_id=sender.id,
-        amount=100000, status="completed", source="manual", created_by=sender.id,
-    ))
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id,
+            from_member_id=None,
+            to_member_id=sender.id,
+            amount=100000,
+            status="completed",
+            source="manual",
+            created_by=sender.id,
+        )
+    )
     await db_session.flush()
 
     from courtpay_mcp.services.balance import recalculate
+
     await recalculate(db_session, sender.id)
     await db_session.refresh(sender)
 
     created = await create_transfer(
-        db_session, str(tenant.id), "Alice", "Bob", 50000, "To delete", "Alice",
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Bob",
+        50000,
+        "To delete",
+        "Alice",
     )
     transfer_id = created["data"]["transfer_id"]
 
     # 1. Test unauthorized deletion (member trying to delete)
     with pytest.raises(ValueError, match="Access denied: only admins or owners"):
-        await delete_transfer(db_session, str(tenant.id), transfer_id, requester_member_id=str(sender.id))
+        await delete_transfer(
+            db_session, str(tenant.id), transfer_id, requester_member_id=str(sender.id)
+        )
 
     # 2. Test authorized deletion (admin trying to delete)
-    result = await delete_transfer(db_session, str(tenant.id), transfer_id, requester_member_id=str(admin.id))
+    result = await delete_transfer(
+        db_session, str(tenant.id), transfer_id, requester_member_id=str(admin.id)
+    )
 
     assert result["success"] is True
     assert result["data"]["transfer_id"] == transfer_id
@@ -199,7 +235,11 @@ async def test_create_transfer_sender_not_found(db_session):
 
     with pytest.raises(ValueError, match="Sender"):
         await create_transfer(
-            db_session, str(tenant.id), "Ghost", "Bob", 50000,
+            db_session,
+            str(tenant.id),
+            "Ghost",
+            "Bob",
+            50000,
         )
 
 
@@ -220,12 +260,19 @@ async def test_list_transfers_filter_by_status(db_session):
     await db_session.flush()
 
     # Create a completed transfer via the tool
-    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "Test", "Alice")
+    await create_transfer(
+        db_session, str(tenant.id), "Alice", "Bob", 50000, "Test", "Alice"
+    )
 
     # Create a manual pending transfer
     pending = Transfer(
-        tenant_id=tenant.id, from_member_id=sender.id, to_member_id=receiver.id,
-        amount=30000, status="pending", source="manual", created_by=sender.id,
+        tenant_id=tenant.id,
+        from_member_id=sender.id,
+        to_member_id=receiver.id,
+        amount=30000,
+        status="pending",
+        source="manual",
+        created_by=sender.id,
     )
     db_session.add(pending)
     await db_session.flush()
@@ -261,17 +308,29 @@ async def test_list_transfers_filter_by_member(db_session):
     # Top-up Alice
     from courtpay_mcp.models.transfer import Transfer
 
-    db_session.add(Transfer(
-        tenant_id=tenant.id, from_member_id=None, to_member_id=alice.id,
-        amount=200000, status="completed", source="manual", created_by=alice.id,
-    ))
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id,
+            from_member_id=None,
+            to_member_id=alice.id,
+            amount=200000,
+            status="completed",
+            source="manual",
+            created_by=alice.id,
+        )
+    )
     await db_session.flush()
 
     from courtpay_mcp.services.balance import recalculate
+
     await recalculate(db_session, alice.id)
 
-    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice")
-    await create_transfer(db_session, str(tenant.id), "Alice", "Charlie", 30000, "AC", "Alice")
+    await create_transfer(
+        db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice"
+    )
+    await create_transfer(
+        db_session, str(tenant.id), "Alice", "Charlie", 30000, "AC", "Alice"
+    )
 
     # Filter by from_name
     result = await list_transfers(db_session, str(tenant.id), from_name="Alice")
@@ -306,16 +365,26 @@ async def test_list_transfers_unknown_name_filter_fails(db_session):
     db_session.add_all([alice, bob])
     await db_session.flush()
 
-    db_session.add(Transfer(
-        tenant_id=tenant.id, from_member_id=None, to_member_id=alice.id,
-        amount=200000, status="completed", source="manual", created_by=alice.id,
-    ))
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id,
+            from_member_id=None,
+            to_member_id=alice.id,
+            amount=200000,
+            status="completed",
+            source="manual",
+            created_by=alice.id,
+        )
+    )
     await db_session.flush()
 
     from courtpay_mcp.services.balance import recalculate
+
     await recalculate(db_session, alice.id)
 
-    await create_transfer(db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice")
+    await create_transfer(
+        db_session, str(tenant.id), "Alice", "Bob", 50000, "AB", "Alice"
+    )
 
     result = await list_transfers(db_session, str(tenant.id), to_name="Nobody")
     assert result["success"] is False
@@ -329,7 +398,11 @@ async def test_list_transfers_unknown_name_filter_fails(db_session):
 
 @pytest.mark.asyncio
 async def test_update_transfer_happy_path_and_rbac(db_session):
-    """Test update_transfer tool logic, including RBAC security (sender, receiver, admin/owner allowed; others blocked)."""
+    """Update RBAC: payer edits text only, receiver approves, admin settles.
+
+    The payer must not be able to settle or shrink their own debt — that is
+    the accountant's signature the payment review flow exists to collect.
+    """
     from courtpay_mcp.models.tenant import Tenant
     from courtpay_mcp.models.tenant_member import TenantMember
     from courtpay_mcp.models.transfer import Transfer
@@ -340,26 +413,29 @@ async def test_update_transfer_happy_path_and_rbac(db_session):
     db_session.add(tenant)
     await db_session.flush()
 
-    # Alice is owner
     alice = TenantMember(tenant_id=tenant.id, name="Alice", role="owner", balance=0)
-    # Bob is sender (member)
     bob = TenantMember(tenant_id=tenant.id, name="Bob", role="member", balance=100000)
-    # Charlie is receiver (member)
-    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", role="member", balance=0)
-    # Dave is unrelated member
+    charlie = TenantMember(
+        tenant_id=tenant.id, name="Charlie", role="member", balance=0
+    )
     dave = TenantMember(tenant_id=tenant.id, name="Dave", role="member", balance=0)
     db_session.add_all([alice, bob, charlie, dave])
     await db_session.flush()
 
-    # Initial balance funding
-    db_session.add(Transfer(
-        tenant_id=tenant.id, from_member_id=None, to_member_id=bob.id,
-        amount=100000, status="completed", source="manual", created_by=bob.id,
-    ))
+    db_session.add(
+        Transfer(
+            tenant_id=tenant.id,
+            from_member_id=None,
+            to_member_id=bob.id,
+            amount=100000,
+            status="completed",
+            source="manual",
+            created_by=bob.id,
+        )
+    )
     await db_session.flush()
     await recalculate(db_session, bob.id)
 
-    # Bob transfers 40k to Charlie (pending)
     created = await create_transfer(
         db_session,
         str(tenant.id),
@@ -368,71 +444,87 @@ async def test_update_transfer_happy_path_and_rbac(db_session):
         40000,
         "Original desc",
         "Bob",
-        requester_member_id=str(bob.id)
+        requester_member_id=str(bob.id),
     )
     transfer_id = created["data"]["transfer_id"]
 
-    # 1. Dave (unauthorized) tries to update -> should fail
+    # 1. Dave (unrelated) cannot touch it.
     with pytest.raises(ValueError, match="only the sender, receiver, or admins/owners"):
         await update_transfer(
             db_session,
             str(tenant.id),
             transfer_id,
             amount=50000,
-            requester_member_id=str(dave.id)
+            requester_member_id=str(dave.id),
         )
 
-    # 2. Bob (sender) updates the description and status to 'pending' to trigger running balance calculations
+    # 2. The payer may edit the description, and nothing that moves money.
     res1 = await update_transfer(
         db_session,
         str(tenant.id),
         transfer_id,
         description="Bob updated this",
-        status="pending",
-        requester_member_id=str(bob.id)
+        requester_member_id=str(bob.id),
     )
     assert res1["success"] is True
     assert res1["data"]["description"] == "Bob updated this"
-    assert res1["data"]["status"] == "pending"
 
-    # Verify balances recalculated correctly when pending (Bob is -40k outstanding; Charlie is +40k outstanding)
+    with pytest.raises(ValueError, match="only admins/owners can change"):
+        await update_transfer(
+            db_session,
+            str(tenant.id),
+            transfer_id,
+            amount=1,
+            requester_member_id=str(bob.id),
+        )
+
+    with pytest.raises(ValueError, match="only the receiver can approve"):
+        await update_transfer(
+            db_session,
+            str(tenant.id),
+            transfer_id,
+            status="completed",
+            requester_member_id=str(bob.id),
+        )
+
+    # 3. Only the owner may reopen the record into a live debt.
+    reopened = await update_transfer(
+        db_session,
+        str(tenant.id),
+        transfer_id,
+        amount=50000,
+        status="pending",
+        requester_member_id=str(alice.id),
+    )
+    assert reopened["data"]["status"] == "pending"
+
     await db_session.refresh(bob)
     await db_session.refresh(charlie)
-    assert bob.balance == 60000
-    assert charlie.balance == 40000
+    assert bob.balance == 50000
+    assert charlie.balance == 50000
 
-    # 3. Charlie (receiver) updates the status to 'completed' when he physically receives cash
+    # 4. Charlie (receiver) approves the debt once he physically has the cash.
     res2 = await update_transfer(
         db_session,
         str(tenant.id),
         transfer_id,
         status="completed",
-        requester_member_id=str(charlie.id)
+        requester_member_id=str(charlie.id),
     )
     assert res2["success"] is True
     assert res2["data"]["status"] == "completed"
 
-    # Verify balances returned to normal completed state (Bob is 100k; Charlie is 0 since debt settled outside system)
     await db_session.refresh(bob)
     await db_session.refresh(charlie)
     assert bob.balance == 100000
     assert charlie.balance == 0
 
-    # 4. Alice (owner/admin) updates status back to pending and changes amount to 30000
-    res3 = await update_transfer(
-        db_session,
-        str(tenant.id),
-        transfer_id,
-        amount=30000,
-        status="pending",
-        requester_member_id=str(alice.id)
-    )
-    assert res3["success"] is True
-    assert res3["data"]["amount"] == 30000
-    assert res3["data"]["status"] == "pending"
-
-    # Verify balances recalculated after amount change while pending
-    await db_session.refresh(bob)
-    await db_session.refresh(charlie)
-    assert bob.balance == 70000
-    assert charlie.balance == 30000
+    # 5. The receiver cannot reopen a settled transfer either.
+    with pytest.raises(ValueError, match="Cannot .* a transfer with status"):
+        await update_transfer(
+            db_session,
+            str(tenant.id),
+            transfer_id,
+            status="pending",
+            requester_member_id=str(charlie.id),
+        )

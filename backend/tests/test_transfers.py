@@ -343,13 +343,16 @@ async def test_delete_webhook_settled_transfer_fails(db_session):
     await db_session.commit()
 
     # Deleting a webhook settled transfer raises ValueError
-    with pytest.raises(ValueError, match="Cannot delete a transfer settled via webhook"):
+    with pytest.raises(
+        ValueError, match="Cannot delete a transfer settled via webhook"
+    ):
         await service.delete(tenant_id, transfer.id)
 
 
 @pytest.mark.asyncio
 async def test_delete_webhook_linked_transfer_fails(db_session):
     from courtpay.models.payment import PaymentWebhook
+
     tenant_id = uuid.uuid4()
     from_member_id = uuid.uuid4()
     to_member_id = uuid.uuid4()
@@ -396,16 +399,19 @@ async def test_delete_webhook_linked_transfer_fails(db_session):
     await db_session.commit()
 
     # Deleting a transfer linked to a payment webhook raises ValueError
-    with pytest.raises(ValueError, match="Cannot delete a transfer linked to a payment webhook"):
+    with pytest.raises(
+        ValueError, match="Cannot delete a transfer linked to a payment webhook"
+    ):
         await service.delete(tenant_id, transfer.id)
 
 
 # --- Phase 01 (domain consolidation): update a transfer ---
 
-# MCP could update a manual transfer's amount, description, or status;
-# backend could not. The rules it carries over are pinned here: only
-# manual transfers are editable, the sender/receiver/admin may edit, and
-# a webhook-settled transfer is an immutable source of truth.
+# The rules pinned here: only manual transfers are editable; a webhook-settled
+# transfer is an immutable source of truth; the payer may edit the description
+# but never the amount or the settlement status (that is the accountant's
+# signature `/payments/{id}/approve` exists to collect), the receiver may
+# approve or refuse a pending/progressing debt, and admins may do anything.
 
 
 async def _make_transfer_pair(db_session, *, role_a="member", role_b="member"):
@@ -432,8 +438,13 @@ async def _make_transfer_pair(db_session, *, role_a="member", role_b="member"):
 
 
 @pytest.mark.asyncio
-async def test_sender_can_update_transfer_amount(db_session):
-    """The sender may change the amount of a manual transfer."""
+async def test_payer_cannot_change_transfer_amount(db_session):
+    """The payer must not be able to shrink the debt they owe.
+
+    `PATCH status/amount` used to accept the sender, so a debtor could set the
+    amount to 1 VND (or the status to completed) and erase the debt without the
+    receiver ever approving it.
+    """
     tenant_id, sender, receiver = await _make_transfer_pair(db_session)
 
     service = TransferService(db_session)
@@ -448,14 +459,112 @@ async def test_sender_can_update_transfer_amount(db_session):
         status="pending",
     )
 
+    with pytest.raises(ValueError, match="only admins/owners can change"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=sender.id,
+            amount=80_000,
+        )
+
+    await db_session.refresh(transfer)
+    assert transfer.amount == 50_000
+
+
+@pytest.mark.asyncio
+async def test_payer_cannot_settle_their_own_debt(db_session):
+    """Only the receiver (or an admin) may complete a pending debt."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="only the receiver can approve"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=sender.id,
+            status="completed",
+        )
+
+    await db_session.refresh(transfer)
+    assert transfer.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_receiver_can_complete_a_pending_debt(db_session):
+    """The creditor confirms the cash was received."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="progressing",
+    )
+
     updated = await service.update(
         tenant_id=tenant_id,
         transfer_id=transfer.id,
-        actor_member_id=sender.id,
-        amount=80_000,
+        actor_member_id=receiver.id,
+        status="completed",
     )
 
-    assert updated.amount == 80_000
+    assert updated.status == "completed"
+    assert updated.paid_amount == updated.amount
+
+
+@pytest.mark.asyncio
+async def test_receiver_cannot_change_the_amount_or_reopen(db_session):
+    """The creditor cannot inflate the debt either, nor resurrect a settled one."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    transfer = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=sender.id,
+        to_id=receiver.id,
+        amount=50_000,
+        created_by=sender.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="only admins/owners can change"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=receiver.id,
+            amount=500_000,
+        )
+
+    completed = await service.update(
+        tenant_id=tenant_id,
+        transfer_id=transfer.id,
+        actor_member_id=receiver.id,
+        status="completed",
+    )
+    assert completed.status == "completed"
+
+    with pytest.raises(ValueError, match="Cannot .* a transfer with status"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=transfer.id,
+            actor_member_id=receiver.id,
+            status="pending",
+        )
 
 
 @pytest.mark.asyncio
@@ -599,11 +708,22 @@ async def test_update_rejects_non_positive_amount(db_session):
         status="pending",
     )
 
+    admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Admin",
+        role="admin",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(admin)
+    await db_session.flush()
+
     with pytest.raises(ValueError, match="greater than 0"):
         await service.update(
             tenant_id=tenant_id,
             transfer_id=transfer.id,
-            actor_member_id=sender.id,
+            actor_member_id=admin.id,
             amount=0,
         )
 
@@ -624,11 +744,22 @@ async def test_update_rejects_unknown_status(db_session):
         status="pending",
     )
 
+    admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Admin",
+        role="admin",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(admin)
+    await db_session.flush()
+
     with pytest.raises(ValueError, match="Invalid status"):
         await service.update(
             tenant_id=tenant_id,
             transfer_id=transfer.id,
-            actor_member_id=sender.id,
+            actor_member_id=admin.id,
             status="teleported",
         )
 
@@ -652,7 +783,7 @@ async def test_update_to_completed_settles_paid_amount(db_session):
     updated = await service.update(
         tenant_id=tenant_id,
         transfer_id=transfer.id,
-        actor_member_id=sender.id,
+        actor_member_id=receiver.id,
         status="completed",
     )
 
@@ -664,8 +795,10 @@ async def test_update_to_completed_settles_paid_amount(db_session):
 @pytest.mark.asyncio
 async def test_update_of_other_tenants_transfer_is_not_found(db_session):
     """A transfer of another tenant is invisible from here."""
-    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
-    other_tenant_id, other_sender, other_receiver = await _make_transfer_pair(db_session)
+    tenant_id, sender, _receiver = await _make_transfer_pair(db_session)
+    other_tenant_id, other_sender, other_receiver = await _make_transfer_pair(
+        db_session
+    )
 
     service = TransferService(db_session)
     transfer = await service.create(

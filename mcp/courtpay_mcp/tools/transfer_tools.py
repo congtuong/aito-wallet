@@ -1,4 +1,5 @@
 """MCP tools for transfer management."""
+
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.repositories.member_repo import MemberRepo
@@ -68,7 +69,9 @@ async def _authorize_transfer_creation(
 
     requester_member = await member_repo.get_by_id(requester_uuid)
     if not _is_admin_or_owner_member(requester_member, tenant_uuid):
-        raise ValueError("Access denied: only the sender or admins/owners can create transfers.")
+        raise ValueError(
+            "Access denied: only the sender or admins/owners can create transfers."
+        )
 
 
 async def _resolve_creator_id(
@@ -102,12 +105,18 @@ async def create_transfer(
     transfer_repo = TransferRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
 
-    from_member, to_member = await _resolve_transfer_parties(member_repo, tenant_uuid, from_id, to_id)
+    from_member, to_member = await _resolve_transfer_parties(
+        member_repo, tenant_uuid, from_id, to_id
+    )
 
     # Security check: only the sender (from_member) or an admin/owner can create a transfer
-    await _authorize_transfer_creation(member_repo, tenant_uuid, from_member, requester_member_id)
+    await _authorize_transfer_creation(
+        member_repo, tenant_uuid, from_member, requester_member_id
+    )
 
-    created_by_uuid = await _resolve_creator_id(member_repo, tenant_uuid, created_by_id, from_member.id)
+    created_by_uuid = await _resolve_creator_id(
+        member_repo, tenant_uuid, created_by_id, from_member.id
+    )
 
     try:
         transfer = await transfer_repo.create_and_update_balances(
@@ -188,7 +197,10 @@ async def list_transfers(
         return fail(f"Receiver '{to_name}' not found in this group.")
 
     transfers = await repo.list_by_tenant(
-        tenant_uuid, status=status, from_member_id=from_member_id, to_member_id=to_member_id,
+        tenant_uuid,
+        status=status,
+        from_member_id=from_member_id,
+        to_member_id=to_member_id,
     )
 
     members = await member_repo.get_by_tenant(tenant_uuid)
@@ -263,7 +275,9 @@ async def delete_transfer(
     )
 
 
-async def _count_transfers_by_status(db: AsyncSession, tenant_uuid: uuid.UUID, status: str):
+async def _count_transfers_by_status(
+    db: AsyncSession, tenant_uuid: uuid.UUID, status: str
+):
     """Return the (count, total amount) of transfers in a given status."""
     from sqlalchemy import select, func
     from courtpay_mcp.models.transfer import Transfer
@@ -299,8 +313,12 @@ async def get_debt_summary(db: AsyncSession, tenant_id: str) -> dict:
     """Get aggregated debt summary for the group."""
     tenant_uuid = uuid.UUID(tenant_id)
 
-    pending_count, pending_total = await _count_transfers_by_status(db, tenant_uuid, "pending")
-    progressing_count, progressing_total = await _count_transfers_by_status(db, tenant_uuid, "progressing")
+    pending_count, pending_total = await _count_transfers_by_status(
+        db, tenant_uuid, "pending"
+    )
+    progressing_count, progressing_total = await _count_transfers_by_status(
+        db, tenant_uuid, "progressing"
+    )
 
     members = await _list_tenant_members(db, tenant_uuid)
     total_owed = _sum_owed_balances(members)
@@ -335,8 +353,12 @@ async def update_transfer(
     if not transfer or transfer.tenant_id != tenant_uuid:
         raise ValueError("Transfer not found or access denied.")
 
-    # Security check: sender (from_member_id), receiver (to_member_id), or an admin/owner
-    await _authorize_transfer_update(db, transfer, tenant_uuid, requester_member_id)
+    # Security check: the sender may edit the description, the receiver may
+    # approve/refuse, and only an admin/owner may change the amount or any
+    # other status.
+    await _authorize_transfer_update(
+        db, transfer, tenant_uuid, requester_member_id, amount=amount, status=status
+    )
 
     # We only allow updating manual transfers to avoid breaking automated batch settlement flows
     if transfer.source != "manual":
@@ -367,15 +389,25 @@ async def update_transfer(
 
 # --- Helpers ---
 
+
 async def _authorize_transfer_update(
     db: AsyncSession,
     transfer,
     tenant_uuid: uuid.UUID,
     requester_member_id: str | None,
+    *,
+    amount: int | None,
+    status: str | None,
 ) -> None:
-    """RBAC guard: sender, receiver, or an admin/owner may update a transfer."""
+    """RBAC guard for a transfer update.
+
+    The amount and every status transition move money between two people, so
+    they need an admin/owner — except the receiver's approval or refusal of a
+    pending/progressing transfer. The payer can only edit the description and
+    must ask for a review instead of settling the debt themselves.
+    """
     if not requester_member_id:
-        return
+        raise ValueError("Access denied: missing member context.")
 
     member_repo = MemberRepo(db)
     requester_uuid = uuid.UUID(requester_member_id)
@@ -383,18 +415,36 @@ async def _authorize_transfer_update(
     if not requester_member or requester_member.tenant_id != tenant_uuid:
         raise ValueError("Access denied: invalid member context.")
 
-    if _is_transfer_party_or_admin(transfer, requester_uuid, requester_member):
+    if _is_admin_or_owner_member(requester_member, tenant_uuid):
         return
 
-    raise ValueError("Access denied: only the sender, receiver, or admins/owners can update transfers.")
-
-
-def _is_transfer_party_or_admin(transfer, requester_uuid, requester_member) -> bool:
-    """Return True when the requester is the sender, the receiver, or an admin/owner."""
     is_sender = transfer.from_member_id == requester_uuid
     is_receiver = transfer.to_member_id == requester_uuid
-    is_admin = requester_member.role in ("admin", "owner")
-    return is_sender or is_receiver or is_admin
+    if not (is_sender or is_receiver):
+        raise ValueError(
+            "Access denied: only the sender, receiver, or admins/owners can update transfers."
+        )
+
+    if amount is not None:
+        raise ValueError(
+            "Access denied: only admins/owners can change a transfer amount."
+        )
+
+    if status is not None:
+        if not is_receiver:
+            raise ValueError(
+                "Access denied: only the receiver can approve or refuse a transfer. "
+                "The payer can request a review instead."
+            )
+        if transfer.status not in ("pending", "progressing"):
+            raise ValueError(
+                f"Cannot {status} a transfer with status: {transfer.status}"
+            )
+        if status not in ("completed", "rejected"):
+            raise ValueError(
+                "Access denied: the receiver may only approve (completed) or "
+                f"refuse (rejected) a transfer, not set {status}."
+            )
 
 
 def _apply_transfer_updates(
@@ -410,7 +460,15 @@ def _apply_transfer_updates(
         transfer.description = description
 
     if status is not None:
-        valid_statuses = {"pending", "progressing", "completed", "rejected", "cancelled"}
+        valid_statuses = {
+            "pending",
+            "progressing",
+            "completed",
+            "rejected",
+            "cancelled",
+        }
         if status not in valid_statuses:
-            raise ValueError(f"Invalid status: {status}. Must be one of {valid_statuses}")
+            raise ValueError(
+                f"Invalid status: {status}. Must be one of {valid_statuses}"
+            )
         transfer.status = status

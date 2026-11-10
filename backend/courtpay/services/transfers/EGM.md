@@ -22,7 +22,7 @@ way, so the service and its mixins never import each other.
 - `POST /api/transfers/{tenant_id}` → `TransferResponse` — create a new transfer between members.
 - `GET /api/transfers/{tenant_id}/debt-summary` → `DebtSummary` — the aggregated debt summary for a tenant.
 - `GET /api/transfers/{tenant_id}` → `PaginatedResponse[TransferResponse]` — filtered for non-admins.
-- `PATCH /api/transfers/{tenant_id}/{transfer_id}` → `TransferResponse` — update a manual transfer's amount, description or status. The sender, the receiver, or an admin/owner may edit.
+- `PATCH /api/transfers/{tenant_id}/{transfer_id}` → `TransferResponse` — update a manual transfer. **The payer may only edit the description**; the receiver may approve (`completed`) or refuse (`rejected`) a `pending`/`progressing` transfer; admins/owners may change anything. The amount and every other transition move money between two people, so they need an admin — otherwise a debtor could erase their own debt (status `completed`, or `amount = 1`) without the receiver ever approving it.
 - `DELETE /api/transfers/{tenant_id}/{transfer_id}` — 204 — delete a transfer and reverse the balance changes.
 
 ### `summary.py`
@@ -49,7 +49,7 @@ way, so the service and its mixins never import each other.
 - `_assert_valid_transfer_status` — ensure the status is one of the known states.
 - `_assert_transfer_deletable` — ensure the transfer is manual (not webhook-settled).
 - `_assert_actor_in_tenant` — ensure the actor exists in the tenant and is not archived.
-- `_is_transfer_update_allowed` — whether the actor is the sender, the receiver, or an admin/owner.
+- `_assert_transfer_changes_allowed` — change-aware authorization for an update: admin/owner first, then the payer/receiver, then the field rules (`APPROVAL_STATUSES`, `APPROVABLE_STATUSES`).
 
 ### `port.py`
 

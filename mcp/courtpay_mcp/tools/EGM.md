@@ -31,7 +31,7 @@ encoding, and the expense/settlement internals.
 - Recurring (`_register_recurring.py`): `list_recurring`, `create_recurring`, `update_recurring`, `toggle_recurring`, `delete_recurring`, `execute_recurring`.
 - Reports (`_register_report.py`): `get_summary`, `get_debts`, `get_monthly_report`.
 - Settlements (`_register_settlement.py`): `get_debt_pairs`, `settle_all_debts`, `confirm_settlement`, `cancel_settlement`, `list_settlements`, `get_simplified_debts`, `bulk_create_net_settlements`.
-- Transfers (`_register_transfer.py`): `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_debt_summary`.
+- Transfers (`_register_transfer.py`): `create_transfer`, `update_transfer`, `list_transfers`, `delete_transfer`, `get_debt_summary`. `update_transfer` follows the API's field rules: the payer edits the description only, the receiver approves/refuses a pending debt, and the amount or any other transition requires an admin/owner — a debtor can never settle or shrink their own debt.
 
 ### Implementation modules
 

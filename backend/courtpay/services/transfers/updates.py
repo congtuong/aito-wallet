@@ -13,7 +13,7 @@ from courtpay.services.transfers.validation import (
     _assert_actor_in_tenant,
     _assert_transfer_deletable,
     _assert_transfer_update_allowed,
-    _is_transfer_update_allowed,
+    _assert_transfer_changes_allowed,
 )
 
 
@@ -44,7 +44,7 @@ class TransferUpdatesMixin:
 
         actor = await self.session.get(TenantMember, actor_member_id)
         self._assert_transfer_update_authorized(
-            transfer, tenant_id, actor, actor_member_id
+            transfer, tenant_id, actor, actor_member_id, amount=amount, status=status
         )
 
         self._apply_transfer_changes(transfer, amount, description, status)
@@ -98,15 +98,19 @@ class TransferUpdatesMixin:
         tenant_id: uuid.UUID,
         actor: TenantMember | None,
         actor_member_id: uuid.UUID,
+        *,
+        amount: int | None,
+        status: str | None,
     ) -> None:
-        """Ensure the actor may edit this transfer."""
+        """Ensure the actor may make these particular changes."""
         _assert_actor_in_tenant(tenant_id, actor)
-
-        if not _is_transfer_update_allowed(transfer, actor, actor_member_id):
-            raise ValueError(
-                "Access denied: only the sender, receiver, or admins/owners "
-                "can update transfers."
-            )
+        _assert_transfer_changes_allowed(
+            transfer,
+            actor,
+            actor_member_id,
+            amount=amount,
+            status=status,
+        )
 
     def _apply_transfer_amount(self, transfer: Transfer, amount: int) -> None:
         """Apply a new amount to the transfer."""

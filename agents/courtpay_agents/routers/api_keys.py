@@ -66,23 +66,23 @@ async def store_api_key(
     # Encrypt and store key
     encrypted = encrypt_key(request.api_key)
 
+    # One active key per user: switching provider replaces the old one so
+    # the agent cannot pick a stale provider by accident. This also cleans up
+    # legacy multi-key rows when an existing provider is updated.
+    other_keys = (
+        await db.execute(
+            select(UserApiKey).where(
+                UserApiKey.user_id == user_id,
+                UserApiKey.provider != request.provider,
+            )
+        )
+    ).scalars().all()
+    for other in other_keys:
+        await db.delete(other)
+
     if existing_key:
-        # Update existing key
         existing_key.encrypted_key = encrypted
     else:
-        # One active key per user: switching provider replaces the old one so
-        # the agent cannot pick a stale provider by accident.
-        other_keys = (
-            await db.execute(
-                select(UserApiKey).where(
-                    UserApiKey.user_id == user_id,
-                    UserApiKey.provider != request.provider,
-                )
-            )
-        ).scalars().all()
-        for other in other_keys:
-            await db.delete(other)
-
         key_record = UserApiKey(
             user_id=user_id,
             provider=request.provider,

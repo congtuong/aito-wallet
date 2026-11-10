@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import gsap from "gsap";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,6 +23,8 @@ import { PinInput } from "@/components/settings/ui/pin-input";
 import { ApiError, tenantApi } from "@/lib/api";
 import { parseShareLink } from "@/lib/helpers/share-link";
 import { BrandMark } from "@/components/BrandMark";
+import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
+import { D, E, STAGGER } from "@/lib/motion/tokens";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import { useLocale } from "@/components/members/context/locale-context";
 import type { TenantListResponse } from "@/components/settings/types/tenant";
@@ -39,6 +42,7 @@ import type { TenantListResponse } from "@/components/settings/types/tenant";
  */
 export default function NewTenantPage() {
   const { t } = useLocale();
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const [tenants, setTenants] = useState<TenantListResponse[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -72,18 +76,90 @@ export default function NewTenantPage() {
 
   const reload = () => setReloadTick((tick) => tick + 1);
 
+  // One entrance timeline for the page chrome. Cards follow the header with
+  // a short stagger; only transform/opacity animate, so the forms never
+  // trigger layout work while the user is typing.
+  useEffect(
+    () =>
+      whenMotionAllowed(() => {
+        const root = rootRef.current;
+        if (!root) return;
+
+        const brand = root.querySelector(".new-brand");
+        const mark = root.querySelector(".new-brand-mark");
+        const intro = root.querySelector(".new-intro");
+        const cards = root.querySelectorAll(".new-card");
+
+        const tl = gsap.timeline({ defaults: { ease: E.expo } });
+        tl.from(brand, { y: -12, opacity: 0, duration: D.layout })
+          .from(
+            mark,
+            { scale: 0.92, rotate: -4, opacity: 0, duration: D.entrance },
+            0,
+          )
+          .from(
+            intro,
+            { y: 12, opacity: 0, duration: D.layout },
+            "-=0.32",
+          )
+          .from(
+            cards,
+            {
+              y: 18,
+              opacity: 0,
+              duration: D.entrance,
+              stagger: STAGGER,
+              ease: E.quart,
+            },
+            "-=0.28",
+          );
+      }),
+    [],
+  );
+
+  // The group list replaces its skeleton after the fetch; reveal only the
+  // real rows, and only when they first arrive.
+  useEffect(
+    () =>
+      whenMotionAllowed(() => {
+        const rows = rootRef.current?.querySelectorAll("[data-group-row]");
+        if (!rows || rows.length === 0) return;
+        gsap.from(rows, {
+          y: 8,
+          opacity: 0,
+          duration: D.base,
+          stagger: STAGGER,
+          ease: E.quart,
+        });
+      }),
+    [tenants],
+  );
+
   return (
-    <div className="min-h-screen bg-background">
-      <div className="mx-auto w-full max-w-2xl px-4 py-10 sm:py-14">
-        <header className="mb-8 flex items-center gap-2.5">
+    <div ref={rootRef} className="relative min-h-screen overflow-hidden bg-background">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] overflow-hidden"
+      >
+        <div className="absolute -left-24 -top-28 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
+        <div className="absolute -right-20 top-16 h-80 w-80 rounded-full bg-amber-300/10 blur-3xl" />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-background" />
+      </div>
+
+      <div className="relative mx-auto w-full max-w-2xl px-4 py-10 sm:py-14">
+        <header className="new-brand mb-8 flex items-center gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
-            <BrandMark size={40} className="rounded-lg" priority />
+            <BrandMark
+              size={40}
+              className="new-brand-mark rounded-lg"
+              priority
+            />
             <BrandWordmark className="text-lg font-semibold" />
           </Link>
         </header>
 
-        <div className="mb-6 space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <div className="new-intro mb-6 space-y-1.5">
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">
             {t("home.pickTitle")}
           </h1>
           <p className="text-sm text-muted-foreground">{t("home.pickSubtitle")}</p>
@@ -121,7 +197,7 @@ function YourGroups({
   return (
     <section
       aria-labelledby="your-groups"
-      className="rounded-xl border border-border bg-card"
+      className="new-card rounded-2xl border border-border bg-card shadow-sm"
     >
       <div className="flex items-baseline justify-between gap-3 border-b border-border px-4 py-3">
         <h2 id="your-groups" className="text-sm font-medium text-foreground">
@@ -169,7 +245,7 @@ function YourGroups({
       ) : (
         <ul className="divide-y divide-border">
           {tenants.map((tenant) => (
-            <li key={tenant.id}>
+            <li key={tenant.id} data-group-row>
               <Link
                 href={`/t/${tenant.id}/dashboard`}
                 className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
@@ -223,12 +299,27 @@ function JoinGroup({ onJoined }: { onJoined: () => void }) {
   const [pin, setPin] = useState("");
   const [pinRequired, setPinRequired] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
+  const pinFormRef = useRef<HTMLFormElement>(null);
 
   // The parsed request is kept so the PIN retry resends exactly what the
   // first attempt sent instead of re-parsing an input the user may have
   // edited in between.
   const [request, setRequest] = useState<JoinRequest | null>(null);
   const shareLink = parseShareLink(value);
+
+  useEffect(
+    () =>
+      whenMotionAllowed(() => {
+        if (!pinRequired || !pinFormRef.current) return;
+        gsap.from(pinFormRef.current, {
+          y: -6,
+          opacity: 0,
+          duration: D.base,
+          ease: E.quart,
+        });
+      }),
+    [pinRequired],
+  );
   const canSubmit = value.trim().length > 0 && !isJoining;
 
   const join = async (target: JoinRequest, pinToSend?: string) => {
@@ -315,7 +406,7 @@ function JoinGroup({ onJoined }: { onJoined: () => void }) {
   return (
     <section
       aria-labelledby="join-group"
-      className="rounded-xl border border-border bg-card"
+      className="new-card rounded-2xl border border-border bg-card shadow-sm"
     >
       <div className="border-b border-border px-4 py-3">
         <h2 id="join-group" className="text-sm font-medium text-foreground">
@@ -368,6 +459,7 @@ function JoinGroup({ onJoined }: { onJoined: () => void }) {
 
         {pinRequired ? (
           <form
+            ref={pinFormRef}
             onSubmit={handlePinSubmit}
             className="space-y-2 border-t border-border pt-3"
           >
@@ -418,6 +510,22 @@ function CreateGroup() {
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [isCreating, setIsCreating] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(
+    () =>
+      whenMotionAllowed(() => {
+        if (!isOpen || !formRef.current) return;
+        gsap.from(formRef.current, {
+          y: -6,
+          opacity: 0,
+          duration: D.base,
+          ease: E.quart,
+        });
+      }),
+    [isOpen],
+  );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -448,7 +556,10 @@ function CreateGroup() {
   };
 
   return (
-    <details className="group rounded-xl border border-border bg-card">
+    <details
+      className="new-card group rounded-2xl border border-border bg-card shadow-sm"
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+    >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-foreground focus-visible:bg-muted/40 [&::-webkit-details-marker]:hidden">
         <Plus className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         {t("home.createNewGroup")}
@@ -459,6 +570,7 @@ function CreateGroup() {
       </summary>
 
       <form
+        ref={formRef}
         onSubmit={handleSubmit}
         className="space-y-4 border-t border-border px-4 py-4"
       >

@@ -1,3 +1,9 @@
+# Auth endpoints get a coarse per-IP ceiling at the edge. The API's own
+# Redis windows still decide the exact PIN budget; this only bounds raw
+# request volume (password login has no app-level limiter).
+limit_req_zone $binary_remote_addr zone=auth_limit:10m rate=10r/s;
+limit_req_status 429;
+
 # WebSocket upgrade map (must be in http context, before server blocks)
 map $http_upgrade $connection_upgrade {
     default upgrade;
@@ -29,7 +35,7 @@ server {
         proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
         proxy_cache off;
@@ -43,7 +49,7 @@ server {
         proxy_pass $agents_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
@@ -55,7 +61,22 @@ server {
         proxy_pass $frontend_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Auth endpoints: edge burst limit + the same trusted client headers.
+    # The regex wins over the /api/ prefix; the API still enforces its
+    # per-member / per-tenant Redis windows.
+    location ~ ^/api/auth/(login|ghost-login|register/(send-code|resend-code))$ {
+        limit_req zone=auth_limit burst=20 nodelay;
+        set $backend_upstream http://backend:8000;
+        proxy_pass $backend_upstream;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Client-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Proxy-Auth ${PROXY_AUTH_TOKEN};
+        proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
@@ -65,7 +86,9 @@ server {
         proxy_pass $backend_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Client-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Proxy-Auth ${PROXY_AUTH_TOKEN};
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
@@ -76,7 +99,7 @@ server {
         proxy_pass $frontend_upstream;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

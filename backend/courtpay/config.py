@@ -36,12 +36,17 @@ class Settings(BaseSettings):
     REDIS_PORT: int = 6379
     EMAIL_ENABLED: bool = False
     EMAIL_FROM: str = "noreply@example.com"
-    # Networks whose requests may carry a trusted ``X-Forwarded-For``
-    # header. The API is served through nginx, so the peer address is the
-    # proxy — the real client address is read from the header, but only
-    # when the peer is one of these networks. Empty means "trust nobody"
-    # and the peer address is used as-is.
-    TRUSTED_PROXY_CIDRS: str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    # Shared secret nginx sends as ``X-Proxy-Auth`` together with the
+    # resolved client address. The API trusts a forwarded address only when
+    # this matches, so a client cannot choose its own rate-limit bucket even
+    # if it reaches the backend directly. Empty means "trust no forwarded
+    # address" (fail closed); generate one with ``openssl rand -hex 32``.
+    PROXY_AUTH_TOKEN: str = ""
+    # Optional extra guard: accept the forwarded address only when the socket
+    # peer also belongs to one of these CIDRs. Empty means "no CIDR check"
+    # (the token alone is the trust anchor). Narrow this to the proxy network
+    # when the backend can be reached from more than one network.
+    TRUSTED_PROXY_CIDRS: str = ""
     # Dev/test convenience: log email verification codes to stdout so an
     # automated run can read the code from the container logs instead of a
     # real mailbox. Never enable this outside local/dev environments.

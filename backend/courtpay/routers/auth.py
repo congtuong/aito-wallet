@@ -243,9 +243,15 @@ async def ghost_login(
         # here: a failed login has to leave a trace, and a member that
         # was just locked out has to stay locked.
         await session.commit()
+        headers = (
+            {"Retry-After": str(exc.retry_after)}
+            if exc.retry_after is not None
+            else None
+        )
         raise HTTPException(
             status_code=_GHOST_LOGIN_STATUS_MAP[exc.code],
             detail=exc.code,
+            headers=headers,
         )
     except CacheUnavailableError:
         raise HTTPException(

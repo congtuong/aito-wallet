@@ -34,7 +34,7 @@ from courtpay.services.auth.ghost_login import (
     GhostLoginError,
     GhostLoginService,
     _rl_key,
-    _sliding_window_count,
+    _window_state,
     _sliding_window_reset,
     _tenant_rl_key,
 )
@@ -263,7 +263,7 @@ async def test_an_unknown_phone_moves_no_counter(
     assert exc.value.code == "invalid_pin"
     # The member's own window must be untouched: an identifier that does
     # not resolve is free, exactly as before.
-    count = await _sliding_window_count(
+    count, _retry_after = await _window_state(
         ghost_service.cache, _rl_key(member.id, "127.0.0.1"), 900
     )
     assert count == 0
@@ -331,7 +331,7 @@ async def test_the_group_budget_stops_a_sweep(
                 )
             assert exc.value.code == "invalid_pin"
 
-    spent = await _sliding_window_count(
+    spent, _retry_after = await _window_state(
         ghost_service.cache, _tenant_rl_key(tenant.id, "10.0.0.9"), 900
     )
     assert spent == TENANT_RATE_LIMIT_ATTEMPTS
@@ -400,7 +400,7 @@ async def test_the_group_budget_is_not_reset_by_another_members_success(
         user_agent="test",
     )
 
-    remaining = await _sliding_window_count(
+    remaining, _retry_after = await _window_state(
         ghost_service.cache, _tenant_rl_key(tenant.id, "10.0.0.11"), 900
     )
     assert remaining == 3

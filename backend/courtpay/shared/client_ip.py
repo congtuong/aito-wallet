@@ -1,28 +1,43 @@
-"""Client IP resolution for requests that arrive through a reverse proxy.
+"""Client IP resolution for requests that arrive through the ingress proxy.
 
-The API is served by nginx in every compose environment, so the socket
-peer is the proxy container, not the browser. A rate limiter that keys on
-the peer address would then treat every visitor of a tenant as one
-client: the per-IP window would collapse into a per-member window, the
-audit rows would all carry the proxy address, and the account-lockout
-counter could never be reached (it needs attempts from distinct
-addresses).
+Every deployment serves the API behind nginx, so the socket peer is always
+the proxy container, not the browser. The proxy resolves the real client
+(optionally with nginx's ``real_ip`` module when a CDN or L4 balancer sits in
+front) and writes it to a dedicated header. This module reads that header —
+but only when the request also carries the shared proxy secret.
 
-The proxy sets ``X-Forwarded-For`` to the chain of addresses the request
-came through. This module picks the real client out of that chain — but
-only when the peer itself is a trusted proxy. A header is only believed
-when it was written by something we control, otherwise anyone could
-forge an address and defeat the limiter (or lock out a victim member by
-flooding their account from forged addresses).
+Why a dedicated header and a secret instead of parsing ``X-Forwarded-For``:
+
+- ``X-Forwarded-For`` is a client-controlled chain. Walking it is only safe
+  when the rightmost address is an untrusted client address, which is not
+  true on Docker Desktop (the peer is the bridge gateway) or behind another
+  proxy whose address is in a trusted CIDR. In those topologies the walk
+  reaches a value the client wrote, and the rate limiter silently keys on an
+  attacker-chosen address.
+- nginx overwrites ``X-Client-IP`` with the address it resolved, and stamps
+  ``X-Proxy-Auth`` with the shared secret. A client can send either header,
+  but cannot know the secret, so the backend ignores its values.
+- If the secret is unset, the resolver fails closed: it uses the socket peer.
+  That degrades to one shared bucket behind the proxy, but never lets a
+  caller choose their bucket.
+
+``TRUSTED_PROXY_CIDRS`` remains available as an optional second gate (pin it
+to the proxy network). The token is the primary trust anchor because it is
+independent of the container IP, which changes across restarts and
+deployments.
 """
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 
 from fastapi import Request
 
 from courtpay.config import settings
+
+CLIENT_IP_HEADER = "x-client-ip"
+PROXY_AUTH_HEADER = "x-proxy-auth"
 
 
 def _parse_network(
@@ -52,8 +67,8 @@ def _parse_networks(raw: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Netw
 def trusted_proxy_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
     """Parse ``TRUSTED_PROXY_CIDRS`` into networks.
 
-    An empty setting trusts nobody: the peer address is used as-is, which
-    is the safe default for a deployment that is not behind a proxy.
+    Empty means "no CIDR check": the proxy secret alone decides whether a
+    forwarded address is trusted.
     """
     raw = (settings.TRUSTED_PROXY_CIDRS or "").strip()
     if not raw:
@@ -69,56 +84,59 @@ def _is_trusted(address: str, networks: list) -> bool:
     return any(ip in network for network in networks)
 
 
-def _client_from_forwarded_chain(
-    chain: list[str],
-    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network],
-) -> str:
-    """Pick the closest untrusted address from an X-Forwarded-For chain."""
-    for address in reversed(chain):
-        if not _is_trusted(address, networks):
-            return address
-    # Every address in the chain is a trusted proxy — the leftmost one is
-    # the closest thing to a client address we have.
-    return chain[0]
-
-
 def _peer_address(request: Request) -> str:
     """Return the socket peer address, or ``"unknown"`` when there is none."""
     host = request.client.host if request.client else None
     return host or "unknown"
 
 
-def _forwarded_chain(request: Request) -> list[str]:
-    """Return the ``X-Forwarded-For`` chain of the request (empty when absent)."""
-    forwarded_for = request.headers.get("x-forwarded-for")
-    if not forwarded_for:
-        return []
-    return [part.strip() for part in forwarded_for.split(",") if part.strip()]
+def _valid_ip(value: str | None) -> str | None:
+    """Return the canonical form of a single IP address, or ``None``.
+
+    A comma means the sender wrote a chain; a proxy that overwrites the
+    header writes exactly one address, so a chain is not evidence.
+    """
+    if not value:
+        return None
+    candidate = value.strip()
+    if not candidate or "," in candidate:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
+def _proxy_token_matches(request: Request) -> bool:
+    """Whether the request carries the configured proxy secret."""
+    expected = (getattr(settings, "PROXY_AUTH_TOKEN", "") or "").strip()
+    if not expected:
+        return False
+    presented = request.headers.get(PROXY_AUTH_HEADER, "")
+    return hmac.compare_digest(presented, expected)
 
 
 def resolve_client_ip(
     request: Request,
     networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] | None = None,
 ) -> str:
-    """Return the address of the real client behind the proxy.
+    """Return the address of the real client behind the ingress proxy.
 
-    The peer address is returned unless the peer is a trusted proxy and
-    the request carries an ``X-Forwarded-For`` chain. The chain is walked
-    from right to left and the first address that is not itself a trusted
-    proxy wins — that is the closest address to the client that we did not
-    let anyone forge.
+    The socket peer is returned unless the request carries the proxy secret
+    (and, when configured, the peer is in a trusted proxy network) and a
+    valid ``X-Client-IP``. ``X-Forwarded-For`` is deliberately ignored: it is
+    a client-controlled chain, and nginx writes the resolved address to the
+    dedicated header instead.
     """
     peer = _peer_address(request)
+    if peer == "unknown":
+        return peer
+    if not _proxy_token_matches(request):
+        return peer
+
     if networks is None:
         networks = trusted_proxy_networks()
-    if not networks:
-        return peer
-    if not _is_trusted(peer, networks):
-        # The peer is not a proxy we trust, so its header is not evidence.
+    if networks and not _is_trusted(peer, networks):
         return peer
 
-    chain = _forwarded_chain(request)
-    if not chain:
-        return peer
-
-    return _client_from_forwarded_chain(chain, networks)
+    return _valid_ip(request.headers.get(CLIENT_IP_HEADER)) or peer

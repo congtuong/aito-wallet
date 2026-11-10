@@ -306,6 +306,40 @@ async def test_ghost_login_rate_limited_after_5_failures(db_session, ghost_servi
             user_agent="test",
         )
     assert exc.value.code == "rate_limited"
+    # The route turns this into a Retry-After header for the client.
+    assert exc.value.retry_after is not None
+    assert 1 <= exc.value.retry_after <= 15 * 60
+
+
+@pytest.mark.asyncio
+async def test_rate_limited_response_carries_retry_after(
+    db_session, async_client, monkeypatch
+):
+    """The 429 tells the client when it may try again."""
+    # The route builds one strict Redis cache per request; keep a single
+    # in-memory instance so the window persists across calls.
+    shared_cache = InMemoryCacheService()
+    monkeypatch.setattr(
+        "courtpay.services.cache.service.RedisCacheService",
+        lambda **_kwargs: shared_cache,
+    )
+    tenant, member = await _make_tenant_with_member(db_session)
+    await db_session.commit()
+
+    payload = {
+        "share_token": str(tenant.share_token),
+        "member_id": str(member.id),
+        "pin": "000000",
+    }
+    for _ in range(5):
+        response = await async_client.post("/api/auth/ghost-login", json=payload)
+        assert response.status_code == 401, response.text
+
+    response = await async_client.post("/api/auth/ghost-login", json=payload)
+    assert response.status_code == 429, response.text
+    retry_after = response.headers.get("retry-after")
+    assert retry_after is not None
+    assert 1 <= int(retry_after) <= 15 * 60
 
 
 @pytest.mark.asyncio

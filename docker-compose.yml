@@ -164,6 +164,9 @@ services:
 
   nginx:
     build: ./nginx
+    environment:
+      - PROXY_AUTH_TOKEN=${PROXY_AUTH_TOKEN:-}
+      - REAL_IP_FROM=${REAL_IP_FROM:-}
     restart: always
     ports:
       - "${NGINX_PORT:-80}:80"

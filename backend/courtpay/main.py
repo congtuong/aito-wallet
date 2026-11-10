@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -31,9 +32,17 @@ from courtpay.services.reporting import routes as reports
 from courtpay.services.tenants import routes as tenants
 from courtpay.services.transfers import routes as transfers
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    if not settings.PROXY_AUTH_TOKEN:
+        logger.warning(
+            "PROXY_AUTH_TOKEN is not set: forwarded client IPs are ignored and "
+            "IP-based rate limits fall back to the socket peer. Set the same "
+            "secret on nginx and the API."
+        )
     # Create all tables on startup
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

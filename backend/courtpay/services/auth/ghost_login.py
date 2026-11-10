@@ -31,6 +31,7 @@ pruned on each call; the contract is identical to a Redis sorted-set.
 from __future__ import annotations
 
 import json
+import math
 import time
 import uuid
 from dataclasses import dataclass
@@ -64,11 +65,17 @@ TENANT_RATE_LIMIT_WINDOW = timedelta(minutes=15)
 
 
 class GhostLoginError(Exception):
-    """Discriminated error so the route layer picks the right code."""
+    """Discriminated error so the route layer picks the right code.
 
-    def __init__(self, code: str):
+    ``retry_after`` is set for rate-limited attempts: the number of seconds
+    until the oldest attempt leaves the window and a new attempt is allowed.
+    The route maps it to a ``Retry-After`` header.
+    """
+
+    def __init__(self, code: str, retry_after: int | None = None):
         super().__init__(code)
         self.code = code
+        self.retry_after = retry_after
 
 
 @dataclass
@@ -116,19 +123,28 @@ async def _load_window_times(cache: CacheService, key: str) -> list[float]:
     return times
 
 
-async def _sliding_window_count(
+async def _window_state(
     cache: CacheService,
     key: str,
     window_seconds: int,
-) -> int:
-    """Prune entries older than the window, return remaining count."""
-    cutoff = time.monotonic() - window_seconds
+) -> tuple[int, int]:
+    """Prune the window and return ``(count, retry_after_seconds)``.
+
+    ``retry_after_seconds`` is how long until the oldest attempt expires and
+    the caller may try again. It is 1..window so a 429 always carries a
+    usable ``Retry-After`` value.
+    """
+    now = time.monotonic()
+    cutoff = now - window_seconds
     times = await _load_window_times(cache, key)
     pruned = [t for t in times if t > cutoff]
     # Best-effort prune write-back; the cache may be in-memory and not
     # share state, but prod Redis is single-process here.
     await cache.set(key, json.dumps(pruned), expire=window_seconds)
-    return len(pruned)
+    if not pruned:
+        return 0, window_seconds
+    remaining = math.ceil(window_seconds - (now - min(pruned)))
+    return len(pruned), max(1, min(window_seconds, remaining))
 
 
 async def _sliding_window_append(
@@ -336,27 +352,27 @@ class GhostLoginService:
         on every member of the group, and nothing would stop the sweep
         except the size of the group.
         """
-        tenant_count = await _sliding_window_count(
+        tenant_count, retry_after = await _window_state(
             self.cache,
             _tenant_rl_key(member.tenant_id, ip),
             int(TENANT_RATE_LIMIT_WINDOW.total_seconds()),
         )
         if tenant_count >= TENANT_RATE_LIMIT_ATTEMPTS:
             await self._audit(member, ip, user_agent, "rate_limited")
-            raise GhostLoginError("rate_limited")
+            raise GhostLoginError("rate_limited", retry_after=retry_after)
 
     async def _enforce_rate_limit(
         self, member: TenantMember, ip: str, user_agent: str
     ) -> None:
         """Sliding window per (member_id, ip). 5 wrong / 15min → 429."""
-        rl_count = await _sliding_window_count(
+        rl_count, retry_after = await _window_state(
             self.cache,
             _rl_key(member.id, ip),
             int(RATE_LIMIT_WINDOW.total_seconds()),
         )
         if rl_count >= RATE_LIMIT_ATTEMPTS:
             await self._audit(member, ip, user_agent, "rate_limited")
-            raise GhostLoginError("rate_limited")
+            raise GhostLoginError("rate_limited", retry_after=retry_after)
 
     async def _verify_pin(
         self, member: TenantMember, pin: str, ip: str, user_agent: str

@@ -141,7 +141,8 @@ docker compose -f docker-compose.prod.yml up -d --no-build
 - `agents/` and `mcp/` support the app's AI/agent runtime integration.
 - `nginx/` is the public-facing reverse proxy in compose-based environments.
 - New-member onboarding is share-token driven: the share landing pushes to `/register?share_token=…&tenant_id=…`; the backend creates the user and attaches the membership atomically.
-- The API is served through nginx, so the socket peer is the proxy. The real client address is read from `X-Forwarded-For`, but only when the peer is inside `TRUSTED_PROXY_CIDRS` (see `.env.example`). The PIN-login rate limiter and its audit trail use that address.
+- The API is served through nginx, so the socket peer is the proxy. nginx writes the resolved client address to `X-Client-IP` and stamps `X-Proxy-Auth` with `PROXY_AUTH_TOKEN`; the API trusts the header only when that secret matches. `X-Forwarded-For` is never used for identity, and `TRUSTED_PROXY_CIDRS` is an optional extra gate (see `.env.example`). The PIN-login rate limiter and its audit trail use that address. Generate the secret once with `openssl rand -hex 32` and give both nginx and the API the same value.
+- On Docker Desktop, published ports are SNATed to the bridge gateway, so nginx sees that gateway as every client. The same secret still prevents spoofing, but per-client buckets need a Linux host with `userland-proxy: false` (or a host-level proxy) so the real source survives to nginx.
 - The PIN-login rate limiter runs on Redis and **fails closed**: if Redis is unreachable the endpoint answers `503 rate_limiter_unavailable` instead of letting unlimited attempts through.
 
 ## Testing Guidance

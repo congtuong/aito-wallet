@@ -9,7 +9,12 @@ import {
   Settings,
   CalendarDays,
 } from "lucide-react";
-import { Card, CardContent } from "@/components/cash-out/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/cash-out/ui/card";
 import { useQuickAction } from "@/components/parts/context/quick-action-context";
 import { useLocale } from "@/components/members/context/locale-context";
 
@@ -18,125 +23,120 @@ interface Props {
   isAdmin: boolean;
 }
 
-// Dashboard quick actions grid: split expense, send P2P, topup, add member, settings.
-// Hidden buttons gated by `isAdmin`. motion-craft §8: card visible by default; gsap
-// fromTo handled by parent (uses .animate-section selector).
+// Quick actions: one filled primary action, then a clean neutral list.
+// The row list keeps labels readable at any card width — the earlier
+// two-column grid truncated every label to a single letter.
 export function QuickActionsCard({ tenantId, isAdmin }: Props) {
   const { open: openQuickAction } = useQuickAction();
   const { t } = useLocale();
 
   return (
-    <Card className="animate-section rounded-xl border border-border bg-card lg:col-span-2 @container">
-      {/* The columns follow the card's own width, not the viewport's: the card
-          sits in a grid column, so a viewport breakpoint would pack four
-          columns into a space that holds two and truncate every label. */}
-      <CardContent className="p-4 grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-4 gap-2">
+    <Card className="animate-section h-full rounded-2xl border border-border/70 bg-card">
+      <CardHeader className="px-4 pb-2 pt-4">
+        <CardTitle className="text-xs font-medium text-muted-foreground">
+          {t("quickAction.title")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1.5 p-3 pt-1">
         <button
           onClick={() => openQuickAction("expense")}
-          className="group flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+          className="duo-press group flex w-full items-center gap-3 rounded-xl bg-primary px-3 py-2.5 text-left text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
-          <div className="h-8 w-8 rounded-md bg-primary/15 flex items-center justify-center text-primary shrink-0">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/15">
             <PlusCircle className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium truncate">
+            <p className="truncate text-sm font-semibold">
               {t("dashboard.actions.splitExpense")}
             </p>
-            <p className="text-xs text-muted-foreground truncate">
+            <p className="truncate text-[11px] text-primary-foreground/75">
               {t("dashboard.actions.instantRecording")}
             </p>
           </div>
         </button>
 
-        <button
+        <ActionRow
+          icon={Send}
+          label={t("dashboard.actions.sendP2P")}
+          hint={t("dashboard.actions.directTransfer")}
           onClick={() => openQuickAction("transfer")}
-          className="group flex items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-        >
-          <div className="h-8 w-8 rounded-md bg-primary/15 flex items-center justify-center text-primary shrink-0">
-            <Send className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium truncate">
-              {t("dashboard.actions.sendP2P")}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">
-              {t("dashboard.actions.directTransfer")}
-            </p>
-          </div>
-        </button>
+        />
 
         {isAdmin && (
-          <button
+          <ActionRow
+            icon={Wallet}
+            label={t("dashboard.actions.recordTopup")}
+            hint={t("dashboard.actions.paymentReceived")}
             onClick={() => openQuickAction("topup")}
-            className="group flex items-center gap-3 rounded-lg border border-accent/20 bg-accent/5 hover:bg-accent/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-          >
-            <div className="h-8 w-8 rounded-md bg-accent/15 flex items-center justify-center text-accent shrink-0">
-              <Wallet className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium truncate">
-                {t("dashboard.actions.recordTopup")}
-              </p>
-              <p className="text-xs text-muted-foreground truncate">
-                {t("dashboard.actions.paymentReceived")}
-              </p>
-            </div>
-          </button>
+          />
         )}
 
         {isAdmin && (
-          <button
+          <ActionRow
+            icon={UserPlus}
+            label={t("dashboard.actions.addMember")}
+            hint={t("dashboard.actions.newMember")}
             onClick={() => openQuickAction("member")}
-            className="group flex items-center gap-3 rounded-lg border border-accent/20 bg-accent/5 hover:bg-accent/10 transition-colors px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-          >
-            <div className="h-8 w-8 rounded-md bg-accent/15 flex items-center justify-center text-accent shrink-0">
-              <UserPlus className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium truncate">
-                {t("dashboard.actions.addMember")}
-              </p>
-              <p className="text-xs text-muted-foreground truncate">
-                {t("dashboard.actions.newMember")}
-              </p>
-            </div>
-          </button>
+          />
         )}
 
-        <Link
+        <ActionRow
+          icon={CalendarDays}
+          label={t("dashboard.actions.createEvent")}
+          hint={t("dashboard.actions.collectRsvps")}
           href={`/t/${tenantId}/calendar`}
-          className="group flex items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 hover:bg-destructive/10 transition-colors px-3 py-2.5 text-left"
-        >
-          <div className="h-8 w-8 rounded-md bg-destructive/15 flex items-center justify-center text-destructive shrink-0">
-            <CalendarDays className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium truncate">
-              {t("dashboard.actions.createEvent")}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">
-              {t("dashboard.actions.collectRsvps")}
-            </p>
-          </div>
-        </Link>
+        />
 
-        <Link
+        <ActionRow
+          icon={Settings}
+          label={t("dashboard.actions.settings")}
+          hint={t("dashboard.actions.manageGroup")}
           href={`/t/${tenantId}/settings`}
-          className="group flex items-center gap-3 rounded-lg border border-border hover:bg-muted/50 transition-colors px-3 py-2.5 text-left"
-        >
-          <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center text-muted-foreground shrink-0">
-            <Settings className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium truncate">
-              {t("dashboard.actions.settings")}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">
-              {t("dashboard.actions.manageGroup")}
-            </p>
-          </div>
-        </Link>
+        />
       </CardContent>
     </Card>
+  );
+}
+
+function ActionRow({
+  icon: Icon,
+  label,
+  hint,
+  onClick,
+  href,
+}: {
+  icon: typeof Send;
+  label: string;
+  hint: string;
+  onClick?: () => void;
+  href?: string;
+}) {
+  const inner = (
+    <>
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:text-primary">
+        <Icon className="h-4 w-4" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-foreground">{label}</p>
+        <p className="truncate text-[11px] text-muted-foreground">{hint}</p>
+      </div>
+    </>
+  );
+
+  const className =
+    "duo-press group flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
+
+  if (href) {
+    return (
+      <Link href={href} className={className}>
+        {inner}
+      </Link>
+    );
+  }
+
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      {inner}
+    </button>
   );
 }

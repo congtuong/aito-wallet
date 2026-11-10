@@ -47,11 +47,7 @@ export function DashboardDebtDailyChart({
               data={data}
               margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
             >
-              <CartesianGrid
-                stroke="hsl(var(--border))"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
+              <CartesianGrid stroke="hsl(var(--border))" vertical={false} />
               <XAxis
                 dataKey="label"
                 tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
@@ -89,14 +85,14 @@ export function DashboardDebtDailyChart({
                 dataKey="owed"
                 name={t("dashboard.charts.owed")}
                 fill={owedColor}
-                radius={[4, 4, 0, 0]}
+                radius={[2, 2, 0, 0]}
                 maxBarSize={10}
               />
               <Bar
                 dataKey="settled"
                 name={t("dashboard.charts.settled")}
                 fill={settledColor}
-                radius={[4, 4, 0, 0]}
+                radius={[2, 2, 0, 0]}
                 maxBarSize={10}
               />
             </BarChart>

@@ -29,47 +29,47 @@ export function MyPositionCard({
   return (
     <Card
       data-portfolio-card
-      className="rounded-xl border border-border bg-card overflow-hidden"
+      className="overflow-hidden rounded-2xl border border-border/70 bg-card"
     >
-      <CardContent className="p-5 md:p-6">
+      <CardContent className="flex h-full flex-col justify-between gap-5 p-5 md:p-6">
         <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
- <p className="text-xs font-medium text-muted-foreground">
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-muted-foreground">
               {t("dashboard.myPosition.title")}
             </p>
-            <p
-              className={`font-semibold tracking-tight tabular-nums ${
-                isEven
-                  ? "text-xl leading-snug"
-                  : "text-3xl md:text-4xl leading-none"
-              } ${
-                isOwed
-                  ? "text-accent"
-                  : isEven
-                    ? "text-foreground"
-                    : "text-destructive"
-              }`}
-            >
-              {isEven ? (
-                t("dashboard.myPosition.allSettled")
-              ) : (
-                <>
+            {isEven ? (
+              <>
+                <p className="text-2xl font-semibold tracking-tight text-foreground">
+                  {t("dashboard.myPosition.allSettled")}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t("dashboard.queue.empty")}
+                </p>
+              </>
+            ) : (
+              <>
+                <p
+                  className={`text-4xl font-semibold leading-none tracking-tight tabular-nums ${
+                    isOwed ? "text-accent" : "text-destructive"
+                  }`}
+                >
                   {isOwed ? "+" : "-"}
-                  <NumberTicker value={Math.abs(myNetPosition)} format={formatVnd} />
-                </>
-              )}
-            </p>
-            {!isEven && (
-              <p className="text-sm text-muted-foreground">
-                {isOwed
-                  ? t("dashboard.myPosition.youAreOwed")
-                  : t("dashboard.myPosition.youOwe")}
-              </p>
+                  <NumberTicker
+                    value={Math.abs(myNetPosition)}
+                    format={formatVnd}
+                  />
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {isOwed
+                    ? t("dashboard.myPosition.youAreOwed")
+                    : t("dashboard.myPosition.youOwe")}
+                </p>
+              </>
             )}
           </div>
 
           <div
-            className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
               isOwed
                 ? "bg-accent/10 text-accent"
                 : isEven
@@ -78,39 +78,42 @@ export function MyPositionCard({
             }`}
           >
             {isEven ? (
-              <CheckCircle2 className="h-6 w-6" />
+              <CheckCircle2 className="h-5 w-5" />
             ) : isOwed ? (
-              <ArrowDownRight className="h-6 w-6" />
+              <ArrowDownRight className="h-5 w-5" />
             ) : (
-              <ArrowUpRight className="h-6 w-6" />
+              <ArrowUpRight className="h-5 w-5" />
             )}
           </div>
         </div>
 
         {!isEven && (
-          <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-xl border border-border/60 bg-background/40 px-3 py-2.5">
               <p className="text-xs text-muted-foreground">
                 {t("dashboard.myPosition.toReceive", { amount: "" }).trim()}
               </p>
-              <p className="font-medium text-accent tabular-nums">
+              <p className="mt-0.5 font-semibold text-accent tabular-nums">
                 {formatVnd(myCredit)}
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+            <div className="rounded-xl border border-border/60 bg-background/40 px-3 py-2.5">
               <p className="text-xs text-muted-foreground">
                 {t("dashboard.myPosition.toPay", { amount: "" }).trim()}
               </p>
-              <p className="font-medium text-destructive tabular-nums">
+              <p className="mt-0.5 font-semibold text-destructive tabular-nums">
                 {formatVnd(myRemainingAmount)}
               </p>
             </div>
           </div>
         )}
 
-        <div className="mt-5">
+        <div>
           <Link href={`/t/${tenantId}/finance?tab=settle`}>
-            <Button className="h-9 rounded-lg w-full sm:w-auto">
+            <Button
+              variant={isEven ? "outline" : "default"}
+              className="h-9 w-full rounded-lg sm:w-auto"
+            >
               <QrCode className="mr-2 h-4 w-4" />
               {t("dashboard.myPosition.settleCta")}
             </Button>

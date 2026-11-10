@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef } from "react";
+import { use, useEffect, useMemo, useRef } from "react";
 import gsap from "gsap";
 import Link from "next/link";
 import {
@@ -8,7 +8,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   ChevronRight,
-  Loader2,
+  Clock3,
   Share2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import { formatVnd, shareTokenApi } from "@/lib/api";
 import { useTenantDashboardData } from "@/lib/hooks/use-tenant-dashboard-data";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { statusLabel } from "@/components/finance/helpers/finance-status";
 import { MyPositionCard } from "@/components/dashboard/MyPositionCard";
 import { ThisMonthStats } from "@/components/dashboard/ThisMonthStats";
 import { ActionQueue } from "@/components/dashboard/ActionQueue";
@@ -49,7 +50,7 @@ import { useAuth } from "@/components/cash-out/context/auth";
 import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { cn } from "@/components/parts/helpers/utils";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { E } from "@/lib/motion/tokens";
+import { D, E, STAGGER } from "@/lib/motion/tokens";
 
 export default function DashboardPage({
   params,
@@ -61,7 +62,6 @@ export default function DashboardPage({
 
   const { user } = useAuth();
   const {
-    tenant,
     members,
     recentCashOuts,
     chartCashOuts,
@@ -91,8 +91,8 @@ export default function DashboardPage({
           {
             y: 0,
             opacity: 1,
-            duration: 0.4,
-            stagger: 0.06,
+            duration: D.layout,
+            stagger: STAGGER,
             ease: E.quart,
           },
         );
@@ -101,10 +101,65 @@ export default function DashboardPage({
     });
   }, [isLoading]);
 
+
+  // Pending cash-outs the current member still has to approve. Only members
+  // with a non-zero share are voters; a vote already cast removes the item.
+  const myPendingApprovals = useMemo(() => {
+    if (!currentMember) return [];
+    return chartCashOuts.filter((cashOut) => {
+      if (cashOut.status !== "pending_approval") return false;
+      const voterIds = new Set(
+        cashOut.line_items.flatMap((line) =>
+          line.splits
+            .filter((split) => split.share_amount > 0)
+            .map((split) => split.member_id),
+        ),
+      );
+      if (!voterIds.has(currentMember.id)) return false;
+      return !cashOut.approvals.some(
+        (approval) => approval.member_id === currentMember.id,
+      );
+    });
+  }, [chartCashOuts, currentMember]);
+
+  const allPendingApprovals = chartCashOuts.filter(
+    (cashOut) => cashOut.status === "pending_approval",
+  );
+  const pendingApprovalAmount = allPendingApprovals.reduce(
+    (total, cashOut) => total + cashOut.total_amount,
+    0,
+  );
+
   if (isLoading) {
     return (
-      <div className="flex h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-6 pb-12">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2">
+            <div className="h-8 w-64 animate-pulse rounded-lg bg-muted" />
+            <div className="h-4 w-48 animate-pulse rounded bg-muted" />
+          </div>
+          <div className="h-9 w-32 animate-pulse rounded-lg bg-muted" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-5">
+          <div className="h-56 animate-pulse rounded-2xl bg-muted/60 lg:col-span-3" />
+          <div className="h-56 animate-pulse rounded-2xl bg-muted/60 lg:col-span-2" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-28 animate-pulse rounded-xl bg-muted/60"
+            />
+          ))}
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-64 animate-pulse rounded-xl bg-muted/60"
+            />
+          ))}
+        </div>
       </div>
     );
   }
@@ -115,13 +170,14 @@ export default function DashboardPage({
   const myNetPosition = myCredit - myRemainingAmount;
   const myPendingFromSummary = debtSummary?.my_pending_amount ?? 0;
 
+
   return (
     <div ref={containerRef} className="space-y-6 pb-12">
       {/* Hero strip */}
       <div className="animate-header flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">
-            {tenant?.name || t("dashboard.titleFallback")}
+          <h1 className="text-[32px] font-bold leading-tight tracking-tight text-foreground md:text-3xl md:font-semibold">
+            {t("common.dashboard")}
           </h1>
           <p className="text-sm text-muted-foreground">
             {user?.name
@@ -153,26 +209,32 @@ export default function DashboardPage({
       </div>
 
       {/* Top row: My Position + Quick Actions */}
-      <div className="animate-section grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-1">
+      <div className="animate-section grid gap-4 lg:grid-cols-5">
+        <div className="space-y-4 lg:col-span-3">
           <MyPositionCard
             tenantId={tenantId}
             myRemainingAmount={myRemainingAmount}
             myCredit={myCredit}
             myNetPosition={myNetPosition}
           />
+          <ThisMonthStats
+            reportSummary={reportSummary}
+            memberCount={members.length}
+            pendingApprovalCount={
+              reportSummary?.pending_cash_outs_count ??
+              allPendingApprovals.length
+            }
+            pendingApprovalAmount={
+              reportSummary?.pending_cash_outs_amount ??
+              pendingApprovalAmount
+            }
+          />
         </div>
 
         {/* Quick Actions */}
-        <QuickActionsCard tenantId={tenantId} isAdmin={isAdmin} />
-      </div>
-
-      {/* This Month stats */}
-      <div className="animate-section">
-        <ThisMonthStats
-          reportSummary={reportSummary}
-          memberCount={members.length}
-        />
+        <div className="lg:col-span-2">
+          <QuickActionsCard tenantId={tenantId} isAdmin={isAdmin} />
+        </div>
       </div>
 
       {/* Charts */}
@@ -189,6 +251,7 @@ export default function DashboardPage({
             tenantId={tenantId}
             pendingSettlementCount={myPendingFromSummary > 0 ? 1 : 0}
             pendingTransfers={pendingTransfers}
+            pendingApprovalCashOuts={myPendingApprovals}
             upcomingRecurring={upcomingRecurring}
           />
         </div>
@@ -216,7 +279,9 @@ export default function DashboardPage({
               ) : (
                 <div className="divide-y divide-border">
                   {recentCashOuts.map((co) => {
-                    const isOut = co.status !== "cancelled";
+                    const isCancelled = co.status === "cancelled";
+                    const isPending = co.status === "pending_approval";
+                    const isOut = !isCancelled && !isPending;
                     return (
                       <div
                         key={co.id}
@@ -228,11 +293,15 @@ export default function DashboardPage({
                               "h-8 w-8 rounded-md flex items-center justify-center shrink-0",
                               isOut
                                 ? "bg-destructive/10 text-destructive"
-                                : "bg-muted text-muted-foreground",
+                                : isPending
+                                  ? "bg-amber-500/10 text-amber-600"
+                                  : "bg-muted text-muted-foreground",
                             )}
                           >
                             {isOut ? (
                               <ArrowUpRight className="h-4 w-4" />
+                            ) : isPending ? (
+                              <Clock3 className="h-4 w-4" />
                             ) : (
                               <ArrowDownRight className="h-4 w-4" />
                             )}
@@ -255,14 +324,16 @@ export default function DashboardPage({
                               "text-sm font-semibold tabular-nums",
                               isOut
                                 ? "text-destructive"
-                                : "text-muted-foreground",
+                                : isPending
+                                  ? "text-amber-600"
+                                  : "text-muted-foreground",
                             )}
                           >
-                            {isOut ? "-" : "+"}
+                            {isOut ? "-" : ""}
                             {formatVnd(co.total_amount)}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {co.status}
+                            {statusLabel(co.status, "cashout", t)}
                           </p>
                         </div>
                       </div>

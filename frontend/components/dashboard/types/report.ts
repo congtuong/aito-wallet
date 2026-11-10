@@ -11,6 +11,8 @@ export interface ReportSummary {
   total_payments: number
   total_cash_outs: number
   total_transfers: number
+  pending_cash_outs_count: number
+  pending_cash_outs_amount: number
   by_category: CategorySummary[]
 }
 

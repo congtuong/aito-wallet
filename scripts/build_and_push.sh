@@ -43,10 +43,10 @@ fi
 
 # Configuration
 REGISTRY="congtuong"
-PLATFORMS="linux/amd64,linux/arm64"
+PLATFORMS="linux/amd64"
 
-log_info "Setting up Docker Buildx for multi-platform builds..."
-# Create a new builder that supports multi-platform builds if it doesn't exist, and switch to it
+log_info "Setting up Docker Buildx..."
+# Create a new builder if it doesn't exist, and switch to it
 if ! docker buildx inspect courtpay-builder &>/dev/null; then
     docker buildx create --name courtpay-builder --use
 else
@@ -57,7 +57,7 @@ docker buildx inspect --bootstrap
 # Check if user is logged into Docker Hub
 log_info "Make sure you are logged into Docker Hub (run 'docker login' if you haven't already)."
 
-log_info "Building and pushing multi-platform images (AMD64 & ARM64) to Docker Hub..."
+log_info "Building and pushing linux/amd64 images to Docker Hub..."
 
 services=("backend" "mcp" "agents" "nginx" "frontend")
 
@@ -70,4 +70,4 @@ for service in "${services[@]}"; do
         "./$service"
 done
 
-log_success "All production multi-platform images have been successfully built and pushed!"
+log_success "All production images have been successfully built and pushed!"

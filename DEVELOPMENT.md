@@ -103,8 +103,8 @@ Since the production server has limited capacity and cannot compile the Next.js 
 A push to `main` runs `.github/workflows/production.yml`:
 
 1. **Build** — a matrix job builds `backend`, `mcp`, `agents`, `nginx` and
-   `frontend` on GitHub's runners for `linux/amd64` and `linux/arm64`, using
-   the GitHub Actions build cache.
+   `frontend` on GitHub's runners for `linux/amd64`, using the GitHub Actions
+   build cache.
 2. **Push** — each image is pushed to Docker Hub twice:
    `congtuong/courtpay-<service>:<commit-sha>` (the deploy unit) and
    `:latest` (human convenience).

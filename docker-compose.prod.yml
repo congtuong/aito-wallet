@@ -3,6 +3,16 @@ name: courtpay
 networks:
   internal:
     internal: true
+    ipam:
+      config:
+        - subnet: ${COURTPAY_INTERNAL_SUBNET:-10.213.0.0/24}
+  # Declared explicitly so the stack never asks Docker's default address
+  # pools for a subnet. On a host with many networks those pools run out
+  # ("all predefined address pools have been fully subnetted").
+  default:
+    ipam:
+      config:
+        - subnet: ${COURTPAY_DEFAULT_SUBNET:-10.213.1.0/24}
 
 services:
   db:

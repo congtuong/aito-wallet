@@ -122,6 +122,18 @@ A push to `main` runs `.github/workflows/production.yml`:
 The production server never compiles anything; it only pulls the images built
 by the workflow.
 
+> [!NOTE]
+> `docker-compose.prod.yml` declares its two subnets explicitly
+> (`COURTPAY_INTERNAL_SUBNET` / `COURTPAY_DEFAULT_SUBNET`, defaults
+> `10.213.0.0/24` and `10.213.1.0/24`). Without this, Compose asks Docker's
+> shared default address pools for a subnet, which fails on hosts with many
+> networks: `all predefined address pools have been fully subnetted`.
+> If an old `courtpay_default` / `courtpay_internal` network exists with a
+> different subnet, remove it once (containers must be stopped):
+> `docker network rm courtpay_default courtpay_internal`, or prune only unused
+> networks with `docker network prune -f`. The deploy script already removes
+> an *empty* stale project network before `up`.
+
 Required repository secrets:
 
 | Secret | Purpose |

@@ -154,6 +154,14 @@ jobs:
           trap 'rm -rf "$DEPLOY_DIR"' EXIT
 
           cd "$DEPLOY_DIR"
+
+          # A failed earlier deploy can leave an empty project network with
+          # an incompatible subnet. This only removes it when no container
+          # is attached (Docker refuses otherwise), so it never disrupts a
+          # running stack.
+          docker network rm courtpay_default >/dev/null 2>&1 || true
+          docker network rm courtpay_internal >/dev/null 2>&1 || true
+
           docker compose -f docker-compose.prod.yml pull
           docker compose -f docker-compose.prod.yml up -d --no-build --wait
 

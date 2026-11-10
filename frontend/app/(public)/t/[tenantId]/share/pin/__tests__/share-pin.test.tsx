@@ -32,10 +32,10 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "share.legal": "By joining, you accept the group's records.",
         "share.missingLinkCta": "Back to home",
         "share.pin.eyebrow": "Sign in",
-        "share.pin.heading": "Enter your phone number and PIN",
+        "share.pin.heading": "Enter your phone or email and PIN",
         "share.pin.body":
-          "Use the phone number you gave your admin and the 6-digit PIN.",
-        "share.pin.phoneLabel": "Phone number",
+          "Use the phone number or email you gave your admin and the 6-digit PIN.",
+        "share.pin.phoneLabel": "Phone or email",
         "share.pin.phonePlaceholder": "Enter your phone number",
         "share.pin.memberIdLabel": "Member ID",
         "share.pin.memberIdPlaceholder": "Paste your member ID",
@@ -130,14 +130,14 @@ describe("/share/pin — ghost-PIN login", () => {
     render(<SharePinPage />);
     expect(screen.getByTestId("pin-phone")).toBeInTheDocument();
     expect(screen.getByTestId("pin-input")).toBeInTheDocument();
-    expect(screen.getByText("Phone number")).toBeInTheDocument();
+    expect(screen.getByText("Phone or email")).toBeInTheDocument();
     expect(screen.getByText("PIN")).toBeInTheDocument();
     expect(screen.getByTestId("pin-submit")).toBeDisabled();
   });
 
-  it("submits the phone and routes a ghost to account creation on 200", async () => {
-    // A ghost row has no account behind it (``user_id`` is null), so
-    // the PIN was only a way in — the next step is creating the account.
+  it("submits the phone and routes a ghost to the member portal on 200", async () => {
+    // A ghost row has no account behind it (``user_id`` is null). The
+    // PIN now lands them in the member portal; account creation is optional.
     mockGhostLogin.mockResolvedValueOnce({
       access_token: "AT",
       refresh_token: "RT",
@@ -166,16 +166,12 @@ describe("/share/pin — ghost-PIN login", () => {
       expect(mockSetTokens).toHaveBeenCalledWith("AT", "RT");
     });
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith(
-        "/register?share_token=URL-TOKEN&tenant_id=tenant-42",
-      );
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/share");
     });
-    expect(mockToastSuccess).toHaveBeenCalledWith(
-      "Signed in. Let's set up your account.",
-    );
+    expect(mockToastSuccess).toHaveBeenCalledWith("Welcome back.");
   });
 
-  it("routes a member who already has an account into the app", async () => {
+  it("routes a linked member to the share-portal router", async () => {
     // A linked member signs in with their PIN as the alternate auth —
     // there is no account to create.
     mockGhostLogin.mockResolvedValueOnce({
@@ -196,14 +192,14 @@ describe("/share/pin — ghost-PIN login", () => {
     fireEvent.click(screen.getByTestId("pin-submit"));
 
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/dashboard");
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/share");
     });
     expect(mockToastSuccess).toHaveBeenCalledWith("Welcome back.");
   });
 
-  it("stores the signed-in phone so the registration can pick it up", async () => {
-    // The phone is the merge key: the account the member creates must
-    // carry it, or the backend links a different row.
+  it("does not force a ghost into account creation", async () => {
+    // A ghost can use the member portal with their PIN. Account creation
+    // is optional, so the PIN flow must not write a registration claim.
     mockGhostLogin.mockResolvedValueOnce({
       access_token: "AT",
       refresh_token: "RT",
@@ -222,10 +218,9 @@ describe("/share/pin — ghost-PIN login", () => {
     fireEvent.click(screen.getByTestId("pin-submit"));
 
     await waitFor(() => {
-      expect(getPendingClaim()?.phone).toBe("0912345678");
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-42/share");
     });
-    expect(getPendingClaim()?.name).toBe("Bob");
-    expect(getPendingClaim()?.tenantId).toBe("tenant-42");
+    expect(getPendingClaim()).toBeNull();
   });
 
   it("falls back to localStorage share_token when URL omits it", async () => {

@@ -1,24 +1,26 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Check, ChevronRight, Loader2, Lock } from "lucide-react";
-import { Button } from "@/components/members/ui/button";
+import { Button, buttonVariants } from "@/components/members/ui/button";
 import { Label } from "@/components/settings/ui/label";
 import { PinInput } from "@/components/settings/ui/pin-input";
-import { Card, CardContent } from "@/components/cash-out/ui/card";
-import { EmptyState } from "@/components/members/ui/empty-state";
-import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
+import { InvitationShell } from "@/components/share/parts/InvitationShell";
+import { cn } from "@/components/parts/helpers/utils";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { tenantApi } from "@/components/settings/api/tenant";
-import { ApiError } from "@/lib/api";
+import { ApiError, memberApi } from "@/lib/api";
 import {
   clearShareToken,
   getShareToken,
   captureShareTokenFromUrl,
 } from "@/lib/helpers/share-token";
 import { useLocale } from "@/components/members/context/locale-context";
+import { isStaffRole } from "@/lib/helpers/roles";
+import type { MemberMeResponse } from "@/components/members/types/member";
 
 function ShareLandingInner() {
   const params = useParams();
@@ -29,7 +31,7 @@ function ShareLandingInner() {
   // Phase 09 — adaptive CTA. A visitor who already belongs to the group
   // the link points at goes straight to their dashboard instead of
   // forcing a register re-run.
-  const { user } = useAuth();
+  const { user, hasCheckedSession } = useAuth();
   const [isJoining, setIsJoining] = useState(false);
   // Some groups ask for an invite PIN before they let anyone in. The
   // backend says so; the field appears then.
@@ -63,50 +65,144 @@ function ShareLandingInner() {
   }, [user, tenantId]);
   const isReturningMember = isMember;
 
-  // Resolve the share token once on mount. The share landing is
-  // tenant-scoped (`/t/[tenantId]/share`), so `tenantId` is stable for the
-  // lifetime of this page — no need to re-run on every render.
+  // Members and ghosts use the share-page portal; staff use the management
+  // app. Resolve the role only for a signed-in member of this tenant.
+  const [membership, setMembership] = useState<MemberMeResponse | null>(null);
+  const [membershipLoading, setMembershipLoading] = useState(false);
+  useEffect(() => {
+    if (!user || !isMember) {
+      setMembership(null);
+      setMembershipLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setMembershipLoading(true);
+    memberApi
+      .me(tenantId)
+      .then((result) => {
+        if (!cancelled) setMembership(result);
+      })
+      .catch(() => {
+        if (!cancelled) setMembership(null);
+      })
+      .finally(() => {
+        if (!cancelled) setMembershipLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isMember, tenantId]);
+
+  const isPortalMember = Boolean(
+    membership &&
+      (membership.role === "member" || membership.role === "guest") &&
+      !isStaffRole(membership.role),
+  );
+
+  // Resolve the client-only inputs after mount.
   //
-  // First-visit recipients arrive with `?share_token=…` in the URL but an
-  // empty localStorage; without capturing the URL token the page would
-  // show the "missing link" EmptyState and the recipient could never
-  // join. `captureShareTokenFromUrl` writes the URL token to storage (and
-  // the cookie mirror) without stripping it from the address bar, so back /
-  // refresh / bookmark keep working.
+  // The share token lives in the URL, localStorage, or a cookie, and the
+  // auth session lives in localStorage — neither is visible to the server.
+  // Reading them during the first render made the server emit the
+  // "missing link" card while the client emitted the invitation, React
+  // abandoned hydration, and every button on the page went dead. So the
+  // first render is a neutral placeholder on both sides; this effect
+  // resolves the token and the display name, then the landing renders.
   //
-  // The token is held in state (not re-read from storage on click) so the
-  // "sign in with PIN" button works even when the visitor has no local
-  // storage mirror yet — the URL is the source of truth.
-  const urlShareToken = searchParams.get("share_token");
-  const [shareToken] = useState<string | null>(() => {
-    const captured = captureShareTokenFromUrl(tenantId, urlShareToken);
-    if (captured !== null) return captured;
-    const token = getShareToken(tenantId);
+  // `captureShareTokenFromUrl` mirrors the URL token to storage (and the
+  // cookie) without stripping it from the address bar, so back / refresh /
+  // bookmark keep working.
+  const [shareToken, setShareToken] = useState<string | null>(null);
+  const [tokenReady, setTokenReady] = useState(false);
+  const [tenantName, setTenantName] = useState<string | null>(null);
+  // Depend on the two query values, not the `searchParams` object: the
+  // router returns a fresh object per render, which would re-run the
+  // effect forever and re-consume the token.
+  const queryToken = searchParams.get("share_token");
+  const queryName = searchParams.get("name");
+
+  useEffect(() => {
+    setTokenReady(false);
+    setTenantName(queryName);
+
+    const captured = captureShareTokenFromUrl(tenantId, queryToken);
+    const token = captured ?? getShareToken(tenantId) ?? null;
     if (token === null) {
       clearShareToken(tenantId);
     }
-    return token;
-  });
+    setShareToken(token);
+    setTokenReady(true);
+  }, [tenantId, queryToken, queryName]);
+
   const hasToken = shareToken !== null;
   // Tenant name comes from the admin's copy-link button (?name=…). If the
   // recipient tampered or the link was hand-edited, fall back to a generic
-  // label. The brand panel is purely informational — a wrong label is
-  // acceptable for a marketing surface.
-  const tenantName = searchParams.get("name") ?? t("share.tenantFallback");
+  // label — the group identity is informational.
+  const displayName = tenantName ?? t("share.tenantFallback");
+
+  // Portal members always land on the persistent `/share/overview` layout,
+  // so every tab shares one shell (no remount/flicker between views).
+  useEffect(() => {
+    if (isPortalMember && membership) {
+      router.replace(`/t/${tenantId}/share/overview`);
+    }
+  }, [isPortalMember, membership, router, tenantId]);
+
+  // Neither the token nor the auth session is readable on the server, so
+  // hold the neutral placeholder until both have resolved on the client.
+  // This is also what keeps the server HTML and the first client render
+  // identical — the previous eager read broke hydration.
+  if (!tokenReady || !hasCheckedSession) {
+    return (
+      <InvitationShell minimal>
+        <div className="duo-glass flex items-center justify-center rounded-2xl py-16">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      </InvitationShell>
+    );
+  }
+
+  if (user && isMember && membershipLoading) {
+    return (
+      <InvitationShell minimal>
+        <div className="duo-glass flex items-center justify-center rounded-2xl py-16">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      </InvitationShell>
+    );
+  }
+
+  if (isPortalMember && membership) {
+    return (
+      <InvitationShell minimal>
+        <div className="duo-glass flex items-center justify-center rounded-2xl py-16">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      </InvitationShell>
+    );
+  }
 
   if (!hasToken) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center px-6">
-        <EmptyState
-          icon={<Lock className="h-10 w-10" />}
-          title={t("share.missingLink")}
-          body={t("share.missingLinkDesc")}
-          primaryCta={{
-            label: t("share.missingLinkCta"),
-            href: "/",
-          }}
-        />
-      </div>
+      <InvitationShell minimal>
+        <div className="duo-glass rounded-2xl p-6 text-center sm:p-7">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-lg font-bold tracking-tight text-foreground">
+            {t("share.missingLink")}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {t("share.missingLinkDesc")}
+          </p>
+          <Link
+            href="/"
+            className={cn(buttonVariants({ variant: "outline" }), "mt-5 h-10 w-full")}
+          >
+            {t("share.missingLinkCta")}
+          </Link>
+        </div>
+      </InvitationShell>
     );
   }
 
@@ -168,8 +264,8 @@ function ShareLandingInner() {
       share_token: shareToken,
       tenant_id: tenantId,
     });
-    if (tenantName && tenantName !== t("share.tenantFallback")) {
-      search.set("name", tenantName);
+    if (displayName !== t("share.tenantFallback")) {
+      search.set("name", displayName);
     }
     router.push(`/register?${search.toString()}`);
   };
@@ -193,107 +289,101 @@ function ShareLandingInner() {
     // PIN path is for existing members (ghost or real-user). Falls
     // through to /share/pin which gates on the same share_token.
     const search = new URLSearchParams({ share_token: shareToken });
-    if (tenantName && tenantName !== t("share.tenantFallback")) {
-      search.set("name", tenantName);
+    if (displayName !== t("share.tenantFallback")) {
+      search.set("name", displayName);
     }
     router.push(`/t/${tenantId}/share/pin?${search.toString()}`);
   };
 
   return (
-    <PublicSplitLayout
-      eyebrow={t("share.badmintonManagement")}
-      heading={t("share.title")}
-      body={t("share.subtitle")}
-      footer={tenantName}
-    >
-      <Card className="border-border shadow-md bg-card/80 backdrop-blur-xl rounded-lg overflow-hidden">
-        <CardContent className="p-4 lg:p-6 space-y-5">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">
-              {t("share.eyebrow")}
-            </p>
-            <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
-              {t("share.heading")}
-            </h2>
-            <p className="text-sm text-muted-foreground leading-relaxed">
+    <InvitationShell groupName={displayName}>
+      <div className="duo-glass rounded-3xl p-6 sm:p-7">
+        <div className="flex flex-col gap-1">
+          <h2 className="break-words text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl">
+            {isReturningMember
+              ? t("share.welcomeBack")
+              : t("share.heading")}
+          </h2>
+          {isReturningMember ? null : (
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
               {t("share.body")}
             </p>
-          </div>
+          )}
+        </div>
 
-          {needsPin ? (
-            <div className="space-y-2">
-              <Label htmlFor="share-invite-pin">
-                {t("share.pin.groupPinLabel")}
-              </Label>
-              <PinInput
-                id="share-invite-pin"
-                value={pin}
-                onValueChange={setPin}
-                placeholder="••••••"
-                autoComplete="off"
-                className="h-12 w-full max-w-[260px] font-mono text-center text-xl tracking-[0.45em] sm:flex-1"
-              />
+        {needsPin ? (
+          <div className="mt-5 space-y-2">
+            <Label htmlFor="share-invite-pin">
+              {t("share.pin.groupPinLabel")}
+            </Label>
+            <PinInput
+              id="share-invite-pin"
+              value={pin}
+              onValueChange={setPin}
+              placeholder="••••••"
+              autoComplete="off"
+              className="h-11 w-full font-mono text-center text-lg tracking-[0.4em]"
+            />
+          </div>
+        ) : null}
+
+        {/* The primary action adapts: new visitors join, returning staff
+            open the management shell. */}
+        <Button
+          type="button"
+          className="mt-5 h-11 w-full gap-2 rounded-lg text-sm font-semibold"
+          onClick={isReturningMember ? handleOpenDashboard : handleJoin}
+          disabled={isJoining}
+          data-testid={isReturningMember ? "open-dashboard-cta" : "join-cta"}
+        >
+          {isReturningMember ? t("share.ctaOpen") : t("share.cta")}
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+
+        {/* A visitor who is not signed in needs the other two ways in:
+            an existing ghost/member signs in with a PIN, an account
+            holder uses the ordinary login. */}
+        {user == null ? (
+          <div className="mt-4 space-y-3">
+            <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              <span>{t("share.or")}</span>
+              <span className="h-px flex-1 bg-border" />
             </div>
-          ) : null}
-
-          {/* Phase 09: primary CTA adapts. New visitors get the join flow;
-              returning members land straight on their dashboard. */}
-          <Button
-            type="button"
-            variant="primary-glow"
-            className="w-full h-12 gap-2 text-base font-medium rounded-lg"
-            onClick={isReturningMember ? handleOpenDashboard : handleJoin}
-            disabled={isJoining}
-            data-testid={isReturningMember ? "open-dashboard-cta" : "join-cta"}
-          >
-            {isReturningMember ? t("share.ctaOpen") : t("share.cta")}
-            <ChevronRight className="h-5 w-5" aria-hidden="true" />
-          </Button>
-
-          {/* The sign-in paths are for a visitor who is not signed in.
-              A signed-in member goes to their dashboard; a signed-in
-              visitor who does not belong to this group has no PIN here
-              and no use for the sign-in link — they join, above. */}
-          {user == null ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full h-11 text-sm font-medium rounded-xl"
-                onClick={handlePinSignIn}
-                data-testid="open-pin-cta"
-              >
-                {t("share.openPin")}
-              </Button>
-              {/* Someone who already has an account and no PIN has
-                  neither path above: the register endpoint cannot join
-                  them, and the PIN page has no PIN to check. Give them
-                  the ordinary way in — and bring them back here. */}
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full h-11 text-sm font-medium rounded-xl"
-                onClick={handleSignIn}
-                data-testid="open-login-cta"
-              >
-                {t("share.openLogin")}
-              </Button>
-            </>
-          ) : null}
-
-          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80 justify-center">
-            <Check className="h-3 w-3 text-primary" />
-            <span data-testid="share-saved-hint">
-              {t("share.savedOnDevice")}
-            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 w-full text-sm font-medium"
+              onClick={handlePinSignIn}
+              data-testid="open-pin-cta"
+            >
+              {t("share.openPin")}
+            </Button>
+            <button
+              type="button"
+              className="mx-auto block rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              onClick={handleSignIn}
+              data-testid="open-login-cta"
+            >
+              {t("share.openLogin")}
+            </button>
           </div>
+        ) : null}
 
-          <p className="text-center text-xs text-muted-foreground/80">
-            {t("share.legal")}
-          </p>
-        </CardContent>
-      </Card>
-    </PublicSplitLayout>
+        <div className="mt-5 flex items-start gap-2 border-t border-border/60 pt-4 text-[11px] leading-relaxed text-muted-foreground">
+          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <span data-testid="share-saved-hint">
+            {t("share.savedOnDevice")}
+          </span>
+        </div>
+      </div>
+
+      {isReturningMember ? null : (
+        <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">
+          {t("share.legal")}
+        </p>
+      )}
+    </InvitationShell>
   );
 }
 

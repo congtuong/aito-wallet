@@ -16,7 +16,7 @@ import { LockoutCountdown } from "@/components/share/LockoutCountdown";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { ApiError, authApi, setTokens } from "@/lib/api";
 import { getShareToken } from "@/lib/helpers/share-token";
-import { saveLastTenantId, savePendingClaim } from "@/lib/context/storage";
+import { saveLastTenantId } from "@/lib/context/storage";
 import { useLocale } from "@/components/members/context/locale-context";
 import { useGsapContext } from "@/lib/motion/gsap-context";
 import { D, E, PRESETS, STAGGER } from "@/lib/motion/tokens";
@@ -109,14 +109,17 @@ function SharePinInner() {
     event.preventDefault();
     const typedIdentifier = isLegacyLink ? memberId.trim() : phone.trim();
     if (pin.length !== 6 || !typedIdentifier) return;
+    const looksLikeEmail = !isLegacyLink && typedIdentifier.includes("@");
     setSubmitting(true);
     try {
       // Legacy per-member link → the identifier IS a member id. Otherwise
-      // it is the phone number the member gave the group.
+      // it is the phone number or email the member gave the group.
       const result = await authApi.ghostLogin(
         isLegacyLink
           ? { share_token: shareToken, member_id: typedIdentifier, pin }
-          : { share_token: shareToken, phone: typedIdentifier, pin },
+          : looksLikeEmail
+            ? { share_token: shareToken, email: typedIdentifier, pin }
+            : { share_token: shareToken, phone: typedIdentifier, pin },
       );
       // Persist tokens like the password login flow. The page never
       // reads them back — the global AuthProvider picks them up via
@@ -134,29 +137,11 @@ function SharePinInner() {
       // new account by phone. A member who already has an account is
       // signing in with their PIN as the alternate auth and goes straight
       // into the app, as before.
-      const isGhost = !result.user_id;
-      if (isGhost) {
-        // The pending claim carries the phone from the sign-in into the
-        // registration form. It lives in storage, not the URL — a phone
-        // number in the address bar leaks into browser history. The typed
-        // number wins; the server's copy is the fallback for the legacy
-        // link, where the member never typed one.
-        savePendingClaim({
-          phone:
-            (isLegacyLink ? null : typedIdentifier) ||
-            result.member_phone ||
-            null,
-          name: result.member_name ?? null,
-          tenantId,
-        });
-        toast.success(t("share.pin.toast.onboarding"));
-        router.push(
-          `/register?share_token=${encodeURIComponent(shareToken)}&tenant_id=${encodeURIComponent(tenantId)}`,
-        );
-      } else {
-        toast.success(t("share.pin.toast.success"));
-        router.push(`/t/${tenantId}/dashboard`);
-      }
+      // Both ghosts and linked members land on the share page. It renders
+      // the member portal for members/ghosts and the "Open dashboard"
+      // surface for staff — no forced account creation for a ghost.
+      toast.success(t("share.pin.toast.success"));
+      router.push(`/t/${tenantId}/share`);
     } catch (error) {
       const message =
         error instanceof ApiError
@@ -179,13 +164,13 @@ function SharePinInner() {
       body={t("share.subtitle")}
       footer={tenantName}
     >
-      <Card className="w-full border-border shadow-md bg-card/80 backdrop-blur-xl rounded-lg overflow-hidden">
+      <Card className="duo-glass w-full overflow-hidden rounded-[var(--duo-radius)]">
         <CardContent className="p-4 lg:p-6 space-y-5">
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">
               {t("share.pin.eyebrow")}
             </p>
-            <h2 className="text-2xl lg:text-3xl font-serif font-black tracking-tighter">
+            <h2 className="text-2xl lg:text-3xl font-black tracking-tight">
               {isLegacyLink
                 ? t("share.pin.legacyHeading")
                 : t("share.pin.heading")}
@@ -224,9 +209,9 @@ function SharePinInner() {
                 <Input
                   id="phone"
                   name="phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
+                  type="text"
+                  inputMode="text"
+                  autoComplete="username"
                   data-testid="pin-phone"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}

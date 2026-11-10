@@ -17,7 +17,7 @@ const mockList = jest.fn();
 const mockUser: { current: unknown } = { current: null };
 
 jest.mock("@/components/cash-out/context/auth", () => ({
-  useAuth: () => ({ user: mockUser.current }),
+  useAuth: () => ({ user: mockUser.current, hasCheckedSession: true }),
 }));
 
 jest.mock("@/components/settings/api/tenant", () => ({
@@ -35,6 +35,16 @@ jest.mock("@/lib/api", () => ({
     ) {
       super(message);
     }
+  },
+  memberApi: {
+    me: () =>
+      Promise.resolve({
+        id: "m-1",
+        tenant_id: "tenant-42",
+        user_id: "user-1",
+        name: "Admin",
+        role: "owner",
+      }),
   },
 }));
 
@@ -55,6 +65,7 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "share.body": "One tap to join.",
         "share.cta": "Join this group",
         "share.ctaOpen": "Open dashboard",
+        "share.or": "or",
         "share.openPin": "Sign in with PIN",
         "share.openLogin": "Already have an account? Sign in",
         "share.joined": "You are in the group",
@@ -78,14 +89,17 @@ jest.mock("next/navigation", () => ({
   useParams: () => ({ tenantId: "tenant-42" }),
 }));
 
-jest.mock("sonner", () => ({
-  toast: { error: jest.fn() },
+jest.mock("next/link", () => ({
+  __esModule: true,
+  default: ({ children, href, ...rest }: React.ComponentProps<"a">) => (
+    <a href={String(href)} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
-jest.mock("@/components/layouts/PublicSplitLayout", () => ({
-  PublicSplitLayout: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="public-split-layout">{children}</div>
-  ),
+jest.mock("sonner", () => ({
+  toast: { error: jest.fn() },
 }));
 
 import TenantSharePage from "../page";
@@ -116,7 +130,9 @@ describe("/share — landing page first-visit capture", () => {
     expect(
       screen.queryByText("This invitation link is missing"),
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId("public-split-layout")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Test Club" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("join-cta")).toBeInTheDocument();
   });
 
@@ -147,9 +163,8 @@ describe("/share — landing page first-visit capture", () => {
     expect(screen.getByTestId("open-login-cta")).toBeInTheDocument();
   });
 
-  it("sends a member straight to the dashboard", async () => {
-    // Being signed in is not being a member — the landing asks which
-    // groups they are in.
+  it("sends a staff member straight to the dashboard", async () => {
+    // Staff keep the management shell; members/ghosts use the portal.
     mockCapture.mockReturnValueOnce("URL-TOKEN");
     mockGet.mockReturnValueOnce(null);
     mockUser.current = { id: "user-1" };

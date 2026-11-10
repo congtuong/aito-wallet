@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mail, ShieldAlert } from "lucide-react";
 
 import { useCountdown } from "@/components/share/hooks/use-countdown";
@@ -61,9 +61,15 @@ export function LockoutCountdown({
   );
   const { seconds, expired } = useCountdown(deadline);
 
+  // `onExpire` is read through a ref so the effect depends on `expired` alone:
+  // an inline callback gets a new identity on every parent render, and
+  // depending on it would re-fire the callback while the clock sits at zero.
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
+
   useEffect(() => {
-    if (expired) onExpire?.();
-  }, [expired, onExpire]);
+    if (expired) onExpireRef.current?.();
+  }, [expired]);
 
   const ctaHref = adminContact
     ? adminContact.type === "email"

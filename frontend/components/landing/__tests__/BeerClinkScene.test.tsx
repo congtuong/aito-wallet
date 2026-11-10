@@ -11,6 +11,8 @@ import { describe, expect, it } from "bun:test";
 import { render } from "@testing-library/react";
 import { BeerClinkScene } from "../BeerClinkScene";
 
+const t = createTranslator("vi");
+
 describe("BeerClinkScene", () => {
   it("renders decorative authored SVG with arms, mugs, liquid, foam, spark, and droplets", () => {
     const { container } = render(<BeerClinkScene />);
@@ -46,7 +48,7 @@ describe("BeerClinkScene", () => {
     expect(container.querySelector(".beer-pop-explosion")).toBeInTheDocument();
     expect(container.querySelector(".beer-pop-splash")).toBeInTheDocument();
     expect(container.querySelector(".beer-pop-text")).toBeInTheDocument();
-    expect(container.textContent).toContain("DZÔ!!!!!");
+    expect(container.textContent).toContain(t("landing.celebration.cheers"));
   });
 
   it("produces unique SVG defs IDs between separate instances", () => {

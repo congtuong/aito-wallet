@@ -11,6 +11,8 @@ import { describe, expect, it } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
 import { LandingChapters, ProofChapter, proofBill, proofCosts, proofMembers } from "../LandingChapters";
 
+const t = createTranslator("vi");
+
 describe("LandingChapters", () => {
   it("renders centered BeerClinkScene and emotional social gathering copy", () => {
     const { container } = render(<ProofChapter />);
@@ -22,7 +24,7 @@ describe("LandingChapters", () => {
     // Message copy
     expect(screen.getByRole("heading", { name: /Một người ứng.*Cả hội cùng chia/ })).toBeInTheDocument();
     expect(screen.getByText("Công nợ rõ ràng, cuộc vui trọn vẹn.")).toBeInTheDocument();
-    expect(screen.getByText("Host ứng trước")).toBeInTheDocument();
+    expect(screen.getByText(t("landing.proof.upfront"))).toBeInTheDocument();
     expect(screen.getByText("Chia đúng phần")).toBeInTheDocument();
     expect(screen.getByText("Tan cuộc là xong")).toBeInTheDocument();
 

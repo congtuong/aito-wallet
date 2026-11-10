@@ -48,6 +48,7 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "auth.success.register": "Registered!",
         "auth.error.registerFailed": "Registration failed",
         "auth.error.emailTaken": "That email already has an account.",
+        "auth.error.emailDispatchFailed": "Could not send the email. Try again.",
         "auth.error.signInInstead": "Sign in instead",
         "auth.error.pinRequired": "PIN required",
         "auth.error.invalidShareToken": "Invalid share token",
@@ -120,6 +121,78 @@ async function fillStep1AndAdvance(
     });
   }
 }
+
+async function fillStep1(
+  name = "Bob",
+  email = "bob@example.com",
+  pwd = "goodpass123",
+) {
+  fireEvent.change(screen.getByTestId("register-name"), {
+    target: { value: name },
+  });
+  fireEvent.change(screen.getByTestId("register-email"), {
+    target: { value: email },
+  });
+  fireEvent.change(screen.getByTestId("register-password"), {
+    target: { value: pwd },
+  });
+  fireEvent.change(screen.getByTestId("register-confirm-password"), {
+    target: { value: pwd },
+  });
+  fireEvent.click(screen.getByTestId("register-submit"));
+}
+
+describe("/register — existing account and undeliverable codes", () => {
+  beforeEach(() => {
+    mockSendCode.mockReset();
+    mockVerifyCode.mockReset();
+    mockRouterPush.mockReset();
+    mockRouterRefresh.mockReset();
+  });
+
+  it("does not advance to the code step when the email already has an account", async () => {
+    // The backend answers 409 email_taken instead of pretending it sent a
+    // code; the form must say so and leave the person on step 1.
+    const { ApiError } = await import("@/lib/api");
+    mockSendCode.mockRejectedValueOnce(new ApiError(409, "email_taken"));
+
+    render(<RegisterPage />);
+    await fillStep1();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("register-email-taken")).toHaveTextContent(
+        "That email already has an account.",
+      );
+    });
+    expect(screen.queryByTestId("register-otp")).toBeNull();
+  });
+
+  it("reports a broker failure instead of waiting for a code", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mockSendCode.mockRejectedValueOnce(
+      new ApiError(503, "email_dispatch_failed"),
+    );
+
+    render(<RegisterPage />);
+    await fillStep1();
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("register-otp")).toBeNull();
+    });
+    expect(screen.getByTestId("register-submit")).toBeInTheDocument();
+  });
+
+  it("treats email_sent=false as a failed dispatch", async () => {
+    mockSendCode.mockResolvedValueOnce({ email_sent: false });
+
+    render(<RegisterPage />);
+    await fillStep1();
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("register-otp")).toBeNull();
+    });
+  });
+});
 
 describe("/register — share context (share_token + tenant_id)", () => {
   beforeEach(() => {

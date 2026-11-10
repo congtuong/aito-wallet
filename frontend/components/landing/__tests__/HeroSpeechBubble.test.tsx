@@ -11,23 +11,22 @@ import { describe, expect, it } from "bun:test";
 import { render } from "@testing-library/react";
 import { HeroSpeechBubble } from "../HeroSpeechBubble";
 
+const t = createTranslator("vi");
+
 describe("HeroSpeechBubble", () => {
   it("renders character speech bubble with correct text and accessibility label", () => {
     const { container } = render(<HeroSpeechBubble />);
 
     const bubble = container.querySelector(".hero-speech-bubble");
     expect(bubble).toBeInTheDocument();
-    expect(bubble).toHaveAttribute(
-      "aria-label",
-      "Lời thoại nhân vật: Ê tụi bây! Bill đòi nợ kìa"
-    );
+    expect(bubble).toHaveAttribute("aria-label", t("landing.speech.label"));
 
-    // Exact user-specified quote
-    expect(container.textContent).toContain("Ê tụi bây! Bill đòi nợ kìa");
+    // The bubble's quote comes from the dictionary, not a hard-coded string
+    expect(container.textContent).toContain(t("landing.speech.quote").replace(/[“”]/g, ""));
 
     // Badge and mini bill detail
-    expect(container.textContent).toContain("HÓA ĐƠN ĐÒI NỢ");
-    expect(container.textContent).toContain("Tổng bill đã chia");
+    expect(container.textContent).toContain(t("landing.speech.badge"));
+    expect(container.textContent).toContain(t("landing.speech.summary"));
     expect(container.textContent).toContain("8 người • Quét QR");
 
     // Pointer beak / speech tail SVG

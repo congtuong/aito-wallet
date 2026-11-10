@@ -33,6 +33,21 @@ import { D, E } from "@/lib/motion/tokens";
 const CODE_LENGTH = 6;
 const RESEND_COOLDOWN_SEC = 60;
 
+/** What a failed send-code request means for the wizard. */
+type DispatchFailure = "email_taken" | "dispatch_failed" | "rate_limited" | "other";
+
+function classifyDispatchFailure(
+  status: number,
+  message: string,
+): DispatchFailure {
+  if (status === 409 && message === "email_taken") return "email_taken";
+  if (status === 503 || message === "email_dispatch_failed") {
+    return "dispatch_failed";
+  }
+  if (status === 429) return "rate_limited";
+  return "other";
+}
+
 function RegisterPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -141,19 +156,33 @@ function RegisterPageInner() {
     }
     setIsSubmitting(true);
     try {
-      await sendCode({ email, name });
+      const dispatched = await sendCode({ email, name });
+      // "Queued" is the only state that earns the next step: a false here
+      // means the broker refused the job, so no code will ever arrive.
+      if (dispatched && dispatched.email_sent === false) {
+        toast.error(t("auth.error.emailDispatchFailed"));
+        return;
+      }
       setResendCooldown(RESEND_COOLDOWN_SEC);
       setStep("code");
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
-      if (status === 429) {
-        toast.error(t("auth.verify.tooManyRequests"));
-      } else {
-        const message =
-          error instanceof Error
-            ? error.message
-            : t("auth.error.registerFailed");
-        toast.error(message);
+      const message = error instanceof Error ? error.message : "";
+      switch (classifyDispatchFailure(status, message)) {
+        case "email_taken":
+          // The account exists. Stay on step 1 with the sign-in path
+          // instead of showing a code field that cannot be satisfied.
+          setEmailTaken(true);
+          toast.error(t("auth.error.emailTaken"));
+          break;
+        case "dispatch_failed":
+          toast.error(t("auth.error.emailDispatchFailed"));
+          break;
+        case "rate_limited":
+          toast.error(t("auth.verify.tooManyRequests"));
+          break;
+        default:
+          toast.error(message || t("auth.error.registerFailed"));
       }
     } finally {
       setIsSubmitting(false);
@@ -235,12 +264,25 @@ function RegisterPageInner() {
     if (resendCooldown > 0) return;
     setIsSubmitting(true);
     try {
-      await sendCode({ email, name });
+      const dispatched = await sendCode({ email, name });
+      if (dispatched && dispatched.email_sent === false) {
+        toast.error(t("auth.error.emailDispatchFailed"));
+        return;
+      }
       setResendCooldown(RESEND_COOLDOWN_SEC);
       toast.success(t("auth.verify.resent"));
       setCode("");
-    } catch {
-      toast.error(t("auth.verify.resendFailed"));
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      const message = error instanceof Error ? error.message : "";
+      if (classifyDispatchFailure(status, message) === "email_taken") {
+        setStep("form");
+        setCode("");
+        setEmailTaken(true);
+        toast.error(t("auth.error.emailTaken"));
+      } else {
+        toast.error(t("auth.verify.resendFailed"));
+      }
     } finally {
       setIsSubmitting(false);
     }

@@ -12,14 +12,27 @@ import { render, screen, within } from "@testing-library/react";
 import { HandoffChatPanel, handoffBill, handoffMembers } from "../HandoffChatPanel";
 import { formatVnd } from "@/lib/api";
 
+const t = createTranslator("vi");
+
 describe("HandoffChatPanel", () => {
   it("shows the host bill and requests only one member's share", () => {
     const { container } = render(<HandoffChatPanel />);
     expect(screen.getByText("CourtPay Bot")).toBeInTheDocument();
     expect(screen.queryByText("Minh họa")).not.toBeInTheDocument();
-    expect(screen.getByText(`Host đã ứng ${formatVnd(handoffBill.total)}`)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        t("landing.chat.hostAmount", { amount: formatVnd(handoffBill.total) }),
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText("Chia đều cho 8 người")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: `Mã QR phần tiền của Minh ${formatVnd(handoffBill.share)}` })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: t("landing.chat.qrLabel", {
+          name: "Minh",
+          amount: formatVnd(handoffBill.share),
+        }),
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Mình chuyển rồi nhé")).toBeInTheDocument();
     expect(screen.getByText(`Đã nhận ${formatVnd(handoffBill.share)} từ Minh`)).toBeInTheDocument();
     const rotor = container.querySelector(".handoff-rotor");

@@ -4,6 +4,8 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/cash-out/context/auth";
+import { ApiError } from "@/lib/api";
+import { savePendingVerification } from "@/lib/context/storage";
 import { Button } from "@/components/members/ui/button";
 import { Input } from "@/components/settings/ui/input";
 import { Label } from "@/components/settings/ui/label";
@@ -57,6 +59,19 @@ function LoginForm() {
       router.refresh();
       router.push(safeNext);
     } catch (error) {
+      // The account exists but the address was never confirmed. Sending
+      // the person to the verification step — with the password they just
+      // typed — turns a dead end into the next step.
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        error.message === "email_not_verified"
+      ) {
+        savePendingVerification({ email, password });
+        toast.error(t("auth.error.emailNotVerified"));
+        router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+        return;
+      }
       const message =
         error instanceof Error ? error.message : t("auth.error.loginFailed");
       toast.error(message);

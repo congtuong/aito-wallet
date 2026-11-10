@@ -108,7 +108,9 @@ describe("LandingView Section 3 Handoff", () => {
     expect(handoffStage).toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: /Bạn ứng trước.*CourtPay lo.*phần còn lại/ })).toBeInTheDocument();
-    expect(screen.getByText("Một bill chung. Mỗi người một phần.")).toBeInTheDocument();
+    expect(
+      screen.getByText(createTranslator("vi")("landing.handoff.intro")),
+    ).toBeInTheDocument();
     expect(container.querySelectorAll(".handoff-ripple")).toHaveLength(2);
 
     // HandoffChatPanel is mounted inside Section 3

@@ -2,10 +2,52 @@ import asyncio
 import os
 import uuid
 
+# The API answers one envelope: {"ok": true, "data": …} on success and
+# {"ok": false, "error": {code, message, fields}} on failure. Tests read the
+# *client-visible payload*, not the transport shape, so ``Response.json`` is
+# unwrapped here once: success tests see the payload object, error tests see
+# the legacy ``{"detail": <code>}`` shape they already assert on. The wire
+# format itself is pinned by ``tests/test_api_envelope.py`` via ``raw_json``.
+import httpx as _httpx
 import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.types import UserDefinedType
+
+_original_response_json = _httpx.Response.json
+
+
+def _envelope_aware_json(self):
+    payload = _original_response_json(self)
+    if isinstance(payload, dict) and "ok" in payload:
+        if payload.get("ok") is True:
+            return payload.get("data")
+        error = payload.get("error") or {}
+        return {"detail": error.get("code"), **error}
+    return payload
+
+
+_httpx.Response.json = _envelope_aware_json  # type: ignore[method-assign]
+
+
+def raw_json(response):
+    """The body exactly as it went over the wire (envelope included)."""
+    return _original_response_json(response)
+
+
+def api_data(response):
+    """The ``data`` of the envelope; asserts the response succeeded."""
+    payload = raw_json(response)
+    assert payload.get("ok") is True, payload
+    return payload["data"]
+
+
+def api_error(response):
+    """The ``error`` object of the envelope; asserts the response failed."""
+    payload = raw_json(response)
+    assert payload.get("ok") is False, payload
+    return payload["error"]
+
 
 # Set required environment variables for testing BEFORE importing app modules.
 # Secrets must satisfy Field(min_length=32) in app.config.Settings.
@@ -70,9 +112,10 @@ class _TestSettings:
 # Replace the settings object
 courtpay.config.settings = _TestSettings()
 
-from courtpay.models.base import Base
 import sqlalchemy as sa
 from sqlalchemy import JSON
+
+from courtpay.models.base import Base
 
 
 # Custom UUID type for SQLite compatibility
@@ -152,10 +195,13 @@ TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=F
 
 
 # Import model classes for fixtures
+from datetime import UTC
+
+from httpx import AsyncClient
+
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
-from httpx import AsyncClient
 
 
 @pytest.fixture(scope="session")
@@ -250,15 +296,17 @@ def db_override(db_session: AsyncSession):
 @pytest_asyncio.fixture
 async def async_client(db_session: AsyncSession):
     """Create an async HTTP client for testing the FastAPI app."""
-    from httpx import AsyncClient, ASGITransport
-    from courtpay.main import app
-    from courtpay.database import get_db
-    from courtpay.shared.dependencies import get_current_user as shared_get_current_user
-    from courtpay.models.user import User
-    from courtpay.shared.repository import SQLAlchemyRepository
     from typing import Annotated
+
     from fastapi import Depends, HTTPException, status
-    from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+    from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+    from httpx import ASGITransport, AsyncClient
+
+    from courtpay.database import get_db
+    from courtpay.main import app
+    from courtpay.models.user import User
+    from courtpay.shared.dependencies import get_current_user as shared_get_current_user
+    from courtpay.shared.repository import SQLAlchemyRepository
 
     # Override the database dependency to use test session
     async def override_get_db():
@@ -273,8 +321,9 @@ async def async_client(db_session: AsyncSession):
         credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
     ) -> User:
         """Extract and validate user from JWT token using Bearer scheme."""
-        from courtpay.auth.jwt import verify_token
         import uuid
+
+        from courtpay.auth.jwt import verify_token
 
         try:
             payload = verify_token(credentials.credentials)
@@ -318,7 +367,7 @@ def make_uuid() -> str:
 @pytest_asyncio.fixture
 async def test_user(db_session: AsyncSession) -> User:
     """Create a test user"""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     user = User(
         id=uuid.uuid4(),
@@ -328,7 +377,7 @@ async def test_user(db_session: AsyncSession) -> User:
         phone="0901234567",
         # Mark verified so write-path tests (create_event, cast_vote)
         # clear the ``requires_verified_email`` gate.
-        email_verified_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        email_verified_at=datetime.now(UTC).replace(tzinfo=None),
     )
     db_session.add(user)
     await db_session.commit()
@@ -440,7 +489,7 @@ async def register_user_via_api(
     if monkeypatch is not None:
 
         async def noop_send_email(self, *, to_email, name, code):
-            return None
+            return True
 
         monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
         monkeypatch.setattr(
@@ -504,8 +553,8 @@ async def verified_admin_user_headers(
     update_tenant). The first tenant is created via the service so the
     owner's TenantMember carries the owner role.
     """
-    from courtpay.services.tenants.service import TenantService
     from courtpay.auth.jwt import verify_token
+    from courtpay.services.tenants.service import TenantService
 
     token_str = verified_user_headers["Authorization"].split(" ", 1)[1]
     payload = verify_token(token_str)

@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/members/ui/button";
 import { EmptyState } from "@/components/members/ui/empty-state";
 import { formatVnd } from "@/lib/api";
+import { useLocale } from "@/components/members/context/locale-context";
 
 export interface SettleDebtPanelItem {
   key: string;
@@ -40,6 +41,7 @@ export function SettleDebtPanel({
   emptyTitle,
   emptyBody,
 }: SettleDebtPanelProps) {
+  const { t } = useLocale();
   const empty = items.length === 0;
   const toneClasses = {
     destructive: {
@@ -71,7 +73,12 @@ export function SettleDebtPanel({
               {empty ? "—" : formatVnd(total)}
             </p>
  <p className="text-xs font-medium text-muted-foreground">
-              {items.length} {items.length === 1 ? "entry" : "entries"}
+              {items.length}{" "}
+              {t(
+                items.length === 1
+                  ? "debts.settleAll.entryOne"
+                  : "debts.settleAll.entries",
+              )}
             </p>
           </div>
         </div>
@@ -87,7 +94,7 @@ export function SettleDebtPanel({
           items.map((it) => (
             <div
               key={it.key}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 hover:border-primary/40 transition-colors"
+              className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-primary/40 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div
@@ -100,7 +107,7 @@ export function SettleDebtPanel({
                   <p className="text-xs text-muted-foreground">{it.meta}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
                 <p
                   className={`font-semibold tabular-nums ${toneClasses.amount}`}
                 >

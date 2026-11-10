@@ -93,7 +93,7 @@ export function CashOutSettlementsCard({
                     variant="outline"
                     className={`text-[10px] h-4 py-0 rounded-sm ${getCashOutTransferStatusColor(transfer.status)}`}
                   >
-                    {transfer.status}
+                    {t(`finance.status.transfer.${transfer.status}`)}
                   </Badge>
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-3">

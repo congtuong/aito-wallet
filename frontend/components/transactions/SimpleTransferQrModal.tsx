@@ -9,7 +9,7 @@ import { formatVnd, paymentApi } from "@/lib/api";
 import { isMissingBankConfigError } from "@/components/transactions/helpers/qr-bank-config";
 import { useLocale } from "@/components/members/context/locale-context";
 
-interface SimpleTransferQrModalProps {
+export interface SimpleTransferQrModalProps {
   tenantId: string;
   transferId: string;
   amount: number;

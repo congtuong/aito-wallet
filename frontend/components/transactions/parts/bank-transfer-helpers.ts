@@ -1,24 +1,5 @@
-import type { MemberResponse } from "@/components/members/types/member";
-
-export function getMemberName(
-  members: MemberResponse[],
-  memberId: string | null,
-): string {
-  if (!memberId) return "Unknown";
-  return members.find((member) => member.id === memberId)?.name ?? memberId;
-}
-
-export function getStatusVariant(status: string) {
-  switch (status) {
-    case "completed":
-      return "secondary";
-    case "verified":
-      return "secondary";
-    case "progressing":
-      return "default";
-    case "rejected":
-      return "destructive";
-    default:
-      return "outline";
-  }
-}
+// The member-name and status-variant helpers are owned by
+// `transaction-history-helpers.ts` — they are re-exported here so the
+// bank-transfer code keeps one import path. A second copy would let the
+// two diverge, which is exactly what the shared helper exists to stop.
+export { getMemberName, getStatusVariant } from "./transaction-history-helpers";

@@ -107,12 +107,14 @@ export function ActivityTab({ s }: Props) {
     return (
       <ActivityAllView
         t={t}
+        intlLocale={s.intlLocale}
         filters={filters}
         counts={totals}
         totalCount={totalCount}
         last24h={last24h}
         active={filter}
         onChange={setFilter}
+        recent={s.activities.items.slice(0, 6)}
       />
     );
   }

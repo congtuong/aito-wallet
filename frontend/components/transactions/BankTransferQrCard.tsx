@@ -103,7 +103,7 @@ async function rejectTransferPayment(
   }
 }
 
-interface BankTransferQrCardProps {
+export interface BankTransferQrCardProps {
   tenantId: string;
   members: MemberResponse[];
   transfers: TransferResponse[];

@@ -55,7 +55,12 @@ export function SettlementBatchSummary({
           <span className="font-bold text-primary">{formatVnd(batch.remaining_amount)}</span>
         </div>
         <div className="text-xs text-muted-foreground">
-          {batch.transfer_count} {t('notifications.actions.settlement.transfers')}
+          {batch.transfer_count}{' '}
+          {t(
+            batch.transfer_count === 1
+              ? 'notifications.actions.settlement.transferOne'
+              : 'notifications.actions.settlement.transfers',
+          )}
         </div>
       </div>
     </>

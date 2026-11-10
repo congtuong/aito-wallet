@@ -1,6 +1,9 @@
 "use client";
 
-import { useLocale } from "@/components/members/context/locale-context";
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { D, E } from "@/lib/motion/tokens";
+import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
 
 export interface FinanceTab {
   value: string;
@@ -15,26 +18,71 @@ interface Props {
 
 // Tab pill switcher. Stays presentational; navigation + state live in the
 // parent page (URL-sync via router.replace).
+//
+// Duo gesture: one glass pill moves between the tabs (GSAP transform) instead
+// of each tab painting its own background. Width is set once per switch — a
+// width *tween* would re-lay out the track on every frame.
 export function FinanceTabs({ activeTab, tabs, onTabChange }: Props) {
-  const { t } = useLocale();
+  const reduced = usePrefersReducedMotion();
+  const pillRef = useRef<HTMLDivElement>(null);
+  const buttonsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const pill = pillRef.current;
+    const button = buttonsRef.current[activeTab];
+    if (!pill || !button) return;
+
+    const place = () => {
+      const x = button.offsetLeft;
+      const width = button.offsetWidth;
+      if (reduced) {
+        gsap.set(pill, { x, width, opacity: 1 });
+        return;
+      }
+      gsap.set(pill, { width, opacity: 1 });
+      gsap.to(pill, {
+        x,
+        duration: D.base,
+        ease: E.quint,
+        overwrite: "auto",
+      });
+    };
+
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [activeTab, reduced, tabs.length]);
+
   return (
     <div className="mb-4">
       <div className="w-full overflow-x-auto pb-2">
-        <div className="bg-muted p-1 rounded-lg h-auto flex w-max md:w-auto">
-          {tabs.map(({ value, label }) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onTabChange(value)}
-              className={`rounded-md px-4 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
-                activeTab === value
-                  ? "bg-card text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="duo-glass-strong relative flex h-auto w-max rounded-lg p-1 md:w-auto">
+          <div
+            ref={pillRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-1 left-0 top-1 rounded-md bg-primary opacity-0 shadow-glow-primary"
+          />
+          {tabs.map(({ value, label }) => {
+            const active = activeTab === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                ref={(el) => {
+                  buttonsRef.current[value] = el;
+                }}
+                onClick={() => onTabChange(value)}
+                aria-pressed={active}
+                className={`relative z-10 rounded-md px-4 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
+                  active
+                    ? "text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

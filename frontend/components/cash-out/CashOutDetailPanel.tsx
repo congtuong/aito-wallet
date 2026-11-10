@@ -34,18 +34,21 @@ import { CashOutLineItemsCard } from "./parts/CashOutLineItemsCard";
 import { CashOutParticipantsCard } from "./parts/CashOutParticipantsCard";
 import { CashOutSettlementsCard } from "./parts/CashOutSettlementsCard";
 import { CashOutManagementCard } from "./parts/CashOutManagementCard";
+import { CashOutApprovalCard } from "./parts/CashOutApprovalCard";
 import { CashOutNotesCard } from "./parts/CashOutNotesCard";
 import { CashOutTransferOwnershipDialog } from "./parts/CashOutTransferOwnershipDialog";
 import { CashOutTransferQrDialog } from "./parts/CashOutTransferQrDialog";
 import { findCashOutMemberName } from "./parts/cash-out-detail-helpers";
 import {
   addCashOutNoteAction,
+  approveCashOutAction,
   approveCashOutTransferAction,
   cancelCashOutAction,
   closeCashOutAction,
   deleteCashOutAction,
   deleteCashOutNoteAction,
   refreshCashOutDetail,
+  rejectCashOutAction,
   rejectCashOutTransferAction,
   transferCashOutOwnershipAction,
   type CashOutDetailActionDeps,
@@ -229,6 +232,19 @@ export function CashOutDetailPanel({
                 getMemberName={getMemberName}
                 t={t}
               />
+
+              {/* Participant approvals (pending cash-outs only) */}
+              {cashOut.status === "pending_approval" && (
+                <CashOutApprovalCard
+                  cashOut={cashOut}
+                  currentTenantMember={currentTenantMember}
+                  isActionLoading={isActionLoading}
+                  getMemberName={getMemberName}
+                  onApprove={() => approveCashOutAction(actionDeps)}
+                  onReject={() => rejectCashOutAction(actionDeps)}
+                  t={t}
+                />
+              )}
 
               {/* Line Items */}
               {cashOut.line_items && cashOut.line_items.length > 0 && (

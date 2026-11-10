@@ -77,11 +77,66 @@ export function refreshCashOutDetail(
   deps.onChanged?.();
 }
 
+export async function approveCashOutAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
+  if (
+    !cashOut ||
+    cashOut.status !== "pending_approval" ||
+    !currentTenantMember
+  )
+    return;
+
+  deps.setIsActionLoading(true);
+  try {
+    const updated = await cashOutApi.approve(tenantId, cashOut.id);
+    deps.setCashOut(updated);
+    toast.success(t("cashOut.detail.toast.voteApproveSuccess"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.voteApproveFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
+export async function rejectCashOutAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
+  if (
+    !cashOut ||
+    cashOut.status !== "pending_approval" ||
+    !currentTenantMember
+  )
+    return;
+
+  deps.setIsActionLoading(true);
+  try {
+    const updated = await cashOutApi.reject(tenantId, cashOut.id);
+    deps.setCashOut(updated);
+    toast.success(t("cashOut.detail.toast.voteRejectSuccess"));
+    onChanged?.();
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.voteRejectFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
 export async function closeCashOutAction(
   deps: CashOutDetailActionDeps,
 ): Promise<void> {
   const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
-  if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
+  if (
+    !cashOut ||
+    !["pending_approval", "open"].includes(cashOut.status) ||
+    !currentTenantMember
+  )
+    return;
 
   deps.setIsActionLoading(true);
   try {
@@ -101,7 +156,12 @@ export async function cancelCashOutAction(
   deps: CashOutDetailActionDeps,
 ): Promise<void> {
   const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
-  if (!cashOut || cashOut.status !== "closed" || !currentTenantMember) return;
+  if (
+    !cashOut ||
+    !["pending_approval", "open", "closed"].includes(cashOut.status) ||
+    !currentTenantMember
+  )
+    return;
 
   deps.setIsActionLoading(true);
   try {
@@ -122,7 +182,12 @@ export async function deleteCashOutAction(
 ): Promise<void> {
   const { cashOut, currentTenantMember, tenantId, t, onChanged, onClose } =
     deps;
-  if (!cashOut || cashOut.status !== "open" || !currentTenantMember) return;
+  if (
+    !cashOut ||
+    !["pending_approval", "open"].includes(cashOut.status) ||
+    !currentTenantMember
+  )
+    return;
 
   const pendingCount = deps.transfers.filter(
     (tr) => tr.status === "pending" || tr.status === "progressing",

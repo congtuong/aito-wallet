@@ -29,7 +29,7 @@ function getSettlementQrState(qrResponse: SettlementQrResponse | null) {
   };
 }
 
-interface SettlementQrModalProps {
+export interface SettlementQrModalProps {
   tenantId: string;
   toMemberId: string;
   toMemberName: string;

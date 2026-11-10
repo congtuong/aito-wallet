@@ -15,6 +15,7 @@ import type { BankConfigResponse } from "@/components/transactions/types/bank-co
 import type { MemberResponse } from "@/components/members/types/member";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 import { getMemberName } from "./bank-transfer-helpers";
+import { useLocale } from "@/components/members/context/locale-context";
 
 export interface PendingTransferSelectProps {
   members: MemberResponse[];
@@ -94,22 +95,24 @@ export function ReceivingAccountSelect({
   selectedBankConfigId,
   onSelectBankConfig,
 }: ReceivingAccountSelectProps) {
+  const { t } = useLocale()
+
   return (
     <div className="space-y-2">
-      <Label htmlFor="bankConfig">Receiving account</Label>
+      <Label htmlFor="bankConfig">{t('transfer.account.receiving')}</Label>
       <Select
         value={selectedBankConfigId ?? ""}
         onValueChange={(value) => onSelectBankConfig(value || null)}
       >
         <SelectTrigger id="bankConfig">
-          <SelectValue placeholder="Personal account" />
+          <SelectValue placeholder={t('transfer.account.personal')} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="">Personal account</SelectItem>
+          <SelectItem value="">{t('transfer.account.personal')}</SelectItem>
           {bankConfigs.map((config) => (
             <SelectItem key={config.id} value={config.id}>
               {config.bank_short_name} - {config.bank_account_number}
-              {config.is_default && " (Default)"}
+              {config.is_default && ` (${t('transfer.account.default')})`}
               {config.label && ` - ${config.label}`}
             </SelectItem>
           ))}

@@ -12,6 +12,7 @@ export interface NotificationAction {
 
 export interface NotificationMetadata {
   actions?: NotificationAction[]
+  batch_id?: string
   [key: string]: unknown
 }
 

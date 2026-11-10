@@ -88,19 +88,10 @@ export interface FinanceTabState {
   };
 }
 
-function getTransferStatusColor(status: string) {
-  switch (status) {
-    case "pending":
-      return "bg-accent/10 text-accent border-accent/20";
-    case "progressing":
-      return "bg-primary/10 text-primary border-primary/20";
-    case "completed":
-      return "bg-accent/10 text-accent border-accent/20";
-    case "rejected":
-      return "bg-destructive/10 text-destructive border-destructive/20";
-    default:
-      return "bg-muted/50 text-muted-foreground border-border";
-  }
+// Thin wrapper over the shared finance status helper's transfer tone, so the
+// transfer icon and the transfer badge render the same colour.
+export function getTransferStatusColor(status: string) {
+  return statusTone(status, "transfer");
 }
 
 // Compact summary row: count + total — gives the user a quick read of what
@@ -150,7 +141,9 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
       (acc, e) => acc + (e?.total_amount || 0),
       0,
     );
-    const open = expenses.items.filter((e) => e?.status === "open").length;
+    const open = expenses.items.filter(
+      (e) => e?.status === "open" || e?.status === "pending_approval",
+    ).length;
     return { total, open, count: expenses.items.length };
   }, [expenses.items]);
 
@@ -217,7 +210,7 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
                         variant="outline"
                         className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
                       >
-                        {statusLabel(expense?.status, "cashout")}
+                        {statusLabel(expense?.status, "cashout", t)}
                       </Badge>
                     </div>
                   </div>
@@ -310,7 +303,7 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
                         variant="outline"
                         className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
                       >
-                        {statusLabel(payment?.status, "payment")}
+                        {statusLabel(payment?.status, "payment", t)}
                       </Badge>
                     </div>
                     {currentMember?.role &&
@@ -408,7 +401,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                       </p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}>
-                          {statusLabel(transfer?.status, "transfer")}
+                          {statusLabel(transfer?.status, "transfer", t)}
                         </Badge>
                         <p className="text-xs text-muted-foreground truncate max-w-[160px]">
                           {transfer?.description ||
@@ -557,11 +550,11 @@ export function HistoryView({ s }: { s: FinanceTabState }) {
                           variant="outline"
                           className="rounded-md capitalize"
                         >
-                          {statusLabel(activity?.action, "activity")}
+                          {statusLabel(activity?.action, "activity", t)}
                         </Badge>
                       </td>
                       <td className="px-4 py-2 font-medium capitalize">
-                        {activityEntityLabel(activity?.entity_type)}
+                        {activityEntityLabel(activity?.entity_type, t)}
                       </td>
                       <td className="px-4 py-2 text-muted-foreground">
                         {activity?.member_name || activity?.member_id || t("finance.audit.system")}
@@ -599,6 +592,3 @@ export function HistoryView({ s }: { s: FinanceTabState }) {
     </div>
   );
 }
-
-// Re-export the local color helper so callers don't need to redefine it.
-export { getTransferStatusColor };

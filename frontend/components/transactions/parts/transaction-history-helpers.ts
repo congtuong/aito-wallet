@@ -1,3 +1,4 @@
+import { statusVariant } from "@/components/finance/helpers/finance-status";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { PaymentResponse } from "@/components/transactions/types/payment";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
@@ -29,17 +30,14 @@ export const getMemberName = (
   return members.find((member) => member.id === memberId)?.name ?? memberId;
 };
 
-export const getStatusVariant = (status: string): "secondary" | "destructive" | "outline" => {
-  switch (status) {
-    case "verified":
-    case "completed":
-      return "secondary";
-    case "rejected":
-      return "destructive";
-    default:
-      return "outline";
-  }
-};
+/**
+ * The badge variant for a raw status. The mapping belongs to the shared
+ * finance status helper, so a table cell and a badge never disagree.
+ */
+export const getStatusVariant = (
+  status: string,
+): "secondary" | "destructive" | "outline" =>
+  statusVariant(status, "transfer") as "secondary" | "destructive" | "outline";
 
 export const mergeTransactions = (
   payments: PaymentResponse[],

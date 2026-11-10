@@ -36,13 +36,26 @@ export function CashOutManagementCard({
   onDelete,
   t,
 }: CashOutManagementCardProps) {
+  const isPending = cashOut.status === "pending_approval";
   const isOpen = cashOut.status === "open";
+  const isActive = isPending || isOpen;
   const isClosed = cashOut.status === "closed";
   const canEdit =
     currentTenantMember &&
     (cashOut.paid_by === currentTenantMember.id ||
       currentTenantMember.role === "owner" ||
       currentTenantMember.role === "admin");
+  const isAdminOrOwner =
+    currentTenantMember?.role === "owner" ||
+    currentTenantMember?.role === "admin";
+  // Legacy open cash-outs keep the direct close path. A pending one closes
+  // only through the override (admin) or the strict-majority vote.
+  const canCloseNow =
+    canEdit &&
+    (isOpen ||
+      isAdminOrOwner ||
+      (cashOut.approvals_required > 0 &&
+        cashOut.approvals_count >= cashOut.approvals_required));
   const canTransferOwnership =
     currentTenantMember &&
     (cashOut.paid_by === currentTenantMember.id ||
@@ -66,7 +79,7 @@ export function CashOutManagementCard({
             {t("cashOut.detail.transferOwnership")}
           </Button>
         )}
-        {isOpen ? (
+        {isActive ? (
           <>
             {canEdit && (
               <Button
@@ -78,7 +91,7 @@ export function CashOutManagementCard({
                 {t("cashOut.detail.editDetails")}
               </Button>
             )}
-            {canEdit && (
+            {canCloseNow && (
               <Button
                 onClick={onCloseCashOut}
                 disabled={isActionLoading}
@@ -105,6 +118,21 @@ export function CashOutManagementCard({
                   <Trash2 className="mr-2 h-4 w-4" />
                 )}
                 {t("cashOut.detail.deleteAction")}
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                onClick={onCancelCashOut}
+                disabled={isActionLoading}
+                variant="outline"
+                className="w-full h-9 rounded-lg"
+              >
+                {isActionLoading ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <XCircle className="mr-2 h-4 w-4" />
+                )}
+                {t("cashOut.detail.cancelAction")}
               </Button>
             )}
           </>

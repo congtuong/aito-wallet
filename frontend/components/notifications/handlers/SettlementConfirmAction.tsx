@@ -25,8 +25,12 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
   const [partialAmount, setPartialAmount] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const batchId = notification.notif_metadata?.batch_id as string | undefined;
+  const batchId = notification.notif_metadata?.batch_id;
   const tenantId = notification.tenant_id;
+  // `onActionComplete` is a new function on every parent render, so the
+  // paid-state effect below must fire at most once per notification — or a
+  // refresh of the notification list would loop forever.
+  const reportedPaidRef = useRef(false);
 
   useEffect(() => {
     if (!batchId) return;
@@ -60,6 +64,16 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
     return () => ctx.revert();
   }), [isLoading]);
 
+  // The already-paid state is terminal: report completion once the batch is
+  // known to be paid, so the notification is marked as handled instead of
+  // staying actionable-looking.
+  const isPaid = batch?.status === 'paid';
+  useEffect(() => {
+    if (!isPaid || reportedPaidRef.current) return;
+    reportedPaidRef.current = true;
+    onActionComplete(notification.id);
+  }, [isPaid, notification.id, onActionComplete]);
+
   const handleConfirm = useCallback(async (amount: number) => {
     if (!batchId) return;
     setIsConfirming(true);
@@ -82,8 +96,6 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
   }
 
   if (!batch) return null;
-
-  const isPaid = batch.status === 'paid';
 
   return (
     <div ref={containerRef} className="mt-3 p-3 rounded-xl bg-muted/50 border border-primary/10 space-y-3">

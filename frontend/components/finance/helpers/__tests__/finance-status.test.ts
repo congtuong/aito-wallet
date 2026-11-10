@@ -8,6 +8,7 @@ import {
 
 describe("statusLabel", () => {
   it("maps cashout enums to friendly labels", () => {
+    expect(statusLabel("pending_approval", "cashout")).toBe("Awaiting approval");
     expect(statusLabel("open", "cashout")).toBe("Open");
     expect(statusLabel("closed", "cashout")).toBe("Closed");
     expect(statusLabel("cancelled", "cashout")).toBe("Cancelled");

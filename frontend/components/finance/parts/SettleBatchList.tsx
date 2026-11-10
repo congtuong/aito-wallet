@@ -136,7 +136,7 @@ export function SettleBatchList({
                           variant="outline"
                           className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
                         >
-                          {statusLabel(batch.status, "batch")}
+                          {statusLabel(batch.status, "batch", t)}
                         </Badge>
                         <p className="font-semibold text-primary mt-1 tabular-nums">
                           {batch.status === "pending"

@@ -9,6 +9,7 @@ import { Textarea } from "@/components/events/ui/textarea";
 import type { BankTransferQRResponse } from "@/components/transactions/types/payment";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
+import { useLocale } from "@/components/members/context/locale-context";
 import { getMemberName, getStatusVariant } from "./bank-transfer-helpers";
 
 export interface BankQrImageProps {
@@ -202,10 +203,12 @@ export function BankQrDetailsList({
   onApprove,
   onReject,
 }: BankQrDetailsListProps) {
+  const { t } = useLocale();
+
   return (
     <div className="space-y-3 text-sm">
       <div>
-        <p className="text-muted-foreground">Receiver member</p>
+        <p className="text-muted-foreground">{t('transfer.qr.receiverLabel')}</p>
         <p className="font-medium">
           {getMemberName(members, transfer.to_member_id)}
         </p>
@@ -217,17 +220,17 @@ export function BankQrDetailsList({
         />
       )}
       <div>
-        <p className="text-muted-foreground">Transfer status</p>
+        <p className="text-muted-foreground">{t('transfer.qr.statusLabel')}</p>
         <Badge variant={getStatusVariant(transfer.status)}>
-          {transfer.status}
+          {t(`finance.status.transfer.${transfer.status}`)}
         </Badge>
       </div>
       <div>
-        <p className="text-muted-foreground">Transfer reference</p>
+        <p className="text-muted-foreground">{t('transfer.qr.referenceLabel')}</p>
         <p className="break-all font-mono text-xs">{transfer.id}</p>
       </div>
       <div>
-        <p className="text-muted-foreground">Amount</p>
+        <p className="text-muted-foreground">{t('transfer.qr.amountLabel')}</p>
         <p className="font-medium">{formatVnd(transfer.amount)}</p>
       </div>
 

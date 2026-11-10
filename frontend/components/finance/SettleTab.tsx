@@ -218,11 +218,20 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   const owedByYouItems: SettleDebtPanelItem[] = owedByYou.map((p) => ({
     key: p.to_member_id,
     name: p.to_member_name,
-    meta: t("debts.settleAll.transfers", { count: p.transfer_count }),
+    meta:
+      p.transfer_count === 1
+        ? t("debts.settleAll.transferOne")
+        : t("debts.settleAll.transfers", { count: p.transfer_count }),
     amount: p.remaining_amount,
     primaryLabel: t("debts.settleAll.settleBtn"),
     onPrimary: () => {
-      setSettlementTarget(p);
+      // The debt-pairs API is caller-relative and omits from_member_id.
+      // Fill it in so the QR modal knows this caller is the debtor and
+      // renders the "Mark Fully Paid" action.
+      setSettlementTarget({
+        ...p,
+        from_member_id: p.from_member_id ?? currentMember?.id ?? null,
+      });
       setIsSettlementModalOpen(true);
     },
   }));

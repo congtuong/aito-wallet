@@ -60,6 +60,12 @@ export interface TransferOwnershipRequest {
   new_paid_by: string
 }
 
+export interface CashOutApprovalResponse {
+  member_id: string
+  decision: 'approve' | 'reject'
+  created_at: string
+}
+
 export interface CashOutResponse {
   id: string
   tenant_id: string
@@ -72,6 +78,10 @@ export interface CashOutResponse {
   status: CashOutStatus
   notes?: string | null
   line_items: CashOutLineItemResponse[]
+  approvals: CashOutApprovalResponse[]
+  approvals_required: number
+  approvals_count: number
+  rejections_count: number
   created_at: string
   closed_at?: string | null
 }

@@ -3,6 +3,7 @@ import type { MemberResponse } from "@/components/members/types/member";
 export function getCashOutStatusVariant(status: string) {
   switch (status) {
     case "open":
+    case "pending_approval":
       return "default";
     case "closed":
       return "secondary";
@@ -16,6 +17,7 @@ export function getCashOutStatusVariant(status: string) {
 export function getCashOutStatusColor(status: string) {
   switch (status) {
     case "open":
+    case "pending_approval":
       return "bg-primary/10 text-primary border-primary/20";
     case "closed":
       return "bg-signal-success-muted text-signal-success border-signal-success/20";

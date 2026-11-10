@@ -11,7 +11,12 @@ import {
 import { authApi, ApiError } from '@/lib/api'
 import { setLogoutDestination } from '@/lib/api/http'
 import { getGhostSignInPath } from '@/lib/helpers/ghost-session'
-import type { AuthResponse, UserResponse, VerifyCodeRequest } from '@/lib/types/auth'
+import type {
+  AuthResponse,
+  EmailDispatchResponse,
+  UserResponse,
+  VerifyCodeRequest,
+} from '@/lib/types/auth'
 
 // The transport redirects when a session can no longer be refreshed.
 // Where to land depends on the session kind — a guest (PIN) session is
@@ -54,8 +59,13 @@ interface AuthContextValue {
       pin?: string
     },
   ) => Promise<AuthResponse>
-  /** Step 1 of 2-step sign-up — emails a 6-digit code to the user. */
-  sendCode: (input: { email: string; name: string }) => Promise<void>
+  /**
+   * Step 1 of 2-step sign-up — emails a 6-digit code to the user.
+   *
+   * The response says whether the mail was actually queued: the caller must
+   * not advance to the code step on `email_sent: false`.
+   */
+  sendCode: (input: { email: string; name: string }) => Promise<EmailDispatchResponse>
   /**
    * Step 2 of 2-step sign-up — verifies the code, creates the account,
    * persists the session, and returns the AuthResponse so the caller
@@ -191,9 +201,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const sendCode = useCallback(
-    async (input: { email: string; name: string }): Promise<void> => {
-      await authApi.sendCode(input)
-    },
+    async (input: { email: string; name: string }): Promise<EmailDispatchResponse> =>
+      authApi.sendCode(input),
     [],
   )
 

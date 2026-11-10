@@ -34,9 +34,8 @@ export function CashOutDetailHeader({
             {cashOut.title}
           </SheetTitle>
           <SheetDescription>
-            {cashOut.category.charAt(0).toUpperCase() +
-              cashOut.category.slice(1)}{" "}
-            • {t("cashOut.detail.createdOn")}{" "}
+            {t(`cashOut.category.${cashOut.category}`)}{" "}
+            · {t("cashOut.detail.createdOn")}{" "}
             {new Date(cashOut.created_at).toLocaleDateString(intlLocale)}
           </SheetDescription>
         </div>
@@ -44,7 +43,7 @@ export function CashOutDetailHeader({
           className={`rounded-md ${getCashOutStatusColor(cashOut.status)}`}
           variant={getCashOutStatusVariant(cashOut.status)}
         >
-          {cashOut.status.charAt(0).toUpperCase() + cashOut.status.slice(1)}
+          {t(`finance.status.cashout.${cashOut.status}`)}
         </Badge>
       </div>
     </SheetHeader>

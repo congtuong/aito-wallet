@@ -8,11 +8,14 @@ import { cn } from "@/components/parts/helpers/utils";
 interface NotificationBellButtonProps {
   unreadCount: number;
   isCollapsed?: boolean;
+  /** Borderless icon that sits inside a shared control capsule. */
+  compact?: boolean;
 }
 
 export function NotificationBellButton({
   unreadCount,
   isCollapsed,
+  compact,
 }: NotificationBellButtonProps) {
   return (
     <DropdownMenuTrigger asChild>
@@ -20,8 +23,11 @@ export function NotificationBellButton({
         variant="ghost"
         size="icon"
         className={cn(
-          "relative rounded-xl bg-card/50 border border-primary/5 hover:bg-primary/5 transition-colors group",
-          isCollapsed ? "h-9 w-9" : "h-12 w-12 rounded-2xl"
+          "relative rounded-xl transition-colors group",
+          compact
+            ? "h-9 w-9 rounded-full border-0 bg-transparent hover:bg-foreground/5"
+            : "border border-primary/5 bg-card/50 hover:bg-primary/5",
+          !compact && (isCollapsed ? "h-9 w-9" : "h-10 w-10"),
         )}
         aria-label={
           unreadCount > 0
@@ -35,8 +41,12 @@ export function NotificationBellButton({
         />
         {unreadCount > 0 && (
           <span className={cn(
-            "absolute flex items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow-lg shadow-primary/20 animate-in zoom-in",
-            isCollapsed ? "top-0.5 right-0.5 h-3.5 w-3.5 text-[8px]" : "top-3 right-3 h-4 w-4"
+            "absolute flex items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white ring-2 ring-background animate-in zoom-in",
+            compact
+              ? "top-1.5 right-1.5 h-3.5 w-3.5 text-[8px]"
+              : isCollapsed
+                ? "top-0.5 right-0.5 h-3.5 w-3.5 text-[8px]"
+                : "top-1 right-1 h-4 w-4",
           )}>
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>

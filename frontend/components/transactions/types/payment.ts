@@ -38,6 +38,10 @@ export interface BankTransferQRResponse {
   description?: string | null
   transfer_content: string
   status: string
+  /** Human names for the QR caption (the payer and the payee). */
+  from_member_name?: string | null
+  to_member_name?: string | null
+  bank_name?: string | null
   bank_bin: string
   bank_account_number: string
   bank_account_name: string

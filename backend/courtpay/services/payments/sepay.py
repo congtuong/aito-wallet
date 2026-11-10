@@ -48,6 +48,7 @@ class SePayParser:
             phone=phone,
             content=payload.get("content"),
             description=payload.get("description"),
+            code=payload.get("code"),
             transaction_id=str(payload["id"]),
             provider="sepay",
         )

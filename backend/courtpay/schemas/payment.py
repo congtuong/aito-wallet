@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -10,6 +11,7 @@ class ParsedPayment(BaseModel):
     phone: str | None = None
     content: str | None = None
     description: str | None = None
+    code: str | None = None
     transaction_id: str | None = None
     provider: str
 

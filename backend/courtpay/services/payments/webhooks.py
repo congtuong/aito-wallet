@@ -1,15 +1,24 @@
-"""Webhook router for payment provider notifications."""
+"""Webhook router for payment provider notifications.
 
+The body format here is the provider's, not ours: SePay counts a delivery as
+delivered only for HTTP 200/201 with the body exactly ``{"success": true}``,
+so this router is excluded from the REST envelope (see
+``courtpay.shared.envelope``). SePay also lets the merchant pick the
+content type, so JSON, ``application/x-www-form-urlencoded`` and
+``multipart/form-data`` all parse to the same dict.
+"""
+
+import json
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.database import get_db
 from courtpay.services.payments.protocols import PaymentParser
 from courtpay.services.payments.sepay import SePayParser
 from courtpay.services.payments.service import PaymentService
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 
@@ -17,6 +26,9 @@ router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 PARSERS: dict[str, PaymentParser] = {
     "sepay": SePayParser(),
 }
+
+# SePay documents exactly this body as the acknowledgement.
+ACK_BODY: dict[str, bool] = {"success": True}
 
 
 async def get_payment_service(
@@ -46,26 +58,41 @@ async def get_payment_service(
     return PaymentService(db, parser, cache=RedisCacheService())
 
 
+async def _read_payload(request: Request) -> dict[str, Any]:
+    """Parse the body as JSON, urlencoded form or multipart form."""
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+
+    if content_type == "multipart/form-data" or content_type == "application/x-www-form-urlencoded":
+        form = await request.form()
+        return {key: value for key, value in form.items() if isinstance(value, str)}
+
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Malformed JSON payload",
+        ) from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Payload must be a JSON object",
+        )
+    return payload
+
+
 @router.post("/{provider}/{user_id}")
 async def receive_webhook(
     provider: str,
     user_id: uuid.UUID,
-    payload: dict,
+    request: Request,
     service: Annotated[PaymentService, Depends(get_payment_service)],
     authorization: Annotated[str | None, Header()] = None,
 ):
-    """Receive webhook from payment provider.
+    """Receive webhook from payment provider."""
+    payload = await _read_payload(request)
 
-    Args:
-        provider: Payment provider name (e.g., "sepay")
-        user_id: User ID whose webhook secret to validate against
-        payload: Webhook payload from provider
-        service: PaymentService with appropriate parser
-        authorization: Authorization header content
-
-    Returns:
-        JSON with success status
-    """
     try:
         await service.process_webhook(
             user_id, provider, payload, auth_header=authorization
@@ -73,5 +100,5 @@ async def receive_webhook(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    # SePay requires {"success": true} response
-    return {"success": True}
+    # SePay requires exactly {"success": true} — nothing else counts.
+    return ACK_BODY

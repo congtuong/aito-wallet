@@ -5,25 +5,35 @@ settles, and applying it.
 """
 
 import uuid
+
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
 from courtpay.models.payment import PaymentWebhook
+from courtpay.models.transfer import Transfer
+from courtpay.services.members.balance import recalculate
 from courtpay.services.payments.bankqr import (
     extract_settlement_content,
     extract_transfer_content,
     parse_settlement_content,
     parse_transfer_content,
 )
-from courtpay.shared.time import now_utc
-from courtpay.models.transfer import Transfer
-from courtpay.services.members.balance import recalculate
 from courtpay.services.settlements import port as settlements_port
+from courtpay.shared.time import now_utc
+
+
+def _payload_transaction_id(payload: dict) -> str | None:
+    """The provider's own transaction id, as a string (it arrives as an int)."""
+    raw = payload.get("id")
+    return None if raw is None else str(raw)
 
 
 def _parse_transfer_content_id(parsed_payment) -> uuid.UUID | None:
     """Extract the transfer id encoded in a webhook's content or description."""
     content = extract_transfer_content(parsed_payment.content)
     description = extract_transfer_content(parsed_payment.description)
-    for text in (content, description):
+    code = extract_transfer_content(getattr(parsed_payment, "code", None))
+    for text in (content, description, code):
         if not text:
             continue
         transfer_id = parse_transfer_content(text)
@@ -36,7 +46,8 @@ def _parse_settlement_content_id(parsed_payment) -> uuid.UUID | None:
     """Extract the settlement batch id encoded in a webhook's content or description."""
     content = extract_settlement_content(parsed_payment.content)
     description = extract_settlement_content(parsed_payment.description)
-    for text in (content, description):
+    code = extract_settlement_content(getattr(parsed_payment, "code", None))
+    for text in (content, description, code):
         if not text:
             continue
         batch_id = parse_settlement_content(text)
@@ -48,13 +59,13 @@ def _parse_settlement_content_id(parsed_payment) -> uuid.UUID | None:
 class PaymentWebhooksMixin:
     """The payment webhooks."""
 
-    async def _parse_and_verify_webhook(
+    async def _verify_webhook(
         self,
         user_id: uuid.UUID,
         payload: dict,
         auth_header: str | None,
     ):
-        """Validate the webhook against the user's secret and parse it."""
+        """Validate the webhook against the merchant's own secret."""
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise ValueError("User not found")
@@ -66,7 +77,7 @@ class PaymentWebhooksMixin:
         if not self.parser.validate(validate_payload, user.webhook_secret):
             raise ValueError("Invalid authentication")
 
-        return self.parser.parse(payload)
+        return user
 
     async def _apply_webhook_to_settlement_batch(
         self,
@@ -166,21 +177,34 @@ class PaymentWebhooksMixin:
         payload: dict,
         auth_header: str | None = None,
     ) -> PaymentWebhook:
-        # 1. Validate against USER secret
-        parsed = await self._parse_and_verify_webhook(user_id, payload, auth_header)
+        # 1. Validate against the merchant's own secret
+        await self._verify_webhook(user_id, payload, auth_header)
 
-        # 2. Check duplicate (transaction_id is unique per provider)
-        existing = await self._find_webhook_by_transaction_id(
-            provider, parsed.transaction_id
-        )
-        if existing:
-            return existing
+        # 2. Money-out events are not ours to apply — but they still must be
+        #    acknowledged, or the provider retries them forever.
+        if payload.get("transferType") not in (None, "in"):
+            webhook, _ = await self._insert_webhook_if_new(
+                user_id=user_id,
+                tenant_id=None,
+                provider=provider,
+                parser_type=type(self.parser).__name__,
+                provider_transaction_id=_payload_transaction_id(payload),
+                status="ignored",
+                parsed_payload={},
+                raw_payload=payload,
+            )
+            return webhook
+
+        parsed = self.parser.parse(payload)
 
         # 3. Try to resolve tenant_id from content
         tenant_id = await self._resolve_tenant_from_content(parsed)
 
-        # 4. Create webhook record
-        webhook = await self.webhook_repo.create(
+        # 4. Insert once. The provider retries and replays deliveries, and
+        #    two of them can arrive at the same time: the unique index is the
+        #    authority, not the read-then-write check below.
+        webhook, created = await self._insert_webhook_if_new(
+            user_id=user_id,
             tenant_id=tenant_id,
             provider=provider,
             parser_type=type(self.parser).__name__,
@@ -189,6 +213,8 @@ class PaymentWebhooksMixin:
             parsed_payload=parsed.model_dump(mode="json"),
             raw_payload=payload,
         )
+        if not created:
+            return webhook
 
         # 5. No tenant resolved → unmatched
         if tenant_id is None:
@@ -198,6 +224,39 @@ class PaymentWebhooksMixin:
 
         # 6-8. Match against settlement batches / transfers
         return await self._apply_webhook_to_matches(webhook, parsed)
+
+    async def _insert_webhook_if_new(self, **fields) -> tuple[PaymentWebhook, bool]:
+        """Insert a delivery unless this transaction was already recorded.
+
+        Returns ``(webhook, created)``. The pre-check keeps the common replay
+        cheap; the unique index on ``(user_id, provider,
+        provider_transaction_id)`` settles the concurrent case, where the
+        loser of the race backs out of its savepoint and returns the winner's
+        row.
+        """
+        user_id = fields["user_id"]
+        provider = fields["provider"]
+        transaction_id = fields.get("provider_transaction_id")
+
+        existing = await self._find_webhook_by_transaction_id(
+            user_id, provider, transaction_id
+        )
+        if existing is not None:
+            return existing, False
+
+        try:
+            async with self.db.begin_nested():
+                webhook = PaymentWebhook(**fields)
+                self.db.add(webhook)
+                await self.db.flush()
+        except IntegrityError:
+            existing = await self._find_webhook_by_transaction_id(
+                user_id, provider, transaction_id
+            )
+            if existing is None:
+                raise
+            return existing, False
+        return webhook, True
 
     async def _apply_webhook_to_topup(
         self,
@@ -246,6 +305,7 @@ class PaymentWebhooksMixin:
 
     async def _find_webhook_by_transaction_id(
         self,
+        user_id: uuid.UUID,
         provider: str,
         transaction_id: str | None,
     ) -> PaymentWebhook | None:
@@ -253,6 +313,7 @@ class PaymentWebhooksMixin:
             return None
 
         stmt = select(PaymentWebhook).where(
+            PaymentWebhook.user_id == user_id,
             PaymentWebhook.provider == provider,
             PaymentWebhook.provider_transaction_id == transaction_id,
         )

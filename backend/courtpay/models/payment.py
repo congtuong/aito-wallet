@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, Index, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -9,6 +9,23 @@ from courtpay.models.base import Base, BaseMixin
 
 class PaymentWebhook(Base, BaseMixin):
     __tablename__ = "payment_webhooks"
+    __table_args__ = (
+        # A provider's transaction id is unique per merchant account, not
+        # globally: two merchants can both have transaction 92704. Deliveries
+        # are replayed, so this index is what stops double-crediting.
+        Index(
+            "uq_payment_webhooks_user_provider_txn",
+            "user_id",
+            "provider",
+            "provider_transaction_id",
+            unique=True,
+            postgresql_where=text("provider_transaction_id IS NOT NULL"),
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
 
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("tenants.id"), nullable=True, index=True

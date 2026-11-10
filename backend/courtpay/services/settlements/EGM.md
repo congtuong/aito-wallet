@@ -1,0 +1,87 @@
+# courtpay/services/settlements
+
+## Overview
+
+Settlement batches: a group of pending debts between one debtor and one
+creditor that is settled as a unit. The service is assembled from mixins —
+batch lifecycle, FIFO payment application, netting of pairwise debts, the
+bank details behind a settlement, and the read queries — over a shared
+`SettlementService`.
+
+## Interface
+
+### `service.py`
+
+- `SettlementService(SettlementBatchesMixin, SettlementFifoMixin, SettlementNetMixin, SettlementBankMixin, SettlementQueriesMixin)`
+
+### `batches.py`
+
+- `SettlementBatchesMixin`
+  - `get_or_create_batch(...)` — idempotent batch creation for a member pair.
+  - `cancel_batch(...)` — cancel a pending batch.
+  - `complete_batch(...)` — complete a batch.
+- `_settlement_confirmed_message` — build the settlement-confirmed notification message.
+- `_assert_actor_in_tenant` — ensure the actor exists in the tenant and is not archived.
+- `_is_batch_cancellable_by` — whether the actor is the debtor of the batch or an admin/owner.
+- `_open_transfers` — filter the transfers that are still pending/progressing/partially paid. A copy of this helper also lives in `fifo.py`.
+
+### `fifo.py`
+
+- `SettlementFifoMixin`
+  - `apply_payment(...)` — apply a payment to a settlement in FIFO order; an overpayment leaves a credit behind.
+- `_open_transfers` — the same pending/progressing/partially-paid filter as in `batches.py`.
+
+### `net_settlement.py`
+
+- `SettlementNetMixin`
+  - `create_net_settlement(...)`
+  - `bulk_create_net_settlements(...)`
+
+### `bank.py`
+
+- `SettlementBankMixin`
+  - `generate_qr(...)` — the bank account the money goes to (the batch's, the tenant's default, or the creditor's) and the QR built from it.
+
+### `queries.py`
+
+- `SettlementQueriesMixin`
+  - `get_credit_pairs(...)`, `get_debt_pairs(...)`
+  - `list_batches(...)`, `get_batch_for_tenant(...)`, `get_batch_with_members(...)`, `list_batches_with_member_names(...)`
+- `_transfer_to_payload` — serialize a transfer for the debt-pairs response.
+- `_build_pair_summary` — build the aggregated summary for one counterparty.
+
+### `port.py`
+
+- `new_settlement_service(...)` — the settlement service, resolved on demand.
+- `get_or_create_batch(...)` — the settlement batch of one member pair.
+- `apply_payment(...)` — apply a payment to a settlement batch.
+
+## Invariants
+
+- **A batch pairs exactly one debtor with one creditor.** The pair is
+  derived from the transfers, not supplied by the caller.
+- **Batch creation is idempotent.** Asking twice for the same pair returns
+  the same batch rather than creating a duplicate.
+- **A payment is applied FIFO.** The oldest outstanding transfers are paid
+  first, and any surplus becomes a credit on the member's balance.
+- **Only the debtor or an admin/owner may cancel a batch.** Cancelling
+  withdraws the settlement *request*; the underlying transfers keep their
+  status — the money is still owed.
+- **The actor must be an active member of the tenant.** An archived member
+  is refused.
+- **Every lookup is tenant-scoped.** A batch id from another tenant is not
+  found.
+- **The transfer service reads batches through the port**, not by importing
+  the settlement service — see `../transfers/EGM.md`.
+
+## Side Effects
+
+- Database reads and writes on `settlement_batches`, `transfers`,
+  `bank_configs` and member `balance` columns.
+- Enqueues the settlement-confirmed notification through the outbox
+  (`../notifications/EGM.md`).
+- The QR is produced locally as an EMV string — no outbound network call.
+
+## Verification
+
+- Run: `cd backend && uv run pytest`

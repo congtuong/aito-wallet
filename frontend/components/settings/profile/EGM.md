@@ -1,0 +1,39 @@
+# Settings Profile
+
+## Overview
+The user-scoped settings forms: the account information, the bank configuration
+used for bank transfers, and the webhook secret.
+
+## Interface
+- `AccountDetailsCard` — the read-only summary of the signed-in account.
+- `AccountInfoForm` — the editable account information (name, phone, …).
+- `BankConfigForm` — the bank account used for incoming bank transfers.
+- `WebhookConfigForm` — the webhook secret and its reveal / regenerate actions.
+
+## Invariants
+- The bank configuration form requires all three fields — bank BIN, account
+  number, and account holder — before it can be saved; a partially filled
+  account is not a configured account (see `isBankAccountConfigured`).
+- The account number is displayed masked (`••••1234`) except in the explicit
+  edit field.
+- The webhook secret is only shown after an explicit reveal, and regenerating
+  it invalidates the previous value — the form must warn before regenerating.
+- The profile forms hold no amount fields; their text inputs are plain
+  controlled `Input`s whose values are trimmed before they are submitted, so a
+  non-numeric value cannot reach the form state.
+- The forms own their own field state (seeded from props, not parent-controlled)
+  and disable their submit button while a request is in flight —
+  `BankConfigForm` and `AccountInfoForm` track `isSaving`; `WebhookConfigForm`
+  tracks `isRegenerating` on its regenerate action.
+
+## Side Effects
+- Issue the user bank account and account API calls and the webhook secret
+  read / regenerate calls.
+- Copies the webhook endpoint and the webhook secret to the clipboard on
+  request (in `WebhookConfigForm`). `AccountDetailsCard` has no copy
+  affordance.
+- The webhook secret is written to the clipboard only on explicit user action;
+  it is never persisted in local storage.
+
+## Verification
+- Run: `cd frontend && bun test`

@@ -1,0 +1,101 @@
+# courtpay/services/notifications
+
+## Overview
+
+The outbox-based notification subsystem. Domain code calls
+`NotificationOutbox.enqueue` inside the same transaction as the business
+event that triggered the notification; the ARQ worker then drains the
+pending rows and dispatches each channel (in-app, Telegram, email). Reads
+go through `NotificationService`; writes never touch the router.
+
+## Interface
+
+### `outbox.py`
+
+- `NotificationOutbox`
+  - `enqueue(db, notification, ...)` — insert a notification row in the caller's transaction.
+  - `claim_pending(db, limit, ...)` — claim pending rows for the worker (uses `FOR UPDATE SKIP LOCKED`).
+  - `mark_status(db, notification_id, channel, status, ...)` — record a channel's delivery outcome.
+- `CHANNELS = ("in_app", "telegram", "email")` — the channel set carried in `delivery_status`.
+- `PENDING = "pending"`, `SENT = "sent"`, `FAILED = "failed"`, `DEAD_LETTER = "dead_letter"` — the per-channel delivery states.
+- `_empty_entry` — the default entry for a freshly-enqueued channel.
+
+### `worker.py`
+
+- `process_notification_outbox(...)` — ARQ cron entry point; drains up to 100 pending rows one at a time, committing after each row, and dispatches the channels of a single notification in parallel.
+- `compute_next_retry_at(attempts, now)` — `now + BACKOFF_SCHEDULE[attempts - 1]`, or `None` when the entry is dead-lettered.
+- `_dispatch_one`, `_process_one`, `_pending_channels`, `_dispatch_pending_channels`, `_apply_dispatch_result`, `_next_attempt_count`, `_set_next_retry_at` — the per-channel dispatch machinery.
+- `BACKOFF_SCHEDULE = [1 min, 5 min, 30 min, 2 h, 12 h]` — the retry ladder.
+- `MAX_ATTEMPTS = len(BACKOFF_SCHEDULE)` — after this many attempts the channel is dead-lettered.
+- `CHANNEL_DISPATCHERS = {"in_app": InAppDispatcher, "telegram": TelegramDispatcher, "email": EmailDispatcher}` — the channel → dispatcher mapping.
+
+### `dispatchers.py`
+
+- `NotificationDispatcher` — abstract base; every channel implementation inherits it. `dispatch(...)` performs the send.
+- `InAppDispatcher` — a no-op: the row was already inserted by `NotificationOutbox.enqueue`.
+- `ExternalMemberDispatcher` — shared resolution for channels targeting a real user; subclasses override `send_to_user` after `preflight` has populated the recipient context.
+- `TelegramDispatcher` — sends a Telegram direct message for one notification row.
+- `EmailDispatcher` — sends an SMTP email for one notification row.
+- `BankDetails` — render-ready bank fields extracted from notification metadata; `display_name`, `bank_short_name`, `from_metadata`.
+- `NotificationContent` — reusable rendering of a notification's user-facing content; `from_notification`.
+- `_telegram_amount_line`, `_telegram_bank_detail_line`, `_telegram_deep_link_line` — the Telegram body lines (each empty when the piece is absent).
+- `_email_plain_amount_line`, `_email_plain_bank_line`, `_email_plain_pay_line` — the plain-text email lines.
+- `_email_html_amount_line`, `_email_html_bank_line`, `_email_html_cta` — the HTML email lines.
+
+### `actions.py`
+
+- `NotificationAction` — dataclass with `id`, `label`, `url`, `method`, `variant`, `payload`; `to_dict()`.
+- `NotificationMetadata` — carries the list of actions; `to_dict()` returns `{"actions": [...]}`.
+
+### `service.py`
+
+- `NotificationService` — the read side.
+  - `list_for_user(...)`, `mark_read_for_user(...)`, `mark_all_read_for_user(...)`
+  - `list_for_member(...)`, `mark_read_for_member(...)`, `mark_all_read_for_member(...)`
+
+### `routes.py` — router prefix `/api/notifications`, tag `notifications`
+
+- `GET /api/notifications/me` → `PaginatedResponse[NotificationResponse]` — notifications for the current user across all tenants.
+- `PATCH /api/notifications/me/{notification_id}/read` → `MarkReadResponse`.
+- `POST /api/notifications/me/read-all` → `MarkReadResponse`.
+- `POST /api/notifications/{tenant_id}` → `NotificationResponse` — enqueue a new notification via the outbox.
+- `GET /api/notifications/{tenant_id}` → `PaginatedResponse[NotificationResponse]` — unread notifications for the current member.
+- `PATCH /api/notifications/{tenant_id}/{notification_id}/read` → `MarkReadResponse`.
+- `POST /api/notifications/{tenant_id}/read-all` → `MarkReadResponse`.
+- `NotificationCreate`, `MarkReadResponse` — the local request/response models.
+
+## Invariants
+
+- **Enqueue happens in the caller's transaction.** A notification row is
+  written alongside the business event, so a rolled-back event leaves no
+  orphan notification.
+- **Per-channel status is tracked independently.** `delivery_status` is a
+  JSONB map keyed by channel; one channel failing does not block the
+  others.
+- **A failed channel is retried on a fixed ladder, then dead-lettered.**
+  After `MAX_ATTEMPTS` the entry becomes `dead_letter` and `next_retry_at`
+  becomes `None`.
+- **An unknown channel is dead-lettered inline** rather than silently
+  skipped.
+- **Dispatchers raise on failure.** The worker turns the exception into a
+  `failed` entry plus the next retry time.
+- **In-app delivery is a no-op by design** — the row is the delivery.
+- **A notification is visible to its member only**, whether it was enqueued
+  for a tenant member or for a user across all tenants.
+- **The router never writes SQL directly.** Writes go through the outbox;
+  reads go through `NotificationService`.
+
+## Side Effects
+
+- Database writes on `notifications` (insert, `delivery_status` updates,
+  `is_read` flags).
+- Outbound network calls from the dispatchers: the Telegram Bot API for
+  `TelegramDispatcher`, SMTP for `EmailDispatcher`.
+- The worker claims rows with `FOR UPDATE SKIP LOCKED`, so parallel workers
+  never process the same row.
+- The worker runs as an ARQ cron (every 5 seconds) — see
+  `../../tasks/EGM.md`.
+
+## Verification
+
+- Run: `cd backend && uv run pytest`

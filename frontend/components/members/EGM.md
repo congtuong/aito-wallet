@@ -1,0 +1,105 @@
+# Members
+
+## Overview
+The member management feature. It covers the member list, the member detail
+tabs, the create / edit forms, the PIN lifecycle, the archive (soft delete and
+restore), the debt list, and the balances view.
+
+## Interface
+List and detail:
+- `MembersListView` — the member list; props include `members`, `loading`,
+  `tenantId`, optional `totalCount`, `emptyVariant`, `hasActiveFilter`,
+  `onClearFilter`, `onViewArchived`, `onMemberPinChanged`, and the row
+  callbacks `onMemberClick` / `onEdit` / `onSettle` / `onDelete`.
+- `MemberRow` — one list row.
+- `MemberRowSkeleton` — the loading placeholder; optional `rows` (defaults to
+  `5`).
+- `MemberListToolbar` — the search/filter toolbar; props `value: MemberFilter`,
+  `onChange`.
+- `MemberFilter` — the toolbar's filter value.
+- `MemberEmptyState` / `MemberEmptyVariant` — the empty state and its variant.
+- `MemberActionMenu` — the per-member action menu; props `member`, `tenantId`,
+  `onEdit`, `onSettle`, `onDelete`, and optional `variant` (`"table" | "card"`).
+- `GuestBadge` — the "guest member" chip; also exports `PinLoginIndicator`.
+- `MemberDetailTabs` — the detail tabs; props `member`, `activity`,
+  `transfers`, `events`, `debtPairs`, optional `defaultTab`.
+- `MemberDetailHeader` — the detail header.
+- `MemberDetailSidePanel` — the side panel that hosts the member detail;
+  props `tenantId`, `memberId`, `open`, `onClose`, optional `onEdit` /
+  `onDelete`.
+- `MemberActivityTimeline` — the activity timeline of one member.
+
+Forms and dialogs:
+- `CreateMemberForm` — props `tenantId`, `onCreated`, `onClose`.
+- `MemberEditForm` — props `tenantId`, `memberId`, `onSaved`, `onClose`.
+- `RestoreMemberDialog` — props `tenantId`, `memberId`, `memberName`, `open`,
+  `onOpenChange`, `onRestored`.
+- `ArchiveSidePanel` — props `tenantId`, `open`, `onOpenChange`, optional
+  `onRestored`.
+- `DebtListPanel` — props `tenantId`, `memberId`, optional `memberName`,
+  `open`, `onOpenChange`.
+- `MembersBalancesView` — props `members`, `onSettlePair`.
+- `CopyTenantShareLinkButton` — props `tenantId`, optional `className`.
+- The shared member form `MemberForm` lives at the components root
+  (`frontend/components/MemberForm.tsx`) and is documented in
+  [the root contract](../EGM.md) — it is not a members-directory module.
+
+PIN lifecycle:
+- `SetPinButton` / `ResetPinButton` — props `tenantId`, `memberId`,
+  `memberName`; they are triggers that open the dialogs owned by the PIN
+  dialog provider.
+- `SetPinDialog` / `ResetPinDialog` — props `tenantId`, `memberId`,
+  `memberName`, `onClose`, optional `onChanged`.
+- `PinRevealDialog` — props `pin` (null shows no PIN), optional `memberPhone`,
+  required `memberName`, `onClose`. The dialog is open when either a PIN or a
+  phone number is present; with a phone number only it renders the phone-only
+  body.
+
+Subdirectories:
+- [API Client](./api/EGM.md) — the `memberApi`, `settlementApi`, and
+  `transferApi` transports.
+- [Context](./context/EGM.md) — the locale provider and the PIN dialog
+  provider.
+- [Helpers](./helpers/EGM.md) — the pending-transfer filter and the greedy
+  settlement planner.
+- [Parts](./parts/EGM.md) — the archive and debt sub-components.
+- [Types](./types/EGM.md) — the member, settlement, and activity shapes.
+- [UI](./ui/EGM.md) — the feature's local design-system primitives.
+
+## Invariants
+- A member's phone number is their identifier at the group share portal. A
+  member without one cannot sign in, so the member form refuses to save
+  without it.
+- The PIN dialogs are owned by `MemberPinDialogProvider` **above** the list, not
+  by the row that triggers them. A dialog inside the row disappears together
+  with the row when the search filters that member out, taking the admin's
+  half-typed PIN with it.
+- The PIN buttons are triggers only — they say *which* member; the provider
+  owns the dialog.
+- The plaintext PIN is shown once per issuance and never persisted client-side:
+  after creation in `PinRevealDialog` (PIN together with the member's phone
+  number), and after a reset in `ResetPinDialog`'s success phase (PIN and a
+  copy button; the member's phone number is not shown there — the reset dialog
+  does not receive it).
+- `totalCount` distinguishes "the tenant has no members" from "the filtered
+  list is empty"; the empty-state variant is chosen by the parent from those
+  two facts.
+- `MemberActionMenu`'s `variant` only changes spacing/alignment (table row
+  versus mobile card footer) — the menu's actions and their order are the same
+  in both.
+- A member row is keyed by the member id, and every row callback receives the
+  member id (and, where the UI needs it, the member name).
+- The archive is a soft delete: removing a member archives it, and restoring it
+  brings the same record back.
+
+## Side Effects
+- Issues the member, settlement, and transfer API calls (list, create, update,
+  delete, restore, PIN set / reset, debt pairs, settlements).
+- `CopyTenantShareLinkButton` fetches the tenant's share link and copies it to
+  the clipboard.
+- `PinRevealDialog` copies the PIN on request.
+- Surfaces failures through the `sonner` toast.
+- The side panels animate with GSAP and honour the reduced-motion preference.
+
+## Verification
+- Run: `cd frontend && bun test`

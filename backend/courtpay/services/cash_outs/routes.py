@@ -58,12 +58,18 @@ async def list_cash_outs(
     category: str | None = None,
     session: AsyncSession = Depends(get_db),
 ):
-    """List cash outs with optional filters."""
+    """List cash outs with optional filters.
+
+    Admin/owner/tenant_admin see the whole tenant. Everyone else sees only
+    expenses they created, paid for, or participate in.
+    """
     service = CashOutService(session)
+    is_staff = current_member.role in {"owner", "admin", "tenant_admin"}
     items, total = await service.list(
         tenant_id=tenant_id,
         status=status,
         category=category,
+        member_id=None if is_staff else current_member.id,
         page=params.page,
         page_size=params.page_size,
     )
@@ -205,8 +211,52 @@ async def close_cash_out(
 
         await service.check_can_edit(cash_out, current_member.id)
 
-        closed = await service.close(cash_out_id)
+        closed = await service.close(cash_out_id, current_member.id)
         return CashOutResponse.model_validate(closed)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.post("/{cash_out_id}/approve", response_model=CashOutResponse)
+async def approve_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Approve a pending cash out as one of its participants."""
+    service = CashOutService(session, queue=ArqQueue())
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+        updated = await service.cast_vote(cash_out_id, current_member.id, "approve")
+        return CashOutResponse.model_validate(updated)
+    except ValueError as e:
+        detail = str(e)
+        raise HTTPException(
+            status_code=_cash_out_error_status(detail),
+            detail=detail,
+        )
+
+
+@router.post("/{cash_out_id}/reject", response_model=CashOutResponse)
+async def reject_cash_out(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Reject a pending cash out as one of its participants."""
+    service = CashOutService(session, queue=ArqQueue())
+    try:
+        cash_out = await service.get(cash_out_id)
+        _ensure_cash_out_in_tenant(cash_out, tenant_id)
+        updated = await service.cast_vote(cash_out_id, current_member.id, "reject")
+        return CashOutResponse.model_validate(updated)
     except ValueError as e:
         detail = str(e)
         raise HTTPException(
@@ -230,7 +280,7 @@ async def cancel_cash_out(
 
         await service.check_can_edit(cash_out, current_member.id)
 
-        cancelled = await service.cancel(cash_out_id)
+        cancelled = await service.cancel(cash_out_id, current_member.id)
         return CashOutResponse.model_validate(cancelled)
     except ValueError as e:
         detail = str(e)
@@ -306,8 +356,26 @@ def _build_cash_out_update_kwargs(data: CashOutUpdate) -> dict:
 
 def _cash_out_error_status(detail: str) -> int:
     """Map a service error message to an HTTP status code."""
-    if "not found" in detail.lower():
+    lowered = detail.lower()
+    if "not found" in lowered:
         return status.HTTP_404_NOT_FOUND
+    if (
+        "not authorized" in lowered
+        or "access denied" in lowered
+        or "only participants" in lowered
+        or "member not found" in lowered
+    ):
+        return status.HTTP_403_FORBIDDEN
+    if (
+        "approval required" in lowered
+        or "cannot close" in lowered
+        or "cannot vote" in lowered
+        or "cannot cancel" in lowered
+        or "cannot delete" in lowered
+        or "cannot edit" in lowered
+        or "cannot reopen" in lowered
+    ):
+        return status.HTTP_409_CONFLICT
     return status.HTTP_400_BAD_REQUEST
 
 

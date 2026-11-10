@@ -72,3 +72,104 @@ async def test_update_cash_out_with_line_items_router(db_session):
         assert len(data["line_items"]) == 1
 
     app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_list_cash_outs_scopes_non_admin_to_own_expenses(db_session):
+    tenant_id = uuid.uuid4()
+    db_session.add(
+        Tenant(id=tenant_id, name="Scoped Tenant", invite_code="scoped123")
+    )
+    await db_session.flush()
+
+    me = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant_id, name="Me", balance=0, role="member"
+    )
+    other = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant_id, name="Other", balance=0, role="member"
+    )
+    db_session.add_all([me, other])
+    await db_session.flush()
+
+    mine = CashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        created_by=other.id,
+        paid_by=other.id,
+        title="Mine as participant",
+        category="booking",
+        total_amount=1000,
+        status="open",
+    )
+    not_mine = CashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        created_by=other.id,
+        paid_by=other.id,
+        title="Not mine",
+        category="booking",
+        total_amount=2000,
+        status="open",
+    )
+    db_session.add_all([mine, not_mine])
+    await db_session.flush()
+
+    from courtpay.models.cash_out import CashOutLineItem, CashOutLineSplit
+
+    mine_line = CashOutLineItem(
+        id=uuid.uuid4(),
+        cash_out_id=mine.id,
+        description="Mine",
+        quantity=1,
+        unit_price=1000,
+        amount=1000,
+        sort_order=0,
+    )
+    not_mine_line = CashOutLineItem(
+        id=uuid.uuid4(),
+        cash_out_id=not_mine.id,
+        description="Not mine",
+        quantity=1,
+        unit_price=2000,
+        amount=2000,
+        sort_order=0,
+    )
+    db_session.add_all([mine_line, not_mine_line])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            CashOutLineSplit(
+                id=uuid.uuid4(),
+                cash_out_line_item_id=mine_line.id,
+                member_id=me.id,
+                share_amount=1000,
+            ),
+            CashOutLineSplit(
+                id=uuid.uuid4(),
+                cash_out_line_item_id=not_mine_line.id,
+                member_id=other.id,
+                share_amount=2000,
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    async def override_get_db():
+        yield db_session
+
+    async def override_get_tenant_member(tenant_id: uuid.UUID = None):
+        return me
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_tenant_member] = override_get_tenant_member
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get(f"/api/tenants/{tenant_id}/cash-outs")
+
+        assert response.status_code == 200, response.text
+        ids = {item["id"] for item in response.json()["items"]}
+        assert ids == {str(mine.id)}
+    finally:
+        app.dependency_overrides.clear()

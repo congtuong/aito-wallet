@@ -20,7 +20,6 @@ Hierarchy:
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -35,6 +34,7 @@ from courtpay.models.agents import TelegramLink
 from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
+from courtpay.shared import email_templates as tpl
 from courtpay.shared.email import send_email_blocking
 
 logger = logging.getLogger(__name__)
@@ -78,24 +78,31 @@ class NotificationContent:
     share_amount: int | None
     bank: BankDetails
     deep_link: str
+    cta_label: str
+    amount_label: str
 
     @classmethod
     def from_notification(
         cls, notification: Notification, *, deep_link_path: str
     ) -> "NotificationContent":
         metadata = notification.notif_metadata or {}
+        # Domain-specific paths win over the generic channel default. The
+        # approval notification points at the pending-expense list, not the
+        # debt-settlement screen.
+        path = metadata.get("deep_link_path") or deep_link_path
         deep_link = ""
         if settings.FRONTEND_URL:
-            deep_link = (
-                f"{settings.FRONTEND_URL}/t/{notification.tenant_id}{deep_link_path}"
-            )
+            deep_link = f"{settings.FRONTEND_URL}/t/{notification.tenant_id}{path}"
         share_amount = metadata.get("share_amount")
+        is_approval = notification.type == "cash_out_approval"
         return cls(
             title=notification.title,
             message=notification.message or "",
             share_amount=share_amount if isinstance(share_amount, int) else None,
             bank=BankDetails.from_metadata(metadata),
             deep_link=deep_link,
+            cta_label="Mở CourtPay để xác nhận" if is_approval else "Thanh toán ngay",
+            amount_label="Phần của bạn" if is_approval else "Số tiền cần thanh toán",
         )
 
 
@@ -121,14 +128,14 @@ def _telegram_deep_link_line(content: NotificationContent) -> str:
     """The Telegram deep-link line (empty when there is no deep link)."""
     if not content.deep_link:
         return ""
-    return f'\n👉 <a href="{content.deep_link}">Nhấn vào đây để tất toán ngay!</a>'
+    return f'\n👉 <a href="{content.deep_link}">{content.cta_label}</a>'
 
 
 def _email_plain_amount_line(content: NotificationContent) -> str:
     """The plain-text share-amount line (empty when there is no amount)."""
     if content.share_amount is None:
         return ""
-    return f"Số tiền cần thanh toán: {content.share_amount:,} VND\n"
+    return f"{content.amount_label}: {content.share_amount:,} VND\n"
 
 
 def _email_plain_bank_line(content: NotificationContent) -> str:
@@ -147,38 +154,22 @@ def _email_plain_pay_line(content: NotificationContent) -> str:
     """The plain-text payment link line (empty when there is no deep link)."""
     if not content.deep_link:
         return ""
-    return f"Thanh toán ngay: {content.deep_link}\n"
+    return f"{content.cta_label}: {content.deep_link}\n"
 
 
-def _email_html_amount_line(content: NotificationContent) -> str:
-    """The HTML share-amount line (empty when there is no amount)."""
-    if content.share_amount is None:
-        return ""
-    return f"<p>💰 Số tiền: <b>{content.share_amount:,} VND</b></p>"
-
-
-def _email_html_bank_line(content: NotificationContent) -> str:
-    """The HTML bank-details line (empty when no bank is shown)."""
-    if not content.bank.display_name:
-        return ""
-    return (
-        f"<p>🏦 {html.escape(content.bank.display_name)} • "
-        f"{html.escape(content.bank.bank_bin or '')} • "
-        f"{html.escape(content.bank.bank_account_number or '')} • "
-        f"{html.escape(content.bank.bank_account_name or '')}</p>"
-    )
-
-
-def _email_html_cta(content: NotificationContent) -> str:
-    """The HTML call-to-action block (empty when there is no deep link)."""
-    if not content.deep_link:
-        return ""
-    return (
-        f'<p><a href="{content.deep_link}" '
-        f'style="display:inline-block;background:#0a7cff;color:#fff;'
-        f'padding:10px 16px;border-radius:6px;text-decoration:none">'
-        "Thanh toán ngay</a></p>"
-    )
+def _email_bank_rows(content: NotificationContent) -> list[tuple[str, str]]:
+    """Bank label/value pairs for the HTML body (empty when no bank is shown)."""
+    bank = content.bank
+    if not bank.display_name:
+        return []
+    rows: list[tuple[str, str]] = [("Ngân hàng", bank.display_name)]
+    if bank.bank_bin:
+        rows.append(("Mã BIN", bank.bank_bin))
+    if bank.bank_account_number:
+        rows.append(("Số tài khoản", bank.bank_account_number))
+    if bank.bank_account_name:
+        rows.append(("Chủ tài khoản", bank.bank_account_name))
+    return rows
 
 
 class NotificationDispatcher(ABC):
@@ -328,13 +319,32 @@ class EmailDispatcher(ExternalMemberDispatcher):
 
     @staticmethod
     def _render_html(member_name: str, content: NotificationContent) -> str:
-        share_html = _email_html_amount_line(content) + _email_html_bank_line(content)
-        cta = _email_html_cta(content)
-        return (
-            f"<p>Xin chào <b>{html.escape(member_name)},</b></p>"
-            f"<p>{html.escape(content.message)}</p>"
-            f"{share_html}"
-            f"{cta}"
+        """The HTML alternative, wrapped in the shared CourtPay chrome."""
+        pieces = [tpl.paragraph(f"Xin chào {tpl.escape(member_name)},")]
+        if content.message:
+            pieces.append(tpl.paragraph(tpl.escape(content.message)))
+        if content.share_amount is not None:
+            pieces.append(
+                tpl.amount_block(content.amount_label, content.share_amount)
+            )
+        bank_rows = _email_bank_rows(content)
+        if bank_rows:
+            pieces.append(tpl.detail_rows(bank_rows))
+        if content.deep_link:
+            pieces.append(tpl.cta(content.deep_link, content.cta_label))
+            pieces.append(
+                tpl.muted("Nếu nút không mở được, dán đường dẫn sau vào trình duyệt:")
+            )
+            pieces.append(tpl.fallback_link(content.deep_link))
+        return tpl.layout(
+            preheader=content.message or content.title,
+            tag="Thông báo",
+            title=content.title,
+            body_html="".join(pieces),
+            footer_note=(
+                "Bạn nhận email này vì có cập nhật mới trong nhóm của bạn "
+                "trên CourtPay."
+            ),
         )
 
     @staticmethod

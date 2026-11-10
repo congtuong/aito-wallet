@@ -12,6 +12,10 @@ class ReportSummary(BaseModel):
     total_payments: int
     total_cash_outs: int
     total_transfers: int
+    # Approval-gate visibility: pending rows are not counted as spend, but
+    # the dashboard/stats surface needs to show that they exist.
+    pending_cash_outs_count: int = 0
+    pending_cash_outs_amount: int = 0
     by_category: list[CategorySummary]
 
 

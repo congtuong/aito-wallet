@@ -227,3 +227,39 @@ async def test_email_dispatch_raises_when_member_missing(db_session):
     ):
         with pytest.raises(RuntimeError, match="has no linked user"):
             await EmailDispatcher(db_session).dispatch(notif)
+
+
+# --- NotificationContent ----------------------------------------------------
+
+
+def test_cash_out_approval_content_uses_approval_copy_and_expense_link():
+    """Approval emails/Telegram point at the pending-expense list, not debts."""
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    notif = Notification(
+        tenant_id=uuid.uuid4(),
+        member_id=uuid.uuid4(),
+        type="cash_out_approval",
+        title="Xác nhận hóa đơn: Sân",
+        message="Hóa đơn cần bạn xác nhận phần 50,000 VND.",
+        notif_metadata={
+            "share_amount": 50000,
+            "deep_link_path": "/share/expenses",
+        },
+        is_read=False,
+        delivery_status={},
+    )
+
+    with patch(
+        "courtpay.services.notifications.dispatchers.settings.FRONTEND_URL",
+        "https://app.courtpay.test",
+    ):
+        content = NotificationContent.from_notification(
+            notif, deep_link_path="/debts"
+        )
+
+    assert content.cta_label == "Mở CourtPay để xác nhận"
+    assert content.amount_label == "Phần của bạn"
+    assert content.deep_link == (
+        f"https://app.courtpay.test/t/{notif.tenant_id}/share/expenses"
+    )

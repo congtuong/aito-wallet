@@ -12,6 +12,17 @@ from courtpay.services.cash_outs.service import CashOutService
 from courtpay.services.transfers.service import TransferService
 
 
+async def _approve_to_close(service: CashOutService, cash_out):
+    """Drive a pending cash-out through its participant majority."""
+    current = await service.get_with_participants(cash_out.id)
+    for member_id in current.voter_ids:
+        current = await service.get_with_participants(cash_out.id)
+        if current.status != "pending_approval":
+            break
+        current = await service.cast_vote(cash_out.id, member_id, "approve")
+    return await service.get_with_participants(cash_out.id)
+
+
 def _aggregate_shares(cash_out) -> dict[uuid.UUID, int]:
     shares: dict[uuid.UUID, int] = {}
     for line_item in cash_out.line_items:
@@ -104,7 +115,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         await db_session.refresh(john)
         await db_session.refresh(jane)
@@ -144,7 +155,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         for member in members:
             await db_session.refresh(member)
@@ -182,7 +193,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
         await service.cancel(cash_out.id)
 
         await db_session.refresh(john)
@@ -247,7 +258,7 @@ class TestCashOutService:
                 }
             ],
         )
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         updated = await service.update(cash_out.id, title="New title")
         assert updated.title == "New title"
@@ -319,7 +330,11 @@ class TestCashOutService:
             ],
         )
 
-        # A pending transfer tied to this cash-out exists after creation.
+        # Close it to create the settlement transfer, then reopen to withdraw
+        # it: the pending cash-out still has the (cancelled) transfer rows.
+        cash_out = await _approve_to_close(service, cash_out)
+        await service.reopen(cash_out.id, john.id)
+
         stmt = select(Transfer).where(Transfer.cash_out_id == cash_out.id)
         transfers = (await db_session.execute(stmt)).scalars().all()
         assert len(transfers) > 0
@@ -700,8 +715,10 @@ class TestCashOutService:
         assert total == 1
         assert bookings[0].title == "Court booking"
 
-        open_cash_outs, total = await service.list(tenant_id=tenant.id, status="open")
-        assert len(open_cash_outs) == 2
+        pending, total = await service.list(
+            tenant_id=tenant.id, status="pending_approval"
+        )
+        assert len(pending) == 2
         assert total == 2
 
     async def test_close_cash_out_creates_one_transfer_per_split_with_split_id(
@@ -735,7 +752,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         # Get all transfers for this cash out
         transfer_service = TransferService(db_session)
@@ -801,7 +818,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         # Get initial transfers
         transfer_service = TransferService(db_session)
@@ -864,7 +881,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         # Get transfers and complete one of them
         transfer_service = TransferService(db_session)
@@ -936,7 +953,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         # Get initial transfers - they should go to john
         transfer_service = TransferService(db_session)
@@ -986,7 +1003,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         # Get initial transfers
         transfer_service = TransferService(db_session)
@@ -1211,7 +1228,7 @@ class TestCashOutService:
             ],
         )
 
-        await service.close(cash_out.id)
+        await _approve_to_close(service, cash_out)
 
         # Get initial transfers - they should go to john
         transfer_service = TransferService(db_session)
@@ -1400,7 +1417,7 @@ async def test_reopen_withdraws_settlement_transfers(db_session: AsyncSession):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     transfer_service = TransferService(db_session)
     transfers = await transfer_service.list_for_cash_out(cash_out.id)
@@ -1409,7 +1426,7 @@ async def test_reopen_withdraws_settlement_transfers(db_session: AsyncSession):
 
     reopened = await service.reopen(cash_out.id, john.id)
 
-    assert reopened.status == "open"
+    assert reopened.status == "pending_approval"
     assert reopened.closed_at is None
 
     transfers = await transfer_service.list_for_cash_out(cash_out.id)
@@ -1443,7 +1460,7 @@ async def test_reopen_refuses_completed_settlement(db_session: AsyncSession):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     transfer_service = TransferService(db_session)
     transfers = await transfer_service.list_for_cash_out(cash_out.id)
@@ -1483,7 +1500,7 @@ async def test_reopen_refuses_unrelated_member(db_session: AsyncSession):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     with pytest.raises(ValueError, match="Access denied"):
         await service.reopen(cash_out.id, bob.id)
@@ -1496,7 +1513,8 @@ async def test_reopen_refuses_open_cash_out(db_session: AsyncSession):
     db_session.add(tenant)
     await db_session.flush()
     john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-    db_session.add(john)
+    jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+    db_session.add_all([john, jane])
     await db_session.flush()
 
     service = CashOutService(db_session)
@@ -1511,10 +1529,11 @@ async def test_reopen_refuses_open_cash_out(db_session: AsyncSession):
                 "description": "Court booking",
                 "quantity": 1,
                 "unit_price": 100000,
-                "participant_ids": [john.id],
+                "participant_ids": [john.id, jane.id],
             }
         ],
     )
+    assert cash_out.status == "pending_approval"
 
     with pytest.raises(ValueError, match="Can only reopen closed or cancelled"):
         await service.reopen(cash_out.id, john.id)
@@ -1547,9 +1566,9 @@ async def test_reopen_then_close_restores_the_debt(db_session: AsyncSession):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
     await service.reopen(cash_out.id, john.id)
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     transfer_service = TransferService(db_session)
     transfers = await transfer_service.list_for_cash_out(cash_out.id)
@@ -1593,7 +1612,7 @@ async def test_reopen_route_returns_403_for_unrelated_member(db_session):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     async def override_get_db():
         yield db_session

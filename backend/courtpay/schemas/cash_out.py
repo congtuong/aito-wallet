@@ -114,6 +114,14 @@ class CashOutUpdate(BaseModel):
     notes: str | None = None
 
 
+class CashOutApprovalResponse(BaseModel):
+    member_id: uuid.UUID
+    decision: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class CashOutResponse(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
@@ -126,6 +134,10 @@ class CashOutResponse(BaseModel):
     status: str
     notes: str | None = None
     line_items: list[CashOutLineItemResponse] = []
+    approvals: list[CashOutApprovalResponse] = []
+    approvals_required: int = 0
+    approvals_count: int = 0
+    rejections_count: int = 0
     created_at: datetime
     closed_at: datetime | None = None
 

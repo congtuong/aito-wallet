@@ -16,8 +16,11 @@ class CashOutUpdatesMixin:
         cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
-        if cash_out.status not in {"open", "closed"}:
-            raise ValueError("Cannot edit cash out that is not open or closed")
+        if cash_out.status not in {"pending_approval", "open", "closed"}:
+            raise ValueError(
+                "Cannot edit a cash out that is not pending, open, or closed"
+            )
+        was_pending = cash_out.status == "pending_approval"
 
         existing_transfers = await SqlTransferReads(self.session).list_for_cash_out(
             cash_out.id
@@ -32,7 +35,14 @@ class CashOutUpdatesMixin:
 
         await self.session.flush()
 
-        # Re-sync transfers whenever line items or paid_by changes
+        if was_pending:
+            # A content change invalidates every vote; a pending cash-out
+            # has no settlement transfers to sync until it is approved.
+            cash_out.approvals.clear()
+            await self.session.flush()
+            return await self._get_with_details(cash_out.id)
+
+        # Legacy-open / closed rows keep the old re-sync behaviour.
         cash_out = await self._get_with_details(cash_out.id)
         await self._sync_settlement_transfers(cash_out)
         await self._recalculate_affected_members(cash_out)
@@ -173,7 +183,10 @@ class CashOutUpdatesMixin:
         cash_out.paid_by = new_paid_by
         await self.session.flush()
 
-        if cash_out.status == "closed":
+        if cash_out.status == "pending_approval":
+            cash_out.approvals.clear()
+            await self.session.flush()
+        elif cash_out.status == "closed":
             await self._sync_settlement_transfers(cash_out)
             for member_id in self._get_affected_member_ids(cash_out):
                 await recalculate(self.session, member_id)

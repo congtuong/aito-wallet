@@ -8,6 +8,16 @@ import uuid
 from unittest.mock import MagicMock
 
 import pytest
+
+
+async def _approve_to_close(service, cash_out):
+    current = await service.get_with_participants(cash_out.id)
+    for member_id in current.voter_ids:
+        current = await service.get_with_participants(cash_out.id)
+        if current.status != "pending_approval":
+            break
+        current = await service.cast_vote(cash_out.id, member_id, "approve")
+    return await service.get_with_participants(cash_out.id)
 from sqlalchemy import select
 
 from courtpay.models.bank_config import BankConfig
@@ -105,7 +115,7 @@ async def test_close_writes_notification_per_debtor(db_session):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     stmt = select(Notification).where(
         Notification.tenant_id == tenant_id,
@@ -157,7 +167,7 @@ async def test_close_notification_includes_share_qr_with_bank_config(db_session)
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     stmt = select(Notification).where(
         Notification.tenant_id == tenant_id,
@@ -197,7 +207,7 @@ async def test_close_notification_without_bank_config_has_no_qr(db_session):
             }
         ],
     )
-    await service.close(cash_out.id)
+    await _approve_to_close(service, cash_out)
 
     stmt = select(Notification).where(
         Notification.tenant_id == tenant_id,

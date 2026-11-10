@@ -63,6 +63,17 @@ class ReportingService:
         result_cash_outs = await self.db.execute(stmt_cash_outs)
         total_cash_outs = result_cash_outs.scalar() or 0
 
+        # Pending approvals are visible but never counted as spend until they
+        # close (closing is what creates the settlement transfers).
+        stmt_pending = select(
+            func.count(CashOut.id), func.coalesce(func.sum(CashOut.total_amount), 0)
+        ).where(
+            CashOut.tenant_id == tenant_id,
+            CashOut.status == "pending_approval",
+        )
+        pending_result = await self.db.execute(stmt_pending)
+        pending_count, pending_amount = pending_result.one()
+
         # Get total transfers (member-to-member only, from_member_id IS NOT NULL)
         stmt_transfers = select(func.sum(Transfer.amount)).where(
             Transfer.tenant_id == tenant_id,
@@ -98,6 +109,8 @@ class ReportingService:
             total_payments=total_payments,
             total_cash_outs=total_cash_outs,
             total_transfers=total_transfers,
+            pending_cash_outs_count=int(pending_count or 0),
+            pending_cash_outs_amount=int(pending_amount or 0),
             by_category=by_category,
         )
 

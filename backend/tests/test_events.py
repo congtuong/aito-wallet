@@ -305,6 +305,16 @@ class TestEventLifecycle:
         assert body["event"]["status"] == "converted"
         cash_out_id = uuid.UUID(body["cash_out_id"])
 
+        # A converted expense follows the same approval gate: the voters
+        # approve before the close path creates the settlement transfers.
+        # 3 participants → strict majority is 2; the third is already closed.
+        for h in headers_list[:2]:
+            approved = await client.post(
+                f"/api/tenants/{tenant_id}/cash-outs/{cash_out_id}/approve",
+                headers=h,
+            )
+            assert approved.status_code == 200, approved.text
+
         transfers = (
             await db_session.execute(
                 select(Transfer).where(Transfer.cash_out_id == cash_out_id)

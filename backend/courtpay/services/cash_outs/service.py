@@ -4,6 +4,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut
+from courtpay.services.cash_outs.approvals import CashOutApprovalMixin
 from courtpay.services.cash_outs.custom_split import CustomSplit
 from courtpay.services.cash_outs.equal_split import EqualSplit
 from courtpay.services.cash_outs.line_items import CashOutLineItemsMixin
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 class CashOutService(
+    CashOutApprovalMixin,
     CashOutValidationMixin,
     CashOutLineItemsMixin,
     CashOutSharesMixin,

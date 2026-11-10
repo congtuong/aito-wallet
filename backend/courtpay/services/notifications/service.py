@@ -7,7 +7,7 @@ This service handles list/mark-read queries via the shared
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.notification import Notification
@@ -44,9 +44,10 @@ class NotificationService:
         )
         if unread_only:
             stmt = stmt.where(Notification.is_read.is_(False))
-        rows, total = await self.repo.get_paginated(
-            stmt=stmt, page=page, page_size=page_size
-        )
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total = (await self.session.execute(count_stmt)).scalar() or 0
+        page_stmt = stmt.offset((page - 1) * page_size).limit(page_size)
+        rows = (await self.session.execute(page_stmt)).all()
         return [
             (notification, tenant_name) for notification, tenant_name in rows
         ], total

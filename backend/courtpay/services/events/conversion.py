@@ -17,7 +17,7 @@ from courtpay.schemas.event import (
     EventDetailResponse,
     EventVoteResponse,
 )
-from courtpay.services.cash_outs.service import CashOutService
+from courtpay.services.cash_outs.port import new_cash_out_service
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.shared.time import now_utc
 from courtpay.tasks.queue import TaskQueue
@@ -270,7 +270,7 @@ async def convert_to_cash_out(
         percentages,
     )
 
-    cash_out_service = CashOutService(db)
+    cash_out_service = new_cash_out_service(db)
     cash_out = await cash_out_service.create(
         tenant_id=event.tenant_id,
         created_by=requester_member.id,

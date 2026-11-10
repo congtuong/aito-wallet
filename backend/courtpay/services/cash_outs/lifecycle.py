@@ -52,7 +52,7 @@ class CashOutLifecycleMixin:
             category=category,
             total_amount=total_amount,
             discount_amount=discount_amount,
-            status="open",
+            status="pending_approval",
             notes=notes,
         )
         self.session.add(cash_out)
@@ -63,10 +63,6 @@ class CashOutLifecycleMixin:
         await self.session.flush()
 
         cash_out = await self._get_with_details(cash_out.id)
-        await self._sync_settlement_transfers(cash_out)
-
-        for member_id in self._get_affected_member_ids(cash_out):
-            await recalculate(self.session, member_id)
 
         await log_activity(
             self.session,
@@ -91,6 +87,17 @@ class CashOutLifecycleMixin:
             notif_metadata={"cash_out_id": str(cash_out.id)},
             channels=("in_app", "telegram", "email"),
         )
+
+        # A cash-out whose only voter is its payer has nobody to ask and no
+        # debt to create; anything else waits for the participant majority.
+        if await self._has_sole_payer_voters(cash_out):
+            await self._finalize_close(
+                cash_out,
+                actor_member_id=created_by,
+                via="sole_participant",
+            )
+        else:
+            await self._enqueue_approval_notifications(cash_out)
 
         return cash_out
 
@@ -180,8 +187,9 @@ class CashOutLifecycleMixin:
 
         self._cancel_pending_transfers(transfers)
 
-        cash_out.status = "open"
+        cash_out.status = "pending_approval"
         cash_out.closed_at = None
+        cash_out.approvals.clear()
         await self.session.flush()
 
         await self._recalculate_affected_members(cash_out)
@@ -233,36 +241,6 @@ class CashOutLifecycleMixin:
         is_admin = requester.role in ("admin", "owner", "tenant_admin")
         return is_creator or is_payer or is_admin
 
-    async def close(self, cash_out_id: uuid.UUID) -> CashOut:
-        """Close a cash out and create pending settlement transfers."""
-        cash_out = await self._get_with_details(cash_out_id)
-        if not cash_out:
-            raise ValueError(f"Cash out {cash_out_id} not found")
-        if cash_out.status != "open":
-            raise ValueError(f"Cannot close cash out with status: {cash_out.status}")
-
-        cash_out.status = "closed"
-        cash_out.closed_at = now_utc()
-        await self.session.flush()
-
-        await self._sync_settlement_transfers(cash_out)
-
-        await self._recalculate_affected_members(cash_out)
-
-        await log_activity(
-            self.session,
-            cash_out.tenant_id,
-            cash_out.paid_by,
-            "closed",
-            "cash_out",
-            cash_out.id,
-        )
-
-        # Outbox: enqueue per-debtor notifications with sepay-matching QR.
-        await self._enqueue_closed_notifications(cash_out)
-
-        return cash_out
-
     async def _recalculate_affected_members(self, cash_out: CashOut) -> None:
         """Recompute balances for every member affected by this cash out."""
         for member_id in self._get_affected_member_ids(cash_out):
@@ -305,15 +283,17 @@ class CashOutLifecycleMixin:
                 channels=("in_app", "telegram", "email"),
             )
 
-    async def cancel(self, cash_out_id: uuid.UUID) -> CashOut:
-        """Cancel a closed cash out and recalculate affected member balances."""
+    async def cancel(
+        self,
+        cash_out_id: uuid.UUID,
+        actor_member_id: uuid.UUID | None = None,
+    ) -> CashOut:
+        """Cancel a pending/open cash out, or reverse a closed one."""
         cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
-        if cash_out.status != "closed":
-            raise ValueError(
-                f"Can only cancel closed cash outs, got: {cash_out.status}"
-            )
+        if cash_out.status not in ("pending_approval", "open", "closed"):
+            raise ValueError(f"Cannot cancel cash out with status: {cash_out.status}")
 
         transfers = await SqlTransferReads(self.session).list_for_cash_out(cash_out.id)
         self._assert_no_settled_transfers(
@@ -330,7 +310,7 @@ class CashOutLifecycleMixin:
         await log_activity(
             self.session,
             cash_out.tenant_id,
-            cash_out.paid_by,
+            actor_member_id or cash_out.paid_by,
             "cancelled",
             "cash_out",
             cash_out.id,
@@ -338,12 +318,12 @@ class CashOutLifecycleMixin:
         return cash_out
 
     async def delete(self, cash_out_id: uuid.UUID) -> bool:
-        """Delete a cash out (only if open)."""
-        cash_out = await self.get(cash_out_id)
+        """Delete a pending or legacy-open cash out."""
+        cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             return False
-        if cash_out.status != "open":
-            raise ValueError("Cannot delete cash out that is not open")
+        if cash_out.status not in ("pending_approval", "open"):
+            raise ValueError("Cannot delete a cash out that is not pending or open")
 
         # Capture affected members BEFORE cascade wipes line splits,
         # so we can recompute balances after deletion.

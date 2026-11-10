@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
-from courtpay.models.cash_out import CashOut, CashOutLineItem
+from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from courtpay.models.tenant_member import TenantMember
 
 
@@ -28,7 +28,8 @@ class CashOutQueriesMixin:
             select(CashOut)
             .where(CashOut.id == cash_out_id)
             .options(
-                selectinload(CashOut.line_items).selectinload(CashOutLineItem.splits)
+                selectinload(CashOut.line_items).selectinload(CashOutLineItem.splits),
+                selectinload(CashOut.approvals),
             )
         )
         result = await self.session.execute(stmt)
@@ -45,15 +46,22 @@ class CashOutQueriesMixin:
         status: str | None = None,
         category: str | None = None,
         paid_by: uuid.UUID | None = None,
+        member_id: uuid.UUID | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[CashOut], int]:
-        """List cash outs with optional filters."""
+        """List cash outs with optional filters.
+
+        ``member_id`` scopes the result to expenses the member created, paid
+        for, or has a split in. Routers pass it for non-admin roles so a
+        member cannot read the whole group's expenses.
+        """
         stmt = (
             select(CashOut)
             .where(CashOut.tenant_id == tenant_id)
             .options(
-                selectinload(CashOut.line_items).selectinload(CashOutLineItem.splits)
+                selectinload(CashOut.line_items).selectinload(CashOutLineItem.splits),
+                selectinload(CashOut.approvals),
             )
         )
 
@@ -63,6 +71,22 @@ class CashOutQueriesMixin:
             stmt = stmt.where(CashOut.category == category)
         if paid_by:
             stmt = stmt.where(CashOut.paid_by == paid_by)
+        if member_id:
+            split_cash_out_ids = (
+                select(CashOutLineItem.cash_out_id)
+                .join(
+                    CashOutLineSplit,
+                    CashOutLineSplit.cash_out_line_item_id == CashOutLineItem.id,
+                )
+                .where(CashOutLineSplit.member_id == member_id)
+            )
+            stmt = stmt.where(
+                or_(
+                    CashOut.paid_by == member_id,
+                    CashOut.created_by == member_id,
+                    CashOut.id.in_(split_cash_out_ids),
+                )
+            )
 
         stmt = stmt.order_by(CashOut.created_at.desc(), CashOut.id.desc())
         return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)

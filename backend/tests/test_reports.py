@@ -304,3 +304,47 @@ async def test_debts_all_zero_balances(db_session):
 
     debts, total_count = await ReportingService(db_session).debts(tenant_id)
     assert len(debts) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_summary_surfaces_pending_without_counting_them_as_spend(db_session):
+    tenant_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    db_session.add(
+        TenantMember(
+            id=member_id,
+            tenant_id=tenant_id,
+            name="Pending User",
+            balance=0,
+            joined_at=datetime.now(),
+        )
+    )
+    await _add_closed_cash_out(
+        db_session,
+        tenant_id=tenant_id,
+        member_id=member_id,
+        title="Approved",
+        category="booking",
+        amount=300_000,
+    )
+    db_session.add(
+        CashOut(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            created_by=member_id,
+            paid_by=member_id,
+            title="Waiting",
+            category="equipment",
+            total_amount=200_000,
+            status="pending_approval",
+        )
+    )
+    await db_session.commit()
+
+    summary = await ReportingService(db_session).summary(tenant_id)
+
+    assert summary.total_cash_outs == 300_000
+    assert summary.pending_cash_outs_count == 1
+    assert summary.pending_cash_outs_amount == 200_000
+    assert {cat.category for cat in summary.by_category} == {"booking"}

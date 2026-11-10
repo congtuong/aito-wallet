@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.bank_config import BankConfig
 from courtpay.services.payments.bankqr import BANK_LIST
-from courtpay.shared.repository import SQLAlchemyRepository
 
 
 class BankConfigService:
@@ -20,7 +19,6 @@ class BankConfigService:
 
     def __init__(self, session: AsyncSession):
         self.session = session
-        self.repo = SQLAlchemyRepository(BankConfig, session)
 
     async def list_for_tenant(self, tenant_id: uuid.UUID) -> list[BankConfig]:
         stmt = select(BankConfig).where(BankConfig.tenant_id == tenant_id)

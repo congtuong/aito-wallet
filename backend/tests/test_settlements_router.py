@@ -637,3 +637,74 @@ async def test_get_batch_qr_amount_matches_remaining(
     qr_len = int(m.group(1))
     qr_amount = int(m.group(2)[:qr_len])
     assert qr_amount == 75_000, f"QR amount {qr_amount} != remaining 75_000"
+
+
+# --- POST /settlements — participant authorization ---
+
+
+async def _add_member(
+    db: AsyncSession, tenant_id: uuid.UUID, name: str, role: str = "member"
+) -> TenantMember:
+    user = await _create_user(db, f"{uuid.uuid4().hex[:6]}@example.com", name)
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=user.id,
+        name=name,
+        role=role,
+    )
+    db.add(member)
+    await db.flush()
+    return member
+
+
+@pytest.mark.asyncio
+async def test_payee_can_create_settlement_for_debtor(
+    async_client: AsyncClient, db_session: AsyncSession
+):
+    """The creditor may generate the settlement QR for the person who owes them."""
+    creditor_user = await _create_user(db_session, "creditor@example.com", "Alice")
+    tenant, creditor = await _create_tenant_and_member(
+        db_session, creditor_user, role="member"
+    )
+    debtor = await _add_member(db_session, tenant.id, "Bob")
+    await _create_pending_transfer(
+        db_session, tenant.id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    response = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements",
+        headers=_auth_headers(creditor_user),
+        json={"from_member_id": str(debtor.id), "to_member_id": str(creditor.id)},
+    )
+
+    assert response.status_code == 200, response.text
+    batch = response.json()["batch"]
+    assert batch["from_member_id"] == str(debtor.id)
+    assert batch["to_member_id"] == str(creditor.id)
+
+
+@pytest.mark.asyncio
+async def test_unrelated_member_cannot_create_settlement_for_others(
+    async_client: AsyncClient, db_session: AsyncSession
+):
+    """A bystander still needs admin rights to create someone else's settlement."""
+    outsider_user = await _create_user(db_session, "outsider@example.com", "Cara")
+    tenant, _outsider = await _create_tenant_and_member(
+        db_session, outsider_user, role="member"
+    )
+    creditor = await _add_member(db_session, tenant.id, "Alice")
+    debtor = await _add_member(db_session, tenant.id, "Bob")
+    await _create_pending_transfer(
+        db_session, tenant.id, debtor.id, creditor.id, 50_000
+    )
+    await db_session.commit()
+
+    response = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements",
+        headers=_auth_headers(outsider_user),
+        json={"from_member_id": str(debtor.id), "to_member_id": str(creditor.id)},
+    )
+
+    assert response.status_code == 403

@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from typing import Any, Protocol
 
 import redis.asyncio as aioredis
@@ -44,8 +45,10 @@ class InMemoryCacheService(CacheService):
 
     def __init__(self):
         self._store: dict[str, str] = {}
+        self._expires_at: dict[str, float] = {}
 
     async def get(self, key: str) -> Any | None:
+        self._drop_if_expired(key)
         raw_val = self._store.get(key)
         if raw_val is None:
             return None
@@ -56,9 +59,14 @@ class InMemoryCacheService(CacheService):
 
     async def set(self, key: str, value: Any, expire: int | None = None) -> None:
         self._store[key] = json.dumps(value)
+        if expire is None:
+            self._expires_at.pop(key, None)
+        else:
+            self._expires_at[key] = time.monotonic() + expire
 
     async def delete(self, key: str) -> None:
         self._store.pop(key, None)
+        self._expires_at.pop(key, None)
 
     async def clear_pattern(self, pattern: str) -> None:
         # Simplistic wildcard pattern matching for test cleanup
@@ -66,6 +74,13 @@ class InMemoryCacheService(CacheService):
         keys_to_remove = [k for k in self._store.keys() if clean_pattern in k]
         for key in keys_to_remove:
             self._store.pop(key, None)
+            self._expires_at.pop(key, None)
+
+    def _drop_if_expired(self, key: str) -> None:
+        deadline = self._expires_at.get(key)
+        if deadline is not None and deadline <= time.monotonic():
+            self._store.pop(key, None)
+            self._expires_at.pop(key, None)
 
 
 class RedisCacheService(CacheService):

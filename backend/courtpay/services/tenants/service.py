@@ -1,7 +1,8 @@
+import logging
 import secrets
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.tenant import Tenant
@@ -9,6 +10,17 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
 from courtpay.services.auth.errors import PinRequiredError
 from courtpay.shared.repository import SQLAlchemyRepository
+from courtpay.utils.email import normalize_email
+
+logger = logging.getLogger(__name__)
+
+
+class AmbiguousGhostMatchError(ValueError):
+    """Phone and email point at two different ghost rows.
+
+    Linking either one could hijack the other member's history, so the
+    join stops and asks for an admin merge instead.
+    """
 
 
 async def _tenant_by_invite_code(db, invite_code: str) -> Tenant:
@@ -146,16 +158,17 @@ class TenantService:
 
         user = await self._get_join_user(user_id)
 
-        # Phone-match ghost-merge: if an active ghost row in this tenant
-        # shares the new user's E.164 phone, link it instead of
-        # creating a duplicate. Bumps ``auth_version`` so any
-        # outstanding ghost JWT is rejected post-merge.
-        if user.phone:
-            linked_ghost = await self._merge_ghost_for_phone(tenant.id, user)
-            if linked_ghost is not None:
-                # Ghost row was linked; skip the create to avoid a
-                # duplicate (tenant_id, user_id) row pair.
-                return linked_ghost
+        # Identity-match ghost-merge: an active ghost row that shares
+        # the new user's E.164 phone OR canonical email is linked instead
+        # of creating a duplicate. If the two keys point at different
+        # ghosts the match is ambiguous and is left for the admin merge;
+        # silently choosing one could hijack the other's history. Bumps
+        # ``auth_version`` so any outstanding ghost JWT is rejected.
+        linked_ghost = await self._merge_ghost_for_identity(tenant.id, user)
+        if linked_ghost is not None:
+            # Ghost row was linked; skip the create to avoid a
+            # duplicate (tenant_id, user_id) row pair.
+            return linked_ghost
 
         if ghost_member_id is not None:
             # The caller proved at the shared link that they are this
@@ -229,8 +242,8 @@ class TenantService:
         the row with the access token the sign-in minted, so this links
         that row and no other.
 
-        The row's phone is filled in from the account when it has none and
-        the number is free in this tenant — the phone is how the member is
+        The row's phone and email are filled in from the account when they
+        are empty and free in this tenant — they are how the member is
         identified at the shared link from then on.
 
         Returns the linked row, or ``None`` when the id does not name an
@@ -247,9 +260,6 @@ class TenantService:
         ghost = (await self.db.execute(stmt)).scalars().first()
         if ghost is None:
             return None
-
-        if ghost.phone is None and user.phone:
-            await self._claim_phone_for_ghost(tenant_id, ghost, user.phone)
 
         return await self._link_ghost_to_user(
             tenant_id=tenant_id,
@@ -284,6 +294,29 @@ class TenantService:
         ghost.phone = phone
         await self.db.flush()
 
+    async def _claim_email_for_ghost(
+        self,
+        tenant_id: uuid.UUID,
+        ghost: TenantMember,
+        email: str,
+    ) -> None:
+        """Give a phone-less ghost row the account's email, when it is free."""
+        normalized = normalize_email(email)
+        if not normalized:
+            return
+        taken = await self.db.execute(
+            select(TenantMember.id).where(
+                TenantMember.tenant_id == tenant_id,
+                func.lower(TenantMember.email) == normalized,
+                TenantMember.archived_at.is_(None),
+                TenantMember.id != ghost.id,
+            )
+        )
+        if taken.scalar_one_or_none() is not None:
+            return
+        ghost.email = normalized
+        await self.db.flush()
+
     async def _link_ghost_to_user(
         self,
         *,
@@ -293,6 +326,11 @@ class TenantService:
     ) -> TenantMember:
         """Hand a ghost row over to the account, and record the handover."""
         from courtpay.shared.activity import log_activity
+
+        if ghost.phone is None and user.phone:
+            await self._claim_phone_for_ghost(tenant_id, ghost, user.phone)
+        if ghost.email is None and user.email:
+            await self._claim_email_for_ghost(tenant_id, ghost, user.email)
 
         ghost.user_id = user.id
         ghost.pin_hash = None
@@ -314,27 +352,44 @@ class TenantService:
         )
         return ghost
 
-    async def _merge_ghost_for_phone(
+    async def _merge_ghost_for_identity(
         self,
         tenant_id: uuid.UUID,
         user: User,
     ) -> TenantMember | None:
-        """Find an active ghost row in ``tenant_id`` with the same E.164
-        phone and link it to ``user``. Returns the linked row or
-        ``None`` if no match.
+        """Find an active ghost by the account's phone OR email and link it.
 
-        The merge runs inside the caller's transaction; on rollback the
-        row's prior state is restored.
+        The two keys must point at the same row. If the phone matches one
+        ghost and the email another, the match is ambiguous: we return
+        None instead of choosing one, and the admin merge resolves it.
         """
-        from sqlalchemy import select
-
-        stmt = select(TenantMember).where(
-            TenantMember.tenant_id == tenant_id,
-            TenantMember.user_id.is_(None),
-            TenantMember.phone == user.phone,
-            TenantMember.archived_at.is_(None),
+        phone_ghost = (
+            await self._find_ghost_by_phone(tenant_id, user.phone)
+            if user.phone
+            else None
         )
-        ghost = (await self.db.execute(stmt)).scalars().first()
+        email_ghost = (
+            await self._find_ghost_by_email(tenant_id, user.email)
+            if user.email
+            else None
+        )
+        if (
+            phone_ghost is not None
+            and email_ghost is not None
+            and phone_ghost.id != email_ghost.id
+        ):
+            logger.warning(
+                "Ambiguous ghost match in tenant %s: phone -> %s, email -> %s",
+                tenant_id,
+                phone_ghost.id,
+                email_ghost.id,
+            )
+            raise AmbiguousGhostMatchError(
+                "Phone and email match different member records. "
+                "Ask an admin to merge them before joining."
+            )
+
+        ghost = phone_ghost or email_ghost
         if ghost is None:
             return None
 
@@ -343,6 +398,37 @@ class TenantService:
             ghost=ghost,
             user=user,
         )
+
+    async def _find_ghost_by_phone(
+        self,
+        tenant_id: uuid.UUID,
+        phone: str,
+    ) -> TenantMember | None:
+        """The active ghost row carrying this E.164 phone, if any."""
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.user_id.is_(None),
+            TenantMember.phone == phone,
+            TenantMember.archived_at.is_(None),
+        )
+        return (await self.db.execute(stmt)).scalars().first()
+
+    async def _find_ghost_by_email(
+        self,
+        tenant_id: uuid.UUID,
+        email: str,
+    ) -> TenantMember | None:
+        """The active ghost row carrying this canonical email, if any."""
+        normalized = normalize_email(email)
+        if not normalized:
+            return None
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.user_id.is_(None),
+            func.lower(TenantMember.email) == normalized,
+            TenantMember.archived_at.is_(None),
+        )
+        return (await self.db.execute(stmt)).scalars().first()
 
     async def set_pin(
         self, tenant_id: uuid.UUID, pin: str, requester_member_id: uuid.UUID

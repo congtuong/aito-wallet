@@ -69,7 +69,7 @@ async def list_recurring(
         page=params.page,
         page_size=params.page_size,
     )
-    return PaginatedData(
+    return PaginatedData.create(
         items=[_to_response(r) for r in items],
         total=total,
         page=params.page,

@@ -19,9 +19,19 @@ Create Date: 2026-09-29
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import Sequence, Union
 
 from alembic import op
+
+# The introspection helpers are shared by every revision that has to
+# check what a table already contains. They live next to the
+# revisions, so the migrations directory has to be importable — alembic
+# only puts the application package on the path, never this one.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from migration_helpers import existing_indexes  # noqa: E402
 
 
 revision: str = "021_member_search_indexes"
@@ -32,20 +42,23 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     # Composite for the default list path: tenant + archived scope.
-    op.create_index(
-        "ix_tenant_members_tenant_archived",
-        "tenant_members",
-        ["tenant_id", "archived_at"],
-        unique=False,
-    )
+    existing = existing_indexes("tenant_members")
+    if "ix_tenant_members_tenant_archived" not in existing:
+        op.create_index(
+            "ix_tenant_members_tenant_archived",
+            "tenant_members",
+            ["tenant_id", "archived_at"],
+            unique=False,
+        )
 
     # Substring lookups on phone happen when ``q`` is provided.
-    op.create_index(
-        "ix_tenant_members_phone",
-        "tenant_members",
-        ["phone"],
-        unique=False,
-    )
+    if "ix_tenant_members_phone" not in existing:
+        op.create_index(
+            "ix_tenant_members_phone",
+            "tenant_members",
+            ["phone"],
+            unique=False,
+        )
 
     # Optional trigram index for fuzzy name match. We try the GIN
     # creation inside a savepoint so the migration still succeeds on
@@ -59,12 +72,15 @@ def upgrade() -> None:
         )
 
     # Activity timeline query for the detail page.
-    op.create_index(
-        "ix_activity_logs_tenant_member_created_at",
-        "activity_logs",
-        ["tenant_id", "member_id", "created_at"],
-        unique=False,
-    )
+    if "ix_activity_logs_tenant_member_created_at" not in existing_indexes(
+        "activity_logs"
+    ):
+        op.create_index(
+            "ix_activity_logs_tenant_member_created_at",
+            "activity_logs",
+            ["tenant_id", "member_id", "created_at"],
+            unique=False,
+        )
 
 
 def downgrade() -> None:

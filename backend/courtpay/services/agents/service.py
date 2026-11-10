@@ -49,13 +49,13 @@ class AgentService:
 
     async def get_session(self, session_id: uuid.UUID) -> Optional[AgentSession]:
         """Get a single chat session by ID."""
-        return await self.repo.get(session_id)
+        return await self.repo.get_by_id(session_id)
 
     async def update_session(
         self, session_id: uuid.UUID, data: AgentSessionUpdate
     ) -> Optional[AgentSession]:
         """Update session messages or name."""
-        session = await self.repo.get(session_id)
+        session = await self.repo.get_by_id(session_id)
         if not session:
             return None
 

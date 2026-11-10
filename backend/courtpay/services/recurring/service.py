@@ -99,9 +99,14 @@ def _validate_custom_split(
 def _validate_percentage_split(
     percentages: dict[str, int] | None, participant_keys: set[str]
 ) -> None:
-    """Ensure percentages cover exactly the selected participants."""
+    """Ensure percentages cover exactly the selected participants and total 100%."""
     if set((percentages or {}).keys()) != participant_keys:
-        raise ValueError("Percentages must be provided for each selected participant")
+        raise ValueError(
+            "Percentages must be provided for each selected participant"
+        )
+    total_pct = sum((percentages or {}).values())
+    if total_pct != 100:
+        raise ValueError(f"Percentages must sum to 100: got {total_pct}")
 
 
 def _calculate_weekly_next_run(value: str, now: datetime) -> datetime:

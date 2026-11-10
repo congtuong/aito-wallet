@@ -12,8 +12,8 @@ logger = logging.getLogger(__name__)
 class TaskQueue(Protocol):
     """Abstract Protocol for Task Queues to isolate business services from broker libraries."""
 
-    async def enqueue(self, job_name: str, *args: Any, **kwargs: Any) -> None:
-        """Enqueue a task to be processed asynchronously by a worker."""
+    async def enqueue(self, job_name: str, *args: Any, **kwargs: Any) -> bool:
+        """Enqueue a task; True when the broker accepted it."""
         ...
 
 
@@ -25,8 +25,14 @@ class ArqQueue(TaskQueue):
         self.port = port or settings.REDIS_PORT
         self._pool = None
 
-    async def enqueue(self, job_name: str, *args: Any, **kwargs: Any) -> None:
-        """Publishes a background task to the Redis event broker."""
+    async def enqueue(self, job_name: str, *args: Any, **kwargs: Any) -> bool:
+        """Publish a background task to the Redis event broker.
+
+        Returns True when the broker accepted the job. Callers that must
+        report delivery (the verification email) read this; callers that are
+        best-effort keep ignoring it. A broker failure is logged, never
+        raised: it must not poison the caller's database transaction.
+        """
         try:
             if not self._pool:
                 self._pool = await create_pool(
@@ -35,8 +41,9 @@ class ArqQueue(TaskQueue):
 
             await self._pool.enqueue_job(job_name, *args, **kwargs)
             logger.info(f"Successfully enqueued job '{job_name}' to ARQ.")
+            return True
         except Exception as e:
             logger.error(
                 f"Failed to enqueue job '{job_name}' to ARQ: {e}", exc_info=True
             )
-            # Fail silently to avoid breaking the user's primary database transactions on broker crash
+            return False

@@ -139,7 +139,12 @@ async def get_or_create_settlement(
 
     from_member_id = current_member.id
     if data.from_member_id and data.from_member_id != current_member.id:
-        if current_member.role not in ("admin", "owner"):
+        # A payer settles their own debt. A payee may also generate the QR
+        # for the person who owes them, so a creditor can show it without
+        # an admin. Anyone else needs admin rights.
+        is_admin = current_member.role in ("admin", "owner", "tenant_admin")
+        is_payee = data.to_member_id == current_member.id
+        if not is_admin and not is_payee:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only admins can create settlements for another member",

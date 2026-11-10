@@ -84,6 +84,14 @@ class TransferUpdatesMixin:
         if status is not None:
             self._apply_transfer_status(transfer, status)
 
+        # `remaining_amount` is `amount - paid_amount`; a paid amount
+        # above the total would make the remainder negative and
+        # corrupt the member balances that sum it.
+        if transfer.paid_amount > transfer.amount:
+            raise ValueError(
+                "Transfer amount cannot be lower than the amount already paid"
+            )
+
     def _assert_transfer_update_authorized(
         self,
         transfer: Transfer,

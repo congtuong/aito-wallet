@@ -30,7 +30,7 @@ class TestSendCodeRateLimit:
         from courtpay.services.auth.verification_service import VerificationService
 
         async def noop_send_email(self, *, to_email, name, code):
-            return None
+            return True
 
         monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
 
@@ -61,7 +61,7 @@ class TestResendCodeRateLimit:
         from courtpay.services.auth.verification_service import VerificationService
 
         async def noop_send_email(self, *, to_email, name, code):
-            return None
+            return True
 
         monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
         # Pin the code so we can read it from the DB.

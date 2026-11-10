@@ -39,7 +39,7 @@ from datetime import timedelta
 
 import bcrypt
 import jwt
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.auth.jwt import create_token
@@ -50,8 +50,8 @@ from courtpay.services.cache.service import CacheService, InMemoryCacheService
 from courtpay.shared.activity import log_activity
 from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.shared.time import now_naive_utc
+from courtpay.utils.email import normalize_email
 from courtpay.utils.phone import normalize_or_none
-
 
 RATE_LIMIT_ATTEMPTS = 5
 RATE_LIMIT_WINDOW = timedelta(minutes=15)
@@ -198,11 +198,13 @@ class GhostLoginService:
         ip: str,
         user_agent: str,
         phone: str | None = None,
+        email: str | None = None,
         member_id: uuid.UUID | None = None,
     ) -> dict:
         member = await self._resolve_member(
             share_token=share_token,
             phone=phone,
+            email=email,
             member_id=member_id,
         )
         if member is None:
@@ -258,10 +260,11 @@ class GhostLoginService:
             "member_id": str(member.id),
             "user_id": str(member.user_id) if member.user_id else None,
             # What the portal needs to take the member into account
-            # creation: the phone the account must carry, so the ghost row
-            # is linked to it by the merge, and the name to prefill.
+            # creation: the phone/email the account must carry, so the ghost
+            # row is linked to it, and the name to prefill.
             "member_name": member.name,
             "member_phone": member.phone,
+            "member_email": member.email,
         }
 
     async def _resolve_member(
@@ -269,6 +272,7 @@ class GhostLoginService:
         *,
         share_token: str,
         phone: str | None,
+        email: str | None,
         member_id: uuid.UUID | None,
     ) -> TenantMember | None:
         """Find the member a sign-in attempt refers to.
@@ -280,6 +284,9 @@ class GhostLoginService:
           list. It is resolved *inside the tenant the share token names*,
           so a wrong token resolves no member at all and costs the
           caller nothing.
+        - **``email``** — the alternate identifier for a phone-less
+          ghost. It is resolved inside the share token's tenant, like the
+          phone.
         - **``member_id``** — a legacy per-member link, still in group
           chats. It resolves globally, and the share token is checked
           afterwards (after the PIN, so a wrong token cannot be used to
@@ -308,6 +315,20 @@ class GhostLoginService:
                     TenantMember.tenant_id == tenant.id,
                     TenantMember.archived_at.is_(None),
                     or_(*clauses),
+                )
+            )
+            return result.scalars().first()
+
+        if email:
+            tenant = await self._tenant_by_share_token(share_token)
+            normalized = normalize_email(email)
+            if tenant is None or not normalized:
+                return None
+            result = await self.db.execute(
+                select(TenantMember).where(
+                    TenantMember.tenant_id == tenant.id,
+                    TenantMember.archived_at.is_(None),
+                    func.lower(TenantMember.email) == normalized,
                 )
             )
             return result.scalars().first()
@@ -488,9 +509,9 @@ class GhostLoginService:
 
 # Re-export for tests + dep callers.
 __all__ = [
+    "LOCKOUT_ATTEMPTS",
+    "RATE_LIMIT_ATTEMPTS",
     "GhostLoginError",
     "GhostLoginService",
-    "RATE_LIMIT_ATTEMPTS",
-    "LOCKOUT_ATTEMPTS",
     "verify_member_auth_version",
 ]

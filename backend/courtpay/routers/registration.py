@@ -6,10 +6,17 @@ Sending the email code, verifying it, and creating the account.
 from __future__ import annotations
 
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import status as http_status
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from courtpay.database import get_db
 from courtpay.middleware.register_rate_limit import check_resend_code, check_send_code
 from courtpay.models.user import User
+from courtpay.routers.auth_dependencies import (
+    _issue_token_pair,
+)
 from courtpay.schemas.auth import (
     AuthResponse,
     EmailDispatchResponse,
@@ -17,6 +24,7 @@ from courtpay.schemas.auth import (
     SendCodeRequest,
     VerifyCodeRequest,
 )
+from courtpay.services.auth.dispatch import CodeDispatchStatus
 from courtpay.services.auth.errors import (
     CodeExpiredError,
     CodeInvalidError,
@@ -24,19 +32,39 @@ from courtpay.services.auth.errors import (
     PinRequiredError,
 )
 from courtpay.services.auth.verification_service import VerificationService
-from sqlalchemy.ext.asyncio import AsyncSession
-from courtpay.routers.auth_dependencies import (
-    _issue_token_pair,
-)
-
 
 router = APIRouter(tags=["auth"])
+
+
+def _code_dispatch_response(status: CodeDispatchStatus) -> EmailDispatchResponse:
+    """Translate what the service did into the HTTP contract.
+
+    ``email_sent`` must mean "a mail job is queued", never "the request
+    completed": otherwise a pre-existing verified account (no code, no
+    email) looks identical to a fresh signup and the user waits forever.
+    An existing account is a 409 the UI can turn into "sign in instead";
+    a broken broker is a 503 the UI can ask the user to retry.
+    """
+    if status is CodeDispatchStatus.SENT:
+        return EmailDispatchResponse(email_sent=True)
+    if status is CodeDispatchStatus.ALREADY_REGISTERED:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT, detail="email_taken"
+        )
+    if status is CodeDispatchStatus.NOTHING_TO_SEND:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT, detail="code_not_requested"
+        )
+    raise HTTPException(
+        status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="email_dispatch_failed",
+    )
 
 
 @router.post(
     "/register/send-code",
     response_model=EmailDispatchResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    status_code=http_status.HTTP_202_ACCEPTED,
 )
 async def send_register_code(
     data: SendCodeRequest,
@@ -51,19 +79,19 @@ async def send_register_code(
     """
     if not check_send_code(data.email):
         raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
             detail="rate_limited",
         )
     verification = VerificationService(session)
     # We don't have the real password yet — placeholder hash. ``verify_code``
     # overwrites with the real hash right before claiming.
-    await verification.send_code(
+    status = await verification.send_code(
         email=data.email,
         name=data.name,
         password="pending",  # pragma: allowlist secret
     )
     await session.commit()
-    return EmailDispatchResponse(email_sent=True)
+    return _code_dispatch_response(status)
 
 
 @router.post("/register/verify-code", response_model=AuthResponse)
@@ -107,8 +135,8 @@ def _share_token_http_error(exc: ValueError) -> HTTPException:
     """Map a share-token failure to its HTTP error."""
     msg = str(exc)
     if msg == "Invalid share token":
-        return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=msg)
-    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
+        return HTTPException(status_code=http_status.HTTP_401_UNAUTHORIZED, detail=msg)
+    return HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=msg)
 
 
 async def _claim_register_code(
@@ -127,24 +155,36 @@ async def _claim_register_code(
         )
     except (CodeInvalidError, CodeExpiredError, EmailAlreadyRegisteredError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=http_status.HTTP_401_UNAUTHORIZED,
             detail=_register_code_error_detail(exc),
         )
     except PinRequiredError:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="pin_required"
+            status_code=http_status.HTTP_400_BAD_REQUEST, detail="pin_required"
         )
     except ValueError as exc:
         raise _share_token_http_error(exc)
 
 
-def _register_profile_updates(data: VerifyCodeRequest) -> dict[str, object]:
+def _register_profile_updates(
+    data: VerifyCodeRequest, *, requires_password: bool = False
+) -> dict[str, object]:
     """Columns to overwrite on the freshly verified user row."""
+    from fastapi import HTTPException
+
     from courtpay.auth.password import hash_password
 
     update_values: dict[str, object] = {}
     if data.password:
         update_values["password_hash"] = hash_password(data.password)
+    elif requires_password:
+        # The row has no password yet (a two-step registration that is
+        # being confirmed now). Verifying without one would leave an
+        # account nobody can sign in to.
+        raise HTTPException(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            detail="password_required",
+        )
     if data.name:
         update_values["name"] = data.name
     if data.phone:
@@ -177,7 +217,9 @@ async def _apply_register_profile(
     the overwrite in that case so we don't blank the hash. Same for
     ``name``: an empty string means "no change".
     """
-    update_values = _register_profile_updates(data)
+    update_values = _register_profile_updates(
+        data, requires_password=user.password_hash is None
+    )
     if not update_values:
         return
 
@@ -197,7 +239,7 @@ async def _apply_register_profile(
 @router.post(
     "/register/resend-code",
     response_model=EmailDispatchResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    status_code=http_status.HTTP_202_ACCEPTED,
 )
 async def resend_register_code(
     data: ResendCodeRequest,
@@ -206,10 +248,10 @@ async def resend_register_code(
     """Refresh code + TTL using the resend bucket (1/min)."""
     if not check_resend_code(data.email):
         raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
             detail="rate_limited",
         )
     verification = VerificationService(session)
-    await verification.resend_code(email=data.email)
+    status = await verification.resend_code(email=data.email)
     await session.commit()
-    return EmailDispatchResponse(email_sent=True)
+    return _code_dispatch_response(status)

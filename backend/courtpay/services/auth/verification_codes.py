@@ -4,20 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from dataclasses import dataclass
-
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
+
 from courtpay.auth.jwt import ghost_member_id_from_token
-from courtpay.auth.password import hash_password
 from courtpay.config import settings
 from courtpay.models.user import User
-from courtpay.shared.time import now_utc
+from courtpay.services.auth.dispatch import CodeDispatchStatus
+from courtpay.services.auth.email_lookup import find_user_by_email
 from courtpay.services.auth.errors import CodeInvalidError, EmailAlreadyRegisteredError
-
+from courtpay.shared.time import now_utc
+from courtpay.utils.email import normalize_email
 
 logger = logging.getLogger(__name__)
 
@@ -66,8 +68,7 @@ class VerificationCodesMixin:
         return f"{secrets.randbelow(1_000_000):06d}"
 
     async def _user_by_email(self, email: str) -> User | None:
-        users = await self._user_repo.get_all(email=email)
-        return users[0] if users else None
+        return await find_user_by_email(self._db, email)
 
     async def _send_email(
         self,
@@ -75,49 +76,54 @@ class VerificationCodesMixin:
         to_email: str,
         name: str,
         code: str,
-    ) -> None:
+    ) -> bool:
         """Dispatch the verification email to ARQ.
 
         SMTP is slow and a transient mail failure must never roll back the
         user-row write that the verify step depends on, so we enqueue
         the send through the same ``ArqQueue`` as notification dispatch.
-        ARQ failures are logged and dropped — the in-DB code is still
-        valid so the user can retry via ``resend_code``."""
+        ARQ failures do not roll back the in-DB code — it is still valid,
+        so ``resend_code`` can retry. The caller is told whether the job
+        actually reached the broker, because "email sent" must not be
+        reported when nothing was queued."""
         try:
             from courtpay.tasks.queue import ArqQueue
 
-            queue = ArqQueue()
-            await queue.enqueue(
+            return await ArqQueue().enqueue(
                 "send_verification_email_job",
                 to_email=to_email,
                 name=name,
                 code=code,
             )
-        except Exception:
-            # Swallow — broker must not poison the verify path. The user
-            # can hit ``resend_code`` to retry.
-            pass
+        except Exception:  # noqa: BLE001 — a broker outage must not break registration
+            # Swallow — the in-DB code stays valid, so ``resend_code`` can retry.
+            return False
 
     async def send_code(
         self,
         *,
         email: str,
         name: str,
-        password: str,
-    ) -> None:
+        password: str | None = None,
+    ) -> CodeDispatchStatus:
         """Generate code + hash; store; enqueue email.
 
-        Idempotent against already-verified users (silent no-op so we
-        don't leak which emails are registered).
+        Returns what happened, including "this address already has a
+        verified account" — the router turns that into a 409 so the user
+        is sent to sign in instead of waiting for a code that will never
+        be sent. The *code* itself still never reveals account existence
+        through timing or side effects.
         """
+        # One address, whatever case it was typed in: the row, the code
+        # and the mail all use the canonical form.
+        email = normalize_email(email) or email
         existing = await self._user_by_email(email)
         if existing and existing.email_verified_at is not None:
-            return  # silent no-op for verified users
+            return CodeDispatchStatus.ALREADY_REGISTERED
 
         code = self._generate_code()
         code_hash = _hash_code(code)
         expires_at = _now() + timedelta(minutes=VERIFICATION_CODE_TTL_MINUTES)
-        password_hash_value = hash_password(password)
         _log_code(email, code)
 
         if existing is None:
@@ -125,29 +131,31 @@ class VerificationCodesMixin:
             should_send = await self._create_user_with_code(
                 email=email,
                 name=name,
-                password_hash_value=password_hash_value,
                 code_hash=code_hash,
                 expires_at=expires_at,
             )
             if not should_send:
-                return
+                return CodeDispatchStatus.ALREADY_REGISTERED
         else:
-            # Unverified existing user: refresh password hash + code + ttl.
+            # Unverified existing user: refresh code + ttl. The password
+            # hash is never touched here — a pending row has none, and a
+            # row that already has one must keep it.
             await self._refresh_user_code(
                 user_id=existing.id,
-                password_hash_value=password_hash_value,
                 code_hash=code_hash,
                 expires_at=expires_at,
             )
 
-        await self._send_email(to_email=email, name=name, code=code)
+        queued = await self._send_email(to_email=email, name=name, code=code)
+        return (
+            CodeDispatchStatus.SENT if queued else CodeDispatchStatus.QUEUE_UNAVAILABLE
+        )
 
     async def _create_user_with_code(
         self,
         *,
         email: str,
         name: str,
-        password_hash_value: str,
         code_hash: str,
         expires_at: datetime,
     ) -> bool:
@@ -159,7 +167,9 @@ class VerificationCodesMixin:
         try:
             await self._user_repo.create(
                 email=email,
-                password_hash=password_hash_value,
+                # No password until the code is claimed: the row is a
+                # registration in progress, not an account yet.
+                password_hash=None,
                 name=name,
                 webhook_secret=secrets.token_urlsafe(24),
                 email_verification_code_hash=code_hash,
@@ -175,7 +185,6 @@ class VerificationCodesMixin:
                 raise
             await self._refresh_user_code(
                 user_id=existing.id,
-                password_hash_value=password_hash_value,
                 code_hash=code_hash,
                 expires_at=expires_at,
             )
@@ -186,11 +195,10 @@ class VerificationCodesMixin:
         self,
         *,
         user_id: uuid.UUID,
-        password_hash_value: str,
         code_hash: str,
         expires_at: datetime,
     ) -> None:
-        """Refresh password hash + verification code + ttl on a user row."""
+        """Refresh the verification code + ttl on an unverified user row."""
         await self._db.execute(
             update(User)
             .where(
@@ -198,7 +206,6 @@ class VerificationCodesMixin:
                 User.email_verified_at.is_(None),
             )
             .values(
-                password_hash=password_hash_value,
                 email_verification_code_hash=code_hash,
                 email_verification_expires_at=expires_at,
             )
@@ -252,7 +259,7 @@ class VerificationCodesMixin:
         *,
         email: str,
         name: str | None = None,
-    ) -> None:
+    ) -> CodeDispatchStatus:
         """Refresh code + ttl for an unverified user without re-hashing.
 
         No-op for verified users. Mirrors ``send_code``'s column writes
@@ -263,14 +270,15 @@ class VerificationCodesMixin:
         Done in-place (not by calling ``send_code``) so we don't pay the
         cost of re-hashing a password we don't have here.
         """
+        email = normalize_email(email) or email
         existing = await self._user_by_email(email)
         if existing and existing.email_verified_at is not None:
-            return
+            return CodeDispatchStatus.ALREADY_REGISTERED
         if existing is None:
             # Cold resend with no prior send_code: nothing to refresh.
             # The frontend's wizard always calls send_code first; this
             # path is only here to keep the contract safe.
-            return
+            return CodeDispatchStatus.NOTHING_TO_SEND
         code = self._generate_code()
         code_hash = _hash_code(code)
         expires_at = _now() + timedelta(minutes=VERIFICATION_CODE_TTL_MINUTES)
@@ -285,7 +293,12 @@ class VerificationCodesMixin:
             .execution_options(synchronize_session="fetch")
         )
         await self._db.flush()
-        await self._send_email(to_email=email, name=name or existing.name, code=code)
+        queued = await self._send_email(
+            to_email=email, name=name or existing.name, code=code
+        )
+        return (
+            CodeDispatchStatus.SENT if queued else CodeDispatchStatus.QUEUE_UNAVAILABLE
+        )
 
     async def cleanup_unverified_users(
         self,

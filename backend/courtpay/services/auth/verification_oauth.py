@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import secrets
+import uuid
+
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+
+from courtpay.models.user import User
 from courtpay.services.auth.verification_codes import (
     RegisterJoinResult,
     _now,
 )
-
-import secrets
-import uuid
-from sqlalchemy import update
-from sqlalchemy.exc import IntegrityError
-from courtpay.models.user import User
 from courtpay.services.tenants.service import TenantService
 
 

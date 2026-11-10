@@ -207,7 +207,7 @@ class TestAuthRouter:
             from courtpay.services.auth.verification_service import VerificationService
 
             async def noop_send_email(self, *, to_email, name, code):
-                return None
+                return True
 
             monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
             monkeypatch.setattr(

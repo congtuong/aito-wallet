@@ -11,7 +11,8 @@ from __future__ import annotations
 import time
 from collections import deque
 from threading import Lock
-from typing import Deque
+
+from courtpay.utils.email import normalize_email
 
 
 class _Bucket:
@@ -19,7 +20,7 @@ class _Bucket:
 
     def __init__(self, window_seconds: int) -> None:
         self.window = window_seconds
-        self.events: Deque[float] = deque()
+        self.events: deque[float] = deque()
 
 
 class RateLimiter:
@@ -65,9 +66,11 @@ SEND_WINDOW = 3600
 
 
 def check_send_code(email: str) -> bool:
+    # The bucket key is the canonical address: a case variant must not buy
+    # a fresh allowance.
     return limiter.check(
         "send_code",
-        email,
+        normalize_email(email) or email,
         SEND_LIMIT,
         SEND_WINDOW,
     )
@@ -83,7 +86,7 @@ RESEND_WINDOW = 60
 def check_resend_code(email: str) -> bool:
     return limiter.check(
         "resend_code",
-        email,
+        normalize_email(email) or email,
         RESEND_LIMIT,
         RESEND_WINDOW,
     )

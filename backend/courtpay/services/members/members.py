@@ -6,27 +6,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.auth.password import verify_password
 from courtpay.database import get_db
+from courtpay.models.tenant_member import TenantMember
+from courtpay.models.user import User
 from courtpay.schemas.member import (
     MemberCreate,
     MemberCreateResponse,
+    MemberMeResponse,
+    MemberMergeRequest,
     MemberResolveResponse,
     MemberResponse,
     MemberUpdate,
     ResetPinResponse,
     SetPinRequest,
 )
+from courtpay.schemas.pagination import PaginatedResponse, PaginationParams
 from courtpay.services.auth.pin_code import PinCodeService
 from courtpay.services.auth.pin_reset import (
     InvalidPinError,
     MemberNotFoundError,
     PinResetService,
 )
+from courtpay.services.members.balance import credit as member_credit
+from courtpay.services.members.balance import remaining_debt
 from courtpay.services.members.service import AmbiguousMemberError, MemberService
-from courtpay.services.members.balance import remaining_debt, credit as member_credit
-from courtpay.shared.dependencies import get_tenant_member, get_admin_member
-from courtpay.models.tenant_member import TenantMember
-from courtpay.models.user import User
-from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
+from courtpay.shared.dependencies import get_admin_member, get_tenant_member
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/members", tags=["members"])
 
@@ -124,6 +127,7 @@ async def add_member(
             tenant_id=tenant_id,
             name=data.name,
             phone=data.phone,
+            email=data.email,
             role=data.role,
             user_id=data.user_id,
             actor_member_id=admin_member.id,
@@ -152,6 +156,57 @@ async def add_member(
         resp = MemberCreateResponse.model_validate(member)
         resp.pin = plaintext_pin
     return resp
+
+
+@router.post("/{member_id}/merge", response_model=MemberResponse)
+async def merge_member(
+    tenant_id: uuid.UUID,
+    member_id: uuid.UUID,
+    data: MemberMergeRequest,
+    admin_member: Annotated[TenantMember, Depends(get_admin_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Merge this member (source) into ``target_member_id``. Admin only.
+
+    Moves the source's expenses, transfers, line shares, event votes,
+    notes, notifications, settlement batches, and chat sessions to the
+    target, then archives the source. Used to repair a ghost row that the
+    automatic phone match did not pick up.
+    """
+    service = MemberService(db)
+    try:
+        target = await service.merge(
+            tenant_id=tenant_id,
+            source_id=member_id,
+            target_id=data.target_member_id,
+            actor_id=admin_member.id,
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in detail.lower()
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=detail)
+
+    resp = MemberResponse.model_validate(target)
+    resp.remaining_debt = await remaining_debt(db, target.id)
+    resp.credit = await member_credit(db, target.id)
+    return resp
+
+
+@router.get("/me", response_model=MemberMeResponse)
+async def get_my_membership(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+):
+    """The caller's own membership: id, role, and contact fields.
+
+    The app shell uses `role` to route staff to the management UI and
+    members/ghosts to the share-page portal.
+    """
+    return MemberMeResponse.model_validate(current_member)
 
 
 @router.get("/{member_id}", response_model=MemberResponse)
@@ -203,7 +258,13 @@ async def update_member(
     try:
         member = await service.update(tenant_id, member_id, **update_data)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        detail = str(exc)
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in detail.lower()
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=detail)
 
     return MemberResponse.model_validate(member)
 

@@ -39,5 +39,6 @@ class CodeRateLimitedError(Exception):
 class EmailAlreadyRegisteredError(Exception):
     """Raised by verify-code when the email already belongs to a
     verified user. HTTP 401 with discriminator ``email_taken``. The
-    attacker can't enumerate: they must already hold a code that the
-    service issued, then exhausted it, before reaching this path."""
+    check runs on the user row before the submitted code is compared, so
+    the discriminator does disclose that the address is a verified
+    account; the frontend uses it to route that user to the app."""

@@ -291,7 +291,7 @@ async def test_share_register_merge_rolls_back_user_on_pin_mismatch(
     await db_session.commit()
 
     async def noop_send_email(self, *, to_email, name, code):
-        return None
+        return True
 
     monkeypatch.setattr(VerificationService, "_send_email", noop_send_email)
     monkeypatch.setattr(

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
 
 from courtpay.schemas.phone import PhoneStr
 
@@ -16,18 +16,56 @@ class MemberCreate(BaseModel):
     """
 
     name: str
-    # Required. The phone is the member's identifier: it is what they
-    # type at the group's shared portal link, and it is what links a
-    # ghost row to the account they create on first sign-in.
-    phone: PhoneStr
+    # One of phone/email is required. Phone is the primary identifier
+    # (E.164); email is the alternate for phone-less ghosts. Both are
+    # tried when an account joins and the ghost rows are matched.
+    phone: PhoneStr = None
+    email: EmailStr | None = None
     role: str = "member"
     user_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _needs_a_contact(self) -> "MemberCreate":
+        if not self.phone and not self.email:
+            raise ValueError("phone or email is required")
+        return self
 
 
 class MemberUpdate(BaseModel):
     name: str | None = None
     phone: PhoneStr = None
+    email: EmailStr | None = None
     role: str | None = None
+
+
+class MemberMergeRequest(BaseModel):
+    """Merge the path member (source) into ``target_member_id``.
+
+    The source is archived with ``archived_reason="merged_into:<target>"``;
+    the target keeps its id and receives the source's history.
+    """
+
+    target_member_id: uuid.UUID
+
+
+class MemberMeResponse(BaseModel):
+    """The caller's own membership in a tenant.
+
+    Used by the app shell and the member portal to decide which surface the
+    member belongs on: staff (owner/admin/tenant_admin) use the management
+    app; everyone else uses the share-page member portal.
+    """
+
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID | None = None
+    name: str
+    email: str | None = None
+    phone: str | None = None
+    role: str
+    pin_hash: str | None = None
+
+    model_config = {"from_attributes": True}
 
 
 class MemberResolveResponse(BaseModel):
@@ -46,6 +84,7 @@ class MemberResponse(BaseModel):
     user_id: uuid.UUID | None = None
     name: str
     phone: str | None = None
+    email: str | None = None
     balance: int
     remaining_debt: int = 0
     credit: int = 0

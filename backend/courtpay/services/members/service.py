@@ -3,14 +3,16 @@ from __future__ import annotations
 import uuid
 from typing import List
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
+from courtpay.services.members.merge import MemberMergeMixin
 from courtpay.shared.activity import log_activity
 from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.shared.time import now_naive_utc
+from courtpay.utils.email import normalize_email
 from courtpay.utils.phone import normalize_or_none
 
 
@@ -77,7 +79,7 @@ def _extra_digit_phone_patterns(q: str) -> list:
     return extra
 
 
-class MemberService:
+class MemberService(MemberMergeMixin):
     def __init__(
         self,
         db: AsyncSession,
@@ -91,6 +93,7 @@ class MemberService:
         tenant_id: uuid.UUID,
         name: str,
         phone: str | None = None,
+        email: str | None = None,
         role: str = "member",
         user_id: uuid.UUID | None = None,
         actor_member_id: uuid.UUID | None = None,
@@ -102,6 +105,9 @@ class MemberService:
         password, and the caller issues that PIN separately (see
         ``app.services.auth.pin_reset``).
         """
+        if not phone and not email:
+            raise ValueError("Phone or email is required")
+
         if user_id is not None:
             await self._assert_user_link_available(tenant_id, user_id)
 
@@ -110,12 +116,15 @@ class MemberService:
         # caller passing raw ``0912345678`` still hits the duplicate guard.
         if phone:
             await self._assert_phone_available(tenant_id, phone)
+        if email:
+            await self._assert_email_available(tenant_id, email)
 
         member = await self.member_repo.create(
             tenant_id=tenant_id,
             user_id=user_id,
             name=name,
             phone=phone,
+            email=email,
             balance=0,
             role=role,
         )
@@ -127,7 +136,7 @@ class MemberService:
             action="created",
             entity_type="member",
             entity_id=member.id,
-            changes={"role": role, "ghost": user_id is None},
+            changes={"role": role, "ghost": user_id is None, "email": email},
         )
         return member
 
@@ -148,7 +157,12 @@ class MemberService:
         if existing_link.scalar_one_or_none() is not None:
             raise ValueError("User is already a member of this tenant")
 
-    async def _assert_phone_available(self, tenant_id: uuid.UUID, phone: str) -> None:
+    async def _assert_phone_available(
+        self,
+        tenant_id: uuid.UUID,
+        phone: str,
+        exclude_member_id: uuid.UUID | None = None,
+    ) -> None:
         """Reject a phone already used by an active member of the tenant.
 
         Stored phones are canonical E.164 (model validator); compare against
@@ -165,10 +179,56 @@ class MemberService:
             or_(*phone_clauses),
             TenantMember.archived_at.is_(None),
         )
+        if exclude_member_id is not None:
+            stmt = stmt.where(TenantMember.id != exclude_member_id)
         result = await self.db.execute(stmt)
         existing = result.scalars().first()
         if existing:
             raise ValueError("Phone number already registered")
+
+    async def _assert_email_available(
+        self,
+        tenant_id: uuid.UUID,
+        email: str,
+        exclude_member_id: uuid.UUID | None = None,
+    ) -> None:
+        """Reject an email already used by an active member of the tenant.
+
+        Two checks: a member row may already carry the email (ghost), or
+        the email may belong to a User who is already linked in this
+        tenant (real account). Stored member emails are lower-cased.
+        """
+        normalized = normalize_email(email)
+        if not normalized:
+            return
+
+        member_stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            func.lower(TenantMember.email) == normalized,
+            TenantMember.archived_at.is_(None),
+        )
+        if exclude_member_id is not None:
+            member_stmt = member_stmt.where(TenantMember.id != exclude_member_id)
+        existing = (await self.db.execute(member_stmt)).scalars().first()
+        if existing is not None:
+            raise ValueError("Email already registered")
+
+        user = (
+            await self.db.execute(
+                select(User).where(func.lower(User.email) == normalized)
+            )
+        ).scalars().first()
+        if user is None:
+            return
+        linked_stmt = select(TenantMember.id).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.user_id == user.id,
+            TenantMember.archived_at.is_(None),
+        )
+        if exclude_member_id is not None:
+            linked_stmt = linked_stmt.where(TenantMember.id != exclude_member_id)
+        if (await self.db.execute(linked_stmt)).scalar_one_or_none() is not None:
+            raise ValueError("Email already belongs to a member")
 
     async def resolve(
         self,
@@ -229,6 +289,7 @@ class MemberService:
             stmt = stmt.where(
                 or_(
                     TenantMember.name.ilike(pattern),
+                    TenantMember.email.ilike(pattern),
                     *_phone_search_patterns(q),
                 )
             )
@@ -267,6 +328,19 @@ class MemberService:
         member = await self._get_member_for_tenant(tenant_id, member_id)
         if member is None:
             raise ValueError("Member not found")
+
+        if kwargs.get("phone"):
+            await self._assert_phone_available(
+                tenant_id, kwargs["phone"], exclude_member_id=member_id
+            )
+        if kwargs.get("email"):
+            await self._assert_email_available(
+                tenant_id, kwargs["email"], exclude_member_id=member_id
+            )
+        new_phone = kwargs.get("phone", member.phone)
+        new_email = kwargs.get("email", member.email)
+        if not new_phone and not new_email:
+            raise ValueError("Phone or email is required")
 
         for key, value in kwargs.items():
             setattr(member, key, value)
@@ -317,20 +391,7 @@ class MemberService:
         if member.archived_at is None:
             return member
 
-        if member.phone:
-            stmt = select(TenantMember).where(
-                TenantMember.tenant_id == tenant_id,
-                TenantMember.phone == member.phone,
-                TenantMember.id != member.id,
-                TenantMember.archived_at.is_(None),
-            )
-            result = await self.db.execute(stmt)
-            collision = result.scalars().first()
-            if collision is not None:
-                raise ValueError(
-                    f"Phone {member.phone} is already used by another "
-                    f"active member; rename before restoring."
-                )
+        await self._assert_restorable(tenant_id, member)
 
         member.archived_at = None
         member.archived_reason = None
@@ -345,6 +406,39 @@ class MemberService:
             entity_id=member.id,
         )
         return member
+
+    async def _assert_restorable(
+        self,
+        tenant_id: uuid.UUID,
+        member: TenantMember,
+    ) -> None:
+        """Reject a restore that would resurrect a merged row or duplicate a phone."""
+        if (member.archived_reason or "").startswith("merged_into:"):
+            raise ValueError(
+                "This member was merged into another member and cannot be restored."
+            )
+        if not member.phone:
+            return
+        collision = await self._find_phone_collision(tenant_id, member)
+        if collision is not None:
+            raise ValueError(
+                f"Phone {member.phone} is already used by another "
+                f"active member; rename before restoring."
+            )
+
+    async def _find_phone_collision(
+        self,
+        tenant_id: uuid.UUID,
+        member: TenantMember,
+    ) -> TenantMember | None:
+        """Another active member already using the restored row's phone."""
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.phone == member.phone,
+            TenantMember.id != member.id,
+            TenantMember.archived_at.is_(None),
+        )
+        return (await self.db.execute(stmt)).scalars().first()
 
     async def _get_member_for_tenant(
         self, tenant_id: uuid.UUID, member_id: uuid.UUID

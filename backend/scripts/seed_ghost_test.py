@@ -1,10 +1,21 @@
 import asyncio
+import os
+import sys
 import uuid
+
+# Add the backend directory to sys.path so we can import courtpay.models
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
 from courtpay.config import settings
+from courtpay.auth.password import hash_password
+
+# The demo ghost member's PIN, chosen by the script for the local demo
+# tenant only. Printed at the end of the seed so the operator can sign in.
+DEMO_PIN = "123456"
 
 
 async def seed():
@@ -49,14 +60,16 @@ async def seed():
                 phone="0911111111",
                 balance=150000,
                 role="member",
+                pin_hash=hash_password(DEMO_PIN),
             )
             session.add(member)
 
-        # Create or Update Pending Transfer
+        # Create or Update Pending Transfer (a top-up: the ghost member pays in,
+        # so the transfer may not have the same member on both sides)
         from courtpay.models.transfer import Transfer
 
         transfer_stmt = select(Transfer).where(
-            Transfer.from_member_id == member_id, Transfer.status == "pending"
+            Transfer.to_member_id == member_id, Transfer.status == "pending"
         )
         transfer_result = await session.execute(transfer_stmt)
         transfer = transfer_result.scalar_one_or_none()
@@ -64,7 +77,7 @@ async def seed():
             transfer = Transfer(
                 id=uuid.uuid4(),
                 tenant_id=tenant_id,
-                from_member_id=member_id,
+                from_member_id=None,
                 to_member_id=member_id,
                 amount=50000,
                 description="Thanh toán tiền sân tháng 4",
@@ -79,7 +92,7 @@ async def seed():
         await session.commit()
 
     await engine.dispose()
-    print("Seed complete.")
+    print(f"Seed complete. Ghost member PIN: {DEMO_PIN}")
 
 
 if __name__ == "__main__":

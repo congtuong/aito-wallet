@@ -1,9 +1,10 @@
 from datetime import datetime
 
 from sqlalchemy import DateTime, Integer, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from courtpay.models.base import Base, BaseMixin, PhoneNormalizedMixin
+from courtpay.utils.email import normalize_email
 
 
 class User(PhoneNormalizedMixin, Base, BaseMixin):
@@ -19,7 +20,13 @@ class User(PhoneNormalizedMixin, Base, BaseMixin):
     bank_account_name: Mapped[str | None] = mapped_column(String, nullable=True)
     webhook_secret: Mapped[str | None] = mapped_column(String, nullable=True)
     password_version: Mapped[int] = mapped_column(Integer, default=0)
+
     # Email verification — Phase 01.
+    @validates("email")
+    def _canonical_email(self, _key: str, value: str) -> str:
+        """Store the trimmed, lower-cased form so the row is one identity."""
+        return normalize_email(value) or value
+
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )

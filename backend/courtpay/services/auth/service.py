@@ -19,9 +19,11 @@ from courtpay.auth.password import hash_password, verify_password
 from courtpay.config import settings
 from courtpay.models.password_reset_token import PasswordResetToken
 from courtpay.models.user import User
+from courtpay.services.auth.email_lookup import find_user_by_email
 from courtpay.services.auth.email_sender import (
     PasswordResetEmailSender,
 )
+from courtpay.services.auth.errors import EmailNotVerifiedError
 from courtpay.shared.repository import RepositoryProtocol, SQLAlchemyRepository
 from courtpay.shared.time import now_naive_utc
 
@@ -88,17 +90,21 @@ class AuthService:
         # insert never leaks as an orphan row. Do not commit here: doing
         # so would double-commit and break the production dependency.
         try:
-            existing = await self._repository.get_all(email=email)
+            existing = await find_user_by_email(self._db, email)
             if existing:
                 raise ValueError(f"Email {email} is already registered")
 
             password_hash = hash_password(password)
+            # Legacy single-step register: there is no code step here, so
+            # the account must be usable immediately — otherwise the login
+            # gate would leave it permanently unverified.
             user = await self._repository.create(
                 email=email,
                 password_hash=password_hash,
                 name=name,
                 phone=phone,
                 webhook_secret=secrets.token_urlsafe(24),
+                email_verified_at=now_naive_utc(),
             )
 
             member_id: uuid.UUID | None = None
@@ -126,14 +132,24 @@ class AuthService:
         )
 
     async def login(self, email: str, password: str) -> dict[str, str]:
-        # Find user by email
-        users = await self._repository.get_all(email=email)
-        if not users:
+        # One account per address, whatever case the person typed.
+        user = await find_user_by_email(self._db, email)
+        if user is None:
             raise ValueError("Invalid credentials")
 
-        user = users[0]
+        # A two-step registration writes the row before the code is
+        # confirmed and deliberately sets no password. There is nothing to
+        # compare yet, and the only useful answer is "finish verifying".
+        if user.password_hash is None:
+            raise EmailNotVerifiedError()
+
         if not verify_password(password, user.password_hash):
             raise ValueError("Invalid credentials")
+
+        # Right password, but the address was never confirmed. Saying
+        # "invalid credentials" here is both wrong and a dead end.
+        if user.email_verified_at is None:
+            raise EmailNotVerifiedError()
 
         extra_payload = {"password_version": user.password_version}
         return {
@@ -292,11 +308,10 @@ class AuthService:
         return new_secret
 
     async def request_password_reset(self, email: str) -> PasswordResetDispatch | None:
-        users = await self._repository.get_all(email=email)
-        if not users:
+        user = await find_user_by_email(self._db, email)
+        if user is None:
             return None
 
-        user = users[0]
         raw_token = secrets.token_urlsafe(32)
         token_hash = self._hash_reset_token(raw_token)
         now = now_naive_utc()

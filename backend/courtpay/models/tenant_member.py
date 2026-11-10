@@ -2,10 +2,11 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy import ForeignKey, Index, Integer, String, DateTime
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from courtpay.models.base import Base, BaseMixin, PhoneNormalizedMixin
+from courtpay.utils.email import normalize_email
 
 
 class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
@@ -18,6 +19,10 @@ class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
     # airtight at the database so a race cannot create two members a
     # reader cannot tell apart. Archived members are excluded: the service
     # guard only covers active ones too.
+    #
+    # Email is the alternate identifier: a ghost may be created with a
+    # phone or an email (one is required). Both are matched on join. The
+    # email index is case-insensitive because the model lower-cases it.
     __table_args__ = (
         Index(
             "uq_tenant_members_tenant_phone",
@@ -27,6 +32,14 @@ class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
             postgresql_where=sa.text("archived_at IS NULL AND phone IS NOT NULL"),
             sqlite_where=sa.text("archived_at IS NULL AND phone IS NOT NULL"),
         ),
+        Index(
+            "uq_tenant_members_tenant_email",
+            "tenant_id",
+            "email",
+            unique=True,
+            postgresql_where=sa.text("archived_at IS NULL AND email IS NOT NULL"),
+            sqlite_where=sa.text("archived_at IS NULL AND email IS NOT NULL"),
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -35,6 +48,9 @@ class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
     )
     name: Mapped[str] = mapped_column(String)
     phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Alternate identifier for phone-less ghosts. Stored canonical
+    # (trimmed + lower-cased) by the validator below.
+    email: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     balance: Mapped[int] = mapped_column(Integer, default=0)
     role: Mapped[str] = mapped_column(
         String, default="member"
@@ -56,3 +72,8 @@ class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
         DateTime(timezone=True), nullable=True, index=True
     )
     archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    @validates("email")
+    def _normalize_email(self, _key: str, value: str | None) -> str | None:
+        """Store emails in their canonical lookup form."""
+        return normalize_email(value)

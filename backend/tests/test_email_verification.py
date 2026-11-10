@@ -150,9 +150,11 @@ async def test_verification_code_email_sender_builds_message_with_code():
         code="123456",
         ttl_minutes=15,
     )
-    body = msg.get_content()
-    assert "123456" in body
-    assert "15 minutes" in body
+    plain = msg.get_body(("plain",)).get_content()
+    assert "123456" in plain
+    assert "15 minutes" in plain
+    html_part = msg.get_body(("html",)).get_content()
+    assert "123456" in html_part
     assert msg["To"] == "alice@example.com"
 
 
@@ -197,9 +199,7 @@ async def test_verification_service_send_code_stores_hash_and_ttl(
 async def test_verification_service_send_code_is_silent_for_verified_user(
     db_session: AsyncSession,
 ):
-    existing = await _seed_user(
-        db_session, email="verified@example.com", verified=True
-    )
+    existing = await _seed_user(db_session, email="verified@example.com", verified=True)
     original_hash = existing.email_verification_code_hash
     original_expires = existing.email_verification_expires_at
 
@@ -254,7 +254,8 @@ async def test_verification_service_send_code_refreshes_code_for_unverified_user
 
 @pytest.mark.asyncio
 async def test_verification_service_verify_code_claims_atomically(
-    db_session: AsyncSession, monkeypatch,
+    db_session: AsyncSession,
+    monkeypatch,
 ):
     svc = VerificationService(
         db_session,
@@ -285,7 +286,8 @@ async def test_verification_service_verify_code_claims_atomically(
     # First verify wins (claim succeeds), second raises CodeInvalidError
     # because the claim UPDATE already set email_verified_at and rotated hash.
     user1, _ = await svc.verify_code(
-        email="atomic@example.com", code=target_code,
+        email="atomic@example.com",
+        code=target_code,
     )
     assert user1.email_verified_at is not None
 
@@ -294,7 +296,8 @@ async def test_verification_service_verify_code_claims_atomically(
     # EmailAlreadyRegisteredError (verified guard) is the atomic signal.
     with pytest.raises((CodeInvalidError, EmailAlreadyRegisteredError)):
         await svc.verify_code(
-            email="atomic@example.com", code=target_code,
+            email="atomic@example.com",
+            code=target_code,
         )
     assert stored_hash is not None  # type sanity
 
@@ -353,9 +356,7 @@ async def test_verification_service_verify_code_raises_email_taken_when_already_
     db_session: AsyncSession,
 ):
     """A verified user with the same email blocks a re-registration attempt."""
-    existing = await _seed_user(
-        db_session, email="taken@example.com", verified=True
-    )
+    existing = await _seed_user(db_session, email="taken@example.com", verified=True)
     svc = VerificationService(
         db_session,
         code_sender=VerificationCodeEmailSender(),
@@ -441,9 +442,7 @@ async def test_cleanup_deletes_only_old_unverified_rows(db_session: AsyncSession
         code_sender=VerificationCodeEmailSender(),
         sender=VerificationCodeEmailSender(),
     )
-    fresh = await _seed_user(
-        db_session, email="fresh-unv@example.com", verified=False
-    )
+    fresh = await _seed_user(db_session, email="fresh-unv@example.com", verified=False)
     old = await _seed_user(
         db_session,
         email="old-unv@example.com",
@@ -533,7 +532,10 @@ async def test_send_code_for_oauth_provider_creates_no_password_row(
     repo = SQLAlchemyRepository(User, db_session)
     users = await repo.get_all(email="password-user@example.com")
     assert len(users) == 1
-    assert users[0].password_hash is not None
+    # A pending registration carries no password: the real one is written
+    # when the code is claimed. Storing a placeholder made the row look
+    # like a usable account with a password nobody knows.
+    assert users[0].password_hash is None
 
 
 # -------- Errors --------

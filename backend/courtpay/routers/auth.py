@@ -13,10 +13,31 @@ caller's own profile, the ghost login) and the dependencies they share.
 
 import uuid
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from courtpay.auth.jwt import verify_token
 from courtpay.database import get_db
 from courtpay.models.tenant_member import TenantMember
+from courtpay.routers import (
+    oauth as oauth_routes,
+)
+from courtpay.routers import (
+    password as password_routes,
+)
+from courtpay.routers import (
+    profile as profile_routes,
+)
+from courtpay.routers import (
+    registration as registration_routes,
+)
+
+# The routers of the grouped concerns. They are included below so the
+# application keeps seeing one /api/auth router.
+from courtpay.routers.auth_dependencies import (
+    get_auth_service,
+)
 from courtpay.schemas.auth import (
     AuthResponse,
     GhostLoginRequest,
@@ -24,24 +45,12 @@ from courtpay.schemas.auth import (
     TokenRefreshRequest,
     UserResponse,
 )
+from courtpay.services.auth.errors import EmailNotVerifiedError
+from courtpay.services.auth.ghost_login import GhostLoginError, GhostLoginService
 from courtpay.services.auth.service import AuthService
-from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.shared.client_ip import resolve_client_ip
 from courtpay.shared.dependencies import SessionContext, get_session_context
-from sqlalchemy.ext.asyncio import AsyncSession
-from courtpay.services.auth.ghost_login import GhostLoginError, GhostLoginService
-
-# The routers of the grouped concerns. They are included below so the
-# application keeps seeing one /api/auth router.
-from courtpay.routers.auth_dependencies import (
-    get_auth_service,
-)
-from courtpay.routers import (
-    oauth as oauth_routes,
-    password as password_routes,
-    profile as profile_routes,
-    registration as registration_routes,
-)
+from courtpay.shared.repository import SQLAlchemyRepository
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -60,6 +69,13 @@ async def login(
 ):
     try:
         res = await service.login(data.email, data.password)
+    except EmailNotVerifiedError:
+        # The client needs a discriminator it can route on: this address
+        # has an account, it just has to be confirmed first.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="email_not_verified",
+        )
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -173,7 +189,7 @@ async def get_me(
     assert member is not None  # get_session_context guarantees one of the two
     return UserResponse(
         id=member.id,
-        email="",
+        email=member.email or "",
         name=member.name,
         phone=member.phone,
         created_at=member.created_at.isoformat(),
@@ -230,6 +246,7 @@ async def ghost_login(
         result = await service.login(
             share_token=data.share_token,
             phone=data.phone,
+            email=data.email,
             member_id=member_id,
             pin=data.pin,
             ip=ip,
@@ -269,4 +286,5 @@ async def ghost_login(
         member_id=uuid.UUID(result["member_id"]),
         member_name=result.get("member_name"),
         member_phone=result.get("member_phone"),
+        member_email=result.get("member_email"),
     )

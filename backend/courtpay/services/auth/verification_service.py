@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.user import User
@@ -31,15 +31,15 @@ from courtpay.services.auth.errors import (
     CodeExpiredError,
     CodeInvalidError,
 )
-from courtpay.services.tenants.service import TenantService
-from courtpay.shared.repository import SQLAlchemyRepository
-from courtpay.shared.time import now_naive_utc, to_naive_utc
 from courtpay.services.auth.verification_codes import (
     VerificationCodesMixin,
     _now,
 )
 from courtpay.services.auth.verification_oauth import VerificationOAuthMixin
-
+from courtpay.services.tenants.service import TenantService
+from courtpay.shared.repository import SQLAlchemyRepository
+from courtpay.shared.time import now_naive_utc, to_naive_utc
+from courtpay.utils.email import normalize_email
 
 # TTL for verification codes (15 minutes by plan).
 
@@ -133,7 +133,7 @@ class VerificationService(
         # state; re-fetch by id picks up the latest values.
         claimed = (await self._user_repo.get_all(id=claimed_id))[0]
         # Write phone onto the claimed user BEFORE the join so
-        # ``TenantService._merge_ghost_for_phone`` can match
+        # ``TenantService._merge_ghost_for_identity`` can match
         # against the new user's E.164. The outer overwrite in
         # the router keeps the schema validator's canonical form
         # as the source of truth.
@@ -163,10 +163,11 @@ class VerificationService(
         Raises ``CodeExpiredError`` when the stored code was past its TTL,
         ``CodeInvalidError`` otherwise.
         """
+        canonical = normalize_email(email)
         result = await self._db.execute(
             update(User)
             .where(
-                User.email == email,
+                func.lower(User.email) == canonical,
                 User.email_verified_at.is_(None),
                 User.email_verification_code_hash == code_hash,
                 User.email_verification_expires_at > _now(),

@@ -220,6 +220,25 @@ def _client(db_session: AsyncSession, member: TenantMember) -> AsyncClient:
 
 
 @pytest.mark.asyncio
+async def test_member_me_returns_the_callers_role(db_session: AsyncSession):
+    """The app shell and portal route on the caller's own role."""
+    tenant, admin = await _tenant_with_admin(db_session)
+
+    client = _client(db_session, admin)
+    async with client:
+        response = await client.get(
+            f"/api/tenants/{tenant.id}/members/me"
+        )
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == str(admin.id)
+    assert body["role"] == "admin"
+    assert body["name"] == "Admin"
+
+
+@pytest.mark.asyncio
 async def test_create_ghost_member_returns_usable_pin(db_session: AsyncSession):
     """A member without an account gets a PIN — otherwise it cannot log in."""
     tenant, admin = await _tenant_with_admin(db_session)

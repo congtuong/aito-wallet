@@ -32,6 +32,8 @@ export const auth: Dictionary = {
     'That email already has an account.',
   'auth.error.signInInstead': 'Sign in instead',
   'auth.error.emailNotVerified': 'Please verify your email to continue',
+  'auth.error.passwordNotSet':
+    'This account signs in with Google. Continue with Google, or use Forgot password to set one.',
   'auth.error.codeInvalid': 'Wrong code',
   'auth.error.codeExpired': 'Code expired — please request a new one',
   'auth.error.codeRateLimited': 'Too many requests. Try again later',

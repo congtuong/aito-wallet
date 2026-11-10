@@ -20,6 +20,16 @@ class EmailNotVerifiedError(Exception):
     banner / re-open the wizard."""
 
 
+class PasswordNotSetError(Exception):
+    """Raised by ``login`` when the account exists, its address is confirmed,
+    and it carries no password — an account created by an OAuth sign-in.
+
+    HTTP 403 with discriminator ``password_not_set``: telling this person to
+    "verify your email" is both wrong (it already is) and a dead end (there
+    is no code to claim). Routers map it so the frontend can point at the
+    provider button or the forgot-password flow instead."""
+
+
 class CodeInvalidError(Exception):
     """Raised by ``VerificationService.verify_code`` when the supplied
     code doesn't match the stored hash. HTTP 401 with discriminator

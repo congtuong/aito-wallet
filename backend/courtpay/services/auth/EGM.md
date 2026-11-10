@@ -55,6 +55,7 @@ import cycle.
 
 - `PinRequiredError` — a join targeted a PIN-protected tenant without the PIN. HTTP 400, discriminator `pin_required`.
 - `EmailNotVerifiedError` — raised by `AuthService.login` for an unverified (or password-less pending) account; the login route maps it to `403 email_not_verified`. The `requires_verified_email` dependency raises the same discriminator for authenticated write paths.
+- `PasswordNotSetError` — raised by `AuthService.login` for a **confirmed** account with no password, i.e. one created by an OAuth sign-in; the route maps it to `403 password_not_set`. "Verify your email" would be wrong (it already is) and a dead end (there is no code to claim); the client points at the provider button or the forgot-password flow instead.
 - `CodeInvalidError` — the supplied code does not match the stored hash. HTTP 401, discriminator `code_invalid`.
 - `CodeExpiredError` — the stored code's TTL has elapsed. HTTP 401, discriminator `code_expired`.
 - `CodeRateLimitedError` — declared but not raised: the 429 `rate_limited` is produced directly by the registration router, which checks the process-local bucket before the service is called.
@@ -114,7 +115,7 @@ import cycle.
 
 ## Invariants
 
-- **Login refuses an unverified account with 403 `email_not_verified`.** A pending registration carries no password (the real hash is written when the code is claimed), so "Invalid email or password" would be both wrong and a dead end. A verified account with a wrong password stays a plain 401 — the password is checked before the verification flag, so a wrong guess never distinguishes account states.
+- **Login refuses an unverified account with 403 `email_not_verified`.** A pending registration carries no password (the real hash is written when the code is claimed), so "Invalid email or password" would be both wrong and a dead end. A password-less account whose address **is** confirmed (an OAuth account) answers `403 password_not_set` instead — the two states are different problems with different next steps. A verified account with a wrong password stays a plain 401 — the password is checked before the verification flag, so a wrong guess never distinguishes account states.
 - **A pending registration has no password column value.** `send_code` writes `password_hash = NULL`; claiming the code with an empty password is a `400 password_required` (an account with no password would be unloggable), and a resend never touches an existing hash.
 - **The verification code is claimed atomically.** `verify_code` performs a
   single conditional UPDATE matching on (email, hash, not-yet-expired,
@@ -133,6 +134,11 @@ import cycle.
 - **OAuth sign-in converges on one `User` row.** An existing identity
   match, an existing email row linked with the identity, and a brand-new
   registration all end at the same row.
+- **Every OAuth login leaves the address verified.** The provider asserted
+  it, so all three paths confirm `email_verified_at` (path 1 included, which
+  repairs rows created before that rule existed) and clear any pending
+  verification code so the cleanup job cannot delete a provider-verified
+  account.
 - **A failed tenant-join does not leave a user-row write behind.** The
   optional join runs inside a savepoint.
 - **The ghost login is rate limited on three axes.** A per-`(member, ip)`

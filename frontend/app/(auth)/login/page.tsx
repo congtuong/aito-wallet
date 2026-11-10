@@ -72,6 +72,18 @@ function LoginForm() {
         router.push(`/verify-email?email=${encodeURIComponent(email)}`);
         return;
       }
+      // Confirmed account with no password: it was created by Google
+      // sign-in. Sending them to the verification step would be a dead end
+      // (there is no code to claim), so keep the form and point at the
+      // provider button / the forgot-password flow.
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        error.message === "password_not_set"
+      ) {
+        toast.error(t("auth.error.passwordNotSet"));
+        return;
+      }
       const message =
         error instanceof Error ? error.message : t("auth.error.loginFailed");
       toast.error(message);

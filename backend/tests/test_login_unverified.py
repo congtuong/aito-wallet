@@ -23,7 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.auth.password import hash_password, verify_password
 from courtpay.models.user import User
-from courtpay.services.auth.errors import EmailNotVerifiedError
+from courtpay.services.auth.errors import (
+    EmailNotVerifiedError,
+    PasswordNotSetError,
+)
 from courtpay.services.auth.verification_service import VerificationService
 
 
@@ -40,7 +43,7 @@ async def _seed(
         email=email,
         name="Seed",
         password_hash=hash_password(password) if password else None,
-        webhook_secret="secret",
+        webhook_secret="secret",  # pragma: allowlist secret
         email_verified_at=datetime.now(UTC) if verified else None,
     )
     db.add(user)
@@ -73,7 +76,7 @@ async def test_login_refuses_an_unverified_account_even_with_the_right_password(
         db_session,
         "unverified-login@example.com",
         verified=False,
-        password="rightpass123",
+        password="rightpass123",  # pragma: allowlist secret
     )
 
     with pytest.raises(EmailNotVerifiedError):
@@ -81,11 +84,29 @@ async def test_login_refuses_an_unverified_account_even_with_the_right_password(
 
 
 @pytest.mark.asyncio
+async def test_login_refuses_a_passwordless_confirmed_account_with_its_own_code(
+    db_session: AsyncSession,
+):
+    """A Google-created account: verified address, no password.
+
+    Its address is already confirmed, so "verify your email" is wrong and a
+    dead end — it must answer ``password_not_set`` instead.
+    """
+    await _seed(db_session, "oauth-only@example.com", verified=True, password=None)
+
+    with pytest.raises(PasswordNotSetError):
+        await _login("oauth-only@example.com", "anything123", db_session)
+
+
+@pytest.mark.asyncio
 async def test_login_keeps_401_for_a_wrong_password_on_a_verified_account(
     db_session: AsyncSession,
 ):
     await _seed(
-        db_session, "verified-login@example.com", verified=True, password="rightpass123"
+        db_session,
+        "verified-login@example.com",
+        verified=True,
+        password="rightpass123",  # pragma: allowlist secret
     )
 
     with pytest.raises(ValueError, match="Invalid credentials"):
@@ -95,7 +116,10 @@ async def test_login_keeps_401_for_a_wrong_password_on_a_verified_account(
 @pytest.mark.asyncio
 async def test_login_accepts_any_case_of_the_address(db_session: AsyncSession):
     await _seed(
-        db_session, "case.login@example.com", verified=True, password="rightpass123"
+        db_session,
+        "case.login@example.com",
+        verified=True,
+        password="rightpass123",  # pragma: allowlist secret
     )
 
     tokens = await _login("Case.Login@Example.COM", "rightpass123", db_session)
@@ -143,7 +167,10 @@ async def test_resend_never_wipes_an_existing_password_hash(
         verification_codes.VerificationCodesMixin, "_send_email", _queued
     )
     user = await _seed(
-        db_session, "resend-hash@example.com", verified=False, password="rightpass123"
+        db_session,
+        "resend-hash@example.com",
+        verified=False,
+        password="rightpass123",  # pragma: allowlist secret
     )
     original = user.password_hash
 
@@ -177,7 +204,7 @@ async def test_verify_requires_a_password_when_the_row_has_none(
     await service.send_code(
         email="verify-needs-password@example.com",
         name="NeedsPassword",
-        password="placeholder-is-not-stored",
+        password="placeholder-is-not-stored",  # pragma: allowlist secret
     )
 
     from fastapi import HTTPException
@@ -241,8 +268,8 @@ async def test_verify_with_a_password_then_login_works(
         VerifyCodeRequest(
             email="verify-then-login@example.com",
             code=code_holder["code"],
-            password="realpass123",
-            confirm_password="realpass123",
+            password="realpass123",  # pragma: allowlist secret
+            confirm_password="realpass123",  # pragma: allowlist secret
             name="",
         ),
     )
@@ -275,7 +302,7 @@ async def test_login_endpoint_answers_403_email_not_verified(
         db_session,
         "http-unverified@example.com",
         verified=False,
-        password="rightpass123",
+        password="rightpass123",  # pragma: allowlist secret
     )
 
     app.dependency_overrides[get_db] = lambda: db_session
@@ -287,7 +314,7 @@ async def test_login_endpoint_answers_403_email_not_verified(
                 "/api/auth/login",
                 json={
                     "email": "http-unverified@example.com",
-                    "password": "rightpass123",
+                    "password": "rightpass123",  # pragma: allowlist secret
                 },
             )
     finally:
@@ -295,3 +322,36 @@ async def test_login_endpoint_answers_403_email_not_verified(
 
     assert response.status_code == 403, response.text
     assert response.json()["detail"] == "email_not_verified"
+
+
+@pytest.mark.asyncio
+async def test_login_endpoint_answers_403_password_not_set(
+    db_session: AsyncSession,
+):
+    from courtpay.database import get_db
+    from courtpay.main import app
+
+    await _seed(
+        db_session,
+        "http-oauth-only@example.com",
+        verified=True,
+        password=None,
+    )
+
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/api/auth/login",
+                json={
+                    "email": "http-oauth-only@example.com",
+                    "password": "anything123",  # pragma: allowlist secret
+                },
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == "password_not_set"

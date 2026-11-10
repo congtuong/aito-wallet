@@ -38,6 +38,7 @@ from courtpay.routers import (
 from courtpay.routers.auth_dependencies import (
     get_auth_service,
 )
+from courtpay.services.auth.errors import PasswordNotSetError
 from courtpay.schemas.auth import (
     AuthResponse,
     GhostLoginRequest,
@@ -75,6 +76,13 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="email_not_verified",
+        )
+    except PasswordNotSetError:
+        # Confirmed account with no password: it was created by an OAuth
+        # sign-in. "Verify your email" would be wrong and a dead end.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="password_not_set",
         )
     except ValueError:
         raise HTTPException(

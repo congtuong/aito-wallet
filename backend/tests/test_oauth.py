@@ -125,6 +125,43 @@ async def test_register_or_login_oauth_existing_subject_returns_user(
 
 
 @pytest.mark.asyncio
+async def test_register_or_login_oauth_existing_identity_confirms_legacy_unverified_row(
+    db_session: AsyncSession,
+):
+    """Path 1 — an OAuth row stored before auto-verification gets confirmed.
+
+    Google asserted the address on this very login, so leaving
+    ``email_verified_at`` NULL made the account permanently "unverified"
+    and login answered ``email_not_verified``.
+    """
+    existing = await _seed_user(
+        db_session,
+        email="legacy-oauth@example.com",
+        auth_provider="google",
+        provider_subject="sub-legacy",
+        verified=False,
+        password_hash=None,
+    )
+    # A registration code still pending: the cleanup job would delete the row.
+    existing.email_verification_code_hash = "deadbeef"
+    existing.email_verification_expires_at = _now() + timedelta(minutes=10)
+    await db_session.flush()
+
+    svc = VerificationService(db_session)
+    user, _ = await svc.register_or_login_oauth(
+        provider="google",
+        subject="sub-legacy",
+        email="legacy-oauth@example.com",
+        name="Legacy",
+    )
+
+    assert user.id == existing.id
+    assert user.email_verified_at is not None
+    assert user.email_verification_code_hash is None
+    assert user.email_verification_expires_at is None
+
+
+@pytest.mark.asyncio
 async def test_register_or_login_oauth_existing_unverified_email_links_provider(
     db_session: AsyncSession,
 ):

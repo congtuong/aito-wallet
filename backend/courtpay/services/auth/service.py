@@ -23,7 +23,7 @@ from courtpay.services.auth.email_lookup import find_user_by_email
 from courtpay.services.auth.email_sender import (
     PasswordResetEmailSender,
 )
-from courtpay.services.auth.errors import EmailNotVerifiedError
+from courtpay.services.auth.errors import EmailNotVerifiedError, PasswordNotSetError
 from courtpay.shared.repository import RepositoryProtocol, SQLAlchemyRepository
 from courtpay.shared.time import now_naive_utc
 
@@ -140,8 +140,13 @@ class AuthService:
         # A two-step registration writes the row before the code is
         # confirmed and deliberately sets no password. There is nothing to
         # compare yet, and the only useful answer is "finish verifying".
+        # An OAuth account also has no password, but its address *is*
+        # confirmed: telling that person to verify is a dead end, so they
+        # get a discriminator pointing at the provider sign-in instead.
         if user.password_hash is None:
-            raise EmailNotVerifiedError()
+            if user.email_verified_at is None:
+                raise EmailNotVerifiedError()
+            raise PasswordNotSetError()
 
         if not verify_password(password, user.password_hash):
             raise ValueError("Invalid credentials")

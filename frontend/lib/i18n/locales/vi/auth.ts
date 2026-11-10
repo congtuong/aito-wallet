@@ -31,6 +31,8 @@ export const auth: Dictionary = {
   'auth.error.emailTaken': 'Email này đã có tài khoản.',
   'auth.error.signInInstead': 'Đăng nhập bằng email này',
   'auth.error.emailNotVerified': 'Vui lòng xác minh email để tiếp tục',
+  'auth.error.passwordNotSet':
+    'Tài khoản này đăng nhập bằng Google. Hãy dùng nút Google, hoặc dùng Quên mật khẩu để đặt mật khẩu.',
   'auth.error.codeInvalid': 'Mã không đúng',
   'auth.error.codeExpired': 'Mã đã hết hạn — vui lòng yêu cầu mã mới',
   'auth.error.codeRateLimited': 'Quá nhiều yêu cầu. Thử lại sau',

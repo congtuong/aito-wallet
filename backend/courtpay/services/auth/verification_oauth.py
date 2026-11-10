@@ -33,7 +33,8 @@ class VerificationOAuthMixin:
         """OAuth register-or-login: 3 paths converge on a single User row.
 
         1. Existing identity (auth_provider, provider_subject) match →
-           return that user; preserve email_verified_at.
+           return that user, confirming the address if it was never
+           confirmed (accounts created before OAuth auto-verification).
         2. Existing email match → auto-link: write the provider identity
            onto the row, mark verified if it wasn't already, clear the
            verification-code columns so the cleanup job doesn't drop a
@@ -49,9 +50,8 @@ class VerificationOAuthMixin:
             auth_provider=provider, provider_subject=subject
         )
         if existing:
-            return await self._complete_oauth_login(
-                existing[0], share_token, tenant_id, pin
-            )
+            user = await self._confirm_oauth_email(existing[0])
+            return await self._complete_oauth_login(user, share_token, tenant_id, pin)
 
         # Path 2 — existing email, auto-link provider identity.
         by_email = await self._user_by_email(email)
@@ -64,6 +64,32 @@ class VerificationOAuthMixin:
         return await self._register_oauth_user(
             provider, subject, email, name, share_token, tenant_id, pin
         )
+
+    async def _confirm_oauth_email(self, user: User) -> User:
+        """The provider asserted this address, so the row is verified.
+
+        Every OAuth path funnels through here: a row whose
+        ``email_verified_at`` is NULL (created before OAuth marked rows
+        verified, or registered but never confirmed) must not be asked to
+        claim a code it cannot receive. Clearing the code columns also stops
+        the cleanup job from deleting a now provider-verified row.
+        """
+        if user.email_verified_at is not None:
+            return user
+
+        await self._db.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(
+                email_verified_at=_now(),
+                email_verification_code_hash=None,
+                email_verification_expires_at=None,
+            )
+            .execution_options(synchronize_session="fetch")
+        )
+        await self._db.flush()
+        await self._db.refresh(user)
+        return user
 
     async def _link_oauth_identity(
         self,
@@ -86,14 +112,12 @@ class VerificationOAuthMixin:
             .values(
                 auth_provider=provider,
                 provider_subject=subject,
-                email_verified_at=user.email_verified_at or _now(),
-                email_verification_code_hash=None,
-                email_verification_expires_at=None,
             )
             .execution_options(synchronize_session="fetch")
         )
         await self._db.flush()
         await self._db.refresh(user)
+        user = await self._confirm_oauth_email(user)
         return await self._complete_oauth_login(user, share_token, tenant_id, pin)
 
     async def _register_oauth_user(

@@ -38,7 +38,10 @@ jest.mock("@/components/auth/ContinueWithGoogleButton", () => ({
 
 import LoginPage from "../page";
 import { ApiError } from "@/lib/api";
-import { getPendingVerification, clearPendingVerification } from "@/lib/context/storage";
+import {
+  getPendingVerification,
+  clearPendingVerification,
+} from "@/lib/context/storage";
 
 async function fillAndSubmit(email = "Unverified@Example.com") {
   fireEvent.change(screen.getByLabelText("auth.field.email"), {
@@ -74,8 +77,22 @@ describe("login with an unverified account", () => {
     expect(pending?.password).toBe("realpass123");
   });
 
+  it("keeps a Google-created account on the form instead of asking for a code", async () => {
+    mockLogin.mockRejectedValueOnce(new ApiError(403, "password_not_set"));
+
+    render(<LoginPage />);
+    await fillAndSubmit("oauth-only@example.com");
+
+    await waitFor(() => expect(mockLogin).toHaveBeenCalled());
+    // There is no code to claim: routing to /verify-email would be a dead end.
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    expect(getPendingVerification("oauth-only@example.com")).toBeNull();
+  });
+
   it("keeps a plain wrong-password login on the form", async () => {
-    mockLogin.mockRejectedValueOnce(new ApiError(401, "Invalid email or password"));
+    mockLogin.mockRejectedValueOnce(
+      new ApiError(401, "Invalid email or password"),
+    );
 
     render(<LoginPage />);
     await fillAndSubmit();

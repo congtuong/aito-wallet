@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { BrandWordmark } from "@/components/BrandWordmark";
 import Image from "next/image";
 import Link from "next/link";
 import { Playfair_Display } from "next/font/google";
@@ -1175,7 +1176,7 @@ export function LandingView({ user, onLogout }: LandingViewProps) {
       className="relative min-h-screen overflow-hidden bg-[#FFFDF8] text-[#2A1218] selection:bg-[#FF6766]/30 selection:text-[#2A1218]"
     >
       <header ref={headerRef} className="landing-header fixed inset-x-0 top-0 z-[9999] isolate flex items-center justify-between px-6 py-6 transition-colors duration-500 sm:px-10">
-        <div className="topbar-brand text-2xl font-black tracking-[-0.06em] transition-colors duration-500">CourtPay</div>
+        <BrandWordmark className="topbar-brand text-2xl font-black tracking-[-0.06em] transition-colors duration-500" />
         <nav className="hidden items-center gap-2 sm:flex">
           {/* backdrop-blur-md thay vì xl: backdrop-filter trên header FIXED phải
               re-blur mỗi frame suốt cả trang khi cuộn; pill nhỏ nên md (12px)

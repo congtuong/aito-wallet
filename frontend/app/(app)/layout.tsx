@@ -10,7 +10,6 @@ import { memberApi } from "@/components/members/api/member";
 import { isStaffRole } from "@/lib/helpers/roles";
 import type { TenantListResponse } from "@/components/settings/types/tenant";
 import { shouldShowCopilotPanel } from "@/lib/copilot/copilot-panel";
-import { Trophy } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 // CopilotKit runtime (~80KB+ for graphql client + chat UI) loads on demand.
@@ -26,6 +25,7 @@ const DynamicIslandCopilot = dynamic(
     ),
   { ssr: false },
 );
+import { BrandMark } from "@/components/BrandMark";
 import { AppSidebar } from "@/components/AppSidebar";
 import { AppMobileHeader } from "@/components/parts/AppMobileHeader";
 import { MobileTabBar } from "@/components/parts/MobileTabBar";
@@ -237,8 +237,8 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground shadow-xl animate-bounce">
-            <Trophy className="h-6 w-6" />
+          <div className="animate-bounce">
+            <BrandMark size={48} className="rounded-2xl shadow-xl" priority />
           </div>
           <div className="text-lg font-bold text-foreground animate-pulse">
             {isWaitingForTenant

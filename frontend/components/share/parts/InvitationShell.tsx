@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { QrCode, Receipt, Scale } from "lucide-react";
 
+import { BrandMark } from "@/components/BrandMark";
+import { BrandWordmark } from "@/components/BrandWordmark";
 import { useLocale } from "@/components/members/context/locale-context";
 import { cn } from "@/components/parts/helpers/utils";
 
@@ -27,15 +29,8 @@ function Wordmark() {
       href="/"
       className="inline-flex items-center gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <span
-        aria-hidden="true"
-        className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground"
-      >
-        C
-      </span>
-      <span className="text-xl font-bold tracking-tight text-foreground">
-        CourtPay
-      </span>
+      <BrandMark size={40} className="rounded-lg" priority />
+      <BrandWordmark className="text-xl" />
     </Link>
   );
 }

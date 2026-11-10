@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { PreferenceDock } from "@/components/PreferenceDock";
+import { BrandMark } from "@/components/BrandMark";
+import { BrandWordmark } from "@/components/BrandWordmark";
 
 export default function AuthLayout({
   children,
@@ -15,12 +17,8 @@ export default function AuthLayout({
         {/* Logo */}
         <Link href="/" className="flex items-center justify-center mb-8">
           <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center">
-              <span className="text-primary-foreground font-bold text-xl">
-                C
-              </span>
-            </div>
-            <span className="text-2xl font-bold">CourtPay</span>
+            <BrandMark size={44} priority />
+            <BrandWordmark className="text-2xl" />
           </div>
         </Link>
 

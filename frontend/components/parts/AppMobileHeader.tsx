@@ -8,7 +8,6 @@ import {
   HelpCircle,
   LogOut,
   Plus,
-  Trophy,
   User,
 } from "lucide-react";
 
@@ -16,6 +15,7 @@ import { Button } from "@/components/members/ui/button";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationPopover } from "@/components/NotificationPopover";
+import { BrandMark } from "@/components/BrandMark";
 import { useLocale } from "@/components/members/context/locale-context";
 import {
   DropdownMenu,
@@ -61,9 +61,7 @@ export function AppMobileHeader({
       <div className="duo-glass-strong border-b border-border/50 px-4 pt-[env(safe-area-inset-top)]">
         <div className="flex h-11 items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary shadow-sm">
-              <Trophy className="h-4 w-4 text-primary-foreground" />
-            </div>
+            <BrandMark size={34} className="rounded-full" />
             <div className="min-w-0 leading-tight">
               <p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
                 {tenantName ?? t("common.courtpay")}

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { Button } from "@/components/members/ui/button";
+import { BrandMark } from "@/components/BrandMark";
+import { BrandWordmark } from "@/components/BrandWordmark";
 import { LocaleToggle } from "@/components/LocaleToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -32,8 +34,8 @@ export function LandingNavbar({
     {/* Floating Pill Navbar */}
     <header className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 bg-card/70 backdrop-blur-2xl border border-white/50 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] rounded-full px-3 py-2 sm:px-6 sm:py-3 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-4xl flex items-center justify-between transition-all hover:bg-card/90 dark:bg-card/70 dark:border-white/10 dark:hover:bg-card/90">
       <div className="text-lg sm:text-xl font-bold tracking-tighter flex items-center gap-1.5 sm:gap-2 text-foreground dark:text-white">
-        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-gradient-to-br from-slate-800 to-black text-white flex items-center justify-center text-[10px] sm:text-sm font-black shadow-md shrink-0">C</div>
-        <span className="hidden xs:inline">CourtPay</span>
+        <BrandMark size={30} className="rounded-full" priority />
+        <BrandWordmark className="hidden xs:inline" />
       </div>
       <div className="flex items-center gap-2 sm:gap-4">
         <LocaleToggle />

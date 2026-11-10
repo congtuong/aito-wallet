@@ -8,13 +8,14 @@ import {
   LogOut,
   Receipt,
   Send,
-  Trophy,
   Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 
 import { cn } from "@/components/parts/helpers/utils";
+import { BrandMark } from "@/components/BrandMark";
+import { BrandWordmark } from "@/components/BrandWordmark";
 import { SidebarCollapseToggle } from "@/components/parts/SidebarCollapseToggle";
 import { SidebarFooterToggles } from "@/components/parts/SidebarFooterToggles";
 import { LocaleToggle } from "@/components/LocaleToggle";
@@ -136,14 +137,10 @@ export function PortalRail({
       />
       <div className={cn("p-4", isCollapsed && "px-2")}>
         <div className={cn("flex items-center gap-3", isCollapsed && "justify-center")}>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary shadow-sm">
-            <Trophy className="h-5 w-5 text-primary-foreground" />
-          </div>
+          <BrandMark size={40} className="rounded-2xl" />
           {!isCollapsed ? (
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-semibold tracking-tight text-foreground">
-                CourtPay
-              </p>
+              <BrandWordmark className="block truncate text-sm font-semibold" />
               <p className="truncate text-[11px] font-medium text-muted-foreground">
                 {tenantName}
               </p>
@@ -249,13 +246,9 @@ export function PortalMobileHeader({
   return (
     <header className="duo-glass-strong relative z-50 mx-3 mt-3 flex h-14 items-center justify-between rounded-2xl px-3 md:hidden">
       <div className="flex min-w-0 items-center gap-2">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary shadow-sm">
-          <Trophy className="h-4 w-4 text-primary-foreground" />
-        </div>
+        <BrandMark size={34} />
         <div className="min-w-0 leading-tight">
-          <p className="text-sm font-semibold tracking-tight text-foreground">
-            CourtPay
-          </p>
+          <BrandWordmark className="text-sm font-semibold" />
           <p className="truncate text-[11px] font-medium text-muted-foreground">
             {tenantName}
           </p>

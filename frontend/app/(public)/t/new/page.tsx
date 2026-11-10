@@ -21,6 +21,8 @@ import { Label } from "@/components/settings/ui/label";
 import { PinInput } from "@/components/settings/ui/pin-input";
 import { ApiError, tenantApi } from "@/lib/api";
 import { parseShareLink } from "@/lib/helpers/share-link";
+import { BrandMark } from "@/components/BrandMark";
+import { BrandWordmark } from "@/components/BrandWordmark";
 import { useLocale } from "@/components/members/context/locale-context";
 import type { TenantListResponse } from "@/components/settings/types/tenant";
 
@@ -75,12 +77,8 @@ export default function NewTenantPage() {
       <div className="mx-auto w-full max-w-2xl px-4 py-10 sm:py-14">
         <header className="mb-8 flex items-center gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground">
-              C
-            </span>
-            <span className="text-lg font-semibold tracking-tight text-foreground">
-              CourtPay
-            </span>
+            <BrandMark size={40} className="rounded-lg" priority />
+            <BrandWordmark className="text-lg font-semibold" />
           </Link>
         </header>
 

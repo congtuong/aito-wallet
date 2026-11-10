@@ -1,0 +1,3565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>CourtPay — The Ledger Room (vintage finance desk)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Outfit:wght@300;400;500;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #040806;
+    --ink: #eaf3ee;
+    --muted: #8fa197;
+    --dim: #5d6d64;
+    --emerald: #00c271;
+    --emerald-2: #7be8b4;
+    --amber: #e7a33b;
+    --line: rgba(190, 235, 214, 0.14);
+    --glass: rgba(8, 18, 13, 0.62);
+    --font: "Outfit", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  #scene { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #scene:active { cursor: grabbing; }
+  .vignette, .grain { position: fixed; inset: 0; pointer-events: none; }
+  .vignette {
+    background:
+      radial-gradient(120% 90% at 50% 36%, transparent 44%, rgba(0, 0, 0, 0.5) 100%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.38) 0%, transparent 18%, transparent 74%, rgba(0, 0, 0, 0.56) 100%);
+  }
+  .grain {
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .ar-frame { position: fixed; inset: 14px; pointer-events: none; opacity: 0.5; }
+  .ar-frame i { position: absolute; width: 22px; height: 22px; border: 0 solid rgba(123, 232, 180, 0.34); }
+  .ar-frame .tl { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+  .ar-frame .tr { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
+  .ar-frame .bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
+  .ar-frame .br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+
+  .hud { position: fixed; z-index: 20; pointer-events: none; }
+  .hud button { pointer-events: auto; }
+  .hud-top { top: 22px; left: 26px; right: 26px; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    position: relative; width: 28px; height: 28px; border-radius: 9px;
+    background: linear-gradient(145deg, rgba(0, 194, 113, 0.95), rgba(0, 122, 71, 0.7));
+    box-shadow: 0 0 22px rgba(0, 194, 113, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    display: grid; place-items: center;
+  }
+  .brand-mark::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: #04110b; transform: rotate(45deg); }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.05; }
+  .brand-text strong { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand-text em { margin-top: 5px; font-style: normal; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.04em; color: var(--muted); }
+  .status {
+    display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--glass);
+    backdrop-filter: blur(16px); font-family: var(--mono); font-size: 10.5px; color: #cfe4d9; white-space: nowrap;
+  }
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); animation: breathe 2.6s ease-in-out infinite; }
+  .status[data-state="idle"] .dot { background: var(--dim); box-shadow: none; animation: none; }
+  .status[data-state="picked"] .dot, .status[data-state="split"] .dot { background: var(--amber); box-shadow: 0 0 10px rgba(231, 163, 59, 0.8); }
+  .status[data-state="done"] { border-color: rgba(0, 194, 113, 0.38); }
+  @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.32; } }
+  .actions { display: flex; gap: 8px; }
+  .ghost {
+    appearance: none; height: 32px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line);
+    background: rgba(10, 20, 16, 0.55); color: #b9cec3; font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.03em; cursor: pointer; backdrop-filter: blur(14px);
+    transition: border-color 160ms var(--ease), color 160ms var(--ease), background 160ms var(--ease);
+  }
+  .ghost:hover { border-color: rgba(123, 232, 180, 0.3); color: var(--ink); background: rgba(16, 32, 24, 0.7); }
+  .ghost[data-on="false"] { color: var(--dim); }
+
+  .readout {
+    position: fixed; z-index: 19; top: 92px; right: 26px; display: flex; flex-direction: column;
+    align-items: flex-end; gap: 5px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.06em;
+    color: rgba(143, 161, 151, 0.72); pointer-events: none; text-align: right;
+  }
+  .readout b { color: rgba(123, 232, 180, 0.7); font-weight: 400; }
+
+  .hud-bottom { left: 24px; right: 24px; bottom: 20px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 18px; }
+  .console {
+    display: flex; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--glass); backdrop-filter: blur(20px); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34);
+  }
+  .key {
+    position: relative; appearance: none; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    gap: 3px; width: 104px; height: 50px; padding: 0 12px; border: 1px solid transparent; border-radius: 11px;
+    background: transparent; color: var(--muted); cursor: pointer; pointer-events: auto;
+    transition: background 180ms var(--ease), border-color 180ms var(--ease), color 180ms var(--ease), opacity 180ms var(--ease);
+  }
+  .key b { font-family: var(--mono); font-size: 9px; font-weight: 500; letter-spacing: 0.08em; color: var(--dim); transition: color 180ms var(--ease); }
+  .key span { font-size: 12.5px; letter-spacing: -0.005em; }
+  .key i { position: absolute; top: 10px; right: 10px; width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+  .key:hover:not(:disabled) { background: rgba(123, 232, 180, 0.06); color: var(--ink); }
+  .key.next { border-color: rgba(0, 194, 113, 0.3); background: rgba(0, 194, 113, 0.08); color: var(--ink); }
+  .key.next b { color: var(--emerald-2); }
+  .key.next i { background: var(--emerald); box-shadow: 0 0 9px var(--emerald); }
+  .key.done { color: rgba(207, 228, 217, 0.6); }
+  .key.done b { color: rgba(0, 194, 113, 0.7); }
+  .key.done i { background: rgba(0, 194, 113, 0.55); }
+  .key:disabled { opacity: 0.45; cursor: not-allowed; }
+  .key:focus-visible, .ghost:focus-visible, .solid:focus-visible { outline: 1px solid var(--emerald); outline-offset: 2px; }
+
+  .center-hint { align-self: end; padding-bottom: 8px; text-align: center; min-width: 0; }
+  .center-hint p { margin: 0; font-size: 13px; color: #d6e7de; line-height: 1.4; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8); }
+  .center-hint span { display: block; margin-top: 5px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.04em; color: rgba(143, 161, 151, 0.78); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8); }
+  .selection {
+    display: flex; flex-direction: column; gap: 3px; min-width: 208px; padding: 10px 14px;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--glass); backdrop-filter: blur(20px); text-align: right;
+  }
+  .selection em { font-style: normal; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.08em; color: var(--dim); }
+  .selection strong { font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+  .selection span { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+  .selection[data-live="true"] { border-color: rgba(0, 194, 113, 0.3); }
+  .selection[data-live="true"] strong { color: var(--emerald-2); }
+
+  .tooltip {
+    position: fixed; z-index: 40; left: 0; top: 0; transform: translate(-50%, calc(-100% - 14px));
+    padding: 7px 11px; border: 1px solid rgba(123, 232, 180, 0.22); border-radius: 8px;
+    background: rgba(5, 13, 9, 0.88); backdrop-filter: blur(14px); font-family: var(--mono);
+    font-size: 9.5px; letter-spacing: 0.02em; color: #d8ece1; white-space: nowrap; pointer-events: none;
+    opacity: 0; transition: opacity 140ms var(--ease);
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip::after {
+    content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px;
+    background: rgba(5, 13, 9, 0.88); border-right: 1px solid rgba(123, 232, 180, 0.22);
+    border-bottom: 1px solid rgba(123, 232, 180, 0.22); transform: translateX(-50%) rotate(45deg);
+  }
+
+  .toast {
+    position: fixed; z-index: 45; left: 50%; top: 74px; transform: translate(-50%, -8px);
+    padding: 10px 16px; border: 1px solid var(--line); border-left: 2px solid var(--emerald);
+    border-radius: 10px; background: rgba(5, 13, 9, 0.9); backdrop-filter: blur(16px);
+    color: #d8ece1; font-size: 12px; opacity: 0; pointer-events: none;
+    transition: opacity 220ms var(--ease), transform 220ms var(--ease);
+    max-width: min(440px, calc(100vw - 40px)); text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .complete {
+    position: fixed; inset: auto 22px 22px auto; z-index: 60; display: block; padding: 0;
+    background: none; backdrop-filter: none; opacity: 0; visibility: hidden;
+    transition: opacity 320ms var(--ease), visibility 320ms; pointer-events: none;
+  }
+  .complete.show { opacity: 1; visibility: visible; }
+  .complete-card {
+    width: min(360px, calc(100vw - 44px)); padding: 22px 24px 20px; border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 18px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(28px);
+    box-shadow: 0 24px 70px rgba(20, 24, 22, 0.18);
+    transform: translateY(14px) scale(0.98); transition: transform 420ms var(--ease); pointer-events: auto;
+  }
+  .complete.show .complete-card { transform: translateY(0) scale(1); }
+  .complete-kicker { font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; color: var(--emerald-2); }
+  .complete h2 { margin: 12px 0 8px; font-size: 28px; font-weight: 500; letter-spacing: -0.025em; }
+  .complete p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .complete-total { margin: 22px 0; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .complete-total span { display: block; font-size: 34px; font-weight: 500; letter-spacing: -0.02em; }
+  .complete-total em { display: block; margin-top: 5px; font-style: normal; font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+  .complete-actions { display: flex; gap: 10px; }
+  .solid {
+    appearance: none; flex: 1; height: 42px; border: 0; border-radius: 10px;
+    background: linear-gradient(180deg, #26e394, #00b46a); color: #03170d; font-family: var(--font);
+    font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 30px rgba(0, 194, 113, 0.28);
+  }
+  .complete-actions .ghost { height: 42px; flex: 0 0 96px; font-size: 11px; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 20px; background: #040806; transition: opacity 600ms var(--ease), visibility 600ms;
+  }
+  .loader.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+  .loader-mark { display: flex; gap: 5px; align-items: flex-end; height: 30px; }
+  .loader-mark i { width: 4px; border-radius: 2px; background: var(--emerald); animation: loadbar 1.1s ease-in-out infinite; box-shadow: 0 0 12px rgba(0, 194, 113, 0.6); }
+  .loader-mark i:nth-child(1) { height: 12px; animation-delay: 0s; }
+  .loader-mark i:nth-child(2) { height: 22px; animation-delay: 0.12s; }
+  .loader-mark i:nth-child(3) { height: 30px; animation-delay: 0.24s; }
+  .loader-mark i:nth-child(4) { height: 18px; animation-delay: 0.36s; }
+  @keyframes loadbar { 0%, 100% { transform: scaleY(0.45); opacity: 0.4; } 50% { transform: scaleY(1); opacity: 1; } }
+  .loader span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; color: var(--muted); }
+
+  @media (max-width: 980px) {
+    .center-hint { display: none; }
+    .hud-bottom { grid-template-columns: 1fr auto; }
+    .readout { display: none; }
+    .key { width: 88px; }
+  }
+  @media (max-width: 720px) {
+    .brand-text em { display: none; }
+    .status { display: none; }
+    .hud-top { left: 16px; right: 16px; top: 16px; }
+    .hud-bottom { left: 12px; right: 12px; bottom: 12px; gap: 8px; }
+    .console { gap: 2px; padding: 4px; border-radius: 13px; }
+    .key { width: auto; flex: 1; height: 46px; padding: 0 8px; }
+    .key span { font-size: 10.5px; }
+    .key b { font-size: 8px; }
+    .selection { min-width: 0; padding: 8px 10px; }
+    .selection strong { font-size: 12px; }
+    .selection span { display: none; }
+    .ar-frame { inset: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .status .dot, .loader-mark i { animation: none; }
+  }
+
+  /* ---- Vintage ledger room ---- */
+  :root {
+    --bg: #140e09;
+    --ink: #2b2317;
+    --muted: #746249;
+    --dim: #9a8769;
+    --emerald: #2d5a44;
+    --emerald-2: #5f8267;
+    --amber: #b98a49;
+    --line: rgba(120, 92, 52, 0.3);
+    --glass: rgba(244, 234, 211, 0.94);
+    --font: "Fraunces", Georgia, "Times New Roman", serif;
+    --mono: "Courier Prime", "Courier New", monospace;
+    --paper: #f4ead3;
+    --paper-2: #ecdfc1;
+    --forest: #2d5a44;
+    --forest-deep: #224636;
+    --oxblood: #9a3f2c;
+    --brass: #b98a49;
+    --brass-2: #e0c185;
+    --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='0.07'/%3E%3C/svg%3E");
+    --paper-bg:
+      radial-gradient(circle at 18% 8%, rgba(255, 255, 255, 0.55), transparent 50%),
+      linear-gradient(180deg, #f7eeda, #efe2c6);
+  }
+  body { background: var(--bg); color: #efe2c6; }
+  .vignette {
+    background:
+      radial-gradient(110% 85% at 48% 34%, transparent 40%, rgba(10, 6, 3, 0.58) 100%),
+      linear-gradient(180deg, rgba(8, 5, 2, 0.45) 0%, transparent 20%, transparent 72%, rgba(8, 5, 2, 0.6) 100%);
+  }
+  .ar-frame i { border-color: rgba(201, 161, 92, 0.4); }
+
+  .paper {
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .hud-top { top: 18px; left: 24px; right: 24px; align-items: center; }
+  .brand {
+    gap: 11px;
+    padding: 7px 16px 7px 9px;
+    border-radius: 11px;
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    color: var(--ink);
+  }
+  .brand-mark {
+    width: 35px;
+    height: 35px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, #bd563d, #7d2a1d 72%);
+    box-shadow: 0 2px 6px rgba(60, 20, 12, 0.55), inset 0 1px 0 rgba(255, 220, 180, 0.4);
+  }
+  .brand-mark::before {
+    content: "C";
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    transform: none;
+    color: #f6e7c8;
+    font-family: var(--font);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1;
+    text-shadow: 0 1px 0 rgba(80, 25, 15, 0.5);
+  }
+  .brand-text strong { font-family: var(--font); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .brand-text em { margin-top: 4px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.02em; color: #8a7455; }
+
+  .status {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 8px;
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+  }
+  .status .dot { background: var(--forest); box-shadow: 0 0 0 3px rgba(45, 90, 68, 0.16); animation: none; }
+  .status[data-state="idle"] .dot { background: #9a8769; box-shadow: none; }
+  .status[data-state="picked"] .dot, .status[data-state="split"] .dot { background: var(--brass); box-shadow: 0 0 0 3px rgba(185, 138, 73, 0.22); }
+  .status[data-state="done"] { border-color: rgba(45, 90, 68, 0.55); }
+
+  .actions { gap: 8px; }
+  .ghost {
+    height: 38px;
+    padding: 0 15px;
+    border-radius: 8px;
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    color: #5d4d37;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  }
+  .ghost:hover { border-color: rgba(45, 90, 68, 0.45); color: var(--forest-deep); background-color: #faf2e0; }
+  .ghost[data-on="false"] { color: #a08b6c; }
+
+  .readout { top: 96px; right: 26px; color: rgba(233, 217, 188, 0.62); font-size: 10px; }
+  .readout b { color: var(--brass-2); }
+
+  .hud-bottom { left: 22px; right: 22px; bottom: 18px; gap: 16px; grid-template-columns: auto minmax(340px, 480px) auto; }
+  .console {
+    gap: 5px;
+    padding: 7px;
+    border-radius: 12px;
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  .key {
+    width: 118px;
+    height: 62px;
+    gap: 4px;
+    padding: 0 13px;
+    border-radius: 7px;
+    color: #6d5b43;
+  }
+  .key b {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    color: #a08b6c;
+  }
+  .key span { font-family: var(--font); font-size: 15px; font-weight: 500; letter-spacing: -0.005em; }
+  .key i { top: 11px; right: 11px; width: 6px; height: 6px; }
+  .key:hover:not(:disabled) { background: rgba(45, 90, 68, 0.08); color: var(--forest-deep); }
+  .key.next {
+    border-color: #1b3a2c;
+    background: linear-gradient(180deg, #38664f, #224636);
+    color: #f6ecd6;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #173026;
+  }
+  .key.next b { color: var(--brass-2); }
+  .key.next i { background: var(--brass-2); box-shadow: 0 0 0 3px rgba(224, 193, 133, 0.18); }
+  .key.done { color: #9a8769; }
+  .key.done b { color: #6f8a76; }
+  .key.done i { background: #6f8a76; }
+  .key:disabled { opacity: 0.5; }
+
+  .next-action {
+    position: relative;
+    align-self: end;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 13px 16px 12px;
+    border-radius: 12px;
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    color: var(--ink);
+    text-align: left;
+  }
+  .next-action .eyebrow {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #9a3f2c;
+  }
+  .next-btn {
+    appearance: none;
+    width: 100%;
+    height: 50px;
+    margin: 7px 0 8px;
+    border: 1px solid #173026;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #3a6b53, #224636);
+    color: #f7eeda;
+    font-family: var(--font);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    cursor: pointer;
+    box-shadow: 0 5px 0 #173026, 0 12px 24px rgba(0, 0, 0, 0.32);
+    animation: nextpulse 2.8s ease-in-out infinite;
+  }
+  .next-btn:hover { background: linear-gradient(180deg, #42775c, #295240); }
+  .next-btn:active { transform: translateY(2px); box-shadow: 0 3px 0 #173026; }
+  .next-btn:disabled { opacity: 0.5; cursor: not-allowed; animation: none; }
+  @keyframes nextpulse {
+    0%, 100% { box-shadow: 0 5px 0 #173026, 0 0 0 0 rgba(45, 90, 68, 0.0); }
+    50% { box-shadow: 0 5px 0 #173026, 0 0 0 7px rgba(45, 90, 68, 0.13); }
+  }
+  .next-action p { margin: 0; font-family: var(--font); font-size: 13.5px; line-height: 1.4; color: #5e4e38; }
+  .next-action #subhint { margin-top: 4px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.01em; color: #8f7a59; }
+
+  .selection {
+    min-width: 232px;
+    padding: 12px 15px;
+    border-radius: 12px;
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.42);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    color: var(--ink);
+    text-align: left;
+  }
+  .selection em { font-family: var(--mono); font-size: 9px; letter-spacing: 0.04em; color: #9a3f2c; }
+  .selection strong { font-family: var(--font); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .selection span { font-family: var(--mono); font-size: 10px; color: #7a674c; }
+  .selection[data-live="true"] { border-color: rgba(45, 90, 68, 0.5); }
+  .selection[data-live="true"] strong { color: var(--forest-deep); }
+
+  .tooltip {
+    padding: 8px 12px;
+    border-radius: 5px;
+    border: 1px solid rgba(110, 82, 44, 0.5);
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+  .tooltip::after { background-color: var(--paper); border-right-color: rgba(110, 82, 44, 0.5); border-bottom-color: rgba(110, 82, 44, 0.5); }
+  .toast {
+    top: 82px;
+    padding: 12px 18px;
+    border: 1px solid rgba(110, 82, 44, 0.5);
+    border-left: 3px solid var(--oxblood);
+    border-radius: 6px;
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 14px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4);
+  }
+
+  .complete-card {
+    background-color: var(--paper);
+    background-image: var(--paper-bg), var(--paper-grain);
+    border: 1px solid rgba(110, 82, 44, 0.45);
+    border-radius: 10px;
+    box-shadow: 0 44px 120px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    color: var(--ink);
+  }
+  .complete-kicker { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; color: var(--oxblood); }
+  .complete h2 { font-family: var(--font); font-size: 34px; font-weight: 600; color: var(--ink); }
+  .complete p { font-size: 14.5px; line-height: 1.55; color: #5e4e38; }
+  .complete-total { border-top-color: rgba(110, 82, 44, 0.3); border-bottom-color: rgba(110, 82, 44, 0.3); }
+  .complete-total span { font-family: var(--font); font-size: 40px; font-weight: 600; color: var(--ink); }
+  .complete-total em { font-family: var(--mono); font-size: 10.5px; color: #7a674c; }
+  .solid { background: linear-gradient(180deg, #3a6b53, #224636); color: #f7eeda; font-family: var(--font); font-size: 15px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32); }
+  .complete-actions .ghost { height: 42px; background-color: #f7eeda; color: var(--ink); }
+
+  .loader { background: #140e09; }
+  .loader-mark i { background: var(--brass); box-shadow: 0 0 12px rgba(185, 138, 73, 0.5); }
+  .loader span { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; color: #b49d79; }
+
+  @media (max-width: 1180px) {
+    .hud-bottom { grid-template-columns: auto minmax(280px, 1fr); }
+    .selection { display: none; }
+  }
+  .hud-bottom { transition: opacity 340ms var(--ease), transform 340ms var(--ease); }
+  body[data-shot="work"] .hud-bottom,
+  body[data-shot="print"] .hud-bottom { opacity: 0; transform: translateY(20px); pointer-events: none; }
+  body[data-shot="work"] .hud-bottom *,
+  body[data-shot="print"] .hud-bottom * { pointer-events: none; }
+
+  @media (max-width: 820px) {
+    .hud-bottom { grid-template-columns: 1fr; gap: 8px; padding-bottom: 4px; }
+    .next-action { order: 1; }
+    .console { order: 2; }
+    .key { width: auto; flex: 1; height: 54px; padding: 0 9px; }
+    .key span { font-size: 13px; }
+    .brand-text em { display: none; }
+    .status { display: none; }
+    .hud-top { left: 14px; right: 14px; top: 14px; }
+    .readout { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="CourtPay spatial finance bench, interactive three dimensional prototype"></canvas>
+<div class="vignette"></div>
+<div class="grain"></div>
+<div class="ar-frame" aria-hidden="true"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+
+<header class="hud hud-top">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div class="brand-text">
+      <strong>CourtPay</strong>
+      <em>spatial finance bench</em>
+    </div>
+  </div>
+  <div class="status" id="status" data-state="idle"><span class="dot"></span><span id="statusText">the bench is idle</span></div>
+  <div class="actions">
+    <button class="ghost" id="soundBtn" type="button" data-on="true">sound on</button>
+    <button class="ghost" id="resetBtn" type="button">reset desk</button>
+  </div>
+</header>
+
+<div class="readout" id="readout" aria-hidden="true">
+  <span>bench 01 · sunrise badminton club</span>
+  <span><b>6</b> anchors tracked · <span id="clock">--:--:--</span></span>
+</div>
+
+<footer class="hud hud-bottom">
+  <div class="console" role="group" aria-label="Finance chain steps">
+    <button class="key" type="button" data-act="pick"><b>01</b><span>pick a key</span><i></i></button>
+    <button class="key" type="button" data-act="split"><b>02</b><span>split shares</span><i></i></button>
+    <button class="key" type="button" data-act="settle"><b>03</b><span>settle</span><i></i></button>
+    <button class="key" type="button" data-act="receipt"><b>04</b><span>print receipt</span><i></i></button>
+  </div>
+  <div class="next-action">
+    <span class="eyebrow">next on the desk</span>
+    <button class="next-btn" id="nextBtn" type="button">Pick a ledger card</button>
+    <p id="hint">Click a ledger card lying on the desk to open its expense.</p>
+    <span id="subhint">the chain is physical · each step arms the next object</span>
+  </div>
+  <div class="selection" id="selection" data-live="false">
+    <em>no key open</em>
+    <strong>—</strong>
+    <span>pick a card to begin</span>
+  </div>
+</footer>
+
+<div class="tooltip" id="tooltip"></div>
+<div class="toast" id="toast"></div>
+
+<div class="complete" id="complete" aria-hidden="true">
+  <div class="complete-card">
+    <span class="complete-kicker">chain complete</span>
+    <h2 id="completeTitle">The ledger is settled</h2>
+    <p id="completeBody">The card is scanned, the shares are settled, and the receipt is printed. The bench is clear.</p>
+    <div class="complete-total">
+      <span id="completeAmount">₫ 750.000</span>
+      <em id="completeNote">4 shares · paid by An · receipt printed</em>
+    </div>
+    <div class="complete-actions">
+      <button class="solid" id="againBtn" type="button">run the desk again</button>
+      <button class="ghost" id="closeBtn" type="button">close</button>
+    </div>
+  </div>
+</div>
+
+<div class="loader" id="loader">
+  <div class="loader-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <span id="loaderText">preparing the bench</span>
+</div>
+
+<style id="apple-light">
+  :root {
+    --bg: #f5f5f7;
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --dim: #aeaeb2;
+    --emerald: #00c271;
+    --emerald-2: #0a8f57;
+    --amber: #ff9f0a;
+    --line: rgba(0, 0, 0, 0.07);
+    --glass: rgba(255, 255, 255, 0.72);
+    --font: "Outfit", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --paper: #ffffff;
+    --paper-2: #f5f5f7;
+  }
+  body { background: #f5f5f7; color: var(--ink); }
+  .vignette {
+    background:
+      radial-gradient(120% 100% at 50% 32%, transparent 52%, rgba(20, 24, 22, 0.1) 100%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 30%, transparent 82%, rgba(20, 24, 22, 0.06));
+  }
+  .grain { opacity: 0.012; }
+  .ar-frame { opacity: 0.7; }
+  .ar-frame i { border-color: rgba(29, 29, 31, 0.16); }
+
+  .brand {
+    background: rgba(255, 255, 255, 0.74);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 30px rgba(20, 24, 22, 0.08), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+    color: var(--ink);
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(145deg, #00c271, #00a35f);
+    box-shadow: 0 4px 12px rgba(0, 194, 113, 0.3);
+  }
+  .brand-mark::before {
+    content: "C";
+    color: #ffffff;
+    font-family: var(--font);
+    font-size: 19px;
+    font-weight: 600;
+    background: none;
+    border-radius: 0;
+    width: auto;
+    height: auto;
+    transform: none;
+    text-shadow: none;
+    line-height: 1;
+  }
+  .brand-text strong { font-family: var(--font); font-size: 19px; font-weight: 600; color: var(--ink); }
+  .brand-text em { font-family: var(--font); font-size: 9.5px; color: #86868b; letter-spacing: 0.01em; }
+
+  .status {
+    background: rgba(255, 255, 255, 0.74);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 24px rgba(20, 24, 22, 0.07);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 11.5px;
+    border-radius: 999px;
+  }
+  .status .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(0, 194, 113, 0.13); }
+  .status[data-state="idle"] .dot { background: #c7c7cc; box-shadow: none; }
+  .status[data-state="scan"] .dot { background: var(--emerald); box-shadow: 0 0 0 3px rgba(0, 194, 113, 0.16); animation: breathe 1.6s ease-in-out infinite; }
+  .status[data-state="picked"] .dot, .status[data-state="split"] .dot { background: var(--amber); box-shadow: 0 0 0 3px rgba(255, 159, 10, 0.14); }
+  .status[data-state="done"] { border-color: rgba(0, 194, 113, 0.28); }
+
+  .ghost {
+    background: rgba(255, 255, 255, 0.74);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 18px rgba(20, 24, 22, 0.06);
+    color: #3a3a3c;
+    font-family: var(--font);
+    font-size: 11px;
+    border-radius: 999px;
+  }
+  .ghost:hover { background: #ffffff; color: var(--ink); border-color: rgba(0, 0, 0, 0.08); }
+
+  .readout { color: rgba(60, 60, 67, 0.55); font-family: var(--font); font-size: 10px; }
+  .readout b { color: var(--emerald-2); }
+
+  .console {
+    background: rgba(255, 255, 255, 0.74);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow: 0 12px 36px rgba(20, 24, 22, 0.1);
+    border-radius: 16px;
+  }
+  .key { color: #6e6e73; border-radius: 12px; }
+  .key b { font-family: var(--font); color: #aeaeb2; }
+  .key span { font-family: var(--font); }
+  .key:hover:not(:disabled) { background: rgba(0, 0, 0, 0.035); color: var(--ink); }
+  .key.next {
+    background: #1d1d1f;
+    border-color: #1d1d1f;
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+  }
+  .key.next b { color: var(--emerald); }
+  .key.next i { background: var(--emerald); box-shadow: 0 0 0 3px rgba(0, 194, 113, 0.2); }
+  .key.done { color: #aeaeb2; }
+  .key.done b { color: #8e8e93; }
+  .key.done i { background: #00c271; }
+  .key:disabled { opacity: 0.42; }
+
+  .next-action {
+    background: rgba(255, 255, 255, 0.78);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 14px 40px rgba(20, 24, 22, 0.11);
+    border-radius: 16px;
+    color: var(--ink);
+  }
+  .next-action .eyebrow { font-family: var(--font); font-size: 9.5px; letter-spacing: 0.1em; color: #86868b; }
+  .next-btn {
+    background: #1d1d1f;
+    color: #ffffff;
+    border: 0;
+    border-radius: 12px;
+    font-family: var(--font);
+    font-size: 17px;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+    animation: applePulse 3.2s ease-in-out infinite;
+  }
+  .next-btn:hover { background: #2c2c2e; }
+  .next-btn:active { transform: translateY(1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16); }
+  .next-action p { color: #6e6e73; font-family: var(--font); font-size: 13.5px; }
+  .next-action #subhint { color: #aeaeb2; font-family: var(--font); font-size: 9.5px; }
+  @keyframes applePulse {
+    0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14), 0 0 0 0 rgba(0, 194, 113, 0); }
+    50% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14), 0 0 0 6px rgba(0, 194, 113, 0.09); }
+  }
+
+  .selection {
+    background: rgba(255, 255, 255, 0.78);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 12px 32px rgba(20, 24, 22, 0.09);
+    border-radius: 16px;
+    color: var(--ink);
+  }
+  .selection em { color: #86868b; font-family: var(--font); }
+  .selection strong { color: var(--ink); font-family: var(--font); font-size: 20px; }
+  .selection span { color: #86868b; font-family: var(--font); }
+  .selection[data-live="true"] { border-color: rgba(0, 194, 113, 0.26); }
+  .selection[data-live="true"] strong { color: var(--ink); }
+
+  .tooltip {
+    background: rgba(255, 255, 255, 0.92);
+    background-image: none;
+    color: var(--ink);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    box-shadow: 0 10px 28px rgba(20, 24, 22, 0.12);
+    font-family: var(--font);
+    font-size: 11px;
+    border-radius: 9px;
+  }
+  .tooltip::after { background: rgba(255, 255, 255, 0.92); border-color: rgba(0, 0, 0, 0.06); }
+  .toast {
+    background: rgba(255, 255, 255, 0.94);
+    background-image: none;
+    color: var(--ink);
+    border: 1px solid rgba(0, 0, 0, 0.05);
+    border-left: 2px solid var(--emerald);
+    box-shadow: 0 12px 32px rgba(20, 24, 22, 0.12);
+    font-family: var(--font);
+    font-size: 13px;
+    border-radius: 10px;
+  }
+
+  .complete-card {
+    background: rgba(255, 255, 255, 0.96);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 40px 110px rgba(20, 24, 22, 0.18);
+    border-radius: 18px;
+    color: var(--ink);
+  }
+  .complete-kicker { color: var(--emerald-2); font-family: var(--font); }
+  .complete h2 { color: var(--ink); font-family: var(--font); font-weight: 600; }
+  .complete p { color: #6e6e73; font-family: var(--font); }
+  .complete-total { border-color: rgba(0, 0, 0, 0.07); }
+  .complete-total span { color: var(--ink); font-family: var(--font); }
+  .complete-total em { color: #86868b; font-family: var(--font); }
+  .solid { background: #1d1d1f; color: #fff; font-family: var(--font); border-radius: 12px; box-shadow: 0 8px 20px rgba(0,0,0,.14); }
+  .complete-actions .ghost { background: #f5f5f7; color: var(--ink); }
+
+  .loader { background: #f5f5f7; }
+  .loader-mark i { background: #1d1d1f; box-shadow: none; }
+  .loader-mark i:nth-child(2) { background: var(--emerald); }
+  .loader span { color: #86868b; font-family: var(--font); }
+
+  @media (max-width: 820px) {
+    .brand-text em { display: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const money = (n) => n.toLocaleString("vi-VN");
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const C = {
+  ink: "#2E271B",
+  inkSoft: "#6E5C43",
+  inkFaint: "#9A8769",
+  paper: "#F4EAD3",
+  paper2: "#EADBBE",
+  paperDeep: "#E2D0AD",
+  forest: "#2D5A44",
+  forestSoft: "#6F8A76",
+  oxblood: "#9A3F2C",
+  brass: "#B98A49",
+  brass2: "#E0C185",
+  cream: "#F7EFDC",
+  line: "rgba(90,70,40,0.28)",
+  emerald: "#2D5A44",
+  emerald2: "#6F8A76",
+  amber: "#B98A49",
+  amber2: "#E0C185",
+  muted: "#6E5C43",
+  dim: "#9A8769",
+};
+
+const MEMBERS = [
+  { name: "An", initials: "AN", color: "#7BE8B4" },
+  { name: "Binh", initials: "BI", color: "#F3CE8E" },
+  { name: "Chi", initials: "CH", color: "#9FD8FF" },
+  { name: "Dung", initials: "DU", color: "#D9C7A8" },
+];
+
+const CARDS = [
+  { code: "EXP-0412", note: "Court 3 · 2 hours", amount: 750000, payer: "An", shares: 4, accent: "#00C271", seed: 412 },
+  { code: "EXP-0413", note: "Shuttlecocks · 2 tubes", amount: 420000, payer: "Chi", shares: 3, accent: "#E7A33B", seed: 413 },
+  { code: "EXP-0414", note: "Water & ice", amount: 96000, payer: "Binh", shares: 4, accent: "#00C271", seed: 414 },
+];
+
+const state = { phase: "idle", selected: 0, sound: true, overTabletButton: false, hoverCard: -1 };
+
+const membersFor = (card) => MEMBERS.slice(0, card.shares);
+const shareOf = (card) => card.amount / card.shares;
+const settledNow = () => state.phase === "settled" || state.phase === "done";
+
+const dom = {
+  status: $("#status"),
+  statusText: $("#statusText"),
+  hint: $("#hint"),
+  subhint: $("#subhint"),
+  selection: $("#selection"),
+  clock: $("#clock"),
+  tooltip: $("#tooltip"),
+  toast: $("#toast"),
+  complete: $("#complete"),
+  completeTitle: $("#completeTitle"),
+  completeBody: $("#completeBody"),
+  completeAmount: $("#completeAmount"),
+  completeNote: $("#completeNote"),
+  soundBtn: $("#soundBtn"),
+  resetBtn: $("#resetBtn"),
+  againBtn: $("#againBtn"),
+  closeBtn: $("#closeBtn"),
+  nextBtn: $("#nextBtn"),
+  loader: $("#loader"),
+  loaderText: $("#loaderText"),
+};
+
+let toastTimer = 0;
+function toast(message, ms = 2400) {
+  dom.toast.textContent = message;
+  dom.toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dom.toast.classList.remove("show"), ms);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function fontOf(size, weight = 400, mono = false) {
+  if (TYPE_FAMILY === "sans") return `${weight} ${size}px "Outfit", system-ui, sans-serif`;
+  return mono
+    ? `${weight} ${size}px "Courier Prime", "Courier New", monospace`
+    : `${weight} ${size}px "Fraunces", Georgia, "Times New Roman", serif`;
+}
+
+let TYPE_SCALE = 1;
+let TYPE_FAMILY = "serif";
+function T(ctx, str, x, y, o = {}) {
+  ctx.save();
+  ctx.font = fontOf((o.size || 20) * TYPE_SCALE, o.weight || 400, !!o.mono);
+  ctx.fillStyle = o.color || C.ink;
+  ctx.textAlign = o.align || "left";
+  ctx.textBaseline = o.baseline || "alphabetic";
+  if (o.alpha != null) ctx.globalAlpha = o.alpha;
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+function line(ctx, x1, y1, x2, y2, color = C.line, width = 1) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function avatar(ctx, x, y, r, initials, color, bg = "rgba(255,255,255,0.07)") {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.font = fontOf(r * 0.82, 600);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(initials, x, y + 0.5);
+  ctx.restore();
+}
+
+function wifi(ctx, x, y, scale = 1, color = "rgba(234,243,238,0.85)") {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6 * scale;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(x, y, (5 + i * 5) * scale, -Math.PI * 0.78, -Math.PI * 0.22);
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, 1.5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function battery(ctx, x, y, scale = 1, color = "rgba(234,243,238,0.85)") {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.2 * scale;
+  roundRect(ctx, x, y, 22 * scale, 11 * scale, 3 * scale);
+  ctx.stroke();
+  ctx.fillStyle = color;
+  roundRect(ctx, x + 2 * scale, y + 2 * scale, 15 * scale, 7 * scale, 1.5 * scale);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(x + 23 * scale, y + 3.5 * scale, 2 * scale, 4 * scale, 1);
+  ctx.fill();
+  ctx.restore();
+}
+
+function contactless(ctx, x, y, scale = 1, color = "rgba(234,243,238,0.62)") {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6 * scale;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(x, y, (4 + i * 4.5) * scale, -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function lock(ctx, x, y, scale = 1, color = "rgba(234,243,238,0.8)") {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2 * scale;
+  ctx.beginPath();
+  ctx.arc(x, y - 5 * scale, 8 * scale, Math.PI, 0);
+  ctx.stroke();
+  roundRect(ctx, x - 11 * scale, y - 5 * scale, 22 * scale, 17 * scale, 4 * scale);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function check(ctx, x, y, size, color = C.emerald, width = 3) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - size * 0.42, y);
+  ctx.lineTo(x - size * 0.08, y + size * 0.34);
+  ctx.lineTo(x + size * 0.46, y - size * 0.34);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function drawQR(ctx, x, y, size, seed, fg, bg, logo = true, quiet = true) {
+  const rng = mulberry32(seed);
+  const n = 29;
+  const c = size / n;
+  if (bg) {
+    ctx.save();
+    roundRect(ctx, x, y, size, size, size * 0.055);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.restore();
+  }
+  const q = quiet ? c * 0.55 : 0;
+  const ox = x + q;
+  const oy = y + q;
+  const cell = (size - q * 2) / n;
+  const inFinder = (i, j) => (i < 7 && j < 7) || (i > n - 8 && j < 7) || (i < 7 && j > n - 8);
+  ctx.save();
+  ctx.fillStyle = fg;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      if (inFinder(i, j)) continue;
+      if (rng() > 0.53) ctx.fillRect(ox + i * cell, oy + j * cell, cell * 0.9, cell * 0.9);
+    }
+  }
+  const finder = (fi, fj) => {
+    ctx.fillStyle = fg;
+    roundRect(ctx, ox + fi * cell, oy + fj * cell, 7 * cell, 7 * cell, cell * 0.9);
+    ctx.fill();
+    ctx.globalCompositeOperation = bg ? "source-over" : "destination-out";
+    ctx.fillStyle = bg || "rgba(0,0,0,1)";
+    roundRect(ctx, ox + (fi + 1) * cell, oy + (fj + 1) * cell, 5 * cell, 5 * cell, cell * 0.6);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = fg;
+    roundRect(ctx, ox + (fi + 2) * cell, oy + (fj + 2) * cell, 3 * cell, 3 * cell, cell * 0.35);
+    ctx.fill();
+  };
+  finder(0, 0);
+  finder(n - 7, 0);
+  finder(0, n - 7);
+  ctx.fillStyle = fg;
+  for (let i = 8; i < n - 8; i += 2) {
+    ctx.fillRect(ox + i * cell, oy + 6 * cell, cell * 0.8, cell * 0.8);
+    ctx.fillRect(ox + 6 * cell, oy + i * cell, cell * 0.8, cell * 0.8);
+  }
+  ctx.restore();
+  if (logo) {
+    const cx = x + size / 2;
+    const cy = y + size / 2;
+    const r = size * 0.105;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = fg;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+    ctx.fillStyle = bg || "#040806";
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.font = fontOf(size * 0.085, 700);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("C", cx, cy + size * 0.004);
+    ctx.restore();
+  }
+}
+
+const cardTextures = [];
+const cardPaint = [];
+
+function drawCardFace(index, selected, settled) {
+  TYPE_FAMILY = "sans";
+  TYPE_SCALE = 1;
+  const card = CARDS[index];
+  const canvas = cardPaint[index];
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+  const ink = "#17231D";
+  const muted = "#6C7C74";
+  const faint = "#9AA8A0";
+  const emerald = "#00C271";
+  const emeraldDark = "#087A4B";
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  roundRect(ctx, 4, 4, W - 8, H - 8, 28);
+  ctx.clip();
+  ctx.fillStyle = "#FCFDFD";
+  ctx.fillRect(0, 0, W, H);
+  const wash = ctx.createRadialGradient(W * 0.18, 0, 0, W * 0.18, 0, W * 0.95);
+  wash.addColorStop(0, "rgba(255,255,255,0.9)");
+  wash.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? "rgba(0,0,0,0.014)" : "rgba(255,255,255,0.5)";
+    ctx.fillRect(Math.random() * W, Math.random() * H, 1.2, 1.2);
+  }
+  const acc = card.accent === "#E7A33B" ? "#FF9F0A" : emerald;
+  roundRect(ctx, 20, 20, W - 40, H - 40, 16);
+  ctx.strokeStyle = selected ? emerald : "rgba(23,36,29,0.12)";
+  ctx.lineWidth = selected ? 2.4 : 1;
+  ctx.stroke();
+  if (selected) {
+    ctx.strokeStyle = emerald;
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    const m = 18;
+    const bl = 42;
+    ctx.beginPath();
+    ctx.moveTo(m, m + bl); ctx.lineTo(m, m); ctx.lineTo(m + bl, m);
+    ctx.moveTo(W - m - bl, m); ctx.lineTo(W - m, m); ctx.lineTo(W - m, m + bl);
+    ctx.moveTo(m, H - m - bl); ctx.lineTo(m, H - m); ctx.lineTo(m + bl, H - m);
+    ctx.moveTo(W - m - bl, H - m); ctx.lineTo(W - m, H - m); ctx.lineTo(W - m, H - m - bl);
+    ctx.stroke();
+  }
+  roundRect(ctx, 62, 58, 22, 22, 7);
+  ctx.fillStyle = acc;
+  ctx.fill();
+  T(ctx, "CourtPay", 96, 78, { size: 26, weight: 600, color: ink });
+  T(ctx, "EXPENSE KEY", W - 62, 64, { size: 10, weight: 600, color: muted, align: "right" });
+  T(ctx, "No. " + card.code.slice(-4), W - 62, 84, { size: 10, color: faint, align: "right" });
+  line(ctx, 62, 116, W - 62, 116, "rgba(23,36,29,0.09)");
+  T(ctx, "₫", 62, 204, { size: 32, weight: 500, color: muted });
+  T(ctx, money(card.amount), 94, 208, { size: 78, weight: 600, color: ink });
+  T(ctx, card.note, 64, 252, { size: 22, weight: 500, color: "#3D4842" });
+  T(ctx, "paid by " + card.payer + " · " + card.shares + " shares", 64, 282, { size: 12, color: muted });
+  const qs = 250;
+  const qx = W - 62 - qs;
+  const qy = 150;
+  roundRect(ctx, qx - 6, qy - 6, qs + 12, qs + 12, 10);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(23,36,29,0.1)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  drawQR(ctx, qx, qy, qs, card.seed, "#17231D", "#FFFFFF", true, true);
+  if (settled) {
+    ctx.fillStyle = "rgba(252,253,253,0.8)";
+    roundRect(ctx, qx, qy, qs, qs, 8);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(qx + qs / 2, qy + qs / 2, 56, 0, Math.PI * 2);
+    ctx.fillStyle = emerald;
+    ctx.fill();
+    check(ctx, qx + qs / 2, qy + qs / 2, 48, "#FFFFFF", 7);
+  }
+  T(ctx, card.shares + " SHARES @ ₫" + money(shareOf(card)), 64, 512, { size: 12, weight: 500, color: muted });
+  T(ctx, "CP·EXP·" + card.code.slice(-4) + " · SHARE TOKEN", 64, 562, { size: 9, color: faint });
+  T(ctx, "HOVER TO LIFT · CLICK TO SCAN", 64, 602, { size: 10, weight: 600, color: selected ? emeraldDark : muted });
+  ctx.fillStyle = acc;
+  roundRect(ctx, 62, H - 76, 160, 4, 2);
+  ctx.fill();
+  if (settled) {
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.47);
+    ctx.rotate(-0.12);
+    ctx.strokeStyle = emeraldDark;
+    ctx.lineWidth = 4;
+    roundRect(ctx, -142, -34, 284, 68, 8);
+    ctx.stroke();
+    T(ctx, "SETTLED", 0, 10, { size: 32, weight: 600, color: emeraldDark, align: "center", baseline: "middle" });
+    ctx.restore();
+  }
+  ctx.restore();
+  TYPE_FAMILY = "serif";
+  TYPE_SCALE = 1;
+}
+
+
+let TAB, PH, RC;
+
+function drawTablet() {
+  TYPE_FAMILY = "sans";
+  TYPE_SCALE = 1;
+  const canvas = TAB.canvas;
+  const ctx = TAB.ctx;
+  const W = canvas.width;
+  const H = canvas.height;
+  const card = CARDS[state.selected];
+  const phase = state.phase;
+  const open = phase !== "idle" && phase !== "scan";
+  const ink = "#17231D";
+  const muted = "#6C7C74";
+  const faint = "#9AA8A0";
+  const emerald = "#00C271";
+  const emeraldDark = "#087A4B";
+  const pale = "#E9F7EF";
+  const border = "rgba(23,36,29,0.09)";
+  const panel = "rgba(255,255,255,0.9)";
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#F2F7F3";
+  ctx.fillRect(0, 0, W, H);
+  const wash = ctx.createRadialGradient(220, 0, 0, 220, 0, 720);
+  wash.addColorStop(0, "rgba(0,194,113,0.13)");
+  wash.addColorStop(1, "rgba(0,194,113,0)");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+
+  roundRect(ctx, 12, 14, 182, 732, 22);
+  ctx.fillStyle = panel;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  roundRect(ctx, 30, 34, 32, 32, 10);
+  ctx.fillStyle = emerald;
+  ctx.fill();
+  ctx.save();
+  ctx.translate(46, 50);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.moveTo(0, -7); ctx.lineTo(7, 0); ctx.lineTo(0, 7); ctx.lineTo(-7, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  T(ctx, "CourtPay", 72, 57, { size: 21, weight: 600, color: ink });
+  T(ctx, "Ledger Room", 72, 75, { size: 9, color: faint });
+
+  const nav = [
+    ["Overview", 162, false],
+    ["Members", 210, false],
+    ["Expenses", 258, true],
+    ["Settle", 306, false],
+  ];
+  nav.forEach(([label, y, active]) => {
+    if (active) {
+      roundRect(ctx, 26, y - 20, 154, 38, 10);
+      ctx.fillStyle = "rgba(0,194,113,0.13)";
+      ctx.fill();
+    }
+    roundRect(ctx, 42, y - 9, 13, 13, 4);
+    ctx.strokeStyle = active ? emerald : faint;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    if (active) {
+      ctx.fillStyle = emerald;
+      roundRect(ctx, 45, y - 6, 7, 7, 2);
+      ctx.fill();
+    }
+    T(ctx, label, 66, y + 4, { size: 15, weight: active ? 600 : 500, color: active ? emeraldDark : muted });
+  });
+  line(ctx, 26, 350, 178, 350, border);
+
+  roundRect(ctx, 26, 370, 154, 98, 14);
+  ctx.fillStyle = "rgba(0,194,113,0.05)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(0,194,113,0.18)";
+  ctx.stroke();
+  T(ctx, "BENCH 01", 42, 396, { size: 9, weight: 600, color: muted });
+  ctx.beginPath();
+  ctx.arc(163, 392, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = emerald;
+  ctx.fill();
+  T(ctx, "6 anchors", 42, 422, { size: 13, weight: 600, color: ink });
+  T(ctx, "live · connected", 42, 440, { size: 9, color: faint });
+  T(ctx, "Sunrise Club", 42, 456, { size: 9, color: faint });
+
+  avatar(ctx, 48, 666, 17, "AN", emeraldDark, pale);
+  T(ctx, "An", 66, 662, { size: 14, weight: 600, color: ink });
+  T(ctx, "Sunrise Club", 66, 680, { size: 10, color: muted });
+  T(ctx, "owner", 66, 696, { size: 9, color: faint });
+
+  ctx.beginPath();
+  ctx.arc(208, 49, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = emerald;
+  ctx.fill();
+  T(ctx, "Sunrise Badminton Club", 220, 54, { size: 16, weight: 600, color: ink });
+  T(ctx, "Bench 01 · live", 220, 72, { size: 10, color: muted });
+  ctx.strokeStyle = muted;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(1008, 50, 6, Math.PI * 1.12, Math.PI * 1.88);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(1008, 57, 1.5, 0, Math.PI * 2);
+  ctx.fillStyle = muted;
+  ctx.fill();
+  avatar(ctx, 1052, 51, 16, "AN", emeraldDark, pale);
+
+  T(ctx, "Expenses", 220, 126, { size: 40, weight: 600, color: ink });
+  T(ctx, "Three keys on the desk · November 2026", 220, 152, { size: 12, color: muted });
+
+  roundRect(ctx, 220, 174, 300, 38, 12);
+  ctx.fillStyle = "rgba(255,255,255,0.76)";
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  roundRect(ctx, 224, 178, 68, 30, 9);
+  ctx.fillStyle = emerald;
+  ctx.fill();
+  T(ctx, "All", 258, 198, { size: 12.5, weight: 600, color: "#062017", align: "center" });
+  T(ctx, "Mine", 332, 198, { size: 12.5, color: muted });
+  T(ctx, "Settle", 424, 198, { size: 12.5, color: muted });
+  T(ctx, "3 open", 1048, 196, { size: 10, color: faint, align: "right" });
+
+  CARDS.forEach((c, i) => {
+    const y = 236 + i * 114;
+    const selected = open && state.selected === i;
+    roundRect(ctx, 220, y, 456, 104, 14);
+    ctx.fillStyle = selected ? "rgba(0,194,113,0.075)" : "rgba(255,255,255,0.88)";
+    ctx.fill();
+    ctx.strokeStyle = selected ? "rgba(0,194,113,0.55)" : border;
+    ctx.lineWidth = selected ? 1.5 : 1;
+    ctx.stroke();
+    if (selected) {
+      ctx.fillStyle = emerald;
+      roundRect(ctx, 220, y + 20, 4, 64, 2);
+      ctx.fill();
+    }
+    roundRect(ctx, 238, y + 28, 44, 44, 12);
+    ctx.fillStyle = selected ? pale : "#F2F7F3";
+    ctx.fill();
+    ctx.strokeStyle = selected ? "rgba(0,194,113,0.35)" : border;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(260, y + 50);
+    ctx.fillStyle = selected ? emeraldDark : faint;
+    for (let q = 0; q < 2; q++) for (let p = 0; p < 2; p++) if ((q + p) % 2 === 0) ctx.fillRect(-8 + q * 9, -8 + p * 9, 7, 7);
+    ctx.strokeStyle = selected ? emerald : faint;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-11, -11, 22, 22);
+    ctx.restore();
+    T(ctx, "No. " + c.code.slice(-4), 296, y + 34, { size: 10, color: muted });
+    T(ctx, c.note, 296, y + 64, { size: 19, weight: 600, color: ink });
+    T(ctx, "paid by " + c.payer + " · " + c.shares + " shares", 296, y + 86, { size: 11, color: muted });
+    T(ctx, "₫ " + money(c.amount), 656, y + 60, { size: 25, weight: 600, color: ink, align: "right" });
+    if (selected && settledNow()) check(ctx, 624, y + 34, 20, emeraldDark, 2.4);
+  });
+
+  roundRect(ctx, 220, 590, 456, 92, 14);
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  T(ctx, "BENCH TOTAL · TODAY", 238, 616, { size: 10, weight: 600, color: muted });
+  T(ctx, "₫ 1.266.000", 238, 660, { size: 28, weight: 600, color: ink });
+  T(ctx, "3 keys · 11 shares · 4 members", 658, 676, { size: 10, color: faint, align: "right" });
+  [0.58, 0.32, 0.1].forEach((v, i) => {
+    const bw = 130 * v;
+    ctx.fillStyle = i === 0 ? "rgba(0,194,113,0.65)" : i === 1 ? "rgba(79,107,255,0.45)" : "rgba(23,36,29,0.18)";
+    roundRect(ctx, 658 - bw, 636 + i * 9, bw, 4, 2);
+    ctx.fill();
+  });
+
+  roundRect(ctx, 700, 232, 376, 492, 16);
+  ctx.fillStyle = panel;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  T(ctx, open ? "SELECTED EXPENSE" : "WAITING FOR A KEY", 724, 264, { size: 10, weight: 600, color: muted });
+  const stepChip =
+    phase === "picked" ? "STEP 02 / 04" :
+    phase === "split" ? "STEP 03 / 04" :
+    phase === "settled" ? "STEP 04 / 04" :
+    phase === "done" ? "DONE" : "READY";
+  T(ctx, stepChip, 1052, 264, { size: 9, weight: 600, color: phase === "done" ? emeraldDark : faint, align: "right" });
+  if (settledNow()) {
+    ctx.beginPath();
+    ctx.arc(1044, 246, 0.1, 0, 1);
+    ctx.fill();
+  }
+
+  const bx = 720, by = 648, bw = 320, bh = 62;
+  if (open) {
+    const payer = MEMBERS.find((m) => m.name === card.payer);
+    T(ctx, "No. " + card.code.slice(-4), 724, 292, { size: 11, weight: 500, color: emeraldDark });
+    T(ctx, "₫ " + money(card.amount), 724, 350, { size: 48, weight: 600, color: ink });
+    avatar(ctx, 736, 380, 15, payer.initials, emeraldDark, pale);
+    T(ctx, "paid by " + card.payer + " · " + card.shares + " shares", 762, 386, { size: 12, color: muted });
+    line(ctx, 724, 408, 1052, 408, border);
+    T(ctx, "SPLIT", 724, 434, { size: 10, weight: 600, color: muted });
+    T(ctx, card.shares + " shares", 1052, 434, { size: 10, color: faint, align: "right" });
+    membersFor(card).forEach((m, i) => {
+      const yy = 462 + i * 36;
+      avatar(ctx, 736, yy - 5, 12, m.initials, ink, "#F0F5F1");
+      T(ctx, m.name, 758, yy, { size: 14, weight: 500, color: ink });
+      T(ctx, "₫ " + money(shareOf(card)), 1052, yy, { size: 12, color: muted, align: "right" });
+      if (phase === "split" || settledNow()) check(ctx, 1016, yy - 4, 15, emeraldDark, 2.2);
+    });
+    const actionable = phase === "picked" || phase === "split" || phase === "settled";
+    let label = "";
+    let sub = "";
+    if (phase === "picked") { label = "Split " + card.shares + " ways"; sub = "press to lock"; }
+    if (phase === "split") { label = "Settle shares"; sub = "press to settle"; }
+    if (phase === "settled") { label = "Print receipt"; sub = "press to print"; }
+    if (phase === "done") { label = "Settled"; sub = "chain complete"; }
+    if (actionable) {
+      roundRect(ctx, bx, by, bw, bh, 12);
+      ctx.fillStyle = emerald;
+      ctx.fill();
+      if (state.overTabletButton) label += " →";
+      T(ctx, label, bx + 20, by + 38, { size: 19, weight: 600, color: "#062017" });
+      T(ctx, sub, bx + bw - 18, by + 37, { size: 10, color: "rgba(6,32,23,0.6)", align: "right" });
+      if (settledNow()) {
+        ctx.beginPath();
+        ctx.arc(bx + 286, by + 31, 14, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(6,32,23,0.12)";
+        ctx.fill();
+        check(ctx, bx + 286, by + 31, 14, "#062017", 2.2);
+      }
+    } else {
+      roundRect(ctx, bx, by, bw, bh, 12);
+      ctx.fillStyle = "#F0F5F1";
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.stroke();
+      T(ctx, label || "Chain complete", bx + bw / 2, by + 37, { size: 16, weight: 600, color: phase === "done" ? emeraldDark : muted, align: "center" });
+    }
+    T(ctx, phase === "picked" ? "step 02 · split on the iPad" : phase === "split" ? "step 03 · settle on this screen" : phase === "settled" ? "step 04 · camera moves to the press" : "all four steps completed", 888, 726, { size: 9, color: faint, align: "center" });
+  } else {
+    ctx.save();
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = "rgba(23,36,29,0.18)";
+    roundRect(ctx, 724, 430, 328, 154, 14);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(888, 500);
+    ctx.strokeStyle = faint;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2 === 0) ctx.strokeRect(-26 + i * 28, -26 + j * 28, 24, 24);
+    ctx.restore();
+    T(ctx, "Pick a key from the desk", 888, 566, { size: 24, weight: 600, color: ink, align: "center" });
+    T(ctx, "Swipe it across the glass to open the expense.", 888, 592, { size: 12, color: muted, align: "center" });
+    roundRect(ctx, bx, by, bw, bh, 12);
+    ctx.fillStyle = "#F0F5F1";
+    ctx.fill();
+    ctx.strokeStyle = border;
+    ctx.stroke();
+    T(ctx, phase === "scan" ? "Reading card…" : "Scan a key", bx + bw / 2, by + 37, { size: 16, weight: 600, color: muted, align: "center" });
+    T(ctx, "the camera is moving in", 888, 726, { size: 9, color: faint, align: "center" });
+  }
+
+  if (phase === "scan") {
+    ctx.fillStyle = "rgba(242,247,243,0.86)";
+    ctx.fillRect(200, 0, 920, H);
+    roundRect(ctx, 330, 176, 520, 336, 20);
+    ctx.fillStyle = "rgba(255,255,255,0.94)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,194,113,0.4)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.save();
+    ctx.setLineDash([9, 8]);
+    ctx.strokeStyle = "rgba(0,194,113,0.55)";
+    ctx.lineWidth = 2;
+    roundRect(ctx, 354, 200, 472, 288, 14);
+    ctx.stroke();
+    ctx.restore();
+    T(ctx, "Reading card…", 590, 326, { size: 34, weight: 600, color: emeraldDark, align: "center" });
+    T(ctx, "Keep the key on the glass.", 590, 356, { size: 13, color: muted, align: "center" });
+    ctx.fillStyle = "rgba(0,194,113,0.14)";
+    roundRect(ctx, 490, 392, 200, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = emerald;
+    roundRect(ctx, 490, 392, 128, 8, 4);
+    ctx.fill();
+    T(ctx, "swipe left to right · the iPad will recognize it", 590, 434, { size: 10, color: faint, align: "center" });
+  }
+  TYPE_FAMILY = "serif";
+  TYPE_SCALE = 1;
+  TAB.tex.needsUpdate = true;
+}
+
+
+
+
+function drawPhone() {
+  TYPE_SCALE = 1.34;
+  const canvas = PH.canvas;
+  const ctx = PH.ctx;
+  const W = canvas.width;
+  const H = canvas.height;
+  const card = CARDS[state.selected];
+  const active = state.phase === "split" || settledNow();
+  const paid = settledNow();
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  roundRect(ctx, 0, 0, W, H, 58);
+  ctx.clip();
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? "rgba(120,92,52,0.035)" : "rgba(255,255,255,0.18)";
+    ctx.fillRect(Math.random() * W, Math.random() * H, 1.2, 1.2);
+  }
+  const wash = ctx.createRadialGradient(250, 140, 0, 250, 140, 430);
+  wash.addColorStop(0, "rgba(255,255,255,0.5)");
+  wash.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+  for (let y = 56; y < H; y += 44) line(ctx, 0, y, W, y, "rgba(120,92,52,0.06)");
+  T(ctx, "9:41", 48, 58, { size: 17, weight: 600, color: C.ink });
+  wifi(ctx, W - 118, 50, 0.85, "rgba(43,35,23,0.72)");
+  battery(ctx, W - 86, 44, 0.85, "rgba(43,35,23,0.72)");
+  roundRect(ctx, 196, 18, 120, 32, 16);
+  ctx.fillStyle = "#241c12";
+  ctx.fill();
+  T(ctx, "CourtPay", 40, 132, { size: 27, weight: 600, color: C.ink });
+  roundRect(ctx, W - 118, 110, 78, 28, 4);
+  ctx.fillStyle = "#E9EAD6";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(45,90,68,0.45)";
+  ctx.stroke();
+  T(ctx, "pay mode", W - 79, 129, { size: 9, mono: true, color: C.forest, align: "center" });
+  T(ctx, "SETTLEMENT SHARE", 40, 204, { size: 9.5, mono: true, color: C.oxblood });
+  T(ctx, "₫ " + money(shareOf(card)), 38, 264, { size: 47, weight: 600, color: C.ink });
+  T(ctx, card.payer + " → Sunrise Badminton Club", 40, 300, { size: 12, mono: true, color: C.inkSoft });
+  line(ctx, 40, 320, W - 40, 320, "rgba(90,70,40,0.3)");
+  line(ctx, 40, 324, W - 40, 324, "rgba(90,70,40,0.14)");
+  T(ctx, "SCAN AT THE LEDGER", 40, 356, { size: 9.5, mono: true, color: C.inkFaint });
+  T(ctx, "No. " + card.code.slice(-4), W - 40, 356, { size: 9.5, mono: true, color: C.forest, align: "right" });
+  roundRect(ctx, 92, 376, 328, 328, 10);
+  ctx.fillStyle = "#FBF4E4";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(185,138,73,0.7)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawQR(ctx, 100, 384, 312, card.seed + 9, "#2C2418", "#FBF4E4", true, true);
+  T(ctx, "SUNRISE · LEDGER ROOM 01", 256, 740, { size: 9.5, mono: true, color: C.inkFaint, align: "center" });
+  T(ctx, "Bench card 01 · share token", 256, 770, { size: 14, weight: 500, color: C.ink, align: "center" });
+  ctx.beginPath();
+  ctx.arc(256, 816, 26, 0, Math.PI * 2);
+  ctx.strokeStyle = active ? "rgba(45,90,68,0.65)" : "rgba(90,70,40,0.28)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(256, 816, 7, 0, Math.PI * 2);
+  ctx.fillStyle = active ? C.forest : "rgba(90,70,40,0.32)";
+  ctx.fill();
+  T(ctx, active ? "ready · tap the desk" : "awaiting split", 256, 864, { size: 9.5, mono: true, color: active ? C.forest : C.inkFaint, align: "center" });
+  T(ctx, card.shares + " shares · protected by desk token", 40, 920, { size: 9.5, mono: true, color: C.inkFaint });
+  T(ctx, "✓", W - 46, 920, { size: 13, color: C.forest, align: "right" });
+  roundRect(ctx, 186, 982, 140, 5, 2.5);
+  ctx.fillStyle = "rgba(43,35,23,0.28)";
+  ctx.fill();
+  if (!active) {
+    ctx.fillStyle = "rgba(244,234,211,0.78)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath();
+    ctx.arc(256, 486, 58, 0, Math.PI * 2);
+    ctx.fillStyle = "#E8DCC0";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(90,70,40,0.35)";
+    ctx.stroke();
+    lock(ctx, 256, 482, 1.2, "rgba(90,70,40,0.7)");
+    T(ctx, "Awaiting split", 256, 594, { size: 27, weight: 600, align: "center", color: C.ink });
+    T(ctx, "The ledger locks the shares first.", 256, 626, { size: 12, mono: true, color: C.inkSoft, align: "center" });
+  }
+  if (paid) {
+    ctx.fillStyle = "rgba(244,234,211,0.82)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath();
+    ctx.arc(256, 440, 86, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(45,90,68,0.12)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(45,90,68,0.5)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(256, 440, 64, 0, Math.PI * 2);
+    ctx.fillStyle = C.forest;
+    ctx.fill();
+    check(ctx, 256, 440, 60, "#F7EEDC", 8);
+    T(ctx, "PAID", 256, 592, { size: 36, weight: 600, align: "center", color: C.ink });
+    T(ctx, "₫ " + money(shareOf(card)) + " · " + card.payer, 256, 628, { size: 12, mono: true, color: C.forest, align: "center" });
+    T(ctx, state.phase === "done" ? "receipt printed · chain closed" : "waiting for paper receipt", 256, 666, { size: 9.5, mono: true, color: C.inkFaint, align: "center" });
+  }
+  ctx.restore();
+  PH.tex.needsUpdate = true;
+  TYPE_SCALE = 1;
+}
+
+
+function drawReceipt() {
+  TYPE_FAMILY = "sans";
+  TYPE_SCALE = 1;
+  const canvas = RC.canvas;
+  const ctx = RC.ctx;
+  const W = canvas.width;
+  const H = canvas.height;
+  const card = CARDS[state.selected];
+  const ink = "#17231D";
+  const muted = "#6C7C74";
+  const faint = "#9AA8A0";
+  const emerald = "#00C271";
+  const emeraldDark = "#087A4B";
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#FDFDFD";
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 800; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? "rgba(0,0,0,0.012)" : "rgba(255,255,255,0.4)";
+    ctx.fillRect(Math.random() * W, Math.random() * H, 1.2, 1.2);
+  }
+  ctx.fillStyle = "#E8ECEA";
+  for (let x = 8; x < W; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x - 8, 0); ctx.lineTo(x, 12); ctx.lineTo(x + 8, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+  T(ctx, "CourtPay", 44, 78, { size: 30, weight: 600, color: ink });
+  T(ctx, "SPATIAL FINANCE BENCH · 01", W - 44, 64, { size: 9, weight: 500, color: muted, align: "right" });
+  T(ctx, "SUNRISE BADMINTON CLUB", 44, 106, { size: 10, weight: 500, color: muted });
+  line(ctx, 44, 124, W - 44, 124, "rgba(23,36,29,0.16)", 1.5);
+  T(ctx, card.code + " · " + card.note, 44, 158, { size: 11, weight: 500, color: "#3D4842" });
+  T(ctx, "₫ " + money(card.amount), W - 44, 162, { size: 22, weight: 600, color: ink, align: "right" });
+  T(ctx, "PAID BY " + card.payer.toUpperCase(), 44, 190, { size: 9, color: muted });
+  T(ctx, card.shares + " OF " + card.shares + " SHARES", W - 44, 190, { size: 9, color: muted, align: "right" });
+  line(ctx, 44, 212, W - 44, 212, "rgba(23,36,29,0.09)", 1);
+  const ms = membersFor(card);
+  ms.forEach((m, i) => {
+    const y = 254 + i * 44;
+    T(ctx, m.name, 44, y, { size: 15, weight: 500, color: ink });
+    T(ctx, "share " + (i + 1) + "/" + card.shares, 150, y, { size: 9, color: faint });
+    T(ctx, "₫ " + money(shareOf(card)), W - 74, y, { size: 13, color: ink, align: "right" });
+    check(ctx, W - 52, y - 5, 16, emeraldDark, 2.4);
+  });
+  const endY = 254 + ms.length * 44 + 12;
+  line(ctx, 44, endY, W - 44, endY, "rgba(23,36,29,0.16)", 1.5);
+  T(ctx, "TOTAL SETTLED", 44, endY + 38, { size: 10, weight: 500, color: muted });
+  T(ctx, "₫ " + money(card.amount), W - 44, endY + 44, { size: 27, weight: 600, color: ink, align: "right" });
+  T(ctx, "via card scan · bench 01", 44, endY + 68, { size: 9, color: faint });
+  T(ctx, "16:43 · " + new Date().toLocaleDateString("vi-VN"), W - 44, endY + 68, { size: 9, color: faint, align: "right" });
+  ctx.save();
+  ctx.translate(W / 2, endY + 136);
+  ctx.rotate(-0.05);
+  ctx.strokeStyle = emeraldDark;
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, -112, -26, 224, 52, 6);
+  ctx.stroke();
+  T(ctx, "SETTLED", 0, 8, { size: 26, weight: 600, color: emeraldDark, align: "center", baseline: "middle" });
+  ctx.restore();
+  const by = H - 118;
+  const rng = mulberry32(card.seed + 77);
+  let bx = 54;
+  while (bx < W - 60) {
+    const w = 1 + Math.floor(rng() * 5);
+    const gap = 1 + Math.floor(rng() * 5);
+    if (rng() > 0.42) {
+      ctx.fillStyle = "#17231D";
+      ctx.fillRect(bx, by, w, 44);
+    }
+    bx += w + gap;
+  }
+  T(ctx, "thank you · see you on court", W / 2, H - 46, { size: 10, weight: 500, color: muted, align: "center" });
+  ctx.fillStyle = "#E8ECEA";
+  for (let x = 4; x < W; x += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x - 7, H); ctx.lineTo(x, H - 12); ctx.lineTo(x + 7, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+  TYPE_FAMILY = "serif";
+  TYPE_SCALE = 1;
+  RC.tex.needsUpdate = true;
+}
+
+
+function makeTexCanvas(w, h) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return { canvas, ctx, tex };
+}
+
+function buildTextures() {
+  TAB = makeTexCanvas(1120, 760);
+  drawTablet();
+  PH = makeTexCanvas(512, 1024);
+  drawPhone();
+  RC = makeTexCanvas(512, 800);
+  drawReceipt();
+  CARDS.forEach((_, i) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 660;
+    cardPaint[i] = canvas;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    cardTextures[i] = tex;
+    drawCardFace(i, false, false);
+    tex.needsUpdate = true;
+  });
+}
+
+function redrawCard(i, selected, settled) {
+  drawCardFace(i, selected, settled);
+  cardTextures[i].needsUpdate = true;
+}
+
+let renderer, scene, camera, composer, root, clock;
+let fxGroup;
+let benchTop, edgeStrip;
+let tablet, tabletBody, tabletScreen, tabletScreenMat, tabletGlow;
+let phone, phoneBody, phoneScreen, phoneScreenMat, phoneGlow;
+let printer, printerLed, paper, paperMat;
+let holo, holoMat, holoRingMat;
+let hotspot = null;
+let scanLine = null;
+let currentShot = "overview";
+let dust;
+let railNodes = [], railSegments = [], railValue = 0;
+let cardGroups = [];
+let hovered = null;
+const pointer = new THREE.Vector2();
+const parallax = new THREE.Vector2();
+const raycaster = new THREE.Raycaster();
+const interactives = [];
+const tweens = [];
+const beams = [];
+const chips = [];
+let elapsed = 0;
+let generation = 0;
+const tabletButton = { u0: 0.643, u1: 0.929, v0: 0.066, v1: 0.147 };
+const RAIL_X = [-4.2, -2.0, 0.2, 2.4];
+const RAIL_Z = -0.55;
+const RAIL_LABELS = ["pick", "split", "settle", "receipt"];
+
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOutQuint = (t) => 1 - Math.pow(1 - t, 5);
+
+function tween(duration, onUpdate, opts = {}) {
+  tweens.push({
+    elapsed: 0,
+    delay: opts.delay || 0,
+    duration: Math.max(0.0001, duration),
+    onUpdate,
+    onDone: opts.onDone,
+    ease: opts.ease || easeInOutCubic,
+  });
+}
+
+function wait(seconds, onDone) {
+  tween(seconds, () => {}, { onDone, ease: (t) => t });
+}
+
+function updateTweens(dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const t = tweens[i];
+    if (t.delay > 0) {
+      t.delay -= dt;
+      if (t.delay > 0) continue;
+    }
+    t.elapsed += dt;
+    const p = Math.min(1, t.elapsed / t.duration);
+    t.onUpdate(t.ease(p), p);
+    if (p >= 1) {
+      tweens.splice(i, 1);
+      if (t.onDone) t.onDone();
+    }
+  }
+}
+
+function makeGlowTexture() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,0.9)");
+  g.addColorStop(0.22, "rgba(255,255,255,0.5)");
+  g.addColorStop(0.55, "rgba(255,255,255,0.12)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const glowTexture = makeGlowTexture();
+
+let shadowTex = null;
+function shadowTexture() {
+  if (shadowTex) return shadowTex;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, "rgba(0,0,0,0.5)");
+  g.addColorStop(0.42, "rgba(0,0,0,0.24)");
+  g.addColorStop(0.72, "rgba(0,0,0,0.06)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  shadowTex = new THREE.CanvasTexture(c);
+  shadowTex.colorSpace = THREE.SRGBColorSpace;
+  return shadowTex;
+}
+
+function addShadow(x, z, w, d, opacity = 0.5) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, opacity, depthWrite: false, toneMapped: false })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, 0.011, z);
+  root.add(mesh);
+}
+
+function makeBackdropTexture() {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 1024;
+  const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 0, 1024);
+  g.addColorStop(0, "#eceff0");
+  g.addColorStop(0.42, "#e4e8e9");
+  g.addColorStop(0.72, "#dde2e3");
+  g.addColorStop(1, "#d5dbdc");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const l = ctx.createRadialGradient(300, 190, 0, 300, 190, 620);
+  l.addColorStop(0, "rgba(0,194,113,0.07)");
+  l.addColorStop(1, "rgba(0,194,113,0)");
+  ctx.fillStyle = l;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const w = ctx.createRadialGradient(512, 420, 80, 512, 420, 700);
+  w.addColorStop(0, "rgba(255,255,255,0.35)");
+  w.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = w;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const v = ctx.createRadialGradient(512, 500, 260, 512, 500, 780);
+  v.addColorStop(0, "rgba(0,0,0,0)");
+  v.addColorStop(1, "rgba(23,36,29,0.16)");
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+
+
+function makeBenchTexture() {
+  const c = document.createElement("canvas");
+  c.width = 2048;
+  c.height = 1260;
+  const ctx = c.getContext("2d");
+  const base = ctx.createLinearGradient(0, 0, 2048, 1260);
+  base.addColorStop(0, "#e9edee");
+  base.addColorStop(0.5, "#e2e7e8");
+  base.addColorStop(1, "#dbe1e2");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 2048, 1260);
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? "rgba(0,0,0,0.012)" : "rgba(255,255,255,0.35)";
+    ctx.fillRect(Math.random() * 2048, Math.random() * 1260, 1.4, 1.4);
+  }
+  const w = ctx.createRadialGradient(1024, 560, 60, 1024, 560, 900);
+  w.addColorStop(0, "rgba(255,255,255,0.35)");
+  w.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = w;
+  ctx.fillRect(0, 0, 2048, 1260);
+  ctx.save();
+  ctx.globalAlpha = 0.06;
+  ctx.strokeStyle = "#00a35f";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(1024, 560, 330 + i * 110, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = 0.035;
+  T(ctx, "COURTPAY", 1024, 610, { size: 118, weight: 600, color: "#17231d", align: "center" });
+  T(ctx, "SPATIAL FINANCE BENCH", 1024, 652, { size: 18, mono: true, color: "#17231d", align: "center" });
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = "rgba(23,36,29,0.06)";
+  ctx.lineWidth = 2;
+  roundRect(ctx, 90, 80, 1868, 1100, 32);
+  ctx.stroke();
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+
+
+function makeLabelTexture(text, sub, color) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 512, 128);
+  T(ctx, text, 12, 54, { size: 34, weight: 500, color });
+  T(ctx, sub, 12, 88, { size: 17, mono: true, color: "rgba(224,193,133,0.55)" });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+let glassTex = null;
+function glassTexture() {
+  if (glassTex) return glassTex;
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 512, 512);
+  g.addColorStop(0, "rgba(255,255,255,0.2)");
+  g.addColorStop(0.18, "rgba(255,255,255,0.02)");
+  g.addColorStop(0.4, "rgba(255,255,255,0)");
+  g.addColorStop(0.72, "rgba(255,255,255,0.035)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  glassTex = new THREE.CanvasTexture(c);
+  glassTex.colorSpace = THREE.SRGBColorSpace;
+  return glassTex;
+}
+
+let holoTex = null;
+function holoTexture() {
+  if (holoTex) return holoTex;
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 512, 512);
+  drawQR(ctx, 56, 56, 400, 412, "rgba(224,193,133,0.96)", null, true, false);
+  ctx.strokeStyle = "rgba(224,193,133,0.38)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.arc(256, 256, 180 + i * 22, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(256, 256, 60, 256, 256, 250);
+  g.addColorStop(0, "rgba(224,193,133,0.16)");
+  g.addColorStop(1, "rgba(224,193,133,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  holoTex = new THREE.CanvasTexture(c);
+  holoTex.colorSpace = THREE.SRGBColorSpace;
+  return holoTex;
+}
+
+function planeMesh(w, h, tex, opts = {}) {
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    toneMapped: false,
+    depthWrite: opts.depthWrite ?? false,
+    blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    side: THREE.DoubleSide,
+    color: opts.color || 0xffffff,
+    opacity: opts.opacity ?? 1,
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+}
+
+function init() {
+  renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xf2f4f3, 0.012);
+  scene.background = makeBackdropTexture();
+
+  camera = new THREE.PerspectiveCamera(37, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 12.4, 3.4);
+  camera.lookAt(0, 0.15, 0.45);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.48;
+  pmrem.dispose();
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe5e2, 0.78));
+  const key = new THREE.DirectionalLight(0xffffff, 1.55);
+  key.position.set(4.5, 10, 6.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.left = -10;
+  key.shadow.camera.right = 10;
+  key.shadow.camera.top = 10;
+  key.shadow.camera.bottom = -10;
+  key.shadow.camera.near = 1;
+  key.shadow.camera.far = 30;
+  key.shadow.bias = -0.0008;
+  scene.add(key);
+  const fill = new THREE.PointLight(0xffffff, 6, 24, 2);
+  fill.position.set(-6, 5.5, 4.5);
+  scene.add(fill);
+  const rim = new THREE.PointLight(0xdfe9e5, 7, 26, 2);
+  rim.position.set(0, 5, -7);
+  scene.add(rim);
+  const accent = new THREE.PointLight(0x00c271, 3, 11, 2);
+  accent.position.set(0.3, 2.6, 0.2);
+  scene.add(accent);
+
+  root = new THREE.Group();
+  scene.add(root);
+  fxGroup = new THREE.Group();
+  root.add(fxGroup);
+
+  buildBench();
+  buildTextures();
+  buildDevices();
+  buildCardTray();
+  buildCards();
+  buildHotspot();
+  buildDust();
+
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.45, 1.0));
+  composer.addPass(new OutputPass());
+
+  clock = new THREE.Clock();
+  bindEvents();
+  window.__bench = { state, tweens, chips, beams, holoMat, dom, get TAB(){ return TAB; }, get PH(){ return PH; }, get RC(){ return RC; }, get tablet(){ return tablet; }, get tabletScreenMat(){ return tabletScreenMat; }, get phone(){ return phone; }, get phoneScreenMat(){ return phoneScreenMat; }, get hotspot(){ return hotspot; } };
+  updateHud();
+  setRail(0, true);
+  fitCamera();
+  animate();
+  startClock();
+  setTimeout(() => dom.loader.classList.add("gone"), 500);
+  setTimeout(() => toast("Hover a card in the tray · click to scan it on the iPad.", 3800), 1500);
+}
+function makeMetal(color = 0x1a221d) {
+  return new THREE.MeshStandardMaterial({ color, metalness: 0.92, roughness: 0.34, envMapIntensity: 0.9 });
+}
+
+function makeEnamel(color = 0xe4d6b8) {
+  return new THREE.MeshPhysicalMaterial({ color, metalness: 0.08, roughness: 0.46, clearcoat: 0.35, clearcoatRoughness: 0.55 });
+}
+
+function buildBench() {
+  const body = new THREE.Mesh(
+    new RoundedBoxGeometry(15.6, 0.6, 9.6, 5, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xc9cfd2, metalness: 0.28, roughness: 0.52 })
+  );
+  body.position.set(0, -0.31, 0);
+  body.receiveShadow = true;
+  root.add(body);
+
+  const benchMat = new THREE.MeshPhysicalMaterial({
+    map: makeBenchTexture(),
+    color: 0xf4f6f6,
+    metalness: 0.06,
+    roughness: 0.52,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.5,
+  });
+  benchTop = new THREE.Mesh(new THREE.PlaneGeometry(15.35, 9.35), benchMat);
+  benchTop.rotation.x = -Math.PI / 2;
+  benchTop.position.y = 0.002;
+  benchTop.receiveShadow = true;
+  root.add(benchTop);
+
+  const stripMat = new THREE.MeshBasicMaterial({ color: 0xc9cdd1, transparent: true, opacity: 0.55, toneMapped: false });
+  edgeStrip = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.02, 0.035), stripMat);
+  edgeStrip.position.set(0, -0.02, 4.74);
+  edgeStrip.userData.mat = stripMat;
+  root.add(edgeStrip);
+  const back = edgeStrip.clone();
+  back.position.z = -4.74;
+  back.material = stripMat;
+  root.add(back);
+
+  const under = planeMesh(16.2, 10.2, glowTexture, { additive: true, opacity: 0.045, color: 0xe9f7f0 });
+  under.rotation.x = -Math.PI / 2;
+  under.position.y = -0.62;
+  root.add(under);
+}
+
+function buildDevices() {
+  addShadow(0.25, -0.3, 7.4, 5.4, 0.32);
+  tablet = new THREE.Group();
+  const tabletRim = new THREE.Mesh(new RoundedBoxGeometry(3.62, 2.57, 0.06, 6, 0.06), makeMetal(0xc9cdd1));
+  tabletRim.position.z = -0.02;
+  tablet.add(tabletRim);
+  tabletBody = new THREE.Mesh(new RoundedBoxGeometry(3.55, 2.5, 0.11, 6, 0.055), makeMetal(0xd9dde0));
+  tabletBody.castShadow = true;
+  tabletBody.receiveShadow = true;
+  tabletBody.userData = { action: "tablet" };
+  tablet.add(tabletBody);
+  const bezel = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.36), new THREE.MeshBasicMaterial({ color: 0x08090a, toneMapped: false }));
+  bezel.position.z = 0.056;
+  tablet.add(bezel);
+  tabletScreenMat = new THREE.MeshBasicMaterial({ map: TAB.tex, transparent: true, toneMapped: false, side: THREE.DoubleSide });
+  tabletScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.14, 2.12), tabletScreenMat);
+  tabletScreen.position.z = 0.06;
+  tabletScreen.userData = { action: "tablet" };
+  tablet.add(tabletScreen);
+  tabletGlow = new THREE.PointLight(0xffffff, 0.6, 6, 2);
+  tabletGlow.position.set(0, 0, 0.4);
+  tablet.add(tabletGlow);
+  const tCam = new THREE.Mesh(new THREE.CircleGeometry(0.022, 18), new THREE.MeshBasicMaterial({ color: 0x22262a }));
+  tCam.position.set(0, 1.1, 0.063);
+  tablet.add(tCam);
+  const tGlass = planeMesh(3.14, 2.12, glassTexture(), { additive: true, opacity: 0.03 });
+  tGlass.position.z = 0.064;
+  tablet.add(tGlass);
+  tablet.userData.glass = tGlass;
+  tablet.scale.setScalar(1.85);
+  tablet.position.set(0.25, 0.12, -0.3);
+  tablet.rotation.set(-Math.PI / 2, 0, 0);
+  root.add(tablet);
+  interactives.push(tabletBody, tabletScreen);
+  scanLine = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.012, 4.6),
+    new THREE.MeshBasicMaterial({ color: 0x00c271, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  );
+  scanLine.position.set(0.25, 0.27, -0.3);
+  scanLine.visible = false;
+  root.add(scanLine);
+
+  phone = new THREE.Group();
+  phoneBody = new THREE.Mesh(new RoundedBoxGeometry(1.1, 2.22, 0.08, 6, 0.065), makeEnamel(0xe7d9bc));
+  phoneBody.castShadow = true;
+  phoneBody.userData = { action: "phone" };
+  phone.add(phoneBody);
+  phoneScreenMat = new THREE.MeshBasicMaterial({ map: PH.tex, transparent: true, toneMapped: false, side: THREE.DoubleSide });
+  phoneScreenMat.color.setScalar(0.55);
+  phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.08), phoneScreenMat);
+  phoneScreen.position.z = 0.048;
+  phoneScreen.userData = { action: "phone" };
+  phone.add(phoneScreen);
+  const pGlass = planeMesh(1.0, 2.08, glassTexture(), { additive: true, opacity: 0.05 });
+  pGlass.position.z = 0.052;
+  phone.add(pGlass);
+  phone.userData.glass = pGlass;
+  phoneGlow = new THREE.PointLight(0xffc07a, 1.2, 4, 2);
+  phoneGlow.position.set(0, 0.2, 0.7);
+  phone.add(phoneGlow);
+  const pButton = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20), new THREE.MeshStandardMaterial({ color: 0x9c7940, metalness: 0.8, roughness: 0.3 }));
+  pButton.position.set(0, -0.98, 0.045);
+  phone.add(pButton);
+  phone.position.set(3.55, 0.95, 0.45);
+  phone.rotation.set(-0.6, -0.35, 0);
+  phone.scale.setScalar(0.94);
+  phone.userData.base = phone.position.clone();
+  phone.userData.baseRot = phone.rotation.clone();
+  root.add(phone);
+  phone.visible = false;
+  addShadow(3.6, 1.0, 2.6, 2.8, 0.5);
+
+  const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.58, 0.07, 40), makeMetal(0x9c7940));
+  puck.position.set(3.7, 0.035, 1.0);
+  puck.receiveShadow = true;
+  puck.visible = false;
+  root.add(puck);
+  const puckRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.34, 0.37, 48),
+    new THREE.MeshBasicMaterial({ color: 0xd8a75a, transparent: true, opacity: 0.32, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  puckRing.rotation.x = -Math.PI / 2;
+  puckRing.position.set(3.7, 0.074, 1.0);
+  puckRing.visible = false;
+  root.add(puckRing);
+
+  holo = new THREE.Group();
+  holoMat = new THREE.MeshBasicMaterial({ map: holoTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: 0xe0c185, toneMapped: false });
+  holo.add(new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), holoMat));
+  holoRingMat = new THREE.MeshBasicMaterial({ color: 0xd8a75a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  holo.add(new THREE.Mesh(new THREE.RingGeometry(0.64, 0.665, 64), holoRingMat));
+  holo.position.set(0.25, 1.6, 0.1);
+  holo.visible = false;
+  root.add(holo);
+
+  printer = new THREE.Group();
+  const printerBody = new THREE.Mesh(new RoundedBoxGeometry(1.95, 0.9, 1.5, 5, 0.06), makeEnamel(0xcfd6d9));
+  printerBody.position.y = 0.45;
+  printerBody.castShadow = true;
+  printerBody.receiveShadow = true;
+  printerBody.userData = { action: "printer" };
+  printer.add(printerBody);
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(1.7, 0.035, 1.28, 4, 0.03), makeMetal(0xc9cdd1));
+  plate.position.y = 0.905;
+  plate.userData = { action: "printer" };
+  printer.add(plate);
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.03, 0.16), new THREE.MeshBasicMaterial({ color: 0x1a120a }));
+  slot.position.set(0, 0.912, -0.28);
+  printer.add(slot);
+  const slotLip = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.012, 0.03), new THREE.MeshBasicMaterial({ color: 0xe9edef, toneMapped: false }));
+  slotLip.position.set(0, 0.918, -0.19);
+  printer.add(slotLip);
+  printerLed = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.022),
+    new THREE.MeshBasicMaterial({ color: 0x00c271, transparent: true, opacity: 0.28, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  printerLed.position.set(0, 0.64, 0.755);
+  printer.add(printerLed);
+  const ledRing = new THREE.Mesh(
+    new THREE.CircleGeometry(0.028, 20),
+    new THREE.MeshBasicMaterial({ color: 0x00c271, transparent: true, opacity: 0.5, toneMapped: false })
+  );
+  ledRing.position.set(0.74, 0.74, 0.755);
+  printer.add(ledRing);
+  printer.userData.ledRingMat = ledRing.material;
+  paperMat = new THREE.MeshBasicMaterial({ map: RC.tex, transparent: true, toneMapped: false, side: THREE.DoubleSide });
+  const paperGeo = new THREE.PlaneGeometry(0.95, 1.4);
+  paperGeo.translate(0, 0.7, 0);
+  paper = new THREE.Mesh(paperGeo, paperMat);
+  paper.position.set(0, 0.93, -0.1);
+  paper.rotation.set(-0.16, 0, 0);
+  paper.scale.y = 0.015;
+  paper.visible = false;
+  printer.add(paper);
+  printer.position.set(4.45, 0, -2.5);
+  printer.rotation.y = -0.42;
+  printer.scale.setScalar(0.82);
+  root.add(printer);
+  addShadow(4.45, -2.45, 2.8, 2.3, 0.35);
+  interactives.push(printerBody, plate);
+}
+
+function buildCardTray() {
+  const baseMat = new THREE.MeshPhysicalMaterial({ color: 0xc2c9cd, metalness: 0.5, roughness: 0.3, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+  const base = new THREE.Mesh(new RoundedBoxGeometry(2.72, 0.1, 4.9, 6, 0.08), baseMat);
+  base.position.set(-4.6, 0.05, 0.4);
+  base.castShadow = true;
+  base.receiveShadow = true;
+  root.add(base);
+  const recess = new THREE.Mesh(
+    new RoundedBoxGeometry(2.28, 0.02, 4.42, 5, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0xaeb7bb, roughness: 0.84, metalness: 0.06 })
+  );
+  recess.position.set(-4.6, 0.102, 0.4);
+  root.add(recess);
+  for (const z of [-0.35, 1.15]) {
+    const ridge = new THREE.Mesh(
+      new RoundedBoxGeometry(2.28, 0.025, 0.035, 4, 0.015),
+      new THREE.MeshStandardMaterial({ color: 0x9aa4a8, metalness: 0.55, roughness: 0.32 })
+    );
+    ridge.position.set(-4.6, 0.118, z);
+    root.add(ridge);
+  }
+  const led = new THREE.Mesh(new THREE.CircleGeometry(0.032, 20), new THREE.MeshBasicMaterial({ color: 0x00c271, toneMapped: false }));
+  led.rotation.x = -Math.PI / 2;
+  led.position.set(-4.6, 0.108, 2.72);
+  root.add(led);
+  addShadow(-4.6, 0.4, 3.5, 5.8, 0.3);
+}
+
+function buildCards() {
+  const slots = [
+    { x: -4.6, z: -1.1, ry: 0 },
+    { x: -4.6, z: 0.4, ry: 0 },
+    { x: -4.6, z: 1.9, ry: 0 },
+  ];
+  cardGroups = [];
+  CARDS.forEach((card, i) => {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf7f8f9, metalness: 0.18, roughness: 0.42, emissive: 0x00c271, emissiveIntensity: 0 });
+    const body = new THREE.Mesh(new RoundedBoxGeometry(2.05, 0.05, 1.35, 4, 0.04), bodyMat);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.userData = { action: "card", index: i };
+    g.add(body);
+    const faceMat = new THREE.MeshBasicMaterial({ map: cardTextures[i], transparent: true, toneMapped: false, side: THREE.DoubleSide });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.94, 1.25), faceMat);
+    face.rotation.x = -Math.PI / 2;
+    face.position.y = 0.031;
+    face.userData = { action: "card", index: i };
+    g.add(face);
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.9, 2.1),
+      new THREE.MeshBasicMaterial({ map: glowTexture, color: 0x00c271, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    );
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.set(slots[i].x, 0.007, slots[i].z);
+    root.add(glow);
+    g.position.set(slots[i].x, 0.14, slots[i].z);
+    g.rotation.y = slots[i].ry;
+    g.userData = { index: i, slot: slots[i], body, face, glow, bodyMat, faceMat };
+    root.add(g);
+    addShadow(slots[i].x, slots[i].z + 0.06, 2.6, 1.9, 0.16);
+    cardGroups.push(g);
+    interactives.push(body, face);
+  });
+}
+
+function drawRailLabel(i, active) {
+  const node = railNodes[i];
+  if (!node) return;
+  const ctx = node.labelCtx;
+  ctx.clearRect(0, 0, 512, 132);
+  T(ctx, "0" + (i + 1), 16, 46, { size: 27, mono: true, color: active ? C.brass2 : "rgba(244,234,211,0.42)" });
+  T(ctx, RAIL_LABELS[i], 68, 50, { size: 50, weight: 600, color: active ? "#F7EFDC" : "rgba(244,234,211,0.4)" });
+  T(ctx, active ? "armed" : i < railValue - 1 ? "done" : "standby", 20, 92, { size: 20, mono: true, color: active ? "rgba(224,193,133,0.85)" : "rgba(244,234,211,0.34)" });
+  ctx.fillStyle = active ? C.brass2 : i < railValue - 1 ? "rgba(224,193,133,0.55)" : "rgba(244,234,211,0.2)";
+  ctx.beginPath();
+  ctx.arc(480, 44, 7, 0, Math.PI * 2);
+  ctx.fill();
+  node.labelTex.needsUpdate = true;
+}
+
+function buildRail() {
+  railNodes = [];
+  railSegments = [];
+  RAIL_X.forEach((x, i) => {
+    const group = new THREE.Group();
+    group.position.set(x, 0.008, RAIL_Z);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xd8a75a, transparent: true, opacity: 0.28, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.26, 48), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.userData = { action: "rail", index: i };
+    group.add(ring);
+    const plate = new THREE.Mesh(new THREE.CircleGeometry(0.36, 40), new THREE.MeshBasicMaterial({ color: 0x16261f, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+    plate.rotation.x = -Math.PI / 2;
+    plate.position.y = -0.001;
+    group.add(plate);
+    const discMat = new THREE.MeshBasicMaterial({ color: 0xd8a75a, transparent: true, opacity: 0.1, toneMapped: false, side: THREE.DoubleSide });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.095, 32), discMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.001;
+    disc.userData = { action: "rail", index: i };
+    group.add(disc);
+    const labelCanvas = document.createElement("canvas");
+    labelCanvas.width = 512;
+    labelCanvas.height = 132;
+    const labelCtx = labelCanvas.getContext("2d");
+    const labelTex = new THREE.CanvasTexture(labelCanvas);
+    labelTex.colorSpace = THREE.SRGBColorSpace;
+    labelTex.anisotropy = 8;
+    const labelMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.15, 0.55),
+      new THREE.MeshBasicMaterial({ map: labelTex, transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide })
+    );
+    labelMesh.rotation.x = -Math.PI / 2;
+    labelMesh.position.set(0, 0.003, 0.64);
+    group.add(labelMesh);
+    root.add(group);
+    railNodes.push({ group, ring, ringMat, disc, discMat, labelCanvas, labelCtx, labelTex, labelMesh, active: false });
+    interactives.push(ring);
+    drawRailLabel(i, false);
+  });
+  const railLine = new THREE.Mesh(new THREE.BoxGeometry(RAIL_X[RAIL_X.length - 1] - RAIL_X[0] + 0.5, 0.006, 0.035), new THREE.MeshBasicMaterial({ color: 0xd8a75a, transparent: true, opacity: 0.22, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false }));
+  railLine.position.set((RAIL_X[0] + RAIL_X[RAIL_X.length - 1]) / 2, 0.006, RAIL_Z);
+  root.add(railLine);
+  for (let i = 0; i < RAIL_X.length - 1; i++) {
+    const x1 = RAIL_X[i];
+    const x2 = RAIL_X[i + 1];
+    const w = x2 - x1 - 0.42;
+    const groove = new THREE.Mesh(new THREE.BoxGeometry(w, 0.006, 0.045), new THREE.MeshBasicMaterial({ color: 0x061009 }));
+    groove.position.set((x1 + x2) / 2, 0.005, RAIL_Z);
+    root.add(groove);
+    const litMat = new THREE.MeshBasicMaterial({ color: 0xd8a75a, transparent: true, opacity: 0, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false });
+    const lit = new THREE.Mesh(new THREE.BoxGeometry(w, 0.008, 0.03), litMat);
+    lit.position.set(x1 + 0.21, 0.01, RAIL_Z);
+    lit.scale.x = 0.001;
+    root.add(lit);
+    railSegments.push({ mesh: lit, mat: litMat, width: w });
+  }
+}
+
+function buildEngravings() {
+  [
+    { text: "LEDGER / 01", sub: "ipad · central desk", x: -4.75, z: 0.2, rot: 0, color: "rgba(224,193,133,0.68)" },
+    { text: "RECEIPT / 02", sub: "thermal press", x: 5.0, z: -3.55, rot: -0.25, color: "rgba(224,193,133,0.6)" },
+  ].forEach((it) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 0.42),
+      new THREE.MeshBasicMaterial({ map: makeLabelTexture(it.text, it.sub, it.color), transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = it.rot;
+    mesh.position.set(it.x, 0.006, it.z);
+    root.add(mesh);
+  });
+}
+
+function buildProps() {
+  const shuttle = new THREE.Group();
+  const cork = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 24, 24),
+    new THREE.MeshStandardMaterial({ color: 0x9c9584, roughness: 0.84, metalness: 0.02 })
+  );
+  cork.position.y = 0.13;
+  cork.castShadow = true;
+  shuttle.add(cork);
+  const skirt = new THREE.Mesh(
+    new THREE.ConeGeometry(0.28, 0.58, 22, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x8f897b, roughness: 0.92, transparent: true, opacity: 0.3, side: THREE.DoubleSide })
+  );
+  skirt.rotation.x = Math.PI;
+  skirt.position.y = 0.42;
+  skirt.castShadow = true;
+  shuttle.add(skirt);
+  const ribs = new THREE.Mesh(
+    new THREE.ConeGeometry(0.283, 0.585, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xf7f3e6, wireframe: true, transparent: true, opacity: 0.08, depthWrite: false })
+  );
+  ribs.rotation.x = Math.PI;
+  ribs.position.y = 0.42;
+  shuttle.add(ribs);
+  shuttle.position.set(4.9, 0.01, -1.2);
+  shuttle.rotation.set(-0.08, 0.4, 0.12);
+  root.add(shuttle);
+  addShadow(4.9, -1.2, 0.9, 0.9, 0.45);
+
+  const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.2, 12), makeMetal(0x9c7940));
+  pen.rotation.z = Math.PI / 2;
+  pen.rotation.y = 0.3;
+  pen.position.set(-6.35, 0.04, 2.35);
+  pen.castShadow = true;
+  root.add(pen);
+  const penTip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0xd8a75a, metalness: 0.8, roughness: 0.3 }));
+  penTip.rotation.z = -Math.PI / 2;
+  penTip.position.set(0.62, 0, 0);
+  pen.add(penTip);
+  addShadow(-6.35, 2.35, 1.5, 0.3, 0.32);
+
+  const lamp = new THREE.Group();
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.07, 32), makeMetal(0x9c7940));
+  lampBase.position.y = 0.035;
+  lampBase.castShadow = true;
+  lamp.add(lampBase);
+  const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.9, 16), makeMetal(0x9c7940));
+  lampStem.position.y = 0.5;
+  lampStem.castShadow = true;
+  lamp.add(lampStem);
+  const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 14), makeMetal(0x9c7940));
+  lampArm.position.set(0.2, 1.0, 0.06);
+  lampArm.rotation.z = 1.02;
+  lampArm.castShadow = true;
+  lamp.add(lampArm);
+  const shade = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshPhysicalMaterial({ color: 0x2c5a44, metalness: 0.15, roughness: 0.36, transparent: true, opacity: 0.88, side: THREE.DoubleSide, emissive: 0x1a3a2a, emissiveIntensity: 0.5 })
+  );
+  shade.position.set(0.5, 1.3, 0.12);
+  shade.castShadow = true;
+  lamp.add(shade);
+  const shadeRim = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.014, 8, 40), makeMetal(0xd0a860));
+  shadeRim.rotation.x = Math.PI / 2;
+  shadeRim.position.set(0.5, 1.3, 0.12);
+  lamp.add(shadeRim);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }));
+  bulb.position.set(0.5, 1.27, 0.12);
+  lamp.add(bulb);
+  const lampHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffc07a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  lampHalo.scale.setScalar(1.7);
+  lampHalo.position.set(0.5, 1.27, 0.12);
+  lamp.add(lampHalo);
+  lamp.position.set(-5.3, 0.01, -2.9);
+  lamp.rotation.y = -0.22;
+  root.add(lamp);
+  addShadow(-5.3, -2.9, 1.3, 1.3, 0.42);
+}
+
+function buildHotspot() {
+  const group = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x00c271, transparent: true, opacity: 0.6, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.57, 64), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  group.add(ring);
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  label.scale.set(0.86, 0.86, 1);
+  group.add(label);
+  group.visible = false;
+  root.add(group);
+  hotspot = { group, ring, ringMat, label, canvas, ctx, tex };
+}
+
+function drawHotspot(num, text, sub) {
+  if (!hotspot) return;
+  const ctx = hotspot.ctx;
+  const W = 512;
+  const H = 512;
+  ctx.clearRect(0, 0, W, H);
+  ctx.beginPath();
+  ctx.arc(256, 240, 218, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.fill();
+  ctx.strokeStyle = "#00c271";
+  ctx.lineWidth = 9;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(256, 240, 198, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(23,36,29,0.12)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  T(ctx, num, 256, 300, { size: 168, weight: 600, color: "#087a4b", align: "center" });
+  T(ctx, text, 256, 372, { size: 46, weight: 600, color: "#17231d", align: "center" });
+  T(ctx, sub, 256, 410, { size: 19, mono: true, color: "#6c7c74", align: "center" });
+  ctx.fillStyle = "#00c271";
+  ctx.beginPath();
+  ctx.moveTo(256 - 34, 466);
+  ctx.lineTo(256 + 34, 466);
+  ctx.lineTo(256, 508);
+  ctx.closePath();
+  ctx.fill();
+  hotspot.tex.needsUpdate = true;
+}
+
+function updateHotspot() {
+  if (!hotspot) return;
+  const phase = state.phase;
+  if (currentShot === "work" || currentShot === "print") {
+    hotspot.group.visible = false;
+    return;
+  }
+  if (phase === "done" || phase === "scan") {
+    hotspot.group.visible = false;
+    return;
+  }
+  hotspot.group.visible = true;
+  hotspot.ring.visible = phase !== "picked";
+  hotspot.baseScale = hotspot.baseScale || 1;
+  if (phase === "idle") {
+    const g = cardGroups[state.selected] || cardGroups[0];
+    hotspot.group.position.set(g.position.x, 0.02, g.position.z);
+    hotspot.baseScale = 1.35;
+    hotspot.label.position.set(1.0, 1.0, 0);
+    drawHotspot("01", "PICK A CARD", "any key on the desk");
+  } else if (phase === "picked") {
+    hotspot.group.position.set(2.25, 0.02, 2.18);
+    hotspot.baseScale = 1.05;
+    hotspot.label.position.set(0, 1.15, 0);
+    drawHotspot("02", "SPLIT ON IPAD", "press the green button");
+  } else if (phase === "split") {
+    hotspot.group.position.set(1.05, 0.02, 2.18);
+    hotspot.baseScale = 1.05;
+    hotspot.label.position.set(0, 1.15, 0);
+    drawHotspot("03", "SETTLE ON IPAD", "press the green button");
+  } else if (phase === "settled") {
+    hotspot.group.position.set(4.45, 0.02, -1.7);
+    hotspot.baseScale = 1.15;
+    hotspot.label.position.set(0, 1.8, 0);
+    drawHotspot("04", "PRESS TO PRINT", "the paper receipt");
+  }
+}
+
+function buildDust() {
+  const count = 260;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 17;
+    pos[i * 3 + 1] = Math.random() * 4.6;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 11;
+  }
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  dust = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xf0d6a8, size: 0.022, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+  root.add(dust);
+}
+
+function rootPoint(obj, yOff = 0) {
+  const v = new THREE.Vector3();
+  obj.getWorldPosition(v);
+  v.y += yOff;
+  return root.worldToLocal(v);
+}
+function addBeam(from, to, color = 0xd8a75a, lift = 0.85, radius = 0.01) {
+  const a = from.clone();
+  const b = to.clone();
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  mid.y += lift;
+  const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+  const geo = new THREE.TubeGeometry(curve, 48, radius, 6, false);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const mesh = new THREE.Mesh(geo, mat);
+  fxGroup.add(mesh);
+  const bead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 12, 12),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+  );
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  halo.scale.setScalar(0.5);
+  bead.add(halo);
+  fxGroup.add(bead);
+  beams.push({ mesh, mat, bead, halo, curve, t: Math.random(), active: true });
+  tween(0.7, (p) => {
+    mat.opacity = 0.5 * p;
+    bead.material.opacity = p;
+    halo.material.opacity = 0.55 * p;
+  });
+}
+
+function clearBeams() {
+  beams.forEach((b) => {
+    fxGroup.remove(b.mesh);
+    fxGroup.remove(b.bead);
+    b.mesh.geometry.dispose();
+    b.mat.dispose();
+    b.bead.geometry.dispose();
+    b.bead.material.dispose();
+    b.halo.material.dispose();
+  });
+  beams.length = 0;
+}
+
+function ringPulse(pos, color = 0xd8a75a, scaleTo = 8) {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 64), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.copy(pos);
+  mesh.position.y = Math.max(pos.y, 0.02);
+  fxGroup.add(mesh);
+  tween(0.9, (p) => {
+    mesh.scale.setScalar(1 + p * scaleTo);
+    mat.opacity = 0.85 * (1 - p);
+  }, {
+    ease: easeOutCubic,
+    onDone: () => {
+      fxGroup.remove(mesh);
+      mesh.geometry.dispose();
+      mat.dispose();
+    },
+  });
+  for (let i = 0; i < 24; i++) {
+    const sparkMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.014 + Math.random() * 0.02, 6, 6), sparkMat);
+    spark.position.copy(pos);
+    spark.position.y += 0.05;
+    fxGroup.add(spark);
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.4 + Math.random() * 1.1;
+    const vy = 0.4 + Math.random() * 0.9;
+    const life = 0.7 + Math.random() * 0.5;
+    tween(life, (p) => {
+      spark.position.x = pos.x + Math.cos(angle) * speed * p;
+      spark.position.z = pos.z + Math.sin(angle) * speed * p;
+      spark.position.y = pos.y + 0.05 + vy * p - 1.4 * p * p;
+      sparkMat.opacity = 0.9 * (1 - p);
+      spark.scale.setScalar(1 - p * 0.6);
+    }, {
+      ease: (t) => t,
+      onDone: () => {
+        fxGroup.remove(spark);
+        spark.geometry.dispose();
+        sparkMat.dispose();
+      },
+    });
+  }
+}
+
+function chipTexture(member, amount, paid) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.beginPath();
+  ctx.arc(128, 128, 112, 0, Math.PI * 2);
+  ctx.fillStyle = "#F4EAD3";
+  ctx.fill();
+  ctx.strokeStyle = paid ? "rgba(45,90,68,0.9)" : "rgba(185,138,73,0.95)";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(128, 128, 99, 0, Math.PI * 2);
+  ctx.strokeStyle = paid ? "rgba(45,90,68,0.35)" : "rgba(90,70,40,0.28)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  avatar(ctx, 128, 92, 34, member.initials, C.ink, "#E8DCC0");
+  T(ctx, member.name, 128, 152, { size: 21, weight: 600, color: C.ink, align: "center" });
+  T(ctx, paid ? "paid" : "₫ " + money(amount), 128, 180, { size: 13, mono: true, color: paid ? C.forest : C.inkSoft, align: "center" });
+  if (paid) check(ctx, 128, 208, 20, C.forest, 2.5);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function spawnChips(card) {
+  clearChips();
+  const ms = membersFor(card);
+  const start = new THREE.Vector3();
+  const selected = cardGroups[state.selected];
+  if (selected) start.copy(selected.position).add(new THREE.Vector3(0, 0.4, 0));
+  const span = 3.6;
+  ms.forEach((m, i) => {
+    const mat = new THREE.MeshBasicMaterial({ map: chipTexture(m, shareOf(card), false), transparent: true, toneMapped: false, side: THREE.DoubleSide, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.27, 48), mat);
+    mesh.position.copy(start);
+    mesh.scale.setScalar(0.001);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xd8a75a, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    halo.scale.setScalar(0.78);
+    mesh.add(halo);
+    root.add(mesh);
+    const tx = ms.length === 1 ? 0 : -span / 2 + (span / (ms.length - 1)) * i;
+    const target = new THREE.Vector3(tx + 0.3, 1.92 - Math.abs(tx) * 0.1, 1.15);
+    chips.push({ mesh, mat, halo, member: m, target, index: i, paid: false });
+    tween(0.7, (p) => {
+      mesh.scale.setScalar(0.001 + p);
+      mesh.position.lerpVectors(start, target, p);
+      mesh.position.y += Math.sin(p * Math.PI) * 0.7;
+    }, { delay: i * 0.09, ease: easeOutQuint });
+  });
+}
+
+function clearChips() {
+  chips.forEach((c) => {
+    root.remove(c.mesh);
+    c.mesh.geometry.dispose();
+    c.mat.map.dispose();
+    c.mat.dispose();
+    c.halo.material.dispose();
+  });
+  chips.length = 0;
+}
+
+function markChipsPaid(card) {
+  chips.forEach((c, i) => {
+    c.paid = true;
+    const tex = chipTexture(c.member, shareOf(card), true);
+    c.mat.map.dispose();
+    c.mat.map = tex;
+    c.mat.needsUpdate = true;
+    tween(0.5, (p) => {
+      c.mesh.scale.setScalar(1 + Math.sin(p * Math.PI) * 0.22);
+    }, { delay: i * 0.07 });
+  });
+}
+
+function fadeChips() {
+  chips.forEach((c, i) => {
+    tween(0.65, (p) => {
+      c.mesh.scale.setScalar(1 - p);
+      c.halo.material.opacity = 0.22 * (1 - p);
+      c.mat.opacity = 1 - p;
+    }, {
+      delay: 0.3 + i * 0.06,
+      onDone: () => {
+        root.remove(c.mesh);
+        c.mesh.geometry.dispose();
+        c.mat.map.dispose();
+        c.mat.dispose();
+        c.halo.material.dispose();
+      },
+    });
+  });
+  chips.length = 0;
+}
+
+function sendPacket(from, to, color = 0xd8a75a, onArrive) {
+  const mid = from.clone().add(to).multiplyScalar(0.5);
+  mid.y += 1.15;
+  const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
+  const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity: 1 });
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 16), mat);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  halo.scale.setScalar(1.1);
+  sphere.add(halo);
+  sphere.add(new THREE.PointLight(color, 6, 4, 2));
+  fxGroup.add(sphere);
+  tween(1.05, (p) => {
+    sphere.position.copy(curve.getPoint(p));
+    halo.material.opacity = 0.85 * (1 - Math.max(0, p - 0.8) * 4);
+  }, {
+    ease: easeInOutCubic,
+    onDone: () => {
+      fxGroup.remove(sphere);
+      sphere.geometry.dispose();
+      mat.dispose();
+      halo.material.dispose();
+      if (onArrive) onArrive();
+    },
+  });
+}
+
+function setRail(value, instant = false) {
+  railValue = value;
+  railNodes.forEach((node, i) => {
+    const active = i === value - 1;
+    const done = i < value - 1;
+    drawRailLabel(i, active);
+    const targetRing = active ? 0.95 : done ? 0.42 : 0.07;
+    const targetDisc = active ? 0.9 : done ? 0.35 : 0.05;
+    if (instant) {
+      node.ringMat.opacity = targetRing;
+      node.discMat.opacity = targetDisc;
+      node.ring.scale.setScalar(active ? 1.14 : 1);
+    } else {
+      const ringFrom = node.ringMat.opacity;
+      const discFrom = node.discMat.opacity;
+      tween(0.55, (p) => {
+        node.ringMat.opacity = ringFrom + (targetRing - ringFrom) * p;
+        node.discMat.opacity = discFrom + (targetDisc - discFrom) * p;
+        node.ring.scale.setScalar(1 + (active ? 0.14 : 0) * p);
+      }, { ease: easeOutCubic });
+    }
+  });
+  railSegments.forEach((seg, i) => {
+    const target = Math.max(0, Math.min(1, value - 1 - i));
+    if (instant) {
+      seg.mesh.scale.x = Math.max(0.001, target);
+      seg.mat.opacity = target > 0 ? 0.7 : 0;
+    } else {
+      const fromScale = seg.mesh.scale.x;
+      const fromOpacity = seg.mat.opacity;
+      tween(0.6, (p) => {
+        seg.mesh.scale.x = fromScale + (Math.max(0.001, target) - fromScale) * p;
+        seg.mat.opacity = fromOpacity + ((target > 0 ? 0.7 : 0) - fromOpacity) * p;
+      }, { ease: easeOutCubic });
+    }
+  });
+  if (edgeStrip && edgeStrip.userData.mat) {
+    const mat = edgeStrip.userData.mat;
+    const target = value === 0 ? 0.18 : 0.3 + value * 0.18;
+    if (instant) mat.opacity = target;
+    else {
+      const from = mat.opacity;
+      tween(0.6, (p) => { mat.opacity = from + (target - from) * p; });
+    }
+  }
+}
+
+function redrawCards() {
+  CARDS.forEach((_, i) => {
+    const selected = state.phase !== "idle" && state.selected === i;
+    redrawCard(i, selected, selected && settledNow());
+    const g = cardGroups[i];
+    if (!g) return;
+    g.userData.faceMat.color.setScalar(selected || state.phase === "idle" ? 1 : 0.42);
+    g.userData.glow.material.opacity = selected ? 0.2 : state.phase === "idle" ? 0.045 : 0;
+    g.userData.bodyMat.emissiveIntensity = selected ? 0.6 : 0;
+  });
+}
+
+function cardTarget(group) {
+  const slot = group.userData.slot;
+  return {
+    x: slot.x * 0.82,
+    y: 0.72,
+    z: slot.z - 0.2,
+    rx: 0.16,
+    ry: 0.02,
+    rz: -0.02,
+  };
+}
+
+function selectCard(index) {
+  if (state.phase === "scan") return;
+  if (state.phase !== "idle") {
+    toast("Reset the desk before opening another key.");
+    return;
+  }
+  const group = cardGroups[index];
+  if (!group) return;
+  const card = CARDS[index];
+  state.hoverCard = -1;
+  dom.tooltip.classList.remove("show");
+  state.selected = index;
+  state.phase = "scan";
+  group.scale.setScalar(1);
+  updateHud();
+  drawTablet();
+  redrawCards();
+  const start = group.position.clone();
+  const startRot = group.rotation.clone();
+  const scanZ = tablet.position.z + 0.35;
+  const left = new THREE.Vector3(tablet.position.x - 2.7, 0.7, scanZ);
+  const right = new THREE.Vector3(tablet.position.x + 3.05, 0.7, scanZ);
+  cardGroups.forEach((g, i) => {
+    if (i !== index) g.userData.faceMat.color.setScalar(0.42);
+  });
+  scanLine.visible = true;
+  scanLine.material.opacity = 0;
+  scanLine.position.set(left.x, 0.38, tablet.position.z);
+  ping(480, 0.08, "triangle", 0.028);
+  tween(0.82, (p) => {
+    const e = easeOutQuint(p);
+    group.position.lerpVectors(start, left, e);
+    group.position.y += Math.sin(p * Math.PI) * 0.4;
+    group.rotation.set(startRot.x * (1 - e), startRot.y * (1 - e), startRot.z * (1 - e));
+  }, {
+    onDone: () => {
+      tween(1.35, (p) => {
+        const e = easeInOutCubic(p);
+        group.position.x = left.x + (right.x - left.x) * e;
+        group.position.y = 0.7 + Math.sin(p * Math.PI * 2) * 0.012;
+        group.position.z = scanZ;
+        group.rotation.set(0, 0, 0);
+        scanLine.position.x = group.position.x;
+        scanLine.material.opacity = Math.min(0.85, Math.sin(p * Math.PI) * 0.9);
+        if (Math.random() < 0.18) ping(900 + Math.random() * 520, 0.025, "sine", 0.005);
+      }, {
+        onDone: () => {
+          tween(0.55, (p) => {
+            group.scale.setScalar(1 - p);
+            group.position.y = 0.7 + p * 0.5;
+            scanLine.material.opacity = 0.85 * (1 - p);
+          }, {
+            ease: easeOutCubic,
+            onDone: () => {
+              group.visible = false;
+              group.scale.setScalar(1);
+              scanLine.visible = false;
+              scanLine.material.opacity = 0;
+              state.phase = "picked";
+              ringPulse(new THREE.Vector3(right.x, 0.36, scanZ), 0x00c271, 7);
+              drawTablet();
+              redrawCards();
+              updateHud();
+              applyShot("work");
+              ping(660, 0.1, "sine", 0.03);
+              ping(990, 0.16, "sine", 0.025, 0.08);
+              toast("Key " + card.code + " recognized. Split " + card.shares + " shares on the iPad.");
+            },
+          });
+        },
+      });
+    },
+  });
+}
+
+function split() {
+  if (state.phase !== "picked") {
+    toastLocked("split");
+    return;
+  }
+  state.phase = "split";
+  const card = CARDS[state.selected];
+  redrawCards();
+  drawTablet();
+  updateHud();
+  tween(0.6, (p) => {
+    tablet.position.y = 0.225 + Math.sin(p * Math.PI) * 0.03;
+    tabletGlow.intensity = 1.1 + Math.sin(p * Math.PI) * 1.2;
+  });
+  [520, 660, 820, 990].forEach((f, i) => ping(f, 0.09, "triangle", 0.022, i * 0.07));
+  toast("Shares locked on the ledger. Press Settle on the iPad.");
+}
+
+
+function settle() {
+  if (state.phase !== "split") {
+    toastLocked("settle");
+    return;
+  }
+  state.phase = "settled";
+  const card = CARDS[state.selected];
+  const selected = cardGroups[state.selected];
+  redrawCards();
+  drawTablet();
+  updateHud();
+  tween(0.66, (p) => {
+    tablet.position.y = 0.12 + Math.sin(p * Math.PI) * 0.035;
+    tabletGlow.intensity = 0.6 + Math.sin(p * Math.PI) * 1.8;
+  });
+  ping(220, 0.2, "sine", 0.05);
+  ping(880, 0.32, "sine", 0.03, 0.1);
+  wait(1.4, () => {
+    if (state.phase === "settled") {
+      applyShot("print");
+      updateHud();
+      wait(0.9, () => {
+        if (state.phase === "settled") printReceipt();
+      });
+    }
+  });
+  toast("Shares settled on the ledger. The camera is moving to the press.");
+}
+
+
+function printReceipt() {
+  if (state.phase !== "settled") {
+    toastLocked("receipt");
+    return;
+  }
+  state.phase = "done";
+  const card = CARDS[state.selected];
+  if (currentShot !== "print") applyShot("print");
+  updateHud();
+  drawTablet();
+  paper.visible = true;
+  paperMat.map = RC.tex;
+  paperMat.needsUpdate = true;
+  tween(1.35, (p) => {
+    paper.scale.y = 0.015 + 0.985 * p;
+    paper.position.y = 0.93 + 0.04 * p;
+    paper.rotation.x = -0.16 - 0.05 * p;
+    printerLed.material.opacity = 0.28 + 0.72 * p;
+    printer.userData.ledRingMat.opacity = 0.5 + 0.5 * p;
+  }, { ease: easeOutQuint });
+  addBeam(rootPoint(tablet, 0.4), rootPoint(printer, 1.0), 0xd8a75a, 0.55, 0.006);
+  paperNoise();
+  wait(0.6, () => ping(760, 0.12, "sine", 0.02));
+  wait(1.6, () => {
+    dom.completeTitle.textContent = "All settled";
+    dom.completeBody.textContent =
+      "The card is scanned, the shares are settled, and the receipt is printed. The bench is clear.";
+    dom.completeAmount.textContent = "₫ " + money(card.amount);
+    dom.completeNote.textContent = card.shares + " shares · paid by " + card.payer + " · " + card.code;
+    dom.complete.classList.add("show");
+    dom.complete.setAttribute("aria-hidden", "false");
+    ringPulse(rootPoint(printer).setY(0.03), 0x00c271, 10);
+  });
+  toast("Receipt printed. The chain is closed.");
+}
+
+
+function toastLocked(action) {
+  const messages = {
+    pick: "Pick a ledger key on the bench to start the chain.",
+    split: state.phase === "idle" ? "Open a ledger key first." : "The split has already fired.",
+    settle: state.phase === "idle" || state.phase === "picked" ? "Lock the shares on the ledger first." : "This card is already settled.",
+    receipt: "Settle the shares before printing paper.",
+  };
+  toast(messages[action] || "That action is not available yet.");
+}
+
+function resetBench() {
+  generation++;
+  tweens.length = 0;
+  clearBeams();
+  clearChips();
+  clearFx();
+  state.phase = "idle";
+  state.selected = 0;
+  state.overTabletButton = false;
+  tablet.position.y = 0.12;
+  tabletGlow.intensity = 1.1;
+  scanLine.visible = false;
+  scanLine.material.opacity = 0;
+  cardGroups.forEach((g) => {
+    const slot = g.userData.slot;
+    g.visible = true;
+    g.scale.setScalar(1);
+    g.position.set(slot.x, 0.14, slot.z);
+    g.rotation.set(0, slot.ry, 0);
+    g.userData.bodyMat.emissiveIntensity = 0;
+    g.userData.faceMat.color.setScalar(1);
+    g.userData.glow.material.opacity = 0.06;
+  });
+  redrawCards();
+  drawTablet();
+  drawPhone();
+  drawReceipt();
+  phone.position.copy(phone.userData.base);
+  phone.rotation.copy(phone.userData.baseRot);
+  phoneGlow.intensity = 1.5;
+  phoneScreenMat.color.setScalar(0.55);
+  holoMat.opacity = 0;
+  holoRingMat.opacity = 0;
+  paper.visible = false;
+  paper.scale.y = 0.015;
+  paper.position.y = 0.93;
+  paper.rotation.x = -0.16;
+  printerLed.material.opacity = 0.28;
+  printer.userData.ledRingMat.opacity = 0.5;
+  setRail(0);
+  updateHud();
+  applyShot("overview");
+  dom.complete.classList.remove("show");
+  dom.complete.setAttribute("aria-hidden", "true");
+  toast("Bench reset. Every instrument is back on standby.");
+  ping(440, 0.09, "sine", 0.022);
+  ping(330, 0.12, "sine", 0.018, 0.08);
+}
+
+function clearFx() {
+  if (!fxGroup) return;
+  const children = [...fxGroup.children];
+  children.forEach((child) => {
+    fxGroup.remove(child);
+    child.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach((m) => disposeMaterial(m));
+        else disposeMaterial(o.material);
+      }
+    });
+  });
+}
+
+function disposeMaterial(m) {
+  if (m.map && m.map !== glowTexture) m.map.dispose();
+  m.dispose();
+}
+let actx = null;
+function ensureAudio() {
+  if (!actx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) actx = new Ctx();
+  }
+  if (actx && actx.state === "suspended") actx.resume();
+}
+
+function ping(freq = 660, dur = 0.08, type = "sine", gain = 0.03, delay = 0) {
+  if (!state.sound) return;
+  ensureAudio();
+  if (!actx) return;
+  const t = actx.currentTime + delay;
+  const osc = actx.createOscillator();
+  const g = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(actx.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.03);
+}
+
+function paperNoise() {
+  if (!state.sound) return;
+  ensureAudio();
+  if (!actx) return;
+  const dur = 0.7;
+  const buffer = actx.createBuffer(1, Math.floor(actx.sampleRate * dur), actx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.25;
+  const src = actx.createBufferSource();
+  src.buffer = buffer;
+  const filter = actx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = 1400;
+  filter.Q.value = 0.6;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.02, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+  src.connect(filter).connect(g).connect(actx.destination);
+  src.start();
+}
+
+function updateHud() {
+  const phase = state.phase;
+  const card = CARDS[state.selected];
+  const stepLabel = {
+    idle: "the desk is idle",
+    scan: "reading the key…",
+    picked: "step 02 / 04 · split the key",
+    split: "step 03 / 04 · settle the shares",
+    settled: "step 04 / 04 · print the receipt",
+    done: "all settled",
+  }[phase];
+  dom.status.dataset.state = phase;
+  dom.statusText.textContent = stepLabel;
+  const hint = {
+    idle: "Hover a card in the tray, then click to scan it.",
+    scan: "Keep the key on the glass. The iPad is reading it.",
+    picked: "The ledger is open. Split " + card.code + " into " + card.shares + " shares.",
+    split: "Shares are locked. Settle them on the central iPad.",
+    settled: "Money moved. Print the receipt at the press.",
+    done: "Chain complete. The card is stamped and the receipt is printed.",
+  }[phase];
+  const sub = {
+    idle: "hover to lift · click to scan · work on the iPad",
+    scan: "scanning · the card will dissolve into the iPad",
+    picked: "step 02 · split on the iPad or below",
+    split: "step 03 · settle on the iPad",
+    settled: "step 04 · print the paper trail",
+    done: "all four steps completed · run it again",
+  }[phase];
+  const nextLabel = {
+    idle: "Pick a card",
+    scan: "Reading the card…",
+    picked: "Split " + card.shares + " ways",
+    split: "Settle ₫ " + money(shareOf(card)),
+    settled: "Print the receipt",
+    done: "Run it again",
+  }[phase];
+  dom.hint.textContent = hint;
+  dom.subhint.textContent = sub;
+  dom.nextBtn.textContent = nextLabel;
+  dom.nextBtn.disabled = phase === "scan";
+  if (phase === "idle") {
+    dom.selection.dataset.live = "false";
+    dom.selection.innerHTML = "<em>no key open</em><strong>—</strong><span>pick a card to begin</span>";
+  } else {
+    dom.selection.dataset.live = "true";
+    dom.selection.innerHTML =
+      "<em>No. " + card.code.slice(-4) + " · " + card.note + "</em>" +
+      "<strong>₫ " + money(card.amount) + "</strong>" +
+      "<span>" + card.shares + " × ₫" + money(shareOf(card)) + " · paid by " + card.payer + "</span>";
+  }
+  const currentStep = phase === "scan" ? 0 : { idle: 1, picked: 2, split: 3, settled: 4, done: 5 }[phase];
+  $$(".key").forEach((btn, i) => {
+    const step = i + 1;
+    const enabled = step === currentStep;
+    btn.disabled = !enabled;
+    btn.classList.toggle("next", enabled);
+    btn.classList.toggle("done", step < currentStep);
+  });
+  updateHotspot();
+}
+
+
+function shotFor(name) {
+  const aspect = window.innerWidth / window.innerHeight;
+  if (name === "work") {
+    if (aspect < 0.92) return { pos: [0.25, 8.0, 4.6], look: [0.25, 0.1, -0.15], fov: 45, parallax: 0.12 };
+    if (aspect < 1.32) return { pos: [0.25, 6.9, 3.4], look: [0.25, 0.12, -0.3], fov: 41, parallax: 0.14 };
+    return { pos: [0.25, 6.6, 3.0], look: [0.25, 0.15, -0.2], fov: 37, parallax: 0.12 };
+  }
+  if (name === "print") {
+    if (aspect < 0.92) return { pos: [3.2, 3.8, -0.1], look: [4.45, 1.3, -2.45], fov: 38, parallax: 0.08 };
+    if (aspect < 1.32) return { pos: [3.2, 3.1, -0.35], look: [4.45, 1.35, -2.45], fov: 34, parallax: 0.08 };
+    return { pos: [3.3, 3.0, -0.55], look: [4.45, 1.45, -2.45], fov: 31, parallax: 0.08 };
+  }
+  if (aspect < 0.92) return { pos: [0, 13.0, 6.2], look: [0.15, 0.15, 0.4], fov: 52, parallax: 0.5 };
+  if (aspect < 1.32) return { pos: [0, 11.0, 4.8], look: [0.15, 0.15, 0.4], fov: 46, parallax: 0.6 };
+  return { pos: [0, 10.0, 4.0], look: [0.15, 0.2, 0.35], fov: 42, parallax: 0.7 };
+}
+
+function applyShot(name, instant = false) {
+  currentShot = name;
+  if (typeof document !== "undefined") document.body.dataset.shot = name;
+  if (typeof document !== "undefined") {
+    dom.tooltip.classList.remove("show");
+    state.hoverCard = -1;
+    updateHotspot();
+  }
+  const shot = shotFor(name);
+  camera.userData.base = { x: shot.pos[0], y: shot.pos[1], z: shot.pos[2] };
+  camera.userData.look = new THREE.Vector3(shot.look[0], shot.look[1], shot.look[2]);
+  camera.userData.parallaxScale = shot.parallax;
+  if (instant) {
+    camera.position.set(shot.pos[0], shot.pos[1], shot.pos[2]);
+    camera.fov = shot.fov;
+    camera.updateProjectionMatrix();
+    camera.lookAt(camera.userData.look);
+    return;
+  }
+  const fromFov = camera.fov;
+  tween(1.0, (p) => {
+    camera.fov = fromFov + (shot.fov - fromFov) * p;
+    camera.updateProjectionMatrix();
+  }, { ease: easeInOutCubic });
+}
+
+function fitCamera() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  applyShot(currentShot, true);
+}
+
+function actionState(action, index) {
+  if (action === "card") return state.phase === "idle" || state.phase === "picked" ? "ready" : "locked";
+  if (action === "tablet") return state.phase === "picked" || state.phase === "split" || state.phase === "settled" ? "ready" : "locked";
+  if (action === "phone") return state.phase === "split" ? "ready" : "locked";
+  if (action === "printer") return state.phase === "settled" ? "ready" : "locked";
+  if (action === "rail") {
+    const need = ["idle", "picked", "split", "settled"][index];
+    return state.phase === need ? "ready" : "locked";
+  }
+  return "locked";
+}
+
+function pickAt(ev) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(interactives, false);
+  return hits[0] || null;
+}
+
+function inTabletButton(uv) {
+  return uv && uv.x >= tabletButton.u0 && uv.x <= tabletButton.u1 && uv.y >= tabletButton.v0 && uv.y <= tabletButton.v1;
+}
+
+function hoverLabel(hit) {
+  if (!hit) return "";
+  const ud = hit.object.userData;
+  const card = CARDS[state.selected];
+  if (ud.action === "card") {
+    const c = CARDS[ud.index];
+    const ready = actionState("card") === "ready";
+    return "key " + c.code + " · ₫" + money(c.amount) + (ready ? " · click to open" : " · frozen");
+  }
+  if (ud.action === "tablet") {
+    if (state.phase === "picked" && inTabletButton(hit.uv)) return "press to split " + card.shares + " shares";
+    if (state.phase === "picked") return "ledger · press the green split button";
+    if (state.phase === "split") return "ledger · press to settle the shares";
+    if (state.phase === "settled") return "ledger · press to print the receipt";
+    if (state.phase === "idle") return "ledger · open a card first";
+    return "ledger · chain complete";
+  }
+  if (ud.action === "phone") {
+    if (state.phase === "split") return "settlement card · tap to move ₫" + money(shareOf(card));
+    if (state.phase === "idle" || state.phase === "picked") return "settlement card · waiting for split";
+    return "settlement card · paid";
+  }
+  if (ud.action === "printer") {
+    if (state.phase === "settled") return "receipt printer · click to print";
+    if (state.phase === "done") return "receipt printer · receipt out";
+    return "receipt printer · standby";
+  }
+  if (ud.action === "rail") {
+    const name = RAIL_LABELS[ud.index];
+    return "chain node 0" + (ud.index + 1) + " · " + name + " · " + (actionState("rail", ud.index) === "ready" ? "click to advance" : "waiting");
+  }
+  return "";
+}
+
+function handleHover(ev) {
+  const hit = pickAt(ev);
+  dom.tooltip.style.left = ev.clientX + "px";
+  dom.tooltip.style.top = ev.clientY + "px";
+  if (!hit) {
+    hovered = null;
+    state.hoverCard = -1;
+    if (state.overTabletButton) {
+      state.overTabletButton = false;
+      if (state.phase === "picked") drawTablet();
+    }
+    dom.tooltip.classList.remove("show");
+    renderer.domElement.style.cursor = "grab";
+    return;
+  }
+  const ud = hit.object.userData;
+  state.hoverCard = ud.action === "card" && state.phase === "idle" ? ud.index : -1;
+  const prev = state.overTabletButton;
+  state.overTabletButton = ud.action === "tablet" && inTabletButton(hit.uv);
+  if (prev !== state.overTabletButton && state.phase === "picked") drawTablet();
+  hovered = { action: ud.action, index: ud.index };
+  dom.tooltip.textContent = hoverLabel(hit);
+  dom.tooltip.classList.add("show");
+  renderer.domElement.style.cursor = actionState(ud.action, ud.index) === "ready" ? "pointer" : "not-allowed";
+}
+
+function advanceFromRail(index) {
+  if (actionState("rail", index) !== "ready") {
+    toast("That chain node is not armed yet.");
+    return;
+  }
+  if (index === 0) selectCard(state.phase === "idle" ? 0 : state.selected);
+  if (index === 1) split();
+  if (index === 2) settle();
+  if (index === 3) printReceipt();
+}
+
+function onCanvasClick(ev) {
+  ensureAudio();
+  dom.tooltip.classList.remove("show");
+  if (state.phase === "scan") return;
+  const hit = pickAt(ev);
+  if (!hit) return;
+  const ud = hit.object.userData;
+  if (ud.action === "card") {
+    selectCard(ud.index);
+    return;
+  }
+  if (ud.action === "tablet") {
+    if (state.phase === "picked") split();
+    else if (state.phase === "split") settle();
+    else if (state.phase === "settled") printReceipt();
+    else if (state.phase === "idle") toast("Pick a ledger card first.");
+    return;
+  }
+  if (ud.action === "phone") {
+    if (state.phase === "split") settle();
+    else if (state.phase === "settled" || state.phase === "done") toast("This share is already settled.");
+    else toastLocked("settle");
+    return;
+  }
+  if (ud.action === "printer") {
+    if (state.phase === "settled") printReceipt();
+    else if (state.phase === "done") toast("The receipt has already printed.");
+    else toastLocked("receipt");
+    return;
+  }
+  if (ud.action === "rail") advanceFromRail(ud.index);
+}
+
+function bindEvents() {
+  renderer.domElement.addEventListener("pointermove", handleHover);
+  renderer.domElement.addEventListener("pointerleave", () => {
+    hovered = null;
+    state.hoverCard = -1;
+    dom.tooltip.classList.remove("show");
+    renderer.domElement.style.cursor = "grab";
+  });
+  renderer.domElement.addEventListener("click", onCanvasClick);
+
+  window.addEventListener("pointermove", (ev) => {
+    parallax.set((ev.clientX / window.innerWidth) * 2 - 1, -((ev.clientY / window.innerHeight) * 2 - 1));
+  });
+
+  window.addEventListener("resize", () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    fitCamera();
+  });
+
+  dom.resetBtn.addEventListener("click", () => {
+    ensureAudio();
+    resetBench();
+  });
+  dom.nextBtn.addEventListener("click", () => {
+    ensureAudio();
+    if (state.phase === "idle") selectCard(0);
+    else if (state.phase === "picked") split();
+    else if (state.phase === "split") settle();
+    else if (state.phase === "settled") printReceipt();
+    else resetBench();
+  });
+  dom.againBtn.addEventListener("click", () => {
+    ensureAudio();
+    resetBench();
+  });
+  dom.closeBtn.addEventListener("click", () => {
+    dom.complete.classList.remove("show");
+    dom.complete.setAttribute("aria-hidden", "true");
+  });
+  dom.soundBtn.addEventListener("click", () => {
+    state.sound = !state.sound;
+    dom.soundBtn.dataset.on = String(state.sound);
+    dom.soundBtn.textContent = state.sound ? "sound on" : "sound off";
+    if (state.sound) {
+      ensureAudio();
+      ping(660, 0.08, "sine", 0.025);
+    }
+  });
+  $$(".key").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ensureAudio();
+      const act = btn.dataset.act;
+      if (act === "pick") {
+        if (state.phase === "idle") selectCard(0);
+        else toast("A key is already open.");
+      }
+      if (act === "split") split();
+      if (act === "settle") settle();
+      if (act === "receipt") printReceipt();
+    });
+  });
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "1" && state.phase === "idle") selectCard(0);
+    if (ev.key === "2") split();
+    if (ev.key === "3") settle();
+    if (ev.key === "4") printReceipt();
+    if (ev.key.toLowerCase() === "r") resetBench();
+  });
+}
+
+function startClock() {
+  const tick = () => {
+    dom.clock.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false });
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+const billboardQ = new THREE.Quaternion();
+const rootQ = new THREE.Quaternion();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.12);
+  elapsed += dt;
+  updateTweens(dt);
+
+  const base = camera.userData.base || { x: 0, y: 8.8, z: 3.6 };
+  const ps = camera.userData.parallaxScale ?? 1;
+  const k = Math.min(1, dt * 2.6);
+  camera.position.x += (base.x + parallax.x * 0.16 * ps - camera.position.x) * k;
+  camera.position.y += (base.y + parallax.y * 0.08 * ps - camera.position.y) * k;
+  camera.position.z += (base.z - camera.position.z) * k;
+  camera.lookAt(camera.userData.look || new THREE.Vector3(0.15, 0.2, 0.55));
+  root.rotation.y += (parallax.x * 0.022 * ps - root.rotation.y) * k;
+  root.rotation.x += (-parallax.y * 0.012 * ps - root.rotation.x) * k;
+
+  billboardQ.copy(camera.quaternion);
+  root.getWorldQuaternion(rootQ).invert().multiply(billboardQ);
+  chips.forEach((c) => {
+    c.mesh.quaternion.copy(rootQ);
+    c.halo.material.opacity = c.paid ? 0.32 : 0.18 + Math.sin(elapsed * 3 + c.index) * 0.05;
+  });
+  if (holoMat.opacity > 0.01) {
+    holo.quaternion.copy(rootQ);
+    holo.scale.setScalar(0.92 * (1 + Math.sin(elapsed * 2.4) * 0.015));
+    holoRingMat.opacity = (0.3 + Math.sin(elapsed * 3) * 0.14) * Math.min(1, holoMat.opacity * 1.5);
+  }
+  if (state.phase === "idle") {
+    cardGroups.forEach((g, i) => {
+      if (!g.visible) return;
+      const ty = 0.14 + (state.hoverCard === i ? 0.2 : 0);
+      g.position.y += (ty - g.position.y) * Math.min(1, dt * 10);
+      const rx = state.hoverCard === i ? 0.12 : 0;
+      g.rotation.x += (rx - g.rotation.x) * Math.min(1, dt * 8);
+      const sc = state.hoverCard === i ? 1.03 : 1;
+      g.scale.setScalar(g.scale.x + (sc - g.scale.x) * Math.min(1, dt * 8));
+      g.userData.glow.material.opacity = state.hoverCard === i ? 0.24 : 0.045;
+      const em = state.hoverCard === i ? 0.26 : 0;
+      g.userData.bodyMat.emissiveIntensity += (em - g.userData.bodyMat.emissiveIntensity) * Math.min(1, dt * 8);
+    });
+  }
+  if (hotspot && hotspot.group.visible) {
+    const baseScale = hotspot.baseScale || 1;
+    hotspot.ring.scale.setScalar(baseScale * (0.96 + Math.sin(elapsed * 2.6) * 0.07));
+    hotspot.ringMat.opacity = 0.42 + Math.sin(elapsed * 2.6) * 0.2;
+  }
+  beams.forEach((b) => {
+    b.t = (b.t + dt * 0.22) % 1;
+    b.bead.position.copy(b.curve.getPoint(b.t));
+    b.halo.scale.setScalar(0.45 + Math.sin(elapsed * 7 + b.t * 6) * 0.08);
+  });
+  dust.rotation.y += dt * 0.006;
+  dust.position.y = Math.sin(elapsed * 0.25) * 0.08;
+  if (edgeStrip && edgeStrip.userData.mat) {
+    edgeStrip.userData.mat.opacity *= 1;
+  }
+  composer.render();
+}
+
+function boot() {
+  const fallback = setTimeout(() => {
+    if (!renderer) dom.loaderText.textContent = "still assembling · check the network for three.js";
+  }, 9000);
+  Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1600))]).then(() => {
+    try {
+      init();
+      clearTimeout(fallback);
+    } catch (err) {
+      clearTimeout(fallback);
+      dom.loaderText.textContent = "3d init failed · " + (err && err.message ? err.message : "unknown");
+      console.error(err);
+    }
+  });
+}
+
+boot();
+/*__END__*/
+</script>
+</body>
+</html>

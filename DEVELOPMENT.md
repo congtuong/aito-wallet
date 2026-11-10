@@ -100,11 +100,50 @@ bun run build
 Since the production server has limited capacity and cannot compile the Next.js frontend locally, all production Docker images must be pre-built and pushed to Docker Hub.
 
 **Option A: GitHub Actions (Automated)**
-Pushes or merges to the release/main branch trigger the `.github/workflows/production.yml` workflow, which:
-1. Logs into Docker Hub.
-2. Builds optimized Docker images for all services.
-3. Pushes them to Docker Hub.
-4. SSHs into the production server, runs `docker compose pull`, and restarts the containers.
+A push to `main` runs `.github/workflows/production.yml`:
+
+1. **Build** — a matrix job builds `backend`, `mcp`, `agents`, `nginx` and
+   `frontend` on GitHub's runners for `linux/amd64` and `linux/arm64`, using
+   the GitHub Actions build cache.
+2. **Push** — each image is pushed to Docker Hub twice:
+   `congtuong/courtpay-<service>:<commit-sha>` (the deploy unit) and
+   `:latest` (human convenience).
+3. **Deploy over Cloudflare Access** — the job installs `cloudflared` and
+   `sshpass`, connects to the server through `cloudflared access ssh`, and
+   copies only `docker-compose.prod.yml` and a generated `.env` into
+   `${PROD_PATH}/.courtpay-deploy`. It writes
+   `IMAGE_TAG=<commit-sha>` into that `.env`, logs in to Docker Hub when a
+   token is present, then runs `docker compose pull` and
+   `up -d --no-build --wait`. It runs the DB setup inside the backend image,
+   health-checks, and **removes the deploy directory on exit** — the
+   repository is never cloned to the server and nothing is left on the
+   `/space2` volume.
+
+The production server never compiles anything; it only pulls the images built
+by the workflow.
+
+Required repository secrets:
+
+| Secret | Purpose |
+|---|---|
+| `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | push in CI; server login when pulling private images |
+| `CLOUDFLARED_SSH_HOST` | `ssh.goihangchuan.vn` |
+| `CLOUDFLARED_SSH_USER` | `tuongnc` |
+| `CLOUDFLARED_SSH_PASSWORD` | SSH password |
+| `PROD_PATH` | `/space2/tuongnc` |
+| `PROD_ENV_FILE` | full production `.env`; must include `PROXY_AUTH_TOKEN` and the usual values |
+
+The previous direct-SSH secrets (`PROD_HOST`, `PROD_USERNAME`, `PROD_SSH_KEY`,
+`PROD_PORT`) are no longer read by the workflow; the deployment now goes
+through Cloudflare Access, and `PROD_PATH` is the remote working directory.
+
+> [!NOTE]
+> The runner reaches the server with `ssh <user>@<host>`, where the SSH config
+> uses `cloudflared access ssh --hostname %h`. This must complete without an
+> interactive browser prompt (a bypass policy or an Access service token).
+> The deploy path is created as `${PROD_PATH}/.courtpay-deploy` and deleted
+> when the step exits, even on failure. Docker images live in the Docker data
+> root, not in that directory; make sure that root has space.
 
 **Option B: Local Script (Manual)**
 To build and push all production images manually from your local machine:
@@ -112,6 +151,8 @@ To build and push all production images manually from your local machine:
 # Make sure you are logged in to Docker Hub: docker login
 ./scripts/build_and_push.sh
 ```
+The script pushes only `:latest`. To deploy those builds, set
+`IMAGE_TAG=latest` in the server's `.env` (or on the compose command line).
 
 ### 2. Configure Server Environment Variables
 Ensure the remote production server has its `.env` configured with the correct runtime environment variables:
@@ -119,20 +160,28 @@ Ensure the remote production server has its `.env` configured with the correct r
 NEXT_PUBLIC_API_URL=https://courtpay.yourdomain.com
 NEXT_PUBLIC_AGENTS_URL=https://courtpay.yourdomain.com
 JWT_SECRET=your-production-jwt-secret
+PROXY_AUTH_TOKEN=<openssl rand -hex 32>
 # ... other required production variables
 ```
 > [!NOTE]
 > The pre-built frontend image utilizes **Runtime Environment Substitution**. When the container starts, `/entrypoint.sh` automatically scans the Next.js bundle and replaces baked-in placeholders with these actual runtime values. If left blank, they safely default to relative paths routed automatically via Nginx.
 
 ### 3. Apply Deployment on the Server
-To update the server to the latest pushed images, run the following on the remote server:
-```bash
-# 1. Pull the latest pre-built images from Docker Hub
-docker compose -f docker-compose.prod.yml pull
+The workflow does this automatically over Cloudflare Access. For a manual
+deploy (SSH through Cloudflare on your own machine), work from a temporary
+directory on the server, pin the image tag, and pull without building:
 
-# 2. Restart the stack using the new images without locally compiling
-docker compose -f docker-compose.prod.yml up -d --no-build
+```bash
+mkdir -p /space2/tuongnc/.courtpay-deploy && cd /space2/tuongnc/.courtpay-deploy
+# copy docker-compose.prod.yml and .env here (with IMAGE_TAG=<commit-sha>)
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d --no-build --wait
+docker compose -f docker-compose.prod.yml exec -T backend uv run python scripts/setup_db.py
+cd / && rm -rf /space2/tuongnc/.courtpay-deploy
 ```
+
+Rollback is the same sequence with the previous SHA; the tag is immutable and
+still on Docker Hub.
 
 
 ## Architecture Notes

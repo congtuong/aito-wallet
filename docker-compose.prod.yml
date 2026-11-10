@@ -1,3 +1,5 @@
+name: courtpay
+
 networks:
   internal:
     internal: true
@@ -39,8 +41,7 @@ services:
       - default
 
   backend:
-    image: congtuong/courtpay-backend:latest
-    build: ./backend
+    image: congtuong/courtpay-backend:${IMAGE_TAG:-latest}
     restart: always
     # No ports exposed, accessible via nginx
     env_file: .env
@@ -59,8 +60,7 @@ services:
       - internal
 
   worker:
-    image: congtuong/courtpay-backend:latest
-    build: ./backend
+    image: congtuong/courtpay-backend:${IMAGE_TAG:-latest}
     command: uv run python -m arq courtpay.tasks.worker.WorkerSettings
     restart: always
     env_file: .env
@@ -74,8 +74,7 @@ services:
       - internal
 
   frontend:
-    image: congtuong/courtpay-frontend:latest
-    build: ./frontend
+    image: congtuong/courtpay-frontend:${IMAGE_TAG:-latest}
     restart: always
     # No ports exposed, accessible via nginx
     environment:
@@ -89,8 +88,7 @@ services:
       - default
 
   mcp:
-    image: congtuong/courtpay-mcp:latest
-    build: ./mcp
+    image: congtuong/courtpay-mcp:${IMAGE_TAG:-latest}
     restart: always
     env_file: .env
     environment:
@@ -119,8 +117,7 @@ services:
       - internal
 
   agents:
-    image: congtuong/courtpay-agents:latest
-    build: ./agents
+    image: congtuong/courtpay-agents:${IMAGE_TAG:-latest}
     restart: always
     # No ports exposed, accessible via nginx
     env_file: .env
@@ -148,8 +145,7 @@ services:
       - default
 
   nginx:
-    image: congtuong/courtpay-nginx:latest
-    build: ./nginx
+    image: congtuong/courtpay-nginx:${IMAGE_TAG:-latest}
     environment:
       - PROXY_AUTH_TOKEN=${PROXY_AUTH_TOKEN:-}
       - REAL_IP_FROM=${REAL_IP_FROM:-}

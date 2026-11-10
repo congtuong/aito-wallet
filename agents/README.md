@@ -5,14 +5,14 @@ AI agent service with MCP tools integration for badminton expense management.
 ## Features
 
 - **Multi-provider LLM support**: Gemini, OpenAI, Anthropic, OpenRouter
-- **Bring Your Own Key (BYOK)**: Users can provide their own API keys
+- **Bring Your Own Key (BYOK)**: Chat is BYOK-only — each user stores their own provider key; the service has no deployment-wide chat key fallback
 - **Session management**: Per-member chat sessions with history
 - **Dual interface**: Web chat via CopilotKit + Telegram bot
 - **MCP tools**: Access to expense management via MCP server
 - **Code-level routing**: the user message is classified in Python, so
   the model sees only the tools of the matched module
-- **Per-user memory** (cortexmem + Postgres profile store) on Azure
-  embeddings through LiteLLM
+- **Optional per-user memory** (cortexmem + Postgres profile store); it is
+  off unless a dedicated embedding credential is configured
 
 ## How a turn works
 
@@ -74,21 +74,20 @@ uv sync
 # Database
 DATABASE_URL=postgresql+asyncpg://user:pass@localhost/dbname
 
-# LLM Provider
+# Default model when the user's BYOK provider matches
 LLM_PROVIDER=gemini  # gemini | openai | anthropic | openrouter
 LLM_MODEL=gemini-2.0-flash
 
-# System API Keys (fallback)
-GEMINI_API_KEY=your-key
-OPENAI_API_KEY=your-key
-ANTHROPIC_API_KEY=your-key
-OPENROUTER_API_KEY=your-key
+# There are no global chat LLM keys. Users add their own in Settings → AI.
+# Optional dedicated credential for cortexmem embeddings:
+# MEMORY_EMBEDDING_API_KEY=
+# MEMORY_EMBEDDING_MODEL=text-embedding-3-small
 
 # Encryption for user API keys
 SYSTEM_ENCRYPTION_KEY=your-fernet-key
 
 # MCP Server
-MCP_URL=http://mcp:8002/sse
+MCP_URL=http://mcp:8002/mcp
 
 # Telegram
 TELEGRAM_BOT_TOKEN=your-bot-token

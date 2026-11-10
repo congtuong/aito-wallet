@@ -27,19 +27,21 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "azure"  # azure | gemini | openai | anthropic | openrouter | zai
     LLM_MODEL: str = "azure/gpt-6-luna"
 
-    # System API Keys (fallback when user has no own key)
-    GEMINI_API_KEY: str | None = None
-    OPENAI_API_KEY: str | None = None
-    ANTHROPIC_API_KEY: str | None = None
-    OPENROUTER_API_KEY: str | None = None
-    ZAI_API_KEY: str | None = None
+    # Chat is BYOK-only: provider keys live encrypted in ``user_api_keys``.
+    # No GEMINI/OPENAI/ANTHROPIC/OPENROUTER/ZAI environment fallback exists.
 
-    # Azure OpenAI (LiteLLM-backed)
+    # Azure OpenAI (LiteLLM-backed). The key is used by offline harnesses and
+    # probe scripts only; the user-facing chat path never reads it.
     AZURE_OPENAI_API_KEY: str | None = None
     AZURE_OPENAI_ENDPOINT: str | None = None
     # Embedding deployment for the memory layer (Azure OpenAI). The
     # memory used to need an OpenAI key and was therefore switched off.
     AZURE_OPENAI_EMBEDDING_DEPLOYMENT: str = "text-embedding-3-small"
+    # Cortexmem is opt-in and uses a dedicated embedding credential — never
+    # the user's chat BYOK key and never the Azure chat key above.
+    MEMORY_EMBEDDING_API_KEY: str | None = None
+    MEMORY_EMBEDDING_MODEL: str = "text-embedding-3-small"
+    MEMORY_EMBEDDING_ENDPOINT: str | None = None
     AZURE_OPENAI_DEPLOYMENT: str | None = None
     AZURE_OPENAI_API_VERSION: str = "2024-12-01-preview"
 

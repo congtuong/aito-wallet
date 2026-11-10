@@ -1,11 +1,8 @@
 """Anthropic provider."""
 
-import os
-
 from agno.models.anthropic import Claude
 
 from courtpay_agents.agent.providers.registry import register_provider
-from courtpay_agents.config import settings
 
 
 @register_provider("anthropic")
@@ -17,10 +14,10 @@ class AnthropicProvider:
 
         Args:
             model_id: Model ID (defaults to "claude-sonnet-4-5")
-            api_key: API key (defaults to ANTHROPIC_API_KEY env var)
+            api_key: API key supplied by the user
 
         Returns:
             Claude model instance
         """
-        key = api_key or settings.ANTHROPIC_API_KEY or os.getenv("ANTHROPIC_API_KEY")
+        key = api_key
         return Claude(id=model_id or "claude-sonnet-4-5", api_key=key)

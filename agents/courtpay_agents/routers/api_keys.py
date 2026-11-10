@@ -70,7 +70,19 @@ async def store_api_key(
         # Update existing key
         existing_key.encrypted_key = encrypted
     else:
-        # Create new key record
+        # One active key per user: switching provider replaces the old one so
+        # the agent cannot pick a stale provider by accident.
+        other_keys = (
+            await db.execute(
+                select(UserApiKey).where(
+                    UserApiKey.user_id == user_id,
+                    UserApiKey.provider != request.provider,
+                )
+            )
+        ).scalars().all()
+        for other in other_keys:
+            await db.delete(other)
+
         key_record = UserApiKey(
             user_id=user_id,
             provider=request.provider,
@@ -79,6 +91,10 @@ async def store_api_key(
         db.add(key_record)
 
     await db.flush()
+
+    from courtpay_agents.agent.agui_factory import invalidate_user_agent_cache
+
+    invalidate_user_agent_cache(str(user_id))
 
     # Return masked key
     masked = f"{request.api_key[:8]}...{request.api_key[-4:]}" if len(request.api_key) > 12 else "****"
@@ -103,7 +119,11 @@ async def list_api_keys(
     # Get user_id from JWT
     user_id = user["user_id"]
 
-    stmt = select(UserApiKey).where(UserApiKey.user_id == user_id)
+    stmt = (
+        select(UserApiKey)
+        .where(UserApiKey.user_id == user_id)
+        .order_by(UserApiKey.created_at.desc(), UserApiKey.id.desc())
+    )
     result = await db.execute(stmt)
     keys = result.scalars().all()
 
@@ -143,6 +163,10 @@ async def delete_api_key(
     if key:
         await db.delete(key)
         await db.flush()
+
+        from courtpay_agents.agent.agui_factory import invalidate_user_agent_cache
+
+        invalidate_user_agent_cache(str(user_id))
     else:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

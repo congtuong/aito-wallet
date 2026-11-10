@@ -1,11 +1,8 @@
 """Z.ai (Zhipu AI International) provider."""
 
-import os
-
 from agno.models.openai.like import OpenAILike
 
 from courtpay_agents.agent.providers.registry import register_provider
-from courtpay_agents.config import settings
 
 
 @register_provider("zai")
@@ -17,12 +14,12 @@ class ZaiProvider:
 
         Args:
             model_id: Model ID (defaults to "glm-4"). Supports "glm-5.1", "glm-5", etc.
-            api_key: API key (defaults to ZAI_API_KEY env var)
+            api_key: API key supplied by the user
 
         Returns:
             Z.ai model instance
         """
-        key = api_key or settings.ZAI_API_KEY or os.getenv("ZAI_API_KEY")
+        key = api_key
         # International Zhipu AI (z.ai) base URL
         base_url = "https://api.z.ai/api/paas/v4"
 

@@ -51,7 +51,7 @@ class TestMCPTransportConfig:
              patch("courtpay_agents.agent.factory.create_model", return_value=MagicMock()), \
              patch("courtpay_agents.agent.factory.get_agno_db", return_value=MagicMock()), \
              patch("courtpay_agents.agent.factory.Agent", return_value=MagicMock()), \
-             patch("courtpay_agents.agent.factory.resolve_api_key", new=AsyncMock(return_value=None)):
+             patch("courtpay_agents.agent.factory.resolve_user_llm", new=AsyncMock(return_value=__import__("courtpay_agents.agent.providers", fromlist=["UserLLMConfig"]).UserLLMConfig("gemini", None, "test-key"))):
             mock_mcp_tools.return_value = MagicMock()
 
             from courtpay_agents.agent.factory import create_agent
@@ -62,6 +62,7 @@ class TestMCPTransportConfig:
                     tenant_id=str(uuid.uuid4()),
                     member_id=str(uuid.uuid4()),
                     db=MagicMock(),
+                    user_id=str(uuid.uuid4()),
                 )
             )
 

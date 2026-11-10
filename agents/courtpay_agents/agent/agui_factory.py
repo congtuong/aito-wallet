@@ -77,6 +77,14 @@ def _cache_key(
     )
 
 
+def invalidate_user_agent_cache(user_id: str) -> None:
+    """Drop cached agents for a user after their BYOK key changes."""
+    uid = str(user_id)
+    for key in list(_AGENT_CACHE):
+        if key[2] == uid:
+            _AGENT_CACHE.pop(key, None)
+
+
 def _lock_for(key: tuple) -> asyncio.Lock:
     lock = _AGENT_LOCKS.get(key)
     if lock is None:

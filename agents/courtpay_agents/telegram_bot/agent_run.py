@@ -89,6 +89,7 @@ class _ResolvedMessageContext(NamedTuple):
     tenant_id: str
     member_id: str
     member_name: str
+    user_id: str | None
     agno_session_id: str
     session_messages: Any
     session_id: str | None
@@ -206,10 +207,12 @@ async def _resolve_message_context(
         break  # exit async-for; session is committed
 
     # Capture message history before session object goes out of scope
+    link = member_info.get("link")
     return _ResolvedMessageContext(
         tenant_id=tenant_id_str,
         member_id=member_id_str,
         member_name=member_info.get("member_name") or "",
+        user_id=str(link.user_id) if link and link.user_id else None,
         agno_session_id=agno_session_id,
         session_messages=session.messages,
         session_id=session_id,
@@ -222,6 +225,7 @@ async def _create_agent_for_run(
     member_name: str,
     user_text: str,
     chat_id_str: str,
+    user_id: str | None = None,
 ):
     """Create the agent in a fresh, short-lived DB session.
 
@@ -240,6 +244,7 @@ async def _create_agent_for_run(
             telegram_chat_id=chat_id_str,
             user_message=user_text,
             member_name=member_name or None,
+            user_id=user_id,
         )
         break
 
@@ -584,6 +589,7 @@ async def _process_user_message(
         message_context.member_name,
         user_text,
         chat_id_str,
+        message_context.user_id,
     )
 
     agno_messages = _build_agno_messages(

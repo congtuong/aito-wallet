@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_agents.agent.execution.loop import prepare_chat_run
 from courtpay_agents.agent.factory import create_agent
+from courtpay_agents.agent.providers import LLMKeyRequiredError
 from courtpay_agents.agent.history import build_agno_messages_from_session
 from courtpay_agents.agent.session import get_or_create_session, save_message
 from courtpay_agents.auth import get_current_user, verify_tenant_member
@@ -73,14 +74,17 @@ async def chat_message(
     # Create agent. Pass the message so the factory routes it in code —
     # without it the route falls back to read-only tools and the assistant
     # cannot generate a QR or create anything.
-    agent = await create_agent(
-        session_id=str(session.id),
-        tenant_id=request.tenant_id,
-        member_id=str(membership["member_id"]),
-        db=db,
-        user_message=request.message,
-        member_name=membership.get("member_name"),
-    )
+    try:
+        agent = await create_agent(
+            session_id=str(session.id),
+            tenant_id=request.tenant_id,
+            member_id=str(membership["member_id"]),
+            db=db,
+            user_message=request.message,
+            member_name=membership.get("member_name"),
+        )
+    except LLMKeyRequiredError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
     # Run agent with explicit history so Agno DB failures don't erase context
     agno_messages = build_agno_messages_from_session(session.messages)

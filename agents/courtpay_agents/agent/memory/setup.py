@@ -1,12 +1,9 @@
 """CourtPay-specific CortexMem setup.
 
-The memory layer used to require an OpenAI key: without one the manager
-and the extractor were ``None``, so the assistant had no memory at all
-("Recalled from user_profile: None") while the system prompt still
-advertised personalization.
-
-This account runs on Azure OpenAI, so the embedder and the extractor are
-wired to Azure through LiteLLM — the same client the chat model uses.
+Memory is an optional system service. It uses a dedicated embedding
+credential (``MEMORY_EMBEDDING_API_KEY``), never a user's chat BYOK key and
+never the deployment's chat key. Without that credential the manager and
+extractor are ``None`` and chat runs without memory.
 """
 
 import os
@@ -31,8 +28,8 @@ class LiteLLMWrapper:
 
     def __init__(self, model: str) -> None:
         self._model = model
-        self._api_key = settings.AZURE_OPENAI_API_KEY or settings.OPENAI_API_KEY
-        self._api_base = settings.AZURE_OPENAI_ENDPOINT
+        self._api_key = settings.MEMORY_EMBEDDING_API_KEY
+        self._api_base = settings.MEMORY_EMBEDDING_ENDPOINT or settings.AZURE_OPENAI_ENDPOINT
 
     async def generate(self, prompt: str) -> str:
         response = await litellm.acompletion(
@@ -51,8 +48,8 @@ class LiteLLMEmbedder(Embedder):
 
     def __init__(self, model: str) -> None:
         self._model = model
-        self._api_key = settings.AZURE_OPENAI_API_KEY or settings.OPENAI_API_KEY
-        self._api_base = settings.AZURE_OPENAI_ENDPOINT
+        self._api_key = settings.MEMORY_EMBEDDING_API_KEY
+        self._api_base = settings.MEMORY_EMBEDDING_ENDPOINT or settings.AZURE_OPENAI_ENDPOINT
 
     async def embed(self, text: str) -> list[float]:
         vectors = await self.embed_batch([text])
@@ -80,15 +77,19 @@ os.environ.setdefault(
 
 def _embedding_model() -> str:
     """The embedding model id, routed to the configured provider."""
-    deployment = settings.AZURE_OPENAI_EMBEDDING_DEPLOYMENT
-    provider = settings.LLM_PROVIDER
-    if provider == "azure":
-        return f"azure/{deployment}"
-    return deployment
+    model = settings.MEMORY_EMBEDDING_MODEL
+    if settings.MEMORY_EMBEDDING_ENDPOINT:
+        return model if model.startswith("azure/") else f"azure/{model}"
+    return model
 
 
 def _has_embedding_credentials() -> bool:
-    return bool(settings.AZURE_OPENAI_API_KEY or settings.OPENAI_API_KEY)
+    """Memory is an opt-in system service, not a user's chat key.
+
+    It uses its own dedicated embedding credential. Chat BYOK keys are never
+    reused for shared memory, and the deployment's chat keys are not a fallback.
+    """
+    return bool(settings.MEMORY_EMBEDDING_API_KEY)
 
 
 @lru_cache

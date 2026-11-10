@@ -15,7 +15,11 @@ from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from courtpay_agents.agent.providers import create_model, resolve_api_key
+from courtpay_agents.agent.providers import (
+    LLMKeyRequiredError,
+    create_model,
+    resolve_user_llm,
+)
 from courtpay_agents.agent.prompts import build_system_prompt
 from courtpay_agents.agent.routing import Route, route_message
 from courtpay_agents.agent.tools.mcp_catalog import resolve_tool_list_async
@@ -52,9 +56,10 @@ def _attach_memory_context(
     (Postgres JSONB blob) into agent.context so reflection / interceptor /
     loop can write notes, ingest ghosts, and render personalized facts.
 
-    Both helpers are lru_cache singletons — first call may ping Qdrant/OpenAI
-    to warm caches; subsequent calls are O(1). If OPENAI_API_KEY is missing,
-    MemoryManager is None and the loop runs in pure-Agno mode.
+    Both helpers are lru_cache singletons — first call may ping Qdrant and the
+    embedding endpoint to warm caches; subsequent calls are O(1). Memory is
+    opt-in: if MEMORY_EMBEDDING_API_KEY is missing, MemoryManager is None and
+    the loop runs in pure-Agno mode.
     """
     ctx: dict = {
         "tenant_id": tenant_id,
@@ -77,16 +82,6 @@ def _attach_memory_context(
         ctx.setdefault("profile_store", None)
         ctx.setdefault("llm_extractor", None)
     return ctx
-
-async def _resolve_user_api_key(
-    db: AsyncSession,
-    user_id: str | None,
-) -> str | None:
-    """Resolve the API key: user key -> system key -> None."""
-    if not user_id:
-        return None
-    return await resolve_api_key(db, uuid.UUID(user_id), settings.LLM_PROVIDER)
-
 
 def _build_mcp_server_params(
     tenant_id: str,
@@ -184,11 +179,14 @@ async def create_agent(
         - Tools receive tenant_id from context, not as parameters
         - Agent/LLM CANNOT influence which tenant's data is accessed
     """
-    # Resolve API key: user key -> system key -> None
-    api_key = await _resolve_user_api_key(db, user_id)
+    # BYOK only: the user's saved provider/key is authoritative. There is no
+    # deployment-wide fallback, so a missing key raises a clear precondition
+    # error instead of silently spending the operator's credentials.
+    llm = await resolve_user_llm(db, uuid.UUID(user_id)) if user_id else None
+    if llm is None:
+        raise LLMKeyRequiredError()
 
-    # Create model using provider registry
-    model = create_model(settings.LLM_PROVIDER, settings.LLM_MODEL, api_key)
+    model = create_model(llm.provider, llm.model_id, llm.api_key)
 
     # Route the request in code: the winning module decides which tools
     # are exposed and which operating rules are injected. Without a route

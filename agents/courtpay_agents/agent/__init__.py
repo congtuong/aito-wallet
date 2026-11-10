@@ -7,12 +7,22 @@ not pull the whole provider tree onto the importer's dependency path.
 
 from __future__ import annotations
 
-__all__ = ["PROVIDERS", "create_model", "resolve_api_key"]
+__all__ = [
+    "PROVIDERS",
+    "LLMKeyRequiredError",
+    "UserLLMConfig",
+    "create_model",
+    "resolve_api_key",
+    "resolve_user_llm",
+]
 
 _LAZY = {
     "PROVIDERS": "courtpay_agents.agent.providers.registry",
     "create_model": "courtpay_agents.agent.providers.registry",
     "resolve_api_key": "courtpay_agents.agent.providers.registry",
+    "resolve_user_llm": "courtpay_agents.agent.providers.registry",
+    "LLMKeyRequiredError": "courtpay_agents.agent.providers.registry",
+    "UserLLMConfig": "courtpay_agents.agent.providers.registry",
 }
 
 

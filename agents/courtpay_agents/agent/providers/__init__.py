@@ -7,6 +7,20 @@ from courtpay_agents.agent.providers.gemini import GeminiProvider  # noqa: F401
 from courtpay_agents.agent.providers.openai import OpenAIProvider  # noqa: F401
 from courtpay_agents.agent.providers.openrouter import OpenRouterProvider  # noqa: F401
 from courtpay_agents.agent.providers.zai import ZaiProvider  # noqa: F401
-from courtpay_agents.agent.providers.registry import PROVIDERS, create_model, resolve_api_key
+from courtpay_agents.agent.providers.registry import (
+    PROVIDERS,
+    LLMKeyRequiredError,
+    UserLLMConfig,
+    create_model,
+    resolve_api_key,
+    resolve_user_llm,
+)
 
-__all__ = ["PROVIDERS", "create_model", "resolve_api_key"]
+__all__ = [
+    "PROVIDERS",
+    "LLMKeyRequiredError",
+    "UserLLMConfig",
+    "create_model",
+    "resolve_api_key",
+    "resolve_user_llm",
+]

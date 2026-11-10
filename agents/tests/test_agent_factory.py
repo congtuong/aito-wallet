@@ -3,6 +3,7 @@ import uuid
 from unittest.mock import patch, Mock
 
 import pytest
+import pytest_asyncio
 
 from agno.guardrails import PromptInjectionGuardrail
 
@@ -12,8 +13,25 @@ from courtpay_agents.auth_context import auth_token_var
 from courtpay_agents.config import settings
 
 
+@pytest_asyncio.fixture
+async def byok_user(db_session, user_id):
+    """A user with one encrypted Gemini key — the BYOK precondition."""
+    from courtpay_agents.crypto import encrypt_key
+    from courtpay_agents.models.user_api_key import UserApiKey
+
+    db_session.add(
+        UserApiKey(
+            user_id=user_id,
+            provider="gemini",
+            encrypted_key=encrypt_key("test-gemini-key"),
+        )
+    )
+    await db_session.flush()
+    return user_id
+
+
 @pytest.mark.asyncio
-async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant_id, member_id, user_id):
+async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant_id, member_id, byok_user):
     """Test creating an agent with user-provided API key."""
     session_id = str(uuid.uuid4())
 
@@ -36,7 +54,7 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
             tenant_id=str(tenant_id),
             member_id=str(member_id),
             db=db_session,
-            user_id=str(user_id)
+            user_id=str(byok_user)
         )
 
         # Verify agent was created with correct parameters
@@ -56,7 +74,7 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
         assert call_kwargs["session_state"] == {
             "tenant_id": str(tenant_id),
             "member_id": str(member_id),
-            "user_id": str(user_id),
+            "user_id": str(byok_user),
         }
         assert call_kwargs["add_history_to_context"] is True
         assert call_kwargs["num_history_runs"] == 6
@@ -79,8 +97,8 @@ async def test_create_agent_with_user_api_key(db_session, mock_mcp_tools, tenant
 
 
 @pytest.mark.asyncio
-async def test_create_agent_without_user_api_key(db_session, mock_mcp_tools, tenant_id, member_id):
-    """Test creating an agent with system API key (no user key)."""
+async def test_create_agent_without_user_api_key(db_session, mock_mcp_tools, tenant_id, member_id, user_id):
+    """A user without a BYOK key is rejected; there is no system fallback."""
     session_id = str(uuid.uuid4())
 
     mock_model = Mock()
@@ -89,23 +107,20 @@ async def test_create_agent_without_user_api_key(db_session, mock_mcp_tools, ten
     mock_agent = Mock()
     mock_agent.session_id = session_id
 
-    with patch("courtpay_agents.agent.factory.create_model", return_value=mock_model), \
-         patch("courtpay_agents.agent.factory.MCPTools", return_value=mock_mcp_tools), \
-         patch("courtpay_agents.agent.factory.Agent", return_value=mock_agent):
+    from courtpay_agents.agent.providers import LLMKeyRequiredError
 
-        agent = await create_agent(
+    with pytest.raises(LLMKeyRequiredError):
+        await create_agent(
             session_id=session_id,
             tenant_id=str(tenant_id),
             member_id=str(member_id),
             db=db_session,
-            user_id=None
+            user_id=str(user_id),
         )
-
-        assert agent is not None
 
 
 @pytest.mark.asyncio
-async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id):
+async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id, byok_user):
     """Test that MCP tools are included in agent creation."""
     session_id = str(uuid.uuid4())
 
@@ -123,7 +138,8 @@ async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id)
             session_id=session_id,
             tenant_id=str(tenant_id),
             member_id=str(member_id),
-            db=db_session
+            db=db_session,
+            user_id=str(byok_user),
         )
 
         # Verify MCPTools was created with streamable-http transport and server_params
@@ -134,7 +150,7 @@ async def test_create_agent_includes_mcp_tools(db_session, tenant_id, member_id)
 
 
 @pytest.mark.asyncio
-async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant_id, member_id):
+async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant_id, member_id, byok_user):
     """Test that agent has Vietnamese system prompt."""
     session_id = str(uuid.uuid4())
 
@@ -150,7 +166,8 @@ async def test_create_agent_has_system_prompt(db_session, mock_mcp_tools, tenant
             session_id=session_id,
             tenant_id=str(tenant_id),
             member_id=str(member_id),
-            db=db_session
+            db=db_session,
+            user_id=str(byok_user),
         )
 
         # Verify system prompt is included
@@ -192,7 +209,7 @@ def test_config_has_mcp_api_key():
 
 
 @pytest.mark.asyncio
-async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, member_id):
+async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, member_id, byok_user):
     """Test that MCP connection includes X-MCP-API-Key header."""
     from unittest.mock import patch
     import datetime
@@ -211,7 +228,8 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
             session_id=session_id,
             tenant_id=str(tenant_id),
             member_id=str(member_id),
-            db=db_session
+            db=db_session,
+            user_id=str(byok_user),
         )
 
         # Verify MCPTools was called with correct params
@@ -228,7 +246,7 @@ async def test_create_agent_includes_mcp_api_key_header(db_session, tenant_id, m
 
 
 @pytest.mark.asyncio
-async def test_create_agent_forwards_authorization_header_when_available(db_session, tenant_id, member_id):
+async def test_create_agent_forwards_authorization_header_when_available(db_session, tenant_id, member_id, byok_user):
     session_id = str(uuid.uuid4())
 
     mock_model = Mock()
@@ -246,6 +264,7 @@ async def test_create_agent_forwards_authorization_header_when_available(db_sess
                 tenant_id=str(tenant_id),
                 member_id=str(member_id),
                 db=db_session,
+                user_id=str(byok_user),
             )
     finally:
         auth_token_var.reset(token)
@@ -255,7 +274,7 @@ async def test_create_agent_forwards_authorization_header_when_available(db_sess
 
 
 @pytest.mark.asyncio
-async def test_create_agent_uses_agno_database_storage(db_session, mock_mcp_tools, tenant_id, member_id):
+async def test_create_agent_uses_agno_database_storage(db_session, mock_mcp_tools, tenant_id, member_id, byok_user):
     """Agent factory should wire an Agno DB for native session/history/state."""
     session_id = str(uuid.uuid4())
 
@@ -273,6 +292,7 @@ async def test_create_agent_uses_agno_database_storage(db_session, mock_mcp_tool
             tenant_id=str(tenant_id),
             member_id=str(member_id),
             db=db_session,
+            user_id=str(byok_user),
         )
 
         call_kwargs = mock_agent_cls.call_args[1]

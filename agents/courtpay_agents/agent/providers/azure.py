@@ -41,15 +41,6 @@ def _resolve_api_version() -> str:
     )
 
 
-def _resolve_api_key(api_key: str | None) -> str | None:
-    """The API key: caller-supplied, then settings, then environment."""
-    return (
-        api_key
-        or settings.AZURE_OPENAI_API_KEY
-        or os.getenv("AZURE_OPENAI_API_KEY")
-    )
-
-
 def _build_model_id(model_id: str | None, deployment: str) -> str:
     """The LiteLLM-style model id for the given deployment."""
     # If caller passed a bare deployment, upgrade to the LiteLLM-style id.
@@ -71,8 +62,7 @@ class AzureOpenAIProvider:
             model_id: Deployment name or full 'azure/<deployment>' id. If a
                 deployment name is supplied (no 'azure/' prefix) we prepend
                 it so LiteLLM routes to Azure.
-            api_key: API key (falls back to AZURE_OPENAI_API_KEY env var
-                and then settings).
+            api_key: API key supplied by the user.
 
         Returns:
             LiteLLM model instance bound to the configured Azure endpoint.
@@ -80,7 +70,7 @@ class AzureOpenAIProvider:
         deployment = _resolve_deployment()
         endpoint = _resolve_endpoint()
         api_version = _resolve_api_version()
-        key = _resolve_api_key(api_key)
+        key = api_key
 
         # LiteLLM does not accept an api_version kwarg; it picks the version
         # from the AZURE_API_VERSION environment variable (or default).

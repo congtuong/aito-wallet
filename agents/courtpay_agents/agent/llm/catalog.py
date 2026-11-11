@@ -57,6 +57,10 @@ CHAT_PROVIDER_IDS: tuple[str, ...] = (
     "ovhcloud",
     "vllm",
     "lm_studio",
+    "xinference",
+    "oobabooga",
+    "llamafile",
+    "docker_model_runner",
     "litellm_proxy",
     "ai21",
     "databricks",
@@ -299,6 +303,66 @@ def _special_specs() -> dict[str, ProviderSpec]:
             model_prefix="ollama_chat",
             default_model="llama3.1",
             docs_url=docs,
+        ),
+        "vllm": _spec(
+            "vllm",
+            "vLLM (self-hosted)",
+            auth_mode="no_auth",
+            fields=(
+                _model_field(),
+                _api_base(required=True, default="http://host.docker.internal:8000/v1"),
+            ),
+            model_prefix="vllm",
+        ),
+        "lm_studio": _spec(
+            "lm_studio",
+            "LM Studio (self-hosted)",
+            auth_mode="no_auth",
+            fields=(
+                _model_field(),
+                _api_base(required=True, default="http://host.docker.internal:1234/v1"),
+            ),
+            model_prefix="lm_studio",
+        ),
+        "xinference": _spec(
+            "xinference",
+            "Xinference (self-hosted)",
+            auth_mode="no_auth",
+            fields=(
+                _model_field(),
+                _api_base(required=True, default="http://host.docker.internal:9997/v1"),
+            ),
+            model_prefix="xinference",
+        ),
+        "oobabooga": _spec(
+            "oobabooga",
+            "oobabooga (self-hosted)",
+            auth_mode="no_auth",
+            fields=(
+                _model_field(),
+                _api_base(required=True, default="http://host.docker.internal:5000/v1"),
+            ),
+            model_prefix="oobabooga",
+        ),
+        "llamafile": _spec(
+            "llamafile",
+            "llamafile (self-hosted)",
+            auth_mode="no_auth",
+            fields=(
+                _model_field(),
+                _api_base(required=True, default="http://host.docker.internal:8080/v1"),
+            ),
+            model_prefix="llamafile",
+        ),
+        "docker_model_runner": _spec(
+            "docker_model_runner",
+            "Docker Model Runner",
+            auth_mode="no_auth",
+            fields=(
+                _model_field(),
+                _api_base(required=True, default="http://host.docker.internal:12434/engines/v1"),
+            ),
+            model_prefix=None,
         ),
         "custom_openai": _spec(
             "custom_openai",

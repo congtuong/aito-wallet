@@ -10,7 +10,9 @@ from courtpay.shared.activity import log_activity
 from courtpay.tasks.queue import TaskQueue
 from courtpay.services.cache.service import CacheService
 from courtpay.services.transfers.validation import (
+    _assert_members_in_tenant,
     _assert_transfer_completable,
+    _assert_valid_amount,
     _assert_valid_transfer_participants,
     _assert_valid_transfer_status,
 )
@@ -115,8 +117,15 @@ class TransferService(
         Raises:
             ValueError: If from_id == to_id (cannot transfer to oneself)
             ValueError: If from_id is None and created_by is None
+            ValueError: If the amount is not positive
+            ValueError: If a party is not a live member of ``tenant_id``
         """
+        _assert_valid_amount(amount)
         self._validate_transfer_creation(from_id, to_id, created_by, status)
+        # Only the parties move balances; ``created_by`` is audit metadata and
+        # is not required to be a member row (webhook/system flows).
+        parties = [to_id] + ([from_id] if from_id is not None else [])
+        await _assert_members_in_tenant(self.session, tenant_id, parties)
 
         transfer = _build_transfer_record(
             tenant_id=tenant_id,

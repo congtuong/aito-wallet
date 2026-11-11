@@ -89,6 +89,19 @@ async def test_transfer_creation_evicts_cache(db_session):
     to_member_id = uuid.uuid4()
     cache = InMemoryCacheService()
 
+    # The service validates that both parties are live members of the tenant.
+    from courtpay.models.tenant_member import TenantMember
+
+    db_session.add_all(
+        [
+            TenantMember(
+                id=from_member_id, tenant_id=tenant_id, name="From", balance=0
+            ),
+            TenantMember(id=to_member_id, tenant_id=tenant_id, name="To", balance=0),
+        ]
+    )
+    await db_session.flush()
+
     service = TransferService(db_session, cache=cache)
 
     # Pre-populate cache keys to simulate populated cache state

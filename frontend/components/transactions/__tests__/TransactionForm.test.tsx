@@ -307,7 +307,9 @@ describe("TransactionForm", () => {
           amount: 1000,
           description: null,
         })
-        expect(toast.success).toHaveBeenCalledWith("Transfer created successfully")
+        expect(toast.success).toHaveBeenCalledWith(
+          "Transfer recorded — waiting for the other member to confirm",
+        )
         expect(mockOnSuccess).toHaveBeenCalled()
       })
     })

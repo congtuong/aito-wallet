@@ -7,8 +7,13 @@ round.
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
+
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def _assert_transfer_completable(transfer: Transfer) -> None:
@@ -29,6 +34,17 @@ def _assert_transfer_update_allowed(
             "Only manual transfers can be updated. Transfers settled by a "
             "payment webhook are an immutable source of truth."
         )
+
+
+def _assert_valid_amount(amount: int) -> None:
+    """A transfer moves a positive number of VND.
+
+    No negative or zero amount reaches the ledger: ``amount`` is summed into
+    the debit/credit of two members, so a negative value silently flips the
+    direction of the debt (and can mint a balance).
+    """
+    if amount <= 0:
+        raise ValueError("Transfer amount must be greater than 0")
 
 
 def _assert_valid_transfer_participants(
@@ -63,6 +79,37 @@ def _assert_transfer_deletable(transfer: Transfer) -> None:
         raise ValueError(
             "Cannot delete a transfer settled via webhook or automatic source of truth"
         )
+
+
+async def _assert_members_in_tenant(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    member_ids: list[uuid.UUID],
+) -> None:
+    """Every party must be a live (non-archived) member of this tenant.
+
+    Without this, a payload could name a member of another tenant: the row
+    would be written under the attacker's tenant, but the balance
+    recalculation is member-scoped, so the foreign member's balance changed
+    with no visible record in their own tenant.
+    """
+    from sqlalchemy import select
+
+    wanted = {mid for mid in member_ids if mid is not None}
+    if not wanted:
+        return
+
+    result = await session.execute(
+        select(TenantMember).where(TenantMember.id.in_(wanted))
+    )
+    found = {member.id: member for member in result.scalars()}
+
+    for member_id in wanted:
+        member = found.get(member_id)
+        if member is None or member.tenant_id != tenant_id:
+            raise ValueError("Member not found in this tenant")
+        if member.archived_at is not None:
+            raise ValueError("Cannot transfer to or from an archived member")
 
 
 def _assert_actor_in_tenant(tenant_id: uuid.UUID, actor: TenantMember | None) -> None:

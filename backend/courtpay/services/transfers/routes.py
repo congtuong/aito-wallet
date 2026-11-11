@@ -26,7 +26,13 @@ async def create_transfer(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new transfer between members."""
+    """Record a debt between two members.
+
+    The record is created ``pending``: the receiver confirms it (or refuses
+    it) from their side. Creating it ``completed`` would let one member
+    fabricate a settled payment between two other people, which is exactly
+    the ledger the review flow exists to keep honest.
+    """
     # RBAC: Non-admins can only create transfers from themselves
     if (
         current_member.role not in ("admin", "owner")
@@ -50,6 +56,7 @@ async def create_transfer(
             amount=data.amount,
             description=data.description,
             created_by=current_member.id,
+            status="pending",
         )
         return transfer
     except ValueError as e:

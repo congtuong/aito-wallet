@@ -22,6 +22,7 @@ way, so the service and its mixins never import each other.
 - `POST /api/transfers/{tenant_id}` → `TransferResponse` — create a new transfer between members.
 - `GET /api/transfers/{tenant_id}/debt-summary` → `DebtSummary` — the aggregated debt summary for a tenant.
 - `GET /api/transfers/{tenant_id}` → `PaginatedResponse[TransferResponse]` — filtered for non-admins.
+- `POST /api/transfers/{tenant_id}` creates a **`pending`** debt, never a settled one. A member-fabricated `completed` record would forge a payment between two people; the receiver (or an admin) is the one who completes it. The service also rejects a non-positive amount and any party that is not a live, non-archived member of `tenant_id` (`_assert_valid_amount`, `_assert_members_in_tenant` in `validation.py`), because a foreign member id was otherwise written under the caller's tenant while their own balance was debited.
 - `PATCH /api/transfers/{tenant_id}/{transfer_id}` → `TransferResponse` — update a manual transfer. **The payer may only edit the description**; the receiver may approve (`completed`) or refuse (`rejected`) a `pending`/`progressing` transfer; admins/owners may change anything. The amount and every other transition move money between two people, so they need an admin — otherwise a debtor could erase their own debt (status `completed`, or `amount = 1`) without the receiver ever approving it.
 - `DELETE /api/transfers/{tenant_id}/{transfer_id}` — 204 — delete a transfer and reverse the balance changes.
 

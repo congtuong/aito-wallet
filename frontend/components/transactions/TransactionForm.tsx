@@ -112,7 +112,7 @@ export function TransactionForm({
       toast.success(
         mode === "topup"
           ? "Payment recorded successfully"
-          : "Transfer created successfully",
+          : "Transfer recorded — waiting for the other member to confirm",
       )
       onSuccess()
     } catch (error) {

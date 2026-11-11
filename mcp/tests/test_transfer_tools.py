@@ -65,7 +65,8 @@ async def test_create_transfer_returns_structured(db_session):
     assert result["data"]["to_name"] == "Bob"
     assert result["data"]["amount"] == 50000
     assert result["data"]["description"] == "Payment for share"
-    assert result["data"]["status"] == "completed"
+    # A member-recording tool never creates an already-settled transfer.
+    assert result["data"]["status"] == "pending"
 
     # Verify DB state
     stmt = select(Transfer).where(
@@ -76,7 +77,7 @@ async def test_create_transfer_returns_structured(db_session):
     transfers = list((await db_session.execute(stmt)).scalars().all())
     assert len(transfers) == 1
     assert transfers[0].amount == 50000
-    assert transfers[0].status == "completed"
+    assert transfers[0].status == "pending"
 
 
 @pytest.mark.asyncio
@@ -259,34 +260,34 @@ async def test_list_transfers_filter_by_status(db_session):
     db_session.add_all([sender, receiver])
     await db_session.flush()
 
-    # Create a completed transfer via the tool
+    # The tool creates a pending transfer.
     await create_transfer(
         db_session, str(tenant.id), "Alice", "Bob", 50000, "Test", "Alice"
     )
 
-    # Create a manual pending transfer
-    pending = Transfer(
+    # Plus a row that is genuinely settled.
+    settled = Transfer(
         tenant_id=tenant.id,
         from_member_id=sender.id,
         to_member_id=receiver.id,
         amount=30000,
-        status="pending",
+        status="completed",
         source="manual",
         created_by=sender.id,
     )
-    db_session.add(pending)
+    db_session.add(settled)
     await db_session.flush()
 
     # Filter by completed
     result = await list_transfers(db_session, str(tenant.id), status="completed")
     assert result["success"] is True
     assert len(result["data"]["transfers"]) == 1
-    assert result["data"]["transfers"][0]["amount"] == 50000
+    assert result["data"]["transfers"][0]["amount"] == 30000
 
     # Filter by pending
     result = await list_transfers(db_session, str(tenant.id), status="pending")
     assert len(result["data"]["transfers"]) == 1
-    assert result["data"]["transfers"][0]["amount"] == 30000
+    assert result["data"]["transfers"][0]["amount"] == 50000
 
 
 @pytest.mark.asyncio

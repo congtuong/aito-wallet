@@ -126,6 +126,7 @@ async def create_transfer(
             amount=amount,
             description=description,
             created_by=created_by_uuid,
+            status="pending",
         )
         await db.commit()
     except ValueError as e:

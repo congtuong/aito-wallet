@@ -43,8 +43,17 @@ class TransferRepo(SQLAlchemyRepository):
         amount: int,
         description: str | None = None,
         created_by: uuid.UUID | None = None,
+        status: str = "pending",
     ) -> Transfer:
-        """Create a transfer and update both member balances using recalculate."""
+        """Create a transfer and update both member balances using recalculate.
+
+        Defaults to ``pending``: a member recording a debt must not create a
+        record that already looks settled. Only the receiver (or an admin)
+        completes it.
+        """
+        if amount <= 0:
+            raise ValueError("Transfer amount must be greater than 0")
+
         # Get members
         from_stmt = select(TenantMember).where(TenantMember.id == from_member_id)
         from_result = await self.session.execute(from_stmt)
@@ -56,8 +65,12 @@ class TransferRepo(SQLAlchemyRepository):
 
         if not from_member or not to_member:
             raise ValueError("One or both members not found")
+        for member in (from_member, to_member):
+            if member.tenant_id != tenant_id:
+                raise ValueError("Member not found in this tenant")
+            if member.archived_at is not None:
+                raise ValueError("Cannot transfer to or from an archived member")
 
-        # Create transfer with status="completed"
         transfer = Transfer(
             tenant_id=tenant_id,
             from_member_id=from_member_id,
@@ -65,7 +78,7 @@ class TransferRepo(SQLAlchemyRepository):
             amount=amount,
             description=description,
             created_by=created_by or from_member_id,
-            status="completed",
+            status=status,
         )
         self.session.add(transfer)
         await self.session.flush()

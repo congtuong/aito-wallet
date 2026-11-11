@@ -818,3 +818,68 @@ async def test_update_of_other_tenants_transfer_is_not_found(db_session):
             actor_member_id=sender.id,
             amount=1,
         )
+
+
+# --- Creation guardrails: amount sign, tenant scoping, archived parties ---
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_non_positive_amount(db_session):
+    """A negative amount flips the debt direction and can mint a balance."""
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+    service = TransferService(db_session)
+
+    for amount in (-1, 0):
+        with pytest.raises(ValueError, match="greater than 0"):
+            await service.create(
+                tenant_id=tenant_id,
+                cash_out_id=None,
+                from_id=sender.id,
+                to_id=receiver.id,
+                amount=amount,
+                created_by=sender.id,
+                status="pending",
+            )
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_a_recipient_from_another_tenant(db_session):
+    """Both parties must be members of the tenant the transfer is written to."""
+    tenant_id, sender, _receiver = await _make_transfer_pair(db_session)
+    other_tenant_id, _other_sender, foreign_member = await _make_transfer_pair(
+        db_session
+    )
+
+    service = TransferService(db_session)
+    with pytest.raises(ValueError, match="not found in this tenant"):
+        await service.create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=sender.id,
+            to_id=foreign_member.id,
+            amount=50_000,
+            created_by=sender.id,
+            status="pending",
+        )
+
+    await db_session.refresh(foreign_member)
+    assert foreign_member.balance == 0
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_an_archived_member(db_session):
+    tenant_id, sender, receiver = await _make_transfer_pair(db_session)
+    receiver.archived_at = datetime.now()
+    await db_session.flush()
+
+    service = TransferService(db_session)
+    with pytest.raises(ValueError, match="archived member"):
+        await service.create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=sender.id,
+            to_id=receiver.id,
+            amount=50_000,
+            created_by=sender.id,
+            status="pending",
+        )

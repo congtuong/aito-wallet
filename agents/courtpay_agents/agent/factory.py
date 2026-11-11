@@ -15,11 +15,8 @@ from agno.tools.mcp import MCPTools
 from agno.tools.mcp.params import StreamableHTTPClientParams
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from courtpay_agents.agent.providers import (
-    LLMKeyRequiredError,
-    create_model,
-    resolve_user_llm,
-)
+from courtpay_agents.agent.llm.container import build_llm_config_service
+from courtpay_agents.agent.llm.model_factory import LiteLLMModelFactory
 from courtpay_agents.agent.prompts import build_system_prompt
 from courtpay_agents.agent.routing import Route, route_message
 from courtpay_agents.agent.tools.mcp_catalog import resolve_tool_list_async
@@ -179,14 +176,15 @@ async def create_agent(
         - Tools receive tenant_id from context, not as parameters
         - Agent/LLM CANNOT influence which tenant's data is accessed
     """
-    # BYOK only: the user's saved provider/key is authoritative. There is no
-    # deployment-wide fallback, so a missing key raises a clear precondition
+    # BYOK only: the user's saved provider/config is authoritative. There is no
+    # deployment-wide fallback, so a missing config raises a clear precondition
     # error instead of silently spending the operator's credentials.
-    llm = await resolve_user_llm(db, uuid.UUID(user_id)) if user_id else None
-    if llm is None:
-        raise LLMKeyRequiredError()
+    if not user_id:
+        from courtpay_agents.agent.llm.domain import MissingLLMKeyError
 
-    model = create_model(llm.provider, llm.model_id, llm.api_key)
+        raise MissingLLMKeyError()
+    llm_config = await build_llm_config_service(db).resolve(uuid.UUID(user_id))
+    model = LiteLLMModelFactory().build(llm_config)
 
     # Route the request in code: the winning module decides which tools
     # are exposed and which operating rules are injected. Without a route

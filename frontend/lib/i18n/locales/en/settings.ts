@@ -1,6 +1,9 @@
 import { Dictionary } from "../../types";
 
 export const settings: Dictionary = {
+  'settings.ai.providerDocs': 'Provider documentation',
+  'settings.toast.aiLoadFailed': 'Failed to load AI settings',
+
   'settings.loading': 'Loading settings…',
   'settings.hero.title': 'Group Settings',
   'settings.hero.subtitle': "Manage your group’s configuration",

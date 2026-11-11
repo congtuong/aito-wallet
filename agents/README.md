@@ -108,9 +108,12 @@ on failure (422 adds `error.fields`). `/health` and the `/agui` event stream are
 
 - `POST /api/chat/message` - Send message to agent
 - `GET /api/chat/sessions` - List chat sessions
-- `POST /api/keys` - Store encrypted API key
-- `GET /api/keys` - List user's API keys (masked)
-- `DELETE /api/keys/{provider}` - Remove API key (204, no body)
+- `GET /api/llm/providers` - Chat-capable provider catalog + dynamic field contracts
+- `GET /api/llm/providers/{id}/models` - Model suggestions for one provider
+- `GET /api/llm/config` - Active per-user LLM configuration (masked)
+- `PUT /api/llm/config` - Validate, encrypt and save the active configuration
+- `DELETE /api/llm/config` - Remove the active configuration (204)
+- `POST /api/keys` / `GET /api/keys` / `DELETE /api/keys/{provider}` - Legacy BYOK compatibility
 - `GET /api/v1/preferences` / `PATCH /api/v1/preferences` - Read/update scalar preferences
 - `GET /api/telegram/link-token` - Deep-link token to connect a Telegram account
 - `GET /api/telegram/status` - Whether the tenant has a linked Telegram chat

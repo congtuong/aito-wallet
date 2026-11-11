@@ -3,6 +3,7 @@
 import uuid
 from typing import Optional
 from sqlalchemy import Text, DateTime, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from courtpay.models.base import Base, BaseMixin
@@ -13,10 +14,14 @@ class UserApiKey(Base, BaseMixin):
 
     __tablename__ = "user_api_keys"
     user_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    provider: Mapped[str] = mapped_column(
-        index=True
-    )  # "gemini", "openai", "anthropic", "openrouter"
-    encrypted_key: Mapped[str]
+    provider: Mapped[str] = mapped_column(index=True)
+    model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    config: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    encrypted_credentials: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )
+    # Legacy single-key column; new writes use encrypted_credentials.
+    encrypted_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
 class AgentSession(Base, BaseMixin):

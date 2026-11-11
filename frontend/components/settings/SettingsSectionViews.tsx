@@ -10,7 +10,7 @@ import { TelegramGroupLinkForm } from "@/components/settings/group/TelegramGroup
 import { DangerZoneForm } from "@/components/settings/group/DangerZoneForm";
 import { useLocale } from "@/components/members/context/locale-context";
 import type { TenantResponse } from "@/components/settings/types/tenant";
-import type { AISettings, AIProvider } from "@/components/settings/types/ai-settings";
+import type { LLMConfig } from "@/components/settings/types/llm-settings";
 import type { TelegramStatusResponse } from "@/components/settings/types/telegram";
 import type { MemberResponse } from "@/components/members/types/member";
 
@@ -25,10 +25,10 @@ export interface SettingsSectionProps {
   tenantName: string;
   setTenantName: (name: string) => void;
   setTenant: (t: TenantResponse) => void;
-  aiSettings: AISettings | null;
-  setAiSettings: (s: AISettings | null) => void;
-  selectedProvider: AIProvider;
-  setSelectedProvider: (p: AIProvider) => void;
+  aiSettings: LLMConfig | null;
+  setAiSettings: (s: LLMConfig | null) => void;
+  selectedProvider: string;
+  setSelectedProvider: (p: string) => void;
   telegramStatus: TelegramStatusResponse | null;
   setTelegramStatus: (s: TelegramStatusResponse | null) => void;
   /** Re-reads the member list — the caller's own PIN state lives on the
@@ -139,15 +139,8 @@ export function SettingsGroupView(props: SettingsSectionProps) {
 export function SettingsAiView(props: SettingsSectionProps) {
   const { t } = useLocale();
   const { openSection, onToggle, aiSettings, selectedProvider, setAiSettings, setSelectedProvider } = props;
-  const isCustom = aiSettings?.has_custom_key;
-  const providerLabel =
-    selectedProvider === "gemini"
-      ? "Google Gemini"
-      : selectedProvider === "openai"
-        ? "OpenAI"
-        : selectedProvider === "anthropic"
-          ? "Anthropic"
-          : "OpenRouter";
+  const isCustom = Boolean(aiSettings?.configured);
+  const providerLabel = aiSettings?.provider_label ?? selectedProvider;
 
   return (
     <div className="animate-item">
@@ -161,7 +154,8 @@ export function SettingsAiView(props: SettingsSectionProps) {
         tone="violet"
         summary={
           <span className="hidden md:inline-block text-xs text-muted-foreground bg-muted/60 dark:bg-muted/30 px-3 py-1 rounded-full border border-border/40">
-            {providerLabel} •{" "}
+            {providerLabel}
+            {aiSettings?.model ? ` • ${aiSettings.model}` : ""} •{" "}
             {isCustom ? t("settings.ai.hasCustom") : t("settings.ai.usingSystem")}
           </span>
         }

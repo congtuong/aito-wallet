@@ -3,7 +3,7 @@
 
 export type { ActivityLogResponse } from '@/components/members/types/activity'
 export type { AgentSessionCreate, AgentSessionListResponse, AgentSessionResponse } from './agent-session'
-export type { AIProvider, AISettings, AISettingsUpdate } from '@/components/settings/types/ai-settings'
+export type { LLMConfig, LLMProvider, LLMProviderField } from '@/components/settings/types/llm-settings'
 export type { AuthResponse, EmailDispatchResponse, GhostLoginResponse, LoginRequest, ResendCodeRequest, ResetPasswordRequest, SendCodeRequest, UserResponse, VerifyCodeRequest } from './auth'
 export type { BankConfigResponse } from '@/components/transactions/types/bank-config'
 export type { BankOption } from '@/components/bank-configs/types/bank-list'

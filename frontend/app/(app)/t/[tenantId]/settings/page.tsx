@@ -7,10 +7,7 @@ import { Settings } from "lucide-react";
 import { tenantApi } from "@/components/settings/api/tenant";
 import { memberApi } from "@/components/members/api/member";
 import type { TenantResponse } from "@/components/settings/types/tenant";
-import type {
-  AISettings,
-  AIProvider,
-} from "@/components/settings/types/ai-settings";
+import type { LLMConfig } from "@/components/settings/types/llm-settings";
 import type { TelegramStatusResponse } from "@/components/settings/types/telegram";
 import type { MemberResponse } from "@/components/members/types/member";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -42,9 +39,8 @@ export default function SettingsPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   // AI Summary state
-  const [aiSettings, setAiSettings] = useState<AISettings | null>(null);
-  const [selectedProvider, setSelectedProvider] =
-    useState<AIProvider>("gemini");
+  const [aiSettings, setAiSettings] = useState<LLMConfig | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState("openai");
 
   // Telegram Summary state
   const [telegramStatus, setTelegramStatus] =

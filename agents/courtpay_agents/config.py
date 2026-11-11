@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     QDRANT_URL: str = "http://qdrant:6333"
     PROFILE_BACKEND: str = "postgres"  # "postgres" (prod) | "file" (test/dev)
 
+    # Comma-separated hosts allowed over http for self-hosted providers
+    # (for example host.docker.internal for Ollama).
+    LLM_ALLOWED_BASE_URL_HOSTS: str = "host.docker.internal"
+
     # Encryption for user API keys
     SYSTEM_ENCRYPTION_KEY: str | None = None
 

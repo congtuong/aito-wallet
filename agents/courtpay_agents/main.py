@@ -26,7 +26,7 @@ from courtpay_agents.middleware import AguiAuthMiddleware
 # becomes the hub every model import goes through, and the submodule
 # importing back into the package closes a cycle.
 from courtpay_agents.models import Base
-from courtpay_agents.routers import api_keys, chat, preferences, telegram
+from courtpay_agents.routers import api_keys, chat, llm_config, preferences, telegram
 from courtpay_agents.telegram_bot.bot import create_telegram_bot
 
 # Configure logging
@@ -137,6 +137,7 @@ base_app.add_middleware(AguiAuthMiddleware)
 
 base_app.include_router(chat.router, prefix="/api")
 base_app.include_router(api_keys.router, prefix="/api")
+base_app.include_router(llm_config.router, prefix="/api")
 base_app.include_router(preferences.router, prefix="/api")
 base_app.include_router(telegram.router, prefix="/api")
 

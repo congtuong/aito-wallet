@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_agents.agent.execution.loop import prepare_chat_run
 from courtpay_agents.agent.factory import create_agent
-from courtpay_agents.agent.providers import LLMKeyRequiredError
+from courtpay_agents.agent.llm.domain import MissingLLMKeyError
 from courtpay_agents.agent.history import build_agno_messages_from_session
 from courtpay_agents.agent.session import get_or_create_session, save_message
 from courtpay_agents.auth import get_current_user, verify_tenant_member
@@ -83,7 +83,7 @@ async def chat_message(
             user_message=request.message,
             member_name=membership.get("member_name"),
         )
-    except LLMKeyRequiredError as error:
+    except MissingLLMKeyError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
     # Run agent with explicit history so Agno DB failures don't erase context

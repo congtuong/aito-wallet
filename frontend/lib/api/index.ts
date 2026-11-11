@@ -3,7 +3,7 @@
 
 export { activityApi } from '@/components/activity/api/activity'
 export { agentSessionApi } from './agent-session'
-export { aiSettingsApi } from '@/components/settings/api/ai-settings'
+export { llmSettingsApi } from '@/components/settings/api/llm-settings'
 export { authApi } from './auth'
 export { bankConfigApi } from './bank-config'
 export { bankListApi } from '@/components/settings/api/bank-list'

@@ -48,11 +48,21 @@ class TestMCPTransportConfig:
 
         # Mock the MCPTools class to capture initialization arguments
         with patch("courtpay_agents.agent.factory.MCPTools") as mock_mcp_tools, \
-             patch("courtpay_agents.agent.factory.create_model", return_value=MagicMock()), \
+             patch("courtpay_agents.agent.factory.LiteLLMModelFactory.build", return_value=MagicMock()), \
              patch("courtpay_agents.agent.factory.get_agno_db", return_value=MagicMock()), \
              patch("courtpay_agents.agent.factory.Agent", return_value=MagicMock()), \
-             patch("courtpay_agents.agent.factory.resolve_user_llm", new=AsyncMock(return_value=__import__("courtpay_agents.agent.providers", fromlist=["UserLLMConfig"]).UserLLMConfig("gemini", None, "test-key"))):
+             patch("courtpay_agents.agent.factory.build_llm_config_service") as mock_service:
             mock_mcp_tools.return_value = MagicMock()
+            from courtpay_agents.agent.llm.domain import UserLLMConfig
+
+            mock_service.return_value.resolve = AsyncMock(
+                return_value=UserLLMConfig(
+                    provider="gemini",
+                    model="gemini-2.0-flash",
+                    credentials={"api_key": "test-key"},
+                    config={},
+                )
+            )
 
             from courtpay_agents.agent.factory import create_agent
 

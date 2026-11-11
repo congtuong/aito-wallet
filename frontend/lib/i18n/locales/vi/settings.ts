@@ -1,6 +1,9 @@
 import { Dictionary } from "../../types";
 
 export const settings: Dictionary = {
+  'settings.ai.providerDocs': 'Tài liệu nhà cung cấp',
+  'settings.toast.aiLoadFailed': 'Không thể tải cài đặt AI',
+
   'settings.loading': 'Đang tải cài đặt…',
   'settings.hero.title': 'Cài đặt nhóm',
   'settings.hero.subtitle': 'Quản lý cấu hình của nhóm',

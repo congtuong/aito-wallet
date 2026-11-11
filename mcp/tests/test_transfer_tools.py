@@ -81,6 +81,54 @@ async def test_create_transfer_returns_structured(db_session):
 
 
 @pytest.mark.asyncio
+async def test_payer_cannot_settle_their_own_topup(db_session):
+    """A topup's to_member is its payer; only an admin may settle it."""
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.tools.transfer_tools import update_transfer
+
+    tenant = Tenant(name="Topup Guard", invite_code="TOPUP123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    payer = TenantMember(tenant_id=tenant.id, name="Payer", balance=0)
+    admin = TenantMember(tenant_id=tenant.id, name="Admin", role="admin", balance=0)
+    db_session.add_all([payer, admin])
+    await db_session.flush()
+
+    topup = Transfer(
+        tenant_id=tenant.id,
+        from_member_id=None,
+        to_member_id=payer.id,
+        amount=100_000,
+        status="pending",
+        source="manual",
+        created_by=payer.id,
+    )
+    db_session.add(topup)
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="only an admin can settle a topup"):
+        await update_transfer(
+            db_session,
+            str(tenant.id),
+            str(topup.id),
+            status="completed",
+            requester_member_id=str(payer.id),
+        )
+
+    result = await update_transfer(
+        db_session,
+        str(tenant.id),
+        str(topup.id),
+        status="completed",
+        requester_member_id=str(admin.id),
+    )
+    assert result["data"]["status"] == "completed"
+
+
+@pytest.mark.asyncio
 async def test_list_transfers_returns_structured(db_session):
     """list_transfers returns {success, message, data: {transfers: [...]}}."""
     from courtpay_mcp.models.tenant import Tenant

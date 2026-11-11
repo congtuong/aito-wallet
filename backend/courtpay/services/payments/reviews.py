@@ -94,6 +94,9 @@ class PaymentReviewsMixin:
         _authorize_approver(transfer, approver, approver_id)
 
         transfer.status = "completed"
+        # A completed debt must carry what was actually settled, or the
+        # derived remaining_amount stays at the full amount.
+        transfer.paid_amount = transfer.amount
         transfer.verified_by = approver_id
         transfer.completed_at = now_utc()
         await self.db.flush()
@@ -160,6 +163,7 @@ class PaymentReviewsMixin:
         transfer = await self._load_verifiable_transfer(tenant_id, payment_id)
 
         transfer.status = "completed"
+        transfer.paid_amount = transfer.amount
         transfer.verified_by = verifier_member_id
         transfer.completed_at = now_utc()
         await self.db.flush()
@@ -206,8 +210,15 @@ class PaymentReviewsMixin:
             "Only the receiver or an admin can reject the payment review",
         )
 
-        transfer.status = "rejected"
-        transfer.verified_by = verifier_member_id
+        # Refusing a payment *claim* is not the same as voiding the money.
+        # A top-up request the receiver declines is gone for good; a debt the
+        # payer claims to have paid is still owed when the receiver says the
+        # money never arrived, so it returns to ``pending``. Marking a debt
+        # "rejected" used to drop it from balances, from every debt list, and
+        # from the finance feed — the charge simply vanished.
+        transfer.status = "rejected" if transfer.from_member_id is None else "pending"
+        if transfer.from_member_id is None:
+            transfer.verified_by = verifier_member_id
         await self.db.flush()
 
         await log_activity(
@@ -309,9 +320,20 @@ def _authorize_approver(
     approver: TenantMember,
     approver_id: uuid.UUID,
 ) -> None:
-    """Allow only the payment receiver or a tenant admin to approve."""
-    is_receiver = transfer.to_member_id == approver_id
+    """Allow only the payment receiver or a tenant admin to approve.
+
+    A topup has no sender: ``to_member_id`` is the member who paid money *into*
+    the group, so for a topup that same id is the payer, not the receiver. A
+    payer must never confirm their own cash — the group's collection authority
+    (an admin/owner) does.
+    """
     is_admin = approver.role in ["admin", "owner"]
 
+    if transfer.from_member_id is None:
+        if not is_admin:
+            raise ValueError("Only an admin can confirm a topup payment")
+        return
+
+    is_receiver = transfer.to_member_id == approver_id
     if not is_receiver and not is_admin:
         raise ValueError("Only the receiver or an admin can approve the payment review")

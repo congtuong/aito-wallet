@@ -432,6 +432,10 @@ async def _authorize_transfer_update(
         )
 
     if status is not None:
+        # A topup has no sender: ``to_member_id`` is the member who paid into
+        # the group, so only an admin may settle it.
+        if transfer.from_member_id is None:
+            raise ValueError("Access denied: only an admin can settle a topup transfer.")
         if not is_receiver:
             raise ValueError(
                 "Access denied: only the receiver can approve or refuse a transfer. "

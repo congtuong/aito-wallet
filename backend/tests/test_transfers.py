@@ -883,3 +883,47 @@ async def test_create_rejects_an_archived_member(db_session):
             created_by=sender.id,
             status="pending",
         )
+
+
+@pytest.mark.asyncio
+async def test_payer_cannot_settle_their_own_topup(db_session):
+    """A topup's ``to_member_id`` is its payer, so it needs an admin to settle."""
+    tenant_id, _sender, payer = await _make_transfer_pair(db_session)
+
+    service = TransferService(db_session)
+    topup = await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=None,
+        to_id=payer.id,
+        amount=100_000,
+        created_by=payer.id,
+        status="pending",
+    )
+
+    with pytest.raises(ValueError, match="only an admin can settle a topup"):
+        await service.update(
+            tenant_id=tenant_id,
+            transfer_id=topup.id,
+            actor_member_id=payer.id,
+            status="completed",
+        )
+
+    admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        name="Admin",
+        role="admin",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(admin)
+    await db_session.flush()
+
+    settled = await service.update(
+        tenant_id=tenant_id,
+        transfer_id=topup.id,
+        actor_member_id=admin.id,
+        status="completed",
+    )
+    assert settled.status == "completed"

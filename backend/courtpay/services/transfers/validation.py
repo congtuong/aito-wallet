@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
+from courtpay.shared.money import assert_amount_within_limits
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +46,7 @@ def _assert_valid_amount(amount: int) -> None:
     """
     if amount <= 0:
         raise ValueError("Transfer amount must be greater than 0")
+    assert_amount_within_limits(amount, label="Transfer amount")
 
 
 def _assert_valid_transfer_participants(
@@ -171,10 +173,25 @@ def _assert_transfer_changes_allowed(
         )
 
     if status is not None:
+        # A topup's ``to_member_id`` is its payer, so there is no second
+        # party to approve it: only an admin may settle it.
+        if transfer.from_member_id is None:
+            raise ValueError(
+                "Access denied: only an admin can settle a topup transfer."
+            )
         if not is_receiver:
             raise ValueError(
                 "Access denied: only the receiver can approve or refuse a "
                 "transfer. The payer can request a review instead."
+            )
+        if status == "rejected" and transfer.split_id is not None:
+            # A manual request can be refused — the two members never agreed
+            # to it. An expense share was already approved by the group, so a
+            # refusal must not erase the debt it represents.
+            raise ValueError(
+                "This debt comes from an approved shared expense and cannot "
+                "be refused. If the payment did not arrive, keep the debt "
+                "open or ask an admin to adjust the expense."
             )
         if transfer.status not in APPROVABLE_STATUSES:
             raise ValueError(

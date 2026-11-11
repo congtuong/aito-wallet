@@ -153,6 +153,49 @@ class TestPaymentReview:
         with pytest.raises(ValueError, match="Only the receiver or an admin can approve"):
             await service.approve_payment(tenant.id, transfer.id, member.id)
 
+    async def test_topup_requires_an_admin_to_approve(
+        self,
+        db_session,
+        tenant,
+        member,
+    ):
+        """A topup has no sender: its payer must not confirm their own cash.
+
+        For a topup ``to_member_id`` *is* the payer, so treating it as the
+        receiver let one member request a review and approve it in two calls.
+        """
+        admin = TenantMember(
+            id=uuid.uuid4(),
+            tenant_id=tenant.id,
+            name="Admin",
+            role="admin",
+            balance=0,
+        )
+        db_session.add(admin)
+        await db_session.flush()
+
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=None,
+            to_id=member.id,
+            amount=100_000,
+            created_by=member.id,
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+
+        await service.request_review(tenant.id, transfer.id, member.id)
+
+        with pytest.raises(ValueError, match="Only an admin can confirm a topup"):
+            await service.approve_payment(tenant.id, transfer.id, member.id)
+
+        approved = await service.approve_payment(tenant.id, transfer.id, admin.id)
+        assert approved.status == "completed"
+
     async def test_request_review_authorization(
         self,
         db_session,
@@ -214,3 +257,22 @@ async def receive_member(tenant, db_session):
     db_session.add(m)
     await db_session.flush()
     return m
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def webhook_owner_administers_tenant(tenant, user, db_session):
+    """The webhook secret belongs to an account that runs this tenant.
+
+    Settling a debt requires the webhook owner to be the creditor or a
+    tenant admin; these tests exercise the admin (treasurer) path.
+    """
+    db_session.add(
+        TenantMember(
+            tenant_id=tenant.id,
+            user_id=user.id,
+            name="Treasurer",
+            role="admin",
+            balance=0,
+        )
+    )
+    await db_session.flush()

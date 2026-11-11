@@ -347,6 +347,7 @@ class TestPaymentService:
     ):
         """Should verify payment, complete transfer, and update member balance."""
         from courtpay.services.transfers.service import TransferService
+
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -381,6 +382,7 @@ class TestPaymentService:
     ):
         """Should reject payment without updating balance."""
         from courtpay.services.transfers.service import TransferService
+
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -415,6 +417,7 @@ class TestPaymentService:
     ):
         """Should list topup transfers filtered by source."""
         from courtpay.services.transfers.service import TransferService
+
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -473,6 +476,7 @@ class TestPaymentService:
     ):
         """Should list topup transfers filtered by member."""
         from courtpay.services.transfers.service import TransferService
+
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -503,11 +507,15 @@ class TestPaymentService:
         )
 
         # Filter by member
-        member_payments, total = await service.list_payments(tenant.id, member_id=member.id)
+        member_payments, total = await service.list_payments(
+            tenant.id, member_id=member.id
+        )
         assert len(member_payments) == 1
         assert member_payments[0].to_member_id == member.id
 
-        other_payments, total = await service.list_payments(tenant.id, member_id=other_member.id)
+        other_payments, total = await service.list_payments(
+            tenant.id, member_id=other_member.id
+        )
         assert len(other_payments) == 1
         assert other_payments[0].to_member_id == other_member.id
 
@@ -520,6 +528,7 @@ class TestPaymentService:
     ):
         """Should list topup transfers filtered by status."""
         from courtpay.services.transfers.service import TransferService
+
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
@@ -546,19 +555,27 @@ class TestPaymentService:
             settlement_method="manual",
         )
 
-        pending_payments, total = await service.list_payments(tenant.id, status="pending")
+        pending_payments, total = await service.list_payments(
+            tenant.id, status="pending"
+        )
         assert len(pending_payments) == 1
         assert pending_payments[0].id == pending.id
 
-        completed_payments, total = await service.list_payments(tenant.id, status="completed")
+        completed_payments, total = await service.list_payments(
+            tenant.id, status="completed"
+        )
         assert len(completed_payments) == 1
         assert completed_payments[0].id == verified.id
 
-        pending_payments, total = await service.list_payments(tenant.id, status="pending")
+        pending_payments, total = await service.list_payments(
+            tenant.id, status="pending"
+        )
         assert len(pending_payments) == 1
         assert pending_payments[0].id == pending.id
 
-        completed_payments, total = await service.list_payments(tenant.id, status="completed")
+        completed_payments, total = await service.list_payments(
+            tenant.id, status="completed"
+        )
         assert len(completed_payments) == 1
         assert completed_payments[0].id == verified.id
 
@@ -586,9 +603,7 @@ async def tenant(db_session):
     """Create a test tenant."""
     from courtpay.models.tenant import Tenant
 
-    tenant = Tenant(
-        name="Test Club", invite_code="TEST001"
-    )
+    tenant = Tenant(name="Test Club", invite_code="TEST001")
     db_session.add(tenant)
     await db_session.flush()
     return tenant
@@ -662,3 +677,46 @@ async def admin_member(tenant, db_session):
     db_session.add(admin)
     await db_session.flush()
     return admin
+
+
+@pytest.mark.asyncio
+class TestManualTopupGuards:
+    """A manual topup is admin-only, and even an admin cannot corrupt a ledger."""
+
+    async def test_negative_amount_is_rejected(self, db_session, tenant, member):
+        service = PaymentService(db_session, SePayParser())
+
+        with pytest.raises(ValueError, match="greater than 0"):
+            await service.record_manual(tenant.id, member.id, -50_000, "probe")
+
+    async def test_member_from_another_tenant_is_rejected(
+        self, db_session, tenant, member
+    ):
+        """The target must be a live member of the tenant being credited."""
+        from courtpay.models.tenant_member import TenantMember
+
+        foreign = TenantMember(
+            id=uuid.uuid4(),
+            tenant_id=uuid.uuid4(),
+            name="Foreign",
+            balance=0,
+        )
+        db_session.add(foreign)
+        await db_session.flush()
+
+        service = PaymentService(db_session, SePayParser())
+        with pytest.raises(ValueError, match="not found in this tenant"):
+            await service.record_manual(tenant.id, foreign.id, 700_000, "probe")
+
+        await db_session.refresh(foreign)
+        assert foreign.balance == 0
+
+    async def test_archived_member_is_rejected(self, db_session, tenant, member):
+        from datetime import datetime
+
+        member.archived_at = datetime.now()
+        await db_session.flush()
+
+        service = PaymentService(db_session, SePayParser())
+        with pytest.raises(ValueError, match="archived member"):
+            await service.record_manual(tenant.id, member.id, 100_000, "probe")

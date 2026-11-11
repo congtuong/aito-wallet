@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ParsedPayment(BaseModel):
@@ -18,7 +18,9 @@ class ParsedPayment(BaseModel):
 
 class PaymentCreate(BaseModel):
     member_id: uuid.UUID
-    amount: int
+    # A payment is cash received: zero or negative makes no sense and would
+    # invert a credit into a debit.
+    amount: int = Field(gt=0)
     source: str = "manual"
     description: str | None = None
 

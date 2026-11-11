@@ -41,12 +41,17 @@ async def create_payment(
     admin: Annotated[TenantMember, Depends(get_admin_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
 ):
-    transfer = await service.record_manual(
-        tenant_id,
-        payment_data.member_id,
-        payment_data.amount,
-        payment_data.description,
-    )
+    try:
+        transfer = await service.record_manual(
+            tenant_id,
+            payment_data.member_id,
+            payment_data.amount,
+            payment_data.description,
+        )
+    except ValueError as e:
+        # The member is not a live member of this tenant, the amount is
+        # unusable, or a settlement refused the payment — all caller errors.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     return PaymentResponse.model_validate(transfer)
 
 

@@ -166,23 +166,70 @@ async def test_link_telegram_account(db_session, sample_member_id, mock_telegram
 
 @pytest.mark.asyncio
 async def test_link_telegram_account_prevents_duplicate(db_session, sample_member_id, mock_telegram_user):
-    """Test that duplicate Telegram links are prevented."""
+    """The same Telegram account cannot be attached to a second member.
+
+    Relinking the *same* account to the *same* member is the recovery path
+    (it refreshes the destination chat), so only a foreign owner raises.
+    """
+    import uuid
+
+    from sqlalchemy import select
+
     from courtpay_agents.models.telegram_link import TelegramLink
 
-    # Create first link
-    link1 = TelegramLink(
-        user_id=sample_member_id,
-        telegram_chat_id=str(mock_telegram_user.id),
-        telegram_user_id=str(mock_telegram_user.id),
+    other_user_id = uuid.uuid4()
+    db_session.add(
+        TelegramLink(
+            user_id=other_user_id,
+            telegram_chat_id="555",
+            telegram_user_id=str(mock_telegram_user.id),
+        )
     )
-    db_session.add(link1)
     await db_session.flush()
 
-    # Try to create duplicate link
     with pytest.raises(ValueError, match="already linked"):
         await link_telegram_account(
             db=db_session,
             user_id=sample_member_id,
             telegram_user_id=mock_telegram_user.id,
-            telegram_chat_id=mock_telegram_user.id
+            telegram_chat_id=mock_telegram_user.id,
         )
+
+
+async def test_link_telegram_account_relinks_the_same_member(
+    db_session, sample_member_id, mock_telegram_user
+):
+    """Relinking the same member refreshes the destination chat id."""
+    from sqlalchemy import select
+
+    from courtpay_agents.models.telegram_link import TelegramLink
+
+    db_session.add(
+        TelegramLink(
+            user_id=sample_member_id,
+            telegram_chat_id="-1001234567890",
+            telegram_user_id=str(mock_telegram_user.id),
+        )
+    )
+    await db_session.flush()
+
+    link = await link_telegram_account(
+        db=db_session,
+        user_id=sample_member_id,
+        telegram_user_id=mock_telegram_user.id,
+        telegram_chat_id="7777",
+    )
+
+    assert str(link.telegram_chat_id) == "7777"
+    rows = list(
+        (
+            await db_session.execute(
+                select(TelegramLink).where(
+                    TelegramLink.telegram_user_id == str(mock_telegram_user.id)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1

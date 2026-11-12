@@ -237,3 +237,115 @@ async def test_start_in_group_chat_does_not_link(db_session, user_id, tenant_id)
     assert links == []
     reply = str(update.message.reply_text.call_args).lower()
     assert "chat riêng" in reply
+
+
+@pytest.mark.asyncio
+async def test_private_start_repairs_a_group_chat_link(db_session, user_id, tenant_id):
+    """Relinking privately is the recovery path for a group-chat destination."""
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=user_id,
+        name="Smoke",
+        role="member",
+        balance=0,
+    )
+    db_session.add(member)
+    db_session.add(
+        TelegramLink(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            telegram_chat_id="-1001234567890",
+            telegram_user_id="7777",
+        )
+    )
+    token_value = "E2E_TOKEN_REPAIR"
+    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1)
+    db_session.add(
+        TelegramLinkToken(
+            token=token_value,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            expires_at=expires_at,
+        )
+    )
+    await db_session.flush()
+
+    update = _make_update(user_id=7777)  # private chat
+    ctx = _make_context(token_value)
+
+    with patch("courtpay_agents.database.get_db") as mock_get_db:
+
+        async def fake_gen():
+            yield db_session
+
+        mock_get_db.return_value = fake_gen()
+
+        await handle_start(update, ctx)
+
+    link = (
+        await db_session.execute(
+            select(TelegramLink).where(TelegramLink.user_id == user_id)
+        )
+    ).scalar_one()
+    assert str(link.telegram_chat_id) == "7777"
+    reply = str(update.message.reply_text.call_args).lower()
+    assert "thành công" in reply
+
+
+@pytest.mark.asyncio
+async def test_start_refuses_an_account_linked_to_another_member(
+    db_session, user_id, tenant_id
+):
+    """A Telegram user already linked elsewhere must not be stolen."""
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=user_id,
+        name="Smoke",
+        role="member",
+        balance=0,
+    )
+    db_session.add(member)
+    other_user = uuid.uuid4()
+    db_session.add(
+        TelegramLink(
+            id=uuid.uuid4(),
+            user_id=other_user,
+            telegram_chat_id="555",
+            telegram_user_id="7777",
+        )
+    )
+    token_value = "E2E_TOKEN_OTHER"
+    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1)
+    db_session.add(
+        TelegramLinkToken(
+            token=token_value,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            expires_at=expires_at,
+        )
+    )
+    await db_session.flush()
+
+    update = _make_update(user_id=7777)
+    ctx = _make_context(token_value)
+
+    with patch("courtpay_agents.database.get_db") as mock_get_db:
+
+        async def fake_gen():
+            yield db_session
+
+        mock_get_db.return_value = fake_gen()
+
+        await handle_start(update, ctx)
+
+    link = (
+        await db_session.execute(
+            select(TelegramLink).where(TelegramLink.telegram_user_id == "7777")
+        )
+    ).scalar_one()
+    assert link.user_id == other_user
+    assert str(link.telegram_chat_id) == "555"
+    reply = str(update.message.reply_text.call_args).lower()
+    assert "tài khoản khác" in reply

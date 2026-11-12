@@ -33,12 +33,18 @@ async def _link_with_token(update: Update, db, token: str) -> None:
     tenant_id = info["tenant_id"]
     tg_user = update.effective_user
 
-    link = await link_telegram_account(
-        db,
-        user_id=user_id,
-        telegram_chat_id=str(update.effective_chat.id),
-        telegram_user_id=str(tg_user.id)
-    )
+    try:
+        link = await link_telegram_account(
+            db,
+            user_id=user_id,
+            telegram_chat_id=str(update.effective_chat.id),
+            telegram_user_id=str(tg_user.id),
+        )
+    except ValueError:
+        await update.message.reply_text(
+            "❌ Telegram này đã được liên kết với một tài khoản khác."
+        )
+        return
     # Set active tenant from the link token
     await deps.set_active_tenant(db, link, tenant_id)
     await db.commit()

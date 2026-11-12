@@ -191,23 +191,30 @@ async def link_telegram_account(
 
     Args:
         db: Database session
-        member_id: Member ID
+        user_id: Account the Telegram user belongs to
         telegram_user_id: Telegram user ID
-        telegram_chat_id: Telegram chat ID
+        telegram_chat_id: Destination chat for this account's notifications
 
     Returns:
         TelegramLink instance
 
     Raises:
-        ValueError: If account is already linked
+        ValueError: If this Telegram account is linked to a different member
     """
-    # Check if already linked
+    # One Telegram account maps to one member. A row for the *same* member is
+    # not a conflict: it is the relink path, and it is the only way a member
+    # whose destination is wrong (a group chat saved before linking required a
+    # private chat) can fix it.
     stmt = select(TelegramLink).where(TelegramLink.telegram_user_id == str(telegram_user_id))
     result = await db.execute(stmt)
     existing = result.scalar_one_or_none()
 
     if existing:
-        raise ValueError("Telegram account is already linked")
+        if existing.user_id != user_id:
+            raise ValueError("Telegram account is already linked")
+        existing.telegram_chat_id = str(telegram_chat_id)
+        await db.commit()
+        return existing
 
     # Create link
     link = TelegramLink(

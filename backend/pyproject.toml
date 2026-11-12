@@ -13,8 +13,9 @@ dependencies = [
     "pydantic-settings",
     "python-dotenv",
     "PyJWT",
+    "starlette>=1.3.1",  # form/request-URL hardening; fastapi allows it
     "passlib[bcrypt]",
-    "python-multipart",
+    "python-multipart>=0.0.31",  # DoS fixes in the multipart parser
     "email-validator>=2.3.0",
     "httpx>=0.28.1",
     "bcrypt>=5.0.0",

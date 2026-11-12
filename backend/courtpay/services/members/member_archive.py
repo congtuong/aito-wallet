@@ -69,12 +69,16 @@ async def restore_member(
             tenant_id,
             member_id,
             actor_id=current_member.id,
+            actor_role=current_member.role,
         )
     except ValueError as exc:
         detail = str(exc)
+        lowered = detail.lower()
         code = (
             status.HTTP_404_NOT_FOUND
-            if "not found" in detail.lower()
+            if "not found" in lowered
+            else status.HTTP_403_FORBIDDEN
+            if "only an owner" in lowered
             else status.HTTP_400_BAD_REQUEST
         )
         raise HTTPException(status_code=code, detail=detail)

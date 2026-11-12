@@ -11,6 +11,7 @@ from courtpay.services.transfers.recalculate import recalculate
 from courtpay.shared.activity import log_activity
 from courtpay.services.transfers.validation import (
     _assert_actor_in_tenant,
+    _assert_valid_amount,
     _assert_transfer_deletable,
     _assert_transfer_update_allowed,
     _assert_transfer_changes_allowed,
@@ -39,7 +40,16 @@ class TransferUpdatesMixin:
         both sides are recalculated afterwards, because the balance of a
         pending transfer is derived from its amount.
         """
-        transfer = await self.session.get(Transfer, transfer_id)
+        # Lock the row before reading its status: an accept and a withdraw
+        # arriving together would both read ``requested``, both pass
+        # authorization, and the later commit would silently overwrite an
+        # accepted debt with a cancelled one. With the lock the second
+        # transaction re-reads the committed status and is refused.
+        transfer = (
+            await self.session.execute(
+                select(Transfer).where(Transfer.id == transfer_id).with_for_update()
+            )
+        ).scalar_one_or_none()
         _assert_transfer_update_allowed(transfer, tenant_id)
 
         actor = await self.session.get(TenantMember, actor_member_id)
@@ -114,8 +124,7 @@ class TransferUpdatesMixin:
 
     def _apply_transfer_amount(self, transfer: Transfer, amount: int) -> None:
         """Apply a new amount to the transfer."""
-        if amount <= 0:
-            raise ValueError("Transfer amount must be greater than 0")
+        _assert_valid_amount(amount)
         transfer.amount = amount
         # A completed transfer's paid amount tracks the amount; keep
         # them consistent so the balance does not go stale.
@@ -131,7 +140,6 @@ class TransferUpdatesMixin:
             "completed",
             "rejected",
             "cancelled",
-            "expired",
         }
         if status not in valid_statuses:
             raise ValueError(
@@ -146,7 +154,12 @@ class TransferUpdatesMixin:
             # the completion stamp — the money is no longer settled.
             transfer.completed_at = None
 
-    async def delete(self, tenant_id: uuid.UUID, transfer_id: uuid.UUID) -> bool:
+    async def delete(
+        self,
+        tenant_id: uuid.UUID,
+        transfer_id: uuid.UUID,
+        actor_member_id: uuid.UUID | None = None,
+    ) -> bool:
         """
         Delete a transfer and reverse balance changes.
 
@@ -179,7 +192,7 @@ class TransferUpdatesMixin:
         await log_activity(
             self.session,
             tenant_id,
-            to_id,  # Fallback
+            actor_member_id or to_id,
             "deleted",
             "transfer",
             transfer_id,

@@ -1,14 +1,14 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class NoteCreate(BaseModel):
     """Request schema for creating a note."""
 
-    content: str
-    attachment_url: str | None = None
+    content: str = Field(..., max_length=4000)
+    attachment_url: str | None = Field(None, max_length=2048)
 
 
 class NoteResponse(BaseModel):

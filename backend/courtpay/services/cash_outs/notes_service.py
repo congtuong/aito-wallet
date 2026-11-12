@@ -28,6 +28,8 @@ class NotesService:
         if not cash_out:
             raise ValueError(f"Cash out {cash_out_id} not found")
 
+        self._validate_attachment(attachment_url)
+
         # Create note
         note = CashOutNote(
             cash_out_id=cash_out_id,
@@ -38,6 +40,20 @@ class NotesService:
         self.session.add(note)
         await self.session.flush()
         return note
+
+    @staticmethod
+    def _validate_attachment(attachment_url: str | None) -> None:
+        """Only http(s) links may be attached.
+
+        The URL is rendered as a link inside the member's sheet; ``javascript:``
+        and ``data:`` URLs turn an attachment into a phishing page. Blank is
+        allowed (no attachment).
+        """
+        if not attachment_url:
+            return
+        lowered = attachment_url.strip().lower()
+        if not lowered.startswith(("http://", "https://")):
+            raise ValueError("Attachment URL must start with http:// or https://")
 
     async def list_notes(
         self, cash_out_id: uuid.UUID, page: int = 1, page_size: int = 20
@@ -62,10 +78,18 @@ class NotesService:
         note_id: uuid.UUID,
         requester_member_id: uuid.UUID,
         is_admin: bool = False,
+        *,
+        cash_out_id: uuid.UUID,
     ) -> bool:
-        """Delete a note. Only the author or an admin can delete."""
-        # Get note
-        stmt = select(CashOutNote).where(CashOutNote.id == note_id)
+        """Delete a note. Only the author or an admin can delete.
+
+        ``cash_out_id`` binds the note to the expense whose access the route
+        already checked: without it an admin could pass a note id from another
+        tenant's expense and destroy it.
+        """
+        stmt = select(CashOutNote).where(
+            CashOutNote.id == note_id, CashOutNote.cash_out_id == cash_out_id
+        )
         result = await self.session.execute(stmt)
         note = result.scalar_one_or_none()
         if not note:

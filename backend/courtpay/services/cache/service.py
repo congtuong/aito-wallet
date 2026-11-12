@@ -105,10 +105,19 @@ class RedisCacheService(CacheService):
 
     def _get_client(self) -> aioredis.Redis:
         if not self._client:
+            timeout = settings.REDIS_SOCKET_TIMEOUT_SECONDS
+            # A cache must fail fast. With no socket timeout a paused or
+            # unreachable Redis holds the request — and the DB session it
+            # already acquired — until the OS gives up, which drains the
+            # connection pool and takes every endpoint down.
             self._client = aioredis.Redis(
                 host=self.host,
                 port=self.port,
                 decode_responses=True,
+                socket_connect_timeout=timeout,
+                socket_timeout=timeout,
+                retry_on_timeout=False,
+                health_check_interval=30,
             )
         return self._client
 

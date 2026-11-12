@@ -291,8 +291,15 @@ async def test_created_ghost_can_authenticate_with_the_returned_pin(
 
 
 @pytest.mark.asyncio
-async def test_create_member_with_user_id_links_the_account(db_session: AsyncSession):
-    """A member created with ``user_id`` is linked to that account."""
+async def test_create_member_cannot_link_an_existing_account(
+    db_session: AsyncSession,
+):
+    """An admin cannot bind someone else's account to their tenant.
+
+    Accepting ``user_id`` let a tenant owner attach any known account and
+    then issue that member's PIN. Linking now happens only when the person
+    proves the same phone/email by registering.
+    """
     tenant, admin = await _tenant_with_admin(db_session)
     user = User(
         id=uuid.uuid4(),
@@ -315,11 +322,11 @@ async def test_create_member_with_user_id_links_the_account(db_session: AsyncSes
         )
     app.dependency_overrides.clear()
 
-    assert response.status_code == 201
-    body = response.json()
-    assert body["user_id"] == str(user.id)
-    # A linked member authenticates with its account — no PIN needed.
-    assert body["pin"] is None
+    assert response.status_code == 422
+    rows = await SQLAlchemyRepository(TenantMember, db_session).get_all(
+        tenant_id=tenant.id, user_id=user.id
+    )
+    assert rows == []
 
 
 @pytest.mark.asyncio
@@ -341,44 +348,6 @@ async def test_create_member_rejects_duplicate_phone(db_session: AsyncSession):
 
     assert first.status_code == 201
     assert second.status_code == 400
-
-
-@pytest.mark.asyncio
-async def test_create_member_rejects_user_already_in_tenant(db_session: AsyncSession):
-    """An account that is already a member cannot be added twice."""
-    tenant, admin = await _tenant_with_admin(db_session)
-    user = User(
-        id=uuid.uuid4(),
-        name="Dupe",
-        email=f"dupe-{uuid.uuid4().hex[:8]}@example.com",  # pragma: allowlist secret
-        password_hash="hash",
-    )
-    db_session.add(user)
-    await db_session.flush()
-    member = TenantMember(
-        id=uuid.uuid4(),
-        tenant_id=tenant.id,
-        user_id=user.id,
-        name="Existing",
-        role="member",
-        balance=0,
-    )
-    db_session.add(member)
-    await db_session.flush()
-
-    client = _client(db_session, admin)
-    async with client:
-        response = await client.post(
-            f"/api/tenants/{tenant.id}/members",
-            json={
-                "name": "Again",
-                "phone": "+84900555000",
-                "user_id": str(user.id),
-            },
-        )
-    app.dependency_overrides.clear()
-
-    assert response.status_code == 400
 
 
 @pytest.mark.asyncio

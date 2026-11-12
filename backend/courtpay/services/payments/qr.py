@@ -77,12 +77,21 @@ class PaymentQrMixin:
 
         return transfer, bank_details, qr_payload
 
-    async def _resolve_tenant_from_content(self, parsed_payment) -> uuid.UUID | None:
-        """Try to determine tenant_id from transfer/settlement content."""
-        batch = await self._find_matching_settlement_batch(parsed_payment)
+    async def _resolve_tenant_from_content(
+        self, parsed_payment, *, user_id: uuid.UUID | None = None
+    ) -> uuid.UUID | None:
+        """Try to determine tenant_id from transfer/settlement content.
+
+        When *user_id* is supplied (a real provider delivery), only debts
+        that user may attest to resolve at all; anything else stays
+        unmatched instead of being filed under a tenant it has no claim to.
+        """
+        batch = await self._find_matching_settlement_batch(
+            parsed_payment, user_id=user_id
+        )
         if batch:
             return batch.tenant_id
-        transfer = await self._find_matching_transfer(parsed_payment)
+        transfer = await self._find_matching_transfer(parsed_payment, user_id=user_id)
         if transfer:
             return transfer.tenant_id
         return None

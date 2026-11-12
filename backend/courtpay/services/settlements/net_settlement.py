@@ -10,6 +10,7 @@ from courtpay.models.settlement import SettlementBatch, settlement_batch_transfe
 from courtpay.shared.time import now_utc
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
+from courtpay.shared.activity import log_activity
 
 
 class SettlementNetMixin:
@@ -99,6 +100,20 @@ class SettlementNetMixin:
         )
         await self.session.flush()
         await self.session.refresh(batch)
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            created_by,
+            "created",
+            "settlement",
+            batch.id,
+            {
+                "amount": net_amount,
+                "netted_transfers": len(original_transfers),
+                "net": True,
+            },
+        )
 
         # Recalculate balances
         await recalculate(self.session, from_member_id)

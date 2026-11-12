@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from courtpay.shared.money import MAX_VND
+
 
 CashOutCategory = Literal["booking", "ministop", "coaching", "equipment", "other"]
 
@@ -69,14 +71,14 @@ class EventDetailResponse(EventListResponse):
 
 class EventConvertRequest(BaseModel):
     paid_by_member_id: uuid.UUID
-    title: str | None = None
+    title: str | None = Field(None, max_length=200)
     category: CashOutCategory = "other"
-    total_amount: int = Field(..., ge=0)
+    total_amount: int = Field(..., ge=0, le=MAX_VND)
     split_type: Literal["equal", "custom", "percentage", "host_pays_all"] = "equal"
-    line_item_description: str = "Event expense"
+    line_item_description: str = Field("Event expense", max_length=200)
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
-    notes: str | None = None
+    notes: str | None = Field(None, max_length=4000)
 
 
 class EventConvertResponse(BaseModel):

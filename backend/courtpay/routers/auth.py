@@ -49,7 +49,9 @@ from courtpay.schemas.auth import (
 from courtpay.services.auth.errors import EmailNotVerifiedError
 from courtpay.services.auth.ghost_login import GhostLoginError, GhostLoginService
 from courtpay.services.auth.service import AuthService
+from courtpay.middleware.register_rate_limit import limiter
 from courtpay.shared.client_ip import resolve_client_ip
+from courtpay.utils.email import normalize_email
 from courtpay.shared.dependencies import SessionContext, get_session_context
 from courtpay.shared.repository import SQLAlchemyRepository
 
@@ -63,11 +65,38 @@ router.include_router(profile_routes.router)
 router.include_router(oauth_routes.router)
 
 
+#: A password guess costs one query, so the only thing standing between an
+#: attacker and unlimited attempts is this window. Split into two buckets:
+#: per-account (distributed guessing at one address) and per-IP (spraying many
+#: addresses from one host). Both must allow the call.
+LOGIN_ACCOUNT_LIMIT = 10
+LOGIN_IP_LIMIT = 30
+LOGIN_WINDOW_SECONDS = 900
+
+
+def _login_rate_limited(request: Request, email: str) -> bool:
+    """True when this (account, IP) pair has spent its login allowance."""
+    account = normalize_email(email) or email
+    ip = resolve_client_ip(request)
+    account_ok = limiter.check(
+        "login_account", account, LOGIN_ACCOUNT_LIMIT, LOGIN_WINDOW_SECONDS
+    )
+    ip_ok = limiter.check("login_ip", ip, LOGIN_IP_LIMIT, LOGIN_WINDOW_SECONDS)
+    return not (account_ok and ip_ok)
+
+
 @router.post("/login", response_model=AuthResponse)
 async def login(
     data: LoginRequest,
+    request: Request,
     service: Annotated[AuthService, Depends(get_auth_service)],
 ):
+    if _login_rate_limited(request, data.email):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="rate_limited",
+            headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)},
+        )
     try:
         res = await service.login(data.email, data.password)
     except EmailNotVerifiedError:
@@ -137,13 +166,35 @@ async def refresh(
 
     # Get user to return in response
     payload = verify_token(res["access_token"])
+
+    if payload.get("ghost"):
+        # A PIN session keeps its tenant/member identity across rotation:
+        # the pair is still scoped to one membership, never the account.
+        member = await SQLAlchemyRepository(TenantMember, session).get_by_id(
+            uuid.UUID(str(payload["member_id"]))
+        )
+        if member is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+            )
+        return AuthResponse(
+            access_token=res["access_token"],
+            refresh_token=res["refresh_token"],
+            token=res["access_token"],
+            user_id=member.user_id,
+            name=member.name,
+            email=member.email,
+            tenant_id=member.tenant_id,
+            member_id=member.id,
+        )
+
     user_id = uuid.UUID(payload["sub"])
 
     repository = service._repository
     user = await repository.get_by_id(user_id)
 
     if user is None:
-        # Ghost session — ``sub`` is the member id, so there is no user
+        # Legacy ghost token — ``sub`` is the member id, so there is no user
         # row to describe. The frontend already holds the member/tenant
         # ids; only the token pair changed.
         member = await SQLAlchemyRepository(TenantMember, session).get_by_id(user_id)

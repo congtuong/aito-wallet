@@ -177,9 +177,13 @@ async def test_leave_tenant(db_session: AsyncSession, monkeypatch):
 
     await tenant_service.leave(member_record.id, tenant.id)
 
+    # Leaving archives the membership instead of deleting it: the ledger keeps
+    # referencing this member, and a debtor must not erase their balance by
+    # leaving (a hard delete set every FK to NULL, silently detaching debts).
     member_repo = SQLAlchemyRepository(TenantMember, db_session)
     retrieved = await member_repo.get_by_id(member_record.id)
-    assert retrieved is None
+    assert retrieved is not None
+    assert retrieved.archived_at is not None
 
 
 @pytest.mark.asyncio

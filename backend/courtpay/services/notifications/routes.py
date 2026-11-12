@@ -9,7 +9,8 @@ touches ``db.execute`` directly.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import status as http_status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -98,6 +99,13 @@ async def create_notification(
     db: AsyncSession = Depends(get_db),
 ):
     """Enqueue a new notification via the outbox."""
+    recipient = await db.get(TenantMember, data.member_id)
+    if recipient is None or recipient.tenant_id != tenant_id:
+        # The caller administers *this* tenant; naming a member of another
+        # tenant would inject a message into someone else's inbox.
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND, detail="Member not found"
+        )
     notification = await NotificationOutbox(db).enqueue(
         tenant_id=tenant_id,
         member_id=data.member_id,

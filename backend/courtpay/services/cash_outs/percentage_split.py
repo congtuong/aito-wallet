@@ -1,31 +1,50 @@
+"""Percentage splits, allocated by largest remainder.
+
+Rounding a percentage share with ``round()`` and dumping the leftover on the
+first participant can push that participant below zero: a 2 VND bill split
+``[0, 26, 26, 26, 22]`` used to produce ``[-1, 1, 1, 1, 0]``. A negative
+share is not a rounding artefact the rest of the system can absorb — it is
+stored on the line split, shown to members, and makes the cash-out
+unclosable (the transfer service rejects non-positive amounts).
+
+Largest-remainder (Hamilton) allocation avoids that: every participant gets
+their floor, and the remaining units go to the largest fractional parts. The
+result always sums to the total and every share is non-negative.
+"""
+
+
 def _validate_percentages(percentages: dict, participant_ids: list[str]) -> None:
-    """Ensure the configured percentages cover exactly 100% of the split."""
+    """Ensure the configured percentages are non-negative and cover exactly 100%."""
+    negative = sorted(pid for pid, pct in percentages.items() if pct < 0)
+    if negative:
+        raise ValueError(f"Percentages must not be negative: {negative}")
     total_pct = sum(percentages.get(pid, 0) for pid in participant_ids)
     if total_pct != 100:
         raise ValueError(f"Percentages must sum to 100: got {total_pct}")
 
 
-def _compute_shares(
+def _allocate(
     total_amount: int, percentages: dict, participant_ids: list[str]
 ) -> dict[str, int]:
-    """Compute each participant's rounded share of the total."""
-    result: dict[str, int] = {}
+    """Allocate ``total_amount`` by percentage without losing or inventing a unit."""
+    positions = {pid: index for index, pid in enumerate(participant_ids)}
+    shares: dict[str, int] = {}
+    remainders: dict[str, int] = {}
     for pid in participant_ids:
-        pct = percentages.get(pid, 0)
-        share = round(total_amount * pct / 100)
-        result[pid] = share
-    return result
+        weight = total_amount * percentages.get(pid, 0)
+        shares[pid] = weight // 100
+        remainders[pid] = weight % 100
 
-
-def _apply_rounding_remainder(
-    result: dict[str, int], total_amount: int, participant_ids: list[str]
-) -> None:
-    """Adjust for rounding errors by giving the remainder to the first participant."""
-    calculated_total = sum(result.values())
-    if calculated_total != total_amount:
-        diff = total_amount - calculated_total
-        if participant_ids:
-            result[participant_ids[0]] += diff
+    leftover = total_amount - sum(shares.values())
+    # Largest fractional part first; ties keep the caller's order so the
+    # result is deterministic for a given participant list.
+    ranked = sorted(
+        participant_ids,
+        key=lambda pid: (-remainders[pid], positions[pid]),
+    )
+    for pid in ranked[:leftover]:
+        shares[pid] += 1
+    return shares
 
 
 class PercentageSplit:
@@ -38,13 +57,5 @@ class PercentageSplit:
     ) -> dict[str, int]:
         percentages = config.get("percentages", {}) if config else {}
 
-        # Validate percentages sum to 100
         _validate_percentages(percentages, participant_ids)
-
-        # Calculate shares with rounding
-        result = _compute_shares(total_amount, percentages, participant_ids)
-
-        # Adjust for rounding errors by giving remainder to first participant
-        _apply_rounding_remainder(result, total_amount, participant_ids)
-
-        return result
+        return _allocate(total_amount, percentages, participant_ids)

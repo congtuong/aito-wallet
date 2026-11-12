@@ -20,7 +20,10 @@ Manages tenant members within a badminton group. Supports two member types: ghos
 ### Working In This Directory
 - **Balance formula**: `balance = payments + cash_outs_paid - shares - transfers_received + transfers_sent`. This is the authoritative calculation — the stored `balance` field is a cache of this result.
 - **Ghost members**: Created with `user_id=None`. When a user registers with a matching phone or email, the auth service auto-links them.
-- **Link operation**: Sets `user_id` on a ghost member. Should validate that the user is not already linked to another member in the same tenant.
+- **Linking is never admin-initiated.** `POST /members` accepts no `user_id` (the schema forbids extra fields): an admin can bind an arbitrary account, then issue that member's PIN, which would hand them the account. Linking happens only through the person's own registration/claim, plus the admin *merge* of two rows already in the same tenant.
+- **Admin PINs are ghost-only.** `PinResetService.set_pin` refuses a row with `user_id` unless the caller is that member (`allow_linked_account` on `POST /me/pin`). Otherwise a shared six-digit PIN would be a credential for someone else's account.
+- **Ownership is owner-only on every path.** `create` (a new `role="owner"` ghost), `update` (role change), `merge` (the stronger role carries onto the survivor), `restore` (the archived row comes back with its role) and `remove` all refuse an admin/tenant_admin actor; `tenant_admin` is gated with `owner` because every staff check treats it as admin-equivalent. A tenant also always keeps one active owner.
+- **Archiving ends access.** `remove` sets `archived_at`, bumps `auth_version`, and the identity dependencies reject archived rows, so an outstanding JWT stops working immediately.
 - `recalculate` is called by other services (cash_outs, payments, transfers) after balance-affecting operations.
 
 ### Testing Requirements

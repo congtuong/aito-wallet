@@ -182,7 +182,9 @@ async def test_cannot_spoof_author_in_notes(db_session, async_client):
 
         # It should either fail or use the current_member.id instead of the spoofed one
         # If we refactor it to NOT take author_member_id from params, it will be safe.
-        # For now, let's see if we can make it return 403 or 400 if mismatch
-        assert response.status_code in (403, 400, 401)
+        # The note is refused (404 for an expense the caller may not see, 403 for a
+        # forbidden write, 400 for a malformed body) — never written with a
+        # spoofed author.
+        assert response.status_code in (403, 400, 401, 404)
 
     app.dependency_overrides.clear()

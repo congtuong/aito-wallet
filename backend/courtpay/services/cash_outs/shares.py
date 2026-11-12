@@ -6,6 +6,7 @@ line items into each member's share.
 
 import uuid
 from courtpay.models.cash_out import CashOut
+from courtpay.shared.money import assert_amount_within_limits
 
 
 class CashOutSharesMixin:
@@ -29,7 +30,8 @@ class CashOutSharesMixin:
     def _calculate_cash_out_total(
         self, processed_items: list[dict], discount_amount: int
     ) -> int:
-        return sum(item["amount"] for item in processed_items) - discount_amount
+        total = sum(item["amount"] for item in processed_items) - discount_amount
+        return assert_amount_within_limits(total, label="Cash out total")
 
     def _apply_line_item_discounts_to_line_shares(
         self,

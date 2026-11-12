@@ -42,7 +42,7 @@ const pinMember: MemberResponse = {
   ...baseMember,
   id: "m-3",
   name: "Pinner",
-  pin_hash: "$2b$12$abc",
+  has_pin: true,
 };
 
 const noop = () => {};

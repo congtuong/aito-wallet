@@ -70,7 +70,7 @@ class TransferNotificationsMixin:
         if from_id is None or status not in ("pending", "progressing"):
             return
         # Outbox writes happen in this same TX; worker cron drains later.
-        await self._notify_debtor_batch_settlement(
+        await self.notify_debtor_batch_settlement(
             tenant_id=tenant_id,
             from_id=from_id,
             to_id=to_id,
@@ -79,7 +79,40 @@ class TransferNotificationsMixin:
             created_by=created_by,
         )
 
-    async def _notify_debtor_batch_settlement(
+    async def refresh_settlement_batch(
+        self,
+        tenant_id: uuid.UUID,
+        from_id: uuid.UUID,
+        to_id: uuid.UUID,
+        created_by: uuid.UUID | None = None,
+        *,
+        notify: bool = False,
+    ) -> Any:
+        """Re-point the debtor's pending batch at the transfers that now exist.
+
+        Bookkeeping only. With ``notify=False`` it touches an *existing* batch
+        and nothing else: no creation, no message. A batch still linking
+        withdrawn transfers would make the next payment look like an
+        overpayment, so callers that rebuild transfers must reconcile — but
+        creating the batch is reserved for an actual settlement request.
+        """
+        if not notify:
+            from courtpay.services.settlements.port import reconcile_pending_batch
+
+            return await reconcile_pending_batch(
+                self.session,
+                tenant_id=tenant_id,
+                from_member_id=from_id,
+                to_member_id=to_id,
+            )
+        return await self._get_or_create_batch_safely(
+            tenant_id=tenant_id,
+            from_id=from_id,
+            to_id=to_id,
+            created_by=created_by,
+        )
+
+    async def notify_debtor_batch_settlement(
         self,
         tenant_id: uuid.UUID,
         from_id: uuid.UUID,
@@ -88,19 +121,19 @@ class TransferNotificationsMixin:
         transfer_desc: str | None,
         created_by: uuid.UUID | None = None,
     ) -> None:
-        """Helper to group the transfer into a SettlementBatch and notify the debtor via active channels."""
+        """Group the transfer into a SettlementBatch and notify the debtor."""
         # Fetch debtor and creditor names
         debtor = await self.session.get(TenantMember, from_id)
         creditor = await self.session.get(TenantMember, to_id)
         if not debtor or not creditor:
             return
 
-        # Get/Create the batch settlement
-        batch = await self._get_or_create_batch_safely(
+        batch = await self.refresh_settlement_batch(
             tenant_id=tenant_id,
             from_id=from_id,
             to_id=to_id,
             created_by=created_by,
+            notify=True,
         )
         if batch is _BATCH_UNAVAILABLE:
             # If no pending debts found (should not happen as we just inserted one), skip

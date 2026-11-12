@@ -16,12 +16,28 @@ from courtpay.schemas.cash_out import (
 )
 from courtpay.services.cash_outs.service import CashOutService
 from courtpay.shared.dependencies import get_tenant_member
+from courtpay.shared.throttles import CREATE_CASH_OUT
 from courtpay.models.tenant_member import TenantMember
 from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
 from courtpay.tasks.queue import ArqQueue
 from typing import Annotated
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/cash-outs", tags=["cash-outs"])
+
+
+def _service(session: AsyncSession, *, with_queue: bool = False) -> CashOutService:
+    """Build the service with a cache so mutations invalidate debt summaries.
+
+    Closing an expense creates the debts the tenant's summary shows; without
+    this the summary served a cached "no debts" answer for up to ten minutes.
+    """
+    from courtpay.services.cache.service import RedisCacheService
+
+    return CashOutService(
+        session,
+        queue=ArqQueue() if with_queue else None,
+        cache=RedisCacheService(),
+    )
 
 
 @router.post("", response_model=CashOutResponse, status_code=status.HTTP_201_CREATED)
@@ -32,7 +48,8 @@ async def create_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Create a new cash out."""
-    service = CashOutService(session, queue=ArqQueue())
+    CREATE_CASH_OUT.enforce(current_member.id)
+    service = _service(session, with_queue=True)
     try:
         cash_out = await service.create(
             tenant_id=tenant_id,
@@ -63,7 +80,7 @@ async def list_cash_outs(
     Admin/owner/tenant_admin see the whole tenant. Everyone else sees only
     expenses they created, paid for, or participate in.
     """
-    service = CashOutService(session)
+    service = _service(session)
     is_staff = current_member.role in {"owner", "admin", "tenant_admin"}
     items, total = await service.list(
         tenant_id=tenant_id,
@@ -93,7 +110,7 @@ async def validate_cash_out(
     Returns every problem found instead of failing on the first one, so
     a caller can correct the draft in a single pass.
     """
-    service = CashOutService(session)
+    service = _service(session)
     result = await service.validate(
         tenant_id=tenant_id,
         paid_by=data.paid_by,
@@ -115,7 +132,7 @@ async def reopen_cash_out(
     Withdraws the outstanding settlement transfers and recalculates the
     affected balances. Re-closing the cash out creates them again.
     """
-    service = CashOutService(session)
+    service = _service(session)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -138,9 +155,9 @@ async def get_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Get a cash out by ID."""
-    service = CashOutService(session)
+    service = _service(session)
     cash_out = await service.get_with_participants(cash_out_id)
-    _ensure_cash_out_in_tenant(cash_out, tenant_id)
+    _ensure_cash_out_visible(cash_out, current_member, tenant_id)
     return CashOutResponse.model_validate(cash_out)
 
 
@@ -153,7 +170,7 @@ async def update_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Update a cash out (only if open and member is authorized)."""
-    service = CashOutService(session)
+    service = _service(session)
     try:
         cash_out = await service.get_with_participants(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -161,7 +178,9 @@ async def update_cash_out(
         await service.check_can_edit(cash_out, current_member.id)
 
         updated = await service.update(
-            cash_out_id, **_build_cash_out_update_kwargs(data)
+            cash_out_id,
+            actor_member_id=current_member.id,
+            **_build_cash_out_update_kwargs(data),
         )
         return CashOutResponse.model_validate(updated)
     except ValueError as e:
@@ -180,14 +199,14 @@ async def delete_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Delete a cash out (only if open and member is authorized)."""
-    service = CashOutService(session)
+    service = _service(session)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
 
         await service.check_can_edit(cash_out, current_member.id)
 
-        await service.delete(cash_out_id)
+        await service.delete(cash_out_id, current_member.id)
     except ValueError as e:
         detail = str(e)
         raise HTTPException(
@@ -204,7 +223,7 @@ async def close_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Close a cash out and update member balances."""
-    service = CashOutService(session, queue=ArqQueue())
+    service = _service(session, with_queue=True)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -229,7 +248,7 @@ async def approve_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Approve a pending cash out as one of its participants."""
-    service = CashOutService(session, queue=ArqQueue())
+    service = _service(session, with_queue=True)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -251,7 +270,7 @@ async def reject_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Reject a pending cash out as one of its participants."""
-    service = CashOutService(session, queue=ArqQueue())
+    service = _service(session, with_queue=True)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -273,7 +292,7 @@ async def cancel_cash_out(
     session: AsyncSession = Depends(get_db),
 ):
     """Cancel a closed cash out and reverse balance changes."""
-    service = CashOutService(session)
+    service = _service(session)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -299,7 +318,7 @@ async def transfer_ownership(
     session: AsyncSession = Depends(get_db),
 ):
     """Transfer cash out ownership to another member."""
-    service = CashOutService(session)
+    service = _service(session)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
@@ -326,9 +345,9 @@ async def get_cash_out_participants(
     session: AsyncSession = Depends(get_db),
 ):
     """Get derived member shares for a cash out."""
-    service = CashOutService(session)
+    service = _service(session)
     cash_out = await service.get_with_participants(cash_out_id)
-    _ensure_cash_out_in_tenant(cash_out, tenant_id)
+    _ensure_cash_out_visible(cash_out, current_member, tenant_id)
     return [
         CashOutMemberShareResponse(**share)
         for share in service.get_member_shares(cash_out)
@@ -346,11 +365,31 @@ def _ensure_cash_out_in_tenant(cash_out: CashOut | None, tenant_id: uuid.UUID) -
         )
 
 
+def _ensure_cash_out_visible(
+    cash_out: CashOut, member: TenantMember, tenant_id: uuid.UUID
+) -> None:
+    """Tenant + participant check for a single-cash-out read."""
+    _ensure_cash_out_in_tenant(cash_out, tenant_id)
+    if not CashOutService.can_view(cash_out, member):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+        )
+
+
 def _build_cash_out_update_kwargs(data: CashOutUpdate) -> dict:
-    """Build the update payload, renaming ``line_items`` for the service."""
+    """Build the update payload, renaming ``line_items`` for the service.
+
+    ``exclude_unset`` belongs to the *update*: an omitted top-level field
+    means "leave it alone". Nested line items are full replacements, so
+    they keep their schema defaults (``quantity=1``, ``discount_amount=0``)
+    — excluding those would hand the service a dict it cannot parse.
+    """
     kwargs = data.model_dump(exclude_unset=True)
     if "line_items" in kwargs and kwargs["line_items"] is not None:
-        kwargs["line_items_data"] = kwargs.pop("line_items")
+        kwargs["line_items_data"] = [
+            item.model_dump() for item in (data.line_items or [])
+        ]
+        kwargs.pop("line_items")
     return kwargs
 
 

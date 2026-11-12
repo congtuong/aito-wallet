@@ -34,6 +34,18 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = 6379
+    # Bound every cache round-trip. Without a timeout a paused/unreachable
+    # Redis parks the request (and its pooled DB connection) for the OS TCP
+    # timeout; fifteen of those exhaust the pool and the whole API 500s.
+    REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
+    # DB pool. The defaults are the SQLAlchemy ones, named here so an
+    # operator can tune them and so the code reads intent instead of magic.
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT_SECONDS: int = 30
+    # Recycle before Postgres's idle cutoff and re-validate on checkout, so a
+    # database restart cannot leave dead connections in the pool.
+    DB_POOL_RECYCLE_SECONDS: int = 1800
     EMAIL_ENABLED: bool = False
     EMAIL_FROM: str = "noreply@example.com"
     # Shared secret nginx sends as ``X-Proxy-Auth`` together with the

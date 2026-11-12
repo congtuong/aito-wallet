@@ -9,6 +9,9 @@ from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
 from courtpay.services.auth.errors import PinRequiredError
+from courtpay.services.members.balance import credit, remaining_debt
+from courtpay.shared.activity import log_activity
+from courtpay.shared.time import now_utc
 from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.utils.email import normalize_email
 
@@ -466,14 +469,65 @@ class TenantService:
         return tenant
 
     async def list_for_user(self, user_id: uuid.UUID) -> list[Tenant]:
-        """List all tenants the user is a member of."""
-        stmt = select(Tenant).join(TenantMember).where(TenantMember.user_id == user_id)
+        """List the tenants the user is an active member of.
+
+        Archived memberships are excluded: leaving a club archives the row
+        (the ledger keeps referencing it), and the club must disappear from
+        the account's tenant list afterwards.
+        """
+        stmt = (
+            select(Tenant)
+            .join(TenantMember)
+            .where(
+                TenantMember.user_id == user_id,
+                TenantMember.archived_at.is_(None),
+            )
+        )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
     async def leave(self, member_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
-        """Leave a tenant."""
-        await self.member_repo.delete(member_id)
+        """Leave a tenant by archiving the membership.
+
+        The row used to be hard-deleted. Every ledger foreign key is
+        ``ON DELETE SET NULL``, so a debtor could erase what they owed simply
+        by leaving, the remaining members' credit detached with no
+        recalculation, and the only owner could leave an ownerless tenant.
+        Archiving keeps the history and the debts; a member with a non-zero
+        balance must settle first.
+        """
+        member = await self.member_repo.get_by_id(member_id)
+        if member is None or member.tenant_id != tenant_id:
+            raise ValueError("Member not found")
+
+        if member.role == "owner":
+            siblings = await self.db.execute(
+                select(func.count())
+                .select_from(TenantMember)
+                .where(
+                    TenantMember.tenant_id == tenant_id,
+                    TenantMember.role == "owner",
+                    TenantMember.id != member_id,
+                    TenantMember.archived_at.is_(None),
+                )
+            )
+            if (siblings.scalar() or 0) == 0:
+                raise ValueError(
+                    "You are the last owner. Hand over ownership or delete the "
+                    "tenant instead of leaving."
+                )
+
+        owed = await remaining_debt(self.db, member_id)
+        held = await credit(self.db, member_id)
+        if owed or held:
+            raise ValueError(
+                "Settle your balance before leaving "
+                f"(you owe {owed:,} VND, you are owed {held:,} VND)."
+            )
+
+        member.archived_at = now_utc()
+        await log_activity(self.db, tenant_id, member_id, "left", "member", member_id)
+        await self.db.flush()
 
     async def update(
         self, tenant_id: uuid.UUID, name: str, requester_member_id: uuid.UUID

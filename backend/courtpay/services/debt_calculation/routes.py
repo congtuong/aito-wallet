@@ -92,6 +92,14 @@ async def get_simplified_debts(
     """Return pairwise net debts for the tenant (who pays whom, minimal transactions)."""
     calc = DebtCalculationService(db)
     net_debts = await calc.get_pairwise_net_debts(tenant_id)
+    if current_member.role not in ("admin", "owner", "tenant_admin"):
+        # The tenant-wide graph names every pair's amount; a member needs the
+        # pairs they are part of, not the whole club's balances.
+        net_debts = [
+            debt
+            for debt in net_debts
+            if current_member.id in (debt.from_member_id, debt.to_member_id)
+        ]
     return [
         NetDebtPairResponse(
             from_member_id=d.from_member_id,
@@ -256,7 +264,7 @@ async def confirm_settlement(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Manual confirm settlement (debtor, creditor, or admin)."""
+    """Manual confirm settlement (creditor, or an admin)."""
     service = SettlementService(db, queue=ArqQueue())
     batch = await service.get_batch_for_tenant(batch_id, tenant_id)
     if batch is None:
@@ -264,14 +272,16 @@ async def confirm_settlement(
             status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found"
         )
 
-    # Either party or admin can manually record a payment
-    # (debtor self-marks cash/outside-app payments; creditor confirms receipt)
+    # A creditor (or an admin acting for the group) records money that
+    # actually arrived. The amount is capped at what is still owed so a
+    # typo — or a griefer — cannot manufacture surplus credit.
     _ensure_can_confirm_settlement(batch, current_member)
 
     try:
         updated = await service.apply_payment(
             batch_id=batch_id,
             amount=data.paid_amount,
+            caps_to_outstanding=True,
         )
         return _batch_to_response(updated)
     except ValueError as e:
@@ -357,14 +367,18 @@ def _ensure_can_confirm_settlement(
     batch: SettlementBatch,
     current_member: TenantMember,
 ) -> None:
-    """Only the debtor, the creditor, or an admin may confirm a settlement."""
-    is_debtor = batch.from_member_id == current_member.id
+    """Only the creditor or an admin may confirm receipt of a settlement.
+
+    The debtor may ask to settle, but their own assertion cannot be the
+    proof that money arrived: that would let anyone erase a debt, and an
+    inflated amount would mint credit out of nothing.
+    """
     is_creditor = batch.to_member_id == current_member.id
-    is_admin = current_member.role in ("admin", "owner")
-    if not (is_debtor or is_creditor or is_admin):
+    is_admin = current_member.role in ("admin", "owner", "tenant_admin")
+    if not (is_creditor or is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the debtor, creditor, or an admin can confirm settlement",
+            detail="Only the receiver or an admin can confirm settlement",
         )
 
 

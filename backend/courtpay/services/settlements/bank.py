@@ -21,7 +21,10 @@ class SettlementBankMixin:
         if not batch.bank_config_id:
             return None, None, None
         config = await self.session.get(BankConfig, batch.bank_config_id)
-        if not config:
+        # The batch stores a configuration id; it is only meaningful when
+        # that account belongs to the batch's tenant. A stale or foreign
+        # id must never route the QR to someone else's account.
+        if not config or config.tenant_id != batch.tenant_id:
             return None, None, None
         return config.bank_bin, config.bank_account_number, config.bank_account_name
 

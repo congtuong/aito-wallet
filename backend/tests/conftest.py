@@ -87,6 +87,13 @@ class _TestSettings:
         self.FRONTEND_URL = "http://localhost:3000"
         self.REDIS_HOST = "localhost"
         self.REDIS_PORT = 6379
+        self.REDIS_SOCKET_TIMEOUT_SECONDS = 1.0
+        # Pool knobs are read by courtpay.database._engine_options; SQLite
+        # ignores them, but the settings object must expose them.
+        self.DB_POOL_SIZE = 5
+        self.DB_MAX_OVERFLOW = 10
+        self.DB_POOL_TIMEOUT_SECONDS = 30
+        self.DB_POOL_RECYCLE_SECONDS = 1800
         self.EMAIL_ENABLED = False
         self.EMAIL_FROM = "noreply@example.com"
         self.EMAIL_LOG_CODES = False
@@ -563,3 +570,59 @@ async def verified_admin_user_headers(
     svc = TenantService(db_session)
     await svc.create(user_id, "Verified Club")
     return verified_user_headers
+
+
+async def create_closed_invoice(
+    db_session: AsyncSession,
+    *,
+    tenant_id,
+    paid_by_id,
+    debtor_id,
+    total_amount: int,
+):
+    """Create a closed cash-out and return the debt it produced.
+
+    Cash can only be recorded against debt an invoice created, so tests that
+    need a payable debt build one the way the app does: one member fronts the
+    bill, the other is a participant, and closing the invoice creates a pending
+    transfer from the debtor to the member who paid (``total_amount / 2``).
+    """
+    from sqlalchemy import select
+
+    from courtpay.models.transfer import Transfer
+    from courtpay.services.cash_outs.service import CashOutService
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by_id,
+        paid_by=paid_by_id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": total_amount,
+                "participant_ids": [paid_by_id, debtor_id],
+            }
+        ],
+    )
+    for _ in range(6):
+        current = await service.get_with_participants(cash_out.id)
+        if current.status != "pending_approval":
+            break
+        voted = {approval.member_id for approval in current.approvals}
+        next_voter = next(
+            (voter for voter in current.voter_ids if voter not in voted), None
+        )
+        if next_voter is None:
+            break
+        await service.cast_vote(cash_out.id, next_voter, "approve")
+
+    statement = select(Transfer).where(
+        Transfer.cash_out_id == cash_out.id,
+        Transfer.from_member_id == debtor_id,
+        Transfer.to_member_id == paid_by_id,
+    )
+    return cash_out, (await db_session.execute(statement)).scalar_one()

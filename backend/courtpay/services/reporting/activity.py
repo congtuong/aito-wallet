@@ -21,6 +21,9 @@ class ActivityResponse(BaseModel):
     id: uuid.UUID
     tenant_id: uuid.UUID
     member_id: uuid.UUID
+    #: The actor's display name. An audit trail that names only a UUID is not
+    #: an audit trail; the frontend stores no member list for this feed.
+    member_name: str | None = None
     action: str
     entity_type: str
     entity_id: uuid.UUID
@@ -60,11 +63,11 @@ async def _count_activity(db: AsyncSession, stmt: Select) -> int:
 
 async def _fetch_activity_items(
     db: AsyncSession, stmt: Select, params: PaginationParams
-) -> list:
-    """Fetch one page of activity rows for the filtered query."""
+) -> list[tuple[ActivityLog, str | None]]:
+    """Fetch one page of activity rows, paired with the actor's name."""
     stmt = stmt.offset((params.page - 1) * params.page_size).limit(params.page_size)
     result = await db.execute(stmt)
-    return list(result.scalars().all())
+    return [(row[0], row[1]) for row in result.all()]
 
 
 @router.get("/{tenant_id}", response_model=PaginatedResponse[ActivityResponse])
@@ -86,7 +89,11 @@ async def list_activity(
     - actor: filter by actor member id
     - from / to: ISO datetime range on ``created_at``
     """
-    stmt = select(ActivityLog).where(ActivityLog.tenant_id == tenant_id)
+    stmt = (
+        select(ActivityLog, TenantMember.name)
+        .outerjoin(TenantMember, TenantMember.id == ActivityLog.member_id)
+        .where(ActivityLog.tenant_id == tenant_id)
+    )
     stmt = _apply_activity_filters(
         stmt,
         event=event,
@@ -108,8 +115,14 @@ async def list_activity(
     # Get items
     items = await _fetch_activity_items(db, stmt, params)
 
+    responses: list[ActivityResponse] = []
+    for log, actor_name in items:
+        response = ActivityResponse.model_validate(log)
+        response.member_name = actor_name
+        responses.append(response)
+
     return PaginatedResponse.create(
-        items=[ActivityResponse.model_validate(i) for i in items],
+        items=responses,
         total=total,
         page=params.page,
         page_size=params.page_size,

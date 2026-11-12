@@ -81,7 +81,9 @@ async def get_verified_tenant_member(
         )
 
     repo = SQLAlchemyRepository(TenantMember, db)
-    members = await repo.get_all(tenant_id=tenant_id, user_id=current_user.id)
+    members = await repo.get_all(
+        tenant_id=tenant_id, user_id=current_user.id, archived_at=None
+    )
     if not members:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this tenant"

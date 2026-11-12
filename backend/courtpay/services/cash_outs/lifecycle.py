@@ -10,7 +10,6 @@ from courtpay.services.members.balance import recalculate
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.services.transfers.port import SqlTransferReads
 from courtpay.shared.activity import log_activity
-from courtpay.shared.time import now_utc
 
 
 class CashOutLifecycleMixin:
@@ -202,6 +201,7 @@ class CashOutLifecycleMixin:
             "cash_out",
             cash_out.id,
         )
+        await self._clear_tenant_cache(cash_out.tenant_id)
         return cash_out
 
     def _assert_reopen_status(self, cash_out: CashOut) -> None:
@@ -244,6 +244,17 @@ class CashOutLifecycleMixin:
     async def _recalculate_affected_members(self, cash_out: CashOut) -> None:
         """Recompute balances for every member affected by this cash out."""
         for member_id in self._get_affected_member_ids(cash_out):
+            await recalculate(self.session, member_id)
+
+    async def _recalculate_member_ids(self, member_ids) -> None:
+        """Recompute balances for an explicit set of members.
+
+        Editing a cash-out can drop somebody from it (a removed participant
+        or the old payer). Those members are no longer in
+        ``_get_affected_member_ids`` but their balance still changed, so the
+        caller passes the union of before/after sets.
+        """
+        for member_id in member_ids:
             await recalculate(self.session, member_id)
 
     async def _enqueue_closed_notifications(self, cash_out: CashOut) -> None:
@@ -317,8 +328,14 @@ class CashOutLifecycleMixin:
         )
         return cash_out
 
-    async def delete(self, cash_out_id: uuid.UUID) -> bool:
-        """Delete a pending or legacy-open cash out."""
+    async def delete(
+        self, cash_out_id: uuid.UUID, actor_member_id: uuid.UUID | None = None
+    ) -> bool:
+        """Delete a pending or legacy-open cash out.
+
+        ``actor_member_id`` is the authenticated member who asked for the
+        delete; the audit row names them, not the original creator.
+        """
         cash_out = await self._get_with_details(cash_out_id)
         if not cash_out:
             return False
@@ -328,6 +345,7 @@ class CashOutLifecycleMixin:
         # Capture affected members BEFORE cascade wipes line splits,
         # so we can recompute balances after deletion.
         affected_member_ids = self._get_affected_member_ids(cash_out)
+        tenant_id = cash_out.tenant_id
 
         # Remove any transfers (pending/partial) tied to this cash-out.
         # Once the cash-out is gone their source is meaningless, and leaving
@@ -348,10 +366,11 @@ class CashOutLifecycleMixin:
 
         await log_activity(
             self.session,
-            cash_out.tenant_id,
-            cash_out.created_by,  # Fallback
+            tenant_id,
+            actor_member_id or cash_out.created_by,
             "deleted",
             "cash_out",
             cash_out_id,
         )
+        await self._clear_tenant_cache(tenant_id)
         return True

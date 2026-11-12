@@ -138,7 +138,7 @@ export function MembersListView({
                       <div className="flex items-center gap-2">
                         <span>{member.name}</span>
                         {member.user_id == null ? <GuestBadge /> : null}
-                        {member.pin_hash != null && member.user_id != null ? (
+                        {member.has_pin && member.user_id != null ? (
                           <PinLoginIndicator />
                         ) : null}
                       </div>
@@ -205,7 +205,7 @@ export function MembersListView({
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium truncate">{member.name}</h3>
                     {member.user_id == null ? <GuestBadge /> : null}
-                    {member.pin_hash != null && member.user_id != null ? (
+                    {member.has_pin && member.user_id != null ? (
                       <PinLoginIndicator />
                     ) : null}
                   </div>

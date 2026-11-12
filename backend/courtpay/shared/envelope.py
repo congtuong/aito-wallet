@@ -34,6 +34,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -197,6 +199,46 @@ def install_error_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content=error_envelope(code=code, message=message, fields=fields),
             headers=getattr(exc, "headers", None) or None,
+        )
+
+    @app.exception_handler(SATimeoutError)
+    async def _db_pool_exhausted(request: Request, exc: SATimeoutError):
+        # ``QueuePool`` gave up waiting for a free connection. That is load,
+        # not a bug in the caller: answer 503 with Retry-After so clients
+        # back off instead of treating it as an internal error.
+        request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+        logger.warning(
+            "Database pool exhausted on %s (request_id=%s)",
+            request.url.path,
+            request_id,
+        )
+        return JSONResponse(
+            status_code=503,
+            content=error_envelope(
+                code="database_busy",
+                message="The service is busy. Please retry shortly.",
+            ),
+            headers={"retry-after": "2", "x-request-id": request_id},
+        )
+
+    @app.exception_handler(OperationalError)
+    async def _db_unavailable(request: Request, exc: OperationalError):
+        # A connection-level failure (database restarting, network gone).
+        # Surfacing it as 503 matches what the client should do: retry.
+        request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+        logger.warning(
+            "Database unavailable on %s (request_id=%s): %s",
+            request.url.path,
+            request_id,
+            exc,
+        )
+        return JSONResponse(
+            status_code=503,
+            content=error_envelope(
+                code="database_unavailable",
+                message="The database is unavailable. Please retry shortly.",
+            ),
+            headers={"retry-after": "5", "x-request-id": request_id},
         )
 
     @app.exception_handler(Exception)

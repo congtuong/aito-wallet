@@ -185,18 +185,24 @@ async def test_payments_isolated_by_tenant(
     tenant_b_id = uuid.UUID(tenant_b_response.json()["id"])
 
     member_a = await _make_member(db_session, tenant_a_id, "Member A", "0909990001")
+    member_a2 = await _make_member(db_session, tenant_a_id, "Member A2", "0909990002")
 
-    payment_a_response = await async_client.post(
-        f"/api/tenants/{tenant_a_id}/payments",
-        headers=user_a_headers,
-        json={
-            "member_id": str(member_a.id),
-            "amount": 50000,
-            "description": "Tenant A Topup",
-        },
+    # The payments list holds top-ups (receipts with no sender). Cash recorded
+    # by hand now settles invoice debt instead of minting one, so seed the row.
+    from courtpay.services.transfers.service import TransferService
+
+    topup_a = await TransferService(db_session).create(
+        tenant_id=tenant_a_id,
+        cash_out_id=None,
+        from_id=None,
+        to_id=member_a.id,
+        amount=50000,
+        description="Tenant A topup",
+        created_by=member_a.id,
+        status="completed",
+        source="webhook",
     )
-    assert payment_a_response.status_code == 201
-    payment_a_id = payment_a_response.json()["id"]
+    payment_a_id = str(topup_a.id)
 
     payments_b = await async_client.get(
         f"/api/tenants/{tenant_b_id}/payments", headers=user_b_headers
@@ -329,17 +335,20 @@ async def test_transfers_isolated_by_tenant(
     member_a = await _make_member(db_session, tenant_a_id, "Member A", "0909990001")
     member_a2 = await _make_member(db_session, tenant_a_id, "Member A2", "0903333333")
 
-    transfer_a_response = await async_client.post(
-        f"/api/transfers/{tenant_a_id}",
-        headers=user_a_headers,
-        json={
-            "from_member_id": str(member_a.id),
-            "to_member_id": str(member_a2.id),
-            "amount": 50000,
-        },
+    # Seed the row directly: the member-facing create endpoint is gone (all
+    # money flows through invoices); tenant scoping of reads is the subject.
+    from courtpay.services.transfers.service import TransferService
+
+    transfer_a = await TransferService(db_session).create(
+        tenant_id=tenant_a_id,
+        cash_out_id=None,
+        from_id=member_a.id,
+        to_id=member_a2.id,
+        amount=50000,
+        created_by=member_a.id,
+        status="pending",
     )
-    assert transfer_a_response.status_code == 200
-    transfer_a_id = transfer_a_response.json()["id"]
+    transfer_a_id = str(transfer_a.id)
 
     transfers_b = await async_client.get(
         f"/api/transfers/{tenant_b_id}", headers=user_b_headers

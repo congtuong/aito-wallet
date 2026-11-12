@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.database import get_db
@@ -107,12 +108,32 @@ async def get_tenant(
     session: Annotated[SessionContext, Depends(get_session_context)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Get a single tenant by ID."""
+    """Get a single tenant by ID. Callers must belong to it.
+
+    The response carries the invite code, so it is membership-only: a
+    signed-in stranger who learns a tenant UUID must not be handed its
+    invitation secret.
+    """
     if session.member is not None and session.member.tenant_id != tenant_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Tenant not found",
         )
+    if session.member is None:
+        user = session.user
+        assert user is not None  # get_session_context guarantees one of the two
+        membership = await db.execute(
+            select(TenantMember.id).where(
+                TenantMember.tenant_id == tenant_id,
+                TenantMember.user_id == user.id,
+                TenantMember.archived_at.is_(None),
+            )
+        )
+        if membership.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Tenant not found",
+            )
     service = TenantService(db)
     tenant = await service.tenant_repo.get_by_id(tenant_id)
     if not tenant:
@@ -284,7 +305,10 @@ async def leave_tenant(
         )
 
     service = TenantService(db)
-    await service.leave(members[0].id, tenant_id)
+    try:
+        await service.leave(members[0].id, tenant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 @router.delete("/{tenant_id}", status_code=status.HTTP_204_NO_CONTENT)

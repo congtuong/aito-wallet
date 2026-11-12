@@ -145,22 +145,25 @@ async def google_callback(
         member_id=join_result.member_id,
         tenant_id=join_result.tenant_id,
     )
-    response.set_cookie(
-        key="token",
-        value=tokens["access_token"],
-        max_age=settings.JWT_EXPIRE_MINUTES * 60,
-        httponly=False,
-        samesite="lax",
-        path="/",
-    )
-    response.set_cookie(
-        key="refresh_token",
-        value=tokens["refresh_token"],
-        max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
-        httponly=False,
-        samesite="lax",
-        path="/",
-    )
+    # These cookies exist only to hand the pair to /oauth-callback, which reads
+    # them and clears them. They are not HttpOnly because that page needs them,
+    # so they must be short-lived and TLS-only: a long-lived bearer token in
+    # ``document.cookie`` is readable by any script on the origin.
+    handoff_max_age = 120
+    secure = settings.FRONTEND_URL.startswith("https://")
+    for key, value in (
+        ("token", tokens["access_token"]),
+        ("refresh_token", tokens["refresh_token"]),
+    ):
+        response.set_cookie(
+            key=key,
+            value=value,
+            max_age=handoff_max_age,
+            httponly=False,
+            secure=secure,
+            samesite="lax",
+            path="/",
+        )
     return response
 
 

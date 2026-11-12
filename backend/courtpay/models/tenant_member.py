@@ -73,6 +73,16 @@ class TenantMember(PhoneNormalizedMixin, Base, BaseMixin):
     )
     archived_reason: Mapped[str | None] = mapped_column(String, nullable=True)
 
+    @property
+    def has_pin(self) -> bool:
+        """Whether a sign-in PIN is set on this row.
+
+        The API exposes this flag instead of ``pin_hash``: a six-digit
+        PIN's bcrypt hash is crackable offline, so it must never leave the
+        server.
+        """
+        return self.pin_hash is not None
+
     @validates("email")
     def _normalize_email(self, _key: str, value: str | None) -> str | None:
         """Store emails in their canonical lookup form."""

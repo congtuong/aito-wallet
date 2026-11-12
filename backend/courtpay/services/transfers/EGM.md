@@ -40,6 +40,10 @@ way, so the service and its mixins never import each other.
 ### `notifications.py`
 
 - `TransferNotificationsMixin` — tells a debtor that a transfer was recorded.
+- `notify_debtor_batch_settlement(...)` — the public entry point for that
+  message; callers that create several transfers in one operation (the
+  cash-out close / edit paths) call it once per debtor so one bill is one
+  message.
 - `_build_debt_notification_message` — build the title and body of the new-debt notification.
 
 ### `validation.py`

@@ -39,6 +39,7 @@ class PaymentResponse(BaseModel):
     status: str
     description: str | None = None
     verified_by: uuid.UUID | None = None
+    created_by: uuid.UUID | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

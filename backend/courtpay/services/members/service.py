@@ -95,21 +95,30 @@ class MemberService(MemberMergeMixin):
         phone: str | None = None,
         email: str | None = None,
         role: str = "member",
-        user_id: uuid.UUID | None = None,
         actor_member_id: uuid.UUID | None = None,
+        actor_role: str | None = None,
     ) -> TenantMember:
-        """Create a member row and log the creation.
+        """Create a ghost member row and log the creation.
 
-        ``user_id`` links the row to an existing account. Without it the
-        member is a *ghost*: it authenticates with a PIN instead of a
-        password, and the caller issues that PIN separately (see
-        ``app.services.auth.pin_reset``).
+        The row has no ``user_id``: it authenticates with a PIN issued
+        separately (``app.services.auth.pin_reset``). Linking happens only
+        when the person proves the same phone/email by registering, which
+        merges the ghost into their own account.
+
+        ``actor_role`` is the requesting admin's role. Creating an owner is
+        an ownership grant, so it is held to the same rule as changing one:
+        an admin could otherwise mint an owner ghost (and its PIN) and hold
+        owner authority by proxy — including tenant deletion.
         """
+        if actor_role is not None:
+            self._assert_role_change_allowed(
+                actor_role=actor_role,
+                current_role=None,
+                requested_role=role,
+            )
+
         if not phone and not email:
             raise ValueError("Phone or email is required")
-
-        if user_id is not None:
-            await self._assert_user_link_available(tenant_id, user_id)
 
         # Check for duplicate phone within the tenant. Stored phones are
         # canonical E.164 (model validator); compare against both forms so a
@@ -121,7 +130,7 @@ class MemberService(MemberMergeMixin):
 
         member = await self.member_repo.create(
             tenant_id=tenant_id,
-            user_id=user_id,
+            user_id=None,
             name=name,
             phone=phone,
             email=email,
@@ -136,26 +145,9 @@ class MemberService(MemberMergeMixin):
             action="created",
             entity_type="member",
             entity_id=member.id,
-            changes={"role": role, "ghost": user_id is None, "email": email},
+            changes={"role": role, "ghost": True, "email": email},
         )
         return member
-
-    async def _assert_user_link_available(
-        self, tenant_id: uuid.UUID, user_id: uuid.UUID
-    ) -> None:
-        """Reject a ``user_id`` that is missing or already linked."""
-        user = await self.db.get(User, user_id)
-        if user is None:
-            raise ValueError("User not found")
-        existing_link = await self.db.execute(
-            select(TenantMember.id).where(
-                TenantMember.tenant_id == tenant_id,
-                TenantMember.user_id == user_id,
-                TenantMember.archived_at.is_(None),
-            )
-        )
-        if existing_link.scalar_one_or_none() is not None:
-            raise ValueError("User is already a member of this tenant")
 
     async def _assert_phone_available(
         self,
@@ -214,10 +206,14 @@ class MemberService(MemberMergeMixin):
             raise ValueError("Email already registered")
 
         user = (
-            await self.db.execute(
-                select(User).where(func.lower(User.email) == normalized)
+            (
+                await self.db.execute(
+                    select(User).where(func.lower(User.email) == normalized)
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if user is None:
             return
         linked_stmt = select(TenantMember.id).where(
@@ -322,12 +318,32 @@ class MemberService(MemberMergeMixin):
         self,
         tenant_id: uuid.UUID,
         member_id: uuid.UUID,
+        actor_role: str | None = None,
         **kwargs,
     ) -> TenantMember:
-        """Update a member's details."""
+        """Update a member's details.
+
+        ``actor_role`` is the requesting admin's role. Ownership is not
+        transferable by an admin: only an owner may grant or revoke the
+        owner role, and nobody may leave a tenant without an active owner.
+        """
         member = await self._get_member_for_tenant(tenant_id, member_id)
         if member is None:
             raise ValueError("Member not found")
+
+        requested_role = kwargs.get("role")
+        if actor_role is not None:
+            self._assert_role_change_allowed(
+                actor_role=actor_role,
+                current_role=member.role,
+                requested_role=requested_role,
+            )
+        if (
+            requested_role is not None
+            and member.role == "owner"
+            and requested_role != "owner"
+        ):
+            await self._assert_not_last_owner(tenant_id, member)
 
         if kwargs.get("phone"):
             await self._assert_phone_available(
@@ -348,23 +364,85 @@ class MemberService(MemberMergeMixin):
         await self.db.flush()
         return member
 
+    @staticmethod
+    def _assert_role_change_allowed(
+        *,
+        actor_role: str,
+        current_role: str | None,
+        requested_role: str | None,
+    ) -> None:
+        """Owner-only role transitions and grants.
+
+        An admin holding tenant authority must not be able to promote
+        themselves (or a ghost they control) to owner — that unlocks tenant
+        deletion — nor demote the owner who granted their access. The
+        ``tenant_admin`` role is gated with ``owner`` because every staff
+        check treats it as admin-equivalent.
+        """
+        if actor_role == "owner":
+            return
+        # Re-submitting the current role is not a change: the edit form sends
+        # the whole row, and an admin must still be able to fix an owner's
+        # phone number.
+        role_changes = requested_role is not None and requested_role != current_role
+        if not role_changes:
+            return
+        if current_role in ("owner", "tenant_admin") or requested_role in (
+            "owner",
+            "tenant_admin",
+        ):
+            raise ValueError("Only an owner can grant or change the owner role")
+
+    async def _assert_not_last_owner(
+        self, tenant_id: uuid.UUID, member: TenantMember
+    ) -> None:
+        """Reject removing the only active *owner* of a tenant.
+
+        ``tenant_admin`` is staff-equivalent but cannot delete the tenant or
+        grant ``owner``, so it does not replace one: a tenant left with only
+        tenant_admins is undeletable and unrecoverable.
+        """
+        others = await self.db.execute(
+            select(TenantMember.id).where(
+                TenantMember.tenant_id == tenant_id,
+                TenantMember.role == "owner",
+                TenantMember.archived_at.is_(None),
+                TenantMember.id != member.id,
+            )
+        )
+        if others.scalar_one_or_none() is not None:
+            return
+        if member.role == "owner":
+            raise ValueError("A tenant must keep at least one owner")
+
     async def remove(
         self,
         tenant_id: uuid.UUID,
         member_id: uuid.UUID,
         actor_id: uuid.UUID | None = None,
         reason: str | None = None,
+        actor_role: str | None = None,
     ) -> None:
         """Soft-delete (archive) a member. Sets ``archived_at`` + writes
         an ``archived`` activity log entry. Hard delete is no longer
         supported; the FKs are SET NULL so transfers/events referencing
-        the member are preserved with a null pointer."""
+        the member are preserved with a null pointer.
+
+        The row's ``auth_version`` is bumped so any PIN session already
+        minted for it dies immediately; the archived flag then keeps new
+        resolutions from succeeding.
+        """
         member = await self._get_member_for_tenant(tenant_id, member_id)
         if member is None:
             raise ValueError("Member not found")
+        if actor_role is not None and member.role == "owner" and actor_role != "owner":
+            raise ValueError("Only an owner can remove an owner")
+        if member.role == "owner":
+            await self._assert_not_last_owner(tenant_id, member)
 
         member.archived_at = now_naive_utc()
         member.archived_reason = reason
+        member.auth_version = (member.auth_version or 0) + 1
         await self.db.flush()
 
         await log_activity(
@@ -382,14 +460,27 @@ class MemberService(MemberMergeMixin):
         tenant_id: uuid.UUID,
         member_id: uuid.UUID,
         actor_id: uuid.UUID | None = None,
+        actor_role: str | None = None,
     ) -> TenantMember:
         """Restore a soft-archived member. Refuses if a non-archived
-        sibling already owns the same phone number."""
+        sibling already owns the same phone number.
+
+        A restored row comes back with its role intact, so restoring an
+        owner (or tenant_admin) row is an ownership grant: only an owner may
+        do it.
+        """
         member = await self._get_member_for_tenant(tenant_id, member_id)
         if member is None:
             raise ValueError("Member not found")
         if member.archived_at is None:
             return member
+
+        if (
+            actor_role is not None
+            and actor_role != "owner"
+            and member.role in ("owner", "tenant_admin")
+        ):
+            raise ValueError("Only an owner can restore a member with owner access")
 
         await self._assert_restorable(tenant_id, member)
 

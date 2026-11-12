@@ -23,6 +23,7 @@ from courtpay.schemas.pagination import PaginatedResponse, PaginationParams
 from courtpay.services.auth.pin_code import PinCodeService
 from courtpay.services.auth.pin_reset import (
     InvalidPinError,
+    LinkedAccountPinError,
     MemberNotFoundError,
     PinResetService,
 )
@@ -116,10 +117,11 @@ async def add_member(
 ):
     """Create a member in this tenant. Admin only.
 
-    Without ``user_id`` the member is a *ghost*: it has no account and
-    authenticates with a 6-digit PIN. The plaintext PIN is returned once
-    in the response so the admin can hand it over out of band — without
-    it the member could not log in at all.
+    The new member is a *ghost*: it has no account and authenticates with a
+    6-digit PIN. The plaintext PIN is returned once in the response so the
+    admin can hand it over out of band — without it the member could not
+    log in at all. An account is linked only when that person proves the
+    same phone/email by registering.
     """
     service = MemberService(db)
     try:
@@ -129,32 +131,37 @@ async def add_member(
             phone=data.phone,
             email=data.email,
             role=data.role,
-            user_id=data.user_id,
             actor_member_id=admin_member.id,
+            actor_role=admin_member.role,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        detail = str(exc)
+        code = (
+            status.HTTP_403_FORBIDDEN
+            if "only an owner" in detail.lower()
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=detail)
 
     resp = MemberCreateResponse.model_validate(member)
-    if data.user_id is None:
-        pin_service = PinResetService(db)
-        try:
-            plaintext_pin = await pin_service.reset(
-                tenant_id=tenant_id,
-                member_id=member.id,
-                actor_member_id=admin_member.id,
-                actor_user_id=admin_member.user_id,
-            )
-        except MemberNotFoundError:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
-            )
-        # The PIN reset wrote the hash onto the row — re-read it so the
-        # response does not claim the member has no PIN. The plaintext
-        # lives only here; it is not on the row.
-        await db.refresh(member)
-        resp = MemberCreateResponse.model_validate(member)
-        resp.pin = plaintext_pin
+    pin_service = PinResetService(db)
+    try:
+        plaintext_pin = await pin_service.reset(
+            tenant_id=tenant_id,
+            member_id=member.id,
+            actor_member_id=admin_member.id,
+            actor_user_id=admin_member.user_id,
+        )
+    except MemberNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+        )
+    # The PIN reset wrote the hash onto the row — re-read it so the
+    # response does not claim the member has no PIN. The plaintext
+    # lives only here; it is not on the row.
+    await db.refresh(member)
+    resp = MemberCreateResponse.model_validate(member)
+    resp.pin = plaintext_pin
     return resp
 
 
@@ -180,12 +187,16 @@ async def merge_member(
             source_id=member_id,
             target_id=data.target_member_id,
             actor_id=admin_member.id,
+            actor_role=admin_member.role,
         )
     except ValueError as exc:
         detail = str(exc)
+        lowered = detail.lower()
         code = (
             status.HTTP_404_NOT_FOUND
-            if "not found" in detail.lower()
+            if "not found" in lowered
+            else status.HTTP_403_FORBIDDEN
+            if "only an owner" in lowered
             else status.HTTP_400_BAD_REQUEST
         )
         raise HTTPException(status_code=code, detail=detail)
@@ -256,12 +267,17 @@ async def update_member(
     update_data = data.model_dump(exclude_unset=True)
 
     try:
-        member = await service.update(tenant_id, member_id, **update_data)
+        member = await service.update(
+            tenant_id, member_id, actor_role=current_member.role, **update_data
+        )
     except ValueError as exc:
         detail = str(exc)
+        lowered = detail.lower()
         code = (
             status.HTTP_404_NOT_FOUND
-            if "not found" in detail.lower()
+            if "not found" in lowered
+            else status.HTTP_403_FORBIDDEN
+            if "only an owner" in lowered or "at least one owner" in lowered
             else status.HTTP_400_BAD_REQUEST
         )
         raise HTTPException(status_code=code, detail=detail)
@@ -284,9 +300,17 @@ async def remove_member(
             member_id,
             actor_id=current_member.id,
             reason="user_requested",
+            actor_role=current_member.role,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        detail = str(exc)
+        lowered = detail.lower()
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "not found" in lowered
+            else status.HTTP_403_FORBIDDEN
+        )
+        raise HTTPException(status_code=code, detail=detail)
 
 
 def _pin_matches(pin_hash: str | None, candidate: str | None) -> bool:
@@ -404,6 +428,7 @@ async def set_my_pin(
             pin=data.pin,
             actor_member_id=current_member.id,
             actor_user_id=current_member.user_id,
+            allow_linked_account=True,
         )
     except InvalidPinError as exc:
         raise HTTPException(
@@ -443,6 +468,8 @@ async def set_member_pin(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         )
+    except LinkedAccountPinError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     except MemberNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
@@ -481,4 +508,6 @@ async def reset_member_pin(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
         )
+    except LinkedAccountPinError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     return ResetPinResponse(member_id=member_id, pin=new_pin)

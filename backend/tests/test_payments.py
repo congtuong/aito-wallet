@@ -9,6 +9,7 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.models.user import User
 from courtpay.services.payments.service import PaymentService
+from tests.conftest import create_closed_invoice
 from courtpay.services.payments.sepay import SePayParser
 
 
@@ -141,30 +142,38 @@ class TestPaymentService:
                 user.id, "sepay", payload, auth_header=auth_header
             )
 
-    async def test_record_manual_payment_creates_topup_when_no_debts(
+    async def test_record_manual_payment_requires_an_invoice_debt(
         self,
         db_session,
         tenant,
         member,
     ):
-        """Without pending transfers, manual cash becomes a top-up credit."""
+        """Cash is only recorded against debt an invoice created.
+
+        It used to mint a completed top-up credit out of nothing, which is
+        money entering the ledger without an invoice.
+        """
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        result = await service.record_manual(
-            tenant.id,
-            member.id,
-            150000,
-            "Cash payment",
-        )
+        with pytest.raises(ValueError, match="No outstanding invoice debt"):
+            await service.record_manual(
+                tenant.id,
+                member.id,
+                150000,
+                "Cash payment",
+            )
 
-        assert result.from_member_id is None
-        assert result.to_member_id == member.id
-        assert result.status == "completed"
-        assert result.amount == 150000
+        # Nothing was written: no transfer, no credit, balance untouched.
+        rows = (
+            await db_session.execute(
+                select(Transfer).where(Transfer.tenant_id == tenant.id)
+            )
+        ).scalars().all()
+        assert rows == []
 
         await db_session.refresh(member)
-        assert member.balance == 150000
+        assert member.balance == 0
 
     async def test_record_manual_payment_completes_oldest_pending_transfer(
         self,
@@ -179,15 +188,12 @@ class TestPaymentService:
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        pending = await TransferService(db_session).create(
+        _cash_out, pending = await create_closed_invoice(
+            db_session,
             tenant_id=tenant.id,
-            cash_out_id=None,
-            from_id=member.id,
-            to_id=receive_member.id,
-            amount=150000,
-            description="Old debt",
-            status="pending",
-            settlement_method="bank_transfer",
+            paid_by_id=receive_member.id,
+            debtor_id=member.id,
+            total_amount=300000,  # the debtor's share is 150000
         )
 
         result = await service.record_manual(
@@ -219,26 +225,25 @@ class TestPaymentService:
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        first = await TransferService(db_session).create(
+        from datetime import datetime, timedelta
+
+        _cash_out_a, first = await create_closed_invoice(
+            db_session,
             tenant_id=tenant.id,
-            cash_out_id=None,
-            from_id=member.id,
-            to_id=receive_member.id,
-            amount=100000,
-            description="First debt",
-            status="pending",
-            settlement_method="bank_transfer",
+            paid_by_id=receive_member.id,
+            debtor_id=member.id,
+            total_amount=200000,  # share 100000
         )
-        second = await TransferService(db_session).create(
+        _cash_out_b, second = await create_closed_invoice(
+            db_session,
             tenant_id=tenant.id,
-            cash_out_id=None,
-            from_id=member.id,
-            to_id=other_member.id,
-            amount=50000,
-            description="Second debt",
-            status="pending",
-            settlement_method="bank_transfer",
+            paid_by_id=other_member.id,
+            debtor_id=member.id,
+            total_amount=100000,  # share 50000
         )
+        # FIFO is by created_at: make the ordering explicit.
+        first.created_at = datetime.now() - timedelta(minutes=2)
+        second.created_at = datetime.now() - timedelta(minutes=1)
 
         result = await service.record_manual(
             tenant.id,
@@ -262,48 +267,46 @@ class TestPaymentService:
         assert receive_member.balance == 0
         assert other_member.balance == 0
 
-    async def test_record_manual_payment_accepts_overpayment_leftover(
+    async def test_record_manual_payment_rejects_amount_above_the_debt(
         self,
         db_session,
         tenant,
         member,
         receive_member,
     ):
-        """Overpayment clears the debt and creates a completed top-up credit."""
+        """An amount above what is owed is refused, not parked as credit."""
         from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        pending = await TransferService(db_session).create(
+        _cash_out, pending = await create_closed_invoice(
+            db_session,
             tenant_id=tenant.id,
-            cash_out_id=None,
-            from_id=member.id,
-            to_id=receive_member.id,
-            amount=100000,
-            description="Old debt",
-            status="pending",
-            settlement_method="bank_transfer",
+            paid_by_id=receive_member.id,
+            debtor_id=member.id,
+            total_amount=200000,  # share 100000
         )
 
-        result = await service.record_manual(tenant.id, member.id, 150000)
+        with pytest.raises(ValueError, match="exceeds the outstanding debt"):
+            await service.record_manual(tenant.id, member.id, 150000)
 
-        assert result.id == pending.id
-        assert result.status == "completed"
+        # The debt is untouched and no credit row was created.
+        await db_session.refresh(pending)
+        assert pending.status == "pending"
+        assert pending.paid_amount == 0
 
-        # A top-up credit should be created for the excess
         stmt = select(Transfer).where(Transfer.tenant_id == tenant.id)
         result = await db_session.execute(stmt)
         transfers = result.scalars().all()
-        assert len(transfers) == 2
-        topup = [t for t in transfers if t.from_member_id is None][0]
-        assert topup.amount == 50000
-        assert topup.status == "completed"
+        assert len(transfers) == 1  # the debt, unchanged — no credit row
+        assert transfers[0].from_member_id == member.id
+        assert [t for t in transfers if t.from_member_id is None] == []
 
         await db_session.refresh(member)
         await db_session.refresh(receive_member)
-        assert member.balance == 50000
-        assert receive_member.balance == 0
+        assert member.balance == -100_000
+        assert receive_member.balance == 100_000
 
     async def test_record_manual_payment_accepts_underpayment_when_pending_exists(
         self,
@@ -318,15 +321,12 @@ class TestPaymentService:
         parser = SePayParser()
         service = PaymentService(db_session, parser)
 
-        pending = await TransferService(db_session).create(
+        _cash_out, pending = await create_closed_invoice(
+            db_session,
             tenant_id=tenant.id,
-            cash_out_id=None,
-            from_id=member.id,
-            to_id=receive_member.id,
-            amount=100000,
-            description="Old debt",
-            status="pending",
-            settlement_method="bank_transfer",
+            paid_by_id=receive_member.id,
+            debtor_id=member.id,
+            total_amount=200000,  # share 100000
         )
 
         result = await service.record_manual(tenant.id, member.id, 50000)
@@ -641,6 +641,29 @@ async def receive_member(tenant, db_session):
     db_session.add(member)
     await db_session.flush()
     return member
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def webhook_owner_administers_tenant(tenant, user, db_session):
+    """The SePay secret belongs to an account that runs this tenant.
+
+    A delivery may only settle debt the webhook owner can attest to: the
+    creditor themselves, or a tenant admin (the group's treasurer account
+    that configured the merchant secret). Tests that exercise matching use
+    the admin path.
+    """
+    from courtpay.models.tenant_member import TenantMember
+
+    db_session.add(
+        TenantMember(
+            tenant_id=tenant.id,
+            user_id=user.id,
+            name="Treasurer",
+            role="admin",
+            balance=0,
+        )
+    )
+    await db_session.flush()
 
 
 @pytest_asyncio.fixture

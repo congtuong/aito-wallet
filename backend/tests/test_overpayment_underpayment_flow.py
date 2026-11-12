@@ -63,7 +63,7 @@ async def flow_members(db_session, flow_tenant):
 
 
 @pytest_asyncio.fixture
-async def flow_user(db_session):
+async def flow_user(db_session, flow_tenant):
     from courtpay.auth.password import hash_password
 
     user = User(
@@ -75,6 +75,18 @@ async def flow_user(db_session):
         webhook_secret="flow_secret",  # pragma: allowlist secret
     )
     db_session.add(user)
+    await db_session.flush()
+    # The merchant secret belongs to an account that runs the group, so its
+    # deliveries may attest receipt for any debt in this tenant.
+    db_session.add(
+        TenantMember(
+            tenant_id=flow_tenant.id,
+            user_id=user.id,
+            name="Treasurer",
+            role="admin",
+            balance=0,
+        )
+    )
     await db_session.flush()
     return user
 
@@ -177,17 +189,15 @@ async def test_full_partial_over_under_payment_flow(
     assert await credit(db_session, debtor.id) == 90_000
     assert await remaining_debt(db_session, debtor.id) == 60_000
 
-    # 6. Manual cash with no debts -> top-up credit
+    # 6. Manual cash for a member with no invoice debt is refused
     payment_service = PaymentService(db_session, SePayParser())
-    credit_transfer = await payment_service.record_manual(
-        flow_tenant.id, no_debt.id, 80_000, "Cash top-up"
-    )
-    assert credit_transfer.from_member_id is None
-    assert credit_transfer.status == "completed"
-    assert credit_transfer.amount == 80_000
+    with pytest.raises(ValueError, match="No outstanding invoice debt"):
+        await payment_service.record_manual(
+            flow_tenant.id, no_debt.id, 80_000, "Cash top-up"
+        )
 
     await db_session.refresh(no_debt)
-    assert no_debt.balance == 80_000
+    assert no_debt.balance == 0
 
     # 7. Webhook partial payment on debt B
     batch_b = await settlement_service.get_or_create_batch(

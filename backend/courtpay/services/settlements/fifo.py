@@ -76,12 +76,23 @@ class SettlementFifoMixin:
                 )
             )
 
-    async def apply_payment(self, batch_id: uuid.UUID, amount: int) -> SettlementBatch:
+    async def apply_payment(
+        self,
+        batch_id: uuid.UUID,
+        amount: int,
+        *,
+        caps_to_outstanding: bool = False,
+    ) -> SettlementBatch:
         """Apply a payment to a settlement batch using FIFO transfer completion.
 
         Supports partial payments (marks the last transfer as partially_paid),
         exact payments, and overpayments (excess becomes a completed top-up credit
         to the payer).
+
+        ``caps_to_outstanding`` is for a human-confirmed payment: the
+        amount may not exceed what is still owed, because a surplus would
+        manufacture credit from an assertion rather than a receipt.
+        Bank webhooks keep the default (a real overpayment is possible).
 
         Args:
             batch_id: The settlement batch ID
@@ -97,6 +108,17 @@ class SettlementFifoMixin:
 
         # Ensure fresh relationship data
         await self.session.refresh(batch, ["transfers"])
+
+        if caps_to_outstanding:
+            outstanding = sum(
+                transfer.remaining_amount
+                for transfer in batch.transfers
+                if transfer.status in ("pending", "progressing", "partially_paid")
+            )
+            if amount > outstanding:
+                raise ValueError(
+                    f"Payment exceeds the outstanding amount ({outstanding})"
+                )
 
         batch.paid_amount += amount
         now = now_utc()

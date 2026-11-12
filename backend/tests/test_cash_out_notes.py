@@ -233,6 +233,7 @@ async def test_delete_note_as_author(db_session: AsyncSession):
         note_id=note.id,
         requester_member_id=author.id,
         is_admin=False,
+        cash_out_id=cash_out.id,
     )
 
     # Verify
@@ -292,6 +293,7 @@ async def test_delete_note_as_admin(db_session: AsyncSession):
         note_id=note.id,
         requester_member_id=admin.id,
         is_admin=True,
+        cash_out_id=cash_out.id,
     )
 
     # Verify
@@ -352,6 +354,7 @@ async def test_delete_note_not_author_raises(db_session: AsyncSession):
             note_id=note.id,
             requester_member_id=other_member.id,
             is_admin=False,
+            cash_out_id=cash_out.id,
         )
 
     # Verify note still exists
@@ -369,4 +372,54 @@ async def test_delete_note_not_found(db_session: AsyncSession):
             note_id=uuid.uuid4(),
             requester_member_id=uuid.uuid4(),
             is_admin=False,
+            cash_out_id=uuid.uuid4(),
         )
+
+
+@pytest.mark.asyncio
+async def test_attachment_must_be_http(db_session: AsyncSession):
+    """A note attachment is rendered as a link; only http(s) may pass.
+
+    `javascript:` and `data:` URLs turn an attachment into a phishing page
+    inside the member's sheet.
+    """
+    tenant = Tenant(id=uuid.uuid4(), name="Attach", invite_code="att1")
+    db_session.add(tenant)
+    member = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Author", balance=0
+    )
+    db_session.add(member)
+    cash_out = CashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        created_by=member.id,
+        paid_by=member.id,
+        title="Court",
+        category="booking",
+        total_amount=10_000,
+        status="closed",
+    )
+    db_session.add(cash_out)
+    await db_session.flush()
+    service = NotesService(db_session)
+
+    for bad in (
+        "javascript:alert(document.cookie)",
+        "data:text/html,<script>alert(1)</script>",
+        "file:///etc/passwd",
+    ):
+        with pytest.raises(ValueError, match="http"):
+            await service.add_note(
+                cash_out_id=cash_out.id,
+                author_member_id=member.id,
+                content="look",
+                attachment_url=bad,
+            )
+
+    note = await service.add_note(
+        cash_out_id=cash_out.id,
+        author_member_id=member.id,
+        content="look",
+        attachment_url="https://example.com/receipt.pdf",
+    )
+    assert note.attachment_url == "https://example.com/receipt.pdf"

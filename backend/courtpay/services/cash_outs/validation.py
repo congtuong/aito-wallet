@@ -7,6 +7,7 @@ the split configuration and the reported shares.
 import uuid
 from sqlalchemy import select
 from courtpay.models.tenant_member import TenantMember
+from courtpay.shared.money import MAX_LINE_QUANTITY, assert_amount_within_limits
 
 
 class CashOutValidationMixin:
@@ -120,6 +121,15 @@ class CashOutValidationMixin:
             raise ValueError("Line item discount_amount cannot be negative")
         if discount_amount > subtotal_amount:
             raise ValueError("Line item discount_amount cannot exceed line subtotal")
+        # The ledger stores int4; an out-of-range value would surface as a
+        # driver error (500) instead of a validation message.
+        if quantity > MAX_LINE_QUANTITY:
+            raise ValueError(
+                f"Line item quantity ({quantity:,}) exceeds the maximum of "
+                f"{MAX_LINE_QUANTITY:,}"
+            )
+        assert_amount_within_limits(unit_price, label="Line item unit_price")
+        assert_amount_within_limits(subtotal_amount, label="Line item subtotal")
 
     def _validate_split_configuration(self, item: dict) -> None:
         participant_keys = self._split_participant_keys(item)

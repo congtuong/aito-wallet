@@ -217,3 +217,314 @@ async def test_close_notification_without_bank_config_has_no_qr(db_session):
     notif = (await db_session.execute(stmt)).scalar_one()
     assert "qr_payload" not in notif.notif_metadata
     assert "share_amount" in notif.notif_metadata
+
+
+def _three_line_items(paid_by, *debtors):
+    """Three separate charges shared by the same group."""
+    return [
+        {
+            "description": description,
+            "quantity": 1,
+            "unit_price": 90000,
+            "discount_amount": 0,
+            "participant_ids": [paid_by, *debtors],
+        }
+        for description in ("Court", "Shuttles", "Water")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_close_notifies_debtor_once_for_multi_line_bill(db_session):
+    """A three-line bill notifies each debtor once, not once per line item.
+
+    Debt is created per split, so the close used to send one Telegram message
+    per line item — three "Khoản nợ mới cần tất toán" DMs, each with a larger
+    running total, for a single expense.
+    """
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    other = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+    await _make_member(db_session, tenant_id, other, "Other")
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=_three_line_items(paid_by, debtor, other),
+    )
+    await _approve_to_close(service, cash_out)
+
+    stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.member_id == debtor,
+        Notification.type == "debt_transfer_created",
+    )
+    assert list((await db_session.execute(stmt)).scalars().all()) == []
+
+    closed_stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.member_id == debtor,
+        Notification.type == "cash_out_closed",
+    )
+    closed = list((await db_session.execute(closed_stmt)).scalars().all())
+    assert len(closed) == 1
+    assert closed[0].notif_metadata["share_amount"] == 90000
+
+    # The batches the close reconciles stay silent: the payer (creditor) is
+    # never told what each debtor owes.
+    settlement_stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.type == "settlement_created",
+    )
+    assert list((await db_session.execute(settlement_stmt)).scalars().all()) == []
+
+
+@pytest.mark.asyncio
+async def test_payer_handover_notifies_each_debtor_once(db_session):
+    """Handing a closed bill to a new payer sends one debt DM per debtor."""
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    other = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+    await _make_member(db_session, tenant_id, other, "Other")
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=_three_line_items(paid_by, debtor, other),
+    )
+    await _approve_to_close(service, cash_out)
+
+    await service.transfer_ownership(cash_out.id, paid_by, debtor)
+
+    stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.type == "debt_transfer_created",
+    )
+    rows = list((await db_session.execute(stmt)).scalars().all())
+    per_member: dict = {}
+    for row in rows:
+        per_member.setdefault(row.member_id, []).append(row)
+    # Both remaining debtors were told once each — not once per line item.
+    assert set(per_member) == {paid_by, other}
+    assert all(len(v) == 1 for v in per_member.values())
+
+
+@pytest.mark.asyncio
+async def test_cosmetic_edit_of_closed_bill_skips_debt_notification(db_session):
+    """Renaming a closed bill re-syncs transfers silently.
+
+    The edit form always submits the line items, so a title fix rebuilds the
+    splits and re-creates the settlement transfers. That must not tell anyone
+    they owe a "new" debt that is identical to the old one.
+    """
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    other = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+    await _make_member(db_session, tenant_id, other, "Other")
+
+    service = CashOutService(db_session)
+    line_items = _three_line_items(paid_by, debtor, other)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=line_items,
+    )
+    await _approve_to_close(service, cash_out)
+
+    await service.update(
+        cash_out.id,
+        actor_member_id=paid_by,
+        title="Court booking (fixed)",
+        line_items_data=line_items,
+    )
+
+    debt_stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.type == "debt_transfer_created",
+    )
+    closed_stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.type == "cash_out_closed",
+    )
+    assert list((await db_session.execute(debt_stmt)).scalars().all()) == []
+    assert len(list((await db_session.execute(closed_stmt)).scalars().all())) == 2
+
+
+@pytest.mark.asyncio
+async def test_ownership_transfer_to_same_payer_skips_debt_notification(db_session):
+    """Handing a bill back to its current payer changes nothing and says nothing."""
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    other = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+    await _make_member(db_session, tenant_id, other, "Other")
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=_three_line_items(paid_by, debtor, other),
+    )
+    await _approve_to_close(service, cash_out)
+
+    await service.transfer_ownership(cash_out.id, paid_by, paid_by)
+
+    stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.type == "debt_transfer_created",
+    )
+    assert list((await db_session.execute(stmt)).scalars().all()) == []
+
+
+@pytest.mark.asyncio
+async def test_cosmetic_edit_keeps_the_settlement_batch_payable(db_session):
+    """A silent edit must still re-point the batch at the replacement debt.
+
+    The edit form re-submits identical line items, so the sync withdraws the
+    old transfers and creates new ones. If the batch kept pointing at the
+    withdrawn rows, a payment against it would count as an overpayment (credit
+    for the debtor) while the replacement debt stayed open.
+    """
+    from courtpay.models.settlement import SettlementBatch
+    from courtpay.models.transfer import Transfer
+    from courtpay.services.settlements.service import SettlementService
+
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+
+    service = CashOutService(db_session)
+    line_items = [
+        {
+            "description": "Court",
+            "quantity": 1,
+            "unit_price": 90_000,
+            "discount_amount": 0,
+            "participant_ids": [paid_by, debtor],
+        }
+    ]
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=line_items,
+    )
+    await _approve_to_close(service, cash_out)
+
+    # The debtor asks to settle: that is the one moment the payer is told.
+    settlements = SettlementService(db_session)
+    batch = await settlements.get_or_create_batch(
+        tenant_id=tenant_id,
+        from_member_id=debtor,
+        to_member_id=paid_by,
+        created_by=debtor,
+    )
+    notified = list(
+        (
+            await db_session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == tenant_id,
+                    Notification.type == "settlement_created",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [(row.member_id, row.notif_metadata["batch_id"]) for row in notified] == [
+        (paid_by, str(batch.id))
+    ]
+
+    # Cosmetic edit: title changes, splits are re-submitted unchanged.
+    await service.update(
+        cash_out.id,
+        actor_member_id=paid_by,
+        title="Court booking (fixed)",
+        line_items_data=line_items,
+    )
+
+    # The re-sync is bookkeeping: the creditor hears nothing about it.
+    notifications_after = list(
+        (
+            await db_session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == tenant_id,
+                    Notification.type == "settlement_created",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(notifications_after) == 1
+
+    live_debts = list(
+        (
+            await db_session.execute(
+                select(Transfer).where(
+                    Transfer.tenant_id == tenant_id,
+                    Transfer.from_member_id == debtor,
+                    Transfer.status.in_(("pending", "progressing", "partially_paid")),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(live_debts) == 1
+
+    # The batch now tracks the replacement debt, not the withdrawn rows.
+    reconciled = await db_session.get(SettlementBatch, batch.id)
+    await db_session.refresh(reconciled)
+    assert reconciled.total_amount == 45_000
+    assert reconciled.transfer_count == 1
+
+    paid = await settlements.apply_payment(
+        batch.id, 45_000, caps_to_outstanding=True
+    )
+
+    assert paid.paid_amount == 45_000
+    assert paid.status == "paid"
+    # No overpayment credit was minted for the debtor.
+    credits = list(
+        (
+            await db_session.execute(
+                select(Transfer).where(
+                    Transfer.tenant_id == tenant_id,
+                    Transfer.to_member_id == debtor,
+                    Transfer.from_member_id.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert credits == []

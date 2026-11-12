@@ -61,11 +61,22 @@ class MemberMergeMixin:
         source_id: uuid.UUID,
         target_id: uuid.UUID,
         actor_id: uuid.UUID | None = None,
+        actor_role: str | None = None,
     ) -> TenantMember:
-        """Move the source's history into the target and archive the source."""
-        source, target = await self._load_merge_pair(
-            tenant_id, source_id, target_id
-        )
+        """Move the source's history into the target and archive the source.
+
+        The merge carries the stronger role onto the survivor, so merging a
+        row that holds owner access is an ownership grant: only an owner may
+        do it. Otherwise an admin could fold the owner into a ghost they
+        control and inherit the tenant.
+        """
+        source, target = await self._load_merge_pair(tenant_id, source_id, target_id)
+        if actor_role is not None and actor_role != "owner":
+            if source.role in ("owner", "tenant_admin") or target.role in (
+                "owner",
+                "tenant_admin",
+            ):
+                raise ValueError("Only an owner can merge a member with owner access")
         account = self._merge_account_and_role(source, target)
         phone_moved = await self._move_phone(tenant_id, source, target)
         email_moved = await self._move_email(tenant_id, source, target)

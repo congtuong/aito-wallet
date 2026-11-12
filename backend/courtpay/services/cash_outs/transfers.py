@@ -86,14 +86,21 @@ class CashOutTransfersMixin:
         ):
             raise ValueError(message)
 
-    def _has_completed_transfer(self, existing_transfers: list) -> bool:
-        """Return whether any settlement transfer has already completed."""
-        return any(transfer.status == "completed" for transfer in existing_transfers)
+    async def _sync_settlement_transfers(
+        self, cash_out: CashOut, *, notify_debtors: bool = False
+    ) -> None:
+        """Rebuild the settlement transfers of a cash out.
 
-    async def _sync_settlement_transfers(self, cash_out: CashOut) -> None:
+        ``notify_debtors`` sends one debt notification per debtor. It defaults
+        to False because the close path already tells every debtor what they
+        owe (``cash_out_closed``): notifying per split made a three-line bill
+        send three Telegram messages about the same expense.
+        """
         from courtpay.tasks.queue import ArqQueue
 
-        transfer_service = new_transfer_service(self.session, queue=ArqQueue())
+        transfer_service = new_transfer_service(
+            self.session, queue=ArqQueue(), cache=self.cache
+        )
         existing_transfers = await SqlTransferReads(self.session).list_for_cash_out(
             cash_out.id
         )
@@ -116,9 +123,14 @@ class CashOutTransfersMixin:
                 if split.member_id == cash_out.paid_by:
                     # Cancel any existing pending transfer for this split
                     # (member is now the payer, so they shouldn't owe money)
-                    self._cancel_transfer_for_payer_split(
-                        transfers_by_split.get(split.id)
-                    )
+                    self._cancel_unowed_transfer(transfers_by_split.get(split.id))
+                    continue
+                if split.share_amount <= 0:
+                    # Nothing is owed on this split: rounding can leave a
+                    # participant at zero (2 VND across five people). The
+                    # transfer service rejects non-positive amounts, so a
+                    # transfer here would block the cash-out from closing.
+                    self._cancel_unowed_transfer(transfers_by_split.get(split.id))
                     continue
 
                 active_split_ids.add(split.id)
@@ -131,6 +143,48 @@ class CashOutTransfersMixin:
                 )
 
         await self.session.flush()
+
+        # Re-point every debtor's batch at the transfers that now exist, then
+        # (optionally) tell them once. The refresh is unconditional: a batch
+        # left pointing at withdrawn transfers makes the next payment look like
+        # an overpayment.
+        await self._sync_debtor_batches(
+            cash_out, transfer_service, notify=notify_debtors
+        )
+
+    async def _sync_debtor_batches(
+        self, cash_out: CashOut, transfer_service, *, notify: bool
+    ) -> None:
+        """Reconcile each debtor's batch, and tell them once when asked.
+
+        Debt is created per split, so notifying inside the creation loop sent
+        one message per line item — with a batch total that grew between
+        messages. One message, using the debtor's aggregate share, is the
+        truthful version.
+        """
+        shares = {
+            row["member_id"]: row["share_amount"]
+            for row in self.get_member_shares(cash_out)
+        }
+        for member_id, share in shares.items():
+            if member_id == cash_out.paid_by or share <= 0:
+                continue
+            if not notify:
+                await transfer_service.refresh_settlement_batch(
+                    tenant_id=cash_out.tenant_id,
+                    from_id=member_id,
+                    to_id=cash_out.paid_by,
+                    created_by=cash_out.created_by,
+                )
+                continue
+            await transfer_service.notify_debtor_batch_settlement(
+                tenant_id=cash_out.tenant_id,
+                from_id=member_id,
+                to_id=cash_out.paid_by,
+                transfer_amount=share,
+                transfer_desc=f"Settlement for {cash_out.title}",
+                created_by=cash_out.created_by,
+            )
 
     def _collect_current_split_ids(self, cash_out: CashOut) -> set[uuid.UUID]:
         """Collect the ids of every split currently on the cash out."""
@@ -159,8 +213,12 @@ class CashOutTransfersMixin:
                 transfers_by_split[transfer.split_id] = transfer
         return transfers_by_split
 
-    def _cancel_transfer_for_payer_split(self, existing_transfer) -> None:
-        """Cancel the transfer of a split whose member is now the payer."""
+    def _cancel_unowed_transfer(self, existing_transfer) -> None:
+        """Cancel the transfer of a split that owes nothing.
+
+        Either the member is now the payer, or rounding left them a zero share
+        on a bill smaller than the group.
+        """
         if existing_transfer and existing_transfer.status in (
             "pending",
             "progressing",
@@ -232,4 +290,7 @@ class CashOutTransfersMixin:
             source="manual",
             split_id=split.id,
             recalculate_balances=False,
+            # One debtor notification per sync, not one per split.
+            log_creation=False,
+            notify_debtor=False,
         )

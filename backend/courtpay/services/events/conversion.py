@@ -58,8 +58,19 @@ async def _build_event_detail(
 async def _load_convertible_event(
     db: AsyncSession, event_id: uuid.UUID, requester_member: TenantMember
 ) -> Event:
-    """Load the event and assert it exists and may be converted by the requester."""
-    stmt = select(Event).where(Event.id == event_id).options(selectinload(Event.votes))
+    """Load the event and assert it exists and may be converted by the requester.
+
+    The row is locked for the rest of the transaction: two hosts converting
+    the same event at once would otherwise each create an expense and only
+    one link would survive. The second caller waits here, then sees the
+    converted status and is refused.
+    """
+    stmt = (
+        select(Event)
+        .where(Event.id == event_id)
+        .options(selectinload(Event.votes))
+        .with_for_update()
+    )
     event = (await db.execute(stmt)).scalar_one_or_none()
     if not event or event.tenant_id != requester_member.tenant_id:
         raise HTTPException(
@@ -114,6 +125,11 @@ def _validate_custom_split(payload: EventConvertRequest, voter_keys: set[str]) -
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="custom_amounts keys must match voter member IDs exactly",
         )
+    if any(amount < 0 for amount in payload.custom_amounts.values()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="custom_amounts must not be negative",
+        )
     total = sum(payload.custom_amounts.values())
     if total != payload.total_amount:
         diff = payload.total_amount - total
@@ -140,6 +156,11 @@ def _validate_percentage_split(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="percentages keys must match voter member IDs exactly",
+        )
+    if any(pct < 0 for pct in payload.percentages.values()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="percentages must not be negative",
         )
     total_pct = sum(payload.percentages.values())
     if total_pct != 100:
@@ -245,22 +266,31 @@ async def convert_to_cash_out(
     """
     event = await _load_convertible_event(db, event_id, requester_member)
 
-    voter_ids = sorted({v.voter_member_id for v in event.votes})
-    if payload.split_type != "host_pays_all" and not voter_ids:
+    # Only an affirmative RSVP puts a member in the expense. A "no" is a
+    # decline, not an attendance: charging it would bill people who said
+    # they are not coming.
+    attendee_ids = sorted(
+        {
+            vote.voter_member_id
+            for vote in event.votes
+            if (vote.vote_kind or "yes") == "yes"
+        }
+    )
+    if payload.split_type != "host_pays_all" and not attendee_ids:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="No voters found — cannot convert with non-host split",
+            detail="No attending members — cannot convert with non-host split",
         )
 
     await _validate_paid_by_member(db, event, payload)
-    _validate_split_math(payload, voter_ids)
+    _validate_split_math(payload, attendee_ids)
 
     (
         participant_ids,
         line_split_type,
         custom_amounts,
         percentages,
-    ) = _resolve_split_parameters(payload, voter_ids)
+    ) = _resolve_split_parameters(payload, attendee_ids)
 
     line_items_data = _build_line_items_data(
         payload,

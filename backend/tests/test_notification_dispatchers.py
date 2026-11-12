@@ -263,3 +263,153 @@ def test_cash_out_approval_content_uses_approval_copy_and_expense_link():
     assert content.deep_link == (
         f"https://app.courtpay.test/t/{notif.tenant_id}/share/expenses"
     )
+
+# --- Telegram HTML escaping --------------------------------------------------
+
+
+def test_telegram_render_escapes_user_controlled_text():
+    """A crafted name/title must not inject HTML into another member's DM.
+
+    The DM is sent with ``parse_mode=HTML``; the title, the message and the
+    member's name all come from user input.
+    """
+    from courtpay.services.notifications.dispatchers import (
+        BankDetails,
+        NotificationContent,
+    )
+
+    content = NotificationContent(
+        title='<a href="https://evil.example">Court fee</a>',
+        message="<b>pay now</b>",
+        share_amount=None,
+        bank=BankDetails(None, None, None, None),
+        deep_link="https://app.example/t/1/debts?x=1&y=2",
+        cta_label='Open <script>',
+        amount_label="amount",
+    )
+
+    text = TelegramDispatcher._render_text(content, '<i>Mallory</i>')
+
+    assert '<a href="https://evil.example">' not in text
+    assert '&lt;a href=' in text
+    assert '&lt;b&gt;pay now&lt;/b&gt;' in text
+    assert '&lt;i&gt;Mallory&lt;/i&gt;' in text
+    # Our own markup survives, and the href keeps its query string.
+    assert text.startswith("<b>🔔 ")
+    assert 'href="https://app.example/t/1/debts?x=1&amp;y=2"' in text
+    assert "&lt;script&gt;" in text
+
+
+def test_telegram_render_escapes_bank_details():
+    """Bank config is admin-editable and rendered as HTML."""
+    from courtpay.services.notifications.dispatchers import (
+        BankDetails,
+        NotificationContent,
+    )
+
+    content = NotificationContent(
+        title="T",
+        message="M",
+        share_amount=None,
+        bank=BankDetails(
+            bank_name="<b>VCB</b>",
+            bank_bin="970436",
+            bank_account_number="0123",
+            bank_account_name='<a href="x">An</a>',
+        ),
+        deep_link="",
+        cta_label="",
+        amount_label="amount",
+    )
+
+    text = TelegramDispatcher._render_text(content, "An")
+
+    assert "<b>VCB</b>" not in text
+    assert "&lt;b&gt;VCB&lt;/b&gt;" in text
+    assert "&lt;a href=&quot;x&quot;&gt;An&lt;/a&gt;" in text
+
+
+# --- Deep links and CTAs -----------------------------------------------------
+
+
+def _notification_with_link(type_: str = "cash_out_created", **overrides):
+    """A row whose producer wrote the exact frontend path in metadata."""
+    tenant_id = uuid.uuid4()
+    data = dict(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        member_id=uuid.uuid4(),
+        type=type_,
+        title="Hóa đơn mới",
+        message="Bạn đã tạo hóa đơn 'Court'.",
+        notif_metadata={
+            "deep_link": f"/t/{tenant_id}/finance?cashOut=42&tab=activity"
+        },
+        is_read=False,
+        delivery_status={},
+    )
+    data.update(overrides)
+    return Notification(**data), tenant_id
+
+
+def test_metadata_deep_link_reaches_the_rendered_message():
+    """Producers write the exact path; ignoring it pointed the button at /debts."""
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    notification, tenant_id = _notification_with_link()
+    content = NotificationContent.from_notification(
+        notification, deep_link_path="/debts"
+    )
+
+    expected = (
+        f"http://localhost:3000/t/{tenant_id}/finance?cashOut=42&tab=activity"
+    )
+    assert content.deep_link == expected
+    assert content.cta_label == "Thanh toán ngay"
+
+    text = TelegramDispatcher._render_text(content, "An")
+    assert f'href="{expected.replace("&", "&amp;")}"' in text
+
+
+def test_email_body_carries_the_same_link():
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    notification, tenant_id = _notification_with_link()
+    content = NotificationContent.from_notification(
+        notification, deep_link_path="/debts"
+    )
+
+    html = EmailDispatcher._render_html("An", content)
+    plain = EmailDispatcher._render_plain("An", content)
+    expected = f"http://localhost:3000/t/{tenant_id}/finance?cashOut=42&tab=activity"
+
+    assert expected.replace("&", "&amp;") in html
+    assert expected in plain
+
+
+def test_approval_notification_keeps_its_own_cta():
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    notification, tenant_id = _notification_with_link(
+        type_="cash_out_approval",
+        notif_metadata={"deep_link_path": "/finance?cashOut=1"},
+    )
+
+    content = NotificationContent.from_notification(
+        notification, deep_link_path="/debts"
+    )
+
+    assert content.cta_label == "Mở CourtPay để xác nhận"
+    assert content.deep_link.endswith(f"/t/{tenant_id}/finance?cashOut=1")
+
+
+def test_metadata_deep_link_is_never_double_prefixed():
+    """Producers write site-root paths; `/t/<id>/…` must not gain another `/t/`."""
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    notification, tenant_id = _notification_with_link()
+    content = NotificationContent.from_notification(
+        notification, deep_link_path="/debts"
+    )
+
+    assert content.deep_link.count(f"/t/{tenant_id}") == 1

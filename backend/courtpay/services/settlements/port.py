@@ -43,6 +43,22 @@ async def get_or_create_batch(
     )
 
 
+async def reconcile_pending_batch(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    from_member_id: uuid.UUID,
+    to_member_id: uuid.UUID,
+) -> Any:
+    """Re-point an existing pending batch at the live transfers (never creates)."""
+    service = new_settlement_service(session)
+    return await service.reconcile_pending_batch(
+        tenant_id=tenant_id,
+        from_member_id=from_member_id,
+        to_member_id=to_member_id,
+    )
+
+
 async def apply_payment(
     session: AsyncSession,
     batch_id: uuid.UUID,

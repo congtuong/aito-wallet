@@ -51,9 +51,10 @@ class SettlementBatch(Base, BaseMixin):
         ForeignKey("tenant_members.id"), nullable=True
     )
 
-    @property
-    def remaining_amount(self) -> int:
-        return self.total_amount - self.paid_amount
+    # ``total_amount`` holds what is *still* outstanding: the batch re-sums it
+    # on every partial payment, so ``total_amount - paid_amount`` was never the
+    # remainder. The routes derive the remainder from the linked transfers
+    # (``_batch_remaining_amount``); nothing reads a property for it.
 
     # Relationships
     # The member targets are strings, not imports: importing

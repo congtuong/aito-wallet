@@ -110,7 +110,6 @@ async def test_a_member_keeps_the_phone_they_were_added_with(
         name="Alex",
         phone=LOCAL_PHONE,
         role="member",
-        user_id=None,
     )
 
     assert member.phone
@@ -129,7 +128,6 @@ async def test_two_members_of_one_tenant_cannot_share_a_phone(
         name="Alex",
         phone=LOCAL_PHONE,
         role="member",
-        user_id=None,
     )
 
     with pytest.raises(ValueError, match="Phone"):
@@ -138,7 +136,6 @@ async def test_two_members_of_one_tenant_cannot_share_a_phone(
             name="Alex Two",
             phone=LOCAL_PHONE,
             role="member",
-            user_id=None,
         )
 
 

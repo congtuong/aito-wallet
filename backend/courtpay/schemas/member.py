@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, field_validator, model_validator
 
 from courtpay.schemas.phone import PhoneStr
 
@@ -9,10 +10,11 @@ from courtpay.schemas.phone import PhoneStr
 class MemberCreate(BaseModel):
     """Admin-initiated member creation.
 
-    ``user_id`` links the row to an existing account. When it is omitted
-    the member is a *ghost*: it authenticates with a PIN, and the
+    The row is always a *ghost*: it authenticates with a PIN, and the
     plaintext PIN is returned once in the response so the admin can hand
-    it over out of band.
+    it over out of band. The row links to an account only when that person
+    proves the phone/email themselves (registration merges the ghost), so
+    an admin can never attach someone else's account to their tenant.
     """
 
     name: str
@@ -21,8 +23,12 @@ class MemberCreate(BaseModel):
     # tried when an account joins and the ghost rows are matched.
     phone: PhoneStr = None
     email: EmailStr | None = None
-    role: str = "member"
-    user_id: uuid.UUID | None = None
+    role: Literal["member", "admin", "owner", "tenant_admin", "guest"] = "member"
+
+    # ``user_id`` was removed: accepting it let a tenant admin bind an
+    # arbitrary existing account and then issue that member's PIN. Reject
+    # it loudly instead of silently ignoring it.
+    model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
     def _needs_a_contact(self) -> "MemberCreate":
@@ -63,7 +69,9 @@ class MemberMeResponse(BaseModel):
     email: str | None = None
     phone: str | None = None
     role: str
-    pin_hash: str | None = None
+    # Whether a sign-in PIN is set. The hash itself never leaves the
+    # server: a six-digit PIN's bcrypt hash is crackable offline.
+    has_pin: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -91,11 +99,10 @@ class MemberResponse(BaseModel):
     role: str
     joined_at: datetime
     archived_at: datetime | None = None
-    # PIN auth state — populated only for rows that have a PIN set
-    # (ghosts + real-user rows opted into alternate auth). Never
-    # exposed in plaintext; this is just a marker so the UI can
-    # surface a "PIN login" hint next to the member.
-    pin_hash: str | None = None
+    # PIN auth state — true for rows that have a PIN set (ghosts +
+    # real-user rows opted into alternate auth). Only the flag leaves the
+    # server; the hash stays in the database.
+    has_pin: bool = False
 
     model_config = {"from_attributes": True}
 

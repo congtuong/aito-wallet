@@ -1054,7 +1054,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
           </DialogHeader>
           <MyPinForm
             tenantId={tenantId}
-            hasPin={Boolean(member.pin_hash)}
+            hasPin={Boolean(member.has_pin)}
             onChanged={refresh}
           />
         </DialogContent>

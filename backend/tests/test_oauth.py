@@ -454,6 +454,13 @@ async def test_oauth_callback_exchanges_code_and_returns_302(
     assert "refresh_token=" in set_cookie
     assert "oauth_state=" in set_cookie  # deleted cookie: Max-Age=0
 
+    # The handoff cookies are short-lived so a token does not linger in
+    # document.cookie after /oauth-callback consumed it.
+    for cookie in response.headers.get_list("set-cookie"):
+        if cookie.startswith(("token=", "refresh_token=")):
+            assert "Max-Age=120" in cookie
+            assert "samesite=lax" in cookie.lower()
+
 
 @pytest.mark.asyncio
 async def test_oauth_callback_share_context_propagates_through_join(

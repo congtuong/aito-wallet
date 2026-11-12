@@ -42,9 +42,9 @@ export function SettingsGroupView(props: SettingsSectionProps) {
   const canManageTenantPin =
     currentTenantMember?.role === "owner" ||
     currentTenantMember?.role === "admin";
-  // The caller's own row carries the PIN marker: `pin_hash` is non-null
+  // The caller's own row carries the PIN marker: `has_pin` is true
   // exactly when the member has a PIN set.
-  const hasMyPin = currentTenantMember?.pin_hash != null;
+  const hasMyPin = Boolean(currentTenantMember?.has_pin);
 
   return (
     <>

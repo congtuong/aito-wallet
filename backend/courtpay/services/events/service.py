@@ -159,6 +159,7 @@ class EventService:
         joined_stmt = select(EventVote.event_id).where(
             EventVote.event_id.in_(event_ids),
             EventVote.voter_member_id == viewer_member_id,
+            EventVote.vote_kind == "yes",
         )
         joined_event_ids = {
             row[0] for row in (await self.session.execute(joined_stmt)).all()

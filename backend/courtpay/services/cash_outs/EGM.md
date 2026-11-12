@@ -100,6 +100,11 @@ split strategies and the port the recurring flow reads through.
 - Closing a cash-out creates settlement transfers and updates balances;
   cancelling or reopening reverses them.
 - Enqueues notifications through the outbox (`../notifications/EGM.md`).
+  Closing notifies each debtor exactly once (`cash_out_closed`, with their
+  share and QR) — the per-split settlement transfers do **not** notify, so a
+  three-line bill is one message, not three. An edit that changes what people
+  owe sends one `debt_transfer_created` per debtor; a cosmetic edit (title,
+  notes) or a re-submit with identical terms sends nothing.
 - Writes `activity_logs` rows for the cash-out actions.
 
 ## Verification

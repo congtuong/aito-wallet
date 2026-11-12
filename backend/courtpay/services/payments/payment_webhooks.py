@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from courtpay.models.payment import PaymentWebhook
+from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
 from courtpay.services.payments.bankqr import (
@@ -58,6 +59,41 @@ def _parse_settlement_content_id(parsed_payment) -> uuid.UUID | None:
 
 class PaymentWebhooksMixin:
     """The payment webhooks."""
+
+    async def _receiver_may_attest(
+        self,
+        *,
+        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        creditor_member_id: uuid.UUID,
+    ) -> bool:
+        """Whether *user_id* may turn this delivery into a settled record.
+
+        The provider secret proves which merchant account was configured —
+        not whose ledger the money belongs to. A delivery may only be
+        applied when the webhook owner is the creditor of that debt (their
+        bank received the money), or an admin of the tenant that owns the
+        debt. Without this gate any account could settle a debt it shares
+        no relationship with, purely from a known transfer id.
+        """
+        rows = (
+            (
+                await self.db.execute(
+                    select(TenantMember).where(
+                        TenantMember.tenant_id == tenant_id,
+                        TenantMember.user_id == user_id,
+                        TenantMember.archived_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not rows:
+            return False
+        if any(member.id == creditor_member_id for member in rows):
+            return True
+        return any(member.role in ("admin", "owner", "tenant_admin") for member in rows)
 
     async def _verify_webhook(
         self,
@@ -152,14 +188,16 @@ class PaymentWebhooksMixin:
     ) -> PaymentWebhook:
         """Match a webhook against settlement batches then transfers."""
         # Try settlement match
-        settlement_batch = await self._find_matching_settlement_batch(parsed)
+        settlement_batch = await self._find_matching_settlement_batch(
+            parsed, user_id=webhook.user_id
+        )
         if settlement_batch is not None:
             return await self._apply_webhook_to_settlement_batch(
                 webhook, settlement_batch, parsed.amount
             )
 
         # Try transfer match
-        transfer = await self._find_matching_transfer(parsed)
+        transfer = await self._find_matching_transfer(parsed, user_id=webhook.user_id)
         if transfer is not None:
             return await self._apply_webhook_to_matched_transfer(
                 webhook, transfer, parsed.amount
@@ -198,7 +236,7 @@ class PaymentWebhooksMixin:
         parsed = self.parser.parse(payload)
 
         # 3. Try to resolve tenant_id from content
-        tenant_id = await self._resolve_tenant_from_content(parsed)
+        tenant_id = await self._resolve_tenant_from_content(parsed, user_id=user_id)
 
         # 4. Insert once. The provider retries and replays deliveries, and
         #    two of them can arrive at the same time: the unique index is the
@@ -323,6 +361,8 @@ class PaymentWebhooksMixin:
     async def _find_matching_transfer(
         self,
         parsed_payment,
+        *,
+        user_id: uuid.UUID | None = None,
     ) -> Transfer | None:
         transfer_id = _parse_transfer_content_id(parsed_payment)
         if transfer_id is None:
@@ -332,7 +372,16 @@ class PaymentWebhooksMixin:
         if not transfer:
             return None
 
-        if transfer.status not in ["pending", "progressing"]:
+        # ``partially_paid`` stays matchable: a second bank installment for
+        # the same reference is a normal follow-up payment, not a replay.
+        if transfer.status not in ["pending", "progressing", "partially_paid"]:
+            return None
+
+        if user_id is not None and not await self._receiver_may_attest(
+            user_id=user_id,
+            tenant_id=transfer.tenant_id,
+            creditor_member_id=transfer.to_member_id,
+        ):
             return None
 
         return transfer
@@ -340,6 +389,8 @@ class PaymentWebhooksMixin:
     async def _find_matching_settlement_batch(
         self,
         parsed_payment,
+        *,
+        user_id: uuid.UUID | None = None,
     ):
         """Find a pending settlement batch matching the STL content in webhook."""
         from courtpay.models.settlement import SettlementBatch
@@ -353,6 +404,13 @@ class PaymentWebhooksMixin:
             return None
 
         if batch.status != "pending":
+            return None
+
+        if user_id is not None and not await self._receiver_may_attest(
+            user_id=user_id,
+            tenant_id=batch.tenant_id,
+            creditor_member_id=batch.to_member_id,
+        ):
             return None
 
         return batch

@@ -105,7 +105,13 @@ class CashOutApprovalMixin:
         cash_out_id: uuid.UUID,
         actor_member_id: uuid.UUID | None = None,
     ) -> CashOut:
-        """Close a cash out. Pending rows need a majority or an admin."""
+        """Close a cash out. Pending rows need a majority or an admin.
+
+        The row is locked first, exactly like ``cast_vote``: two admins
+        closing the same pending cash-out at once must not both finalize it
+        and create a second set of settlement transfers.
+        """
+        await self._lock_cash_out(cash_out_id)
         cash_out = await self._get_with_details(cash_out_id)
         if cash_out is None:
             raise ValueError(f"Cash out {cash_out_id} not found")
@@ -166,6 +172,7 @@ class CashOutApprovalMixin:
         )
 
         await self._enqueue_closed_notifications(cash_out)
+        await self._clear_tenant_cache(cash_out.tenant_id)
         return cash_out
 
     async def _cancel_pending(
@@ -195,6 +202,7 @@ class CashOutApprovalMixin:
             cash_out.id,
             {"via": "rejection"},
         )
+        await self._clear_tenant_cache(cash_out.tenant_id)
         return cash_out
 
     async def _enqueue_approval_notifications(self, cash_out: CashOut) -> None:
@@ -241,8 +249,7 @@ class CashOutApprovalMixin:
                 type="cash_out_approval",
                 title=f"Xác nhận hóa đơn: {cash_out.title}",
                 message=(
-                    f"Hóa đơn '{cash_out.title}' cần bạn xác nhận "
-                    f"phần {share:,} VND."
+                    f"Hóa đơn '{cash_out.title}' cần bạn xác nhận phần {share:,} VND."
                 ),
                 notif_metadata={
                     "cash_out_id": str(cash_out.id),

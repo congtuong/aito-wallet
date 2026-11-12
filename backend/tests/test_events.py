@@ -487,3 +487,50 @@ class TestServiceUnitChecks:
         with pytest.raises(HTTPException) as exc:
             await svc.delete(event_id=event.id, requester_member=other)
         assert exc.value.status_code == 403
+
+
+class TestConvertSplitValidation:
+    """Negative split inputs must 422, not reach the split arithmetic."""
+
+    @staticmethod
+    def _payload(**overrides):
+        from courtpay.schemas.event import EventConvertRequest
+
+        data = {
+            "paid_by_member_id": uuid.uuid4(),
+            "total_amount": 100_000,
+            "split_type": "custom",
+        }
+        data.update(overrides)
+        return EventConvertRequest(**data)
+
+    def test_negative_custom_amounts_are_rejected(self):
+        from fastapi import HTTPException
+
+        from courtpay.services.events.conversion import _validate_split_math
+
+        voter_ids = [uuid.uuid4(), uuid.uuid4()]
+        payload = self._payload(
+            custom_amounts={str(voter_ids[0]): 150_000, str(voter_ids[1]): -50_000}
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            _validate_split_math(payload, voter_ids)
+        assert exc.value.status_code == 422
+        assert "negative" in exc.value.detail
+
+    def test_negative_percentages_are_rejected(self):
+        from fastapi import HTTPException
+
+        from courtpay.services.events.conversion import _validate_split_math
+
+        voter_ids = [uuid.uuid4(), uuid.uuid4()]
+        payload = self._payload(
+            split_type="percentage",
+            percentages={str(voter_ids[0]): 150, str(voter_ids[1]): -50},
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            _validate_split_math(payload, voter_ids)
+        assert exc.value.status_code == 422
+        assert "negative" in exc.value.detail

@@ -85,6 +85,29 @@ async def setup_base_tables(url: str):
     print("Base tables created.")
 
 
+async def apply_schema_invariants(url: str):
+    """Apply the PostgreSQL objects that live outside the ORM metadata.
+
+    ``create_all`` builds tables but not the partial unique index that keeps
+    one pending settlement batch per pair, nor the notification trigger. A
+    fresh database would otherwise claim (via ``stamp head``) to be fully
+    migrated while missing both.
+    """
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from courtpay.schema_invariants import invariant_statements
+
+    print("Applying schema invariants (indexes/triggers)...")
+    engine = create_async_engine(url)
+    try:
+        async with engine.begin() as conn:
+            for statement in invariant_statements():
+                await conn.execute(text(statement))
+    finally:
+        await engine.dispose()
+    print("Schema invariants applied.")
+
+
 async def _is_fresh_db(url: str) -> bool:
     """Check if the database is fresh (no alembic_version table)."""
     from sqlalchemy.ext.asyncio import create_async_engine
@@ -128,6 +151,9 @@ if __name__ == "__main__":
             print("Fresh database detected — creating tables and stamping...")
             asyncio.run(setup_base_tables(db_url))
             run_migrations("stamp")
+            # `stamp` records the revision without executing it, so the raw
+            # DDL owned by migrations 029/033 has to be applied explicitly.
+            asyncio.run(apply_schema_invariants(db_url))
         else:
             print("Existing database detected — running alembic upgrade head...")
             run_migrations("upgrade")

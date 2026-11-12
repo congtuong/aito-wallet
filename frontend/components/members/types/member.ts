@@ -33,7 +33,8 @@ export interface MemberMeResponse {
   email?: string | null
   phone?: string | null
   role: string
-  pin_hash?: string | null
+  /** Whether a sign-in PIN is set — the hash never leaves the server. */
+  has_pin?: boolean
 }
 
 export interface MemberResponse {
@@ -54,7 +55,12 @@ export interface MemberResponse {
   archived_at?: string | null
   /** Optional reason captured at archive time. */
   archived_reason?: string | null
-  /** Marker — non-null when the member has a PIN configured (ghost or
-   *  real-user alternate auth). Never contains the plaintext hash. */
-  pin_hash?: string | null
+  /** True when the member has a PIN configured (ghost or real-user
+   *  alternate auth). The hash itself never leaves the server. */
+  has_pin?: boolean
 }
+
+/** The caller themselves — id and role are all the create forms need to
+ *  preselect a payer or gate an action. Sourced from `members/me`, so it
+ *  works even when the caller is not on the first members page. */
+export type MemberIdentity = Pick<MemberResponse, 'id' | 'role'>

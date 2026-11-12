@@ -104,6 +104,32 @@ class SettlementBatchesMixin:
             current_total=current_total,
         )
 
+    async def reconcile_pending_batch(
+        self,
+        tenant_id: uuid.UUID,
+        from_member_id: uuid.UUID,
+        to_member_id: uuid.UUID,
+    ) -> SettlementBatch | None:
+        """Re-point the pair's *existing* pending batch at the live transfers.
+
+        Bookkeeping only: never creates a batch and never notifies. A batch
+        left linking withdrawn transfers would make the next payment look like
+        an overpayment (credit out of nothing) while the replacement debt
+        stayed open, so callers that rebuild transfers must reconcile. The
+        batch itself is only created when somebody actually asks to settle —
+        that request is also the only moment the creditor is told.
+        """
+        existing = await self._find_pending_batch(
+            tenant_id, from_member_id, to_member_id
+        )
+        if existing is None:
+            return None
+        current_transfers = await self._get_pending_transfers(
+            tenant_id, from_member_id, to_member_id
+        )
+        current_ids = {t.id for t in current_transfers}
+        return await self._update_existing_batch(existing, current_ids)
+
     async def _update_existing_batch(
         self,
         existing: SettlementBatch,
@@ -168,6 +194,13 @@ class SettlementBatchesMixin:
         current_total: int,
     ) -> SettlementBatch:
         """Create a pending batch, link its transfers and notify the creditor."""
+        if bank_config_id is not None:
+            from courtpay.models.bank_config import BankConfig
+
+            config = await self.session.get(BankConfig, bank_config_id)
+            if config is None or config.tenant_id != tenant_id:
+                raise ValueError("Bank configuration not found")
+
         batch = SettlementBatch(
             tenant_id=tenant_id,
             from_member_id=from_member_id,
@@ -202,6 +235,16 @@ class SettlementBatchesMixin:
 
         # Refresh to load relationship
         await self.session.refresh(batch)
+
+        await log_activity(
+            self.session,
+            tenant_id,
+            created_by,
+            "created",
+            "settlement",
+            batch.id,
+            {"amount": current_total, "transfers": len(current_transfers)},
+        )
 
         # Notify creditor that a settlement was created
         await self._notify_batch_created(batch, tenant_id, to_member_id)
@@ -397,8 +440,21 @@ class SettlementBatchesMixin:
         self.session.add(credit)
 
     async def _get_pending_batch(self, batch_id: uuid.UUID) -> SettlementBatch:
-        """Fetch the batch to pay and ensure it is still pending."""
-        batch = await self.session.get(SettlementBatch, batch_id)
+        """Fetch the batch to pay and ensure it is still pending.
+
+        The row is locked for the rest of the transaction: two bank
+        deliveries (or a delivery and a manual confirmation) arriving at
+        once must not both read the same ``paid_amount`` and overwrite each
+        other, which would lose a payment or duplicate the overpayment
+        credit.
+        """
+        batch = (
+            await self.session.execute(
+                select(SettlementBatch)
+                .where(SettlementBatch.id == batch_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
         if batch is None:
             raise ValueError("Batch not found")
 

@@ -182,11 +182,15 @@ class AuthService:
         except Exception:
             raise ValueError("Invalid refresh token")
 
+        # A PIN session must stay a PIN session: refreshing it may not
+        # widen a one-membership credential into an account-wide one.
+        if payload.get("ghost"):
+            return await self._refresh_member_session(payload, refresh_token)
+
         user = await self._repository.get_by_id(user_id)
         if user is None:
-            # Ghost session — ``sub`` is the member id, so there is no user
-            # row to describe. The member's auth version stands in for the
-            # user's password version: a PIN rotation kills the session.
+            # Pre-claim ghost token (legacy): ``sub`` is the member id, so
+            # there is no user row to describe.
             return await self._refresh_ghost(payload, refresh_token, user_id)
         if password_version_from_payload(payload) != user.password_version:
             raise ValueError("Invalid refresh token")
@@ -203,6 +207,75 @@ class AuthService:
             ),
             "refresh_token": create_token(
                 str(user.id),
+                minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
+                token_type="refresh",
+                extra_payload=extra_payload,
+            ),
+        }
+
+    async def _refresh_member_session(
+        self, payload: dict, refresh_token: str
+    ) -> dict[str, str]:
+        """Re-mint a PIN session with the same tenant/member scope.
+
+        Used for both ghost rows and linked accounts: the refreshed pair
+        keeps ``ghost``, ``tenant_id``, ``member_id`` and the member's
+        auth version, so a stolen PIN never becomes a full account
+        session and a PIN rotation still invalidates the pair.
+        """
+        from courtpay.models.tenant_member import TenantMember
+
+        raw_member_id = payload.get("member_id")
+        if not raw_member_id:
+            raise ValueError("Invalid refresh token")
+        try:
+            member_uuid = uuid.UUID(str(raw_member_id))
+        except ValueError:
+            raise ValueError("Invalid refresh token")
+
+        member = await SQLAlchemyRepository(TenantMember, self._db).get_by_id(
+            member_uuid
+        )
+        if member is None or member.archived_at is not None:
+            raise ValueError("Invalid refresh token")
+        if member.auth_version != payload.get("member_auth_version", 0):
+            raise ValueError("Invalid refresh token")
+        # A linked member's token names its own account in ``sub``; anything
+        # else is a forged pairing.
+        if member.user_id is not None and str(member.user_id) != str(
+            payload.get("sub")
+        ):
+            raise ValueError("Invalid refresh token")
+
+        # A linked row must carry the account's *live* password version: the
+        # tenant path compares it on every request, so minting 0 would break
+        # the refreshed session for anyone who ever changed a password.
+        password_version = 0
+        if member.user_id is not None:
+            user = await self._repository.get_by_id(member.user_id)
+            if user is None:
+                raise ValueError("Invalid refresh token")
+            password_version = user.password_version
+
+        revoke_refresh_token(refresh_token)
+
+        extra_payload = {
+            "tenant_id": str(member.tenant_id),
+            "member_id": str(member.id),
+            "member_auth_version": member.auth_version,
+            "password_version": password_version,
+            "ghost": True,
+        }
+        subject = str(member.user_id) if member.user_id else str(member.id)
+        return {
+            "access_token": create_token(
+                subject,
+                minutes=settings.GHOST_JWT_EXPIRE_MINUTES,
+                token_type="access",
+                extra_payload=extra_payload,
+            ),
+            "refresh_token": create_token(
+                subject,
                 minutes=settings.REFRESH_TOKEN_EXPIRE_MINUTES,
                 token_type="refresh",
                 extra_payload=extra_payload,
@@ -257,6 +330,11 @@ class AuthService:
             user_id = uuid.UUID(payload["sub"])
         except Exception:
             raise ValueError("Invalid token")
+
+        if payload.get("ghost"):
+            # PIN sessions are member-scoped; account routes need the
+            # password/OAuth session.
+            raise ValueError("Member session is not an account session")
 
         user = await self._repository.get_by_id(user_id)
         if user is None:

@@ -47,6 +47,7 @@ async def create_payment(
             payment_data.member_id,
             payment_data.amount,
             payment_data.description,
+            created_by=admin.id,
         )
     except ValueError as e:
         # The member is not a live member of this tenant, the amount is
@@ -65,13 +66,17 @@ async def list_payments(
     status: str | None = None,
     member_id: uuid.UUID | None = None,
 ):
+    # A member's deposits are theirs: non-admins are scoped to their own row,
+    # whatever ``member_id`` they pass. Admins may filter on any member.
+    is_admin = current_member.role in ("admin", "owner", "tenant_admin")
+    scoped_member_id = member_id if is_admin else current_member.id
     payments, total = await service.list_payments(
         tenant_id,
         page=params.page,
         page_size=params.page_size,
         source=source,
         status=status,
-        member_id=member_id,
+        member_id=scoped_member_id,
     )
     return PaginatedResponse.create(
         items=[PaymentResponse.model_validate(p) for p in payments],

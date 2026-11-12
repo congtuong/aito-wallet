@@ -36,6 +36,10 @@ class InvalidPinError(PinResetError):
     """The PIN is not six digits."""
 
 
+class LinkedAccountPinError(PinResetError):
+    """The member has a real account; an admin may not issue its PIN."""
+
+
 class PinResetService:
     def __init__(self, db: AsyncSession, cache: CacheService | None = None):
         self.db = db
@@ -75,6 +79,7 @@ class PinResetService:
         actor_member_id: uuid.UUID,
         actor_user_id: uuid.UUID | None = None,
         action: str = "pin_set",
+        allow_linked_account: bool = False,
     ) -> None:
         """Set the member's PIN to *pin*.
 
@@ -82,6 +87,11 @@ class PinResetService:
         they type their phone number and this PIN to sign in. Setting it
         for the first time gives a member who has no account a way in;
         setting it again replaces the old one.
+
+        A member that is linked to a real account may only set their own
+        PIN through the self-service route (``allow_linked_account``).
+        An admin issuing a PIN to a linked row would otherwise hand
+        themselves a credential for someone else's account.
 
         The row's ``auth_version`` is bumped, so any session minted
         against the old PIN stops working — a changed PIN must not leave
@@ -93,6 +103,12 @@ class PinResetService:
         member = await self.member_repo.get_by_id(member_id)
         if member is None or member.tenant_id != tenant_id:
             raise MemberNotFoundError("Member not found")
+        if member.archived_at is not None:
+            raise MemberNotFoundError("Member not found")
+        if member.user_id is not None and not allow_linked_account:
+            raise LinkedAccountPinError(
+                "This member has an account; only they can set their PIN"
+            )
 
         member.pin_hash = hash_password(pin)
         member.pin_disabled_at = None

@@ -4,14 +4,6 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
-class TransferCreate(BaseModel):
-    from_member_id: uuid.UUID
-    to_member_id: uuid.UUID
-    amount: int
-    description: str | None = None
-    split_id: uuid.UUID | None = None
-
-
 class TransferUpdate(BaseModel):
     """Partial update of a manual transfer.
 

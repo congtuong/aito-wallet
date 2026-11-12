@@ -40,7 +40,13 @@ class NotificationService:
             select(Notification, Tenant.name.label("tenant_name"))
             .join(TenantMember, Notification.member_id == TenantMember.id)
             .join(Tenant, Notification.tenant_id == Tenant.id)
-            .where(TenantMember.user_id == user_id)
+            .where(
+                TenantMember.user_id == user_id,
+                # The recipient must belong to the notification's own
+                # tenant: a row addressed to a member of another tenant is
+                # injection, not a message for this user.
+                Notification.tenant_id == TenantMember.tenant_id,
+            )
         )
         if unread_only:
             stmt = stmt.where(Notification.is_read.is_(False))

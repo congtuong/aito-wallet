@@ -70,7 +70,6 @@ def _assert_valid_transfer_status(status: str) -> None:
         "partially_paid",
         "completed",
         "cancelled",
-        "expired",
     }:
         raise ValueError(f"Invalid transfer status: {status}")
 

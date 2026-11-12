@@ -102,11 +102,21 @@ async def get_session_context(
     Ghost JWT (``sub=member_id``, ``tenant_id``, ``member_auth_version``)
     → ``member`` is set. The token's tenant claim must match the member's
     tenant and the member's auth version must still be current.
+
+    A linked member who signed in with their group PIN also carries
+    ``ghost=True`` with ``sub=user_id``; they are resolved as a *member*
+    session, never as the account, so a shared six-digit PIN cannot reach
+    account-wide surfaces.
     """
     from courtpay.services.auth.ghost_login import verify_member_auth_version
 
     payload = _verified_token_payload(credentials)
     sub_uuid = _session_subject_uuid(payload)
+
+    if payload.get("ghost"):
+        member = await _ghost_session_member(payload, sub_uuid, db)
+        await _enforce_member_auth_version(verify_member_auth_version, payload, db)
+        return SessionContext(user=None, member=member, payload=payload)
 
     user = await SQLAlchemyRepository(User, db).get_by_id(sub_uuid)
     if user is not None:
@@ -116,11 +126,42 @@ async def get_session_context(
     member = await SQLAlchemyRepository(TenantMember, db).get_by_id(sub_uuid)
     if member is None:
         raise unauthorized("Invalid token")
+    if member.archived_at is not None:
+        raise unauthorized("Member is no longer active")
 
     _assert_member_token_tenant(payload, member)
     await _enforce_member_auth_version(verify_member_auth_version, payload, db)
 
     return SessionContext(user=None, member=member, payload=payload)
+
+
+async def _ghost_session_member(
+    payload: dict,
+    sub_uuid: uuid.UUID,
+    db: AsyncSession,
+) -> TenantMember:
+    """The member a ``ghost`` token acts as, checked against the live row.
+
+    ``member_id`` is authoritative when present: linked members carry
+    ``sub=user_id`` (so the account keeps its identity) while the PIN
+    session itself is scoped to one membership.
+    """
+    raw_member_id = payload.get("member_id")
+    member_uuid = sub_uuid
+    if raw_member_id:
+        try:
+            member_uuid = uuid.UUID(str(raw_member_id))
+        except ValueError:
+            raise unauthorized("Invalid token payload")
+
+    member = await SQLAlchemyRepository(TenantMember, db).get_by_id(member_uuid)
+    if member is None:
+        raise unauthorized("Invalid token")
+    if member.archived_at is not None:
+        raise unauthorized("Member is no longer active")
+
+    _assert_member_token_tenant(payload, member)
+    return member
 
 
 async def get_current_user(
@@ -132,6 +173,12 @@ async def get_current_user(
         payload = verify_token(credentials.credentials)
     except Exception:
         raise unauthorized("Invalid token")
+
+    if payload.get("ghost"):
+        # A group PIN (or a linked member's PIN) proves one membership,
+        # never the account itself. Account-wide routes must use the
+        # password/OAuth session.
+        raise unauthorized("Member session is not an account session")
 
     user_id = payload.get("sub")
     if not user_id:
@@ -195,8 +242,14 @@ async def _resolve_member_for_user(
     tenant_id: uuid.UUID,
     user: User,
 ) -> TenantMember:
-    """Find the caller's member row in *tenant_id* from their user row."""
-    members = await member_repo.get_all(tenant_id=tenant_id, user_id=user.id)
+    """Find the caller's active member row in *tenant_id* from their user row.
+
+    Archived rows are excluded: removing a member has to end their access,
+    not just hide them from the roster.
+    """
+    members = await member_repo.get_all(
+        tenant_id=tenant_id, user_id=user.id, archived_at=None
+    )
     if not members:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -216,6 +269,11 @@ async def _resolve_member_for_ghost(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Not a member of this tenant",
+        )
+    if member.archived_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Member is no longer active",
         )
     return member
 

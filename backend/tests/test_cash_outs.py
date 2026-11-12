@@ -787,10 +787,15 @@ class TestCashOutService:
             assert transfer.from_member_id == matching_split.member_id
             assert transfer.to_member_id == john.id
 
-    async def test_edit_closed_cash_out_syncs_pending_transfers_with_split_id(
+    async def test_editing_a_closed_cash_out_returns_it_to_approval(
         self, db_session: AsyncSession
     ):
-        """Test that editing a closed cash out syncs pending transfers with split_id."""
+        """Editing what people owe re-opens approval and withdraws the debt.
+
+        A closed cash-out has already issued its settlement transfers. New
+        terms must be voted on again — the payer cannot unilaterally change
+        an amount (or add a participant) and keep the old consent.
+        """
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
@@ -838,17 +843,25 @@ class TestCashOutService:
             ],
         )
 
-        # Get updated transfers
-        updated_transfers = await transfer_service.list_for_cash_out(cash_out.id)
-        # Only count pending transfers (cancelled ones should not be considered)
-        pending_transfers = [t for t in updated_transfers if t.status == "pending"]
-        assert len(pending_transfers) == 2
+        # The old debts are withdrawn and the cash-out waits for fresh votes.
+        updated = await service.update(
+            cash_out.id,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 450000,  # Increased from 300000
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
 
-        # Transfers should be updated with new amounts
-        for transfer in pending_transfers:
-            assert transfer.amount == 150000  # 450000 / 3
-            assert transfer.status == "pending"
-            assert transfer.split_id is not None
+        assert updated.status == "pending_approval"
+        assert updated.closed_at is None
+
+        updated_transfers = await transfer_service.list_for_cash_out(cash_out.id)
+        assert [t for t in updated_transfers if t.status == "pending"] == []
+        assert all(t.status == "cancelled" for t in updated_transfers)
 
     async def test_completed_transfers_not_modified_when_splits_change(
         self, db_session: AsyncSession
@@ -922,10 +935,14 @@ class TestCashOutService:
         await db_session.refresh(bob_transfer)
         assert bob_transfer.amount == 100000
 
-    async def test_paid_by_change_updates_pending_transfers_to_member_id(
+    async def test_paid_by_change_requires_fresh_approval(
         self, db_session: AsyncSession
     ):
-        """Test that changing paid_by updates pending transfers' to_member_id."""
+        """Changing the payer on a closed cash-out withdraws the old debts.
+
+        The new payer is a different creditor for the same money, so the
+        participants have to approve the new terms before anyone owes it.
+        """
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
@@ -963,19 +980,19 @@ class TestCashOutService:
             assert transfer.to_member_id == john.id
 
         # Change paid_by to jane
-        await service.update(cash_out.id, paid_by=jane.id)
+        updated = await service.update(cash_out.id, paid_by=jane.id)
 
-        # Get updated transfers - they should now go to jane
+        assert updated.status == "pending_approval"
+        # The old debts to john are withdrawn; nothing is owed until the
+        # participants approve the change.
         transfers = await transfer_service.list_for_cash_out(cash_out.id)
-        pending_transfers = [t for t in transfers if t.status == "pending"]
-        assert len(pending_transfers) == 2
-        for transfer in pending_transfers:
-            assert transfer.to_member_id == jane.id
+        assert [t for t in transfers if t.status == "pending"] == []
+        assert all(t.status == "cancelled" for t in transfers)
 
-    async def test_split_deletion_cancels_linked_transfer(
+    async def test_split_deletion_withdraws_debts_and_reopens(
         self, db_session: AsyncSession
     ):
-        """Test that deleting a split cancels the linked transfer."""
+        """Removing a participant withdraws the debts and re-opens approval."""
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
@@ -1015,7 +1032,7 @@ class TestCashOutService:
         bob_split_id = bob_transfer.split_id
 
         # Edit cash out to remove bob from participants
-        await service.update(
+        updated = await service.update(
             cash_out.id,
             line_items_data=[
                 {
@@ -1027,13 +1044,14 @@ class TestCashOutService:
             ],
         )
 
-        # Only jane's transfer should remain
+        # Every debt from the old terms is withdrawn and the cash-out goes
+        # back to approval: removing a participant is a new agreement.
+        assert updated.status == "pending_approval"
         updated_transfers = await transfer_service.list_for_cash_out(cash_out.id)
-        pending_transfers = [t for t in updated_transfers if t.status == "pending"]
-        assert len(pending_transfers) == 1
-        assert pending_transfers[0].from_member_id == jane.id
+        assert [t for t in updated_transfers if t.status == "pending"] == []
+        assert all(t.status == "cancelled" for t in updated_transfers)
 
-        # Bob's transfer should be cancelled
+        # Bob's transfer keeps its split_id for the audit trail.
         await db_session.refresh(bob_transfer)
         assert bob_transfer.status == "cancelled"
         assert bob_transfer.split_id == bob_split_id  # split_id remains

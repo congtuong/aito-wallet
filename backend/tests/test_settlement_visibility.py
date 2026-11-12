@@ -196,14 +196,33 @@ async def test_settlement_detail_allows_explicit_admin_tenant_scope(
 
 
 @pytest.mark.asyncio
-async def test_settlement_confirm_allows_debtor(async_client: AsyncClient, db_session, monkeypatch):
-    """Debtor can self-mark their own batch as paid (e.g., cash/outside-app)."""
+async def test_settlement_confirm_rejects_debtor(async_client: AsyncClient, db_session, monkeypatch):
+    """A debtor cannot mark their own debt paid.
+
+    Self-reporting is a claim, not evidence of receipt; only the creditor
+    (or an admin) may turn it into a settled record.
+    """
     seeded = await _seed_batch(async_client, db_session, monkeypatch)
     tenant_id = seeded["tenant"]["id"]
 
     response = await async_client.post(
         f"/api/tenants/{tenant_id}/settlements/{seeded['batch_id']}/confirm",
         headers={"Authorization": f"Bearer {seeded['debtor_token']}"},
+        json={"paid_amount": 100_000},
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_settlement_confirm_allows_creditor(async_client: AsyncClient, db_session, monkeypatch):
+    """The creditor records the money that arrived."""
+    seeded = await _seed_batch(async_client, db_session, monkeypatch)
+    tenant_id = seeded["tenant"]["id"]
+
+    response = await async_client.post(
+        f"/api/tenants/{tenant_id}/settlements/{seeded['batch_id']}/confirm",
+        headers={"Authorization": f"Bearer {seeded['creditor_token']}"},
         json={"paid_amount": 100_000},
     )
 

@@ -62,6 +62,23 @@ def _format_created_date(created_at) -> str:
     return ""
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_text(value) -> str:
+    """Neutralise a spreadsheet formula in a free-text cell.
+
+    ``csv.writer`` quotes a field but does not stop a leading ``=`` from
+    being evaluated when the file is opened in Excel or Sheets, so a member
+    could name an expense ``=HYPERLINK(...)`` and have the admin's
+    spreadsheet run it. A leading apostrophe keeps the text literal.
+    """
+    text = "" if value is None else str(value)
+    if text.startswith(_FORMULA_PREFIXES):
+        return "'" + text
+    return text
+
+
 async def _write_topup_rows(
     writer,
     db: AsyncSession,
@@ -81,10 +98,10 @@ async def _write_topup_rows(
             [
                 "Topup",
                 _format_created_date(transfer.created_at),
-                to_member.name,
-                transfer.settlement_method or "",
+                _csv_text(to_member.name),
+                _csv_text(transfer.settlement_method or ""),
                 transfer.amount,
-                transfer.description or "",
+                _csv_text(transfer.description or ""),
             ]
         )
 
@@ -107,10 +124,10 @@ async def _write_cash_out_rows(
             [
                 "CashOut",
                 _format_created_date(cash_out.created_at),
-                payer.name,
-                cash_out.created_by,
+                _csv_text(payer.name),
+                _csv_text(cash_out.created_by),
                 cash_out.total_amount,
-                f"{cash_out.title} ({cash_out.category})",
+                _csv_text(f"{cash_out.title} ({cash_out.category})"),
             ]
         )
 
@@ -137,9 +154,9 @@ async def _write_transfer_rows(
             [
                 "Transfer",
                 _format_created_date(transfer.created_at),
-                from_member.name,
-                to_member.name if to_member else "",
+                _csv_text(from_member.name),
+                _csv_text(to_member.name if to_member else ""),
                 transfer.amount,
-                transfer.description or "",
+                _csv_text(transfer.description or ""),
             ]
         )

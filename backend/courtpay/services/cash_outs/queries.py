@@ -12,6 +12,25 @@ from courtpay.models.tenant_member import TenantMember
 class CashOutQueriesMixin:
     """Reading cash-outs."""
 
+    @staticmethod
+    def can_view(cash_out: CashOut, member: TenantMember) -> bool:
+        """Whether *member* may read this cash out's detail.
+
+        Mirrors the list endpoint's participant scoping. Reading one
+        expense by id must not be a wider door than listing it: staff see
+        the tenant, everyone else sees what they created, paid for, or
+        share in.
+        """
+        if member.role in {"owner", "admin", "tenant_admin"}:
+            return True
+        if member.id in (cash_out.paid_by, cash_out.created_by):
+            return True
+        return any(
+            split.member_id == member.id
+            for line_item in cash_out.line_items
+            for split in line_item.splits
+        )
+
     async def get(self, cash_out_id: uuid.UUID) -> CashOut | None:
         """Get a cash out by ID."""
         stmt = select(CashOut).where(CashOut.id == cash_out_id)

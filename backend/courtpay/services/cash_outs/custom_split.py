@@ -15,6 +15,11 @@ class CustomSplit:
                 f"Custom split amounts must sum to total: expected {total_amount}, got {total_from_config}"
             )
 
+        # A negative share would credit one member at another's expense.
+        negative = sorted(pid for pid, amount in amounts.items() if amount < 0)
+        if negative:
+            raise ValueError(f"Custom split amounts must not be negative: {negative}")
+
         # Build result, defaulting to 0 for missing participants
         result: dict[str, int] = {}
         for pid in participant_ids:

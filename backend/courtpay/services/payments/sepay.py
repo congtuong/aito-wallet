@@ -1,5 +1,7 @@
 """SePay webhook parser implementation."""
 
+import hmac
+
 from courtpay.schemas.payment import ParsedPayment
 
 
@@ -69,9 +71,11 @@ class SePayParser:
         if not auth_header or not secret:
             return False
 
-        # SePay documentation says: "Authorization":"Apikey API_KEY_CUA_BAN"
+        # SePay documentation says: "Authorization":"Apikey API_KEY_CUA_BAN".
+        # Constant-time compare: a key must not be recoverable byte by byte from
+        # response timing.
         expected = f"Apikey {secret}"
-        return auth_header == expected
+        return hmac.compare_digest(str(auth_header), expected)
 
     def _extract_phone(self, content: str | None) -> str | None:
         """Extract phone number from content string.

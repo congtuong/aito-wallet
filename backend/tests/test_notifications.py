@@ -6,7 +6,7 @@ Phase 04: replaces legacy NotificationService tests. The new path:
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -14,6 +14,7 @@ from sqlalchemy import select
 from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.notifications.outbox import NotificationOutbox
+from courtpay.shared.time import now_utc
 
 
 @pytest.mark.asyncio
@@ -165,3 +166,58 @@ async def test_list_unread_filters(db_session):
     assert n1.id in ids
     assert n2.id not in ids
     assert n3.id in ids
+
+
+@pytest.mark.asyncio
+async def test_claim_pending_is_not_starved_by_terminal_rows(db_session):
+    """100 terminal rows followed by 1 pending row: the pending row is claimed."""
+    tenant_id = uuid.uuid4()
+    outbox = NotificationOutbox(db_session)
+
+    for _ in range(100):
+        terminal = await outbox.enqueue(
+            tenant_id=tenant_id, member_id=None, type="x", title="T", message="M",
+            notif_metadata=None, channels=("in_app",),
+        )
+        await outbox.mark_status(terminal, "in_app", "sent")
+
+    pending = await outbox.enqueue(
+        tenant_id=tenant_id, member_id=None, type="x", title="T", message="M",
+        notif_metadata=None, channels=("in_app",),
+    )
+
+    claimed = await outbox.claim_pending(limit=100)
+
+    assert [n.id for n in claimed] == [pending.id]
+
+
+@pytest.mark.asyncio
+async def test_claim_pending_skips_channels_until_next_retry_is_due(db_session):
+    """A pending channel whose backoff has not elapsed is not claimed."""
+    tenant_id = uuid.uuid4()
+    outbox = NotificationOutbox(db_session)
+    notif = await outbox.enqueue(
+        tenant_id=tenant_id, member_id=None, type="x", title="T", message="M",
+        notif_metadata=None, channels=("in_app",),
+    )
+
+    status = dict(notif.delivery_status)
+    entry = dict(status["in_app"])
+    entry["next_retry_at"] = (now_utc() + timedelta(minutes=5)).isoformat()
+    status["in_app"] = entry
+    notif.delivery_status = status
+    await db_session.flush()
+
+    assert await outbox.claim_pending(limit=10) == []
+
+    notif.delivery_status = {
+        **status,
+        "in_app": {
+            **entry,
+            "next_retry_at": (now_utc() - timedelta(seconds=1)).isoformat(),
+        },
+    }
+    await db_session.flush()
+
+    claimed = await outbox.claim_pending(limit=10)
+    assert [n.id for n in claimed] == [notif.id]

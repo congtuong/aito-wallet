@@ -93,6 +93,8 @@ class TransferService(
         settled_by_webhook_id: uuid.UUID | None = None,
         split_id: uuid.UUID | None = None,
         recalculate_balances: bool = True,
+        log_creation: bool = True,
+        notify_debtor: bool = True,
     ) -> Transfer:
         """
         Create a new transfer between members.
@@ -147,21 +149,25 @@ class TransferService(
         if recalculate_balances:
             await self._recalculate_transfer_balances(from_id, to_id, status)
 
-        # Only log if it's a P2P transfer, not a settlement or topup (those are logged in Payment/CashOut)
-        # Actually, let's log all manual creations
-        await self._log_transfer_created(
-            source, tenant_id, created_by, to_id, amount, description, transfer.id
-        )
+        # Manual creations are audited here. Transfers the cash-out flow
+        # generates pass ``log_creation=False``: their actor is the member who
+        # closed the expense, which the cash-out's own activity row records —
+        # logging them here would credit the expense creator instead.
+        if log_creation:
+            await self._log_transfer_created(
+                source, tenant_id, created_by, to_id, amount, description, transfer.id
+            )
 
-        await self._maybe_notify_debtor(
-            from_id,
-            status,
-            tenant_id=tenant_id,
-            to_id=to_id,
-            transfer_amount=amount,
-            transfer_desc=description,
-            created_by=created_by,
-        )
+        if notify_debtor:
+            await self._maybe_notify_debtor(
+                from_id,
+                status,
+                tenant_id=tenant_id,
+                to_id=to_id,
+                transfer_amount=amount,
+                transfer_desc=description,
+                created_by=created_by,
+            )
 
         await self._clear_tenant_cache(tenant_id)
 

@@ -4,6 +4,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut
+from courtpay.services.cache.service import CacheService
 from courtpay.services.cash_outs.approvals import CashOutApprovalMixin
 from courtpay.services.cash_outs.custom_split import CustomSplit
 from courtpay.services.cash_outs.equal_split import EqualSplit
@@ -45,7 +46,14 @@ class CashOutService(
         self,
         session: AsyncSession,
         queue: TaskQueue | None = None,
+        cache: CacheService | None = None,
     ):
         self.session = session
         self.queue = queue
+        self.cache = cache
         self.repo = SQLAlchemyRepository(CashOut, session)
+
+    async def _clear_tenant_cache(self, tenant_id) -> None:
+        """Invalidate the tenant's cached entries (debts and summaries)."""
+        if self.cache is not None:
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")

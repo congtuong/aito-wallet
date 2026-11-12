@@ -4,6 +4,7 @@
 """
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.constants import ChatType
 from telegram.ext import ContextTypes
 
 from courtpay_agents.telegram_bot.dependencies import deps
@@ -15,6 +16,17 @@ async def _link_with_token(update: Update, db, token: str) -> None:
     info = await verify_link_token(db, token)
     if not info:
         await update.message.reply_text("❌ Mã liên kết không hợp lệ hoặc đã hết hạn. Vui lòng lấy mã mới từ trang cài đặt.")
+        return
+
+    # The chat id stored here is where every notification goes. Linking from a
+    # group would make one member's debt messages land in front of everybody,
+    # so linking only happens in the bot's private chat.
+    chat = update.effective_chat
+    if chat is None or chat.type != ChatType.PRIVATE:
+        await update.message.reply_text(
+            "🔒 Để bảo mật, hãy mở chat riêng với bot rồi bấm lại link liên kết. "
+            "Thông báo nợ chỉ được gửi vào chat riêng."
+        )
         return
 
     user_id = info["user_id"]

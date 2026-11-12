@@ -7,6 +7,7 @@ worker can mark status and retry.
 """
 
 import uuid
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -413,3 +414,40 @@ def test_metadata_deep_link_is_never_double_prefixed():
     )
 
     assert content.deep_link.count(f"/t/{tenant_id}") == 1
+
+
+@pytest.mark.asyncio
+async def test_telegram_prepare_rejects_a_group_chat_link(db_session):
+    """A link pointing at a group would broadcast one member's debt to all."""
+    notif = await _make_notification(db_session, member_id=uuid.uuid4())
+    member = await db_session.get(TenantMember, notif.member_id)
+    assert member is None
+
+    user = User(
+        id=uuid.uuid4(), email="group@x.dev", password_hash="x", name="Group"
+    )
+    db_session.add(user)
+    await db_session.flush()
+    member = TenantMember(
+        id=notif.member_id,
+        tenant_id=notif.tenant_id,
+        user_id=user.id,
+        name="Group",
+        balance=0,
+        joined_at=datetime.now(),
+    )
+    db_session.add(member)
+    db_session.add(
+        TelegramLink(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            telegram_chat_id="-1001234567890",
+            telegram_user_id="tg-group",
+        )
+    )
+    await db_session.flush()
+
+    dispatcher = TelegramDispatcher(db_session)
+    with patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"):
+        with pytest.raises(RuntimeError, match="group chat"):
+            await dispatcher.prepare(notif)

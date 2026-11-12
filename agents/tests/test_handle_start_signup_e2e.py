@@ -33,12 +33,21 @@ def _make_update(user_id: int) -> MagicMock:
 
     update.effective_chat = MagicMock(spec=Chat)
     update.effective_chat.id = user_id
+    update.effective_chat.type = "private"
 
     update.message = MagicMock(spec=Message)
     update.message.message_id = 1
     update.message.date = datetime.now(timezone.utc)
     update.message.text = f"/start LINK_{user_id}"
     update.message.reply_text = AsyncMock()
+    return update
+
+
+def _make_group_update(user_id: int, chat_id: int) -> MagicMock:
+    """A /start issued inside a group chat."""
+    update = _make_update(user_id)
+    update.effective_chat.id = chat_id
+    update.effective_chat.type = "supergroup"
     return update
 
 
@@ -173,3 +182,58 @@ async def test_handle_start_replay_yields_invalid_token_reply(
         )
     ).scalars().all()
     assert len(links) == 1, "replay must NOT create a second TelegramLink row"
+
+
+@pytest.mark.asyncio
+async def test_start_in_group_chat_does_not_link(db_session, user_id, tenant_id):
+    """A /start issued in a group must not store the group as the DM chat.
+
+    The stored chat id is where every notification goes: a link made in a
+    group would show one member's debt to everybody in it.
+    """
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=user_id,
+        name="Smoke",
+        role="member",
+        balance=0,
+    )
+    db_session.add(member)
+
+    token_value = "E2E_TOKEN_GROUP"
+    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1)
+    db_session.add(
+        TelegramLinkToken(
+            token=token_value,
+            user_id=user_id,
+            tenant_id=tenant_id,
+            expires_at=expires_at,
+        )
+    )
+    await db_session.flush()
+
+    update = _make_group_update(user_id=8888, chat_id=-1001234567890)
+    ctx = _make_context(token_value)
+
+    with patch("courtpay_agents.database.get_db") as mock_get_db:
+
+        async def fake_gen():
+            yield db_session
+
+        mock_get_db.return_value = fake_gen()
+
+        await handle_start(update, ctx)
+
+    links = list(
+        (
+            await db_session.execute(
+                select(TelegramLink).where(TelegramLink.user_id == user_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert links == []
+    reply = str(update.message.reply_text.call_args).lower()
+    assert "chat riêng" in reply

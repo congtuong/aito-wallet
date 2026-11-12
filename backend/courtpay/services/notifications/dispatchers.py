@@ -310,7 +310,15 @@ class TelegramDispatcher(ExternalMemberDispatcher):
         link = (await self.session.execute(link_stmt)).scalar_one_or_none()
         if not link or not link.telegram_chat_id:
             raise RuntimeError(f"user {member.user_id} has no telegram link")
-        return TelegramTarget(chat_id=link.telegram_chat_id, member_name=member.name)
+        chat_id = str(link.telegram_chat_id)
+        # Group ids are negative. A link stored from a group chat would put
+        # this member's debt messages in front of the whole group; refuse it
+        # and let the member relink in a private chat.
+        if chat_id.startswith("-"):
+            raise RuntimeError(
+                f"telegram link for user {member.user_id} points at a group chat"
+            )
+        return TelegramTarget(chat_id=chat_id, member_name=member.name)
 
     async def deliver(self, notification: Notification, prepared: object) -> None:
         target = cast(TelegramTarget, prepared)

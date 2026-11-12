@@ -36,6 +36,11 @@ class RateLimiter:
     #: one window; the sweep keeps an attacker from turning this into a leak.
     MAX_BUCKETS = 10_000
 
+    #: One action cannot consume the whole map. A public endpoint that keys on
+    #: caller-supplied values (one fresh email per request) is bounded on its
+    #: own, so saturating it never starves login or password reset.
+    MAX_BUCKETS_PER_ACTION = 2_000
+
     def __init__(self) -> None:
         self._buckets: dict[tuple[str, str], _Bucket] = {}
         self._lock = Lock()
@@ -49,20 +54,30 @@ class RateLimiter:
         """Return True if the call is allowed (and record it); False if rate-limited."""
         with self._lock:
             now = time.monotonic()
-            if len(self._buckets) >= self.MAX_BUCKETS:
-                self._sweep(now)
-                if (action, key) not in self._buckets and (
-                    len(self._buckets) >= self.MAX_BUCKETS
-                ):
-                    # The map is saturated with live buckets. Refuse the new key
-                    # instead of allocating: fail closed, memory stays bounded.
-                    return False
+            if (action, key) not in self._buckets:
+                if self._action_bucket_count(action) >= self.MAX_BUCKETS_PER_ACTION:
+                    self._sweep(now)
+                    if (
+                        self._action_bucket_count(action)
+                        >= self.MAX_BUCKETS_PER_ACTION
+                    ):
+                        # This action has spent its share of the map: refuse the
+                        # new key instead of starving every other action.
+                        return False
+                if len(self._buckets) >= self.MAX_BUCKETS:
+                    self._sweep(now)
+                    if len(self._buckets) >= self.MAX_BUCKETS:
+                        return False
             self._evict(action, key, window_seconds, now)
             bucket = self._buckets[(action, key)]
             if len(bucket.events) >= limit:
                 return False
             bucket.events.append(now)
             return True
+
+    def _action_bucket_count(self, action: str) -> int:
+        """How many live keys one action currently holds."""
+        return sum(1 for bucket_action, _ in self._buckets if bucket_action == action)
 
     def _sweep(self, now: float) -> None:
         """Drop buckets that hold no live events (called only when full)."""
@@ -83,6 +98,22 @@ class RateLimiter:
 
 
 limiter = RateLimiter()
+
+
+#: Per-IP ceilings for the public code endpoints. The per-email buckets already
+#: bound one address; these stop an attacker rotating addresses from growing the
+#: map one email at a time.
+SEND_CODE_IP_LIMIT = 20
+RESEND_CODE_IP_LIMIT = 30
+CODE_IP_WINDOW = 3600
+
+
+def check_send_code_ip(ip: str) -> bool:
+    return limiter.check("send_code_ip", ip, SEND_CODE_IP_LIMIT, CODE_IP_WINDOW)
+
+
+def check_resend_code_ip(ip: str) -> bool:
+    return limiter.check("resend_code_ip", ip, RESEND_CODE_IP_LIMIT, CODE_IP_WINDOW)
 
 
 # `POST /api/auth/register/send-code` — bound verification-code issuance

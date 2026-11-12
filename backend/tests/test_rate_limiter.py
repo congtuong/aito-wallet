@@ -69,3 +69,65 @@ async def test_forgot_password_stops_allocating_buckets_after_the_ip_allowance(
     # 10 warm-up calls were allowed by the IP gate; each had its own email.
     assert buckets_before <= FORGOT_IP_LIMIT + 1
     assert FORGOT_EMAIL_LIMIT < FORGOT_IP_LIMIT
+
+
+def test_one_action_cannot_starve_another(monkeypatch):
+    """Saturating one action must not consume every other action's ability to
+    create a bucket."""
+    limiter.reset()
+    monkeypatch.setattr(RateLimiter, "MAX_BUCKETS_PER_ACTION", 2)
+
+    assert limiter.check("send_code", "a@example.com", 5, 60) is True
+    assert limiter.check("send_code", "b@example.com", 5, 60) is True
+    # The action is at its share: a fresh key is refused…
+    assert limiter.check("send_code", "c@example.com", 5, 60) is False
+    # …but an unrelated action still gets its own bucket.
+    assert limiter.check("login_ip", "203.0.113.7", 5, 60) is True
+
+
+@pytest.mark.asyncio
+async def test_saturated_signup_keys_do_not_block_login(client, monkeypatch):
+    """Public signup keys are attacker-controlled; filling them must not 429 an
+    unrelated login."""
+    limiter.reset()
+    monkeypatch.setattr(RateLimiter, "MAX_BUCKETS_PER_ACTION", 3)
+
+    for index in range(5):
+        await client.post(
+            "/api/auth/register/send-code",
+            json={"email": f"signup-{index}@example.com", "name": "Signup"},
+        )
+
+    blocked = await client.post(
+        "/api/auth/register/send-code",
+        json={"email": "signup-overflow@example.com", "name": "Signup"},
+    )
+    assert blocked.status_code == 429
+
+    login = await client.post(
+        "/api/auth/login",
+        json={"email": "someone@example.com", "password": "wrong-password"},
+    )
+    assert login.status_code == 401, login.text
+
+
+def test_send_code_ip_gate_short_circuits_before_the_email_bucket():
+    """Route order is `not check_send_code_ip(...) or not check_send_code(...)`;
+    an exhausted IP must never allocate a per-email bucket."""
+    from courtpay.middleware.register_rate_limit import (
+        SEND_CODE_IP_LIMIT,
+        check_send_code,
+        check_send_code_ip,
+    )
+
+    limiter.reset()
+    ip = "198.51.100.5"
+    for _ in range(SEND_CODE_IP_LIMIT):
+        assert check_send_code_ip(ip) is True
+    assert check_send_code_ip(ip) is False
+
+    limited = (not check_send_code_ip(ip)) or (
+        not check_send_code("fresh@example.com")
+    )
+    assert limited is True
+    assert ("send_code", "fresh@example.com") not in limiter._buckets  # noqa: SLF001

@@ -7,12 +7,18 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import status as http_status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.database import get_db
-from courtpay.middleware.register_rate_limit import check_resend_code, check_send_code
+from courtpay.shared.client_ip import resolve_client_ip
+from courtpay.middleware.register_rate_limit import (
+    check_resend_code,
+    check_resend_code_ip,
+    check_send_code,
+    check_send_code_ip,
+)
 from courtpay.models.user import User
 from courtpay.routers.auth_dependencies import (
     _issue_token_pair,
@@ -68,6 +74,7 @@ def _code_dispatch_response(status: CodeDispatchStatus) -> EmailDispatchResponse
 )
 async def send_register_code(
     data: SendCodeRequest,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Step 1 of two-step registration.
@@ -77,7 +84,10 @@ async def send_register_code(
     through ARQ. Always returns 202 — never leaks whether the email is
     already registered.
     """
-    if not check_send_code(data.email):
+    # IP first: once the caller is over it, a fresh email allocates nothing.
+    if not check_send_code_ip(resolve_client_ip(request)) or not check_send_code(
+        data.email
+    ):
         raise HTTPException(
             status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
             detail="rate_limited",
@@ -243,10 +253,13 @@ async def _apply_register_profile(
 )
 async def resend_register_code(
     data: ResendCodeRequest,
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Refresh code + TTL using the resend bucket (1/min)."""
-    if not check_resend_code(data.email):
+    if not check_resend_code_ip(resolve_client_ip(request)) or not check_resend_code(
+        data.email
+    ):
         raise HTTPException(
             status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
             detail="rate_limited",

@@ -1,13 +1,12 @@
 "use client";
 
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { toast } from "sonner";
 import { useLocale } from "@/components/members/context/locale-context";
-import { useAuth } from "@/components/cash-out/context/auth";
 import { E } from "@/lib/motion/tokens";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { memberApi, settlementApi, transferApi } from "@/lib/api";
 import {
   SettleBatchList,
@@ -54,7 +53,6 @@ function bulkCreateSuccessMessage(
 // Each panel is one screenful max; primary action lives in its own panel
 // header so the user always knows what to do next.
 export function SettleTab({ tenantId }: SettleTabProps) {
-  const { user } = useAuth();
   const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -87,7 +85,9 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       .then((data) => {
         if (!cancelled) setSummary(data);
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!cancelled) console.error(error);
+      });
     return () => {
       cancelled = true;
     };
@@ -95,15 +95,12 @@ export function SettleTab({ tenantId }: SettleTabProps) {
 
   useEffect(() => {
     memberApi
-      .list(tenantId, 1, 100)
-      .then((res) => setMembers(res.items))
+      .listAll(tenantId)
+      .then((res) => setMembers(res))
       .catch((err) => console.error(err));
   }, [tenantId]);
 
-  const currentMember = useMemo(
-    () => findCurrentTenantMember(members, user?.id),
-    [members, user?.id],
-  );
+  const currentMember = useCurrentTenantMember(tenantId);
 
   const refreshDebtPairs = useCallback(() => {
     settlementApi
@@ -261,6 +258,9 @@ export function SettleTab({ tenantId }: SettleTabProps) {
     refreshSettlementBatches();
     refreshDebtPairs();
     refreshSimplifiedDebts();
+    // The metric strip reads the cached debt summary; without this it kept
+    // showing the debt the user just paid (and inviting another payment).
+    refreshSummary();
   };
 
   return (

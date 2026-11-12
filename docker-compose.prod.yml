@@ -21,10 +21,13 @@ services:
     environment:
       POSTGRES_DB: badminton
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: password
+      # No default credential in production: set POSTGRES_PASSWORD in .env
+      # (the same value as DATABASE_URL). It is only read when the data
+      # volume is first initialised; an existing volume keeps its password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     # Expose 5432 on loopback only for local debugging (psql, pgAdmin, etc.)
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - ~/data/db:/var/lib/postgresql/data
     healthcheck:
@@ -132,11 +135,14 @@ services:
     # No ports exposed, accessible via nginx
     env_file: .env
     environment:
-      - DATABASE_URL=postgresql+asyncpg://app:password@db:5432/badminton
+      # DATABASE_URL comes from .env (like backend/worker/mcp). Do not
+      # hardcode it here: a literal password silently overrides the real
+      # one and the service fails to authenticate.
       - JWT_SECRET=${JWT_SECRET}
       - MCP_URL=http://mcp:8002/mcp
       - MCP_API_KEY=${MCP_API_KEY}
       - QDRANT_URL=http://qdrant:6333
+      - SYSTEM_ENCRYPTION_KEY=${SYSTEM_ENCRYPTION_KEY}
     depends_on:
       db:
         condition: service_healthy

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { paymentApi, transferApi } from "@/lib/api";
 import type { MemberResponse } from "@/components/members/types/member";
@@ -11,7 +11,8 @@ import type { TransferResponse } from "@/components/transactions/types/transfer"
 // request review / delete) plus a shared `isProcessing` flag and confirmation
 // helper. Extracted from the finance page to keep page.tsx thin.
 export interface FinanceActions {
-  isProcessing: string | null;
+  /** Whether this row's request is in flight — one flag per row, not one slot. */
+  isProcessing: (transferId: string) => boolean;
   approve: (transferId: string) => Promise<void>;
   reject: (transferId: string) => Promise<void>;
   requestReview: (transferId: string) => Promise<void>;
@@ -33,15 +34,24 @@ export function useFinanceActions({
   refresh,
   t,
 }: UseFinanceActionsArgs): FinanceActions {
-  const [isProcessing, setIsProcessing] = useState<string | null>(null);
+  const inFlightRef = useRef<Set<string>>(new Set());
+  const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
+
+  const isProcessing = useCallback((id: string) => inFlight.has(id), [inFlight]);
 
   const runWithGuard = useCallback(
     async (id: string, fn: () => Promise<void>) => {
-      setIsProcessing(id);
+      // Approving row A then B used to leave A's button live again once A
+      // finished, because a single id slot was shared. Track each row and
+      // refuse a second request for a row that is already running.
+      if (inFlightRef.current.has(id)) return;
+      inFlightRef.current.add(id);
+      setInFlight(new Set(inFlightRef.current));
       try {
         await fn();
       } finally {
-        setIsProcessing(null);
+        inFlightRef.current.delete(id);
+        setInFlight(new Set(inFlightRef.current));
       }
     },
     [],
@@ -117,7 +127,13 @@ export function useFinanceActions({
     [tenantId, transfers, payments, refresh, runWithGuard, t],
   );
 
-  return { isProcessing, approve, reject, requestReview, remove };
+  return {
+    isProcessing,
+    approve,
+    reject,
+    requestReview,
+    remove,
+  };
 }
 
 // Pure helpers — kept here so the page can pass them into tabState without

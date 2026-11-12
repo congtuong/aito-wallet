@@ -2,7 +2,7 @@
 
 ## Overview
 
-The shared React hooks used by more than one feature: a stale-while-revalidate fetch primitive, the active-tenant resolver, the dashboard data aggregator, the finance action handlers, the notification list state, the month-scoped event query, and the two GSAP animation hooks.
+The shared React hooks used by more than one feature: a stale-while-revalidate fetch primitive, the active-tenant resolver, the dashboard data aggregator, the finance action handlers, the notification list state, the caller's own membership, the month-scoped event query, and the GSAP animation hooks.
 
 Hooks that only one feature uses belong to that feature (for example `components/events/hooks/`, `components/finance/hooks/`). Everything here follows the `use-*.ts` naming convention and returns data rather than rendering.
 
@@ -11,6 +11,7 @@ Hooks that only one feature uses belong to that feature (for example `components
 - `useCachedFetch<T>(url: string | null, opts?: { initial?, skip?, onSuccess? }): { data, isLoading, error, refresh }` — SWR-style fetch against a raw URL (`use-cached-fetch.ts`).
 - `clearCachedFetch(url: string)` — drops one entry from the shared cache (`use-cached-fetch.ts`).
 - `useCurrentTenant(): { urlTenantId?, storedTenantId?, tenantId? }` — resolves the active tenant from URL plus storage (`use-current-tenant.ts`).
+- `useCurrentTenantMember(tenantId?): MemberResponse | null` — the caller's own membership row, resolved through `members/me` (never from a member-list page) then fetched for its balance fields (`use-current-tenant-member.ts`). Use it for permission gates and "my position" figures.
 - `useTenantDashboardData(tenantId: string | undefined): TenantDashboardData` — aggregates tenant, members, cash-outs, transfers, report and debt summaries, and upcoming recurring cash-outs (`use-tenant-dashboard-data.ts`).
 - `useFinanceActions({ tenantId, transfers, payments, refresh, t }): FinanceActions` — the per-transfer approve / reject / request-review / delete handlers (`use-finance-actions.ts`).
 - `FinanceActions` — `{ isProcessing, approve, reject, requestReview, remove }` (`use-finance-actions.ts`).

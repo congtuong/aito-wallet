@@ -169,3 +169,43 @@ async def test_create_charges_two_slots_through_a_custom_split(db_session):
     assert result["success"] is True
     shares = {share["name"]: share["amount"] for share in result["data"]["shares"]}
     assert shares == {"Alice": 200000, "Bob": 100000, "Charlie": 100000}
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_a_negative_custom_share(db_session):
+    """Custom amounts are money owed: a negative share would mint value."""
+    tenant = await _seed_three(db_session)
+
+    with pytest.raises(ValueError, match="cannot be negative"):
+        await create_expense(
+            db_session,
+            str(tenant.id),
+            "Alice",
+            "Alice",
+            "Court",
+            "booking",
+            100000,
+            "custom",
+            ["Alice", "Bob"],
+            custom_splits={"Alice": 150000, "Bob": -50000},
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_a_negative_percentage(db_session):
+    """Percentages cannot go below zero even when the total adds up to 100."""
+    tenant = await _seed_three(db_session)
+
+    with pytest.raises(ValueError, match="cannot be negative"):
+        await create_expense(
+            db_session,
+            str(tenant.id),
+            "Alice",
+            "Alice",
+            "Court",
+            "booking",
+            100000,
+            "percentage",
+            ["Alice", "Bob"],
+            custom_splits={"Alice": 150, "Bob": -50},
+        )

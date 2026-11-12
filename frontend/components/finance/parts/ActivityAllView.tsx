@@ -97,7 +97,8 @@ export function ActivityAllView({
                     {statusLabel(log.action, "activity", t)}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {log.member_name ?? activityEntityLabel(log.entity_type, t)}
+                    {log.member_name ?? "—"} ·{" "}
+                    {activityEntityLabel(log.entity_type, t)}
                   </p>
                 </div>
                 <time

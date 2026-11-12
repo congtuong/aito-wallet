@@ -32,6 +32,7 @@ import { MobileTabBar } from "@/components/parts/MobileTabBar";
 
 import { QuickActionProvider } from "@/components/parts/context/quick-action-context";
 import { QuickActionOverlay } from "@/components/QuickActionOverlay";
+import { emitDataRefresh } from "@/lib/hooks/use-data-refresh";
 
 import {
   CopilotSessionProvider,
@@ -179,8 +180,13 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isTenantScopedRoute || !isMemberSurface || !tenantId) return;
+    // Telegram linking is onboarding: a member who just registered is sent
+    // here by the registration flow, before they have any other member
+    // surface. Bouncing them to /share here would make the step
+    // unreachable.
+    if (/^\/t\/[^/]+\/telegram-link\/?$/.test(pathname)) return;
     router.replace(`/t/${tenantId}/share`);
-  }, [isTenantScopedRoute, isMemberSurface, router, tenantId]);
+  }, [isTenantScopedRoute, isMemberSurface, router, tenantId, pathname]);
 
   // Duo shell: drive the mobile header's liquid scroll-progress line.
   // Depends on the loading gate because `main` only mounts once it clears.
@@ -260,6 +266,17 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     ? t(activeTab.labelKey)
     : t("common.courtpay");
 
+  // Member onboarding (post-share registration) lives inside the member
+  // surface, not the management shell: show the page alone instead of a
+  // staff rail the member has no access to.
+  if (isMemberSurface && /^\/t\/[^/]+\/telegram-link\/?$/.test(pathname)) {
+    return (
+      <div className="min-h-[100dvh] bg-transparent">
+        <main id="main">{children}</main>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-transparent md:gap-3 md:p-3">
       {/* Duo rail — the floating side toolbar (hidden on compact). */}
@@ -302,7 +319,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         <MobileTabBar tenantId={shellTenantId} />
       </div>
 
-      <QuickActionOverlay tenantId={tenantId} />
+      <QuickActionOverlay tenantId={tenantId} onSuccess={emitDataRefresh} />
 
       {showCopilotPanel && (
         <CopilotSidePanel

@@ -117,8 +117,6 @@ export const share: Record<string, string> = {
   'share.portal.settled': 'Bạn không còn nợ ai.',
   'share.portal.submitExpense': 'Gửi khoản chi',
   'share.portal.submitExpenseHint': 'Chia tiền sân, cầu, nước',
-  'share.portal.sendPayment': 'Gửi thanh toán',
-  'share.portal.sendPaymentHint': 'Trả trực tiếp cho thành viên',
   'share.portal.settleUp': 'Thanh toán',
   'share.portal.settleHint': 'Trả hết nợ cho một người',
   'share.portal.changePin': 'Đổi PIN',

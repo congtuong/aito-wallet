@@ -26,6 +26,8 @@ from telegram.ext import ContextTypes
 
 from courtpay_agents.database import get_db
 from courtpay_agents.models.event import Event, EventVote
+from courtpay_agents.models.tenant_member import TenantMember
+from courtpay_agents.models.tenant_telegram_group import TenantTelegramGroup
 from courtpay_agents.telegram_bot.auth import get_linked_member
 from courtpay_agents.telegram_bot.event_views import (
     event_open_button,
@@ -76,10 +78,51 @@ def _parse_event_command(context) -> tuple[str, uuid.UUID | None]:
         return "invalid", None
 
 
-async def _resolve_tenant(db, update: Update) -> uuid.UUID | None:
-    """Resolve the caller's tenant, replying with the standard error messages.
+def _is_group_chat(update: Update) -> bool:
+    """True when the update came from a group / supergroup / channel."""
+    chat = update.effective_chat
+    return bool(chat and chat.type in ("group", "supergroup", "channel"))
 
-    Returns None when the caller is not linked or must switch tenant.
+
+async def _resolve_group_tenant(db, chat_id) -> uuid.UUID | None:
+    """The tenant bound to a Telegram group, if the group is linked."""
+    stmt = select(TenantTelegramGroup.tenant_id).where(
+        TenantTelegramGroup.telegram_chat_id == str(chat_id)
+    )
+    return await db.scalar(stmt)
+
+
+async def _sender_is_member_of(
+    db, info: dict[str, Any], tenant_id: uuid.UUID
+) -> bool:
+    """True when the sender has an active member row in the tenant."""
+    link = info.get("link")
+    user_id = getattr(link, "user_id", None)
+    if user_id is None:
+        # No link object (tests / legacy payloads): fall back to the active
+        # member row, which is only valid in its own tenant.
+        member_id = info.get("id")
+        if member_id is None:
+            return False
+        member = await db.get(TenantMember, uuid.UUID(str(member_id)))
+        return bool(member and member.tenant_id == tenant_id)
+    stmt = select(TenantMember.id).where(
+        TenantMember.user_id == user_id,
+        TenantMember.tenant_id == tenant_id,
+        TenantMember.archived_at.is_(None),
+    )
+    return await db.scalar(stmt) is not None
+
+
+async def _resolve_tenant(db, update: Update) -> uuid.UUID | None:
+    """Resolve the tenant the reply must be scoped to.
+
+    In a linked group the chat's bound tenant is authoritative — a member
+    whose active tenant is elsewhere must not see (or be shown) the wrong
+    group's events. In DMs the caller's active tenant is used.
+
+    Returns None when the caller is not linked, must switch tenant, the group
+    is unlinked, or the caller does not belong to the group's tenant.
     """
     info = await _resolve_self(db, update.effective_user.id)
     if not info:
@@ -88,7 +131,27 @@ async def _resolve_tenant(db, update: Update) -> uuid.UUID | None:
     if info.get("requires_tenant_switch"):
         await _reply(update, None, "⚠️ Dùng /switch để chọn nhóm trước.")
         return None
-    return uuid.UUID(str(info["tenant_id"]))
+
+    sender_tenant = uuid.UUID(str(info["tenant_id"]))
+    if not _is_group_chat(update):
+        return sender_tenant
+
+    bound_tenant = await _resolve_group_tenant(db, update.effective_chat.id)
+    if bound_tenant is None:
+        await _reply(
+            update,
+            None,
+            "❌ Nhóm này chưa được liên kết với CourtPay. Dùng /link_group.",
+        )
+        return None
+    if not await _sender_is_member_of(db, info, bound_tenant):
+        await _reply(
+            update,
+            None,
+            "❌ Bạn không phải thành viên của nhóm này trên CourtPay.",
+        )
+        return None
+    return bound_tenant
 
 
 async def _reply_events(

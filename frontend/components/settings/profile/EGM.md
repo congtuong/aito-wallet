@@ -1,12 +1,13 @@
 # Settings Profile
 
 ## Overview
-The user-scoped settings forms: the account information, the bank configuration
-used for bank transfers, and the webhook secret.
+The user-scoped settings surfaces: read-only account information, the bank
+configuration used for bank transfers, and the webhook secret.
 
 ## Interface
-- `AccountDetailsCard` — the read-only summary of the signed-in account.
-- `AccountInfoForm` — the editable account information (name, phone, …).
+- `AccountDetailsCard` — the read-only summary of the signed-in account (user
+  id and join date; the access token is never rendered).
+- `AccountInfoForm` — the read-only account information (name, email, phone).
 - `BankConfigForm` — the bank account used for incoming bank transfers.
 - `WebhookConfigForm` — the webhook secret and its reveal / regenerate actions.
 
@@ -18,17 +19,21 @@ used for bank transfers, and the webhook secret.
   edit field.
 - The webhook secret is only shown after an explicit reveal, and regenerating
   it invalidates the previous value — the form must warn before regenerating.
+- Account name, email, and phone are read-only: the backend exposes only
+  `GET /api/auth/me`, with no profile update route. `AccountInfoForm` must not
+  offer an editable field or a save action until one exists.
 - The profile forms hold no amount fields; their text inputs are plain
   controlled `Input`s whose values are trimmed before they are submitted, so a
   non-numeric value cannot reach the form state.
 - The forms own their own field state (seeded from props, not parent-controlled)
   and disable their submit button while a request is in flight —
-  `BankConfigForm` and `AccountInfoForm` track `isSaving`; `WebhookConfigForm`
-  tracks `isRegenerating` on its regenerate action.
+  `BankConfigForm` tracks `isSaving`; `WebhookConfigForm` tracks
+  `isRegenerating` on its regenerate action.
 
 ## Side Effects
 - Issue the user bank account and account API calls and the webhook secret
-  read / regenerate calls.
+  read / regenerate calls. `AccountInfoForm` and `AccountDetailsCard` make no
+  requests and render no credentials.
 - Copies the webhook endpoint and the webhook secret to the clipboard on
   request (in `WebhookConfigForm`). `AccountDetailsCard` has no copy
   affordance.

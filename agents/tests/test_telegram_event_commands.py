@@ -286,3 +286,123 @@ async def test_events_week_filters_within_window():
         await handle_events_week(update, ctx)
     text = update.message.reply_text.call_args.args[0]
     assert "📭" in text
+
+
+# ─────────────────── chat-bound tenant resolution ───────────────────
+
+
+def _make_group_update(chat_id: int = -100123):
+    update = _make_update()
+    update.effective_chat = MagicMock(id=chat_id, type="supergroup")
+    return update
+
+
+@pytest.mark.asyncio
+async def test_events_uses_the_groups_bound_tenant_over_the_active_one():
+    """/events in a linked group reads the chat's tenant, not the sender's."""
+    bound_tenant = uuid.uuid4()
+    sender_tenant = uuid.uuid4()  # active tenant elsewhere (multi-tenant user)
+    member_id = uuid.uuid4()
+    update = _make_group_update()
+    ctx = MagicMock()
+    ctx.args = []
+
+    fake_db = AsyncMock()
+    # 1) group → tenant binding, 2) sender's membership in that tenant.
+    fake_db.scalar = AsyncMock(side_effect=[bound_tenant, member_id])
+
+    info = {
+        "id": member_id,
+        "tenant_id": str(sender_tenant),
+        "member_name": "Alice",
+        "link": MagicMock(user_id=uuid.uuid4()),
+    }
+
+    async def fake_get_linked_member(db, telegram_user_id):
+        return info
+
+    fetch = AsyncMock(return_value=[])
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, \
+         patch(
+             "courtpay_agents.telegram_bot.event_commands.get_linked_member",
+             side_effect=fake_get_linked_member,
+         ), \
+         patch(
+             "courtpay_agents.telegram_bot.event_commands._fetch_events_for",
+             fetch,
+         ):
+        mock_get_db.return_value = _async_iter([fake_db])
+        await handle_events(update, ctx)
+
+    assert fetch.await_args.args[1] == bound_tenant
+    assert "📭" in update.message.reply_text.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_events_rejects_sender_who_is_not_in_the_groups_tenant():
+    """A non-member gets a rejection instead of another tenant's events."""
+    bound_tenant = uuid.uuid4()
+    update = _make_group_update()
+    ctx = MagicMock()
+    ctx.args = []
+
+    fake_db = AsyncMock()
+    fake_db.scalar = AsyncMock(side_effect=[bound_tenant, None])
+
+    info = {
+        "id": uuid.uuid4(),
+        "tenant_id": str(uuid.uuid4()),
+        "member_name": "Alice",
+        "link": MagicMock(user_id=uuid.uuid4()),
+    }
+
+    async def fake_get_linked_member(db, telegram_user_id):
+        return info
+
+    fetch = AsyncMock(return_value=[])
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, \
+         patch(
+             "courtpay_agents.telegram_bot.event_commands.get_linked_member",
+             side_effect=fake_get_linked_member,
+         ), \
+         patch(
+             "courtpay_agents.telegram_bot.event_commands._fetch_events_for",
+             fetch,
+         ):
+        mock_get_db.return_value = _async_iter([fake_db])
+        await handle_events(update, ctx)
+
+    fetch.assert_not_awaited()
+    assert "không phải thành viên" in update.message.reply_text.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_events_rejects_unlinked_group():
+    """A group with no CourtPay binding must not fall back to a member tenant."""
+    update = _make_group_update()
+    ctx = MagicMock()
+    ctx.args = []
+
+    fake_db = AsyncMock()
+    fake_db.scalar = AsyncMock(return_value=None)
+
+    info = _linked_info()
+
+    async def fake_get_linked_member(db, telegram_user_id):
+        return info
+
+    fetch = AsyncMock(return_value=[])
+    with patch("courtpay_agents.telegram_bot.event_commands.get_db") as mock_get_db, \
+         patch(
+             "courtpay_agents.telegram_bot.event_commands.get_linked_member",
+             side_effect=fake_get_linked_member,
+         ), \
+         patch(
+             "courtpay_agents.telegram_bot.event_commands._fetch_events_for",
+             fetch,
+         ):
+        mock_get_db.return_value = _async_iter([fake_db])
+        await handle_events(update, ctx)
+
+    fetch.assert_not_awaited()
+    assert "chưa được liên kết" in update.message.reply_text.call_args.args[0]

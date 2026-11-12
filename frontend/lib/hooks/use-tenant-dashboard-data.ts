@@ -11,10 +11,12 @@ import {
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { DebtSummaryResponse } from "@/components/members/types/settlement";
 import type { MemberResponse } from "@/components/members/types/member";
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import type { RecurringCashOutResponse } from "@/components/finance/types/recurring";
 import type { ReportSummary } from "@/components/dashboard/types/report";
 import type { TenantResponse } from "@/components/settings/types/tenant";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
+import { useDataRefresh } from "@/lib/hooks/use-data-refresh";
 
 // Aggregated data needed by dashboard + finance + members pages.
 // Wraps the original 9-call Promise.allSettled so consumers can use a single hook.
@@ -50,6 +52,10 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
 
   const refresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
+  // A quick action in the app shell is outside this hook's page; refetch the
+  // dashboard aggregates when one lands.
+  useDataRefresh(refresh);
+
   useEffect(() => {
     if (!tenantId) return;
     let cancelled = false;
@@ -58,7 +64,7 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
 
     Promise.allSettled([
       tenantApi.get(tenantId),
-      memberApi.list(tenantId, 1, 100),
+      memberApi.listAll(tenantId),
       cashOutApi.list(tenantId, { page: 1, page_size: 5 }),
       cashOutApi.list(tenantId, { page: 1, page_size: 100 }),
       transferApi.list(tenantId, 1, 100, "progressing"),
@@ -88,7 +94,7 @@ export function useTenantDashboardData(tenantId: string | undefined): TenantDash
           setTenant(tenantResult.value);
         }
         if (membersResult.status === "fulfilled" && membersResult.value) {
-          setMembers(membersResult.value.items);
+          setMembers(membersResult.value);
         }
         if (cashOutsResult.status === "fulfilled" && cashOutsResult.value) {
           setRecentCashOuts(cashOutsResult.value.items);

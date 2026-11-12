@@ -7,9 +7,14 @@ set -eu
 real_ip_conf=/etc/nginx/conf.d/00-real-ip.conf
 : > "$real_ip_conf"
 if [ -n "${REAL_IP_FROM:-}" ]; then
-    printf '%s' "$REAL_IP_FROM" | tr ',' '\n' | while IFS= read -r cidr; do
+    # `read` returns non-zero for a final line without a trailing newline, so
+    # the stream is newline-terminated and the guard keeps values that lack
+    # one. Every configured CIDR is emitted exactly once.
+    printf '%s\n' "$REAL_IP_FROM" | tr ',' '\n' | while IFS= read -r cidr || [ -n "$cidr" ]; do
         cidr=$(printf '%s' "$cidr" | tr -d '[:space:]')
-        [ -n "$cidr" ] && printf 'set_real_ip_from %s;\n' "$cidr" >> "$real_ip_conf"
+        if [ -n "$cidr" ]; then
+            printf 'set_real_ip_from %s;\n' "$cidr" >> "$real_ip_conf"
+        fi
     done
     printf 'real_ip_header X-Forwarded-For;\n' >> "$real_ip_conf"
     printf 'real_ip_recursive on;\n' >> "$real_ip_conf"

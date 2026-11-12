@@ -16,6 +16,8 @@ interface RecurringTabListProps {
   onEdit: (item: RecurringCashOutResponse) => void;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
+  /** The item with a request in flight, if any. */
+  busyId?: string | null;
 }
 
 export function RecurringTabList({
@@ -27,6 +29,7 @@ export function RecurringTabList({
   onEdit,
   onToggle,
   onDelete,
+  busyId = null,
 }: RecurringTabListProps) {
   if (loading && items.length === 0) {
     return (
@@ -63,6 +66,7 @@ export function RecurringTabList({
           onEdit={onEdit}
           onToggle={onToggle}
           onDelete={onDelete}
+          isBusy={busyId === item.id}
         />
       ))}
     </div>

@@ -6,6 +6,7 @@ than in one of the modules that happens to define them first.
 """
 
 
+import html
 import logging
 import uuid
 from typing import Any
@@ -105,7 +106,7 @@ async def _reply_text(
         await _reply_text_in_group(update, context, text, **kwargs)
         return
     if update.message:
-        await _reply_text(update, context, text, **kwargs)
+        await update.message.reply_text(text, **kwargs)
 
 async def _resolve_bank_for_batch(
     db: AsyncSession,
@@ -267,7 +268,7 @@ async def _group_transfers_by_counterparty(
 def _format_debt_pair_lines(pairs: list[dict]) -> list[str]:
     """One bullet line per debt pair."""
     return [
-        f"  • <b>{p['counterparty_name']}</b> — "
+        f"  • <b>{html.escape(str(p['counterparty_name']))}</b> — "
         f"<code>{_format_vnd(p['remaining_amount'])}</code> VND "
         f"({p['transfer_count']} khoản)"
         for p in pairs
@@ -298,7 +299,10 @@ def _format_debt_message(
     total_owed_by = sum(p["remaining_amount"] for p in owed_by)
     net = total_owed_by - total_owed
 
-    lines: list[str] = [f"💰 <b>Công nợ của {member_name}</b>", ""]
+    lines: list[str] = [
+        f"💰 <b>Công nợ của {html.escape(str(member_name))}</b>",
+        "",
+    ]
     lines.append(
         f"<b>Tôi nợ:</b> <code>{_format_vnd(total_owed)}</code> VND  ·  "
         f"<b>Người khác nợ tôi:</b> <code>{_format_vnd(total_owed_by)}</code> VND"
@@ -335,9 +339,8 @@ async def _reply_text_in_group(
     if user:
         await _dm_user_text(context, user, text, **kwargs)
     if update.message:
-        await _reply_text(update, context,
+        await update.message.reply_text(
             "✅ Đã gửi chi tiết qua tin nhắn riêng.",
-            **kwargs,
         )
 
 
@@ -452,7 +455,6 @@ async def _reply_photo_in_group(
     if user:
         await _dm_user_photo(context, user, photo_buf, caption, **kwargs)
     if update.message:
-        await _reply_text(update, context,
+        await update.message.reply_text(
             "✅ Đã gửi QR tất toán qua tin nhắn riêng.",
-            **kwargs,
         )

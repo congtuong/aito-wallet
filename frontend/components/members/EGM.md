@@ -31,7 +31,8 @@ List and detail:
 
 Forms and dialogs:
 - `CreateMemberForm` — props `tenantId`, `onCreated`, `onClose`.
-- `MemberEditForm` — props `tenantId`, `memberId`, `onSaved`, `onClose`.
+- `MemberEditForm` — props `tenantId`, `memberId`, `onSaved`, `onClose`; it
+  loads the member with `memberApi.getById`, never a page-1 scan.
 - `RestoreMemberDialog` — props `tenantId`, `memberId`, `memberName`, `open`,
   `onOpenChange`, `onRestored`.
 - `ArchiveSidePanel` — props `tenantId`, `open`, `onOpenChange`, optional

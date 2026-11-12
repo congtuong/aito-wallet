@@ -166,7 +166,7 @@ async def test_full_link_then_event_then_notify_chain(db_session):
     vote = EventVote(
         event_id=event.id,
         voter_member_id=member.id,
-        voter_kind="member",
+        vote_kind="yes",
         voter_name_snapshot="Alice",
         voter_user_id=member.id,
     )

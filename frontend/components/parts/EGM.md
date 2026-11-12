@@ -63,7 +63,9 @@ Subdirectories:
   (`getInitialCopilotPanelOpen` / `persistCopilotPanelOpen`); the panel parts
   in this directory hold no persistence state.
 - Every animation in this directory respects the reduced-motion preference and
-  is reverted on unmount.
+  is reverted on unmount. The quick-action form panel is visible without
+  motion: GSAP may animate it *from* an offset, but never owns its visible
+  state.
 
 ## Side Effects
 - The quick-action forms issue the member, expense, top-up, and transfer API

@@ -249,3 +249,39 @@ async def test_tenant_id_not_in_tool_schemas():
                 f"Tool '{tool.name}' should NOT have tenant_id parameter. "
                 f"Tenant context must come from middleware, not tool arguments."
             )
+
+
+def test_member_scoped_token_is_not_an_account_subject():
+    """A PIN ("ghost") token must not resolve a user identity here.
+
+    Its ``sub`` is the linked account id, so accepting it would grant
+    whichever membership the lookup finds first — wider than the session
+    it actually proves.
+    """
+    import jwt
+
+    from courtpay_mcp.config import settings
+    from courtpay_mcp.middleware import ApiKeyMiddleware
+
+    token = jwt.encode(
+        {"sub": str(uuid.uuid4()), "ghost": True, "exp": 9999999999},
+        settings.JWT_SECRET,
+        algorithm="HS256",
+    )
+    assert ApiKeyMiddleware._decode_jwt_subject(token) is None
+
+
+def test_account_token_still_resolves_the_subject():
+    """The positive control: a normal account token keeps working."""
+    import jwt
+
+    from courtpay_mcp.config import settings
+    from courtpay_mcp.middleware import ApiKeyMiddleware
+
+    subject = str(uuid.uuid4())
+    token = jwt.encode(
+        {"sub": subject, "exp": 9999999999},
+        settings.JWT_SECRET,
+        algorithm="HS256",
+    )
+    assert ApiKeyMiddleware._decode_jwt_subject(token) == subject

@@ -66,10 +66,15 @@ async def _handle_switch_tenant(query, tenant_id_str: str) -> None:
 
         link = member["link"]
         tenant_id = uuid.UUID(tenant_id_str)
+
+        tenants = await deps.get_user_tenants(db, query.from_user.id)
+        if not any(t["tenant_id"] == tenant_id for t in tenants):
+            await query.edit_message_text("❌ Bạn không thuộc nhóm này.")
+            break
+
         await deps.set_active_tenant(db, link, tenant_id)
         await db.commit()
 
-        tenants = await deps.get_user_tenants(db, query.from_user.id)
         tenant_name = next(
             (t["tenant_name"] for t in tenants if t["tenant_id"] == tenant_id),
             tenant_id_str[:8],

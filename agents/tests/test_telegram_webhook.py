@@ -110,3 +110,22 @@ async def test_webhook_success_places_update_in_queue(client, mock_app):
 
         # Verify it enqueued the update
         mock_app.update_queue.put.assert_called_once_with(mock_update)
+
+
+@pytest.mark.asyncio
+async def test_webhook_refuses_to_process_without_configured_secret(client):
+    """Webhook mode without a secret fails closed instead of trusting updates."""
+    with patch("courtpay_agents.routers.telegram.settings", MagicMock(spec=Settings)) as mock_settings, \
+         patch("courtpay_agents.routers.telegram.get_telegram_application") as mock_get_app:
+        mock_settings.TELEGRAM_MODE = "webhook"
+        mock_settings.TELEGRAM_WEBHOOK_SECRET = None
+
+        response = client.post(
+            "/api/telegram/webhook",
+            json={"update_id": 12345, "message": {"text": "hello"}},
+            headers={"X-Telegram-Bot-Api-Secret-Token": "anything"},
+        )
+
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert "secret is not configured" in response.json()["error"]["message"]
+        mock_get_app.assert_not_called()

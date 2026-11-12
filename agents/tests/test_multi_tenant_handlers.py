@@ -310,6 +310,33 @@ async def test_handle_callback_switch_tenant(mock_callback_update, mock_context)
 
 
 @pytest.mark.asyncio
+async def test_handle_callback_switch_tenant_rejects_non_member(
+    mock_callback_update, mock_context
+):
+    """A forged switch_tenant callback cannot activate a tenant the user is not in."""
+    from courtpay_agents.telegram_bot.handlers import handle_callback
+
+    foreign_tenant = uuid.uuid4()
+    mock_callback_update.callback_query.data = f"switch_tenant:{foreign_tenant}"
+
+    link_mock = MagicMock()
+    link_mock.active_tenant_id = None
+
+    with patch("courtpay_agents.telegram_bot.handlers.get_linked_member") as mock_get, \
+         patch("courtpay_agents.telegram_bot.handlers.set_active_tenant", new_callable=AsyncMock) as mock_set, \
+         patch("courtpay_agents.telegram_bot.handlers.get_user_tenants", return_value=[
+             {"tenant_id": uuid.uuid4(), "tenant_name": "Club A", "member_id": uuid.uuid4(), "member_name": "User", "role": "member"},
+         ]), \
+         patch("courtpay_agents.database.get_db", fake_db):
+        mock_get.return_value = _make_member_info(link=link_mock)
+        await handle_callback(mock_callback_update, mock_context)
+
+        mock_set.assert_not_called()
+        text = mock_callback_update.callback_query.edit_message_text.call_args.args[0]
+        assert "không thuộc" in text
+
+
+@pytest.mark.asyncio
 async def test_handle_callback_switch_session(mock_callback_update, mock_context):
     """Callback handler switches active session."""
     from courtpay_agents.telegram_bot.handlers import handle_callback

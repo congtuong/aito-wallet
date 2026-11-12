@@ -8,13 +8,16 @@ interface QuickActionMemberFormProps {
   t: (key: string) => string;
   onSuccess: () => void;
   onCancel: () => void;
+  /** The caller's role, so the form only offers roles they may grant. */
+  actorRole?: string | null;
 }
 
 export function QuickActionMemberForm({
   tenantId,
   t,
   onSuccess,
-  onCancel
+  onCancel,
+  actorRole,
 }: QuickActionMemberFormProps) {
   return (
     <div className="py-2 pb-6">
@@ -22,6 +25,7 @@ export function QuickActionMemberForm({
         initialData={{ name: "", role: "member" }}
         title={t("quickAction.member.formTitle")}
         submitLabel={t("quickAction.member.submit")}
+        actorRole={actorRole}
         onCancel={onCancel}
         onSubmit={async (data) => {
           if (!tenantId) return;

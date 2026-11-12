@@ -30,6 +30,8 @@ interface RecurringTabItemCardProps {
   onEdit: (item: RecurringCashOutResponse) => void;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
+  /** A request for this item is already running. */
+  isBusy?: boolean;
 }
 
 export function RecurringTabItemCard({
@@ -39,6 +41,7 @@ export function RecurringTabItemCard({
   onEdit,
   onToggle,
   onDelete,
+  isBusy = false,
 }: RecurringTabItemCardProps) {
   const cronLabel = getCronLabel(item.cron_pattern, t);
 
@@ -107,6 +110,7 @@ export function RecurringTabItemCard({
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs rounded-md"
+              disabled={isBusy}
               onClick={() => onToggle(item.id)}
               title={
                 item.is_active

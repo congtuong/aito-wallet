@@ -3,4 +3,4 @@
 
 export type { BankConfigResponse } from './bank-config'
 export type { BankTransferQRRequest, BankTransferQRResponse, PaymentCreate, PaymentResponse } from './payment'
-export type { TransferCreate, TransferResponse } from './transfer'
+export type { TransferResponse } from './transfer'

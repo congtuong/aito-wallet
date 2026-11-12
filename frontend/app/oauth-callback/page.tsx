@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { getCookie } from "@/lib/api/http";
@@ -15,15 +15,35 @@ import { useLocale } from "@/components/members/context/locale-context";
  * Lives outside the (auth) and (app) route groups so it doesn't inherit
  * the AppShell; the root layout's providers are all we need.
  */
-function OAuthCallbackInner() {
+/**
+ * The backend drops both tokens in cookies because the OAuth callback is a 302
+ * and the SPA boots with empty localStorage. Only the refresh copy is a pure
+ * handoff: once `saveSession` wrote it to storage it is dead weight, so we
+ * expire it. The `token` cookie is the session cookie that `middleware.ts` and
+ * `session-bootstrap` rely on — logout clears it via `clearSessionCookies`.
+ */
+function clearHandoffRefreshCookie() {
+  document.cookie = "refresh_token=; Max-Age=0; path=/";
+}
+
+export function OAuthCallbackInner() {
   const router = useRouter();
   const search = useSearchParams();
   const { saveSession } = useAuth();
   const { t } = useLocale();
 
+  // Read the handoff once per page load: React StrictMode replays this effect,
+  // and the first run may already have expired the refresh cookie by then.
+  const handoff = useRef<{
+    access: string | null;
+    refresh: string | null;
+  } | null>(null);
+  const { access, refresh } = (handoff.current ??= {
+    access: getCookie("token"),
+    refresh: getCookie("refresh_token"),
+  });
+
   useEffect(() => {
-    const access = getCookie("token");
-    const refresh = getCookie("refresh_token");
     const userId = search.get("user_id");
     const name = search.get("name") ?? "";
     const email = search.get("email") ?? "";
@@ -46,6 +66,9 @@ function OAuthCallbackInner() {
       member_id: memberId ?? undefined,
     })
       .then(() => {
+        // The session is persisted; the handoff refresh copy is no longer
+        // needed. (`token` stays: middleware and server routes read it.)
+        clearHandoffRefreshCookie();
         if (cancelled) return;
         if (tenantId) {
           router.replace(`/t/${tenantId}/telegram-link`);

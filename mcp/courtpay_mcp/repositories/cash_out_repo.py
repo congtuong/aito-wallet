@@ -252,18 +252,23 @@ class CashOutRepo(SQLAlchemyRepository):
             )
             self.session.add(transfer)
 
+    async def _decision_counts(
+        self, cash_out_id: uuid.UUID
+    ) -> tuple[int, int]:
+        """Return (approvals, rejections) recorded for a cash out."""
+        stmt = select(CashOutApproval.decision).where(
+            CashOutApproval.cash_out_id == cash_out_id
+        )
+        decisions = list((await self.session.execute(stmt)).scalars().all())
+        return decisions.count("approve"), decisions.count("reject")
+
     async def approval_state(
         self, cash_out_id: uuid.UUID
     ) -> tuple[int, int, int]:
         """Return (voters, approvals, rejections) for a cash out."""
         member_totals, _ = await self._load_line_splits(cash_out_id)
         voters = len([amount for amount in member_totals.values() if amount > 0])
-        stmt = select(CashOutApproval.decision).where(
-            CashOutApproval.cash_out_id == cash_out_id
-        )
-        decisions = list((await self.session.execute(stmt)).scalars().all())
-        approvals = decisions.count("approve")
-        rejections = decisions.count("reject")
+        approvals, rejections = await self._decision_counts(cash_out_id)
         return voters, approvals, rejections
 
     async def close_and_update_balances(
@@ -291,15 +296,24 @@ class CashOutRepo(SQLAlchemyRepository):
         """
         cash_out = await self._load_closable_cash_out(cash_out_id, tenant_id)
 
-        voters, approvals, _ = await self.approval_state(cash_out_id)
-        required = voters // 2 + 1 if voters else 0
-        if required > 1 and approvals < required and not allow_override:
+        member_totals, member_split_ids = await self._load_line_splits(cash_out_id)
+        voter_ids = {
+            member_id for member_id, amount in member_totals.items() if amount > 0
+        }
+        required = len(voter_ids) // 2 + 1 if voter_ids else 0
+        approvals, _ = await self._decision_counts(cash_out_id)
+        # Only a sole-payer expense (the payer is the only voter, or nobody
+        # has a share) needs no consent. Any other voter is a participant who
+        # must approve before the debt is created.
+        if (
+            voter_ids - {cash_out.paid_by}
+            and approvals < required
+            and not allow_override
+        ):
             raise ValueError(
                 f"Expense requires {required} participant approval(s); "
                 f"only {approvals} recorded. An admin/owner can override."
             )
-
-        member_totals, member_split_ids = await self._load_line_splits(cash_out_id)
 
         # Get payer
         payer_stmt = select(TenantMember).where(TenantMember.id == cash_out.paid_by)

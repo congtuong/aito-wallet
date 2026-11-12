@@ -5,7 +5,10 @@ import pytest
 
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
-from courtpay.services.recurring.service import RecurringService
+from courtpay.services.recurring.service import (
+    RecurringService,
+    _calculate_monthly_next_run,
+)
 
 
 def _line_item(
@@ -168,6 +171,24 @@ async def test_next_run_calculated_monthly(db_session):
             created_by=member.id,
         )
         assert recurring.next_run is not None
+
+
+def test_monthly_31_clamps_in_november_instead_of_raising():
+    """monthly:31 on Nov 11 runs on Nov 30 (last day of a 30-day month)."""
+    now = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
+
+    next_run = _calculate_monthly_next_run("31", now)
+
+    assert next_run == datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
+
+
+def test_monthly_31_advance_from_january_clamps_to_february():
+    """monthly:31 after Jan 31 advances to Feb 28/29, never raises."""
+    now = datetime(2026, 1, 31, 12, 0, tzinfo=timezone.utc)
+
+    next_run = _calculate_monthly_next_run("31", now)
+
+    assert next_run == datetime(2026, 2, 28, 9, 0, tzinfo=timezone.utc)
 
 
 @pytest.mark.asyncio

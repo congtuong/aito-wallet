@@ -107,9 +107,13 @@ Body:
 
 Returns: `AuthResponse` carrying `tenant_id`, `member_id`,
 `access_token`, and `refresh_token`. The JWT's `sub` is `user_id`
-when the row is linked and `member_id` when the row is a true ghost
-— main-app endpoints (`/t/new`, `/api/auth/me`) keep working for
-linked rows.
+when the row is linked and `member_id` when the row is a true ghost.
+Either way the token carries `ghost: true` and is **member-scoped**:
+main-app endpoints resolve it as that one membership, account-wide
+routes (`/api/auth/me/webhook-secret`, bank account, notifications
+across tenants) reject it, and `POST /api/auth/refresh` re-mints the
+same scope instead of widening it. A linked row's own password/OAuth
+session is the only way to act as the account.
 
 Error discriminators:
 
@@ -128,6 +132,8 @@ Admin-only. Generates a fresh 6-digit PIN, bumps `auth_version`
 `pin_disabled_at`, and writes a `pin_reset` audit row. The plaintext
 PIN is returned **once** in the response body. Source of truth for
 authorization is the backend (403 if caller is not `owner`/`admin`).
+A member linked to a real account is refused with 409: only that
+person can set their own PIN (`POST /me/pin`).
 
 ### POST `/api/auth/send-code`
 

@@ -2,6 +2,10 @@
 
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import {
+  activityEntityLabel,
+  statusLabel,
+} from "@/components/finance/helpers/finance-status";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 
 interface Props {
@@ -25,18 +29,25 @@ function formatTimestamp(value: string, intlLocale: string): string {
 }
 
 /**
- * Single audit-feed entry. Renders the dot-notation event name and a
- * compact changes summary so admins can scan the feed quickly.
+ * Single audit-feed entry: **who** acted, on **what**, and when.
+ *
+ * The row used to render only the raw action key ("created") with no actor,
+ * which made the audit trail unreadable — the backend now resolves the actor's
+ * name alongside the id.
  */
 export function ActivityEntry({ entry }: Props) {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const intlLocale = toIntlLocale(locale);
-  const label = EVENT_LABELS[entry.action] ?? entry.action;
+  const actor = entry.member_name ?? t("activity.unknownActor");
+  const action = EVENT_LABELS[entry.action]
+    ? entry.action
+    : statusLabel(entry.action, "activity", t);
+  const entity = activityEntityLabel(entry.entity_type, t);
   const summary =
     entry.changes && typeof entry.changes === "object"
       ? Object.entries(entry.changes)
           .slice(0, 2)
-          .map(([k, v]) => `${k}: ${String(v)}`)
+          .map(([k, v]) => `${k.replace(/_/g, " ")}: ${String(v)}`)
           .join(" · ")
       : null;
 
@@ -46,14 +57,20 @@ export function ActivityEntry({ entry }: Props) {
       className="rounded-lg border border-border bg-card px-4 py-3"
     >
       <div className="flex items-center justify-between gap-3">
-        <span className="font-mono text-xs text-muted-foreground">
-          {entry.action}
+        <span className="truncate text-sm font-medium text-foreground">
+          {actor}
         </span>
-        <span className="text-xs text-muted-foreground">
+        <span className="shrink-0 text-xs text-muted-foreground">
           {formatTimestamp(entry.created_at, intlLocale)}
         </span>
       </div>
-      <div className="mt-1.5 text-sm text-foreground">{label}</div>
+      <div className="mt-1 text-sm text-muted-foreground">
+        <span className="font-mono text-xs">{entry.action}</span>
+        <span>
+          {" "}
+          · {action.toLowerCase()} · {entity}
+        </span>
+      </div>
       {summary ? (
         <div className="mt-1 text-xs text-muted-foreground break-words">
           {summary}

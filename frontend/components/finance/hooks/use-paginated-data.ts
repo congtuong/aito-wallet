@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PaginatedData } from "@/lib/api/http";
+import { useDataRefresh } from "@/lib/hooks/use-data-refresh";
 
 interface UsePaginatedDataOptions<T> {
   fetcher: (page: number, pageSize: number) => Promise<PaginatedData<T>>;
@@ -11,6 +12,8 @@ interface UsePaginatedDataReturn<T> {
   items: T[];
   totalPages: number;
   loading: boolean;
+  /** Last fetch failure. The previous page stays rendered while this is set. */
+  error: string | null;
   page: number;
   pageSize: number;
   setPage: (page: number) => void;
@@ -26,6 +29,7 @@ export function usePaginatedData<T>({
   const [items, setItems] = useState<T[]>([]);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSizeState] = useState(initialPageSize);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -50,12 +54,15 @@ export function usePaginatedData<T>({
         if (!cancelled) {
           setItems(res.items);
           setTotalPages(res.pages);
+          setError(null);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Keep the last good page: `refresh()` runs right after a money
+        // action, and an empty list on a flaky GET reads as "records gone".
         if (!cancelled) {
-          setItems([]);
-          setTotalPages(0);
+          console.error(error);
+          setError(error instanceof Error ? error.message : "Failed to load");
         }
       })
       .finally(() => {
@@ -81,5 +88,19 @@ export function usePaginatedData<T>({
     setRefreshKey((prev) => prev + 1);
   }, []);
 
-  return { items, totalPages, loading, page, pageSize, setPage, setPageSize, refresh };
+  // Quick actions live in the app shell, outside this hook's page; a create
+  // there must refetch the list in view.
+  useDataRefresh(refresh);
+
+  return {
+    items,
+    totalPages,
+    loading,
+    error,
+    page,
+    pageSize,
+    setPage,
+    setPageSize,
+    refresh,
+  };
 }

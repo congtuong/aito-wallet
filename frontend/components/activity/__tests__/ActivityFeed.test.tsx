@@ -117,4 +117,32 @@ describe('ActivityFeed', () => {
       )
     })
   })
+
+  test('names the actor and the object they acted on', async () => {
+    mockList.mockResolvedValue({
+      items: [
+        {
+          ...baseEntry,
+          id: 'row-actor',
+          member_id: 'member-1',
+          member_name: 'An',
+          action: 'created',
+          entity_type: 'cash_out',
+          entity_id: 'cashout-1',
+          changes: { title: 'Saturday court' },
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+
+    render(<ActivityFeed tenantId="tenant-1" />)
+
+    // The audit row must say who did it, not just what happened.
+    await waitFor(() => expect(screen.getByText('An')).toBeInTheDocument())
+    expect(screen.getByText(/Expense/)).toBeInTheDocument()
+    expect(screen.queryByText(/Unknown member/)).toBeNull()
+  })
 })

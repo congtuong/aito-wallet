@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import get_args
 
 from sqlalchemy import select
@@ -10,9 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay_mcp.models.event import Event
 from courtpay_mcp.models.tenant import Tenant
 from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.event_repo import EventRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.schemas.event import EventConvertRequest, EventCreate, EventSplitType
+from courtpay_mcp.tools._expense_shares import calculate_shares
 from courtpay_mcp.tools._response import ok
 
 
@@ -179,9 +182,12 @@ async def _load_tenant_event(
     erepo: EventRepo,
     tenant_uuid: uuid.UUID,
     event_id: str,
+    *,
+    for_update: bool = False,
 ) -> Event:
     """Load an event and ensure it belongs to the given tenant."""
-    event = await erepo.get(uuid.UUID(event_id))
+    loader = erepo.get_for_update if for_update else erepo.get
+    event = await loader(uuid.UUID(event_id))
     if not event or event.tenant_id != tenant_uuid:
         raise ValueError("Event not found.")
     return event
@@ -229,14 +235,14 @@ async def event_vote(
     event = await _load_tenant_event(erepo, tenant_uuid, event_id)
     _ensure_event_status(event, "open")
 
-    vote = await erepo.cast_vote(event=event, voter=requester, kind="member")
+    vote = await erepo.cast_vote(event=event, voter=requester, vote_kind="yes")
     await db.commit()
     return ok(
         "Vote recorded.",
         {
             "vote_id": str(vote.id) if vote else None,
             "event_id": str(event.id),
-            "voter_kind": "member",
+            "vote_kind": "yes",
         },
     )
 
@@ -303,7 +309,7 @@ async def _load_convertible_event(
     requester: TenantMember,
 ):
     """Load the event to convert and check the requester may convert it."""
-    event = await _load_tenant_event(erepo, tenant_uuid, event_id)
+    event = await _load_tenant_event(erepo, tenant_uuid, event_id, for_update=True)
     if not _is_event_host_or_admin(event, requester):
         raise ValueError("Only the host or admin can convert this event.")
     _ensure_event_status(event, "voting_closed")
@@ -375,6 +381,31 @@ async def _resolve_event_convert_payer(
     return payer
 
 
+def _build_conversion_shares(
+    payload: EventConvertRequest,
+    voter_ids: list[uuid.UUID],
+) -> dict[str, int]:
+    """Resolve the participants and their share amounts for the conversion."""
+    if payload.split_type == "host_pays_all":
+        # The host carries the whole expense: one participant, no voters.
+        participant_ids = [str(payload.paid_by_member_id)]
+        split_type = "equal"
+        custom_splits = None
+    else:
+        participant_ids = [str(v) for v in voter_ids]
+        split_type = payload.split_type
+        custom_splits = (
+            payload.custom_amounts
+            if split_type == "custom"
+            else payload.percentages
+            if split_type == "percentage"
+            else None
+        )
+    return calculate_shares(
+        payload.total_amount, participant_ids, split_type, custom_splits
+    )
+
+
 async def event_convert(
     db: AsyncSession,
     tenant_id: str,
@@ -393,8 +424,9 @@ async def event_convert(
     """Convert a voting-closed event into a shared expense (CashOut).
 
     WORKFLOW: event_close_voting → event_convert → approve_expense (participants) → close_expense (to update balances).
-    This MCP tool materialises a CashOut + CashOutLineItem + splits + transfers
-    directly (mirrors backend.app.services.events.conversion).
+    This MCP tool materialises a CashOut + CashOutLineItem + splits, persists
+    the event → cash-out link (mirrors backend.app.services.events.conversion).
+    Settlement transfers are created when the expense is closed.
 
     Args:
         event_id: UUID of the (closed) event.
@@ -429,17 +461,13 @@ async def event_convert(
         erepo, tenant_uuid, event_id, requester
     )
 
-    voter_ids = await erepo.list_voters(event.id)
+    attendee_ids = await erepo.list_attendees(event.id)
 
-    # Validate split math
+    # Validate split math against the members who are actually coming.
     _validate_event_convert_split_math(
-        split_type, total_amount, custom_amounts, percentages, voter_ids
+        split_type, total_amount, custom_amounts, percentages, attendee_ids
     )
 
-    await _resolve_event_convert_payer(mrepo, tenant_uuid, paid_by_member_id)
-
-    # Insert via direct DB; CashOut creation handled outside this tool.  Returning
-    # the planned payload so the orchestrator can call create_expense / close_expense.
     payload = EventConvertRequest(
         paid_by_member_id=paid_by_member_id,
         title=title or event.title,
@@ -451,15 +479,61 @@ async def event_convert(
         percentages=percentages,
         notes=notes,
     )
+
+    payer = await _resolve_event_convert_payer(
+        mrepo, tenant_uuid, payload.paid_by_member_id
+    )
+    shares = _build_conversion_shares(payload, attendee_ids)
+
+    cash_out_repo = CashOutRepo(db)
+    cash_out = await cash_out_repo.create_with_line_items(
+        tenant_id=tenant_uuid,
+        created_by=requester.id,
+        paid_by=payer.id,
+        title=payload.title or event.title,
+        category=payload.category,
+        line_items_data=[
+            {
+                "description": payload.line_item_description or "Event expense",
+                "quantity": 1,
+                "unit_price": payload.total_amount,
+                "participant_shares": {
+                    uuid.UUID(pid): amount for pid, amount in shares.items()
+                },
+            }
+        ],
+        notes=payload.notes,
+    )
+
+    # Same rule as the web app: when the payer is the only member with a
+    # share there is nobody to approve, so the expense closes immediately
+    # and its settlement transfers exist. Without this the agent leaves a
+    # pending expense that no participant can ever approve.
+    positive_ids = {
+        uuid.UUID(pid) for pid, amount in shares.items() if amount > 0
+    }
+    if positive_ids == {payer.id}:
+        cash_out = await cash_out_repo.close_and_update_balances(
+            cash_out.id, tenant_uuid
+        )
+
+    # Persist the conversion: the event points at its expense from now on.
+    event.cash_out_id = cash_out.id
+    event.host_paid_by_member_id = payer.id
+    event.status = "converted"
+    event.converted_at = datetime.now(timezone.utc)
     await db.commit()
+
     return ok(
-        f"Event '{event.title}' ready to convert — call create_expense with cash_out_id after close.",
+        f"Event '{event.title}' converted to an expense.",
         {
+            "cash_out_id": str(cash_out.id),
             "event_id": str(event.id),
-            "voter_count": len(voter_ids),
-            "voter_ids": [str(v) for v in voter_ids],
-            "ready_payload": payload.model_dump(mode="json"),
-            "next_step": "create_expense",
+            "title": cash_out.title,
+            "category": cash_out.category,
+            "total_amount": cash_out.total_amount,
+            "status": cash_out.status,
+            "voter_count": len(attendee_ids),
         },
     )
 

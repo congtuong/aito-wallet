@@ -12,11 +12,19 @@ interface Props {
   memberId: string;
   onSaved: () => void;
   onClose: () => void;
+  /** The caller's role, so the form only offers roles they may grant. */
+  actorRole?: string | null;
 }
 
 // Slide-over body for editing a member. Loads the member, renders the form,
 // saves via API, then notifies parent to refresh + close.
-export function MemberEditForm({ tenantId, memberId, onSaved, onClose }: Props) {
+export function MemberEditForm({
+  tenantId,
+  memberId,
+  onSaved,
+  onClose,
+  actorRole,
+}: Props) {
   const { t } = useLocale();
   const [member, setMember] = useState<MemberResponse | null | undefined>(
     undefined,
@@ -25,12 +33,9 @@ export function MemberEditForm({ tenantId, memberId, onSaved, onClose }: Props) 
   useEffect(() => {
     let cancelled = false;
     memberApi
-      .list(tenantId)
-      .then((res) => {
-        if (cancelled) return;
-        setMember(
-          res.items.find((m) => m.id === memberId) ?? null,
-        );
+      .getById(tenantId, memberId)
+      .then((found) => {
+        if (!cancelled) setMember(found);
       })
       .catch(() => {
         if (!cancelled) setMember(null);
@@ -82,6 +87,7 @@ export function MemberEditForm({ tenantId, memberId, onSaved, onClose }: Props) 
       title={t("members.form.info")}
       subtitle={t("members.edit.subtitle")}
       submitLabel={t("members.form.save")}
+      actorRole={actorRole}
       onSubmit={(data) => handleSubmit(data as MemberUpdate)}
       onCancel={onClose}
     />

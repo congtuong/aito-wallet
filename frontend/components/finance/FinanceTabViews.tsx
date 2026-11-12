@@ -34,7 +34,7 @@ export interface FinanceTabState {
   tenantId: string;
   intlLocale: string;
   currentMember: { id: string; role?: string } | null;
-  isProcessing: string | null;
+  isProcessing: (transferId: string) => boolean;
   members: MemberResponse[];
   expenses: {
     items: CashOutResponse[];
@@ -126,7 +126,10 @@ function TabSummary({
       <span className="h-3 w-px bg-border" />
       <span>
         {totalLabel ? `${totalLabel}: ` : ""}
-        <span className={`font-semibold tabular-nums ${tones[totalTone]}`}>
+        <span
+          data-testid="tab-summary-total"
+          className={`font-semibold tabular-nums ${tones[totalTone]}`}
+        >
           {formatVnd(total)}
         </span>
       </span>
@@ -137,8 +140,10 @@ function TabSummary({
 export function ExpensesView({ s }: { s: FinanceTabState }) {
   const { expenses, intlLocale, t, handlers } = s;
   const summary = useMemo(() => {
+    // Only a closed invoice is money spent. Pending approvals stay in the list
+    // so they can be acted on, but their amount is not spend yet.
     const total = expenses.items.reduce(
-      (acc, e) => acc + (e?.total_amount || 0),
+      (acc, e) => (e?.status === "closed" ? acc + (e.total_amount || 0) : acc),
       0,
     );
     const open = expenses.items.filter(
@@ -234,8 +239,10 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
 export function PaymentsView({ s }: { s: FinanceTabState }) {
   const { payments, members, currentMember, isProcessing, t, handlers } = s;
   const summary = useMemo(() => {
+    // A pending claim is not income until the receiver verifies it.
     const total = payments.items.reduce(
-      (acc, p) => acc + (p?.amount || 0),
+      // PaymentService.verify writes `completed`; `verified` never leaves the API.
+      (acc, p) => (p?.status === "completed" ? acc + (p.amount || 0) : acc),
       0,
     );
     return { total, count: payments.items.length };
@@ -249,12 +256,34 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
     );
   }
   if (payments.items.length === 0) {
+    // The cancelled/rejected rows are filtered out client-side, so an empty
+    // page is not necessarily an empty list. Keep the pager reachable.
+    const hasOlderPages = payments.totalPages > 1;
     return (
-      <EmptyState
-        title={t("finance.payments.empty.title")}
-        body={t("finance.payments.empty.body")}
-        icon={<ArrowDownLeft className="h-7 w-7" />}
-      />
+      <div className="space-y-3">
+        <EmptyState
+          title={t(
+            hasOlderPages
+              ? "finance.activity.emptyFiltered.title"
+              : "finance.payments.empty.title",
+          )}
+          body={t(
+            hasOlderPages
+              ? "finance.activity.emptyFiltered.body"
+              : "finance.payments.empty.body",
+          )}
+          icon={<ArrowDownLeft className="h-7 w-7" />}
+        />
+        {hasOlderPages && (
+          <PaginationControls
+            currentPage={payments.page}
+            totalPages={payments.totalPages}
+            onPageChange={payments.setPage}
+            pageSize={payments.pageSize}
+            onPageSizeChange={payments.setPageSize}
+          />
+        )}
+      </div>
     );
   }
   return (
@@ -292,6 +321,20 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
                             )
                           : "-"}
                       </p>
+                      {(() => {
+                        // Webhook-settled rows have no member creator; the
+                        // bank event is the actor, so the line is omitted.
+                        const creator = members.find(
+                          (m) => m.id === payment?.created_by,
+                        );
+                        return creator ? (
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {t("finance.record.createdBy", {
+                              name: creator.name,
+                            })}
+                          </p>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
@@ -312,12 +355,12 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
                           variant="ghost"
                           size="icon"
                           onClick={() => handlers.onDelete(payment.id)}
-                          disabled={isProcessing === payment.id}
+                          disabled={isProcessing(payment.id)}
                           className="h-8 w-8 rounded-md hover:text-destructive"
                           title={t("transactions.delete")}
                           aria-label={t("transactions.delete")}
                         >
-                          {isProcessing === payment.id ? (
+                          {isProcessing(payment.id) ? (
                             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                           ) : (
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -345,8 +388,10 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
 export function TransfersView({ s }: { s: FinanceTabState }) {
   const { transfers, members, currentMember, isProcessing, t, handlers, helpers } = s;
   const summary = useMemo(() => {
+    // Requested/pending/partially paid transfers are not money moved yet; the
+    // header total counts only what the counterparty confirmed.
     const total = transfers.items.reduce(
-      (acc, tr) => acc + (tr?.amount || 0),
+      (acc, tr) => (tr?.status === "completed" ? acc + (tr.amount || 0) : acc),
       0,
     );
     return { total, count: transfers.items.length };
@@ -360,12 +405,34 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
     );
   }
   if (transfers.items.length === 0) {
+    // Same filtering caveat as payments: an empty page may be followed by
+    // pages that still hold visible rows.
+    const hasOlderPages = transfers.totalPages > 1;
     return (
-      <EmptyState
-        title={t("finance.transfers.empty.title")}
-        body={t("finance.transfers.empty.body")}
-        icon={<ArrowRightLeft className="h-7 w-7" />}
-      />
+      <div className="space-y-3">
+        <EmptyState
+          title={t(
+            hasOlderPages
+              ? "finance.activity.emptyFiltered.title"
+              : "finance.transfers.empty.title",
+          )}
+          body={t(
+            hasOlderPages
+              ? "finance.activity.emptyFiltered.body"
+              : "finance.transfers.empty.body",
+          )}
+          icon={<ArrowRightLeft className="h-7 w-7" />}
+        />
+        {hasOlderPages && (
+          <PaginationControls
+            currentPage={transfers.page}
+            totalPages={transfers.totalPages}
+            onPageChange={transfers.setPage}
+            pageSize={transfers.pageSize}
+            onPageSizeChange={transfers.setPageSize}
+          />
+        )}
+      </div>
     );
   }
   return (
@@ -408,6 +475,13 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                             t("finance.transfer.defaultDescription")}
                         </p>
                       </div>
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                        {t("finance.record.createdBy", {
+                          name:
+                            members.find((m) => m.id === transfer?.created_by)
+                              ?.name || t("finance.someone"),
+                        })}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -439,7 +513,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                         size="sm"
                         variant="outline"
                         className="rounded-md h-7 px-2 text-xs"
-                        disabled={isProcessing === transfer?.id}
+                        disabled={isProcessing(transfer?.id ?? "")}
                         onClick={() => handlers.onRequestReview(transfer.id)}
                       >
                         {t("finance.actions.review")}
@@ -450,7 +524,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                       <Button
                         size="sm"
                         className="rounded-md h-7 px-2 text-xs bg-accent text-accent-foreground"
-                        disabled={isProcessing === transfer?.id}
+                        disabled={isProcessing(transfer?.id ?? "")}
                         onClick={() => handlers.onApprove(transfer.id)}
                       >
                         {t("finance.actions.approve")}
@@ -459,7 +533,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                         size="sm"
                         variant="destructive"
                         className="rounded-md h-7 px-2 text-xs"
-                        disabled={isProcessing === transfer?.id}
+                        disabled={isProcessing(transfer?.id ?? "")}
                         onClick={() => handlers.onReject(transfer.id)}
                       >
                         {t("finance.actions.reject")}
@@ -471,12 +545,12 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                       size="sm"
                       variant="ghost"
                       className="h-7 w-7 p-0 hover:text-destructive"
-                      disabled={isProcessing === transfer?.id}
+                      disabled={isProcessing(transfer?.id ?? "")}
                       onClick={() => handlers.onDelete(transfer.id)}
                       title={t("common.delete")}
                       aria-label={t("common.delete")}
                     >
-                      {isProcessing === transfer?.id ? (
+                      {isProcessing(transfer?.id ?? "") ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                       ) : (
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

@@ -4,12 +4,12 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { CashOutForm } from "@/components/CashOutForm";
 import { cashOutApi } from "@/lib/api/cash-out";
-import type { MemberResponse } from "@/components/members/types/member";
+import type { MemberIdentity, MemberResponse } from "@/components/members/types/member";
 
 interface QuickActionExpenseFormProps {
   tenantId?: string;
   members: MemberResponse[];
-  currentMember: MemberResponse | null;
+  currentMember: MemberIdentity | null;
   isMembersLoading: boolean;
   t: (key: string) => string;
   onSuccess: () => void;

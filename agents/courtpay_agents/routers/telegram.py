@@ -95,8 +95,15 @@ def _validate_webhook_request(x_telegram_bot_api_secret_token: str | None) -> No
             detail="Telegram bot is not configured in webhook mode"
         )
 
-    # Validate secret token if configured
-    if settings.TELEGRAM_WEBHOOK_SECRET and x_telegram_bot_api_secret_token != settings.TELEGRAM_WEBHOOK_SECRET:
+    # Fail closed: without a secret every caller could forge updates (and
+    # with them the sender ids the bot trusts), so refuse to process at all.
+    if not settings.TELEGRAM_WEBHOOK_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Telegram webhook secret is not configured"
+        )
+
+    if x_telegram_bot_api_secret_token != settings.TELEGRAM_WEBHOOK_SECRET:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid webhook secret token"

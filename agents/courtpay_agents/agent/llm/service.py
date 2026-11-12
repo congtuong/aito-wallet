@@ -10,7 +10,7 @@ from courtpay_agents.agent.llm.domain import (
     ProviderSpec,
     UserLLMConfig,
 )
-from courtpay_agents.agent.llm.ports import ConfigStore, CredentialVault
+from courtpay_agents.agent.llm.ports import ConfigStore, CredentialVault, ProviderCatalog
 from courtpay_agents.agent.llm.validation import ConfigValidator
 
 
@@ -18,7 +18,7 @@ class LLMConfigService:
     def __init__(
         self,
         *,
-        catalog: ProviderCatalogImpl,
+        catalog: ProviderCatalog,
         store: ConfigStore,
         vault: CredentialVault,
         validator: ConfigValidator,
@@ -118,4 +118,3 @@ class LLMConfigService:
             "model": stored.model or spec.default_model,
             "fields": fields,
         }
-

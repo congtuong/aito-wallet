@@ -43,14 +43,12 @@ export function QuickActionHeader({
             {activeAction === "expense" && t("quickAction.expense.title")}
             {activeAction === "member" && t("quickAction.member.title")}
             {activeAction === "topup" && t("quickAction.topup.title")}
-            {activeAction === "transfer" && t("quickAction.transfer.title")}
           </DialogTitle>
           <DialogDescription className="font-bold text-xs md:text-sm text-muted-foreground dark:text-muted-foreground mt-1">
             {activeAction === "none" && t("quickAction.desc")}
             {activeAction === "expense" && t("quickAction.expense.desc")}
             {activeAction === "member" && t("quickAction.member.desc")}
             {activeAction === "topup" && t("quickAction.topup.desc")}
-            {activeAction === "transfer" && t("quickAction.transfer.desc")}
           </DialogDescription>
         </div>
         <div className="w-12" />

@@ -12,12 +12,19 @@ interface Props {
   tenantId: string;
   onCreated: () => void;
   onClose: () => void;
+  /** The caller's role, so the form only offers roles they may grant. */
+  actorRole?: string | null;
 }
 
 // Slide-over body for creating a member. Thin wrapper over `MemberForm`
 // that owns the create call. Mirrors `MemberEditForm` so the create/edit
 // UX stays symmetric (same panel chrome, same submit/cancel contract).
-export function CreateMemberForm({ tenantId, onCreated, onClose }: Props) {
+export function CreateMemberForm({
+  tenantId,
+  onCreated,
+  onClose,
+  actorRole,
+}: Props) {
   const { t } = useLocale();
   // A member created without an account authenticates with a PIN. The
   // backend returns it exactly once, so the form has to show it before
@@ -52,6 +59,7 @@ export function CreateMemberForm({ tenantId, onCreated, onClose }: Props) {
         title={t("members.new.title")}
         subtitle={t("members.new.subtitle")}
         submitLabel={t("members.form.create")}
+        actorRole={actorRole}
         onSubmit={(data) => handleSubmit(data as MemberCreate)}
         onCancel={onClose}
       />

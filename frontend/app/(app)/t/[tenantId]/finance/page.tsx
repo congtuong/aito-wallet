@@ -1,14 +1,7 @@
 "use client";
 
-import {
-  use,
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
-  useCallback,
-  Suspense,
-} from "react";
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
+import { use, useState, useEffect, useRef, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TabTransition } from "@/components/motion/TabTransition";
 import { Button } from "@/components/members/ui/button";
@@ -36,8 +29,6 @@ import type { TransferResponse } from "@/components/transactions/types/transfer"
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 import type { MemberResponse } from "@/components/members/types/member";
 import { useQuickAction } from "@/components/parts/context/quick-action-context";
-import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
 import { SimpleTransferQrModal } from "@/components/transactions/SimpleTransferQrModal";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
@@ -53,6 +44,22 @@ import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { D, E } from "@/lib/motion/tokens";
 
 const FINANCE_TABS = ["activity", "recurring", "settle"] as const;
+const ACTIVITY_FILTERS = [
+  "all",
+  "expenses",
+  "payments",
+  "transfers",
+  "audit",
+] as const;
+
+/** `?filter=` decides which activity slice is open (a debt request links to transfers). */
+function normalizeActivityFilter(
+  value: string | null,
+): (typeof ACTIVITY_FILTERS)[number] | undefined {
+  return ACTIVITY_FILTERS.includes(value as (typeof ACTIVITY_FILTERS)[number])
+    ? (value as (typeof ACTIVITY_FILTERS)[number])
+    : undefined;
+}
 type FinanceTabValue = (typeof FINANCE_TABS)[number];
 
 function normalizeFinanceTab(value: string | null): FinanceTabValue {
@@ -81,7 +88,6 @@ export default function FinancePage({
 
 function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const { tenantId } = use(params);
-  const { user } = useAuth();
   const { open: openQuickAction } = useQuickAction();
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
@@ -163,10 +169,7 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
 
-  const currentMember = useMemo(
-    () => findCurrentTenantMember(members.items, user?.id),
-    [members.items, user?.id],
-  );
+  const currentMember = useCurrentTenantMember(tenantId);
 
   useEffect(() => {
     // Legacy links may point at the old split tabs (?tab=transfers, …).
@@ -380,7 +383,12 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
           {activeTab === "activity" && (
             <TabTransition tabKey="activity" direction="forward">
-              <ActivityTab s={tabState} />
+              <ActivityTab
+                s={tabState}
+                initialFilter={normalizeActivityFilter(
+                  searchParams.get("filter"),
+                )}
+              />
             </TabTransition>
           )}
 

@@ -1,6 +1,6 @@
 """Tests for JWT authentication module."""
 import uuid
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import jwt
@@ -14,6 +14,15 @@ TEST_JWT_SECRET = "test-secret-key"
 TEST_USER_ID = str(uuid.uuid4())
 TEST_TENANT_ID = str(uuid.uuid4())
 TEST_MEMBER_ID = str(uuid.uuid4())
+
+
+def _db_with_password_version(version: int = 0):
+    """A session stand-in whose users lookup returns *version*."""
+    db = MagicMock()
+    result = MagicMock()
+    result.fetchone.return_value = (version,)
+    db.execute = AsyncMock(return_value=result)
+    return db
 
 
 @pytest.fixture
@@ -49,11 +58,11 @@ class TestGetCurrentUser:
         """Test that valid JWT returns user dict with user_id."""
         monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
 
-        result = await get_current_user(mock_credentials)
+        result = await get_current_user(mock_credentials, _db_with_password_version())
 
         assert result is not None
         assert "user_id" in result
-        assert result["user_id"] == uuid.UUID(TEST_USER_ID)
+        assert result["user_id"] == TEST_USER_ID
 
     async def test_missing_credentials_raises_401(self, monkeypatch):
         """Test that missing credentials raises 401."""
@@ -75,7 +84,7 @@ class TestGetCurrentUser:
         credentials.credentials = "invalid-token"
 
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_user(credentials)
+            await get_current_user(credentials, _db_with_password_version())
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == "Invalid token"
@@ -90,7 +99,7 @@ class TestGetCurrentUser:
         credentials.credentials = expired_token
 
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_user(credentials)
+            await get_current_user(credentials, _db_with_password_version())
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == "Invalid token"
@@ -108,10 +117,28 @@ class TestGetCurrentUser:
         credentials.credentials = token
 
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_user(credentials)
+            await get_current_user(credentials, _db_with_password_version())
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == "Invalid token payload"
+
+    async def test_member_scoped_token_raises_401(self, monkeypatch):
+        """A PIN ("ghost") session must not act as the account here either."""
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        monkeypatch.setattr("courtpay_agents.auth.settings.JWT_SECRET", TEST_JWT_SECRET)
+
+        payload = {"sub": TEST_USER_ID, "ghost": True, "exp": 9999999999}
+        token = jwt.encode(payload, TEST_JWT_SECRET, algorithm="HS256")
+
+        credentials = MagicMock(spec=HTTPAuthorizationCredentials)
+        credentials.credentials = token
+
+        with pytest.raises(HTTPException) as exc_info:
+            await get_current_user(credentials, _db_with_password_version())
+
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.detail == "Member session is not an account session"
 
 
 class TestVerifyTenantMember:
@@ -137,7 +164,8 @@ class TestVerifyTenantMember:
                     phone VARCHAR,
                     balance INTEGER DEFAULT 0,
                     role VARCHAR DEFAULT 'member',
-                    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    archived_at TIMESTAMP
                 )
             """)
         )
@@ -195,7 +223,8 @@ class TestVerifyTenantMember:
                     phone VARCHAR,
                     balance INTEGER DEFAULT 0,
                     role VARCHAR DEFAULT 'member',
-                    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    archived_at TIMESTAMP
                 )
             """)
         )

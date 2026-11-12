@@ -1,5 +1,6 @@
 "use client";
 
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import { useEffect, useState, useRef, useCallback } from "react";
 import gsap from "gsap";
 import { toast } from "sonner";
@@ -11,8 +12,6 @@ import {
   noteApi,
 } from "@/lib/api";
 import { CashOutForm } from "@/components/CashOutForm";
-import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { E } from "@/lib/motion/tokens";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
@@ -67,7 +66,6 @@ export function CashOutDetailPanel({
   onClose,
   onChanged,
 }: CashOutDetailPanelProps) {
-  const { user } = useAuth();
   const { t } = useLocale();
   const [cashOut, setCashOut] = useState<CashOutResponse | null>(null);
   const [members, setMembers] = useState<MemberResponse[]>([]);
@@ -88,30 +86,53 @@ export function CashOutDetailPanel({
   const [isEditing, setIsEditing] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const currentTenantMember = findCurrentTenantMember(members, user?.id);
+  const noteDeleteRef = useRef(false);
+  // The id the sheet is showing *now*. Actions capture the cash-out they
+  // started on and consult this after every await, so a slow response for A
+  // can never publish over B.
+  const activeCashOutIdRef = useRef<string | null>(null);
+  const currentTenantMember = useCurrentTenantMember(tenantId);
   const open = cashOutId != null;
 
   useEffect(() => {
     if (!open || !cashOutId) {
       return;
     }
+    // Switching rows reuses this sheet. Without cancelling the previous load,
+    // its response can land last and every money action (approve/close/delete)
+    // then runs against the expense the user is *no longer* looking at.
+    let cancelled = false;
+    const requestedId = cashOutId;
+    activeCashOutIdRef.current = requestedId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCashOut(null);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsLoading(true);
     Promise.all([
-      cashOutApi.get(tenantId, cashOutId),
-      memberApi.list(tenantId),
+      cashOutApi.get(tenantId, requestedId),
+      memberApi.listAll(tenantId),
       transferApi.list(tenantId),
-      noteApi.list(tenantId, cashOutId),
+      noteApi.list(tenantId, requestedId),
     ])
       .then(([cashOutData, membersRes, transfersRes, notesRes]) => {
+        if (cancelled) return;
         setCashOut(cashOutData);
-        setMembers(membersRes.items);
+        setMembers(membersRes);
         setTransfers(transfersRes.items);
         setNotes(notesRes.items);
       })
-      .catch(console.error)
-      .finally(() => setIsLoading(false));
-  }, [tenantId, cashOutId, open]);
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error(error);
+        toast.error(t("cashOut.detail.loadFailed"));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, cashOutId, open, t]);
 
   useEffect(() => whenMotionAllowed(() => {
     if (!isLoading && cashOut && containerRef.current) {
@@ -151,12 +172,18 @@ export function CashOutDetailPanel({
   const getMemberName = (memberId: string) =>
     findCashOutMemberName(members, memberId, t("cashOut.detail.unknown"));
 
+  const isStale = useCallback(
+    (memberId: string) => activeCashOutIdRef.current !== memberId,
+    [],
+  );
+
   const actionDeps: CashOutDetailActionDeps = {
     tenantId,
     cashOut,
     currentTenantMember,
     transfers,
     notes,
+    isStale,
     newOwnerId,
     newNoteContent,
     newNoteAttachmentUrl,
@@ -186,13 +213,16 @@ export function CashOutDetailPanel({
         transferApi.list(tenantId),
         noteApi.list(tenantId, cashOutId),
       ]);
+      // The edit may have been submitted for a cash-out the user has since
+      // navigated away from; publishing it would repaint B with A's data.
+      if (isStale(cashOutId)) return;
       setCashOut(cashOutData);
       setTransfers(transfersRes.items);
       setNotes(notesRes.items);
     } catch (err) {
       console.error(err);
     }
-  }, [tenantId, cashOutId, onChanged]);
+  }, [tenantId, cashOutId, onChanged, isStale]);
 
   const handleSheetOpenChange = (next: boolean) => {
     if (!next) {
@@ -223,7 +253,11 @@ export function CashOutDetailPanel({
           </div>
         ) : (
           <div ref={containerRef} className="w-full space-y-6 p-6">
-            <CashOutDetailHeader cashOut={cashOut} t={t} />
+            <CashOutDetailHeader
+              cashOut={cashOut}
+              createdByName={getMemberName(cashOut.created_by)}
+              t={t}
+            />
 
             <div className="space-y-6">
               {/* Summary Stats Card */}
@@ -306,9 +340,17 @@ export function CashOutDetailPanel({
                   e.preventDefault();
                   addCashOutNoteAction(actionDeps);
                 }}
-                onDeleteNote={(noteId) =>
-                  deleteCashOutNoteAction(actionDeps, noteId)
-                }
+                onDeleteNote={(noteId) => {
+                  // Two clicks used to fire two DELETEs; the second 404'd and
+                  // toasted a failure right after the success toast.
+                  if (noteDeleteRef.current) return;
+                  noteDeleteRef.current = true;
+                  void deleteCashOutNoteAction(actionDeps, noteId).finally(
+                    () => {
+                      noteDeleteRef.current = false;
+                    },
+                  );
+                }}
                 t={t}
               />
             </div>

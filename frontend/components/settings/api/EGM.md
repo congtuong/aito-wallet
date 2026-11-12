@@ -6,10 +6,10 @@ AI keys, bank list, Telegram, tenant group links, tenants, the user's bank
 account, and the webhook secret — over the shared API client.
 
 ## Interface
-- `aiSettingsApi` — AI provider key client:
-  - `aiSettingsApi.get()` — returns `AISettings`.
-  - `aiSettingsApi.update(data: AISettingsUpdate)` — stores the key/provider.
-  - `aiSettingsApi.delete(provider: AIProvider)` — removes a stored key.
+- `llmSettingsApi` — AI provider key client, served by the agents service:
+  - `llmSettingsApi.providers()` / `.models(provider, query?)` — the catalog.
+  - `llmSettingsApi.get()` / `.save(provider, fields)` / `.delete()` — the
+    stored configuration.
 - `bankListApi` — `bankListApi.list()` — returns `BankOption[]`.
 - `telegramApi` — `telegramApi.getLinkToken(tenantId)` and
   `telegramApi.getStatus(tenantId)`.
@@ -19,8 +19,9 @@ account, and the webhook secret — over the shared API client.
   `setPin`, `removePin` for tenants/groups.
 - `userBankAccountApi` — `get()` and `update(data: UserBankAccountUpdate)`.
 - `webhookSecretApi` — `get()` and `regenerate()`.
-- `index.ts` — re-exports `aiSettingsApi`, `bankListApi`, `telegramApi`,
-  `tenantGroupApi`, `tenantApi`, `userBankAccountApi`, and `webhookSecretApi`.
+- `index.ts` — re-exports `bankListApi`, `telegramApi`, `tenantGroupApi`,
+  `tenantApi`, `userBankAccountApi`, and `webhookSecretApi`; `llmSettingsApi`
+  is published through `@/lib/api` instead.
 
 ## Invariants
 - `tenantId` is the first argument of every tenant-scoped method.
@@ -34,6 +35,10 @@ account, and the webhook secret — over the shared API client.
 - `userBankAccountApi` owns the only writable copy of the user's bank account
   (`bank_bin`, `bank_account_number`, `bank_account_name`).
 - The client returns parsed JSON and raises `ApiError` on HTTP failures.
+- `llmSettingsApi` talks to the agents service. When `/api/llm/*` is answered
+  by a proxy instead (404/405), the proxy cannot reach agents (502–504), or the
+  body is not JSON, it raises `AgentsServiceUnavailableError` naming the
+  configured origin — never a bare parser failure.
 
 ## Side Effects
 - Issues HTTP requests through the shared request helpers (`request` and

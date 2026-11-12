@@ -127,11 +127,19 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
     @staticmethod
     def _decode_jwt_subject(token: str) -> str | None:
-        """Decode a JWT token and return its 'sub' claim, or None on failure."""
+        """Decode a JWT token and return its 'sub' claim, or None on failure.
+
+        A PIN ("ghost") session is member-scoped and must not be treated as
+        an account session here: resolving its ``sub`` (the linked user id)
+        would hand it whichever membership is found first.
+        """
         try:
 
             logger.debug("Processing JWT token")
             payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
+            if payload.get("ghost"):
+                logger.warning("Rejected a member-scoped (ghost) token")
+                return None
             user_id = payload.get("sub")
             if not user_id:
                 logger.warning("JWT missing 'sub' claim")
@@ -146,15 +154,16 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
 
     @staticmethod
     async def _lookup_user_membership(user_id: str) -> tuple[str | None, str | None]:
-        """Look up the first tenant membership row for a user id."""
+        """Look up the first *active* tenant membership row for a user id."""
         # Look up user's tenant membership in database using raw SQL
-        # (user_id column exists in DB but not in the MCP ORM model)
+        # (user_id column exists in DB but not in the MCP ORM model).
         try:
             async with async_session() as db:
                 result = await db.execute(
                     text(
                         "SELECT id, tenant_id FROM tenant_members "
-                        "WHERE user_id = :uid LIMIT 1"
+                        "WHERE user_id = :uid AND archived_at IS NULL "
+                        "ORDER BY created_at LIMIT 1"
                     ),
                     {"uid": str(user_id)},
                 )
@@ -184,6 +193,7 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
                 stmt = select(TenantMember).where(
                     TenantMember.id == member_uuid,
                     TenantMember.tenant_id == tenant_uuid,
+                    TenantMember.archived_at.is_(None),
                 )
                 result = await db.execute(stmt)
                 member = result.scalar_one_or_none()

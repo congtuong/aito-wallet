@@ -16,6 +16,7 @@ interface RecurringDeleteDialogProps {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  busy?: boolean;
 }
 
 export function RecurringDeleteDialog({
@@ -23,6 +24,7 @@ export function RecurringDeleteDialog({
   open,
   onClose,
   onConfirm,
+  busy = false,
 }: RecurringDeleteDialogProps) {
   return (
     <Dialog
@@ -40,7 +42,12 @@ export function RecurringDeleteDialog({
           <Button variant="outline" className="rounded-md" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button variant="destructive" className="rounded-md" onClick={onConfirm}>
+          <Button
+            variant="destructive"
+            className="rounded-md"
+            disabled={busy}
+            onClick={onConfirm}
+          >
             {t("recurring.action.delete")}
           </Button>
         </DialogFooter>

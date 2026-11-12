@@ -4,6 +4,9 @@ import os
 # IMPORTANT: Set these before any imports to prevent database connection errors
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ.setdefault("MCP_PORT", "8002")
+# Required by Settings (Field(min_length=32)); tests use their own values.
+os.environ.setdefault("JWT_SECRET", "mcp-test-jwt-secret-32-chars-minimum-aaaa")
+os.environ.setdefault("MCP_API_KEY", "mcp-test-api-key-32-chars-minimum-bbbbbb")
 
 import asyncio
 import uuid

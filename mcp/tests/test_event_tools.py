@@ -4,6 +4,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from sqlalchemy import select
 
 from courtpay_mcp.models.tenant import Tenant
 from courtpay_mcp.models.tenant_member import TenantMember
@@ -197,7 +198,22 @@ async def test_event_convert_host_pays_all(db_session, multi_tenant):
     )
     assert result["success"] is True
     assert result["data"]["voter_count"] == 2
-    assert "next_step" in result["data"]
+    # host_pays_all leaves the payer as the only share holder, so the
+    # expense closes immediately (same rule as the web app).
+    assert result["data"]["status"] == "closed"
+    assert result["data"]["total_amount"] == 500000
+
+    # The conversion is persisted: the event is converted and links its expense.
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.models.event import Event
+
+    cash_out = await db_session.get(CashOut, uuid.UUID(result["data"]["cash_out_id"]))
+    assert cash_out is not None
+    assert cash_out.status == "closed"
+    event = await db_session.get(Event, uuid.UUID(eid))
+    assert event.status == "converted"
+    assert event.cash_out_id == cash_out.id
+    assert event.converted_at is not None
 
 
 @pytest.mark.asyncio
@@ -231,10 +247,37 @@ async def test_event_convert_equal_split_payload(db_session, multi_tenant):
         requester_member_id=str(host.id),
     )
     assert result["success"] is True
-    payload = result["data"]["ready_payload"]
-    assert payload["total_amount"] == 300000
-    assert payload["split_type"] == "equal"
-    assert payload["category"] == "ministop"
+    data = result["data"]
+    assert data["total_amount"] == 300000
+    assert data["category"] == "ministop"
+    assert data["voter_count"] == 2
+
+    # Voters split the expense equally: one 150,000 share each.
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+
+    cash_out_id = uuid.UUID(data["cash_out_id"])
+    line_item = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out_id)
+        )
+    ).scalar_one()
+    splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(
+                    CashOutLineSplit.cash_out_line_item_id == line_item.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert {split.member_id: split.share_amount for split in splits} == {
+        v1.id: 150000,
+        v2.id: 150000,
+    }
+    cash_out = await db_session.get(CashOut, cash_out_id)
+    assert cash_out.paid_by == v1.id
 
 
 @pytest.mark.asyncio

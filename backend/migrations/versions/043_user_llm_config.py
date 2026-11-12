@@ -63,6 +63,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The pre-043 schema stores one encrypted API key per row and requires
+    # it, so rows written by the new code (encrypted_key left NULL, secret in
+    # encrypted_credentials) cannot be represented and would make the
+    # NOT NULL change below fail *after* the index was already dropped.
+    # Delete exactly those unrepresentable rows first, while the schema is
+    # still intact, so a rollback always completes.
+    op.execute("DELETE FROM user_api_keys WHERE encrypted_key IS NULL")
     op.drop_index("uq_user_api_keys_user_id", table_name="user_api_keys")
     op.alter_column(
         "user_api_keys",

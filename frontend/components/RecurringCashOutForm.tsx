@@ -89,11 +89,11 @@ export function RecurringCashOutForm({
 
   useEffect(() => {
     memberApi
-      .list(tenantId)
-      .then((data) => {
-        setMembers(data.items)
+      .listAll(tenantId)
+      .then((allMembers) => {
+        setMembers(allMembers)
         if (!initialData) {
-          const defaultParticipantIds = data.items.map((member) => member.id)
+          const defaultParticipantIds = allMembers.map((member) => member.id)
           setLineItems((items) =>
             items.map((item) =>
               item.participant_ids.length > 0

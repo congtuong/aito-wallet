@@ -21,7 +21,7 @@ import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
 
 export default function ProfilePage() {
-  const { user, accessToken } = useAuth();
+  const { user } = useAuth();
   const { t } = useLocale();
 
   // Accordion state
@@ -75,9 +75,14 @@ export default function ProfilePage() {
   const renderDetailsSummary = () => {
     return (
       <span className="hidden md:inline-flex flex-col gap-0.5 text-xs text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-lg border border-border/40">
-        <span>{t("profile.summary.id")}: {user.id.slice(0, 8)}...</span>
+        <span>
+          {t("profile.summary.id")}: {user.id.slice(0, 8)}...
+        </span>
         {user.created_at ? (
-          <span>{t("profile.summary.joined")} {new Date(user.created_at).toLocaleDateString()}</span>
+          <span>
+            {t("profile.summary.joined")}{" "}
+            {new Date(user.created_at).toLocaleDateString()}
+          </span>
         ) : null}
       </span>
     );
@@ -163,7 +168,6 @@ export default function ProfilePage() {
             <AccountDetailsCard
               userId={user.id}
               userCreatedAt={user.created_at || ""}
-              accessToken={accessToken}
               t={t}
             />
           </CollapsibleSettingCard>

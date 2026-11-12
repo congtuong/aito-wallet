@@ -3,6 +3,7 @@
 Settling one pair or a whole batch, and the QR the payer shares.
 """
 
+import html
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import select
@@ -344,7 +345,7 @@ async def _send_qr_via_bot(
             chat_id=chat_id,
             photo=qr_buf,
             caption=(
-                f"✅ <b>Tất toán với {target_name}</b>\n"
+                f"✅ <b>Tất toán với {html.escape(str(target_name))}</b>\n"
                 f"<b>Số tiền:</b> <code>{_format_vnd(batch.total_amount)}</code> VND\n"
                 f"<b>Nội dung CK:</b> <code>{transfer_content}</code>"
             ),

@@ -13,15 +13,24 @@ import { Button } from "@/components/members/ui/button";
 import { LinkTelegramStep } from "@/components/onboarding/LinkTelegramStep";
 import { PublicSplitLayout } from "@/components/layouts/PublicSplitLayout";
 import { useLocale } from "@/components/members/context/locale-context";
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
+import { isStaffRole } from "@/lib/helpers/roles";
 
 function TelegramLinkInner() {
   const params = useParams();
   const router = useRouter();
   const { t } = useLocale();
   const tenantId = params.tenantId as string;
+  // A share-flow registrant is a member: their surface is the group portal,
+  // not the staff dashboard the guard would bounce them out of.
+  const me = useCurrentTenantMember(tenantId);
 
   function goDashboard() {
-    router.push(`/t/${tenantId}/dashboard`);
+    const destination =
+      me && !isStaffRole(me.role)
+        ? `/t/${tenantId}/share`
+        : `/t/${tenantId}/dashboard`;
+    router.push(destination);
   }
 
   return (

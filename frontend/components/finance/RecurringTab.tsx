@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -29,6 +29,10 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringCashOutResponse | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Double-clicking pause/delete used to fire two requests; the last response
+  // decided the visible state, which may not be the stored one.
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
 
   const recurring = usePaginatedData<RecurringCashOutResponse>({
     fetcher: useCallback(
@@ -70,6 +74,9 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
   };
 
   const handleToggle = async (id: string) => {
+    if (busyRef.current) return;
+    busyRef.current = id;
+    setBusyId(id);
     try {
       const updated = await recurringApi.toggle(tenantId, id);
       toast.success(
@@ -81,12 +88,17 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
     } catch (error) {
       toast.error(t("recurring.toast.toggleFailed"));
       console.error(error);
+    } finally {
+      busyRef.current = null;
+      setBusyId(null);
     }
   };
 
   const confirmDelete = async () => {
-    if (!deletingId) return;
+    if (!deletingId || busyRef.current) return;
     const id = deletingId;
+    busyRef.current = id;
+    setBusyId(id);
     try {
       await recurringApi.delete(tenantId, id);
       toast.success(t("recurring.toast.deleteSuccess"));
@@ -95,6 +107,8 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       toast.error(t("recurring.toast.deleteFailed"));
       console.error(error);
     } finally {
+      busyRef.current = null;
+      setBusyId(null);
       setDeletingId(null);
     }
   };
@@ -113,6 +127,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
       <RecurringTabList
         t={t}
         loading={recurring.loading}
+        busyId={busyId}
         items={recurring.items}
         intlLocale={intlLocale}
         onAdd={() => setIsCreateOpen(true)}
@@ -153,6 +168,7 @@ export function RecurringTab({ tenantId }: RecurringTabProps) {
         open={deletingId !== null}
         onClose={() => setDeletingId(null)}
         onConfirm={confirmDelete}
+        busy={busyId !== null}
       />
     </div>
   );

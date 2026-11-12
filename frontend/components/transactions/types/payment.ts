@@ -18,6 +18,7 @@ export interface PaymentResponse {
   status: string
   description?: string | null
   verified_by?: string | null
+  created_by?: string | null
   member_name?: string
   created_at: string
 }

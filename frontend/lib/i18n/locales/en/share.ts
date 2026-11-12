@@ -143,8 +143,6 @@ export const share: Record<string, string> = {
   "share.portal.settled": "You are settled up.",
   "share.portal.submitExpense": "Submit expense",
   "share.portal.submitExpenseHint": "Split a court, shuttles, or drinks",
-  "share.portal.sendPayment": "Send payment",
-  "share.portal.sendPaymentHint": "Pay a member directly",
   "share.portal.settleUp": "Settle up",
   "share.portal.settleHint": "Pay all debts to one person",
   "share.portal.changePin": "Change PIN",

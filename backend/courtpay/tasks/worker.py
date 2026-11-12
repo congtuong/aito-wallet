@@ -3,7 +3,8 @@
 Two scheduling surfaces coexist on the same worker:
 
 - **Crons** run periodically — ``process_notification_outbox`` (every
-  5s) and ``run_cleanup_unverified_users`` (daily 01:00 UTC).
+  5s), ``process_recurring_expenses`` (hourly), and
+  ``run_cleanup_unverified_users`` (daily 01:00 UTC).
 - **Functions** are enqueued by application code — currently only
   ``send_verification_email_job`` (called by
   ``VerificationService.send_code`` / ``resend_code``).
@@ -20,6 +21,7 @@ from courtpay.services.auth.cleanup import (
     send_verification_email_job,
 )
 from courtpay.services.notifications.worker import process_notification_outbox
+from courtpay.tasks.recurring_runner import process_recurring_expenses
 
 
 logging.basicConfig(level=logging.INFO)
@@ -41,6 +43,26 @@ class WorkerSettings:
             hour=None,
             minute=None,
             second={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55},
+            microsecond=0,
+            run_at_startup=False,
+            unique=False,
+            job_id=None,
+            timeout_s=None,
+            keep_result_s=None,
+            keep_result_forever=False,
+            max_tries=None,
+        ),
+        # Hourly execution of due recurring expenses. Weekly/monthly patterns
+        # are advanced by RecurringService after each successful cash-out.
+        CronJob(
+            name="process_recurring_expenses",
+            coroutine=process_recurring_expenses,
+            month=None,
+            day=None,
+            weekday=None,
+            hour=None,
+            minute={0},
+            second={0},
             microsecond=0,
             run_at_startup=False,
             unique=False,

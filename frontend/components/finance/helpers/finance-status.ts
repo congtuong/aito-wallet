@@ -37,7 +37,7 @@ const CASH_OUT_LABELS: Record<string, StatusLabel> = {
 };
 
 const PAYMENT_LABELS: Record<string, StatusLabel> = {
-  verified: { key: "finance.status.payment.verified", en: "Verified" },
+  completed: { key: "finance.status.payment.verified", en: "Verified" },
   rejected: { key: "finance.status.payment.rejected", en: "Rejected" },
   pending: { key: "finance.status.payment.pending", en: "Pending" },
 };
@@ -45,6 +45,10 @@ const PAYMENT_LABELS: Record<string, StatusLabel> = {
 const TRANSFER_LABELS: Record<string, StatusLabel> = {
   pending: { key: "finance.status.transfer.pending", en: "Pending" },
   progressing: { key: "finance.status.transfer.progressing", en: "In review" },
+  partially_paid: {
+    key: "finance.status.transfer.partially_paid",
+    en: "Partially paid",
+  },
   completed: { key: "finance.status.transfer.completed", en: "Completed" },
   rejected: { key: "finance.status.transfer.rejected", en: "Rejected" },
   cancelled: { key: "finance.status.transfer.cancelled", en: "Cancelled" },
@@ -115,12 +119,13 @@ const TONES_BY_KIND: Record<string, string> = {
   "cashout:closed": EMERALD,
   "cashout:cancelled": DESTRUCTIVE,
   // payment
-  "payment:verified": EMERALD,
+  "payment:completed": EMERALD,
   "payment:pending": AMBER,
   "payment:rejected": DESTRUCTIVE,
   // transfer
   "transfer:pending": AMBER,
   "transfer:progressing": PRIMARY,
+  "transfer:partially_paid": AMBER,
   "transfer:completed": EMERALD,
   "transfer:rejected": DESTRUCTIVE,
   "transfer:cancelled": SLATE,
@@ -176,11 +181,12 @@ export function statusVariant(
       if (raw === "cancelled") return "destructive";
       return "default";
     case "payment":
-      if (raw === "verified") return "secondary";
+      // A verified top-up stays `completed` on the wire.
+      if (raw === "completed") return "secondary";
       if (raw === "rejected") return "destructive";
       return "default";
     case "transfer":
-      if (raw === "completed" || raw === "verified") return "secondary";
+      if (raw === "completed") return "secondary";
       if (raw === "rejected") return "destructive";
       return "default";
     default:

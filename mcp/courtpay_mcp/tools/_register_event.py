@@ -67,7 +67,7 @@ async def event_vote(event_id: str) -> dict:
         event_id: UUID of the target event.
 
     Returns:
-        Structured dict: {success, message, data: {vote_id, event_id, voter_kind, voted_at}}.
+        Structured dict: {success, message, data: {vote_id, event_id, vote_kind}}.
     """
     tenant_id = get_tenant_id()
     member_id = get_member_id()
@@ -125,8 +125,9 @@ async def event_convert(
 
     Returns:
         Structured dict: {success, message, data: {cash_out_id, event_id, title, category,
-        total_amount, status: 'open', voter_count}}.
-        Next: approve_expense(cash_out_id) from a majority of participants, then
+        total_amount, status, voter_count}}.
+        The event is now 'converted' and points at its expense. Next:
+        approve_expense(cash_out_id) from a majority of participants, then
         close_expense(cash_out_id) to update balances.
     """
     tenant_id = get_tenant_id()

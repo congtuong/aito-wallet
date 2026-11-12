@@ -41,7 +41,8 @@ export function readInitialSession(): InitialSession {
  */
 export function syncTokenCookie(accessToken: string | null): void {
   if (typeof document === 'undefined' || !accessToken) return
-  document.cookie = `token=${accessToken}; path=/; SameSite=Lax`
+  const secure = window.location.protocol === 'https:' ? '; Secure' : ''
+  document.cookie = `token=${accessToken}; path=/; SameSite=Lax${secure}`
 }
 
 /** Remove the cookies a backend OAuth callback (or a login) left behind. */

@@ -26,9 +26,15 @@ export interface CashOutDetailActionDeps {
   t: Translate;
   onChanged?: () => void;
   onClose: () => void;
+  /**
+   * True when the sheet has moved on to another cash-out since this action
+   * began. Every publication that happens after an `await` checks it: without
+   * that, a slow action on A lands on screen after the user opened B.
+   */
+  isStale: (cashOutId: string) => boolean;
   setCashOut: (value: CashOutResponse) => void;
   setTransfers: (value: TransferResponse[]) => void;
-  setNotes: (value: NoteResponse[]) => void;
+  setNotes: React.Dispatch<React.SetStateAction<NoteResponse[]>>;
   setIsActionLoading: (value: boolean) => void;
   setIsSubmittingNote: (value: boolean) => void;
   setIsTransferring: (value: boolean) => void;
@@ -42,7 +48,7 @@ export interface CashOutDetailActionDeps {
 export function reloadCashOutDetail(
   deps: Pick<
     CashOutDetailActionDeps,
-    "tenantId" | "setCashOut" | "setTransfers" | "setNotes"
+    "tenantId" | "isStale" | "setCashOut" | "setTransfers" | "setNotes"
   >,
   cashOutId: string | null,
 ) {
@@ -53,11 +59,21 @@ export function reloadCashOutDetail(
     noteApi.list(deps.tenantId, cashOutId),
   ])
     .then(([cashOutData, transfersRes, notesRes]) => {
+      if (deps.isStale(cashOutId)) return;
       deps.setCashOut(cashOutData);
       deps.setTransfers(transfersRes.items);
       deps.setNotes(notesRes.items);
     })
-    .catch(console.error);
+    .catch((error: unknown) => {
+      // A silent failure leaves the pre-payment snapshot on screen: the sheet
+      // still offers "pay" for a debt the server just recorded as settled.
+      console.error(error);
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not refresh — reload before paying again.",
+      );
+    });
 }
 
 /** Refreshes the detail view and notifies the parent that data changed. */
@@ -65,6 +81,7 @@ export function refreshCashOutDetail(
   deps: Pick<
     CashOutDetailActionDeps,
     | "tenantId"
+    | "isStale"
     | "setCashOut"
     | "setTransfers"
     | "setNotes"
@@ -91,7 +108,7 @@ export async function approveCashOutAction(
   deps.setIsActionLoading(true);
   try {
     const updated = await cashOutApi.approve(tenantId, cashOut.id);
-    deps.setCashOut(updated);
+    if (!deps.isStale(cashOut.id)) deps.setCashOut(updated);
     toast.success(t("cashOut.detail.toast.voteApproveSuccess"));
     onChanged?.();
   } catch (error) {
@@ -116,7 +133,7 @@ export async function rejectCashOutAction(
   deps.setIsActionLoading(true);
   try {
     const updated = await cashOutApi.reject(tenantId, cashOut.id);
-    deps.setCashOut(updated);
+    if (!deps.isStale(cashOut.id)) deps.setCashOut(updated);
     toast.success(t("cashOut.detail.toast.voteRejectSuccess"));
     onChanged?.();
   } catch (error) {
@@ -141,7 +158,7 @@ export async function closeCashOutAction(
   deps.setIsActionLoading(true);
   try {
     const updated = await cashOutApi.close(tenantId, cashOut.id);
-    deps.setCashOut(updated);
+    if (!deps.isStale(cashOut.id)) deps.setCashOut(updated);
     toast.success(t("cashOut.detail.toast.closeSuccess"));
     onChanged?.();
   } catch (error) {
@@ -166,7 +183,7 @@ export async function cancelCashOutAction(
   deps.setIsActionLoading(true);
   try {
     const updated = await cashOutApi.cancel(tenantId, cashOut.id);
-    deps.setCashOut(updated);
+    if (!deps.isStale(cashOut.id)) deps.setCashOut(updated);
     toast.success(t("cashOut.detail.toast.cancelSuccess"));
     onChanged?.();
   } catch (error) {
@@ -221,7 +238,7 @@ export async function deleteCashOutAction(
 export async function addCashOutNoteAction(
   deps: CashOutDetailActionDeps,
 ): Promise<void> {
-  const { cashOut, currentTenantMember, tenantId, t, notes } = deps;
+  const { cashOut, currentTenantMember, tenantId, t } = deps;
   if (!deps.newNoteContent.trim() || !currentTenantMember || !cashOut) return;
 
   deps.setIsSubmittingNote(true);
@@ -235,7 +252,11 @@ export async function addCashOutNoteAction(
         attachment_url: deps.newNoteAttachmentUrl.trim() || undefined,
       },
     );
-    deps.setNotes([newNote, ...notes]);
+    // Functional update: a concurrent delete must not be resurrected by a
+    // list captured at render time. Writes also stop when the sheet moved on.
+    if (!deps.isStale(cashOut.id)) {
+      deps.setNotes((current) => [newNote, ...current]);
+    }
     deps.setNewNoteContent("");
     deps.setNewNoteAttachmentUrl("");
     toast.success(t("cashOut.detail.toast.noteAdded"));
@@ -251,12 +272,14 @@ export async function deleteCashOutNoteAction(
   deps: CashOutDetailActionDeps,
   noteId: string,
 ): Promise<void> {
-  const { cashOut, currentTenantMember, tenantId, t, notes } = deps;
+  const { cashOut, currentTenantMember, tenantId, t } = deps;
   if (!currentTenantMember || !cashOut) return;
 
   try {
     await noteApi.delete(tenantId, cashOut.id, noteId, currentTenantMember.id);
-    deps.setNotes(notes.filter((n) => n.id !== noteId));
+    if (!deps.isStale(cashOut.id)) {
+      deps.setNotes((current) => current.filter((n) => n.id !== noteId));
+    }
     toast.success(t("cashOut.detail.toast.noteDeleted"));
   } catch (error) {
     toast.error(t("cashOut.detail.toast.noteDeleteFailed"));
@@ -275,7 +298,7 @@ export async function transferCashOutOwnershipAction(
     const updated = await cashOutApi.transferOwnership(tenantId, cashOut.id, {
       new_paid_by: deps.newOwnerId,
     });
-    deps.setCashOut(updated);
+    if (!deps.isStale(cashOut.id)) deps.setCashOut(updated);
     deps.setIsTransferDialogOpen(false);
     deps.setNewOwnerId("");
     toast.success(t("cashOut.detail.transfer.toast.success"));
@@ -292,13 +315,13 @@ export async function approveCashOutTransferAction(
   deps: CashOutDetailActionDeps,
   transferId: string,
 ): Promise<void> {
-  const { currentTenantMember, tenantId, t, onChanged } = deps;
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
   if (!currentTenantMember) return;
   deps.setIsActionLoading(true);
   try {
     await paymentApi.approvePayment(tenantId, transferId);
     const res = await transferApi.list(tenantId);
-    deps.setTransfers(res.items);
+    if (!deps.isStale(cashOut?.id ?? "")) deps.setTransfers(res.items);
     toast.success(t("cashOut.detail.toast.approveSuccess"));
     onChanged?.();
   } catch (error) {
@@ -313,13 +336,13 @@ export async function rejectCashOutTransferAction(
   deps: CashOutDetailActionDeps,
   transferId: string,
 ): Promise<void> {
-  const { currentTenantMember, tenantId, t, onChanged } = deps;
+  const { cashOut, currentTenantMember, tenantId, t, onChanged } = deps;
   if (!currentTenantMember) return;
   deps.setIsActionLoading(true);
   try {
     await paymentApi.rejectPayment(tenantId, transferId);
     const res = await transferApi.list(tenantId);
-    deps.setTransfers(res.items);
+    if (!deps.isStale(cashOut?.id ?? "")) deps.setTransfers(res.items);
     toast.success(t("cashOut.detail.toast.rejectSuccess"));
     onChanged?.();
   } catch (error) {

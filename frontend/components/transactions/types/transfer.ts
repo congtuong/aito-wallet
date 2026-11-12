@@ -1,13 +1,6 @@
 // Frontend API types — canonical mirror of the backend schemas.
 
 // --- Transfers ---
-export interface TransferCreate {
-  from_member_id: string
-  to_member_id: string
-  amount: number
-  description?: string | null
-}
-
 export interface TransferResponse {
   id: string
   tenant_id: string

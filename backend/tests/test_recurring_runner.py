@@ -1,9 +1,13 @@
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 import pytest
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from courtpay.models.cash_out import CashOut
 from courtpay.models.recurring_cash_out import RecurringCashOut
 from courtpay.models.tenant_member import TenantMember
+from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.services.recurring.service import RecurringService
 
 @pytest.mark.asyncio
@@ -78,7 +82,6 @@ async def test_run_all_due(db_session: AsyncSession):
     owner = TenantMember(id=owner_id, tenant_id=tenant_id, name="Owner", balance=0, role="owner")
     db_session.add(owner)
 
-    import json
     line_items = json.dumps([{
         "description": "Item",
         "quantity": 1,
@@ -137,3 +140,66 @@ async def test_run_all_due(db_session: AsyncSession):
         nr1 = nr1.replace(tzinfo=timezone.utc)
 
     assert nr1 > now
+
+
+@pytest.mark.asyncio
+async def test_run_all_due_rolls_back_failed_monthly_item(
+    db_session: AsyncSession, monkeypatch
+):
+    """A failing monthly cycle persists nothing; two runs create zero expenses."""
+    service = RecurringService(db_session)
+    now = datetime.now(timezone.utc)
+    tenant_id = uuid.uuid4()
+    owner_id = uuid.uuid4()
+
+    owner = TenantMember(
+        id=owner_id, tenant_id=tenant_id, name="Owner", balance=0, role="owner"
+    )
+    db_session.add(owner)
+
+    line_items = json.dumps([{
+        "description": "Item",
+        "quantity": 1,
+        "unit_price": 1000,
+        "participant_ids": [str(owner_id)],
+    }])
+
+    recurring = RecurringCashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        created_by=owner_id,
+        paid_by=owner_id,
+        title="Monthly 31",
+        category="booking",
+        total_amount=1000,
+        line_items=line_items,
+        cron_pattern="monthly:31",
+        next_run=now - timedelta(minutes=1),
+        is_active=True,
+    )
+    db_session.add(recurring)
+    await db_session.flush()
+    original_next_run = recurring.next_run
+
+    async def _outbox_down(self, **kwargs):
+        raise RuntimeError("outbox unavailable")
+
+    # Fail after the cash out has been inserted: this is the partial write the
+    # savepoint must roll back.
+    monkeypatch.setattr(NotificationOutbox, "enqueue", _outbox_down)
+
+    assert await service.run_all_due() == (0, 1)
+    assert await service.run_all_due() == (0, 1)
+
+    count_stmt = (
+        select(func.count())
+        .select_from(CashOut)
+        .where(CashOut.tenant_id == tenant_id)
+    )
+    assert (await db_session.execute(count_stmt)).scalar_one() == 0
+
+    await db_session.refresh(recurring)
+    refreshed_next_run = recurring.next_run
+    if refreshed_next_run.tzinfo is None:
+        refreshed_next_run = refreshed_next_run.replace(tzinfo=timezone.utc)
+    assert refreshed_next_run == original_next_run

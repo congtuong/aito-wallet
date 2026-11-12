@@ -5,9 +5,7 @@ import { E } from "@/lib/motion/tokens";
 import gsap from "gsap";
 import { memberApi } from "@/components/members/api/member";
 import { toast } from "sonner";
-import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
-import type { MemberResponse } from "@/components/members/types/member";
+import type { MemberIdentity, MemberResponse } from "@/components/members/types/member";
 import { useQuickAction, type ActionType } from "@/components/parts/context/quick-action-context";
 import { useLocale } from "@/components/members/context/locale-context";
 import { usePrefersReducedMotion } from "@/components/motion/hooks/use-prefers-reduced-motion";
@@ -47,9 +45,20 @@ function animateContentHeight(
   );
 
   if (activeAction !== "none" && forms) {
-    gsap.fromTo(forms,
+    // Explicit end values (not `from`): `from` samples the element's current
+    // opacity as its destination, so a rapid second selection while a tween
+    // held it at 0 would land invisible. `overwrite` kills the stale tween.
+    gsap.fromTo(
+      forms,
       { y: 20, opacity: 0 },
-      { y: 0, opacity: 1, duration: 0.4, ease: E.expo, delay: 0.1 }
+      {
+        y: 0,
+        opacity: 1,
+        duration: 0.4,
+        ease: E.expo,
+        delay: 0.1,
+        overwrite: true,
+      },
     );
   }
 }
@@ -105,8 +114,8 @@ export function QuickActionOverlay({
   const { isOpen, close, activeType } = useQuickAction();
   const [activeAction, setActiveAction] = useState<ActionType>("none");
   const [members, setMembers] = useState<MemberResponse[]>([]);
+  const [caller, setCaller] = useState<MemberIdentity | null>(null);
   const [isMembersLoading, setIsMembersLoading] = useState(false);
-  const { user } = useAuth();
   const formsRef = useRef<HTMLDivElement>(null);
   const contentWrapperRef = useRef<HTMLDivElement>(null);
   const [prevOpen, setPrevOpen] = useState(false);
@@ -123,19 +132,32 @@ export function QuickActionOverlay({
 
   if (tenantId !== lastTenantId) {
     setLastTenantId(tenantId);
+    // A previous tenant's roster/caller must never leak into the next one.
+    setMembers([]);
+    setCaller(null);
     if (isOpen) {
       setIsMembersLoading(true);
     }
   }
 
   useEffect(() => {
-    if (isOpen && tenantId && isMembersLoading) {
-      memberApi.list(tenantId)
-        .then((data) => setMembers(data.items))
-        .catch(console.error)
-        .finally(() => setIsMembersLoading(false));
-    }
-  }, [isOpen, tenantId, isMembersLoading]);
+    if (!isOpen || !tenantId) return;
+    let cancelled = false;
+    // The pickers need every member, and the caller's role must not depend on
+    // them being on the first page: `me` resolves both without paging.
+    Promise.allSettled([memberApi.listAll(tenantId), memberApi.me(tenantId)])
+      .then(([allMembers, me]) => {
+        if (cancelled) return;
+        if (allMembers.status === "fulfilled") setMembers(allMembers.value);
+        if (me.status === "fulfilled") setCaller(me.value);
+      })
+      .finally(() => {
+        if (!cancelled) setIsMembersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, tenantId]);
 
   // Reset local state when modal is closed
   useEffect(() => {
@@ -147,7 +169,7 @@ export function QuickActionOverlay({
     }
   }, [isOpen]);
 
-  const currentMember = findCurrentTenantMember(members, user?.id);
+  const currentMember = caller;
   const isAdmin = currentMember?.role === "admin" || currentMember?.role === "owner";
 
   // Initial cards animation
@@ -159,10 +181,14 @@ export function QuickActionOverlay({
   // Smooth height transition and form entrance
   useEffect(() => {
     if (reduced) {
-      // No motion: the wrapper still takes the natural height of its
-      // content, it just appears without a transition.
+      // No motion: the wrapper takes the natural height of its content and
+      // the form stays visible. Clear any transform/clip a previous animated
+      // pass may have left behind when the preference flips mid-session.
       if (contentWrapperRef.current) {
-        gsap.set(contentWrapperRef.current, { height: "auto" });
+        gsap.set(contentWrapperRef.current, { height: "auto", clipPath: "none" });
+      }
+      if (formsRef.current) {
+        gsap.set(formsRef.current, { clearProps: "opacity,transform" });
       }
       return;
     }
@@ -170,10 +196,18 @@ export function QuickActionOverlay({
   }, [activeAction, reduced]);
 
   const handleActionSelect = (type: ActionType) => {
+    if (reduced) {
+      setActiveAction(type);
+      return;
+    }
     animateActionSelect(contentWrapperRef.current, type, setActiveAction);
   };
 
   const handleBack = () => {
+    if (reduced) {
+      setActiveAction("none");
+      return;
+    }
     animateActionBack(contentWrapperRef.current, formsRef.current, () => setActiveAction("none"));
   };
 

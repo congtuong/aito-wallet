@@ -13,6 +13,11 @@ jest.mock("@/lib/api", () => ({
   },
 }));
 
+let mockRole = "admin";
+jest.mock("@/lib/hooks/use-current-tenant-member", () => ({
+  useCurrentTenantMember: () => ({ id: "member-1", role: mockRole }),
+}));
+
 jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
@@ -67,11 +72,23 @@ describe("/t/[tenantId]/telegram-link", () => {
     expect(screen.getByText("Link your Telegram")).toBeInTheDocument();
   });
 
-  it("renders the 'Open dashboard' CTA that pushes to the dashboard", async () => {
+  it("sends staff to the dashboard", async () => {
+    mockRole = "admin";
     render(<TelegramLinkPage />);
     fireEvent.click(screen.getByTestId("telegram-link-done"));
     await waitFor(() => {
       expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-7/dashboard");
+    });
+  });
+
+  it("sends a share-flow member to their group portal", async () => {
+    // A member cannot open the staff dashboard; the guard would bounce them
+    // back, so the CTA targets the portal they actually use.
+    mockRole = "member";
+    render(<TelegramLinkPage />);
+    fireEvent.click(screen.getByTestId("telegram-link-done"));
+    await waitFor(() => {
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/tenant-7/share");
     });
   });
 });

@@ -2,14 +2,16 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from courtpay.shared.money import MAX_LINE_QUANTITY, MAX_VND
 
 
 class RecurringCashOutLineItemCreate(BaseModel):
-    description: str
-    quantity: int = 1
-    unit_price: int
-    discount_amount: int = 0
+    description: str = Field(..., max_length=200)
+    quantity: int = Field(1, ge=1, le=MAX_LINE_QUANTITY)
+    unit_price: int = Field(..., gt=0, le=MAX_VND)
+    discount_amount: int = Field(0, ge=0, le=MAX_VND)
     split_type: Literal["equal", "custom", "percentage"] = "equal"
     participant_ids: list[uuid.UUID]
     custom_amounts: dict[str, int] | None = None
@@ -30,11 +32,11 @@ class RecurringCashOutLineItemResponse(BaseModel):
 
 class RecurringCashOutCreate(BaseModel):
     paid_by: uuid.UUID
-    title: str
+    title: str = Field(..., max_length=200)
     category: str  # booking, ministop, coaching, equipment, other
-    discount_amount: int = 0
-    line_items: list[RecurringCashOutLineItemCreate]
-    cron_pattern: str  # e.g. "weekly:tue", "monthly:1"
+    discount_amount: int = Field(0, ge=0, le=MAX_VND)
+    line_items: list[RecurringCashOutLineItemCreate] = Field(..., max_length=100)
+    cron_pattern: str = Field(..., max_length=40)  # e.g. "weekly:tue"
 
 
 class RecurringCashOutUpdate(BaseModel):

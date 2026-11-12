@@ -7,7 +7,7 @@ import {
 } from "@/components/finance/ui/dialog";
 import { cn } from "@/components/parts/helpers/utils";
 import type { ActionType } from "@/components/parts/context/quick-action-context";
-import type { MemberResponse } from "@/components/members/types/member";
+import type { MemberIdentity, MemberResponse } from "@/components/members/types/member";
 import { QuickActionHeader } from "@/components/parts/QuickActionHeader";
 import { QuickActionCardGrid } from "@/components/parts/QuickActionCardGrid";
 import { QuickActionFormPanel } from "@/components/parts/QuickActionFormPanel";
@@ -18,7 +18,7 @@ interface QuickActionOverlayDialogProps {
   isAdmin: boolean;
   tenantId?: string;
   members: MemberResponse[];
-  currentMember: MemberResponse | null;
+  currentMember: MemberIdentity | null;
   isMembersLoading: boolean;
   t: (key: string) => string;
   contentWrapperRef: RefObject<HTMLDivElement | null>;

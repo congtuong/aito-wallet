@@ -1,5 +1,6 @@
 "use client";
 
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarPlus, Rss } from "lucide-react";
 import { toast } from "sonner";
@@ -13,10 +14,8 @@ import { Button } from "@/components/members/ui/button";
 import { useEventsByMonth } from "@/lib/hooks/use-events-by-month";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import { useLocale } from "@/components/members/context/locale-context";
-import { useAuth } from "@/components/cash-out/context/auth";
 import { eventApi } from "@/components/events/api/event";
 import { memberApi } from "@/components/members/api/member";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { cn } from "@/components/parts/helpers/utils";
 import type { AppLocale } from "@/lib/i18n";
 import type {
@@ -52,7 +51,6 @@ export default function CalendarPage({
     t: (k: string, opts?: Record<string, unknown>) => string;
     locale: AppLocale;
   };
-  const { user } = useAuth();
 
   const [monthAnchor, setMonthAnchor] = useState<Date>(() => {
     const now = new Date();
@@ -107,10 +105,7 @@ export default function CalendarPage({
     pageSize: 100,
   });
 
-  const currentMember = useMemo(
-    () => findCurrentTenantMember(members.items, user?.id),
-    [members.items, user?.id],
-  );
+  const currentMember = useCurrentTenantMember(tenantId);
 
   const memberLookup = useMemo(
     () => Object.fromEntries(members.items.map((m) => [m.id, m])),

@@ -41,6 +41,10 @@ and the settle tab that opens and confirms settlement batches.
 - The settle flow is the only place that creates a settlement, and confirming a
   settlement sends the **paid** amount explicitly — the client never
   recomputes it.
+- A client-side filter over a server page must never hide the pager: when the
+  visible rows are empty but `totalPages > 1`, the pager stays rendered so
+  older activity remains reachable. The empty copy must say the page is
+  filtered, not that the ledger is empty.
 - The four ledger views share one filter/merge contract so a row means the
   same thing in every view.
 - The tab bar reflects the current route, so a deep link restores the tab.

@@ -80,7 +80,11 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
       })
       .catch((error) => {
         console.error("Failed to load LLM settings:", error);
-        toast.error(t("settings.toast.aiLoadFailed"));
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : t("settings.toast.aiLoadFailed"),
+        );
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -159,7 +163,11 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
       toast.success(t("settings.toast.aiDeleted"));
     } catch (error) {
       console.error("Failed to delete LLM settings:", error);
-      toast.error(t("settings.toast.aiDeleteFailed"));
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : t("settings.toast.aiDeleteFailed"),
+      );
     } finally {
       setIsSaving(false);
     }

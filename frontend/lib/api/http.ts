@@ -329,6 +329,12 @@ async function requestInternal<T>(
 // --- Agents service ---
 const AGENTS_BASE = process.env.NEXT_PUBLIC_AGENTS_URL ?? ''
 
+/** The configured agents origin, or `''` when the service is reached through
+ *  the same origin (nginx routes the agents prefixes). */
+export function getAgentsBaseUrl(): string {
+  return AGENTS_BASE
+}
+
 export async function agentsRequest<T>(
   path: string,
   options: RequestInit = {},

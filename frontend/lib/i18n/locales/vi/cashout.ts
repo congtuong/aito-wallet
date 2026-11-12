@@ -24,6 +24,8 @@ export const cashout: Dictionary = {
   'cashOut.detail.transfer.selectMember': 'Chọn thành viên',
   'cashOut.detail.unknown': 'Không rõ',
 
+  'cashOut.detail.loadFailed': 'Không tải được hóa đơn này.',
+  'cashOut.detail.createdBy': 'Người tạo: {{name}}',
   'cashOut.detail.createdOn': 'Ngày tạo',
   'cashOut.detail.totalAmount': 'Tổng số tiền',
   'cashOut.detail.paidBy': 'Người trả',

@@ -28,7 +28,7 @@ not from the package root.
 - `CashOutLineSplit` (`models/cash_out.py`) — table `cash_out_line_splits`; per-member allocation of a line item via `cash_out_line_item_id` FK, `member_id` FK and `share_amount`.
 - `CashOutNote` (`models/cash_out_note.py`) — table `cash_out_notes`; `cash_out_id`, `author_member_id`, `content`, optional `attachment_url`.
 - `Event` (`models/event.py`) — table `events`; RSVP/plan event with `tenant_id` FK, `title`, `description`, `start_time`, `end_time`, `location`, `created_by_member_id` FK, `host_paid_by_member_id` FK, `status`, `voting_closed_at`, `converted_at`, `cash_out_id` FK.
-- `EventVote` (`models/event.py`) — table `event_votes`; one row per voter with `event_id` FK, `voter_member_id` FK, `voter_kind`, `voter_name_snapshot`, optional `voter_user_id`, `voted_at`.
+- `EventVote` (`models/event.py`) — table `event_votes`; one row per voter with `event_id` FK, `voter_member_id` FK, `vote_kind` (`yes` / `no` RSVP answer), `voter_name_snapshot`, optional `voter_user_id`, `voted_at`.
 - `Notification` (`models/notification.py`) — table `notifications`; `tenant_id` FK, `member_id` FK, `type`, `title`, `message`, JSON `notif_metadata`, `is_read`.
 - `RecurringCashOut` (`models/recurring_cash_out.py`) — table `recurring_cash_outs`; template with `tenant_id` FK, `created_by` FK, `paid_by` FK, `title`, `category`, `total_amount`, `discount_amount`, JSON `line_items`, `cron_pattern`, `next_run`, `is_active`.
 - `SettlementBatch` (`models/settlement.py`) — table `settlement_batches`; `tenant_id` FK, `from_member_id` FK, `to_member_id` FK, `total_amount`, `transfer_count`, `status`, optional `bank_config_id`, `paid_at`, `created_by` FK, plus the `transfers` relationship.

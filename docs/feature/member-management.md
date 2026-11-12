@@ -25,8 +25,16 @@ Members are managed through one list, with two states:
 - **Archived** — soft-deleted. Hidden from the default list; visible
   in the **View archived** side panel.
 
-Mutations that touch a member record — archive, restore, role change,
-PIN reset — append a row to the activity log (`/t/{tid}/activity`).
+Mutations that touch a member record — create, archive, restore, merge,
+role change, PIN reset — append a row to the activity log
+(`/t/{tid}/activity`).
+
+Ownership can only be granted or revoked by an `owner`. That applies to
+every path that can hand it out: creating an `owner` (or `tenant_admin`)
+member, changing a role, merging two rows (the stronger role carries
+onto the survivor), restoring an archived row with that role, and
+removing one. An admin can still manage `member`/`admin` rows normally,
+and the tenant always keeps at least one active `owner`.
 
 ## Concepts
 
@@ -59,8 +67,10 @@ PIN reset — append a row to the activity log (`/t/{tid}/activity`).
   member's name when `user_id IS NULL`. Signals to admins that the
   row is PIN-only.
 - **PIN indicator** — small key icon next to the member's name when
-  `pin_hash IS NOT NULL` and `user_id IS NOT NULL`. Signals that the
-  linked member has an alternate PIN login.
+  the API reports `has_pin: true` and `user_id IS NOT NULL`. Signals
+  that the linked member has an alternate PIN login. The response
+  carries only that flag; the bcrypt hash stays server-side (a
+  six-digit PIN's hash is crackable offline).
 
 ## How to archive a member
 
@@ -86,16 +96,21 @@ retained; only the active-list filter hides them.
 2. Pick the new role from the role selector. Save.
 3. The audit log records the role change with `from` and `to` values.
 
-Only `owner` and `admin` can change roles; an `owner` cannot demote
-themselves to `member` while they are the last owner in the tenant.
+Only an `owner` may grant or revoke the `owner` (or `tenant_admin`)
+role. Admins can move people between `member` and `admin`. A tenant
+always keeps at least one active owner, so the last owner cannot
+demote or archive themselves.
 
 ## How to reset a member's PIN
 
-PIN reset is the **only** admin-side action on ghost rows.
+PIN reset is the **only** admin-side credential action, and it applies to
+ghost rows only.
 
 1. Open **Members** (`/t/{tid}/members`).
-2. Find the row (ghost or linked) and click the **Reset PIN** button
-   in the row's action area.
+2. Find the ghost row and click the **Reset PIN** button in the row's
+   action area. A member who has a real account is refused here (the API
+   answers `409`): they set their own PIN from the member portal, so an
+   admin never holds a credential for someone's account.
 3. Confirm in the dialog. The backend generates a fresh 6-digit PIN,
    bumps `auth_version` (invalidating outstanding ghost JWTs),
    clears `pin_disabled_at`, and writes a `pin_reset` audit row.
@@ -142,9 +157,9 @@ zeros, then prepends the country code if missing. Use
 
 ### "Cannot change role to owner"
 
-Only one `owner` is allowed per tenant. To promote an `admin` to
-`owner`, demote the current owner first (or transfer ownership via
-the tenant settings flow).
+Granting or revoking `owner` (and `tenant_admin`) is owner-only — an
+admin cannot promote themselves, a colleague, or a ghost they control.
+Sign in as an owner to make the change; several owners may coexist.
 
 ### "Last owner cannot demote themselves"
 

@@ -62,6 +62,7 @@ import {
   transferApi,
 } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
+import { fetchAllPages } from "@/lib/api/pagination";
 import { statusLabel } from "@/components/finance/helpers/finance-status";
 import type {
   MemberMeResponse,
@@ -179,10 +180,14 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
     void Promise.allSettled([
       tenantApi.get(tenantId),
       settlementApi.simplified(tenantId),
-      cashOutApi.list(tenantId, { page: 1, page_size: 100 }),
-      transferApi.list(tenantId, 1, 100),
-      eventApi.list(tenantId, { page: 1, page_size: 20 }),
-      memberApi.list(tenantId, 1, 100),
+      fetchAllPages((page) =>
+        cashOutApi.list(tenantId, { page, page_size: 100 }),
+      ),
+      fetchAllPages((page) => transferApi.list(tenantId, page, 100)),
+      fetchAllPages((page) =>
+        eventApi.list(tenantId, { page, page_size: 100 }),
+      ),
+      memberApi.listAll(tenantId),
     ]).then((results) => {
       if (cancelled) return;
       const [
@@ -197,11 +202,11 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
       if (tenantRes.status === "fulfilled") setTenantName(tenantRes.value.name);
       if (simplifiedRes.status === "fulfilled")
         setSimplified(simplifiedRes.value);
-      if (expenseRes.status === "fulfilled") setExpenses(expenseRes.value.items);
+      if (expenseRes.status === "fulfilled") setExpenses(expenseRes.value);
       if (transferRes.status === "fulfilled")
-        setTransfers(transferRes.value.items);
-      if (eventRes.status === "fulfilled") setEvents(eventRes.value.items);
-      if (memberRes.status === "fulfilled") setMembers(memberRes.value.items);
+        setTransfers(transferRes.value);
+      if (eventRes.status === "fulfilled") setEvents(eventRes.value);
+      if (memberRes.status === "fulfilled") setMembers(memberRes.value);
       setIsLoading(false);
     });
 
@@ -542,12 +547,6 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                         onClick={() => open("expense")}
                       />
                       <PortalAction
-                        icon={Send}
-                        label={t("share.portal.sendPayment")}
-                        hint={t("share.portal.sendPaymentHint")}
-                        onClick={() => open("transfer")}
-                      />
-                      <PortalAction
                         icon={Sparkles}
                         label={t("share.portal.settleUp")}
                         hint={t("share.portal.settleHint")}
@@ -674,14 +673,6 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
 
             {activeView === "payments" ? (
               <>
-                <Button
-                  className="mb-4 h-10 rounded-xl"
-                  onClick={() => open("transfer")}
-                >
-                  <Send className="mr-2 h-4 w-4" />
-                  {t("share.portal.sendPayment")}
-                </Button>
-
                 <PortalSection
                   title={t("share.portal.pendingPayments")}
                   empty={t("share.portal.noPayments")}

@@ -4,7 +4,7 @@ import type { PaymentResponse } from "@/components/transactions/types/payment";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 export type TypeFilter = "all" | "payments" | "transfers";
-export type StatusFilter = "all" | "pending" | "completed" | "verified" | "rejected";
+export type StatusFilter = "all" | "pending" | "completed" | "rejected";
 
 export interface UnifiedTransaction {
   id: string;

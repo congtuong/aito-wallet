@@ -14,6 +14,13 @@ Transport (`http.ts`):
 
 - `request<T>(path: string, options?: RequestInit): Promise<T>` — authenticated request against the main API base.
 - `agentsRequest<T>(path: string, options?: RequestInit): Promise<T>` — the same contract against the agents service base.
+- `getAgentsBaseUrl(): string` — the configured agents origin (`''` when the
+  service is reached through the same origin); used to explain routing
+  failures instead of surfacing them as opaque 404s.
+- `fetchAllPages<T>(fetchPage, { maxPages? })` (in `pagination.ts`) — walks
+  every server page of a paginated list, bounded at 50 pages. Use it whenever a
+  surface needs the whole collection (pickers, participant filters, the member
+  portal); a first-page fetch silently hides everyone past the page size.
 - `ApiError` — `Error` subclass carrying a numeric `status`; the name is `"ApiError"`.
 - `PaginatedData<T>` — `{ items, total, page, page_size, pages }`; the standard paginated envelope.
 - `getAccessToken(): string | null` — reads the access token.

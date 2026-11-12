@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@/components/cash-out/context/auth";
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
@@ -11,8 +13,6 @@ import type { LLMConfig } from "@/components/settings/types/llm-settings";
 import type { TelegramStatusResponse } from "@/components/settings/types/telegram";
 import type { MemberResponse } from "@/components/members/types/member";
 import { useLocale } from "@/components/members/context/locale-context";
-import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import {
   SettingsGroupView,
   SettingsAiView,
@@ -25,12 +25,11 @@ import { D, E, STAGGER } from "@/lib/motion/tokens";
 
 /** The member list is paginated; the caller's own row must be in it for
  *  the "My PIN" card to know whether a PIN is set. */
-const MEMBERS_PAGE_SIZE = 100;
 
 export default function SettingsPage() {
   const params = useParams();
   const { t } = useLocale();
-  const { user, isLoading: isAuthLoading } = useAuth();
+  const { isLoading: isAuthLoading } = useAuth();
   const tenantId = params.tenantId as string;
 
   const [tenant, setTenant] = useState<TenantResponse | null>(null);
@@ -52,10 +51,7 @@ export default function SettingsPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
 
-  const currentTenantMember = findCurrentTenantMember(members, user?.id);
-  const canManageTenantPin =
-    currentTenantMember?.role === "owner" ||
-    currentTenantMember?.role === "admin";
+  const currentTenantMember = useCurrentTenantMember(tenantId);
   const isCardAnimationReady = !isLoading && !isAuthLoading;
 
   useEffect(() => {
@@ -64,11 +60,11 @@ export default function SettingsPage() {
         setIsLoading(true);
         const [tenantData, membersData] = await Promise.all([
           tenantApi.get(tenantId),
-          memberApi.list(tenantId, 1, MEMBERS_PAGE_SIZE),
+          memberApi.listAll(tenantId),
         ]);
         setTenant(tenantData);
         setTenantName(tenantData.name);
-        setMembers(membersData.items);
+        setMembers(membersData);
       } catch (error) {
         console.error("Failed to load tenant:", error);
         toast.error(t("settings.toast.loadFailed"));
@@ -84,8 +80,8 @@ export default function SettingsPage() {
   // member row carries the PIN marker, so the card's summary follows it.
   const refreshMembers = useCallback(async () => {
     try {
-      const membersData = await memberApi.list(tenantId, 1, MEMBERS_PAGE_SIZE);
-      setMembers(membersData.items);
+      const membersData = await memberApi.listAll(tenantId);
+      setMembers(membersData);
     } catch (error) {
       console.error("Failed to refresh members:", error);
     }

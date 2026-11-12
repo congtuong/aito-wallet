@@ -83,8 +83,16 @@ bun run dev
 cd backend
 uv run pytest
 uv run pytest --cov=app --cov-report=term-missing
-uv run alembic upgrade head
+uv run alembic upgrade head   # later revisions; on an empty database it tells you to run setup_db.py
 ```
+
+> **Fresh database.** `python scripts/setup_db.py` is the bootstrap: it
+> creates the base tables from the models, stamps the head revision and then
+> applies the PostgreSQL objects that only exist in migrations (the partial
+> unique index on pending settlement batches, and the notification
+> `has_pending` trigger/index). `alembic upgrade head` refuses to run on a
+> database with no application schema, because revision 001 alters tables the
+> bootstrap owns.
 
 ### Frontend
 ```bash
@@ -173,6 +181,7 @@ NEXT_PUBLIC_API_URL=https://courtpay.yourdomain.com
 NEXT_PUBLIC_AGENTS_URL=https://courtpay.yourdomain.com
 JWT_SECRET=your-production-jwt-secret
 PROXY_AUTH_TOKEN=<openssl rand -hex 32>
+POSTGRES_PASSWORD=<strong database password, must match DATABASE_URL>
 # ... other required production variables
 ```
 > [!NOTE]
@@ -205,6 +214,9 @@ still on Docker Hub.
 - The API is served through nginx, so the socket peer is the proxy. nginx writes the resolved client address to `X-Client-IP` and stamps `X-Proxy-Auth` with `PROXY_AUTH_TOKEN`; the API trusts the header only when that secret matches. `X-Forwarded-For` is never used for identity, and `TRUSTED_PROXY_CIDRS` is an optional extra gate (see `.env.example`). The PIN-login rate limiter and its audit trail use that address. Generate the secret once with `openssl rand -hex 32` and give both nginx and the API the same value.
 - On Docker Desktop, published ports are SNATed to the bridge gateway, so nginx sees that gateway as every client. The same secret still prevents spoofing, but per-client buckets need a Linux host with `userland-proxy: false` (or a host-level proxy) so the real source survives to nginx.
 - The PIN-login rate limiter runs on Redis and **fails closed**: if Redis is unreachable the endpoint answers `503 rate_limiter_unavailable` instead of letting unlimited attempts through.
+- Provider webhooks (`/api/webhooks/…`) are unauthenticated until the per-user secret is checked, and their bodies are parsed first. nginx bounds them with a per-IP `webhook_limit` zone (5 r/s, burst 20) on top of the 10 MB body cap; the provider retries with backoff, so a `429` is safe.
+- Cache failures are bounded: `REDIS_SOCKET_TIMEOUT_SECONDS` (default 1s) applies to connect and read, so a paused or unreachable Redis fails the cache call instead of holding the request. The API then either serves from the database (lenient callers) or answers `503` (`strict`, e.g. the PIN limiter).
+- When the database pool is exhausted the API answers **`503 database_busy`** with `Retry-After: 2`; a connection-level failure (database restart) answers **`503 database_unavailable`** with `Retry-After: 5`. Neither is reported as a 500.
 
 ## Testing Guidance
 - Prefer targeted tests for the area you changed before running broad suites.

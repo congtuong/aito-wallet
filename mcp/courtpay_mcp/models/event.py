@@ -58,7 +58,11 @@ class EventVote(Base, BaseMixin):
     voter_member_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tenant_members.id"), nullable=False
     )
-    voter_kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    # RSVP answer: 'yes' = attending, 'no' = explicit decline. Replaces the
+    # dropped event_votes.voter_kind column (migration 035).
+    vote_kind: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default="yes"
+    )
     voter_name_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
     voter_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id"), nullable=True

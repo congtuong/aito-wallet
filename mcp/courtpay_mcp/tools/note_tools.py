@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_mcp.models.cash_out_note import CashOutNote
 from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import ok
@@ -15,6 +16,11 @@ from courtpay_mcp.tools._response import ok
 async def list_notes(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict:
     """List notes/comments on an expense."""
     cash_out_uuid = uuid.UUID(cash_out_id)
+
+    # The expense must belong to the caller's tenant: notes are keyed by
+    # cash_out_id alone, so an unscoped lookup would leak another tenant's
+    # discussion.
+    await _resolve_cash_out(CashOutRepo(db), cash_out_uuid, uuid.UUID(tenant_id))
 
     stmt = (
         select(CashOutNote)
@@ -73,8 +79,6 @@ async def add_note(
     requester_member_id: str | None = None,
 ) -> dict:
     """Add a note/comment to an expense."""
-    from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
-
     member_repo = MemberRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
     cash_out_uuid = uuid.UUID(cash_out_id)
@@ -110,6 +114,9 @@ async def delete_note(
     note_uuid = uuid.UUID(note_id)
 
     note = await _fetch_note_or_raise(db, note_uuid)
+    # Authorize against the note's own expense, not the caller's tenant:
+    # a note id alone must not grant access to another tenant's expense.
+    await _ensure_note_in_tenant(db, note, uuid.UUID(tenant_id))
 
     # Authorization: only the author or admins/owners can delete the note
     await _authorize_note_deletion(db, note, requester_member_id, tenant_id)
@@ -156,6 +163,17 @@ async def _fetch_note_or_raise(db: AsyncSession, note_uuid: uuid.UUID):
     if not note:
         raise ValueError("Note not found.")
     return note
+
+
+async def _ensure_note_in_tenant(
+    db: AsyncSession,
+    note: CashOutNote,
+    tenant_uuid: uuid.UUID,
+) -> None:
+    """Reject a note whose expense belongs to another tenant as not found."""
+    cash_out = await CashOutRepo(db).get_by_id(note.cash_out_id)
+    if not cash_out or cash_out.tenant_id != tenant_uuid:
+        raise ValueError("Note not found.")
 
 
 async def _authorize_note_deletion(

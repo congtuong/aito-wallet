@@ -96,6 +96,7 @@ export const members: Dictionary = {
   'members.form.helpBody': 'The phone number or email is the member’s identifier. They sign in at the group link with either one and their 6-digit PIN.',
   'members.form.role': 'Role',
   'members.form.rolePlaceholder': 'Select role',
+  'members.form.saveFailed': 'Could not save the member',
   'members.form.save': 'Save Member',
   'members.form.saving': 'Saving…',
   'members.form.create': 'Create Member',

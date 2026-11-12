@@ -2,6 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -58,7 +59,11 @@ class Settings(BaseSettings):
 
     # MCP Server (streamable-http transport uses /mcp endpoint)
     MCP_URL: str = "http://mcp:8002/mcp"
-    MCP_API_KEY: str = "dev-mcp-key-change-in-production"
+    # Required, no default. The API key authenticates every MCP tool call and
+    # JWT_SECRET is what this service trusts for user identity; a
+    # publicly-known literal would be an authentication bypass, so a missing
+    # or placeholder value stops the process (same rule as the backend).
+    MCP_API_KEY: str = Field(min_length=32)
 
     # Timeouts (seconds)
     AGENT_STREAM_CHUNK_TIMEOUT_SECONDS: int = 180
@@ -71,7 +76,7 @@ class Settings(BaseSettings):
     TELEGRAM_WEBHOOK_SECRET: str | None = None
 
     # JWT Authentication
-    JWT_SECRET: str = "dev-secret-change-in-production"
+    JWT_SECRET: str = Field(min_length=32)
 
     # Application
     APP_TITLE: str = "Badminton Agent Service"

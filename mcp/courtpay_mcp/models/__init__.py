@@ -11,9 +11,7 @@ tables no matter which one a caller happens to import first. Import
 the class from the module that defines it.
 """
 
-from courtpay_mcp.models import activity_log, cash_out  # noqa: F401
-from courtpay_mcp.models import bank_config  # noqa: F401
-from courtpay_mcp.models import cash_out  # noqa: F401
+from courtpay_mcp.models import activity_log, bank_config, cash_out  # noqa: F401
 from courtpay_mcp.models import cash_out_note  # noqa: F401
 from courtpay_mcp.models import event  # noqa: F401
 from courtpay_mcp.models import notification  # noqa: F401

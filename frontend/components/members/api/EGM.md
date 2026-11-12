@@ -6,7 +6,11 @@ records, settlements, and transfers — over the shared `lib/api/http` client.
 
 ## Interface
 - `memberApi` — the member client namespace:
-  - `memberApi.list(tenantId, ...)` — lists members.
+  - `memberApi.list(tenantId, ...)` — lists one page of members.
+  - `memberApi.listAll(tenantId, filters?)` — walks every server page and
+    returns the full roster; use it for pickers and participant lists.
+  - `memberApi.me(tenantId)` — the caller's own membership (role + contact);
+    never derive the caller from a member-list page.
   - `memberApi.getById(tenantId, memberId)` — fetches one member.
   - `memberApi.create(tenantId, data: MemberCreate)` — creates a member.
   - `memberApi.update(tenantId, memberId, data: MemberUpdate)` — updates a

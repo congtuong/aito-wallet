@@ -17,13 +17,15 @@ library, and the long-running recurring-expense runner.
 
 - `WorkerSettings` — the configuration class read by the ARQ CLI execution context.
   - `functions = [send_verification_email_job]` — enqueued by application code.
-  - `cron_jobs` — `process_notification_outbox` (every 5 seconds, up to 100 rows per tick) and `cleanup_unverified_users` (daily at 01:00).
+  - `cron_jobs` — `process_notification_outbox` (every 5 seconds, up to 100 rows per tick), `process_recurring_expenses` (hourly, on the hour), and `cleanup_unverified_users` (daily at 01:00).
   - `redis_settings` — built from `settings.REDIS_HOST` / `settings.REDIS_PORT`.
 
 ### `recurring_runner.py`
 
-- `run_recurring_task()` — the main loop for the recurring expense runner; it takes no arguments and opens its own session.
-- `_run_recurring_cycle(...)` — process one batch of due recurring expenses, then wait an hour.
+- `process_recurring_expenses(ctx)` — the ARQ cron entry point; runs one
+  `run_all_due()` batch. Each due item executes in its own savepoint, so a
+  failure (for example an impossible date) rolls back that item and leaves
+  nothing persisted.
 
 ## Invariants
 

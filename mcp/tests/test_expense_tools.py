@@ -1848,3 +1848,114 @@ async def test_reject_expense_majority_cancels(db_session):
         .all()
     )
     assert transfers == []
+
+
+@pytest.mark.asyncio
+async def test_close_expense_gates_a_single_non_payer_voter(db_session):
+    """One participant who is not the payer must still approve (required == 1)."""
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.models.transfer import Transfer
+    from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
+    from courtpay_mcp.tools._expense_vote import cast_expense_vote
+
+    tenant = Tenant(name="One Voter", invite_code="ONEVOTER")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+    tenant_id, alice_id, bob_id = tenant.id, alice.id, bob.id
+
+    # Alice paid but has no share; Bob is the only voter.
+    cash_out = await CashOutRepo(db_session).create_with_line_items(
+        tenant_id=tenant_id,
+        created_by=alice_id,
+        paid_by=alice_id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 90000,
+                "participant_shares": {bob_id: 90000},
+            }
+        ],
+    )
+    await db_session.commit()
+    cash_out_id = cash_out.id
+
+    with pytest.raises(ValueError, match="requires 1 participant approval"):
+        await close_expense(
+            db_session,
+            str(cash_out_id),
+            str(tenant_id),
+            requester_member_id=str(alice_id),
+        )
+
+    # No debt was created by the rejected close.
+    transfers = list(
+        (
+            await db_session.execute(
+                select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert transfers == []
+    status = (
+        await db_session.execute(
+            select(CashOut.status).where(CashOut.id == cash_out_id)
+        )
+    ).scalar_one()
+    assert status == "pending_approval"
+
+    # The sole voter's approval is the consent the gate waits for.
+    result = await cast_expense_vote(
+        db_session, str(tenant_id), str(cash_out_id), str(bob_id), "approve"
+    )
+    assert result["data"]["status"] == "closed"
+
+
+@pytest.mark.asyncio
+async def test_close_expense_allows_sole_payer_without_approval(db_session):
+    """When the payer is the only participant, no consent is required."""
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
+
+    tenant = Tenant(name="Sole Payer", invite_code="SOLEPAY")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=100000)
+    db_session.add(alice)
+    await db_session.flush()
+
+    cash_out = await CashOutRepo(db_session).create_with_line_items(
+        tenant_id=tenant.id,
+        created_by=alice.id,
+        paid_by=alice.id,
+        title="Court",
+        category="booking",
+        line_items_data=[
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 90000,
+                "participant_shares": {alice.id: 90000},
+            }
+        ],
+    )
+    await db_session.commit()
+
+    result = await close_expense(
+        db_session,
+        str(cash_out.id),
+        str(tenant.id),
+        requester_member_id=str(alice.id),
+    )
+    assert result["data"]["status"] == "closed"

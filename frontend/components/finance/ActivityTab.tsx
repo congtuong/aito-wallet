@@ -22,6 +22,8 @@ type Filter = ActivityFilter;
 
 interface Props {
   s: FinanceTabState;
+  /** Deep-link target, e.g. `?filter=transfers` from a debt request. */
+  initialFilter?: Filter;
 }
 
 // Per-filter loading so the switcher feels snappy: only the first paint of
@@ -44,9 +46,9 @@ function isSliceLoading(filter: Filter, s: FinanceTabState): boolean {
 // Aggregated activity surface — replaces the standalone Expenses / Payments /
 // Transfers / Audit tabs with a single switcher. The page calls this once with
 // the already-fetched finance data; we just slice what we show.
-export function ActivityTab({ s }: Props) {
+export function ActivityTab({ s, initialFilter = "all" }: Props) {
   const { t } = useLocale();
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initialFilter);
 
   const filters: ActivityFilterOption[] = [
     { value: "all", label: t("finance.activity.filter.all"), icon: ActivityIcon },

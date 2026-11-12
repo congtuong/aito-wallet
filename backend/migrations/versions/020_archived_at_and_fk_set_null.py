@@ -71,6 +71,15 @@ _FK_CHANGES = [
     ),
 ]
 
+# Referenced table/column per constraint. Every entry points at
+# tenant_members(id) except event_votes.voter_user_id, which stores the
+# voting account (users.id) — see 016 and 032. Recreating that constraint
+# against tenant_members validates the existing rows and fails on any
+# populated pre-020 database.
+_FK_TARGETS = {
+    ("event_votes", "voter_user_id"): ("users", "id"),
+}
+
 
 def upgrade() -> None:
     # 1) Add archived columns to tenant_members
@@ -101,13 +110,16 @@ def upgrade() -> None:
 
     # 3) Drop and recreate each FK with ondelete=SET NULL.
     for table, column, constraint in _FK_CHANGES:
+        target_table, target_column = _FK_TARGETS.get(
+            (table, column), ("tenant_members", "id")
+        )
         op.drop_constraint(constraint, table, type_="foreignkey")
         op.create_foreign_key(
             constraint,
             table,
-            "tenant_members",
+            target_table,
             [column],
-            ["id"],
+            [target_column],
             ondelete="SET NULL",
         )
 
@@ -115,13 +127,16 @@ def upgrade() -> None:
 def downgrade() -> None:
     # 1) Restore FKs to default (no ondelete clause).
     for table, column, constraint in reversed(_FK_CHANGES):
+        target_table, target_column = _FK_TARGETS.get(
+            (table, column), ("tenant_members", "id")
+        )
         op.drop_constraint(constraint, table, type_="foreignkey")
         op.create_foreign_key(
             constraint,
             table,
-            "tenant_members",
+            target_table,
             [column],
-            ["id"],
+            [target_column],
         )
 
     # 2) Make FK columns non-nullable again. Safe because the rows have

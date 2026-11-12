@@ -107,6 +107,8 @@ def _custom_shares(
     """Take each participant's share verbatim from the custom split map."""
     if not custom_splits:
         raise ValueError("Custom split requires custom_splits dict")
+    if any(amount < 0 for amount in custom_splits.values()):
+        raise ValueError("Custom split amounts cannot be negative")
     # Convert name-based splits to ID-based
     return {pid: custom_splits.get(pid, 0) for pid in participant_ids}
 
@@ -130,7 +132,9 @@ def _percentage_shares(
     if not custom_splits:
         raise ValueError("Percentage split requires custom_splits dict")
 
-    # Validate percentages sum to 100
+    # Validate percentages are non-negative and sum to 100
+    if any(pct < 0 for pct in custom_splits.values()):
+        raise ValueError("Percentages cannot be negative")
     total_pct = sum(custom_splits.get(pid, 0) for pid in participant_ids)
     if total_pct != 100:
         raise ValueError(f"Percentages must sum to 100: got {total_pct}")

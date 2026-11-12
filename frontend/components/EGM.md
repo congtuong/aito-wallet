@@ -111,8 +111,9 @@ Subdirectories:
   tokens in `localStorage` and calls the auth endpoints.
 - `NotificationPopover` polls the notification API, marks notifications read,
   and animates the dropdown.
-- `QuickActionOverlay` fetches the tenant's members and performs the expense,
-  member, top-up, and transfer requests of the selected quick action.
+- `QuickActionOverlay` fetches every member page plus the caller's own
+  membership (`members/me`), and performs the expense, member, top-up, and
+  transfer requests of the selected quick action.
 - `MemberSelector` fetches the tenant's members.
 - `CopilotChat` registers the copilot actions and the default tool renderer
   with CopilotKit and opens a copilot session.

@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState } from "react";
 
-export type ActionType = "none" | "expense" | "member" | "topup" | "transfer";
+export type ActionType = "none" | "expense" | "member" | "topup";
 
 interface QuickActionContextType {
   isOpen: boolean;

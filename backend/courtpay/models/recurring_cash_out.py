@@ -25,5 +25,10 @@ class RecurringCashOut(Base, BaseMixin):
     discount_amount: Mapped[int] = mapped_column(Integer, default=0)
     line_items: Mapped[str] = mapped_column(Text)  # JSON array of line item templates
     cron_pattern: Mapped[str] = mapped_column(String)  # e.g. "weekly:tue", "monthly:1"
-    next_run: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Timezone-aware: the schedule is computed from ``now_utc()`` and the
+    # worker compares it to an aware "now". A naive column made every insert
+    # (and the due scan) raise on PostgreSQL.
+    next_run: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -20,6 +20,6 @@ export type { AllPairsResponse, BulkCreateRequest, DebtPair, DebtSummaryResponse
 export type { TelegramLinkTokenResponse, TelegramStatusResponse } from '@/components/settings/types/telegram'
 export type { TenantGroupLinkTokenResponse } from '@/components/settings/types/telegram-group'
 export type { TenantCreate, TenantListResponse, TenantResponse, TenantUpdate } from '@/components/settings/types/tenant'
-export type { TransferCreate, TransferResponse } from '@/components/transactions/types/transfer'
+export type { TransferResponse } from '@/components/transactions/types/transfer'
 export type { UserBankAccountResponse, UserBankAccountUpdate } from '@/components/settings/types/user-bank-account'
 export type { WebhookSecretResponse } from './webhook-secret'

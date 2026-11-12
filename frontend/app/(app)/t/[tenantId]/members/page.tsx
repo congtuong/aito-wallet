@@ -33,12 +33,13 @@ import { CopyTenantShareLinkButton } from "@/components/members/CopyTenantShareL
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
 import { useLocale } from "@/components/members/context/locale-context";
-import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { memberApi } from "@/components/members/api/member";
 import { settlementApi } from "@/components/members/api/settlement";
 import { formatVnd } from "@/lib/api/format";
-import type { MemberResponse } from "@/components/members/types/member";
+import type {
+  MemberMeResponse,
+  MemberResponse,
+} from "@/components/members/types/member";
 import type { DebtPair } from "@/components/members/types/settlement";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { D, E, STAGGER } from "@/lib/motion/tokens";
@@ -54,7 +55,6 @@ export default function MembersPage({
   const searchParams = useSearchParams();
   const { tenantId } = use(params);
   const { t } = useLocale();
-  const { user } = useAuth();
 
   const [view, setView] = useState<View>("list");
   const [searchQuery, setSearchQuery] = useState("");
@@ -135,10 +135,26 @@ export default function MembersPage({
     deps: [tenantId, debouncedQuery, filter],
   });
 
-  const currentMember = useMemo(
-    () => findCurrentTenantMember(members.items, user?.id),
-    [members.items, user?.id],
+  const [currentMember, setCurrentMember] = useState<MemberMeResponse | null>(
+    null,
   );
+
+  // Resolve the caller through `members/me`, not the filtered page in view:
+  // searching for someone else must not hide admin-only actions.
+  useEffect(() => {
+    let cancelled = false;
+    memberApi
+      .me(tenantId)
+      .then((me) => {
+        if (!cancelled) setCurrentMember(me);
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentMember(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId]);
 
   const filteredMembers = members.items.filter((m) => {
     // `members` filter: every member has a linked user_id, so this is a
@@ -240,8 +256,8 @@ export default function MembersPage({
   const openMerge = async (memberId: string) => {
     setMergeSourceId(memberId);
     try {
-      const res = await memberApi.list(tenantId, 1, 100);
-      setMergeCandidates(res.items);
+      const candidates = await memberApi.listAll(tenantId);
+      setMergeCandidates(candidates);
     } catch {
       setMergeCandidates(members.items);
     }
@@ -519,6 +535,7 @@ export default function MembersPage({
                 setEditingId(null);
               }}
               onClose={() => setEditingId(null)}
+              actorRole={currentMember?.role ?? null}
             />
           )}
         </SidePanel>
@@ -536,6 +553,7 @@ export default function MembersPage({
               setCreating(false);
             }}
             onClose={() => setCreating(false)}
+            actorRole={currentMember?.role ?? null}
           />
         </SidePanel>
 

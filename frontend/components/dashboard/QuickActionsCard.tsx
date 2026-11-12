@@ -55,13 +55,6 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
           </div>
         </button>
 
-        <ActionRow
-          icon={Send}
-          label={t("dashboard.actions.sendP2P")}
-          hint={t("dashboard.actions.directTransfer")}
-          onClick={() => openQuickAction("transfer")}
-        />
-
         {isAdmin && (
           <ActionRow
             icon={Wallet}

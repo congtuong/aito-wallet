@@ -71,11 +71,35 @@ async def run_async_migrations() -> None:
 
     """
 
+    from sqlalchemy import inspect
+
     connectable = async_engine_from_config(
         {"sqlalchemy.url": get_url()},
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+
+    # Revision 001 alters tables the ORM bootstrap owns; it cannot build the
+    # base schema. Probe on its **own** connection: an inspection query here
+    # would autobegin a transaction on the migration connection, and Alembic
+    # would then run inside a transaction nobody commits (silently losing
+    # both the schema changes and the version row).
+    async with connectable.connect() as probe:
+        if probe.dialect.name == "postgresql":
+            has_business_tables = await probe.run_sync(
+                lambda sync_conn: inspect(sync_conn).has_table("cash_outs")
+            )
+        else:
+            has_business_tables = True
+
+    if not has_business_tables:
+        raise RuntimeError(
+            "This database has no application schema yet. Run "
+            "`python scripts/setup_db.py` for a fresh database (it "
+            "creates the base tables, stamps the head revision and "
+            "applies the migration-only indexes/triggers), then use "
+            "`alembic upgrade head` for later revisions."
+        )
 
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)

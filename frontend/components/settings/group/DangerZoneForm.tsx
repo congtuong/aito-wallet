@@ -31,8 +31,14 @@ export function DangerZoneForm({
       toast.success(t("settings.toast.leftGroup"));
       router.push("/t/new");
     } catch (error) {
+      // The server explains *why* leaving is refused (outstanding balance,
+      // last owner). Showing the generic toast hides the action the user needs.
       console.error("Failed to leave group:", error);
-      toast.error(t("settings.toast.leaveFailed"));
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : t("settings.toast.leaveFailed"),
+      );
     }
   }
 

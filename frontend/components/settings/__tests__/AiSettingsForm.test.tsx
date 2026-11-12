@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from "bun:test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 
 const mockProviders = jest.fn();
 const mockModels = jest.fn();
@@ -83,6 +84,22 @@ describe("AiSettingsForm", () => {
         model: "gpt-4o",
         api_key: "sk-test",
       }),
+    );
+  });
+
+  test("surfaces the agents-routing error instead of a generic failure", async () => {
+    mockProviders.mockRejectedValue(
+      new Error(
+        "AI settings service is unreachable at this origin. Route /api/llm to the agents service.",
+      ),
+    );
+
+    render(<AiSettingsForm onConfigChange={() => {}} />);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "AI settings service is unreachable at this origin. Route /api/llm to the agents service.",
+      ),
     );
   });
 

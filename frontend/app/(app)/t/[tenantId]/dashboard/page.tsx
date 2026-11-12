@@ -1,5 +1,6 @@
 "use client";
 
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
 import { use, useEffect, useMemo, useRef } from "react";
 import gsap from "gsap";
 import Link from "next/link";
@@ -47,7 +48,6 @@ const DashboardCharts = dynamic(
   },
 );
 import { useAuth } from "@/components/cash-out/context/auth";
-import { findCurrentTenantMember } from "@/components/cash-out/helpers/tenant-member";
 import { cn } from "@/components/parts/helpers/utils";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { D, E, STAGGER } from "@/lib/motion/tokens";
@@ -76,7 +76,7 @@ export default function DashboardPage({
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
 
-  const currentMember = findCurrentTenantMember(members, user?.id);
+  const currentMember = useCurrentTenantMember(tenantId);
   const isAdmin =
     currentMember?.role === "admin" || currentMember?.role === "owner";
 
@@ -100,7 +100,6 @@ export default function DashboardPage({
       return () => ctx.revert();
     });
   }, [isLoading]);
-
 
   // Pending cash-outs the current member still has to approve. Only members
   // with a non-zero share are voters; a vote already cast removes the item.
@@ -170,7 +169,6 @@ export default function DashboardPage({
   const myNetPosition = myCredit - myRemainingAmount;
   const myPendingFromSummary = debtSummary?.my_pending_amount ?? 0;
 
-
   return (
     <div ref={containerRef} className="space-y-6 pb-12">
       {/* Hero strip */}
@@ -225,8 +223,7 @@ export default function DashboardPage({
               allPendingApprovals.length
             }
             pendingApprovalAmount={
-              reportSummary?.pending_cash_outs_amount ??
-              pendingApprovalAmount
+              reportSummary?.pending_cash_outs_amount ?? pendingApprovalAmount
             }
           />
         </div>

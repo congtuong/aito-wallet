@@ -7,7 +7,6 @@ import type { MemberResponse } from "@/components/members/types/member";
 interface QuickActionTopupFormProps {
   tenantId?: string;
   members: MemberResponse[];
-  currentMember: MemberResponse | null;
   isMembersLoading: boolean;
   onSuccess: () => void;
 }
@@ -15,7 +14,6 @@ interface QuickActionTopupFormProps {
 export function QuickActionTopupForm({
   tenantId,
   members,
-  currentMember,
   isMembersLoading,
   onSuccess
 }: QuickActionTopupFormProps) {
@@ -29,10 +27,8 @@ export function QuickActionTopupForm({
       ) : (
         <TransactionForm
           tenantId={tenantId || ""}
-          mode="topup"
           onSuccess={onSuccess}
           members={members}
-          currentMember={currentMember}
         />
       )}
     </div>

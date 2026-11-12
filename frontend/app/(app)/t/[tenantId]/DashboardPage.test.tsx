@@ -51,50 +51,52 @@ jest.mock("@/components/members/context/locale-context", () => ({
 import { render, screen } from "@testing-library/react";
 
 // 1. Mocks first
-jest.mock("@/lib/api", () => ({
-  tenantApi: { get: jest.fn().mockResolvedValue({ name: "Club" }) },
-  memberApi: {
-    list: jest.fn().mockResolvedValue({
-      items: [
-        {
-          id: "member-1",
-          user_id: "user-1",
-          tenant_id: "tenant-1",
-          name: "Alice",
-          role: "admin",
-          balance: 1000,
-          remaining_debt: 0,
-          credit: 1000,
-          joined_at: "2024-01-01",
-        },
-      ],
-    }),
-  },
-  cashOutApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
-  transferApi: {
-    list: jest.fn().mockResolvedValue({ items: [] }),
-    debtSummary: jest.fn().mockResolvedValue({
-      total_pending_amount: 0,
-      total_remaining_amount: 0,
-      pending_count: 0,
-      progressing_count: 0,
-      partially_paid_count: 0,
-      my_pending_amount: 0,
-      my_remaining_amount: 0,
-      my_credit: 0,
-    }),
-  },
-  reportApi: {
-    summary: jest.fn().mockResolvedValue({
-      total_payments: 0,
-      total_cash_outs: 0,
-      total_transfers: 0,
-      by_category: [],
-    }),
-  },
-  recurringApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
-  formatVnd: (val: number) => `${val} VND`,
-}));
+jest.mock("@/lib/api", () => {
+  const member = {
+    id: "member-1",
+    user_id: "user-1",
+    tenant_id: "tenant-1",
+    name: "Alice",
+    role: "admin",
+    balance: 1000,
+    remaining_debt: 0,
+    credit: 1000,
+    joined_at: "2024-01-01",
+  };
+  return {
+    tenantApi: { get: jest.fn().mockResolvedValue({ name: "Club" }) },
+    memberApi: {
+      list: jest.fn().mockResolvedValue({ items: [member] }),
+      listAll: jest.fn().mockResolvedValue([member]),
+      me: jest.fn().mockResolvedValue(member),
+      getById: jest.fn().mockResolvedValue(member),
+    },
+    cashOutApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
+    transferApi: {
+      list: jest.fn().mockResolvedValue({ items: [] }),
+      debtSummary: jest.fn().mockResolvedValue({
+        total_pending_amount: 0,
+        total_remaining_amount: 0,
+        pending_count: 0,
+        progressing_count: 0,
+        partially_paid_count: 0,
+        my_pending_amount: 0,
+        my_remaining_amount: 0,
+        my_credit: 0,
+      }),
+    },
+    reportApi: {
+      summary: jest.fn().mockResolvedValue({
+        total_payments: 0,
+        total_cash_outs: 0,
+        total_transfers: 0,
+        by_category: [],
+      }),
+    },
+    recurringApi: { list: jest.fn().mockResolvedValue({ items: [] }) },
+    formatVnd: (val: number) => `${val} VND`,
+  };
+});
 
 jest.mock("@/components/parts/context/quick-action-context", () => ({
   useQuickAction: () => ({ open: jest.fn() }),

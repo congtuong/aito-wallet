@@ -66,7 +66,6 @@ export function TransactionHistoryFilters({
             <SelectItem value="all">{t("transactions.filter.allStatuses")}</SelectItem>
             <SelectItem value="pending">{t("transactions.filter.pending")}</SelectItem>
             <SelectItem value="completed">{t("transactions.filter.completed")}</SelectItem>
-            <SelectItem value="verified">{t("transactions.filter.verified")}</SelectItem>
             <SelectItem value="rejected">{t("transactions.filter.rejected")}</SelectItem>
           </SelectContent>
         </Select>

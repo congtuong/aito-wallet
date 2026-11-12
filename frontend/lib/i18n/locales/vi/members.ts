@@ -93,6 +93,7 @@ export const members: Dictionary = {
   'members.form.role': 'Vai trò',
   'members.form.rolePlaceholder': 'Chọn vai trò',
   'members.form.save': 'Lưu thành viên',
+  'members.form.saveFailed': 'Không thể lưu thành viên',
   'members.form.saving': 'Đang lưu…',
   'members.form.create': 'Tạo thành viên',
   'members.form.cancel': 'Huỷ',

@@ -15,7 +15,7 @@ describe("statusLabel", () => {
   });
 
   it("maps payment enums", () => {
-    expect(statusLabel("verified", "payment")).toBe("Verified");
+    expect(statusLabel("completed", "payment")).toBe("Verified");
     expect(statusLabel("pending", "payment")).toBe("Pending");
     expect(statusLabel("rejected", "payment")).toBe("Rejected");
   });

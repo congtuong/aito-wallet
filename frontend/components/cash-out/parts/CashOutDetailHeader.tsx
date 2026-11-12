@@ -15,12 +15,15 @@ import type { Translate } from "./cash-out-detail-actions";
 
 interface CashOutDetailHeaderProps {
   cashOut: CashOutResponse;
+  /** Display name of ``cashOut.created_by`` — the member who filed it. */
+  createdByName: string;
   t: Translate;
 }
 
 /** Sheet header — title, category/creation meta and the status pill. */
 export function CashOutDetailHeader({
   cashOut,
+  createdByName,
   t,
 }: CashOutDetailHeaderProps) {
   const { locale } = useLocale();
@@ -35,6 +38,7 @@ export function CashOutDetailHeader({
           </SheetTitle>
           <SheetDescription>
             {t(`cashOut.category.${cashOut.category}`)}{" "}
+            · {t("cashOut.detail.createdBy", { name: createdByName })}{" "}
             · {t("cashOut.detail.createdOn")}{" "}
             {new Date(cashOut.created_at).toLocaleDateString(intlLocale)}
           </SheetDescription>

@@ -24,6 +24,8 @@ export const cashout: Dictionary = {
   'cashOut.detail.transfer.selectMember': 'Select a member',
   'cashOut.detail.unknown': 'Unknown',
 
+  'cashOut.detail.loadFailed': 'Could not load this expense.',
+  'cashOut.detail.createdBy': 'Created by {{name}}',
   'cashOut.detail.createdOn': 'Created on',
   'cashOut.detail.totalAmount': 'Total Amount',
   'cashOut.detail.paidBy': 'Paid By',

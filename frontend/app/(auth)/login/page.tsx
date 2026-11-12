@@ -11,6 +11,7 @@ import { Input } from "@/components/settings/ui/input";
 import { Label } from "@/components/settings/ui/label";
 import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/components/members/context/locale-context";
+import { safeNextPath } from "@/lib/navigation/safe-next";
 import { toast } from "sonner";
 
 export default function LoginPage() {
@@ -50,14 +51,13 @@ function LoginForm() {
       await login(email, password);
       toast.success(t("auth.success.login"));
       // Honor the ?next= redirect target set by middleware when an
-      // unauthenticated user tried to open an (app) page. Fall back to "/"
-      // for the normal login flow. Only allow same-origin paths so an
-      // attacker can't open-redirect via the query string.
-      const next = searchParams.get("next");
-      const safeNext =
-        next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+      // unauthenticated user tried to open an (app) page. `safeNextPath`
+      // parses it against this origin: a prefix check was bypassable with a
+      // backslash (`/\evil.example` normalises to an external origin).
       router.refresh();
-      router.push(safeNext);
+      router.push(
+        safeNextPath(searchParams.get("next"), window.location.origin),
+      );
     } catch (error) {
       // The account exists but the address was never confirmed. Sending
       // the person to the verification step — with the password they just

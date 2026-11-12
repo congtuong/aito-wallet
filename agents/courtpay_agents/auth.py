@@ -15,17 +15,24 @@ security = HTTPBearer(auto_error=False)
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Verify JWT and return user payload.
 
+    Mirrors the backend's account-session rules: a PIN ("ghost") session is
+    member-scoped and must not act as the account, and a token whose
+    ``password_version`` is behind the live row is stale (the password was
+    changed after it was minted).
+
     Args:
         credentials: HTTP Bearer credentials from Authorization header
+        db: Session used for the version check
 
     Returns:
         Dict with user_id key
 
     Raises:
-        HTTPException: 401 if token is missing, invalid, or expired
+        HTTPException: 401 if token is missing, invalid, expired, or scoped
     """
     if not credentials:
         raise HTTPException(status_code=401, detail="Missing token")
@@ -39,11 +46,32 @@ async def get_current_user(
     except jwt.InvalidTokenError as e:
         raise HTTPException(status_code=401, detail="Invalid token") from e
 
-    user_id = payload.get("sub")
-    if not user_id:
+    if payload.get("ghost"):
+        raise HTTPException(
+            status_code=401, detail="Member session is not an account session"
+        )
+
+    raw_user_id = payload.get("sub")
+    if not raw_user_id:
+        raise HTTPException(status_code=401, detail="Invalid token payload")
+    try:
+        user_id = uuid.UUID(str(raw_user_id))
+    except ValueError:
         raise HTTPException(status_code=401, detail="Invalid token payload")
 
-    return {"user_id": uuid.UUID(user_id)}
+    row = (
+        await db.execute(
+            text("SELECT password_version FROM users WHERE id = :uid"),
+            {"uid": str(user_id)},
+        )
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Invalid token payload")
+    claimed_version = payload.get("password_version", 0)
+    if (row[0] or 0) != (claimed_version if isinstance(claimed_version, int) else 0):
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    return {"user_id": str(user_id)}
 
 
 async def verify_tenant_member(
@@ -71,7 +99,8 @@ async def verify_tenant_member(
     result = await db.execute(
         text(
             "SELECT id, tenant_id, user_id, name, role FROM tenant_members "
-            "WHERE tenant_id = :tid AND user_id = :uid"
+            "WHERE tenant_id = :tid AND user_id = :uid "
+            "AND archived_at IS NULL"
         ),
         {"tid": str(tenant_uuid), "uid": str(user_id)},
     )

@@ -40,22 +40,21 @@ describe("TransactionForm", () => {
     ;(console.error as jest.Mock).mockRestore()
   })
 
-  describe("Topup mode", () => {
-    it("renders correctly with topup mode", () => {
+  describe("Cash recording", () => {
+    it("renders the cash form", () => {
       render(
         <TransactionForm
           tenantId="tenant-1"
           members={mockMembers}
-          mode="topup"
           onSuccess={mockOnSuccess}
         />,
       )
 
-      expect(screen.getByRole("heading", { name: "Record Manual Payment" })).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Record Cash Payment" })).toBeInTheDocument()
       expect(screen.getByLabelText(/member \*/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/amount \(vnd\) \*/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/description/i)).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Record Payment" })).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Record Cash" })).toBeInTheDocument()
     })
 
     it("shows error when member not selected", async () => {
@@ -63,7 +62,6 @@ describe("TransactionForm", () => {
         <TransactionForm
           tenantId="tenant-1"
           members={mockMembers}
-          mode="topup"
           onSuccess={mockOnSuccess}
         />,
       )
@@ -71,7 +69,7 @@ describe("TransactionForm", () => {
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
       fireEvent.change(amountInput, { target: { value: "1000" } })
 
-      const submitButton = screen.getByRole("button", { name: "Record Payment" })
+      const submitButton = screen.getByRole("button", { name: "Record Cash" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
@@ -85,7 +83,6 @@ describe("TransactionForm", () => {
         <TransactionForm
           tenantId="tenant-1"
           members={mockMembers}
-          mode="topup"
           onSuccess={mockOnSuccess}
         />,
       )
@@ -99,7 +96,7 @@ describe("TransactionForm", () => {
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
       fireEvent.change(amountInput, { target: { value: "0" } })
 
-      const submitButton = screen.getByRole("button", { name: "Record Payment" })
+      const submitButton = screen.getByRole("button", { name: "Record Cash" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
@@ -115,7 +112,6 @@ describe("TransactionForm", () => {
         <TransactionForm
           tenantId="tenant-1"
           members={mockMembers}
-          mode="topup"
           onSuccess={mockOnSuccess}
         />,
       )
@@ -128,7 +124,7 @@ describe("TransactionForm", () => {
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
       fireEvent.change(amountInput, { target: { value: "1000" } })
 
-      const submitButton = screen.getByRole("button", { name: "Record Payment" })
+      const submitButton = screen.getByRole("button", { name: "Record Cash" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
@@ -137,19 +133,21 @@ describe("TransactionForm", () => {
           amount: 1000,
           description: undefined,
         })
-        expect(toast.success).toHaveBeenCalledWith("Payment recorded successfully")
+        expect(toast.success).toHaveBeenCalledWith("Cash applied to the member's invoice debt")
         expect(mockOnSuccess).toHaveBeenCalled()
       })
     })
 
     it("handles API error gracefully", async () => {
-      ;(paymentApi.create as jest.Mock).mockRejectedValue(new Error("API Error"))
+      // The backend's reason must reach the admin (e.g. no invoice debt).
+      ;(paymentApi.create as jest.Mock).mockRejectedValue(
+        new Error("No outstanding invoice debt to apply this payment to."),
+      )
 
       render(
         <TransactionForm
           tenantId="tenant-1"
           members={mockMembers}
-          mode="topup"
           onSuccess={mockOnSuccess}
         />,
       )
@@ -162,196 +160,15 @@ describe("TransactionForm", () => {
       const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
       fireEvent.change(amountInput, { target: { value: "1000" } })
 
-      const submitButton = screen.getByRole("button", { name: "Record Payment" })
+      const submitButton = screen.getByRole("button", { name: "Record Cash" })
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("Failed to record payment")
+        expect(toast.error).toHaveBeenCalledWith(
+          "No outstanding invoice debt to apply this payment to.",
+        )
         expect(mockOnSuccess).not.toHaveBeenCalled()
       })
     })
   })
-
-  describe("Transfer mode", () => {
-    it("renders correctly with transfer mode", () => {
-      render(
-        <TransactionForm
-          tenantId="tenant-1"
-          members={mockMembers}
-          mode="transfer"
-          onSuccess={mockOnSuccess}
-        />,
-      )
-
-      expect(screen.getByRole("heading", { name: "Create Transfer" })).toBeInTheDocument()
-      expect(screen.getByLabelText(/from member \*/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/to member \*/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/amount \(vnd\) \*/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/description/i)).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Create Transfer" })).toBeInTheDocument()
-    })
-
-    it("shows error when from member not selected", async () => {
-      render(
-        <TransactionForm
-          tenantId="tenant-1"
-          members={mockMembers}
-          mode="transfer"
-          onSuccess={mockOnSuccess}
-        />,
-      )
-
-      const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
-      fireEvent.change(amountInput, { target: { value: "1000" } })
-
-      const submitButton = screen.getByRole("button", { name: "Create Transfer" })
-      fireEvent.click(submitButton)
-
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("Please select both members")
-      })
-      expect(transferApi.create).not.toHaveBeenCalled()
-    })
-
-    it("shows error when to member not selected", async () => {
-      render(
-        <TransactionForm
-          tenantId="tenant-1"
-          members={mockMembers}
-          mode="transfer"
-          onSuccess={mockOnSuccess}
-        />,
-      )
-
-      const fromMemberSelect = screen.getByLabelText(/from member \*/i)
-      fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
-      fireEvent.click(firstMemberOption)
-
-      const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
-      fireEvent.change(amountInput, { target: { value: "1000" } })
-
-      const submitButton = screen.getByRole("button", { name: "Create Transfer" })
-      fireEvent.click(submitButton)
-
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("Please select both members")
-      })
-      expect(transferApi.create).not.toHaveBeenCalled()
-    })
-
-    it("shows error when from and to members are the same", async () => {
-      render(
-        <TransactionForm
-          tenantId="tenant-1"
-          members={mockMembers}
-          mode="transfer"
-          onSuccess={mockOnSuccess}
-        />,
-      )
-
-      const fromMemberSelect = screen.getByLabelText(/from member \*/i)
-      fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
-      fireEvent.click(firstMemberOption)
-
-      const toMemberSelect = screen.getByLabelText(/to member \*/i)
-      fireEvent.click(toMemberSelect)
-      const sameMemberOption = screen.getByRole("option", { name: "Alice" })
-      fireEvent.click(sameMemberOption)
-
-      const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
-      fireEvent.change(amountInput, { target: { value: "1000" } })
-
-      const submitButton = screen.getByRole("button", { name: "Create Transfer" })
-      fireEvent.click(submitButton)
-
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith("From and To members cannot be the same")
-      })
-      expect(transferApi.create).not.toHaveBeenCalled()
-    })
-
-    it("submits successfully with valid data", async () => {
-      ;(transferApi.create as jest.Mock).mockResolvedValue({ id: "transfer-1" })
-
-      render(
-        <TransactionForm
-          tenantId="tenant-1"
-          members={mockMembers}
-          mode="transfer"
-          onSuccess={mockOnSuccess}
-        />,
-      )
-
-      const fromMemberSelect = screen.getByLabelText(/from member \*/i)
-      fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
-      fireEvent.click(firstMemberOption)
-
-      const toMemberSelect = screen.getByLabelText(/to member \*/i)
-      fireEvent.click(toMemberSelect)
-      const secondMemberOption = screen.getByRole("option", { name: "Bob" })
-      fireEvent.click(secondMemberOption)
-
-      const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
-      fireEvent.change(amountInput, { target: { value: "1000" } })
-
-      const submitButton = screen.getByRole("button", { name: "Create Transfer" })
-      fireEvent.click(submitButton)
-
-      await waitFor(() => {
-        expect(transferApi.create).toHaveBeenCalledWith("tenant-1", {
-          from_member_id: "1",
-          to_member_id: "2",
-          amount: 1000,
-          description: null,
-        })
-        expect(toast.success).toHaveBeenCalledWith(
-          "Transfer recorded — waiting for the other member to confirm",
-        )
-        expect(mockOnSuccess).toHaveBeenCalled()
-      })
-    })
-
-    it("resets form after successful submission", async () => {
-      ;(transferApi.create as jest.Mock).mockResolvedValue({ id: "transfer-1" })
-
-      render(
-        <TransactionForm
-          tenantId="tenant-1"
-          members={mockMembers}
-          mode="transfer"
-          onSuccess={mockOnSuccess}
-        />,
-      )
-
-      const fromMemberSelect = screen.getByLabelText(/from member \*/i)
-      fireEvent.click(fromMemberSelect)
-      const firstMemberOption = screen.getByRole("option", { name: "Alice" })
-      fireEvent.click(firstMemberOption)
-
-      const toMemberSelect = screen.getByLabelText(/to member \*/i)
-      fireEvent.click(toMemberSelect)
-      const secondMemberOption = screen.getByRole("option", { name: "Bob" })
-      fireEvent.click(secondMemberOption)
-
-      const amountInput = screen.getByLabelText(/amount \(vnd\) \*/i)
-      fireEvent.change(amountInput, { target: { value: "1000" } })
-
-      const descriptionInput = screen.getByLabelText(/description/i)
-      fireEvent.change(descriptionInput, { target: { value: "Test transfer" } })
-
-      const submitButton = screen.getByRole("button", { name: "Create Transfer" })
-      fireEvent.click(submitButton)
-
-      await waitFor(() => {
-        expect(mockOnSuccess).toHaveBeenCalled()
-      })
-
-      // Check that form is reset
-      expect(amountInput).toHaveValue(null)
-      expect(descriptionInput).toHaveValue("")
-    })
-  })
-})
+});

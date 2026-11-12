@@ -20,12 +20,12 @@ export function loadCashOutFormMembers(params: {
 
   import("@/lib/api").then(({ memberApi }) => {
     memberApi
-      .list(tenantId)
-      .then((data) => {
-        setMembers(data.items);
+      .listAll(tenantId)
+      .then((allMembers) => {
+        setMembers(allMembers);
         // If creating new and no participants set, set default participants
         if (!hasInitialData) {
-          const defaultParticipantIds = data.items.map((m) => m.id);
+          const defaultParticipantIds = allMembers.map((m) => m.id);
           setLineItems((items) =>
             items.map((item) =>
               item.participant_ids.length === 0

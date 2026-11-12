@@ -80,6 +80,7 @@ async def chat_message(
             tenant_id=request.tenant_id,
             member_id=str(membership["member_id"]),
             db=db,
+            user_id=str(user["user_id"]),
             user_message=request.message,
             member_name=membership.get("member_name"),
         )

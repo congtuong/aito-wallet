@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from calendar import monthrange
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -101,9 +102,7 @@ def _validate_percentage_split(
 ) -> None:
     """Ensure percentages cover exactly the selected participants and total 100%."""
     if set((percentages or {}).keys()) != participant_keys:
-        raise ValueError(
-            "Percentages must be provided for each selected participant"
-        )
+        raise ValueError("Percentages must be provided for each selected participant")
     total_pct = sum((percentages or {}).values())
     if total_pct != 100:
         raise ValueError(f"Percentages must sum to 100: got {total_pct}")
@@ -138,22 +137,20 @@ def _calculate_weekly_next_run(value: str, now: datetime) -> datetime:
     return next_run
 
 
+def _clamp_day(year: int, month: int, day_of_month: int) -> int:
+    """Clamp a 1-31 day of month to the last day of ``month``."""
+    return min(day_of_month, monthrange(year, month)[1])
+
+
 def _advance_to_next_month(next_run: datetime, day_of_month: int) -> datetime:
     """Move ``next_run`` into the following month, clamping to its last day."""
-    # Move to next month
     if next_run.month == 12:
-        next_run = next_run.replace(year=next_run.year + 1, month=1)
+        year, month = next_run.year + 1, 1
     else:
-        next_run = next_run.replace(month=next_run.month + 1)
-
-    # Handle case where day doesn't exist in next month (e.g., Feb 31)
-    # Clamp to last day of month
-    from calendar import monthrange
-
-    last_day = monthrange(next_run.year, next_run.month)[1]
-    if day_of_month > last_day:
-        next_run = next_run.replace(day=last_day)
-    return next_run
+        year, month = next_run.year, next_run.month + 1
+    return next_run.replace(
+        year=year, month=month, day=_clamp_day(year, month, day_of_month)
+    )
 
 
 def _calculate_monthly_next_run(value: str, now: datetime) -> datetime:
@@ -167,8 +164,15 @@ def _calculate_monthly_next_run(value: str, now: datetime) -> datetime:
     if day_of_month < 1 or day_of_month > 31:
         raise ValueError(f"Day of month must be between 1 and 31, got: {day_of_month}")
 
-    # Start with current month
-    next_run = now.replace(day=day_of_month, hour=9, minute=0, second=0, microsecond=0)
+    # Resolve a real (year, month, day) before touching ``now``: replacing
+    # day=31 on a 30-day month raises, so clamp to the month's last day first.
+    next_run = now.replace(
+        day=_clamp_day(now.year, now.month, day_of_month),
+        hour=9,
+        minute=0,
+        second=0,
+        microsecond=0,
+    )
 
     # If this day has already passed this month, move to next month
     if next_run <= now:
@@ -290,14 +294,20 @@ class RecurringService:
         return list(result.scalars().all())
 
     async def run_all_due(self) -> tuple[int, int]:
-        """Run all due recurring expenses. Returns (success_count, fail_count)."""
+        """Run all due recurring expenses. Returns (success_count, fail_count).
+
+        Each item runs inside its own savepoint: a failure rolls that item
+        back completely (cash out, line items, notifications), so no half-run
+        cycle can be committed with an unchanged ``next_run``.
+        """
         due_items = await self.list_due()
         success = 0
         failed = 0
 
         for item in due_items:
             try:
-                await self.execute(item.tenant_id, item.id)
+                async with self.session.begin_nested():
+                    await self.execute(item.tenant_id, item.id)
                 success += 1
             except Exception as e:
                 logger.error(f"Failed to execute recurring expense {item.id}: {str(e)}")
@@ -430,6 +440,11 @@ class RecurringService:
 
         line_items = json.loads(recurring.line_items)
 
+        # Resolve the next run before creating the cash out: an invalid cron
+        # pattern must not leave a created expense behind with an unchanged
+        # next_run (which would duplicate the cycle on the next tick).
+        next_run = self._calculate_next_run(recurring.cron_pattern)
+
         # We need a CashOutService to perform the actual creation
         service = new_cash_out_service(self.session)
 
@@ -446,7 +461,7 @@ class RecurringService:
         )
 
         # Update next_run
-        recurring.next_run = self._calculate_next_run(recurring.cron_pattern)
+        recurring.next_run = next_run
         await self.session.flush()
 
         await log_activity(

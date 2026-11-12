@@ -24,7 +24,7 @@ export function QuickActionCardGrid({
   return (
     <div className={cn(
       "grid gap-4 pb-2",
-      isAdmin ? "grid-cols-1 md:grid-cols-4" : "grid-cols-1 md:grid-cols-2"
+      isAdmin ? "grid-cols-1 md:grid-cols-3" : "grid-cols-1"
     )}>
       <button
         onClick={() => onSelect("expense")}
@@ -35,18 +35,6 @@ export function QuickActionCardGrid({
         </div>
         <p className="font-semibold text-sm leading-tight mb-1">{t("quickAction.expense.cardTitle")}</p>
         <p className="text-xs text-muted-foreground font-medium">{t("quickAction.expense.cardDesc")}</p>
-        <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-[box-shadow,transform]" />
-      </button>
-
-      <button
-        onClick={() => onSelect("transfer")}
-        className="action-card group relative h-40 rounded-2xl bg-card border border-primary/20 p-5 text-left hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10 transition-[box-shadow,transform] duration-300 dark:bg-card/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-      >
-        <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-          <Send className="h-5 w-5 text-primary" />
-        </div>
-        <p className="font-semibold text-sm leading-tight mb-1">{t("quickAction.transfer.cardTitle")}</p>
-        <p className="text-xs text-muted-foreground font-medium">{t("quickAction.transfer.cardDesc")}</p>
         <ArrowRight className="absolute bottom-5 right-5 h-4 w-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-[box-shadow,transform]" />
       </button>
 

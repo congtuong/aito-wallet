@@ -159,6 +159,23 @@ jest.mock("@/lib/api", () => ({
       page_size: 100,
       pages: 0,
     }),
+    listAll: jest.fn().mockResolvedValue([]),
+    me: jest.fn().mockResolvedValue({
+      id: "member-1",
+      tenant_id: "tenant-1",
+      role: "admin",
+      name: "Tester",
+    }),
+    getById: jest.fn().mockResolvedValue({
+      id: "member-1",
+      tenant_id: "tenant-1",
+      role: "admin",
+      name: "Tester",
+      balance: 0,
+      remaining_debt: 0,
+      credit: 0,
+      joined_at: "2024-01-01",
+    }),
   },
   formatVnd: (val: number) => `${val} VND`,
 }));

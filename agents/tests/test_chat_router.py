@@ -12,8 +12,12 @@ from courtpay_agents.database import get_db
 from courtpay_agents.auth import get_current_user
 
 
-async def override_get_current_user():
-    return mock_auth_user
+def _override_current_user(user: dict):
+    """A ``get_current_user`` stand-in returning the given verified user."""
+    async def override_get_current_user():
+        return user
+
+    return override_get_current_user
 
 @pytest.fixture
 def client(db_session):
@@ -68,7 +72,7 @@ async def test_post_chat_message_success(client, mock_agent, tenant_id, member_i
     """Test POST /api/chat/message returns agent response."""
     # Override dependencies
 
-    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_current_user] = _override_current_user(mock_auth_user)
 
     with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
@@ -112,7 +116,7 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
     """Test that agent is created with correct tenant and member context."""
     # Override dependencies
 
-    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_current_user] = _override_current_user(mock_auth_user)
 
     with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
@@ -136,6 +140,10 @@ async def test_post_chat_message_creates_agent_with_correct_params(client, mock_
         call_args = mock_create_agent.call_args
         assert call_args[1]["tenant_id"] == str(tenant_id)
         assert call_args[1]["member_id"] == str(member_id)
+        # BYOK resolution keys off the authenticated user, so the factory must
+        # receive the JWT user id (without it, every request raised
+        # MissingLLMKeyError).
+        assert call_args[1]["user_id"] == str(mock_auth_user["user_id"])
 
     # Clean up
     del app.dependency_overrides[get_current_user]
@@ -146,7 +154,7 @@ async def test_post_chat_message_saves_user_message(client, mock_agent, tenant_i
     """Test that user message is saved to session."""
     # Override dependencies
 
-    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_current_user] = _override_current_user(mock_auth_user)
 
     with patch("courtpay_agents.routers.chat.get_or_create_session") as mock_get_session, \
          patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)), \
@@ -224,7 +232,7 @@ async def test_get_sessions_list(client, db_session, tenant_id, member_id, mock_
     )
 
 
-    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_current_user] = _override_current_user(mock_auth_user)
 
     with patch("courtpay_agents.routers.chat.verify_tenant_member", AsyncMock(return_value=mock_membership)):
         response = client.get(

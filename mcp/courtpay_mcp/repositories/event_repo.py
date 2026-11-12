@@ -19,6 +19,19 @@ class EventRepo:
     async def get(self, event_id: uuid.UUID) -> Event | None:
         return await self.session.get(Event, event_id)
 
+    async def get_for_update(self, event_id: uuid.UUID) -> Event | None:
+        """Load an event with a row lock for a state transition.
+
+        Conversion creates an expense and links it to the event, so two
+        hosts converting at once must serialize: the second waits here,
+        then sees ``converted`` instead of creating an orphan expense.
+        """
+        return (
+            await self.session.execute(
+                select(Event).where(Event.id == event_id).with_for_update()
+            )
+        ).scalar_one_or_none()
+
     async def list_by_tenant(
         self,
         tenant_id: uuid.UUID,
@@ -85,7 +98,7 @@ class EventRepo:
         *,
         event: Event,
         voter: TenantMember,
-        kind: str,
+        vote_kind: str,
     ) -> EventVote | None:
         # Idempotent: only create if not already present
         existing = (
@@ -97,11 +110,13 @@ class EventRepo:
             )
         ).scalar_one_or_none()
         if existing:
+            existing.vote_kind = vote_kind
+            await self.session.flush()
             return existing
         vote = EventVote(
             event_id=event.id,
             voter_member_id=voter.id,
-            voter_kind=kind,
+            vote_kind=vote_kind,
             voter_name_snapshot=voter.name,
             voter_user_id=voter.user_id,
         )
@@ -112,11 +127,17 @@ class EventRepo:
             return None
         return vote
 
-    async def list_voters(self, event_id: uuid.UUID) -> list[uuid.UUID]:
+    async def list_attendees(self, event_id: uuid.UUID) -> list[uuid.UUID]:
+        """Members who answered yes to the event.
+
+        A ``no`` is a decline, not an attendance: conversion must not bill
+        it. Mirrors the backend's affirmative-only participant set.
+        """
         rows = (
             await self.session.execute(
                 select(EventVote.voter_member_id).where(
-                    EventVote.event_id == event_id
+                    EventVote.event_id == event_id,
+                    EventVote.vote_kind == "yes",
                 )
             )
         ).all()

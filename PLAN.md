@@ -181,10 +181,18 @@ Direct signup (no share context) registers a user and pushes to
 - JWT carries `auth_version`; bumping it on PIN change / clear /
   merge invalidates outstanding tokens on the next member-scoped
   request
+- A PIN session is **member-scoped even for linked accounts**: the token
+  carries `ghost: true` and resolves as that one membership. Account-wide
+  routes (bank account, webhook secret, cross-tenant notification feed)
+  reject it, and `POST /api/auth/refresh` re-mints the same scope. Linking
+  an existing account is never admin-initiated — the person links it by
+  registering/claiming the ghost row themselves.
 - Admin-only **Reset PIN** endpoint
   (`POST /api/tenants/{tid}/members/{mid}/reset-pin`) generates a
   fresh 6-digit PIN, bumps `auth_version`, returns the plaintext PIN
-  exactly once, and writes a `pin_reset` audit row
+  exactly once, and writes a `pin_reset` audit row. It refuses (409) a
+  member that already has an account; that member sets their own PIN
+  through `POST /api/tenants/{tid}/members/me/pin`.
 
 ## Validation Commands
 ### Backend

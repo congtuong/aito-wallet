@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { toast } from 'sonner'
 import type { MemberCreate, MemberUpdate } from '@/components/members/types/member';
 import type { MemberRole } from '@/lib/types/enums';
 import { Button } from '@/components/members/ui/button'
@@ -26,6 +27,10 @@ interface MemberFormProps {
   submitLabel: string
   onSubmit: (data: MemberCreate | MemberUpdate) => Promise<void>
   onCancel: () => void
+  /** The caller's role in this tenant. Granting `owner` is owner-only, so
+   *  the option is hidden unless the caller is an owner (the backend
+   *  enforces the same rule). */
+  actorRole?: string | null
 }
 
 const ROLES: MemberRole[] = ['owner', 'admin', 'member', 'guest']
@@ -47,8 +52,13 @@ export function MemberForm({
   submitLabel,
   onSubmit,
   onCancel,
+  actorRole,
 }: MemberFormProps) {
   const { t } = useLocale()
+  // `owner` is an ownership grant: only an owner may hand it out.
+  const assignableRoles = ROLES.filter(
+    (role) => role !== 'owner' || actorRole === 'owner',
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   // Phone OR email identifies the member at the group's portal link.
   // Either is enough; both are optional individually.
@@ -82,6 +92,14 @@ export function MemberForm({
         phone: phone || undefined,
         email: email || undefined,
       })
+    } catch (error) {
+      // The backend explains refusals (owner-only role, duplicate phone,
+      // rate limits). Swallowing them left the panel stuck with no clue.
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : t('members.form.saveFailed'),
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -178,7 +196,7 @@ export function MemberForm({
                   <SelectValue placeholder={t('members.form.rolePlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLES.map((role) => (
+                  {assignableRoles.map((role) => (
                     <SelectItem key={role} value={role}>
                       {t(`members.role.${role}`)}
                     </SelectItem>

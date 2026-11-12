@@ -1,6 +1,7 @@
 import { Dictionary } from "../../types";
 
 export const activity: Dictionary = {
+  'activity.unknownActor': 'Unknown member',
   'activity.empty': 'No activity yet.',
   'activity.loading': 'Loading…',
 

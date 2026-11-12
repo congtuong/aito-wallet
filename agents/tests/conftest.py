@@ -19,6 +19,10 @@ os.environ.setdefault("SYSTEM_ENCRYPTION_KEY", "HYlWhRNGPcc8f4YOSvXa-pID4C5S7Q3C
 os.environ.setdefault("MCP_URL", "http://localhost:8002/mcp")
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
+# Required by Settings (Field(min_length=32)); tests use their own values so
+# they never depend on a deployment secret.
+os.environ.setdefault("JWT_SECRET", "agents-test-jwt-secret-32-chars-minimum-a")
+os.environ.setdefault("MCP_API_KEY", "agents-test-mcp-key-32-chars-minimum-bbb")
 
 # Import after setting environment variables
 from courtpay_agents.models.base import Base

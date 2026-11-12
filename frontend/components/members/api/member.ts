@@ -2,12 +2,34 @@
 import type { MemberCreate, MemberCreateResponse, MemberMeResponse, MemberResponse, MemberUpdate } from '@/components/members/types/member'
 import { request } from '@/lib/api/http'
 import type { PaginatedData } from '@/lib/api/http'
+import { fetchAllPages } from '@/lib/api/pagination'
 
 // --- Members ---
 export interface MemberListFilters {
   q?: string
   role?: string
   archived?: boolean
+}
+
+/** The backend's per-page ceiling for members. */
+const MEMBERS_PAGE_SIZE = 100
+
+function listMembers(
+  tenantId: string,
+  page: number = 1,
+  page_size: number = 20,
+  filters: MemberListFilters = {},
+): Promise<PaginatedData<MemberResponse>> {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(page_size),
+  })
+  if (filters.q) params.set('q', filters.q)
+  if (filters.role) params.set('role', filters.role)
+  if (filters.archived !== undefined && filters.archived !== null) {
+    params.set('archived', String(filters.archived))
+  }
+  return request(`/api/tenants/${tenantId}/members?${params.toString()}`)
 }
 
 export const memberApi = {
@@ -17,16 +39,19 @@ export const memberApi = {
     page_size: number = 20,
     filters: MemberListFilters = {},
   ): Promise<PaginatedData<MemberResponse>> {
-    const params = new URLSearchParams({
-      page: String(page),
-      page_size: String(page_size),
-    })
-    if (filters.q) params.set('q', filters.q)
-    if (filters.role) params.set('role', filters.role)
-    if (filters.archived !== undefined && filters.archived !== null) {
-      params.set('archived', String(filters.archived))
-    }
-    return request(`/api/tenants/${tenantId}/members?${params.toString()}`)
+    return listMembers(tenantId, page, page_size, filters)
+  },
+
+  /** Every member matching *filters*, walking the server pages. Pickers and
+   *  participant lists need the whole roster: the default first page hides
+   *  everyone past member 20. */
+  listAll(
+    tenantId: string,
+    filters: MemberListFilters = {},
+  ): Promise<MemberResponse[]> {
+    return fetchAllPages((page) =>
+      listMembers(tenantId, page, MEMBERS_PAGE_SIZE, filters),
+    )
   },
 
   /** The caller's own membership in this tenant (role + contact). */

@@ -78,11 +78,13 @@ def _login_rate_limited(request: Request, email: str) -> bool:
     """True when this (account, IP) pair has spent its login allowance."""
     account = normalize_email(email) or email
     ip = resolve_client_ip(request)
-    account_ok = limiter.check(
+    # IP first: an attacker rotating addresses must not be able to allocate one
+    # account bucket per guess once their IP allowance is gone.
+    if not limiter.check("login_ip", ip, LOGIN_IP_LIMIT, LOGIN_WINDOW_SECONDS):
+        return True
+    return not limiter.check(
         "login_account", account, LOGIN_ACCOUNT_LIMIT, LOGIN_WINDOW_SECONDS
     )
-    ip_ok = limiter.check("login_ip", ip, LOGIN_IP_LIMIT, LOGIN_WINDOW_SECONDS)
-    return not (account_ok and ip_ok)
 
 
 @router.post("/login", response_model=AuthResponse)

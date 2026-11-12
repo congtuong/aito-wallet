@@ -75,7 +75,7 @@ server {
     # Auth endpoints: edge burst limit + the same trusted client headers.
     # The regex wins over the /api/ prefix; the API still enforces its
     # per-member / per-tenant Redis windows.
-    location ~ ^/api/auth/(login|ghost-login|register/(send-code|resend-code))$ {
+    location ~ ^/api/auth/(login|ghost-login|register/(send-code|resend-code)|forgot-password|reset-password)$ {
         limit_req zone=auth_limit burst=20 nodelay;
         set $backend_upstream http://backend:8000;
         proxy_pass $backend_upstream;

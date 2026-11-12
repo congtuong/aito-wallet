@@ -1,5 +1,9 @@
 # Stage 1: Base
-FROM oven/bun:1.3.12-alpine AS base
+# 1.3.x cannot load Next 16's compiled app-page runtime:
+# "Expected CommonJS module to have a function wrapper" during `next build`
+# (page-data collection for /_not-found). 1.4.3 is what the repo is built and
+# tested with locally.
+FROM oven/bun:1.4.3-alpine AS base
 WORKDIR /app
 
 # Stage 2: Dependencies

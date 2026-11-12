@@ -24,7 +24,17 @@ class _Bucket:
 
 
 class RateLimiter:
-    """Sliding-window limiter keyed by (action, key). Process-local."""
+    """Sliding-window limiter keyed by (action, key). Process-local.
+
+    Buckets are created lazily per key, so a caller that supplies a fresh key
+    on every request (one distinct email per forgot-password call, say) would
+    otherwise grow the map forever. ``MAX_BUCKETS`` bounds it: when the map is
+    full, buckets with no live events are dropped before a new one is created.
+    """
+
+    #: Roughly 10k live buckets is far more than any real tenant produces inside
+    #: one window; the sweep keeps an attacker from turning this into a leak.
+    MAX_BUCKETS = 10_000
 
     def __init__(self) -> None:
         self._buckets: dict[tuple[str, str], _Bucket] = {}
@@ -38,19 +48,36 @@ class RateLimiter:
     def check(self, action: str, key: str, limit: int, window_seconds: int) -> bool:
         """Return True if the call is allowed (and record it); False if rate-limited."""
         with self._lock:
-            self._evict(action, key, window_seconds)
+            now = time.monotonic()
+            if len(self._buckets) >= self.MAX_BUCKETS:
+                self._sweep(now)
+                if (action, key) not in self._buckets and (
+                    len(self._buckets) >= self.MAX_BUCKETS
+                ):
+                    # The map is saturated with live buckets. Refuse the new key
+                    # instead of allocating: fail closed, memory stays bounded.
+                    return False
+            self._evict(action, key, window_seconds, now)
             bucket = self._buckets[(action, key)]
             if len(bucket.events) >= limit:
                 return False
-            bucket.events.append(time.monotonic())
+            bucket.events.append(now)
             return True
 
-    def _evict(self, action: str, key: str, window_seconds: int) -> None:
+    def _sweep(self, now: float) -> None:
+        """Drop buckets that hold no live events (called only when full)."""
+        for bucket_key, bucket in list(self._buckets.items()):
+            if not bucket.events or bucket.events[-1] <= now - bucket.window:
+                del self._buckets[bucket_key]
+
+    def _evict(
+        self, action: str, key: str, window_seconds: int, now: float
+    ) -> None:
         bucket = self._buckets.get((action, key))
         if bucket is None:
             self._buckets[(action, key)] = _Bucket(window_seconds)
             return
-        cutoff = time.monotonic() - window_seconds
+        cutoff = now - window_seconds
         while bucket.events and bucket.events[0] < cutoff:
             bucket.events.popleft()
 

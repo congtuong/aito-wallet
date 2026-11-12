@@ -378,8 +378,8 @@ debt" and surfaces the server's reason instead of a generic failure.
 
 ## Evidence
 
-- Backend: **833 passed** across the whole suite, run in three batches over the
-  same 84 test files (294 + 237 + 302) because a single run is OOM-killed by the
+- Backend: **844 passed** across the whole suite, run in three batches over the
+  same 85 test files (299 + 240 + 305) because a single run is OOM-killed by the
   host (12.4 GB/15 GB used by other workloads, 9 GB swap). Includes the P2P
   removal, invoice-only cash with provenance enforcement, the adversarial
   hardening above, and the tests that build a real closed invoice.
@@ -406,6 +406,8 @@ still do after the P2P removal and invoice-only cash.
 | Low | **Phishing attachment**: `attachment_url` accepted `javascript:` / `data:` / `file:`; rendered as a link inside the member's sheet | `NotesService` requires `http(s)://`; regression in `test_cash_out_notes.py` |
 | Medium | **OAuth handoff cookies were long-lived bearer tokens.** `/api/auth/google/callback` set `token` and `refresh_token` with `httponly=False` (the SPA must read them) and the access-token lifetime. Nothing deleted them, so both sat in `document.cookie` after the page consumed them. | `Max-Age=120` + `Secure` on https. Only the **refresh** copy is expired by `/oauth-callback`, after `saveSession` persisted it: the `token` cookie is the session cookie `middleware.ts` and `session-bootstrap` read, and logout clears it. The handoff is cached in a ref so a React **StrictMode** effect replay still signs in — clearing synchronously (the first attempt) bounced users to `oauth_failed`. Regression: `app/oauth-callback/__tests__/oauth-callback.test.tsx` (StrictMode replay lands on the tenant route, `token` survives; the regressed version fails the test). |
 | Nit | `tenant_admin` was staff on every other route but treated as a plain member by the transfer list (over-restriction) | staff set now includes `tenant_admin` |
+
+| Medium | **Unbounded rate-limiter memory from unauthenticated requests.** `RateLimiter` created one bucket per `(action, key)` and never dropped it; `forgot-password` checked the per-email bucket *before* the per-IP one, so an attacker rotating fresh addresses allocated a bucket per request even after every response was 429. nginx's `auth_limit` regex did not cover that path. | IP bucket checked first (short-circuit, no email allocation); `MAX_BUCKETS` with a stale sweep, and a saturated map refuses a *new* key instead of allocating (fail closed, memory bounded); nginx `auth_limit` regex widened to `forgot-password|reset-password`. Tests: `tests/test_rate_limiter.py` (hard bound, stale sweep, 20 fresh emails after IP exhaustion leave the bucket count unchanged — reverting the order grows it 11 → 31). |
 
 ## Verified resistant (code read, not assumed)
 

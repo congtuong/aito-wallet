@@ -59,14 +59,19 @@ async def forgot_password(
     service: Annotated[AuthService, Depends(get_auth_service)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
-    email_key = normalize_email(data.email) or data.email
+    # IP first: once this caller is over the allowance every further request is
+    # refused before it can create a per-email bucket (fresh addresses would
+    # otherwise allocate one bucket each).
     if not limiter.check(
-        "forgot_email", email_key, FORGOT_EMAIL_LIMIT, FORGOT_WINDOW_SECONDS
-    ) or not limiter.check(
         "forgot_ip",
         resolve_client_ip(request),
         FORGOT_IP_LIMIT,
         FORGOT_WINDOW_SECONDS,
+    ):
+        raise _too_many_requests(FORGOT_WINDOW_SECONDS)
+    email_key = normalize_email(data.email) or data.email
+    if not limiter.check(
+        "forgot_email", email_key, FORGOT_EMAIL_LIMIT, FORGOT_WINDOW_SECONDS
     ):
         raise _too_many_requests(FORGOT_WINDOW_SECONDS)
 

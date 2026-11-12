@@ -4,6 +4,10 @@
 - Docker & Docker Compose
 - Python 3.13 with [uv](https://github.com/astral-sh/uv)
 - Bun / Node.js 22+
+  - Docker builds pin `oven/bun`; it must be **1.4.x or newer**. Bun 1.3.x
+    cannot load Next 16's compiled app-page runtime and `next build` fails with
+    "Expected CommonJS module to have a function wrapper" while collecting page
+    data for `/_not-found`.
 
 ## Environment Setup
 ```bash

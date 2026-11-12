@@ -77,9 +77,11 @@ async def test_worker_drains_pending_rows(db_session):
     )
 
     fake_tg = MagicMock()
-    fake_tg.dispatch = AsyncMock(return_value=None)
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = AsyncMock(return_value=None)
     in_app = MagicMock()
-    in_app.dispatch = AsyncMock(return_value=None)
+    in_app.prepare = AsyncMock(return_value=None)
+    in_app.deliver = AsyncMock(return_value=None)
 
     in_app_cls = MagicMock(return_value=in_app)
     tg_cls = MagicMock(return_value=fake_tg)
@@ -95,8 +97,8 @@ async def test_worker_drains_pending_rows(db_session):
         session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
         await process_notification_outbox(ctx={})
 
-    in_app.dispatch.assert_awaited_once_with(notif)
-    fake_tg.dispatch.assert_awaited_once_with(notif)
+    in_app.deliver.assert_awaited_once_with(notif, None)
+    fake_tg.deliver.assert_awaited_once_with(notif, None)
 
     await db_session.refresh(notif)
     assert notif.delivery_status["in_app"]["status"] == SENT
@@ -114,9 +116,11 @@ async def test_worker_marks_failed_and_sets_next_retry_on_channel_error(db_sessi
     )
 
     in_app = MagicMock()
-    in_app.dispatch = AsyncMock(return_value=None)
+    in_app.prepare = AsyncMock(return_value=None)
+    in_app.deliver = AsyncMock(return_value=None)
     fake_tg = MagicMock()
-    fake_tg.dispatch = AsyncMock(side_effect=RuntimeError("tg down"))
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = AsyncMock(side_effect=RuntimeError("tg down"))
 
     in_app_cls = MagicMock(return_value=in_app)
     tg_cls = MagicMock(return_value=fake_tg)
@@ -158,7 +162,8 @@ async def test_worker_dead_letters_after_max_attempts(db_session):
     assert notif.delivery_status["telegram"]["attempts"] == 5
 
     fake_tg = MagicMock()
-    fake_tg.dispatch = AsyncMock(side_effect=RuntimeError("still down"))
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = AsyncMock(side_effect=RuntimeError("still down"))
 
     tg_cls = MagicMock(return_value=fake_tg)
 
@@ -183,7 +188,8 @@ async def test_worker_dead_letters_after_max_attempts(db_session):
 async def test_worker_no_op_when_no_pending(db_session):
     """Empty outbox → no dispatch calls, no errors."""
     fake_tg = MagicMock()
-    fake_tg.dispatch = AsyncMock(return_value=None)
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = AsyncMock(return_value=None)
     tg_cls = MagicMock(return_value=fake_tg)
 
     with (
@@ -197,4 +203,126 @@ async def test_worker_no_op_when_no_pending(db_session):
         session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
         await process_notification_outbox(ctx={})
 
-    fake_tg.dispatch.assert_not_awaited()
+    fake_tg.deliver.assert_not_awaited()
+
+
+# --- in-flight lease (at-most-once for a live claim) -------------------------
+
+
+def _lease(minutes: float) -> str:
+    return (
+        datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    ).isoformat()
+
+
+async def _run_tick(db_session, fake_tg):
+    tg_cls = MagicMock(return_value=fake_tg)
+    with (
+        patch("courtpay.services.notifications.worker.async_session") as session_cm,
+        patch.dict(
+            "courtpay.services.notifications.worker.CHANNEL_DISPATCHERS",
+            {"telegram": tg_cls},
+        ),
+    ):
+        session_cm.return_value.__aenter__ = AsyncMock(return_value=db_session)
+        session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
+        await process_notification_outbox(ctx={})
+
+
+@pytest.mark.asyncio
+async def test_in_flight_claim_is_not_dispatched(db_session):
+    """A live ``sending`` lease suppresses a second send of the same message."""
+    notif = await NotificationOutbox(db_session).enqueue(
+        tenant_id=uuid.uuid4(),
+        member_id=None,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("telegram",),
+    )
+    notif.delivery_status = {
+        "telegram": {
+            "status": "sending",
+            "attempts": 0,
+            "next_retry_at": None,
+            "lease_expires_at": _lease(4),
+            "delivered_at": None,
+            "last_error": None,
+        }
+    }
+    await db_session.flush()
+
+    fake_tg = MagicMock()
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = AsyncMock(return_value=None)
+    await _run_tick(db_session, fake_tg)
+
+    fake_tg.deliver.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_expired_claim_is_dispatched_again(db_session):
+    """A ``sending`` claim whose lease expired is a crashed worker: retry it."""
+    notif = await NotificationOutbox(db_session).enqueue(
+        tenant_id=uuid.uuid4(),
+        member_id=None,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("telegram",),
+    )
+    notif.delivery_status = {
+        "telegram": {
+            "status": "sending",
+            "attempts": 0,
+            "next_retry_at": None,
+            "lease_expires_at": _lease(-1),
+            "delivered_at": None,
+            "last_error": None,
+        }
+    }
+    await db_session.flush()
+
+    fake_tg = MagicMock()
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = AsyncMock(return_value=None)
+    await _run_tick(db_session, fake_tg)
+
+    fake_tg.deliver.assert_awaited_once_with(notif, None)
+    await db_session.refresh(notif)
+    assert notif.delivery_status["telegram"]["status"] == SENT
+    assert notif.delivery_status["telegram"]["lease_expires_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_successful_send_clears_the_lease(db_session):
+    """After a send the claim is released and the attempt is not counted."""
+    notif = await NotificationOutbox(db_session).enqueue(
+        tenant_id=uuid.uuid4(),
+        member_id=None,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("telegram",),
+    )
+
+    seen_status: list[str] = []
+
+    async def deliver(notification, prepared):
+        seen_status.append(notification.delivery_status["telegram"]["status"])
+
+    fake_tg = MagicMock()
+    fake_tg.prepare = AsyncMock(return_value=None)
+    fake_tg.deliver = deliver
+    await _run_tick(db_session, fake_tg)
+
+    assert seen_status == ["sending"]
+    await db_session.refresh(notif)
+    entry = notif.delivery_status["telegram"]
+    assert entry["status"] == SENT
+    assert entry["lease_expires_at"] is None
+    assert entry["attempts"] == 0
+    assert entry["delivered_at"] is not None

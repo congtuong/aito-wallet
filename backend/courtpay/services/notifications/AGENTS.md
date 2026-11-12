@@ -11,7 +11,7 @@ Transactional outbox for cross-channel notification delivery. Writes happen in t
 |------|-------------|
 | `outbox.py` | `NotificationOutbox` — `enqueue()` writes a `Notification` row with per-channel `delivery_status`; `claim_pending()` + `mark_status()` used by the worker |
 | `dispatchers.py` | Channel implementations: `InAppDispatcher`, `TelegramDispatcher`, `EmailDispatcher`. All inherit `NotificationDispatcher` ABC. Subclass `ExternalMemberDispatcher` for channels that resolve a member + user |
-| `worker.py` | `process_notification_outbox` — ARQ cron (every 5s) that claims rows with `FOR UPDATE SKIP LOCKED`, dispatches pending channels, marks status, applies exponential backoff |
+| `worker.py` | `process_notification_outbox` — ARQ cron (every 5s) that claims one row at a time with `FOR UPDATE SKIP LOCKED`, flips each due channel to `sending` (leased, committed) before the send, marks the outcome, applies exponential backoff |
 | `service.py` | `NotificationService` — read-side (list/mark-read) via `SQLAlchemyRepository`. Used by the router |
 | `actions.py` | `NotificationAction` dataclass + `NotificationMetadata` wrapper for interactive notification buttons (serialized into `notification.notif_metadata`) |
 | `routes.py` | The FastAPI router for this service — the HTTP surface of `NotificationService`. `courtpay/routers/notifications.py` re-exports it as a shim |
@@ -23,7 +23,10 @@ Transactional outbox for cross-channel notification delivery. Writes happen in t
 - Writes go through `NotificationOutbox.enqueue()` — never insert `Notification` rows directly in domain code
 - Channels dispatch from `Notification` rows (not loose args) so the outbox is the single source of truth
 - All dispatchers RAISE on failure; the worker captures the error, marks the channel `pending`/`failed`, and schedules retry via backoff schedule in `worker.py`
-- Dispatchers inherit `NotificationDispatcher` ABC. For channels targeting a real user, inherit `ExternalMemberDispatcher` — provides `preflight()` + `send_to_user(notification, member)` contract
+- A channel is `sending` while a worker is actually delivering it. That claim (`claim_id` + `lease_expires_at`) is committed BEFORE the send, so a crashed worker leaves a lease (`DISPATCH_LEASE_SECONDS`) instead of a row that looks unsent — the message is retried only once the lease expires. Never dispatch a channel whose lease is still live.
+- Finish a channel with `outbox.finalize(...)`, never by writing `delivery_status` yourself: `finalize` re-reads the row under `FOR UPDATE` and merges only the channel whose `claim_id` still matches. A whole-map write from memory resets another worker's claim on the same row (lost update → duplicate send).
+- Dispatchers inherit `NotificationDispatcher` ABC. For channels targeting a real user, inherit `ExternalMemberDispatcher` — it implements `prepare()` (preflight + member lookup) and hands the resolved target to `deliver()`
+- Two phases, two rules: `prepare()` may query the database and is called **serially** per row (one `AsyncSession`, no concurrent use); `deliver()` performs the transport and MUST NOT touch the database, because the worker runs those calls in parallel
 - Notification types are strings: `"cash_out_created"`, `"cash_out_closed"`, `"event_converted"`, `"payment_received"`, etc.
 - Read-side (`NotificationService`) uses `SQLAlchemyRepository` — do NOT call `db.execute` from the router
 

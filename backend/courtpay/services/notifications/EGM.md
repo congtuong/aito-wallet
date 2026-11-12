@@ -17,23 +17,27 @@ go through `NotificationService`; writes never touch the router.
   - `claim_pending(db, limit, ...)` — claim pending rows for the worker (uses `FOR UPDATE SKIP LOCKED`).
   - `mark_status(db, notification_id, channel, status, ...)` — record a channel's delivery outcome.
 - `CHANNELS = ("in_app", "telegram", "email")` — the channel set carried in `delivery_status`.
-- `PENDING = "pending"`, `SENT = "sent"`, `FAILED = "failed"`, `DEAD_LETTER = "dead_letter"` — the per-channel delivery states.
+- `PENDING = "pending"`, `SENDING = "sending"`, `SENT = "sent"`, `FAILED = "failed"`, `DEAD_LETTER = "dead_letter"` — the per-channel delivery states.
+- `DISPATCH_LEASE_SECONDS = 300` — how long a `sending` claim suppresses another attempt; only a crashed worker reaches the expiry.
+- `dispatch_lease_deadline()` — the instant an in-flight claim may be retried.
+- `NotificationOutbox.begin_dispatch(notification, channel)` — stamps `sending` + `claim_id` + lease and returns the claim token. Call it while holding the row and commit immediately.
+- `NotificationOutbox.finalize(notification_id, channel, claim_id, decide)` — re-reads the row under `FOR UPDATE` (`populate_existing`) and writes **only** the owned channel; returns False when the claim was reassigned. This is what keeps a late telegram completion from resetting email's claim on the same row.
 - `_empty_entry` — the default entry for a freshly-enqueued channel.
 
 ### `worker.py`
 
-- `process_notification_outbox(...)` — ARQ cron entry point; drains up to 100 pending rows one at a time, committing after each row, and dispatches the channels of a single notification in parallel.
+- `process_notification_outbox(...)` — ARQ cron entry point; drains up to 100 due rows, one row per claim. Each due channel is flipped to `sending` (lease stamped) in its own committed transaction *before* the send, then the outcome is committed; a live lease keeps a concurrent tick from sending the same message again.
 - `compute_next_retry_at(attempts, now)` — `now + BACKOFF_SCHEDULE[attempts - 1]`, or `None` when the entry is dead-lettered.
-- `_dispatch_one`, `_process_one`, `_pending_channels`, `_dispatch_pending_channels`, `_apply_dispatch_result`, `_next_attempt_count`, `_set_next_retry_at` — the per-channel dispatch machinery.
+- `_dispatch_one`, `_process_one`, `_dispatchable_channels`, `_transition_entry` — the per-channel dispatch machinery. `_dispatchable_channels` mirrors `outbox._channel_due_clause`: pending/failed past their backoff, plus `sending` claims whose lease expired; `_transition_entry` is the pure next-state function merged by `outbox.finalize` under the row lock.
 - `BACKOFF_SCHEDULE = [1 min, 5 min, 30 min, 2 h, 12 h]` — the retry ladder.
 - `MAX_ATTEMPTS = len(BACKOFF_SCHEDULE)` — after this many attempts the channel is dead-lettered.
 - `CHANNEL_DISPATCHERS = {"in_app": InAppDispatcher, "telegram": TelegramDispatcher, "email": EmailDispatcher}` — the channel → dispatcher mapping.
 
 ### `dispatchers.py`
 
-- `NotificationDispatcher` — abstract base; every channel implementation inherits it. `dispatch(...)` performs the send.
+- `NotificationDispatcher` — abstract base; every channel implementation inherits it. `prepare(...)` resolves the recipient (DB allowed) and `deliver(...)` performs the transport (no DB); `dispatch(...)` is the single-channel convenience path that runs both.
 - `InAppDispatcher` — a no-op: the row was already inserted by `NotificationOutbox.enqueue`.
-- `ExternalMemberDispatcher` — shared resolution for channels targeting a real user; subclasses override `send_to_user` after `preflight` has populated the recipient context.
+- `ExternalMemberDispatcher` — shared resolution for channels targeting a real user; `prepare` runs `preflight` and loads the member, subclasses return the channel's target (`TelegramTarget`, `EmailTarget`) and read it back in `deliver`.
 - `TelegramDispatcher` — sends a Telegram direct message for one notification row.
 - `EmailDispatcher` — sends an SMTP email for one notification row.
 - `BankDetails` — render-ready bank fields extracted from notification metadata; `display_name`, `bank_short_name`, `from_metadata`.

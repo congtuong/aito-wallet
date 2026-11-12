@@ -19,9 +19,12 @@ Hierarchy:
 
 from __future__ import annotations
 
+import html
+
 import asyncio
 import logging
 from abc import ABC, abstractmethod
+from typing import cast
 from dataclasses import dataclass
 from email.message import EmailMessage
 
@@ -70,6 +73,22 @@ class BankDetails:
 
 
 @dataclass(frozen=True)
+class TelegramTarget:
+    """Resolved recipient of a Telegram DM."""
+
+    chat_id: str
+    member_name: str
+
+
+@dataclass(frozen=True)
+class EmailTarget:
+    """Resolved recipient of an email."""
+
+    to_email: str
+    member_name: str
+
+
+@dataclass(frozen=True)
 class NotificationContent:
     """Reusable rendering of a notification's user-facing content."""
 
@@ -86,13 +105,7 @@ class NotificationContent:
         cls, notification: Notification, *, deep_link_path: str
     ) -> "NotificationContent":
         metadata = notification.notif_metadata or {}
-        # Domain-specific paths win over the generic channel default. The
-        # approval notification points at the pending-expense list, not the
-        # debt-settlement screen.
-        path = metadata.get("deep_link_path") or deep_link_path
-        deep_link = ""
-        if settings.FRONTEND_URL:
-            deep_link = f"{settings.FRONTEND_URL}/t/{notification.tenant_id}{path}"
+        deep_link = _resolve_deep_link(notification, metadata, deep_link_path)
         share_amount = metadata.get("share_amount")
         is_approval = notification.type == "cash_out_approval"
         return cls(
@@ -101,9 +114,45 @@ class NotificationContent:
             share_amount=share_amount if isinstance(share_amount, int) else None,
             bank=BankDetails.from_metadata(metadata),
             deep_link=deep_link,
-            cta_label="Mở CourtPay để xác nhận" if is_approval else "Thanh toán ngay",
+            cta_label=_CTA_LABELS.get(notification.type, _CTA_LABELS["default"]),
             amount_label="Phần của bạn" if is_approval else "Số tiền cần thanh toán",
         )
+
+
+#: What the button promises, per notification type. A debt request is not a
+#: payment prompt: the receiver has to accept or decline it first.
+_CTA_LABELS = {
+    "cash_out_approval": "Mở CourtPay để xác nhận",
+    "default": "Thanh toán ngay",
+}
+
+
+def _resolve_deep_link(
+    notification: Notification, metadata: dict, default_path: str
+) -> str:
+    """Build the absolute link for a notification.
+
+    Producers already write the exact frontend path into
+    ``metadata.deep_link`` (e.g. ``/t/<id>/finance?tab=activity&filter=transfers``);
+    that wins. ``deep_link_path`` is the per-type suffix the caller suggests,
+    and ``default_path`` the channel fallback. Previously only the two path
+    forms were read, so every metadata link was silently ignored and the button
+    pointed at ``/debts`` — a route the app does not have.
+    """
+    if not settings.FRONTEND_URL:
+        return ""
+
+    raw = metadata.get("deep_link")
+    if isinstance(raw, str) and raw.strip():
+        target = raw.strip()
+        if target.startswith(("http://", "https://")):
+            return target
+        # Producers write the path from the site root ("/t/<id>/…"), so it is
+        # appended to the origin, not to /t/{tenant} again.
+        return f"{settings.FRONTEND_URL}{target if target.startswith('/') else '/' + target}"
+
+    path = metadata.get("deep_link_path") or default_path
+    return f"{settings.FRONTEND_URL}/t/{notification.tenant_id}{path}"
 
 
 def _telegram_amount_line(content: NotificationContent) -> str:
@@ -117,10 +166,12 @@ def _telegram_bank_detail_line(content: NotificationContent) -> str:
     """The Telegram bank-details line (empty when no bank is shown)."""
     if not content.bank.display_name:
         return ""
+    # Bank config is user-editable and Telegram renders this as HTML.
     return (
-        f"\n🏦 {content.bank.display_name} • {content.bank.bank_bin or ''} • "
-        f"{content.bank.bank_account_number or ''} • "
-        f"{content.bank.bank_account_name or ''}"
+        f"\n🏦 {html.escape(content.bank.display_name)} • "
+        f"{html.escape(content.bank.bank_bin or '')} • "
+        f"{html.escape(content.bank.bank_account_number or '')} • "
+        f"{html.escape(content.bank.bank_account_name or '')}"
     )
 
 
@@ -128,7 +179,12 @@ def _telegram_deep_link_line(content: NotificationContent) -> str:
     """The Telegram deep-link line (empty when there is no deep link)."""
     if not content.deep_link:
         return ""
-    return f'\n👉 <a href="{content.deep_link}">{content.cta_label}</a>'
+    # Only our own tags stay live: the href and the label are escaped so a
+    # crafted title/name cannot inject a phishing link into the markup.
+    return (
+        f'\n👉 <a href="{html.escape(content.deep_link, quote=True)}">'
+        f"{html.escape(content.cta_label)}</a>"
+    )
 
 
 def _email_plain_amount_line(content: NotificationContent) -> str:
@@ -173,47 +229,61 @@ def _email_bank_rows(content: NotificationContent) -> list[tuple[str, str]]:
 
 
 class NotificationDispatcher(ABC):
-    """Base dispatcher — every channel implementation inherits this."""
+    """Base dispatcher — every channel implementation inherits this.
+
+    Two phases, because the worker runs them differently:
+
+    * :meth:`prepare` may query the database. The worker calls it for every
+      channel of a row **serially** — one ``AsyncSession`` cannot be used from
+      two coroutines at once.
+    * :meth:`deliver` performs the transport and **must not touch the
+      database**. The worker runs those calls in parallel across channels.
+
+    :meth:`dispatch` is the convenience path (prepare then deliver) for
+    callers that handle a single channel at a time.
+    """
 
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    @abstractmethod
     async def dispatch(self, notification: Notification) -> None:
-        """Send the notification. Raise on failure."""
+        """Prepare and deliver in one call. Raise on failure."""
+        prepared = await self.prepare(notification)
+        await self.deliver(notification, prepared)
+
+    async def prepare(self, notification: Notification) -> object:
+        """Resolve what the send needs, DB lookups included."""
+        return None
+
+    @abstractmethod
+    async def deliver(self, notification: Notification, prepared: object) -> None:
+        """Perform the transport. Raise on failure. No database access."""
 
 
 class InAppDispatcher(NotificationDispatcher):
     """No-op — the row was already inserted by NotificationOutbox.enqueue."""
 
-    async def dispatch(self, notification: Notification) -> None:
+    async def deliver(self, notification: Notification, prepared: object) -> None:
         return None
 
 
 class ExternalMemberDispatcher(NotificationDispatcher, ABC):
     """Shared resolution for channels that target a real user (telegram, email).
 
-    Subclasses override :meth:`send_to_user` after :meth:`resolve_member`
-    has populated the recipient context.
+    ``prepare`` loads the member (and its linked user) and hands the resolved
+    recipient to ``deliver``.
     """
 
-    async def dispatch(self, notification: Notification) -> None:
+    async def prepare(self, notification: Notification) -> TenantMember:
         # Subclass preflight first (token, SMTP) — surfaces config errors
         # before we bother loading member.
         await self.preflight(notification)
         if notification.member_id is None:
             raise RuntimeError("notification has no member_id")
-        member = await self._resolve_member(notification.member_id)
-        await self.send_to_user(notification, member)
+        return await self._resolve_member(notification.member_id)
 
     async def preflight(self, notification: Notification) -> None:
         """Override to validate channel config (token, SMTP) before resolving."""
-
-    @abstractmethod
-    async def send_to_user(
-        self, notification: Notification, member: TenantMember
-    ) -> None:
-        """Deliver the notification to the resolved member."""
 
     async def _resolve_member(self, member_id: uuid_pkg.UUID) -> TenantMember:  # type: ignore[name-defined]
         member_stmt = select(TenantMember).where(TenantMember.id == member_id)
@@ -234,27 +304,37 @@ class TelegramDispatcher(ExternalMemberDispatcher):
         if not settings.TELEGRAM_BOT_TOKEN:
             raise RuntimeError("TELEGRAM_BOT_TOKEN not configured")
 
-    async def send_to_user(
-        self, notification: Notification, member: TenantMember
-    ) -> None:
+    async def prepare(self, notification: Notification) -> "TelegramTarget":
+        member = await super().prepare(notification)
         link_stmt = select(TelegramLink).where(TelegramLink.user_id == member.user_id)
         link = (await self.session.execute(link_stmt)).scalar_one_or_none()
         if not link or not link.telegram_chat_id:
             raise RuntimeError(f"user {member.user_id} has no telegram link")
+        return TelegramTarget(chat_id=link.telegram_chat_id, member_name=member.name)
 
+    async def deliver(self, notification: Notification, prepared: object) -> None:
+        target = cast(TelegramTarget, prepared)
         content = NotificationContent.from_notification(
             notification, deep_link_path="/debts"
         )
-        text = self._render_text(content, member.name)
-        await self._send(text, link.telegram_chat_id)
+        text = self._render_text(content, target.member_name)
+        await self._send(text, target.chat_id)
 
     @staticmethod
     def _render_text(content: NotificationContent, member_name: str) -> str:
+        """Render the HTML Telegram DM.
+
+        Every interpolated value is user-controlled (member names, expense
+        titles, transfer descriptions) while the message is sent with
+        ``parse_mode=HTML``. Unescaped, a member could inject ``<a href>``
+        markup into another member's DM — escaped, only our own tags render.
+        """
         bank_line = _telegram_amount_line(content) + _telegram_bank_detail_line(content)
         deep_link = _telegram_deep_link_line(content)
         return (
-            f"<b>🔔 {content.title}</b>\n\n"
-            f"Chào {member_name}, {content.message}{bank_line}{deep_link}"
+            f"<b>🔔 {html.escape(content.title)}</b>\n\n"
+            f"Chào {html.escape(member_name)}, {html.escape(content.message)}"
+            f"{bank_line}{deep_link}"
         )
 
     @staticmethod
@@ -277,17 +357,19 @@ class EmailDispatcher(ExternalMemberDispatcher):
         if not settings.EMAIL_ENABLED or not settings.SMTP_HOST:
             raise RuntimeError("email disabled or SMTP_HOST not configured")
 
-    async def send_to_user(
-        self, notification: Notification, member: TenantMember
-    ) -> None:
+    async def prepare(self, notification: Notification) -> "EmailTarget":
+        member = await super().prepare(notification)
         user = await self.session.get(User, member.user_id)
         if user is None or not user.email:
             raise RuntimeError(f"user {member.user_id} has no email")
+        return EmailTarget(to_email=user.email, member_name=member.name)
 
+    async def deliver(self, notification: Notification, prepared: object) -> None:
+        target = cast(EmailTarget, prepared)
         content = NotificationContent.from_notification(
             notification, deep_link_path="/debts"
         )
-        msg = self._build_message(user.email, member.name, content)
+        msg = self._build_message(target.to_email, target.member_name, content)
         try:
             await asyncio.to_thread(self._send_sync, msg)
         except Exception as exc:
@@ -324,9 +406,7 @@ class EmailDispatcher(ExternalMemberDispatcher):
         if content.message:
             pieces.append(tpl.paragraph(tpl.escape(content.message)))
         if content.share_amount is not None:
-            pieces.append(
-                tpl.amount_block(content.amount_label, content.share_amount)
-            )
+            pieces.append(tpl.amount_block(content.amount_label, content.share_amount))
         bank_rows = _email_bank_rows(content)
         if bank_rows:
             pieces.append(tpl.detail_rows(bank_rows))

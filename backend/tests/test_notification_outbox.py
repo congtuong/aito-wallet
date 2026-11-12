@@ -41,10 +41,19 @@ async def test_enqueue_inserts_notification_row_with_all_channels_pending(db_ses
     assert notif.tenant_id == tenant_id
     assert notif.member_id == member_id
     assert notif.is_read is False
+    fresh = {
+        "status": "pending",
+        "attempts": 0,
+        "next_retry_at": None,
+        "claim_id": None,
+        "lease_expires_at": None,
+        "delivered_at": None,
+        "last_error": None,
+    }
     assert notif.delivery_status == {
-        "in_app":   {"status": "pending", "attempts": 0, "next_retry_at": None, "delivered_at": None, "last_error": None},
-        "telegram": {"status": "pending", "attempts": 0, "next_retry_at": None, "delivered_at": None, "last_error": None},
-        "email":    {"status": "pending", "attempts": 0, "next_retry_at": None, "delivered_at": None, "last_error": None},
+        "in_app": dict(fresh),
+        "telegram": dict(fresh),
+        "email": dict(fresh),
     }
 
     stmt = select(Notification).where(Notification.id == notif.id)
@@ -164,3 +173,81 @@ async def test_default_delivery_status_is_empty_jsonb(db_session):
     db_session.add(notif)
     await db_session.flush()
     assert notif.delivery_status == {}
+
+
+# --- claim fencing -----------------------------------------------------------
+
+
+async def _row_with_two_channels(db_session) -> Notification:
+    notif = await NotificationOutbox(db_session).enqueue(
+        tenant_id=uuid.uuid4(),
+        member_id=None,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("telegram", "email"),
+    )
+    await db_session.commit()
+    return notif
+
+
+@pytest.mark.asyncio
+async def test_finalize_keeps_a_concurrent_channel_claim(db_session):
+    """Finishing telegram must not reset email's in-flight claim.
+
+    Email's backoff can expire while telegram is still being sent; a second
+    worker then claims email on the same row. Writing the old in-memory map
+    would put email back to pending and send it twice.
+    """
+    outbox = NotificationOutbox(db_session)
+    notif = await _row_with_two_channels(db_session)
+
+    telegram_claim = await outbox.begin_dispatch(notif, "telegram")
+    await db_session.commit()
+    email_claim = await outbox.begin_dispatch(notif, "email")
+    await db_session.commit()
+
+    wrote = await outbox.finalize(
+        notif.id,
+        "telegram",
+        telegram_claim,
+        lambda entry: {
+            **entry,
+            "status": "sent",
+            "claim_id": None,
+            "lease_expires_at": None,
+        },
+    )
+
+    assert wrote is True
+    await db_session.refresh(notif)
+    assert notif.delivery_status["telegram"]["status"] == "sent"
+    assert notif.delivery_status["email"]["status"] == "sending"
+    assert notif.delivery_status["email"]["claim_id"] == email_claim
+
+
+@pytest.mark.asyncio
+async def test_finalize_drops_a_claim_reassigned_after_lease_expiry(db_session):
+    """A late completion from the previous claim owner is ignored, not merged."""
+    outbox = NotificationOutbox(db_session)
+    notif = await _row_with_two_channels(db_session)
+
+    stale_claim = await outbox.begin_dispatch(notif, "telegram")
+    await db_session.commit()
+    # Lease expired, a second worker claimed the same channel.
+    current_claim = await outbox.begin_dispatch(notif, "telegram")
+    await db_session.commit()
+
+    wrote = await outbox.finalize(
+        notif.id,
+        "telegram",
+        stale_claim,
+        lambda entry: {**entry, "status": "sent", "claim_id": None},
+    )
+
+    assert wrote is False
+    await db_session.refresh(notif)
+    entry = notif.delivery_status["telegram"]
+    assert entry["status"] == "sending"
+    assert entry["claim_id"] == current_claim

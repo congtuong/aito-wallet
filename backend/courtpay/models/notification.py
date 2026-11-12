@@ -20,8 +20,9 @@ class Notification(Base, BaseMixin):
     notif_metadata: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     # Outbox: per-channel delivery state. Shape:
-    # {"<channel>": {"status": "pending|sent|failed|dead_letter",
+    # {"<channel>": {"status": "pending|sending|sent|failed|dead_letter",
     #                "attempts": int, "next_retry_at": iso|None,
+    #                "claim_id": hex|None, "lease_expires_at": iso|None,
     #                "delivered_at": iso|None, "last_error": str|None}}
     delivery_status: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Denormalized flag kept in sync with delivery_status by a trigger so

@@ -10,8 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
-from typing import Awaitable
+from datetime import datetime, timedelta, timezone
 
 from courtpay.database import async_session
 from courtpay.models.notification import Notification
@@ -23,11 +22,17 @@ from courtpay.services.notifications.dispatchers import (
 )
 from courtpay.services.notifications.outbox import (
     DEAD_LETTER,
+    FAILED,
+    PENDING,
+    SENDING,
     SENT,
     NotificationOutbox,
 )
 
 logger = logging.getLogger(__name__)
+
+# Stop after this many rows per tick; the next 5-second tick continues.
+MAX_ROWS_PER_TICK = 100
 
 # Exponential backoff: 1m → 5m → 30m → 2h → 12h, then dead-letter.
 BACKOFF_SCHEDULE: list[timedelta] = [
@@ -57,119 +62,171 @@ def compute_next_retry_at(
     return base + BACKOFF_SCHEDULE[attempts - 1]
 
 
-async def _dispatch_one(
-    dispatcher, notification: Notification, channel: str
+async def _deliver_one(
+    dispatcher, notification: Notification, prepared: object, channel: str
 ) -> tuple[str, str | None]:
-    """Dispatch one channel. Returns (channel, error_message_or_none)."""
+    """Run one channel's transport. Returns (channel, error_message_or_none)."""
     try:
-        await dispatcher.dispatch(notification)
+        await dispatcher.deliver(notification, prepared)
         return (channel, None)
     except Exception as exc:
         return (channel, f"{type(exc).__name__}: {exc}")
 
 
 async def process_notification_outbox(ctx: dict) -> None:
-    """ARQ cron entry point — drain up to 100 pending rows in parallel."""
+    """ARQ cron entry point — drain up to 100 due rows, one row at a time.
+
+    Two things stop a tick from re-sending what another tick already sent:
+
+    * one row is claimed per iteration, so the ``FOR UPDATE`` lock is never
+      released early on rows this tick has not touched yet (a ``limit=100``
+      claim releases every lock on the first ``commit()``);
+    * each channel is flipped to ``sending`` in its own committed transaction
+      *before* the message is handed to Telegram/SMTP. A worker that dies
+      mid-send leaves a lease behind instead of a row that looks unsent, so the
+      message is retried only once the lease expires.
+    """
     async with async_session() as session:
         outbox = NotificationOutbox(session)
-        rows = await outbox.claim_pending(limit=100)
-        if not rows:
-            return
-
-        for notif in rows:
-            await _process_one(session, outbox, notif)
+        for _ in range(MAX_ROWS_PER_TICK):
+            rows = await outbox.claim_pending(limit=1)
+            if not rows:
+                return
+            await _process_one(session, outbox, rows[0])
             await session.commit()
 
 
 async def _process_one(
     session, outbox: NotificationOutbox, notification: Notification
 ) -> None:
-    """Dispatch all pending channels on one notification."""
-    pending_channels = _pending_channels(notification)
-    if not pending_channels:
-        return
-
-    tasks = await _dispatch_pending_channels(
-        session, outbox, notification, pending_channels
-    )
-
-    results = await asyncio.gather(*tasks, return_exceptions=False)
-    for channel, error in results:
-        await _apply_dispatch_result(session, outbox, notification, channel, error)
-
-
-def _pending_channels(notification: Notification) -> list[str]:
-    """Channels on this notification that still need a delivery attempt."""
-    return [
-        ch
-        for ch, entry in (notification.delivery_status or {}).items()
-        if isinstance(entry, dict) and entry.get("status") in ("pending", "failed")
-    ]
-
-
-async def _dispatch_pending_channels(
-    session,
-    outbox: NotificationOutbox,
-    notification: Notification,
-    pending_channels: list[str],
-) -> list[Awaitable[tuple[str, str | None]]]:
-    """Build the dispatch tasks; unknown channels are dead-lettered inline."""
-    tasks: list[Awaitable[tuple[str, str | None]]] = []
-    for ch in pending_channels:
-        dispatcher_cls = CHANNEL_DISPATCHERS.get(ch)
+    """Claim, dispatch and record the channels that are due on one row."""
+    claims: dict[str, str] = {}
+    for channel in _dispatchable_channels(notification):
+        dispatcher_cls = CHANNEL_DISPATCHERS.get(channel)
         if dispatcher_cls is None:
+            # Terminal, and still under the row lock this tick took.
             await outbox.mark_status(
-                notification, ch, DEAD_LETTER, error=f"unknown channel {ch}"
+                notification, channel, DEAD_LETTER, error=f"unknown channel {channel}"
             )
             continue
-        dispatcher = dispatcher_cls(session)
-        tasks.append(_dispatch_one(dispatcher, notification, ch))
-    return tasks
+        claims[channel] = await outbox.begin_dispatch(notification, channel)
+
+    # 1. Durable claim. Committing here is what makes the claim real: a
+    #    concurrent tick now sees ``sending`` instead of a pending channel,
+    #    and a crash after this point cannot look like "never sent".
+    await session.commit()
+    if not claims:
+        return
+
+    # 2. Resolve each recipient serially: one AsyncSession cannot be used by
+    #    two coroutines, and the previous connection was released by the claim
+    #    commit, so concurrent prepares would fight over the pool.
+    dispatchers: dict[str, object] = {}
+    prepared: dict[str, object] = {}
+    errors: dict[str, str] = {}
+    for channel in claims:
+        dispatcher = CHANNEL_DISPATCHERS[channel](session)
+        dispatchers[channel] = dispatcher
+        try:
+            prepared[channel] = await dispatcher.prepare(notification)
+        except Exception as exc:
+            errors[channel] = f"{type(exc).__name__}: {exc}"
+
+    # 3. Transport in parallel — deliver() never touches the database — then
+    #    record each outcome under the row lock (only while the claim token
+    #    still matches).
+    tasks = [
+        _deliver_one(dispatchers[channel], notification, prepared[channel], channel)
+        for channel in prepared
+    ]
+    results = await asyncio.gather(*tasks, return_exceptions=False) if tasks else []
+    results.extend(errors.items())
+    for channel, error in results:
+        await outbox.finalize(
+            notification.id,
+            channel,
+            claims[channel],
+            lambda entry, failure=error: _transition_entry(entry, failure),
+        )
+        # One commit per channel keeps the window between "sent" and "recorded"
+        # as small as the transport allows.
+        await session.commit()
 
 
-async def _apply_dispatch_result(
-    session,
-    outbox: NotificationOutbox,
-    notification: Notification,
-    channel: str,
-    error: str | None,
-) -> None:
-    """Record the outcome of one channel dispatch."""
+def _dispatchable_channels(notification: Notification) -> list[str]:
+    """Channels this worker may send now.
+
+    Mirrors ``outbox._channel_due_clause``: pending/failed whose backoff has
+    elapsed, plus ``sending`` claims whose lease expired (the worker that held
+    them died before recording an outcome).
+    """
+    now = now_utc()
+    channels: list[str] = []
+    for channel, entry in (notification.delivery_status or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        if status in (PENDING, FAILED) and _retry_due(entry.get("next_retry_at"), now):
+            channels.append(channel)
+        elif status == SENDING and _lease_expired(entry.get("lease_expires_at"), now):
+            channels.append(channel)
+    return channels
+
+
+def _lease_expired(lease_expires_at: str | None, now: datetime) -> bool:
+    """Whether an in-flight claim has outlived its lease.
+
+    A missing lease on a ``sending`` entry is treated as expired: the entry
+    predates the lease field, so no worker can still be sending it.
+    """
+    if not lease_expires_at:
+        return True
+    try:
+        expires_at = datetime.fromisoformat(lease_expires_at)
+    except (TypeError, ValueError):
+        return True
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at <= now
+
+
+def _retry_due(next_retry_at: str | None, now: datetime) -> bool:
+    """Whether a channel's backoff window has elapsed."""
+    if not next_retry_at:
+        return True
+    try:
+        retry_at = datetime.fromisoformat(next_retry_at)
+    except (TypeError, ValueError):
+        return True
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=timezone.utc)
+    return retry_at <= now
+
+
+def _transition_entry(entry: dict, error: str | None) -> dict:
+    """The next state of one channel after a dispatch attempt.
+
+    Pure: the caller re-reads the stored entry under the row lock and merges
+    this result, so a concurrent claim on another channel is never lost.
+    """
+    entry = dict(entry)
+    entry["claim_id"] = None
+    entry["lease_expires_at"] = None
+
     if error is None:
-        await outbox.mark_status(notification, channel, SENT)
-        return
+        entry["status"] = SENT
+        entry["delivered_at"] = now_utc().isoformat()
+        entry["last_error"] = None
+        return entry
 
-    next_attempts = _next_attempt_count(notification, channel)
+    entry["last_error"] = error
+    attempts = int(entry.get("attempts", 0)) + 1
+    entry["attempts"] = attempts
+    if attempts > MAX_ATTEMPTS:
+        entry["status"] = DEAD_LETTER
+        return entry
 
-    if next_attempts > MAX_ATTEMPTS:
-        await outbox.mark_status(notification, channel, DEAD_LETTER, error=error)
-        return
-
-    # Mark failed first to bump attempts + record error, then set
-    # next_retry_at via a direct dict update.
-    await outbox.mark_status(notification, channel, "pending", error=error)
-    await _set_next_retry_at(session, notification, channel, next_attempts)
-
-
-def _next_attempt_count(notification: Notification, channel: str) -> int:
-    """Number of attempts that will be recorded for this failed dispatch."""
-    entry = notification.delivery_status.get(channel) or {}
-    attempts_so_far = int(entry.get("attempts", 0))
-    return attempts_so_far + 1
-
-
-async def _set_next_retry_at(
-    session,
-    notification: Notification,
-    channel: str,
-    next_attempts: int,
-) -> None:
-    """Stamp the next retry time onto the channel's delivery status entry."""
-    retry_at = compute_next_retry_at(next_attempts)
-    # mutate via reassignment to trigger JSONB change detection
-    status_map = dict(notification.delivery_status)
-    entry = dict(status_map.get(channel) or {})
+    entry["status"] = PENDING
+    retry_at = compute_next_retry_at(attempts)
     entry["next_retry_at"] = retry_at.isoformat() if retry_at else None
-    status_map[channel] = entry
-    notification.delivery_status = status_map
-    await session.flush()
+    return entry

@@ -163,7 +163,15 @@ jobs:
           docker network rm courtpay_internal >/dev/null 2>&1 || true
 
           docker compose -f docker-compose.prod.yml pull
-          docker compose -f docker-compose.prod.yml up -d --no-build --wait
+          # On a failed start, print the container logs: `--wait` only reports
+          # "unhealthy", which says nothing about why the process died.
+          if ! docker compose -f docker-compose.prod.yml up -d --no-build --wait; then
+            for svc in backend worker agents mcp; do
+              echo "--- $svc logs (tail) ---"
+              docker compose -f docker-compose.prod.yml logs --tail=120 "$svc" || true
+            done
+            exit 1
+          fi
 
           echo "Running database setup..."
           docker compose -f docker-compose.prod.yml exec -T backend \

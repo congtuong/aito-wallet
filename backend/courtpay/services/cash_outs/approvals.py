@@ -172,6 +172,7 @@ class CashOutApprovalMixin:
         )
 
         await self._enqueue_closed_notifications(cash_out)
+        await self._revoke_action_links(cash_out)
         await self._clear_tenant_cache(cash_out.tenant_id)
         return cash_out
 

@@ -50,7 +50,7 @@ async def _drain_outbox(db_session, sent: list, mail: list) -> None:
     """Run one worker tick with both transports captured."""
 
     async def fake_post(self, url, json=None, **kwargs):
-        sent.append((json["chat_id"], json["text"]))
+        sent.append((json["chat_id"], json["text"], json.get("reply_markup")))
         return httpx.Response(200, request=httpx.Request("POST", url))
 
     def fake_send(message):
@@ -126,11 +126,13 @@ async def test_approval_delivered_to_each_voter_only(db_session):
         dung.id,
     }
 
-    sent: list[tuple[str, str]] = []
+    sent: list[tuple[str, str, dict | None]] = []
     mail: list[tuple[str, str]] = []
     await _drain_outbox(db_session, sent, mail)
 
-    approvals = [(chat, text) for chat, text in sent if "Xác nhận hóa đơn" in text]
+    approvals = [
+        (chat, text) for chat, text, _markup in sent if "Xác nhận hóa đơn" in text
+    ]
     assert sorted(chat for chat, _ in approvals) == ["111", "222", "333", "444"]
 
     by_chat = dict(approvals)
@@ -148,6 +150,15 @@ async def test_approval_delivered_to_each_voter_only(db_session):
         "dung@x.dev",
         "owner@x.dev",
     ]
+    # The approval message carries the two action buttons; the created one does not.
+    for chat, text, markup in sent:
+        if "Xác nhận hóa đơn" in text:
+            buttons = markup["inline_keyboard"]
+            assert len(buttons) == 2
+            assert all("/act/" in row[0]["url"] for row in buttons)
+        elif "Hóa đơn mới" in text:
+            assert markup is None
+
     # The owner's inbox holds the created row plus their own approval row —
     # never a second copy of somebody else's.
     owner_mail = [subject for to, subject in mail if to == "owner@x.dev"]

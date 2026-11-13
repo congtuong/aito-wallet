@@ -327,6 +327,9 @@ class SettlementBatchesMixin:
             raise ValueError(f"Cannot cancel batch with status: {batch.status}")
 
         batch.status = "cancelled"
+        from courtpay.services.notifications.actions.store import revoke_for_target
+
+        await revoke_for_target(self.session, "settlement", batch.id)
         await self.session.flush()
 
         await log_activity(

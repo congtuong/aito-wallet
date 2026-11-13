@@ -118,3 +118,24 @@ async def test_notification_metadata_carries_no_token(db_session):
     notification = await db_session.get(Notification, row.notification_id)
     assert "/act/" not in str(notification.notif_metadata)
     assert "token" not in str(notification.notif_metadata).lower()
+
+
+@pytest.mark.asyncio
+async def test_closing_the_cash_out_revokes_the_links(async_client, db_session):
+    """Once the decision is taken, every link for that target stops working."""
+    tenant_id, debtor, cash_out, row = await _pending_cash_out(db_session)
+    token = tokens.encode(row)
+
+    from courtpay.services.cash_outs.service import CashOutService
+
+    service = CashOutService(db_session)
+    current = await service.get_with_participants(cash_out.id)
+    for member_id in current.voter_ids:
+        current = await service.get_with_participants(cash_out.id)
+        if current.status != "pending_approval":
+            break
+        current = await service.cast_vote(cash_out.id, member_id, "approve")
+    await db_session.commit()
+
+    response = await async_client.post(f"/api/notifications/actions/{token}")
+    assert response.status_code == 409

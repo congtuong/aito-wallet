@@ -41,9 +41,9 @@ class NotificationMetadata:
 
 __all__ = [
     "ACTION_SPECS",
+    "TARGET_KEYS",
     "NotificationAction",
     "NotificationMetadata",
-    "TARGET_KEYS",
     "links_for",
     "target_for",
 ]

@@ -93,22 +93,8 @@ async def run_action(
 ):
     """Perform the decision this link carries."""
     _throttle(request)
-    row = await _resolve_live(db, token)
     try:
-        result = await executor.execute(db, row)
+        # Consume and execute in one transaction with the fixed lock order.
+        return await executor.execute(db, token)
     except ActionInvalid as exc:
         _raise(exc.code, str(exc))
-
-    row.used_at = now_naive_utc()
-    await store.revoke_for_member_target(
-        db, row.member_id, row.target_type, row.target_id
-    )
-    if result["target_status"] in {
-        "closed",
-        "cancelled",
-        "completed",
-        "rejected",
-        "paid",
-    }:
-        await store.revoke_for_target(db, row.target_type, row.target_id)
-    return result

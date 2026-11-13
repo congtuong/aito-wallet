@@ -26,7 +26,9 @@ def _pair_key(
     second: uuid.UUID | None,
 ) -> str:
     """A stable key for the unordered pair (topups use ``-`` for the missing side)."""
-    sides = sorted({str(first) if first else "-", str(second) if second else "-"})
+    # Keep both positions: a pair may name the same member twice (a cash-out
+    # whose creator is also its payer), and the key must stay symmetric.
+    sides = sorted([str(first) if first else "-", str(second) if second else "-"])
     return f"{tenant_id}:{sides[0]}:{sides[1]}"
 
 

@@ -216,3 +216,46 @@ async def test_minting_for_one_voter_does_not_revoke_another(db_session):
     )
     assert len(rows) == 4
     assert all(row.revoked_at is None for row in rows)
+
+
+@pytest.mark.asyncio
+async def test_without_the_secret_no_buttons_are_minted(db_session, monkeypatch):
+    """A deployment that has not set ACTION_TOKEN_SECRET still boots cleanly."""
+    from courtpay.services.notifications.actions import store as action_store
+
+    tenant_id = uuid.uuid4()
+    member = await _member(db_session, tenant_id)
+    cash_out_id = uuid.uuid4()
+    from courtpay.models.cash_out import CashOut
+
+    db_session.add(
+        CashOut(
+            id=cash_out_id, tenant_id=tenant_id, created_by=member.id,
+            paid_by=member.id, title="Bill", category="court",
+            total_amount=1000, discount_amount=0, status="pending_approval",
+        )
+    )
+    await db_session.flush()
+
+    from courtpay.services.notifications.actions import tokens as token_codec
+
+    monkeypatch.setattr(token_codec.settings, "ACTION_TOKEN_SECRET", None, raising=False)
+
+    notification = await _enqueue(
+        db_session, type_="cash_out_approval", member=member,
+        metadata={"cash_out_id": str(cash_out_id)}, tenant_id=tenant_id,
+    )
+
+    rows = list(
+        (
+            await db_session.execute(
+                select(NotificationActionToken).where(
+                    NotificationActionToken.notification_id == notification.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert rows == []
+    assert await action_store.link_rows(db_session, notification) == []

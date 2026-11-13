@@ -22,6 +22,18 @@ from courtpay.shared.time import now_naive_utc
 TOKEN_TTL = timedelta(days=30)
 
 
+def configured() -> bool:
+    """Whether action links are enabled at all."""
+    return bool(settings.ACTION_TOKEN_SECRET)
+
+
+def _key() -> bytes:
+    secret = settings.ACTION_TOKEN_SECRET
+    if not secret:
+        raise RuntimeError("ACTION_TOKEN_SECRET is not configured")
+    return secret.encode()
+
+
 def _mac(key: bytes, payload: str) -> bytes:
     return hmac.new(key, payload.encode(), hashlib.sha256).digest()
 
@@ -42,7 +54,7 @@ def _canonical(row: NotificationActionToken) -> str:
 
 def encode(row: NotificationActionToken) -> str:
     """The opaque token for this row, derivable only by this service."""
-    key = settings.ACTION_TOKEN_SECRET.encode()
+    key = _key()
     body = base64.urlsafe_b64encode(row.id.bytes).rstrip(b"=").decode()
     signature = base64.urlsafe_b64encode(_mac(key, _canonical(row))).rstrip(b"=")
     return f"{body}.{signature.decode()}"
@@ -62,9 +74,7 @@ def signature_matches(token: str, row: NotificationActionToken) -> bool:
     parts = token.split(".")
     if len(parts) != 2:
         return False
-    expected = base64.urlsafe_b64encode(
-        _mac(settings.ACTION_TOKEN_SECRET.encode(), _canonical(row))
-    ).rstrip(b"=")
+    expected = base64.urlsafe_b64encode(_mac(_key(), _canonical(row))).rstrip(b"=")
     return hmac.compare_digest(parts[1].encode(), expected)
 
 

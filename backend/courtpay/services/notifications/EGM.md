@@ -42,6 +42,8 @@ go through `NotificationService`; writes never touch the router.
   changed since minting is refused as `action_superseded`.
 - `tokens.py` — the link token: `HMAC(ACTION_TOKEN_SECRET, row fields)`, base64.
   It is **never stored**; the row keeps only the lifecycle. TTL is 30 days.
+  `ACTION_TOKEN_SECRET` is optional at boot: when it is unset, `mint_for`
+  returns no rows and notifications keep only their deep link.
 - `store.py` — mint (same transaction as the notification, scoped to the
   recipient), resolve, revoke (member-scoped on use, target-wide on terminal
   state) and the daily cleanup cron.

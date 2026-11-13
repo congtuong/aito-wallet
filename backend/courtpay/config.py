@@ -8,9 +8,11 @@ class Settings(BaseSettings):
     # if env vars are missing rather than silently signing tokens with a
     # publicly known value. Docker-compose is responsible for injecting them.
     JWT_SECRET: str = Field(min_length=32)
-    # Signs outbound action links (email/Telegram buttons). Separate from the
-    # session secret so rotating one never invalidates the other.
-    ACTION_TOKEN_SECRET: str = Field(min_length=32)
+    # Signs outbound action links (email/Telegram buttons). Optional: without
+    # it the servers still boot, notifications keep their deep link, and no
+    # action buttons are minted. Set it (>=32 chars) to enable the buttons;
+    # keep it stable, rotating it invalidates every outstanding link.
+    ACTION_TOKEN_SECRET: str | None = Field(default=None, min_length=32)
     REFRESH_JWT_SECRET: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440

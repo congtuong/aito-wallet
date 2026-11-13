@@ -7,6 +7,7 @@ out without its link rows.
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from sqlalchemy import delete, select
@@ -21,6 +22,8 @@ from courtpay.services.notifications.actions.specs import (
 )
 from courtpay.shared.time import now_naive_utc
 
+logger = logging.getLogger(__name__)
+
 
 async def mint_for(
     session: AsyncSession, notification: Notification
@@ -29,6 +32,12 @@ async def mint_for(
     specs = ACTION_SPECS.get(notification.type)
     target = target_for(notification.type, notification.notif_metadata)
     if not specs or target is None:
+        return []
+    if not tokens.configured():
+        logger.warning(
+            "ACTION_TOKEN_SECRET is not configured: %s notification has no action buttons",
+            notification.type,
+        )
         return []
     target_type, target_id = target
     terms = await digest.digest_for(session, target_type, target_id)
@@ -133,6 +142,8 @@ async def link_rows(
     """(label, variant, token) for every still-usable action on a notification."""
     from courtpay.services.notifications.actions.specs import ACTION_SPECS
 
+    if not tokens.configured():
+        return []
     specs = {spec.id: spec for spec in ACTION_SPECS.get(notification.type, ())}
     rows = (
         await session.execute(

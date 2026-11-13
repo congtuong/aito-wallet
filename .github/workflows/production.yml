@@ -174,15 +174,18 @@ jobs:
           fi
 
           echo "Running database setup..."
+          # `< /dev/null`: this script itself arrives on stdin (`bash -s`);
+          # an attached child that reads stdin would swallow the rest of it,
+          # so the verification lines below would never run.
           docker compose -f docker-compose.prod.yml exec -T backend \
-            uv run python scripts/setup_db.py
+            uv run python scripts/setup_db.py < /dev/null
 
           # Configuration state, not a secret: says whether the servers can
           # mint the email/Telegram action buttons. Printing it avoids guessing
           # from a health check, and warns against rotating a live key.
           ACTION_LINKS=$(docker compose -f docker-compose.prod.yml exec -T backend \
-            python -c "from courtpay.config import settings; print('enabled' if settings.ACTION_TOKEN_SECRET else 'disabled')" \
-            | tr -d '\r' | tail -n1)
+            uv run python -c "from courtpay.config import settings; print('enabled' if settings.ACTION_TOKEN_SECRET else 'disabled')" \
+            < /dev/null | tr -d '\r' | tail -n1)
           echo "Action links: ${ACTION_LINKS:-unknown}"
 
           NGINX_PORT=$(grep -E '^NGINX_PORT=' .env | tail -n1 | cut -d= -f2- | tr -d '"' || true)

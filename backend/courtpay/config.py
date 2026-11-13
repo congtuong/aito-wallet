@@ -1,4 +1,4 @@
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     # action buttons are minted. Set it (>=32 chars) to enable the buttons;
     # keep it stable, rotating it invalidates every outstanding link.
     ACTION_TOKEN_SECRET: str | None = Field(default=None, min_length=32)
+
+    @field_validator("ACTION_TOKEN_SECRET", mode="before")
+    @classmethod
+    def _blank_action_secret(cls, value):
+        """An empty line in .env means "not configured", not a short secret."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     REFRESH_JWT_SECRET: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440

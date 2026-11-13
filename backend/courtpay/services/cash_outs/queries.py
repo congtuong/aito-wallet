@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
+from courtpay.shared.roles import is_staff
 from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from courtpay.models.tenant_member import TenantMember
 
@@ -21,7 +22,7 @@ class CashOutQueriesMixin:
         the tenant, everyone else sees what they created, paid for, or
         share in.
         """
-        if member.role in {"owner", "admin", "tenant_admin"}:
+        if is_staff(member.role):
             return True
         if member.id in (cash_out.paid_by, cash_out.created_by):
             return True
@@ -133,7 +134,7 @@ class CashOutQueriesMixin:
         if not member:
             raise ValueError("Member not found")
 
-        if member.role not in {"owner", "admin"}:
+        if not is_staff(member.role):
             raise ValueError(
                 f"Member {member_id} is not authorized to edit this cash out"
             )

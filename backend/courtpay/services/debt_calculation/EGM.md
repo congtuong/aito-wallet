@@ -26,7 +26,7 @@ chain. Import the class from `service.py`.
 - `GET /api/tenants/{tenant_id}/settlements/{batch_id}` → `SettlementQrResponse`.
 - `POST /api/tenants/{tenant_id}/settlements/{batch_id}/confirm` → `SettlementBatchResponse`.
 - `POST /api/tenants/{tenant_id}/settlements/{batch_id}/cancel` → `SettlementBatchResponse`.
-- `_resolve_settlement_scope_member_id`, `_ensure_settlement_batch_visible`, `_ensure_admin_settlement_scope`, `_ensure_can_confirm_settlement`, `_resolve_pairs_target_member_id`, `_credit_pairs_to_debt_pair_responses`, `_batch_to_response`, `_batch_paid_at`, `_batch_transfer_ids`, `_batch_remaining_amount` — scope and serialization helpers.
+- `_resolve_settlement_scope_member_id`, `_ensure_settlement_batch_visible`, `_ensure_admin_settlement_scope`, `_resolve_pairs_target_member_id`, `_credit_pairs_to_debt_pair_responses`, `_batch_to_response`, `_batch_paid_at`, `_batch_transfer_ids`, `_batch_remaining_amount` — scope and serialization helpers.
 
 ### `service.py`
 

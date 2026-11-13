@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.shared.roles import is_staff
 from courtpay.auth.jwt import password_version_from_payload, verify_token
 from courtpay.database import get_db
 from courtpay.models.tenant_member import TenantMember
@@ -230,7 +231,7 @@ async def get_admin_member(
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ) -> TenantMember:
     """Ensure the member has admin or owner roles."""
-    if member.role not in ["admin", "owner", "tenant_admin"]:
+    if not is_staff(member.role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Admin permissions required"
         )

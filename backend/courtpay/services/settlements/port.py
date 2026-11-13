@@ -68,3 +68,18 @@ async def apply_payment(
     """Apply a payment to a settlement batch."""
     service = new_settlement_service(session)
     return await service.apply_payment(batch_id, amount)
+
+
+async def confirm_receipt(
+    session: AsyncSession,
+    actor,
+    *,
+    transfer_id=None,
+    batch_id=None,
+    amount=None,
+):
+    """Confirm money received through the settlement engine (see confirm_receipt)."""
+    service = new_settlement_service(session)
+    return await service.confirm_receipt(
+        actor, transfer_id=transfer_id, batch_id=batch_id, amount=amount
+    )

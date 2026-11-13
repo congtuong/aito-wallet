@@ -21,6 +21,17 @@ timestamp helpers that keep Postgres and SQLite comparable.
   - `delete(id) -> bool`
   - `get_paginated(stmt=None, page=1, page_size=20, **filters) -> tuple[list[ModelType], int]`
 
+### `roles.py`
+
+- `STAFF_ROLES`, `is_staff(role)` — the one admin test, mirrored by
+  `frontend/lib/helpers/roles.ts` (a test fails when the two drift).
+
+### `locks.py`
+
+- `lock_pair(session, tenant_id, first, second)` — the PostgreSQL advisory lock
+  every writer of a member pair takes first (no-op on SQLite). Ordering:
+  pair → settlement batch → transfers → action token.
+
 ### `dependencies.py`
 
 - `SessionContext` — Resolved caller identity for a bearer token. Exactly one of `user` (real user) or `member` (ghost member with no `users` row) is set; `payload` holds the decoded token. Exposes the `is_ghost` property.
@@ -35,7 +46,7 @@ timestamp helpers that keep Postgres and SQLite comparable.
 ### `service_auth.py`
 
 - `resolve_service_member(request, db, tenant_id) -> TenantMember | None` — Resolve the acting member for an internal service call, re-reading the member row from `db`. Returns `None` when the request is not a service call, so the caller falls back to the JWT path.
-- `SERVICE_KEY_HEADER = "X-Service-Key"`, `ACTOR_TENANT_HEADER = "X-Tenant-Id"`, `ACTOR_MEMBER_HEADER = "X-Member-Id"`.
+- The three request headers (`SERVICE_KEY_HEADER`, `ACTOR_TENANT_HEADER`, `ACTOR_MEMBER_HEADER`) are declared here.
 
 ### `client_ip.py`
 

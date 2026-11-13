@@ -17,10 +17,10 @@ from courtpay.models.cash_out import CashOut, CashOutApproval
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.services.transfers.port import SqlTransferReads
+from courtpay.shared.roles import is_staff
 from courtpay.shared.activity import log_activity
 from courtpay.shared.time import now_utc
 
-ADMIN_ROLES = {"owner", "admin", "tenant_admin"}
 DECISIONS = {"approve", "reject"}
 
 
@@ -37,7 +37,7 @@ class CashOutApprovalMixin:
         if member_id is None:
             return False
         member = await self.session.get(TenantMember, member_id)
-        return bool(member and member.role in ADMIN_ROLES)
+        return bool(member and is_staff(member.role))
 
     async def _has_sole_payer_voters(self, cash_out: CashOut) -> bool:
         """True when nobody but the payer has a share (nothing to approve)."""
@@ -255,9 +255,6 @@ class CashOutApprovalMixin:
                     "cash_out_id": str(cash_out.id),
                     "share_amount": share,
                     "required_approvals": cash_out.approvals_required,
-                    # Members land on the pending-expense list; the generic
-                    # debt-settlement link would be the wrong screen.
-                    "deep_link_path": "/share/expenses",
                     **actions,
                 },
                 channels=("in_app", "telegram", "email"),

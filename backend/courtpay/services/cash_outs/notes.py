@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.shared.roles import is_staff
 from courtpay.database import get_db
 from courtpay.schemas.cash_out_note import NoteCreate, NoteResponse
 from courtpay.services.cash_outs.notes_service import NotesService
@@ -103,7 +104,7 @@ async def delete_note(
         await service.delete_note(
             note_id=note_id,
             requester_member_id=current_member.id,
-            is_admin=current_member.role in ("admin", "owner"),
+            is_admin=is_staff(current_member.role),
             cash_out_id=cash_out_id,
         )
     except ValueError as e:

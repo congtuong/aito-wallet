@@ -30,6 +30,11 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.notification import Notification
+from courtpay.services.notifications.actions import (
+    ACTION_SPECS,
+    links_for,
+    target_for,
+)
 from courtpay.shared.time import now_utc
 
 
@@ -110,7 +115,20 @@ class NotificationOutbox:
         notif_metadata: dict | None,
         channels: Iterable[str],
     ) -> Notification:
-        """Insert a Notification row with every channel marked pending."""
+        """Insert a Notification row with every channel marked pending.
+
+        The row also carries ``links`` (app + portal destinations); producers
+        no longer hand-build URLs, so a notification can never point at a route
+        that does not exist.
+        """
+        notif_metadata = dict(notif_metadata or {})
+        links = links_for(type, tenant_id, notif_metadata)
+        if links is not None:
+            notif_metadata["links"] = links
+        if type in ACTION_SPECS and target_for(type, notif_metadata) is None:
+            raise ValueError(
+                f"{type} notification needs its target id in notif_metadata"
+            )
         delivery_status = {ch: _empty_entry() for ch in channels}
         notif = Notification(
             tenant_id=tenant_id,

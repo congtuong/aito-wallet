@@ -19,6 +19,7 @@ from courtpay.schemas.event import (
 )
 from courtpay.services.cash_outs.port import new_cash_out_service
 from courtpay.services.notifications.outbox import NotificationOutbox
+from courtpay.shared.roles import is_staff
 from courtpay.shared.time import now_utc
 from courtpay.tasks.queue import TaskQueue
 
@@ -87,9 +88,8 @@ async def _load_convertible_event(
 
 def _ensure_may_convert(event: Event, requester_member: TenantMember) -> None:
     """Reject conversion requests from members who do not host the event."""
-    if (
-        event.created_by_member_id != requester_member.id
-        and requester_member.role not in {"owner", "admin", "tenant_admin"}
+    if event.created_by_member_id != requester_member.id and not is_staff(
+        requester_member.role
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

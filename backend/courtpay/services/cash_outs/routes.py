@@ -15,6 +15,7 @@ from courtpay.schemas.cash_out import (
     CashOutValidateResponse,
 )
 from courtpay.services.cash_outs.service import CashOutService
+from courtpay.shared.roles import is_staff
 from courtpay.shared.dependencies import get_tenant_member
 from courtpay.shared.throttles import CREATE_CASH_OUT
 from courtpay.models.tenant_member import TenantMember
@@ -81,12 +82,12 @@ async def list_cash_outs(
     expenses they created, paid for, or participate in.
     """
     service = _service(session)
-    is_staff = current_member.role in {"owner", "admin", "tenant_admin"}
+    staff_view = is_staff(current_member.role)
     items, total = await service.list(
         tenant_id=tenant_id,
         status=status,
         category=category,
-        member_id=None if is_staff else current_member.id,
+        member_id=None if staff_view else current_member.id,
         page=params.page,
         page_size=params.page_size,
     )

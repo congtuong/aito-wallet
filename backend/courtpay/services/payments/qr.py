@@ -6,6 +6,7 @@ The QR the payer shares, and the tenant it belongs to.
 import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from courtpay.shared.roles import is_staff
 from courtpay.models.bank_config import BankConfig
 from courtpay.models.transfer import Transfer
 from courtpay.models.user import User
@@ -168,7 +169,7 @@ async def _resolve_qr_permissions(
     if not requester or requester.tenant_id != tenant_id:
         raise LookupError("Requester member not found")
 
-    is_admin = requester.role in ["admin", "owner"]
+    is_admin = is_staff(requester.role)
     is_topup = transfer.from_member_id is None
 
     _authorize_qr_for_transfer(transfer, requester_member_id, is_admin)

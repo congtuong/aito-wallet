@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.shared.roles import is_staff
 from courtpay.database import get_db
 from courtpay.models.tenant_member import TenantMember
 from courtpay.schemas.transfer import (
@@ -44,7 +45,7 @@ async def list_transfers(
     service = TransferService(db)
 
     # If member is admin/owner, show all. If guest/member, show only their own.
-    if current_member.role in ["admin", "owner", "tenant_admin"]:
+    if is_staff(current_member.role):
         items, total = await service.list(
             tenant_id,
             page=params.page,

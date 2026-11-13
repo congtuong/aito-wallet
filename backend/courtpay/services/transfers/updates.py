@@ -8,7 +8,9 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.shared.time import now_utc
 from courtpay.services.transfers.recalculate import recalculate
+from courtpay.services.transfers.locking import load_locked_transfer
 from courtpay.shared.activity import log_activity
+from courtpay.shared.locks import lock_pair
 from courtpay.services.transfers.validation import (
     _assert_actor_in_tenant,
     _assert_valid_amount,
@@ -40,16 +42,20 @@ class TransferUpdatesMixin:
         both sides are recalculated afterwards, because the balance of a
         pending transfer is derived from its amount.
         """
-        # Lock the row before reading its status: an accept and a withdraw
-        # arriving together would both read ``requested``, both pass
-        # authorization, and the later commit would silently overwrite an
-        # accepted debt with a cancelled one. With the lock the second
-        # transaction re-reads the committed status and is refused.
-        transfer = (
-            await self.session.execute(
-                select(Transfer).where(Transfer.id == transfer_id).with_for_update()
-            )
-        ).scalar_one_or_none()
+        # One lock order for every money writer: the pair lock first, then the
+        # transfer row. An accept and a withdraw arriving together would both
+        # read ``requested`` and the later commit would overwrite the earlier
+        # decision; with the pair lock they serialise with confirmations too.
+        meta = await self.session.execute(
+            select(
+                Transfer.tenant_id, Transfer.from_member_id, Transfer.to_member_id
+            ).where(Transfer.id == transfer_id)
+        )
+        pair = meta.one_or_none()
+        if pair is not None:
+            await lock_pair(self.session, pair[0], pair[1], pair[2])
+
+        transfer = await load_locked_transfer(self.session, transfer_id)
         _assert_transfer_update_allowed(transfer, tenant_id)
 
         actor = await self.session.get(TenantMember, actor_member_id)

@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.shared.roles import is_staff
 from courtpay.database import get_db
 from courtpay.models.settlement import SettlementBatch
 from courtpay.models.tenant_member import TenantMember
@@ -19,6 +20,7 @@ from courtpay.schemas.settlement import (
 )
 from courtpay.services.debt_calculation.service import DebtCalculationService
 from courtpay.services.settlements.service import SettlementService
+from courtpay.services.transfers.authorization import PermissionDenied
 from courtpay.shared.dependencies import get_tenant_member
 from courtpay.tasks.queue import ArqQueue
 
@@ -92,7 +94,7 @@ async def get_simplified_debts(
     """Return pairwise net debts for the tenant (who pays whom, minimal transactions)."""
     calc = DebtCalculationService(db)
     net_debts = await calc.get_pairwise_net_debts(tenant_id)
-    if current_member.role not in ("admin", "owner", "tenant_admin"):
+    if not is_staff(current_member.role):
         # The tenant-wide graph names every pair's amount; a member needs the
         # pairs they are part of, not the whole club's balances.
         net_debts = [
@@ -150,7 +152,7 @@ async def get_or_create_settlement(
         # A payer settles their own debt. A payee may also generate the QR
         # for the person who owes them, so a creditor can show it without
         # an admin. Anyone else needs admin rights.
-        is_admin = current_member.role in ("admin", "owner", "tenant_admin")
+        is_admin = is_staff(current_member.role)
         is_payee = data.to_member_id == current_member.id
         if not is_admin and not is_payee:
             raise HTTPException(
@@ -273,17 +275,15 @@ async def confirm_settlement(
         )
 
     # A creditor (or an admin acting for the group) records money that
-    # actually arrived. The amount is capped at what is still owed so a
-    # typo — or a griefer — cannot manufacture surplus credit.
-    _ensure_can_confirm_settlement(batch, current_member)
-
+    # actually arrived. The service owns the rule: who may confirm, the lock
+    # order, and refusing an amount above what is still owed.
     try:
-        updated = await service.apply_payment(
-            batch_id=batch_id,
-            amount=data.paid_amount,
-            caps_to_outstanding=True,
+        updated = await service.confirm_receipt(
+            current_member, batch_id=batch_id, amount=data.paid_amount
         )
         return _batch_to_response(updated)
+    except PermissionDenied as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -356,29 +356,10 @@ def _ensure_settlement_batch_visible(
 
 
 def _ensure_admin_settlement_scope(current_member: TenantMember) -> None:
-    if current_member.role not in ("admin", "owner"):
+    if not is_staff(current_member.role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can access tenant-wide settlements",
-        )
-
-
-def _ensure_can_confirm_settlement(
-    batch: SettlementBatch,
-    current_member: TenantMember,
-) -> None:
-    """Only the creditor or an admin may confirm receipt of a settlement.
-
-    The debtor may ask to settle, but their own assertion cannot be the
-    proof that money arrived: that would let anyone erase a debt, and an
-    inflated amount would mint credit out of nothing.
-    """
-    is_creditor = batch.to_member_id == current_member.id
-    is_admin = current_member.role in ("admin", "owner", "tenant_admin")
-    if not (is_creditor or is_admin):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the receiver or an admin can confirm settlement",
         )
 
 
@@ -388,7 +369,7 @@ def _resolve_pairs_target_member_id(
 ) -> uuid.UUID:
     """Resolve whose debt pairs to read; admins may read another member's."""
     if member_id and member_id != current_member.id:
-        if current_member.role not in ("admin", "owner"):
+        if not is_staff(current_member.role):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only admins can view another member's debts",

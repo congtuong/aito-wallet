@@ -50,6 +50,17 @@ bank details behind a settlement, and the read queries — over a shared
 - `_transfer_to_payload` — serialize a transfer for the debt-pairs response.
 - `_build_pair_summary` — build the aggregated summary for one counterparty.
 
+### Confirmations
+
+- `confirm_receipt(actor, *, transfer_id=None, batch_id=None, amount=None)` —
+  the single authorised entry point for "money arrived". Exactly one scope:
+  a transfer (only that transfer; then the pair's pending batch is reconciled)
+  or a batch (oldest-first FIFO). Authorisation and the top-up rule live in
+  `services/transfers/authorization.py`; an amount above what is outstanding is
+  refused, never clamped.
+- Ordering: every writer takes the pair advisory lock, then the batch row,
+  then the transfer rows (`shared/locks.py`).
+
 ### `port.py`
 
 - `new_settlement_service(...)` — the settlement service, resolved on demand.

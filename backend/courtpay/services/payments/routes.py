@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.shared.roles import is_staff
 from courtpay.database import get_db
 from courtpay.schemas.payment import (
     BankTransferQRRequest,
@@ -68,7 +69,7 @@ async def list_payments(
 ):
     # A member's deposits are theirs: non-admins are scoped to their own row,
     # whatever ``member_id`` they pass. Admins may filter on any member.
-    is_admin = current_member.role in ("admin", "owner", "tenant_admin")
+    is_admin = is_staff(current_member.role)
     scoped_member_id = member_id if is_admin else current_member.id
     payments, total = await service.list_payments(
         tenant_id,

@@ -11,6 +11,7 @@ from courtpay.shared.time import now_utc
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
 from courtpay.shared.activity import log_activity
+from courtpay.shared.locks import lock_pair
 
 
 class SettlementNetMixin:
@@ -38,6 +39,8 @@ class SettlementNetMixin:
         """
         if net_amount <= 0:
             raise ValueError("Net amount must be positive")
+
+        await lock_pair(self.session, tenant_id, from_member_id, to_member_id)
 
         # 1. Find all original pending/progressing/partially_paid transfers between the pair (both directions)
         stmt = select(Transfer).where(

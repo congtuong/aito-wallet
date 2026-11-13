@@ -78,6 +78,7 @@ class TelegramTarget:
 
     chat_id: str
     member_name: str
+    member_role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,7 @@ class EmailTarget:
 
     to_email: str
     member_name: str
+    member_role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,10 +104,9 @@ class NotificationContent:
 
     @classmethod
     def from_notification(
-        cls, notification: Notification, *, deep_link_path: str
+        cls, notification: Notification, *, deep_link: str = ""
     ) -> "NotificationContent":
         metadata = notification.notif_metadata or {}
-        deep_link = _resolve_deep_link(notification, metadata, deep_link_path)
         share_amount = metadata.get("share_amount")
         is_approval = notification.type == "cash_out_approval"
         return cls(
@@ -127,32 +128,17 @@ _CTA_LABELS = {
 }
 
 
-def _resolve_deep_link(
-    notification: Notification, metadata: dict, default_path: str
-) -> str:
-    """Build the absolute link for a notification.
+def audience_link(notification: Notification, role: str | None) -> str:
+    """The destination for this recipient: management app for staff, portal otherwise."""
+    from courtpay.shared.roles import is_staff
 
-    Producers already write the exact frontend path into
-    ``metadata.deep_link`` (e.g. ``/t/<id>/finance?tab=activity&filter=transfers``);
-    that wins. ``deep_link_path`` is the per-type suffix the caller suggests,
-    and ``default_path`` the channel fallback. Previously only the two path
-    forms were read, so every metadata link was silently ignored and the button
-    pointed at ``/debts`` — a route the app does not have.
-    """
-    if not settings.FRONTEND_URL:
+    links = (notification.notif_metadata or {}).get("links") or {}
+    path = links.get("app" if is_staff(role) else "share") or ""
+    if not path or not settings.FRONTEND_URL:
         return ""
-
-    raw = metadata.get("deep_link")
-    if isinstance(raw, str) and raw.strip():
-        target = raw.strip()
-        if target.startswith(("http://", "https://")):
-            return target
-        # Producers write the path from the site root ("/t/<id>/…"), so it is
-        # appended to the origin, not to /t/{tenant} again.
-        return f"{settings.FRONTEND_URL}{target if target.startswith('/') else '/' + target}"
-
-    path = metadata.get("deep_link_path") or default_path
-    return f"{settings.FRONTEND_URL}/t/{notification.tenant_id}{path}"
+    if path.startswith(("http://", "https://")):
+        return path
+    return f"{settings.FRONTEND_URL}{path if path.startswith('/') else '/' + path}"
 
 
 def _telegram_amount_line(content: NotificationContent) -> str:
@@ -318,12 +304,14 @@ class TelegramDispatcher(ExternalMemberDispatcher):
             raise RuntimeError(
                 f"telegram link for user {member.user_id} points at a group chat"
             )
-        return TelegramTarget(chat_id=chat_id, member_name=member.name)
+        return TelegramTarget(
+            chat_id=chat_id, member_name=member.name, member_role=member.role
+        )
 
     async def deliver(self, notification: Notification, prepared: object) -> None:
         target = cast(TelegramTarget, prepared)
         content = NotificationContent.from_notification(
-            notification, deep_link_path="/debts"
+            notification, deep_link=audience_link(notification, target.member_role)
         )
         text = self._render_text(content, target.member_name)
         await self._send(text, target.chat_id)
@@ -370,12 +358,14 @@ class EmailDispatcher(ExternalMemberDispatcher):
         user = await self.session.get(User, member.user_id)
         if user is None or not user.email:
             raise RuntimeError(f"user {member.user_id} has no email")
-        return EmailTarget(to_email=user.email, member_name=member.name)
+        return EmailTarget(
+            to_email=user.email, member_name=member.name, member_role=member.role
+        )
 
     async def deliver(self, notification: Notification, prepared: object) -> None:
         target = cast(EmailTarget, prepared)
         content = NotificationContent.from_notification(
-            notification, deep_link_path="/debts"
+            notification, deep_link=audience_link(notification, target.member_role)
         )
         msg = self._build_message(target.to_email, target.member_name, content)
         try:

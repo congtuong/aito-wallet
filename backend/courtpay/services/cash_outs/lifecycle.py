@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from sqlalchemy import select
+from courtpay.shared.roles import is_staff
 from courtpay.models.cash_out import CashOut
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.members.balance import recalculate
@@ -238,7 +239,7 @@ class CashOutLifecycleMixin:
         """Return whether the requester is the creator, the payer, or an admin."""
         is_creator = cash_out.created_by == requester_member_id
         is_payer = cash_out.paid_by == requester_member_id
-        is_admin = requester.role in ("admin", "owner", "tenant_admin")
+        is_admin = is_staff(requester.role)
         return is_creator or is_payer or is_admin
 
     async def _recalculate_affected_members(self, cash_out: CashOut) -> None:

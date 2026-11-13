@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
+from courtpay.shared.roles import is_staff
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.shared.money import assert_amount_within_limits
@@ -130,7 +131,7 @@ APPROVABLE_STATUSES = frozenset({"pending", "progressing"})
 
 
 def _is_transfer_admin(actor: TenantMember) -> bool:
-    return actor.role in ("admin", "owner", "tenant_admin")
+    return is_staff(actor.role)
 
 
 def _assert_transfer_changes_allowed(

@@ -11,6 +11,7 @@ from courtpay.database import get_db
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.activity_log import write_activity
 from courtpay.services.events.ical_feed import IcalFeedService, build_feed
+from courtpay.shared.roles import is_staff
 from courtpay.shared.dependencies import get_tenant_member
 
 
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/api/tenants", tags=["ical"])
 
 
 def _require_admin(member: TenantMember) -> None:
-    if member.role not in {"owner", "admin", "tenant_admin"}:
+    if not is_staff(member.role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can manage the share token",

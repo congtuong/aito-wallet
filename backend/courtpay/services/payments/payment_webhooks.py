@@ -9,6 +9,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from courtpay.shared.roles import is_staff
 from courtpay.models.payment import PaymentWebhook
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
@@ -93,7 +94,7 @@ class PaymentWebhooksMixin:
             return False
         if any(member.id == creditor_member_id for member in rows):
             return True
-        return any(member.role in ("admin", "owner", "tenant_admin") for member in rows)
+        return any(is_staff(member.role) for member in rows)
 
     async def _verify_webhook(
         self,

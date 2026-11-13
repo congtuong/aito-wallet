@@ -245,25 +245,25 @@ def test_cash_out_approval_content_uses_approval_copy_and_expense_link():
         message="Hóa đơn cần bạn xác nhận phần 50,000 VND.",
         notif_metadata={
             "share_amount": 50000,
-            "deep_link_path": "/share/expenses",
+            "links": {"app": "/t/x/finance", "share": "/t/x/share/expenses"},
         },
         is_read=False,
         delivery_status={},
     )
+
+    from courtpay.services.notifications.dispatchers import audience_link
 
     with patch(
         "courtpay.services.notifications.dispatchers.settings.FRONTEND_URL",
         "https://app.courtpay.test",
     ):
         content = NotificationContent.from_notification(
-            notif, deep_link_path="/debts"
+            notif, deep_link=audience_link(notif, "member")
         )
 
     assert content.cta_label == "Mở CourtPay để xác nhận"
     assert content.amount_label == "Phần của bạn"
-    assert content.deep_link == (
-        f"https://app.courtpay.test/t/{notif.tenant_id}/share/expenses"
-    )
+    assert content.deep_link == "https://app.courtpay.test/t/x/share/expenses"
 
 # --- Telegram HTML escaping --------------------------------------------------
 
@@ -334,7 +334,7 @@ def test_telegram_render_escapes_bank_details():
 
 
 def _notification_with_link(type_: str = "cash_out_created", **overrides):
-    """A row whose producer wrote the exact frontend path in metadata."""
+    """A row carrying both audience links, as ``enqueue`` now writes them."""
     tenant_id = uuid.uuid4()
     data = dict(
         id=uuid.uuid4(),
@@ -344,7 +344,10 @@ def _notification_with_link(type_: str = "cash_out_created", **overrides):
         title="Hóa đơn mới",
         message="Bạn đã tạo hóa đơn 'Court'.",
         notif_metadata={
-            "deep_link": f"/t/{tenant_id}/finance?cashOut=42&tab=activity"
+            "links": {
+                "app": f"/t/{tenant_id}/finance?cashOut=42&tab=activity",
+                "share": f"/t/{tenant_id}/share/expenses",
+            }
         },
         is_read=False,
         delivery_status={},
@@ -353,67 +356,96 @@ def _notification_with_link(type_: str = "cash_out_created", **overrides):
     return Notification(**data), tenant_id
 
 
-def test_metadata_deep_link_reaches_the_rendered_message():
-    """Producers write the exact path; ignoring it pointed the button at /debts."""
-    from courtpay.services.notifications.dispatchers import NotificationContent
+def test_staff_gets_the_app_link_and_members_the_portal():
+    """The audience decides the destination; a member never lands on /finance."""
+    from courtpay.services.notifications.dispatchers import audience_link
 
     notification, tenant_id = _notification_with_link()
-    content = NotificationContent.from_notification(
-        notification, deep_link_path="/debts"
+
+    assert audience_link(notification, "admin").endswith(
+        f"/t/{tenant_id}/finance?cashOut=42&tab=activity"
+    )
+    assert audience_link(notification, "owner").endswith(
+        f"/t/{tenant_id}/finance?cashOut=42&tab=activity"
+    )
+    assert audience_link(notification, "member").endswith(
+        f"/t/{tenant_id}/share/expenses"
+    )
+    assert audience_link(notification, None).endswith(f"/t/{tenant_id}/share/expenses")
+
+
+def test_link_reaches_the_rendered_message():
+    """The resolved link is what the Telegram button carries."""
+    from courtpay.services.notifications.dispatchers import (
+        NotificationContent,
+        audience_link,
     )
 
-    expected = (
-        f"http://localhost:3000/t/{tenant_id}/finance?cashOut=42&tab=activity"
-    )
-    assert content.deep_link == expected
-    assert content.cta_label == "Thanh toán ngay"
+    notification, _ = _notification_with_link()
+    link = audience_link(notification, "member")
+    content = NotificationContent.from_notification(notification, deep_link=link)
 
+    assert content.deep_link == link
     text = TelegramDispatcher._render_text(content, "An")
-    assert f'href="{expected.replace("&", "&amp;")}"' in text
+    assert f'href="{link}"' in text
 
 
 def test_email_body_carries_the_same_link():
-    from courtpay.services.notifications.dispatchers import NotificationContent
-
-    notification, tenant_id = _notification_with_link()
-    content = NotificationContent.from_notification(
-        notification, deep_link_path="/debts"
+    from courtpay.services.notifications.dispatchers import (
+        NotificationContent,
+        audience_link,
     )
+
+    notification, _ = _notification_with_link()
+    link = audience_link(notification, "member")
+    content = NotificationContent.from_notification(notification, deep_link=link)
 
     html = EmailDispatcher._render_html("An", content)
     plain = EmailDispatcher._render_plain("An", content)
-    expected = f"http://localhost:3000/t/{tenant_id}/finance?cashOut=42&tab=activity"
-
-    assert expected.replace("&", "&amp;") in html
-    assert expected in plain
+    assert link in html
+    assert link in plain
 
 
 def test_approval_notification_keeps_its_own_cta():
-    from courtpay.services.notifications.dispatchers import NotificationContent
-
-    notification, tenant_id = _notification_with_link(
-        type_="cash_out_approval",
-        notif_metadata={"deep_link_path": "/finance?cashOut=1"},
+    from courtpay.services.notifications.dispatchers import (
+        NotificationContent,
+        audience_link,
     )
 
-    content = NotificationContent.from_notification(
-        notification, deep_link_path="/debts"
-    )
+    notification, tenant_id = _notification_with_link(type_="cash_out_approval")
+    link = audience_link(notification, "member")
+    content = NotificationContent.from_notification(notification, deep_link=link)
 
     assert content.cta_label == "Mở CourtPay để xác nhận"
-    assert content.deep_link.endswith(f"/t/{tenant_id}/finance?cashOut=1")
+    assert content.deep_link.endswith(f"/t/{tenant_id}/share/expenses")
 
 
-def test_metadata_deep_link_is_never_double_prefixed():
-    """Producers write site-root paths; `/t/<id>/…` must not gain another `/t/`."""
-    from courtpay.services.notifications.dispatchers import NotificationContent
+def test_absolute_link_is_not_double_prefixed():
+    """An absolute URL stays untouched; a site-root path gets the origin once."""
+    from courtpay.services.notifications.dispatchers import audience_link
 
     notification, tenant_id = _notification_with_link()
-    content = NotificationContent.from_notification(
-        notification, deep_link_path="/debts"
+    link = audience_link(notification, "admin")
+    assert link.count(f"/t/{tenant_id}") == 1
+    assert link.startswith("http")
+
+    notification.notif_metadata["links"]["app"] = "https://cdn.example/abs"
+    assert audience_link(notification, "admin") == "https://cdn.example/abs"
+
+
+def test_missing_links_render_no_button():
+    """A row without links (unknown type) renders no dead URL."""
+    from courtpay.services.notifications.dispatchers import (
+        NotificationContent,
+        audience_link,
     )
 
-    assert content.deep_link.count(f"/t/{tenant_id}") == 1
+    notification, _ = _notification_with_link(type_="system", notif_metadata={})
+    link = audience_link(notification, "admin")
+    content = NotificationContent.from_notification(notification, deep_link=link)
+
+    assert link == ""
+    assert content.deep_link == ""
 
 
 @pytest.mark.asyncio

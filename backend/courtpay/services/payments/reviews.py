@@ -9,22 +9,12 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
 from courtpay.services.notifications.outbox import NotificationOutbox
+from courtpay.services.transfers.authorization import assert_can_reject_transfer
+from courtpay.services.transfers.locking import load_locked_transfer
+from courtpay.shared.locks import lock_pair
 from courtpay.shared.repository import SQLAlchemyRepository
+from courtpay.shared.roles import is_staff
 from courtpay.shared.activity import log_activity
-
-
-def _authorize_receiver_or_admin(
-    transfer: Transfer,
-    member,
-    member_id: uuid.UUID,
-    error_message: str,
-) -> None:
-    """Allow only the payment receiver or a tenant admin."""
-    is_receiver = transfer.to_member_id == member_id
-    is_admin = member.role in ("admin", "owner")
-
-    if not is_receiver and not is_admin:
-        raise ValueError(error_message)
 
 
 class PaymentReviewsMixin:
@@ -69,13 +59,15 @@ class PaymentReviewsMixin:
 
         actions = _build_review_request_actions(transfer)
 
+        metadata = actions.to_dict()
+        metadata["payment_id"] = str(transfer.id)
         await outbox.enqueue(
             tenant_id=transfer.tenant_id,
             member_id=transfer.to_member_id,
             type="transfer_approval",
             title="Yêu cầu xác nhận thanh toán",
             message=f"{sender_name} đã gửi yêu cầu xác nhận thanh toán {transfer.amount:,} VND",
-            notif_metadata=actions.to_dict(),
+            notif_metadata=metadata,
             channels=("in_app", "telegram", "email"),
         )
 
@@ -89,31 +81,22 @@ class PaymentReviewsMixin:
         transfer_id: uuid.UUID,
         approver_id: uuid.UUID,
     ) -> Transfer:
-        transfer = await self._load_approvable_transfer(tenant_id, transfer_id)
-        approver = await self._load_approver_or_raise(approver_id, transfer.tenant_id)
-        _authorize_approver(transfer, approver, approver_id)
+        """Confirm one payment through the shared settlement engine.
 
-        transfer.status = "completed"
-        # A completed debt must carry what was actually settled, or the
-        # derived remaining_amount stays at the full amount.
-        transfer.paid_amount = transfer.amount
-        transfer.verified_by = approver_id
-        transfer.completed_at = now_utc()
-        await self.db.flush()
+        The engine owns the lock order, the topup rule and the batch
+        reconciliation; this method only resolves the actor.
+        """
+        meta = await self.transfer_repo.get_by_id(transfer_id)
+        if not meta or meta.tenant_id != tenant_id:
+            raise ValueError("Payment not found")
+        approver = await self._load_approver_or_raise(approver_id, tenant_id)
 
-        await log_activity(
-            self.db,
-            transfer.tenant_id,
-            approver_id,
-            "approved",
-            "payment",
-            transfer.id,
-        )
+        from courtpay.services.settlements.port import confirm_receipt
 
+        transfer = await confirm_receipt(self.db, approver, transfer_id=transfer_id)
         await self._recalculate_transfer_members(transfer)
-
         if self.cache:
-            await self.cache.clear_pattern(f"tenant:{transfer.tenant_id}:*")
+            await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
         return transfer
 
     async def reject_payment(
@@ -187,12 +170,14 @@ class PaymentReviewsMixin:
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
     ) -> Transfer:
-        transfer = await _load_transfer_or_raise(
-            self.transfer_repo,
-            tenant_id,
-            payment_id,
-            f"Payment {payment_id} not found",
-        )
+        meta = await self.transfer_repo.get_by_id(payment_id)
+        if not meta or meta.tenant_id != tenant_id:
+            raise ValueError(f"Payment {payment_id} not found")
+        await lock_pair(self.db, meta.tenant_id, meta.from_member_id, meta.to_member_id)
+
+        transfer = await load_locked_transfer(self.db, payment_id)
+        if transfer is None or transfer.tenant_id != tenant_id:
+            raise ValueError(f"Payment {payment_id} not found")
         if transfer.status not in ["pending", "progressing"]:
             raise ValueError(f"Cannot reject payment with status: {transfer.status}")
 
@@ -202,13 +187,7 @@ class PaymentReviewsMixin:
             transfer.tenant_id,
             "Verifier not found or not in tenant",
         )
-
-        _authorize_receiver_or_admin(
-            transfer,
-            verifier,
-            verifier_member_id,
-            "Only the receiver or an admin can reject the payment review",
-        )
+        assert_can_reject_transfer(transfer, verifier, verifier_member_id)
 
         # Refusing a payment *claim* is not the same as voiding the money.
         # A top-up request the receiver declines is gone for good; a debt the
@@ -308,7 +287,7 @@ def _authorize_payer_or_admin(
     requester_id: uuid.UUID,
 ) -> None:
     """Allow only the payer of the transfer or a tenant admin."""
-    is_admin = requester.role in ["admin", "owner"]
+    is_admin = is_staff(requester.role)
     is_topup = transfer.from_member_id is None
     payer_id = transfer.to_member_id if is_topup else transfer.from_member_id
     if payer_id != requester_id and not is_admin:

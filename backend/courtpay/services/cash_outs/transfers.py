@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 from courtpay.models.cash_out import CashOut
 from courtpay.services.transfers.port import SqlTransferReads, new_transfer_service
+from courtpay.shared.locks import lock_pair
 
 
 class CashOutTransfersMixin:
@@ -277,6 +278,9 @@ class CashOutTransfersMixin:
         transfer_service: Any,
     ) -> None:
         """Create a new pending settlement transfer for a split."""
+        await lock_pair(
+            self.session, cash_out.tenant_id, split.member_id, cash_out.paid_by
+        )
         await transfer_service.create(
             tenant_id=cash_out.tenant_id,
             cash_out_id=cash_out.id,

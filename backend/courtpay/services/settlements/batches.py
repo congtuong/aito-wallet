@@ -8,12 +8,19 @@ import uuid
 from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from courtpay.shared.roles import is_staff
 from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
 from courtpay.shared.time import now_utc
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
+from courtpay.services.transfers.authorization import (
+    assert_can_confirm_batch,
+    assert_can_confirm_transfer,
+)
+from courtpay.services.transfers.locking import load_locked_transfer
 from courtpay.shared.activity import log_activity
+from courtpay.shared.locks import lock_pair
 
 
 def _settlement_confirmed_message(
@@ -45,7 +52,7 @@ def _is_batch_cancellable_by(
 ) -> bool:
     """Whether the actor is the debtor of the batch or an admin/owner."""
     is_debtor = batch.from_member_id == actor_member_id
-    is_admin = actor.role in ("admin", "owner", "tenant_admin")
+    is_admin = is_staff(actor.role)
     return is_debtor or is_admin
 
 
@@ -439,6 +446,105 @@ class SettlementBatchesMixin:
         )
         self.session.add(credit)
 
+    async def confirm_receipt(
+        self,
+        actor: TenantMember,
+        *,
+        transfer_id: uuid.UUID | None = None,
+        batch_id: uuid.UUID | None = None,
+        amount: int | None = None,
+    ) -> SettlementBatch | Transfer:
+        """Record money that arrived — exactly one scope, one authorisation rule.
+
+        ``transfer_id`` confirms *that* transfer only (the notification names a
+        single payment); ``batch_id`` pays the batch oldest-first. Neither path
+        silently pays a different transfer, and an amount above what is
+        outstanding is refused rather than clamped.
+        """
+        if (transfer_id is None) == (batch_id is None):
+            raise ValueError("Exactly one of transfer_id / batch_id is required")
+        if transfer_id is not None:
+            return await self._confirm_transfer_scope(actor, transfer_id, amount)
+        return await self._confirm_batch_scope(actor, batch_id, amount)
+
+    async def _confirm_transfer_scope(
+        self, actor: TenantMember, transfer_id: uuid.UUID, amount: int | None
+    ) -> Transfer:
+        pair = (
+            await self.session.execute(
+                select(
+                    Transfer.tenant_id,
+                    Transfer.from_member_id,
+                    Transfer.to_member_id,
+                ).where(Transfer.id == transfer_id)
+            )
+        ).one_or_none()
+        if pair is None:
+            raise ValueError("Payment not found")
+        await lock_pair(self.session, pair[0], pair[1], pair[2])
+
+        transfer = await load_locked_transfer(self.session, transfer_id)
+        if transfer is None or transfer.tenant_id != actor.tenant_id:
+            raise ValueError("Payment not found")
+        assert actor.archived_at is None, "Member is archived"
+        assert_can_confirm_transfer(transfer, actor, actor.id)
+        if transfer.status == "completed":
+            return transfer
+        if transfer.status != "progressing":
+            raise ValueError(f"Cannot approve transfer with status: {transfer.status}")
+
+        remaining = transfer.amount - (transfer.paid_amount or 0)
+        if amount is not None and amount > remaining:
+            raise ValueError(f"Payment exceeds the remaining amount ({remaining})")
+        transfer.status = "completed"
+        transfer.paid_amount = transfer.amount
+        transfer.verified_by = actor.id
+        transfer.completed_at = now_utc()
+        await self.session.flush()
+
+        await log_activity(
+            self.session,
+            transfer.tenant_id,
+            actor.id,
+            "approved",
+            "payment",
+            transfer.id,
+        )
+        await self.reconcile_pending_batch(
+            transfer.tenant_id, transfer.from_member_id, transfer.to_member_id
+        )
+        return transfer
+
+    async def _confirm_batch_scope(
+        self, actor: TenantMember, batch_id: uuid.UUID, amount: int | None
+    ) -> SettlementBatch:
+        batch = await self._get_pending_batch(batch_id)
+        if batch.tenant_id != actor.tenant_id:
+            raise ValueError("Settlement not found")
+        assert actor.archived_at is None, "Member is archived"
+        assert_can_confirm_batch(batch, actor, actor.id)
+
+        outstanding = sum(
+            transfer.remaining_amount
+            for transfer in batch.transfers
+            if transfer.status in ("pending", "progressing", "partially_paid")
+        )
+        paid = outstanding if amount is None else amount
+        if paid > outstanding:
+            raise ValueError(f"Payment exceeds the outstanding amount ({outstanding})")
+
+        updated = await self.apply_payment(batch_id, paid, caps_to_outstanding=True)
+        await log_activity(
+            self.session,
+            batch.tenant_id,
+            actor.id,
+            "confirmed",
+            "settlement",
+            batch.id,
+            {"amount": paid},
+        )
+        return updated
+
     async def _get_pending_batch(self, batch_id: uuid.UUID) -> SettlementBatch:
         """Fetch the batch to pay and ensure it is still pending.
 
@@ -448,11 +554,25 @@ class SettlementBatchesMixin:
         other, which would lose a payment or duplicate the overpayment
         credit.
         """
+        pair = (
+            await self.session.execute(
+                select(
+                    SettlementBatch.tenant_id,
+                    SettlementBatch.from_member_id,
+                    SettlementBatch.to_member_id,
+                ).where(SettlementBatch.id == batch_id)
+            )
+        ).one_or_none()
+        if pair is None:
+            raise ValueError("Batch not found")
+        await lock_pair(self.session, pair[0], pair[1], pair[2])
+
         batch = (
             await self.session.execute(
                 select(SettlementBatch)
                 .where(SettlementBatch.id == batch_id)
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if batch is None:

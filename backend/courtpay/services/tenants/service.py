@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay.shared.roles import is_staff
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
@@ -58,11 +59,7 @@ async def _tenant_by_share_token(db, share_token: str, tenant_id) -> Tenant:
 
 def _assert_can_manage_pin(member, tenant_id: uuid.UUID) -> None:
     """Raise unless ``member`` may manage the tenant's invite PIN."""
-    if (
-        not member
-        or member.tenant_id != tenant_id
-        or member.role not in ("admin", "owner")
-    ):
+    if not member or member.tenant_id != tenant_id or not is_staff(member.role):
         raise ValueError("Only admins or owners can update tenant")
 
 
@@ -456,11 +453,7 @@ class TenantService:
     ) -> Tenant:
         """Remove a tenant's invite PIN. Only admins/owners can update."""
         member = await self.member_repo.get_by_id(requester_member_id)
-        if (
-            not member
-            or member.tenant_id != tenant_id
-            or member.role not in ("admin", "owner")
-        ):
+        if not member or member.tenant_id != tenant_id or not is_staff(member.role):
             raise ValueError("Only admins or owners can update tenant")
 
         tenant = await self.tenant_repo.update(tenant_id, invite_pin=None)
@@ -534,11 +527,7 @@ class TenantService:
     ) -> Tenant:
         """Update a tenant's editable fields. Only admins/owners can update."""
         member = await self.member_repo.get_by_id(requester_member_id)
-        if (
-            not member
-            or member.tenant_id != tenant_id
-            or member.role not in ("admin", "owner")
-        ):
+        if not member or member.tenant_id != tenant_id or not is_staff(member.role):
             raise ValueError("Only admins or owners can update tenant")
 
         tenant = await self.tenant_repo.update(tenant_id, name=name)

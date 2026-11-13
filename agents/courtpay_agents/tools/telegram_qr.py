@@ -5,30 +5,22 @@ from io import BytesIO
 
 import qrcode
 from agno.tools import Toolkit
-
-try:
-    from telebot import TeleBot
-    from telebot.apihelper import ApiTelegramException
-except ImportError as e:
-    raise ImportError(
-        "`pyTelegramBotAPI` not installed. Install with: pip install 'agno[telegram]'"
-    ) from e
+from telegram.error import TelegramError
 
 
 class TelegramQRTools(Toolkit):
-    """Toolkit for sending bank transfer QR code photos via Telegram.
+    """Sends bank transfer QR photos through the bot's own application.
 
-    The LLM calls ``send_bank_qr`` with the text fields it already has
-    (EMV payload string, bank name, account info, amount, content).
-    This tool generates the QR image server-side and sends it as a photo.
+    The bot already owns one HTTP client and one token; opening a second
+    (pyTelegramBotAPI) client here meant two connections and two retry models
+    for the same chat.
     """
 
-    def __init__(self, chat_id: str, token: str) -> None:
+    def __init__(self, chat_id: str) -> None:
         self.chat_id = chat_id
-        self.bot = TeleBot(token)
         super().__init__(name="telegram_qr", tools=[self.send_bank_qr])
 
-    def send_bank_qr(
+    async def send_bank_qr(
         self,
         emv_payload: str,
         bank_name: str,
@@ -43,7 +35,7 @@ class TelegramQRTools(Toolkit):
         The user scans this QR with their banking app to make the transfer.
 
         Args:
-            emv_payload: The EMV QR string (``qr_payload`` from generate_bank_transfer_qr).
+            emv_payload: The EMV QR string (``qr_payload``).
             bank_name: Bank short name (e.g. "MBBank").
             account_number: Bank account number.
             account_name: Name of the account holder.
@@ -53,6 +45,14 @@ class TelegramQRTools(Toolkit):
         Returns:
             JSON string with status and message_id.
         """
+        from courtpay_agents.telegram_bot.bot import get_telegram_application
+
+        application = get_telegram_application()
+        if application is None:
+            return json.dumps(
+                {"status": "error", "message": "Telegram bot is not running"}
+            )
+
         try:
             qr = qrcode.QRCode(
                 version=1,
@@ -83,9 +83,13 @@ class TelegramQRTools(Toolkit):
                 f"Qu\u00e9t m\u00e3 QR \u0111\u1ec3 thanh to\u00e1n nhanh h\u01a1n."
             )
 
-            result = self.bot.send_photo(self.chat_id, buf, caption=caption)
-            return json.dumps({"status": "success", "message_id": result.message_id})
-        except ApiTelegramException as e:
+            result = await application.bot.send_photo(
+                chat_id=self.chat_id, photo=buf, caption=caption
+            )
+            return json.dumps(
+                {"status": "success", "message_id": str(result.message_id)}
+            )
+        except TelegramError as e:
             return json.dumps({"status": "error", "message": str(e)})
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — a tool must never raise into the model
             return json.dumps({"status": "error", "message": str(e)})

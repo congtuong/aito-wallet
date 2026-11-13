@@ -19,7 +19,6 @@ dependencies = [
     "cryptography>=44.0.0",
     "mcp>=2.0,<3",
     "ag-ui-protocol>=1.0,<2",
-    "pyTelegramBotAPI>=4.26.0",
     "qrcode[pil]>=8.0",
     # Cortexmem / A-Mem vector store + skill clustering
     "qdrant-client>=1.13.0",

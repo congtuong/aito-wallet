@@ -36,8 +36,5 @@ def build_telegram_tools(telegram_chat_id: str | None) -> list:
             enable_send_message=True,
             enable_send_photo=True,
         ),
-        TelegramQRTools(
-            chat_id=telegram_chat_id,
-            token=settings.TELEGRAM_BOT_TOKEN,
-        ),
+        TelegramQRTools(chat_id=telegram_chat_id),
     ]

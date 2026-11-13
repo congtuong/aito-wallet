@@ -24,7 +24,10 @@ export default function SharePortalLayout() {
   const params = useParams<{ tenantId: string }>();
   const pathname = usePathname();
   const segment = pathname.split("/").filter(Boolean).pop() ?? "overview";
-  const view = VIEWS[segment] ?? "overview";
+  // `/share/events/<id>` is a detail link: the catch-all still lands on the
+  // events view instead of falling back to overview.
+  const isEventDetail = pathname.includes("/share/events/");
+  const view = isEventDetail ? "events" : (VIEWS[segment] ?? "overview");
 
   return <SharePortalRoute tenantId={params.tenantId} view={view} />;
 }

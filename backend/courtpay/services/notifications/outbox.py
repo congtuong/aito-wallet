@@ -142,6 +142,12 @@ class NotificationOutbox:
         )
         self.session.add(notif)
         await self.session.flush()
+
+        # Same transaction: an actionable notification and its link rows are
+        # all-or-nothing.
+        from courtpay.services.notifications.actions import store as action_store
+
+        await action_store.mint_for(self.session, notif)
         return notif
 
     async def claim_pending(self, *, limit: int = 100) -> list[Notification]:

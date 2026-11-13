@@ -265,6 +265,22 @@ class SettlementBatchesMixin:
         to_member_id: uuid.UUID,
     ) -> None:
         """Notify the creditor that a settlement batch was created."""
+        from courtpay.services.notifications.actions import (
+            NotificationAction,
+            NotificationMetadata,
+        )
+
+        actions = NotificationMetadata(
+            actions=[
+                NotificationAction(
+                    id="confirm",
+                    label="Xác nhận đã nhận tiền",
+                    url=f"/api/tenants/{tenant_id}/settlements/{batch.id}/confirm",
+                    method="POST",
+                    variant="primary",
+                )
+            ]
+        ).to_dict()
         await self._notify(
             tenant_id=tenant_id,
             member_id=to_member_id,
@@ -276,7 +292,7 @@ class SettlementBatchesMixin:
                 if batch.from_member
                 else f"Tất toán {batch.total_amount:,} VND ({batch.transfer_count} khoản)"
             ),
-            metadata={"batch_id": str(batch.id)},
+            metadata={"batch_id": str(batch.id), **actions},
         )
 
     async def cancel_batch(

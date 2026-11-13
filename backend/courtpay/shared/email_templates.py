@@ -165,6 +165,23 @@ def cta(href: str, label: str) -> str:
     )
 
 
+def cta_variant(href: str, label: str, variant: str = "primary") -> str:
+    """A secondary or destructive action beside the primary one."""
+    background = "#b91c1c" if variant == "destructive" else BRAND
+    ink = "#ffffff" if variant == "destructive" else BRAND_INK
+    return (
+        f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
+        f'style="margin:4px 10px 18px 0;display:inline-block"><tr>'
+        f'<td align="center" bgcolor="{background}" style="background:{background};'
+        f'border-radius:10px">'
+        f'<a href="{escape(href)}" target="_blank" rel="noopener noreferrer" '
+        f'style="display:inline-block;padding:12px 22px;font-family:{FONT_STACK};'
+        f"font-size:14px;font-weight:600;line-height:1;color:{ink};"
+        f'text-decoration:none;border-radius:10px">{escape(label)}</a>'
+        f"</td></tr></table>"
+    )
+
+
 def fallback_link(href: str) -> str:
     """The same URL as text, for clients that refuse to open the button."""
     return (

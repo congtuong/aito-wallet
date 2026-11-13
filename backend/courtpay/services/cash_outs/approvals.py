@@ -259,3 +259,9 @@ class CashOutApprovalMixin:
                 },
                 channels=("in_app", "telegram", "email"),
             )
+
+    async def _revoke_action_links(self, cash_out) -> None:
+        """The decision is made: no approval link should still work."""
+        from courtpay.services.notifications.actions.store import revoke_for_target
+
+        await revoke_for_target(self.session, "cash_out", cash_out.id)

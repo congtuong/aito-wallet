@@ -23,6 +23,7 @@ from courtpay.services.events import ical_routes as ical
 from courtpay.services.events import routes as events
 from courtpay.services.members import member_archive, members
 from courtpay.services.notifications import routes as notifications
+from courtpay.services.notifications.actions import routes as action_routes
 from courtpay.services.payments import routes as payments
 from courtpay.services.payments import webhooks
 from courtpay.services.recurring import routes as recurring
@@ -78,6 +79,7 @@ app.include_router(bank_configs.bank_list_router)
 app.include_router(transfers.router)
 app.include_router(settlements.router)
 app.include_router(notifications.router)
+app.include_router(action_routes.router)
 app.include_router(activity.router)
 app.include_router(notes.router)
 app.include_router(recurring.router)

@@ -20,6 +20,7 @@ from courtpay.services.auth.cleanup import (
     run_cleanup_unverified_users,
     send_verification_email_job,
 )
+from courtpay.services.notifications.actions.store import cleanup_action_tokens
 from courtpay.services.notifications.worker import process_notification_outbox
 from courtpay.tasks.recurring_runner import process_recurring_expenses
 
@@ -61,6 +62,25 @@ class WorkerSettings:
             day=None,
             weekday=None,
             hour=None,
+            minute={0},
+            second={0},
+            microsecond=0,
+            run_at_startup=False,
+            unique=False,
+            job_id=None,
+            timeout_s=None,
+            keep_result_s=None,
+            keep_result_forever=False,
+            max_tries=None,
+        ),
+        # Daily removal of action links that can no longer work.
+        CronJob(
+            name="cleanup_action_tokens",
+            coroutine=cleanup_action_tokens,
+            month=None,
+            day=None,
+            weekday=None,
+            hour={2},
             minute={0},
             second={0},
             microsecond=0,

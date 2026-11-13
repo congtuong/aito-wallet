@@ -38,6 +38,7 @@ from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
 from courtpay.shared import email_templates as tpl
+from courtpay.services.notifications.actions.specs import ACTION_SPECS as _ACTION_TYPES
 from courtpay.shared.email import send_email_blocking
 
 logger = logging.getLogger(__name__)
@@ -126,6 +127,27 @@ _CTA_LABELS = {
     "cash_out_approval": "Mở CourtPay để xác nhận",
     "default": "Thanh toán ngay",
 }
+
+
+ACTION_NOTE = (
+    "Nút xác nhận chỉ có hiệu lực 30 ngày. Quá hạn, vui lòng mở ứng dụng "
+    "CourtPay để xử lý."
+)
+
+
+async def action_links(
+    session, notification: Notification
+) -> list[tuple[str, str, str]]:
+    """(label, variant, absolute url) for each usable action button."""
+    if notification.type not in _ACTION_TYPES:
+        return []
+    from courtpay.services.notifications.actions import store
+
+    rows = await store.link_rows(session, notification)
+    if not rows or not settings.FRONTEND_URL:
+        return []
+    base = settings.FRONTEND_URL.rstrip("/")
+    return [(label, variant, f"{base}/act/{token}") for label, variant, token in rows]
 
 
 def audience_link(notification: Notification, role: str | None) -> str:
@@ -283,6 +305,17 @@ class ExternalMemberDispatcher(NotificationDispatcher, ABC):
 import uuid as uuid_pkg  # noqa: E402  (placed after class for readability)
 
 
+def _inline_buttons(links: list[tuple[str, str, str]]) -> dict | None:
+    """Telegram inline keyboard: one URL button per action."""
+    if not links:
+        return None
+    return {
+        "inline_keyboard": [
+            [{"text": label, "url": url}] for label, _variant, url in links
+        ]
+    }
+
+
 class TelegramDispatcher(ExternalMemberDispatcher):
     """Sends a Telegram direct message for one notification row."""
 
@@ -314,7 +347,10 @@ class TelegramDispatcher(ExternalMemberDispatcher):
             notification, deep_link=audience_link(notification, target.member_role)
         )
         text = self._render_text(content, target.member_name)
-        await self._send(text, target.chat_id)
+        links = await action_links(self.session, notification)
+        if links:
+            text = f"{text}\n\n{html.escape(ACTION_NOTE)}"
+        await self._send(text, target.chat_id, _inline_buttons(links))
 
     @staticmethod
     def _render_text(content: NotificationContent, member_name: str) -> str:
@@ -334,12 +370,13 @@ class TelegramDispatcher(ExternalMemberDispatcher):
         )
 
     @staticmethod
-    async def _send(text: str, chat_id: str) -> None:
+    async def _send(text: str, chat_id: str, reply_markup: dict | None = None) -> None:
         url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
+        payload: dict = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
-            )
+            response = await client.post(url, json=payload)
         if response.status_code != 200:
             raise RuntimeError(
                 f"Telegram API returned {response.status_code}: {response.text}"
@@ -367,7 +404,8 @@ class EmailDispatcher(ExternalMemberDispatcher):
         content = NotificationContent.from_notification(
             notification, deep_link=audience_link(notification, target.member_role)
         )
-        msg = self._build_message(target.to_email, target.member_name, content)
+        links = await action_links(self.session, notification)
+        msg = self._build_message(target.to_email, target.member_name, content, links)
         try:
             await asyncio.to_thread(self._send_sync, msg)
         except Exception as exc:
@@ -375,30 +413,48 @@ class EmailDispatcher(ExternalMemberDispatcher):
 
     @staticmethod
     def _build_message(
-        to_email: str, member_name: str, content: NotificationContent
+        to_email: str,
+        member_name: str,
+        content: NotificationContent,
+        links: list[tuple[str, str, str]] | None = None,
     ) -> EmailMessage:
         m = EmailMessage()
         m["Subject"] = content.title
         m["From"] = settings.EMAIL_FROM
         m["To"] = to_email
-        m.set_content(EmailDispatcher._render_plain(member_name, content))
+        m.set_content(EmailDispatcher._render_plain(member_name, content, links))
         m.add_alternative(
-            EmailDispatcher._render_html(member_name, content), subtype="html"
+            EmailDispatcher._render_html(member_name, content, links), subtype="html"
         )
         return m
 
     @staticmethod
-    def _render_plain(member_name: str, content: NotificationContent) -> str:
+    def _render_plain(
+        member_name: str,
+        content: NotificationContent,
+        links: list[tuple[str, str, str]] | None = None,
+    ) -> str:
         share_block = _email_plain_amount_line(content) + _email_plain_bank_line(
             content
         )
         pay_line = _email_plain_pay_line(content)
+        action_block = ""
+        if links:
+            action_block = "".join(
+                f"{label}: {url}\n" for label, _variant, url in links
+            )
+            action_block += f"\n{ACTION_NOTE}\n"
         return (
-            f"Xin chào {member_name},\n\n{content.message}\n\n{share_block}{pay_line}"
+            f"Xin chào {member_name},\n\n{content.message}\n\n{share_block}"
+            f"{pay_line}{action_block}"
         )
 
     @staticmethod
-    def _render_html(member_name: str, content: NotificationContent) -> str:
+    def _render_html(
+        member_name: str,
+        content: NotificationContent,
+        links: list[tuple[str, str, str]] | None = None,
+    ) -> str:
         """The HTML alternative, wrapped in the shared CourtPay chrome."""
         pieces = [tpl.paragraph(f"Xin chào {tpl.escape(member_name)},")]
         if content.message:
@@ -408,6 +464,14 @@ class EmailDispatcher(ExternalMemberDispatcher):
         bank_rows = _email_bank_rows(content)
         if bank_rows:
             pieces.append(tpl.detail_rows(bank_rows))
+        if links:
+            pieces.append(
+                "".join(
+                    tpl.cta_variant(url, label, variant)
+                    for label, variant, url in links
+                )
+            )
+            pieces.append(tpl.muted(ACTION_NOTE))
         if content.deep_link:
             pieces.append(tpl.cta(content.deep_link, content.cta_label))
             pieces.append(

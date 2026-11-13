@@ -17,6 +17,7 @@ from courtpay.models import cash_out  # noqa: F401
 from courtpay.models import cash_out_note  # noqa: F401
 from courtpay.models import event  # noqa: F401
 from courtpay.models import notification  # noqa: F401
+from courtpay.models import notification_action_token  # noqa: F401
 from courtpay.models import password_reset_token  # noqa: F401
 from courtpay.models import payment  # noqa: F401
 from courtpay.models import recurring_cash_out  # noqa: F401

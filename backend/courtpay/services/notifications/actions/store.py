@@ -1,0 +1,165 @@
+"""Mint, resolve and revoke action-token rows.
+
+The row is the lifecycle; :mod:`tokens` turns it into the URL string. Minting
+happens in the same transaction as the notification, so a message can never go
+out without its link rows.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from courtpay.models.notification import Notification
+from courtpay.models.notification_action_token import NotificationActionToken
+from courtpay.services.notifications.actions import digest, tokens
+from courtpay.services.notifications.actions.specs import (
+    ACTION_SPECS,
+    target_for,
+)
+from courtpay.shared.time import now_naive_utc
+
+
+async def mint_for(
+    session: AsyncSession, notification: Notification
+) -> list[NotificationActionToken]:
+    """Create one row per action this notification carries."""
+    specs = ACTION_SPECS.get(notification.type)
+    target = target_for(notification.type, notification.notif_metadata)
+    if not specs or target is None:
+        return []
+    target_type, target_id = target
+    terms = await digest.digest_for(session, target_type, target_id)
+    if terms is None:
+        return []
+
+    # A new round (edited terms) replaces this member's old links. Scoped to
+    # the member: a cash-out asks every voter separately, and one voter's
+    # notification must not revoke another voter's link.
+    await revoke_for_member_target(
+        session, notification.member_id, target_type, target_id
+    )
+
+    rows = []
+    for spec in specs:
+        row = NotificationActionToken(
+            notification_id=notification.id,
+            member_id=notification.member_id,
+            tenant_id=notification.tenant_id,
+            action=spec.id,
+            target_type=target_type,
+            target_id=target_id,
+            terms_digest=terms,
+            expires_at=tokens.expires_at(),
+        )
+        session.add(row)
+        rows.append(row)
+    await session.flush()
+    return rows
+
+
+async def resolve(session: AsyncSession, token: str) -> NotificationActionToken | None:
+    """The row this token was minted for, if the signature still matches."""
+    row_id = tokens.token_row_id(token)
+    if row_id is None:
+        return None
+    row = await session.get(NotificationActionToken, row_id)
+    if row is None or not tokens.signature_matches(token, row):
+        return None
+    return row
+
+
+async def revoke_for_member_target(
+    session: AsyncSession,
+    member_id: uuid.UUID,
+    target_type: str,
+    target_id: uuid.UUID,
+) -> None:
+    """A member decided: their other links on the same target are spent."""
+    rows = (
+        await session.execute(
+            select(NotificationActionToken).where(
+                NotificationActionToken.member_id == member_id,
+                NotificationActionToken.target_type == target_type,
+                NotificationActionToken.target_id == target_id,
+                NotificationActionToken.used_at.is_(None),
+                NotificationActionToken.revoked_at.is_(None),
+            )
+        )
+    ).scalars()
+    for row in rows:
+        row.revoked_at = now_naive_utc()
+    await session.flush()
+
+
+async def revoke_for_target(
+    session: AsyncSession,
+    target_type: str,
+    target_id: uuid.UUID,
+    *,
+    only_unused: bool = True,
+) -> None:
+    """The target reached a terminal state: every link for it is dead."""
+    stmt = select(NotificationActionToken).where(
+        NotificationActionToken.target_type == target_type,
+        NotificationActionToken.target_id == target_id,
+    )
+    if only_unused:
+        stmt = stmt.where(
+            NotificationActionToken.used_at.is_(None),
+            NotificationActionToken.revoked_at.is_(None),
+        )
+    rows = (await session.execute(stmt)).scalars()
+    for row in rows:
+        row.revoked_at = now_naive_utc()
+    await session.flush()
+
+
+async def cleanup_expired(session: AsyncSession) -> int:
+    """Drop rows whose links can no longer work."""
+    result = await session.execute(
+        delete(NotificationActionToken).where(
+            NotificationActionToken.expires_at < now_naive_utc()
+        )
+    )
+    return result.rowcount or 0
+
+
+async def link_rows(
+    session: AsyncSession, notification: Notification
+) -> list[tuple[str, str, str]]:
+    """(label, variant, token) for every still-usable action on a notification."""
+    from courtpay.services.notifications.actions.specs import ACTION_SPECS
+
+    specs = {spec.id: spec for spec in ACTION_SPECS.get(notification.type, ())}
+    rows = (
+        await session.execute(
+            select(NotificationActionToken).where(
+                NotificationActionToken.notification_id == notification.id,
+                NotificationActionToken.used_at.is_(None),
+                NotificationActionToken.revoked_at.is_(None),
+            )
+        )
+    ).scalars()
+    links = []
+    for row in rows:
+        spec = specs.get(row.action)
+        if spec is None:
+            continue
+        links.append((spec.label, spec.variant, tokens.encode(row)))
+    return links
+
+
+async def cleanup_action_tokens(ctx: dict | None = None) -> None:
+    """ARQ cron: drop links that can no longer work."""
+    from courtpay.database import async_session
+
+    async with async_session() as session:
+        removed = await cleanup_expired(session)
+        await session.commit()
+    if removed:
+        import logging
+
+        logging.getLogger(__name__).info("Removed %s expired action tokens", removed)

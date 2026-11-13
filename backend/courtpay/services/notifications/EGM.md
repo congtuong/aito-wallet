@@ -33,6 +33,24 @@ go through `NotificationService`; writes never touch the router.
 - `MAX_ATTEMPTS = len(BACKOFF_SCHEDULE)` — after this many attempts the channel is dead-lettered.
 - `CHANNEL_DISPATCHERS = {"in_app": InAppDispatcher, "telegram": TelegramDispatcher, "email": EmailDispatcher}` — the channel → dispatcher mapping.
 
+### `actions/` (actionable notifications)
+
+- `specs.py` — `ACTION_SPECS` (which buttons a type carries) and `links_for`
+  (the app and portal destinations). `enqueue` writes `links` into the row, so
+  a producer never hand-builds a URL.
+- `digest.py` — a hash of the target's current terms. A link whose target
+  changed since minting is refused as `action_superseded`.
+- `tokens.py` — the link token: `HMAC(ACTION_TOKEN_SECRET, row fields)`, base64.
+  It is **never stored**; the row keeps only the lifecycle. TTL is 30 days.
+- `store.py` — mint (same transaction as the notification, scoped to the
+  recipient), resolve, revoke (member-scoped on use, target-wide on terminal
+  state) and the daily cleanup cron.
+- `executor.py` — locks the target, re-checks the digest, then calls the
+  service that owns the rule (`cast_vote`, `confirm_receipt`, `reject`). The
+  token grants identity, never authority.
+- `routes.py` — `GET /api/notifications/actions/{token}` previews (never
+  mutates, so mail scanners are harmless) and `POST` executes once.
+
 ### `dispatchers.py`
 
 - `NotificationDispatcher` — abstract base; every channel implementation inherits it. `prepare(...)` resolves the recipient (DB allowed) and `deliver(...)` performs the transport (no DB); `dispatch(...)` is the single-channel convenience path that runs both.

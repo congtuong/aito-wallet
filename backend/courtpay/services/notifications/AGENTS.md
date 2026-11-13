@@ -39,7 +39,8 @@ Transactional outbox for cross-channel notification delivery. Writes happen in t
 ### Common Patterns
 - **Enqueue**: `NotificationOutbox(db).enqueue(tenant_id=..., member_id=..., type=..., title=..., channels=("in_app", "telegram"))`
 - **Add new channel**: subclass `NotificationDispatcher` (or `ExternalMemberDispatcher`); register in `worker.CHANNEL_DISPATCHERS`
-- **Action metadata**: pass `notif_metadata={"actions": [NotificationAction(...).to_dict()]}` to `enqueue()`
+- **Action metadata**: pass `notif_metadata={"actions": [NotificationAction(...).to_dict()]}` to `enqueue()`, plus the target id (`cash_out_id` / `payment_id` / `batch_id`). `enqueue` then mints the link rows and writes the audience `links`; never put a token in `notif_metadata` — the read API returns it verbatim
+- **Action links**: TTL 30 days; `GET /api/notifications/actions/{token}` previews, `POST` executes once. Email and Telegram render the buttons; the web app keeps using its JWT actions
 
 ## Dependencies
 

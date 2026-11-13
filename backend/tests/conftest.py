@@ -53,6 +53,9 @@ def api_error(response):
 # Secrets must satisfy Field(min_length=32) in app.config.Settings.
 os.environ.setdefault("JWT_SECRET", "test-secret-for-testing-32-chars-min-aaaa")
 os.environ.setdefault(
+    "ACTION_TOKEN_SECRET", "action-testing-secret-32-chars-min-aaaa"
+)
+os.environ.setdefault(
     "REFRESH_JWT_SECRET", "refresh-test-secret-for-testing-32-chars-min-aaaa"
 )
 os.environ.setdefault("JWT_ALGORITHM", "HS256")
@@ -70,6 +73,9 @@ class _TestSettings:
         self.DATABASE_URL = "sqlite+aiosqlite:///:memory:"
         self.JWT_SECRET = os.environ.get(
             "JWT_SECRET", "test-secret-for-testing-32-chars-min-aaaa"
+        )
+        self.ACTION_TOKEN_SECRET = os.environ.get(
+            "ACTION_TOKEN_SECRET", "action-testing-secret-32-chars-min-aaaa"
         )
         self.REFRESH_JWT_SECRET = os.environ.get(
             "REFRESH_JWT_SECRET", "refresh-test-secret-for-testing-32-chars-min-aaaa"

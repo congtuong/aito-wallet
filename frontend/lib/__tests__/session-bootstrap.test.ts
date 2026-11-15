@@ -53,6 +53,17 @@ describe("readInitialSession", () => {
     });
   });
 
+  it("picks up localStorage when the cookie is already gone", () => {
+    localStorage.setItem("accessToken", "ls-access");
+    localStorage.setItem("refreshToken", "ls-refresh");
+
+    expect(readInitialSession()).toEqual({
+      accessToken: "ls-access",
+      refreshToken: "ls-refresh",
+      hasSession: true,
+    });
+  });
+
   it("reports no session when neither store has one", () => {
     expect(readInitialSession()).toEqual({
       accessToken: null,

@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 
 import { LandingView } from "@/components/landing/LandingView";
 import { useAuth } from "@/components/cash-out/context/auth";
+import { homeViewState } from "./home-view-state";
 
 function PageLoader() {
   return (
@@ -17,15 +18,20 @@ function PageLoader() {
 
 export default function HomePage() {
   const router = useRouter();
-  const { user, logout, isLoading: authLoading } = useAuth();
-  const isSignedIn = !authLoading && Boolean(user);
+  const { user, logout, isLoading: authLoading, hasCheckedSession } = useAuth();
+  const view = homeViewState({
+    hasCheckedSession,
+    isLoading: authLoading,
+    user,
+  });
+  const isSignedIn = view === "signed-in";
 
   useEffect(() => {
     if (!isSignedIn) return;
     router.replace("/t/new");
   }, [isSignedIn, router]);
 
-  if (authLoading || isSignedIn) {
+  if (view !== "landing") {
     return <PageLoader />;
   }
 

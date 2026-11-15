@@ -1,6 +1,37 @@
 "use client";
 
+import { Check, CircleHelp, UserX } from "lucide-react";
+
 import { cn } from "@/components/parts/helpers/utils";
+
+type RosterTone = "primary" | "destructive" | "muted";
+
+const TONE: Record<
+  RosterTone,
+  { border: string; bg: string; text: string; dot: string; icon: React.ReactNode }
+> = {
+  primary: {
+    border: "border-primary/25",
+    bg: "bg-primary/[0.06]",
+    text: "text-primary",
+    dot: "bg-primary",
+    icon: <Check className="h-3.5 w-3.5" />,
+  },
+  destructive: {
+    border: "border-destructive/25",
+    bg: "bg-destructive/[0.06]",
+    text: "text-destructive",
+    dot: "bg-destructive",
+    icon: <UserX className="h-3.5 w-3.5" />,
+  },
+  muted: {
+    border: "border-border",
+    bg: "bg-muted/25",
+    text: "text-muted-foreground",
+    dot: "bg-muted-foreground/50",
+    icon: <CircleHelp className="h-3.5 w-3.5" />,
+  },
+};
 
 export function EventVoterBreakdown({
   yesVoters,
@@ -11,48 +42,62 @@ export function EventVoterBreakdown({
   yesVoters: { id: string; name: string }[];
   noVoters: { id: string; name: string }[];
   pendingMembers: { id: string; name: string }[];
-  t: (k: string) => string;
+  t: (k: string, vars?: Record<string, string | number>) => string;
 }) {
+  const total = yesVoters.length + noVoters.length + pendingMembers.length;
+
   return (
-    <div className="rounded-xl border border-border bg-background/60 p-4 space-y-3">
-      <div className="flex items-center justify-between">
- <h4 className="text-xs font-medium font-medium text-muted-foreground">
-          {t("events.detail.rsvp")}
-        </h4>
+    <section
+      className="rounded-xl border border-border bg-card/70 p-4 shadow-sm"
+      aria-label={t("events.detail.rsvp")}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <h4 className="text-sm font-semibold text-foreground">
+            {t("events.detail.rsvp")}
+          </h4>
+          <p className="text-[11px] text-muted-foreground">
+            {t("events.detail.rosterSummary", { count: total })}
+          </p>
+        </div>
+        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-primary">
+          {yesVoters.length}/{total || 0}
+        </span>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         <RosterColumn
           tone="primary"
           label={t("events.vote.yesLabel")}
           count={yesVoters.length}
-          empty="—"
+          empty={t("events.vote.noYes")}
         >
           {yesVoters.map((v) => (
-            <VoterRow key={v.id} name={v.name} />
+            <VoterRow key={v.id} name={v.name} tone="primary" />
           ))}
         </RosterColumn>
         <RosterColumn
           tone="destructive"
           label={t("events.vote.noLabel")}
           count={noVoters.length}
-          empty="—"
+          empty={t("events.vote.noNo")}
         >
           {noVoters.map((v) => (
-            <VoterRow key={v.id} name={v.name} />
+            <VoterRow key={v.id} name={v.name} tone="destructive" />
           ))}
         </RosterColumn>
         <RosterColumn
           tone="muted"
           label={t("events.vote.pendingLabel")}
           count={pendingMembers.length}
-          empty="—"
+          empty={t("events.vote.noPending")}
         >
           {pendingMembers.map((m) => (
-            <VoterRow key={m.id} name={m.name} />
+            <VoterRow key={m.id} name={m.name} tone="muted" />
           ))}
         </RosterColumn>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -63,51 +108,29 @@ function RosterColumn({
   empty,
   children,
 }: {
-  tone: "primary" | "destructive" | "muted";
+  tone: RosterTone;
   label: string;
   count: number;
   empty: string;
   children: React.ReactNode;
 }) {
-  const TONE = {
-    primary: {
-      border: "border-primary/30",
-      bg: "bg-primary/5",
-      text: "text-primary",
-    },
-    destructive: {
-      border: "border-destructive/30",
-      bg: "bg-destructive/5",
-      text: "text-destructive",
-    },
-    muted: {
-      border: "border-border",
-      bg: "bg-muted/30",
-      text: "text-muted-foreground",
-    },
-  }[tone];
-
+  const cfg = TONE[tone];
   const items = Array.isArray(children) ? children : [children];
+
   return (
-    <div
-      className={cn(
-        "rounded-lg border p-2.5 space-y-1.5 min-h-[88px]",
-        TONE.border,
-        TONE.bg,
-      )}
-    >
-      <p
-        className={cn(
-          "font-medium text-xs flex items-center justify-between",
-          TONE.text,
-        )}
-      >
-        <span>{label}</span>
-        <span className="tabular-nums text-foreground text-xs">{count}</span>
+    <div className={cn("rounded-lg border p-3", cfg.border, cfg.bg)}>
+      <p className={cn("flex items-center justify-between gap-2 text-xs font-semibold", cfg.text)}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {cfg.icon}
+          <span className="truncate">{label}</span>
+        </span>
+        <span className="tabular-nums text-foreground">{count}</span>
       </p>
-      <ul className="space-y-0.5 max-h-32 overflow-y-auto text-xs">
+      <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-0.5 text-xs">
         {items.length === 0 || (items.length === 1 && !items[0]) ? (
-          <li className="text-muted-foreground italic">{empty}</li>
+          <li className="rounded-md bg-background/60 px-2 py-1.5 italic text-muted-foreground">
+            {empty}
+          </li>
         ) : (
           items
         )}
@@ -116,13 +139,18 @@ function RosterColumn({
   );
 }
 
-function VoterRow({ name }: { name: string }) {
+function VoterRow({ name, tone }: { name: string; tone: RosterTone }) {
   return (
-    <li className="flex items-center gap-1.5 truncate text-foreground/85">
-      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">
+    <li className="flex min-w-0 items-center gap-2 rounded-md bg-background/70 px-2 py-1.5">
+      <span
+        className={cn(
+          "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-background",
+          TONE[tone].dot,
+        )}
+      >
         {(name[0] || "?").trim()}
       </span>
-      <span className="truncate">{name}</span>
+      <span className="truncate text-foreground/90">{name}</span>
     </li>
   );
 }

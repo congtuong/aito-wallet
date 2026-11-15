@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Pencil, XCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -12,23 +12,30 @@ import {
 } from "@/components/finance/ui/dialog";
 import { Button } from "@/components/members/ui/button";
 import { Badge } from "@/components/members/ui/badge";
+import { CashOutForm } from "@/components/CashOutForm";
 import { cashOutApi } from "@/lib/api";
 import { useLocale } from "@/components/members/context/locale-context";
 import { statusLabel } from "@/components/finance/helpers/finance-status";
 import { formatVnd } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
-import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
+import { isStaffRole } from "@/lib/helpers/roles";
+import type {
+  CashOutResponse,
+  CashOutUpdate,
+} from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
 
 export function PortalExpenseDetail({
   expense,
   memberId,
+  memberRole,
   members,
   onClose,
   onChanged,
 }: {
   expense: CashOutResponse | null;
   memberId: string;
+  memberRole: string;
   members: MemberResponse[];
   onClose: () => void;
   onChanged?: () => void;
@@ -37,6 +44,7 @@ export function PortalExpenseDetail({
   const intlLocale = toIntlLocale(locale);
   const [data, setData] = useState<CashOutResponse | null>(expense);
   const [isVoting, setIsVoting] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
     setData(expense);
@@ -96,6 +104,28 @@ export function PortalExpenseDetail({
   const nameOf = (id: string) =>
     members.find((member) => member.id === id)?.name ?? "—";
 
+  const canEdit = Boolean(
+    current &&
+      (current.status === "pending_approval" || current.status === "open") &&
+      (current.paid_by === memberId ||
+        current.created_by === memberId ||
+        isStaffRole(memberRole)),
+  );
+
+  const saveEdit = async (payload: CashOutUpdate) => {
+    if (!current) return;
+    try {
+      const updated = await cashOutApi.update(current.tenant_id, current.id, payload);
+      setData(updated);
+      setIsEditing(false);
+      toast.success(t("cashOut.detail.toast.updateSuccess"));
+      onChanged?.();
+    } catch (error) {
+      console.error(error);
+      toast.error(t("cashOut.form.toast.fillRequired"));
+    }
+  };
+
   const myShare =
     expense?.line_items.reduce(
       (total, line) =>
@@ -106,7 +136,16 @@ export function PortalExpenseDetail({
     ) ?? 0;
 
   return (
-    <Dialog open={expense != null} onOpenChange={(open) => !open && onClose()}>
+    <>
+      <Dialog
+        open={expense != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsEditing(false);
+            onClose();
+          }
+        }}
+      >
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg rounded-2xl">
         {current ? (
           <>
@@ -119,6 +158,19 @@ export function PortalExpenseDetail({
                 {statusLabel(current.status, "cashout", t)} · {current.category}
               </DialogDescription>
             </DialogHeader>
+
+            {canEdit ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 self-start rounded-lg"
+                onClick={() => setIsEditing(true)}
+              >
+                <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                {t("cashOut.detail.editDetails")}
+              </Button>
+            ) : null}
 
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/40 p-3 text-sm">
               <div>
@@ -212,7 +264,7 @@ export function PortalExpenseDetail({
                       >
                         <span className="text-muted-foreground">{nameOf(id)}</span>
                         {decision === "approve" ? (
-                          <Badge variant="secondary" className="gap-1">
+                          <Badge variant="success" className="gap-1">
                             <CheckCircle2 className="h-3 w-3" />
                             {t("cashOut.detail.approval.approve")}
                           </Badge>
@@ -267,5 +319,29 @@ export function PortalExpenseDetail({
         ) : null}
       </DialogContent>
     </Dialog>
+
+      <Dialog open={isEditing} onOpenChange={setIsEditing}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("cashOut.detail.editDialogTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("cashOut.detail.editDialogSubtitle")}
+            </DialogDescription>
+          </DialogHeader>
+          {current && (
+            <CashOutForm
+              tenantId={current.tenant_id}
+              initialData={current}
+              members={members}
+              submitLabel={t("cashOut.form.submitUpdate")}
+              onSubmit={async (payload) => {
+                await saveEdit(payload as CashOutUpdate);
+              }}
+              onCancel={() => setIsEditing(false)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

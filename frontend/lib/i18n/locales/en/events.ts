@@ -2,6 +2,7 @@ import { Dictionary } from "../../types";
 
 export const events: Dictionary = {
   'events.detail.rsvp': 'RSVPs',
+  "events.detail.rosterSummary": "{{count}} members in this event",
 
   "events.title": "Events",
   "events.subtitle": "Plan activities, collect RSVPs, convert into shared expenses.",
@@ -30,7 +31,11 @@ export const events: Dictionary = {
   "events.detail.host": "Hosted by",
   "events.detail.voters": "RSVPs",
   "events.detail.closeVoting": "Close voting",
-  "events.detail.convert": "Convert to expense",
+  "events.detail.convert": "Create expense",
+  "events.detail.convertConfirm":
+    "This will close RSVPs and create an expense from the current attendees. Continue?",
+  "events.detail.convertNeedsClose":
+    "Closes RSVPs first, then opens the expense sheet.",
   "events.detail.delete": "Delete event",
   "events.detail.convertSuccess": "Expense created.",
   "events.detail.closeSuccess": "Voting closed.",
@@ -43,8 +48,15 @@ export const events: Dictionary = {
   "events.vote.yesLabel": "Going",
   "events.vote.noLabel": "Declined",
   "events.vote.pendingLabel": "No response",
+  "events.vote.noYes": "No one yet",
+  "events.vote.noNo": "No declines",
+  "events.vote.noPending": "Everyone responded",
   "events.vote.noRoster": "Roster unavailable",
   "events.convert.title": "Convert to expense",
+  "events.convert.sheetEyebrow": "Event expense",
+  "events.convert.sheetTitle": "Create expense from event",
+  "events.convert.sheetDescription":
+    "{{count}} attendees from \"{{name}}\" are prefilled. Choose the payer, split and line item like any normal expense.",
   "events.convert.subtitle": "Choose how to split the cost among {{count}} voters.",
   "events.convert.totalAmount": "Total amount",
   "events.convert.splitType": "Split",
@@ -94,6 +106,12 @@ export const events: Dictionary = {
   "events.modal.editTitle": "Edit event",
   "events.modal.edit": "Edit",
   "events.modal.viewExpense": "View expense",
+  "events.invoice.title": "Linked invoice",
+  "events.invoice.subtitle": "Created from this event",
+  "events.invoice.loading": "Loading invoice…",
+  "events.invoice.unavailable": "Invoice details are not available to you.",
+  "events.invoice.edit": "Edit invoice",
+  "events.invoice.open": "Open invoice",
   "events.modal.created": "Event created",
   "events.modal.updated": "Event updated",
   "events.modal.deleted": "Event deleted",

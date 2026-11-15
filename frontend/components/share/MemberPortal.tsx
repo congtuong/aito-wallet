@@ -73,6 +73,7 @@ import type { TransferResponse } from "@/components/transactions/types/transfer"
 import type { EventListResponse } from "@/components/events/types/event";
 import type { NetDebtPair } from "@/components/members/types/settlement";
 import { PortalCalendar } from "./parts/PortalCalendar";
+import { EventStatusPill } from "@/components/events/EventStatusPill";
 import { PortalDonutCard } from "./parts/PortalCharts";
 import { PortalIncomingEventCard } from "./parts/PortalIncomingEventCard";
 import { PortalEventDetail } from "./parts/PortalEventDetail";
@@ -156,6 +157,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
   const [selectedExpense, setSelectedExpense] =
     useState<CashOutResponse | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [convertOnEventOpen, setConvertOnEventOpen] = useState(false);
   const activeView = initialView;
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -305,7 +307,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
   const expensesView = paginate(myExpenses, expensesPage, 6);
   const historyView = paginate(completedTransfers, historyPage, 5);
   const paymentsView = paginate(myTransfers, paymentsPage, 5);
-  const eventsView = paginate(openEvents, eventsPage, 6);
+  const eventsView = paginate(events, eventsPage, 6);
   const membersView = paginate(directory, membersPage, 6);
 
   const spendByCategory = useMemo(() => {
@@ -393,6 +395,17 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
     try {
       await eventApi.unvote(tenantId, eventId);
       refresh();
+    } catch {
+      toast.error(t("share.portal.loadFailed"));
+    }
+  };
+
+  const openExpenseFromEvent = async (cashOutId: string) => {
+    setConvertOnEventOpen(false);
+    setSelectedEventId(null);
+    try {
+      const expense = await cashOutApi.get(tenantId, cashOutId);
+      setSelectedExpense(expense);
     } catch {
       toast.error(t("share.portal.loadFailed"));
     }
@@ -839,7 +852,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                 <PortalSection
                   title={t("share.portal.events")}
                   empty={t("share.portal.noEvents")}
-                  isEmpty={!isLoading && openEvents.length === 0}
+                  isEmpty={!isLoading && events.length === 0}
                   action={
                     <PortalPager
                       page={eventsView.page}
@@ -855,12 +868,18 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                     >
                       <button
                         type="button"
-                        onClick={() => setSelectedEventId(event.id)}
+                        onClick={() => {
+                          setConvertOnEventOpen(false);
+                          setSelectedEventId(event.id);
+                        }}
                         className="min-w-0 text-left"
                       >
-                        <p className="truncate text-sm font-medium text-foreground hover:underline">
-                          {event.title}
-                        </p>
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-medium text-foreground hover:underline">
+                            {event.title}
+                          </span>
+                          <EventStatusPill status={event.status} />
+                        </span>
                         <p className="text-xs text-muted-foreground">
                           {formatEventDate(event.start_time, intlLocale)}
                           {event.location ? ` · ${event.location}` : ""} ·{" "}
@@ -870,7 +889,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                         </p>
                       </button>
                       <div className="flex flex-wrap items-center gap-2">
-                        {canRsvp ? (
+                        {event.status === "open" && canRsvp ? (
                           <>
                             {event.is_joined ? (
                               <>
@@ -905,11 +924,41 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                               {t("share.portal.cantGo")}
                             </Button>
                           </>
-                        ) : (
+                        ) : null}
+                        {event.created_by_member_id === member.id &&
+                        event.status === "voting_closed" ? (
+                          <Button
+                            size="sm"
+                            className="h-8 rounded-lg"
+                            onClick={() => {
+                              setConvertOnEventOpen(true);
+                              setSelectedEventId(event.id);
+                            }}
+                          >
+                            <Wallet className="mr-1.5 h-3.5 w-3.5" />
+                            {t("events.detail.convert")}
+                          </Button>
+                        ) : event.status !== "open" ||
+                          event.created_by_member_id === member.id ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 rounded-lg"
+                            onClick={() => {
+                              setConvertOnEventOpen(false);
+                              setSelectedEventId(event.id);
+                            }}
+                          >
+                            {event.created_by_member_id === member.id
+                              ? t("share.portal.manageEvent")
+                              : t("share.portal.viewEvent")}
+                          </Button>
+                        ) : null}
+                        {event.status === "open" && !canRsvp ? (
                           <span className="text-[11px] text-muted-foreground">
                             {t("share.portal.rsvpAccountOnly")}
                           </span>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   ))}
@@ -918,7 +967,10 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                 <PortalCalendar
                   tenantId={tenantId}
                   refreshKey={refreshKey}
-                  onEventClick={(event) => setSelectedEventId(event.id)}
+                  onEventClick={(event) => {
+                    setConvertOnEventOpen(false);
+                    setSelectedEventId(event.id);
+                  }}
                 />
               </>
             ) : null}
@@ -1007,6 +1059,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
       <PortalExpenseDetail
         expense={selectedExpense}
         memberId={member.id}
+        memberRole={member.role}
         members={members}
         onClose={() => setSelectedExpense(null)}
         onChanged={refresh}
@@ -1016,7 +1069,14 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
         tenantId={tenantId}
         eventId={selectedEventId}
         canRsvp={canRsvp}
-        onClose={() => setSelectedEventId(null)}
+        currentMember={member}
+        members={members}
+        startInConvert={convertOnEventOpen}
+        onOpenExpense={(cashOutId) => void openExpenseFromEvent(cashOutId)}
+        onClose={() => {
+          setConvertOnEventOpen(false);
+          setSelectedEventId(null);
+        }}
         onChanged={refresh}
       />
 

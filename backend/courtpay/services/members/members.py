@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.auth.password import verify_password
@@ -245,6 +246,11 @@ async def get_member(
         )
 
     resp = MemberResponse.model_validate(member)
+    if not resp.email and member.user_id:
+        account_email = (
+            await db.execute(select(User.email).where(User.id == member.user_id))
+        ).scalar_one_or_none()
+        resp.email = account_email
     resp.remaining_debt = await remaining_debt(db, member.id)
     resp.credit = await member_credit(db, member.id)
     return resp

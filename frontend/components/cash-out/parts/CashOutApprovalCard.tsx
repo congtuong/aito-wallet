@@ -76,7 +76,7 @@ export function CashOutApprovalCard({
                     : ""}
                 </span>
                 {decision === "approve" ? (
-                  <Badge variant="secondary" className="gap-1">
+                  <Badge variant="success" className="gap-1">
                     <CheckCircle2 className="h-3 w-3" />
                     {t("cashOut.detail.approval.approve")}
                   </Badge>

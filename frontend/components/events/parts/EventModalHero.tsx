@@ -31,7 +31,7 @@ export function EventModalHero({
         cfg?.tint ?? "from-muted/30 to-transparent",
       )}
     >
-      <div className="flex items-start gap-2 p-5 pb-4">
+      <div className="flex items-start gap-2 p-5 pb-4 pr-12">
         {onBack && (
           <Button
             type="button"

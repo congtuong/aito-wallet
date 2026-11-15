@@ -2,22 +2,18 @@
 
 import {
   CalendarDays,
-  ExternalLink,
   MapPin,
   Users,
-  Wallet,
 } from "lucide-react";
 import type { EventDetailResponse } from "@/components/events/types/event";
 
-/** Compact meta card for view mode — host / time / location / share / cash-out. */
+/** Compact meta card for view mode — host / time / location. */
 export function EventMetaCard({
   ev,
-  tenantId,
   intlLocale,
   t,
 }: {
   ev: EventDetailResponse;
-  tenantId: string;
   intlLocale: string;
   t: (k: string) => string;
 }) {
@@ -55,19 +51,6 @@ export function EventMetaCard({
         <MetaRow icon={<MapPin className="h-3.5 w-3.5" />}>
           <span className="truncate">{ev.location}</span>
         </MetaRow>
-      )}
-      {/* Share link removed: per-event voting is tenant-member-only.
-          The SubscribeIcalDialog remains as the only way to share event
-          timing externally. */}
-      {ev.status === "converted" && ev.cash_out_id && (
-        <a
-          href={`/t/${tenantId}/finance?cashOut=${ev.cash_out_id}`}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline pt-1"
-        >
-          <Wallet className="h-3 w-3" />
-          {t("events.modal.viewExpense")}
-          <ExternalLink className="h-3 w-3" />
-        </a>
       )}
       {ev.description && (
         <p className="text-sm text-foreground/90 whitespace-pre-wrap pt-3 mt-1 border-t border-border/60 leading-relaxed">

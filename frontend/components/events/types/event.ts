@@ -1,5 +1,6 @@
 // Frontend API types — canonical mirror of the backend schemas.
 import type { CashOutCategory } from '@/lib/types/enums'
+import type { CashOutLineItemCreate } from '@/components/cash-out/types/cash-out'
 
 // --- Events ---
 export interface EventCreate {
@@ -36,6 +37,7 @@ export interface EventListResponse {
   status: 'open' | 'voting_closed' | 'converted' | 'cancelled'
   vote_count: number
   is_joined: boolean
+  created_by_member_id: string
   created_by_name: string
   created_at: string
 }
@@ -69,12 +71,14 @@ export interface EventConvertRequest {
   paid_by_member_id: string
   title?: string | null
   category: CashOutCategory
-  total_amount: number
-  split_type: EventSplitType
+  total_amount?: number
+  split_type?: EventSplitType
   line_item_description?: string
   custom_amounts?: Record<string, number> | null
   percentages?: Record<string, number> | null
   notes?: string | null
+  discount_amount?: number
+  line_items?: CashOutLineItemCreate[]
 }
 
 export interface EventConvertResponse {

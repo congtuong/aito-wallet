@@ -11,6 +11,7 @@ import {
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { Translate } from "./cash-out-detail-actions";
+import { isStaffRole } from "@/lib/helpers/roles";
 
 interface CashOutManagementCardProps {
   cashOut: CashOutResponse;
@@ -40,14 +41,13 @@ export function CashOutManagementCard({
   const isOpen = cashOut.status === "open";
   const isActive = isPending || isOpen;
   const isClosed = cashOut.status === "closed";
+  const isStaff = isStaffRole(currentTenantMember?.role);
   const canEdit =
     currentTenantMember &&
     (cashOut.paid_by === currentTenantMember.id ||
-      currentTenantMember.role === "owner" ||
-      currentTenantMember.role === "admin");
-  const isAdminOrOwner =
-    currentTenantMember?.role === "owner" ||
-    currentTenantMember?.role === "admin";
+      cashOut.created_by === currentTenantMember.id ||
+      isStaff);
+  const isAdminOrOwner = isStaff;
   // Legacy open cash-outs keep the direct close path. A pending one closes
   // only through the override (admin) or the strict-majority vote.
   const canCloseNow =

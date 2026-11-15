@@ -5,7 +5,11 @@ set -e
 
 # Run the database setup script
 echo "Starting database setup..."
-uv run python scripts/setup_db.py
+if [ "${SKIP_DB_SETUP:-0}" = "1" ]; then
+  echo "SKIP_DB_SETUP=1 — backend already owns schema setup."
+else
+  uv run python scripts/setup_db.py
+fi
 
 # Execute the CMD passed to the container
 echo "Starting application..."

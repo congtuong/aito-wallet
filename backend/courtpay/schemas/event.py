@@ -8,8 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from courtpay.schemas.cash_out import CashOutLineItemCreate
 from courtpay.shared.money import MAX_VND
-
 
 CashOutCategory = Literal["booking", "ministop", "coaching", "equipment", "other"]
 
@@ -56,6 +56,7 @@ class EventListResponse(BaseModel):
     status: str
     vote_count: int
     is_joined: bool
+    created_by_member_id: uuid.UUID
     created_by_name: str
     created_at: datetime
 
@@ -73,12 +74,17 @@ class EventConvertRequest(BaseModel):
     paid_by_member_id: uuid.UUID
     title: str | None = Field(None, max_length=200)
     category: CashOutCategory = "other"
-    total_amount: int = Field(..., ge=0, le=MAX_VND)
+    total_amount: int | None = Field(None, ge=0, le=MAX_VND)
     split_type: Literal["equal", "custom", "percentage", "host_pays_all"] = "equal"
     line_item_description: str = Field("Event expense", max_length=200)
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
     notes: str | None = Field(None, max_length=4000)
+    discount_amount: int = Field(0, ge=0, le=MAX_VND)
+    # When present, the event sheet uses the same line-item editor as a
+    # normal cash-out. The legacy single-line fields above stay supported for
+    # older clients and for the simple equal-split flow.
+    line_items: list[CashOutLineItemCreate] | None = Field(None, max_length=100)
 
 
 class EventConvertResponse(BaseModel):

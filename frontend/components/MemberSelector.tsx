@@ -37,8 +37,8 @@ export function MemberSelector({
 
   useEffect(() => {
     memberApi
-      .list(tenantId)
-      .then((data) => setMembers(data.items))
+      .listAll(tenantId, { archived: false })
+      .then((data) => setMembers(data))
       .catch(() => {
         // Handle error silently or show toast
       })

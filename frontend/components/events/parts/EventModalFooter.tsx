@@ -12,13 +12,15 @@ interface EventModalFooterProps {
   submitting: boolean;
   isMutating: boolean;
   isOpen: boolean;
-  isVotingClosed: boolean;
+  isConverted: boolean;
   canManage: boolean;
+  canCreateExpense: boolean;
+  canRsvp?: boolean;
   acting: boolean;
   myVote?: { vote_kind: "yes" | "no" };
   onVote: (kind: "yes" | "no") => void;
   onCloseVoting: () => void;
-  onConvert: (eventId: string) => void;
+  onConvert: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onCancelEdit: () => void;
@@ -34,8 +36,10 @@ export function EventModalFooter({
   submitting,
   isMutating,
   isOpen,
-  isVotingClosed,
+  isConverted,
   canManage,
+  canCreateExpense,
+  canRsvp = true,
   acting,
   myVote,
   onVote,
@@ -47,21 +51,27 @@ export function EventModalFooter({
   onClose,
   t,
 }: EventModalFooterProps) {
+  if (mode === "view" && event && !editing) {
+    // A converted event has the invoice card in the body; a closed event
+    // without manager rights has no actions at all.
+    if (isConverted || (!isOpen && !canManage)) return null;
+  }
+
   return (
     <div className="shrink-0 border-t border-border bg-card/95 supports-[backdrop-filter]:bg-card/70 supports-[backdrop-filter]:backdrop-blur-md">
       {mode === "view" && event && !editing ? (
         <div className="px-5 lg:px-6 py-3">
           <EventActionBar
-            event={event}
             myVote={myVote}
             isMutating={isMutating}
             isOpen={isOpen}
-            isVotingClosed={isVotingClosed}
             canManage={canManage}
+            canCreateExpense={canCreateExpense}
+            canRsvp={canRsvp}
             acting={acting}
             onVote={onVote}
             onCloseVoting={onCloseVoting}
-            onConvert={() => onConvert(event.id)}
+            onConvert={onConvert}
             onEdit={onEdit}
             onDelete={onDelete}
             t={t}

@@ -2,6 +2,7 @@ import { Dictionary } from "../../types";
 
 export const events: Dictionary = {
   'events.detail.rsvp': 'Tham gia',
+  "events.detail.rosterSummary": "{{count}} thành viên trong sự kiện",
 
   "events.title": "Sự kiện",
   "events.subtitle": "Lên kế hoạch hoạt động, nhận đăng ký tham gia, chuyển thành khoản chi chung.",
@@ -30,7 +31,11 @@ export const events: Dictionary = {
   "events.detail.host": "Người tổ chức",
   "events.detail.voters": "Người tham gia",
   "events.detail.closeVoting": "Đóng bình chọn",
-  "events.detail.convert": "Chuyển thành khoản chi",
+  "events.detail.convert": "Tạo hóa đơn",
+  "events.detail.convertConfirm":
+    "Thao tác này sẽ chốt danh sách tham gia hiện tại và tạo khoản chi. Tiếp tục?",
+  "events.detail.convertNeedsClose":
+    "Chốt danh sách tham gia trước, sau đó mở form tạo khoản chi.",
   "events.detail.delete": "Xóa sự kiện",
   "events.detail.convertSuccess": "Đã tạo khoản chi.",
   "events.detail.closeSuccess": "Đã đóng bình chọn.",
@@ -43,8 +48,15 @@ export const events: Dictionary = {
   "events.vote.yesLabel": "Có mặt",
   "events.vote.noLabel": "Vắng mặt",
   "events.vote.pendingLabel": "Chưa phản hồi",
+  "events.vote.noYes": "Chưa có ai",
+  "events.vote.noNo": "Không có ai vắng",
+  "events.vote.noPending": "Mọi người đã phản hồi",
   "events.vote.noRoster": "Chưa có danh sách thành viên",
   "events.convert.title": "Chuyển thành khoản chi",
+  "events.convert.sheetEyebrow": "Khoản chi sự kiện",
+  "events.convert.sheetTitle": "Tạo khoản chi từ sự kiện",
+  "events.convert.sheetDescription":
+    "{{count}} người tham gia \"{{name}}\" đã được điền sẵn. Chọn người trả, cách chia và hạng mục như một khoản chi bình thường.",
   "events.convert.subtitle": "Chọn cách chia cho {{count}} người tham gia.",
   "events.convert.totalAmount": "Tổng tiền",
   "events.convert.splitType": "Chia",
@@ -92,6 +104,12 @@ export const events: Dictionary = {
   "events.modal.editTitle": "Sửa sự kiện",
   "events.modal.edit": "Sửa",
   "events.modal.viewExpense": "Xem khoản chi",
+  "events.invoice.title": "Hóa đơn của sự kiện",
+  "events.invoice.subtitle": "Được tạo từ sự kiện này",
+  "events.invoice.loading": "Đang tải hóa đơn…",
+  "events.invoice.unavailable": "Bạn không có quyền xem chi tiết hóa đơn này.",
+  "events.invoice.edit": "Sửa hóa đơn",
+  "events.invoice.open": "Mở hóa đơn",
   "events.modal.created": "Đã tạo sự kiện",
   "events.modal.updated": "Đã cập nhật sự kiện",
   "events.modal.deleted": "Đã xóa sự kiện",

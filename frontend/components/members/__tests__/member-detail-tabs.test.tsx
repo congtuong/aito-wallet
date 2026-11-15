@@ -21,6 +21,7 @@ const member: MemberResponse = {
   user_id: "user-1",
   name: "Alice",
   phone: "0900000000",
+  email: "alice@example.com",
   balance: 0,
   remaining_debt: 50_000,
   credit: 0,
@@ -50,7 +51,7 @@ describe("MemberDetailTabs", () => {
     expect(screen.getByRole("tab", { name: /settle/i })).toBeInTheDocument();
   });
 
-  it("profile tab shows name, phone, role by default", () => {
+  it("profile tab shows name, phone, email and role by default", () => {
     render(
       <MemberDetailTabs
         member={member}
@@ -63,6 +64,7 @@ describe("MemberDetailTabs", () => {
     expect(screen.getByTestId("detail-profile")).toBeInTheDocument();
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("0900000000")).toBeInTheDocument();
+    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
     expect(screen.getAllByText("Member").length).toBeGreaterThanOrEqual(1);
   });
 

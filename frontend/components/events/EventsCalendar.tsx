@@ -271,12 +271,23 @@ export function EventsCalendar({
                         }
                       }}
                       className={cn(
-                        "text-[10px] leading-tight px-1.5 py-0.5 rounded-md text-left truncate transition-colors",
+                        "flex items-center gap-1 text-[10px] leading-tight px-1.5 py-0.5 rounded-md text-left truncate transition-colors",
                         statusChipClass(ev.status),
                       )}
-                      title={ev.title}
+                      title={`${ev.title} · ${ev.vote_count} ${t("events.detail.voters")}`}
                     >
-                      {ev.title}
+                      <span className="hidden min-w-0 flex-1 truncate sm:inline">
+                        {ev.title}
+                      </span>
+                      <span
+                        className="min-w-0 flex-1 truncate sm:hidden"
+                        aria-hidden="true"
+                      >
+                        ●
+                      </span>
+                      <span className="shrink-0 tabular-nums opacity-70">
+                        {ev.vote_count}
+                      </span>
                     </span>
                   ))}
                   {overflow > 0 && (

@@ -108,6 +108,7 @@ class TenantService:
             user_id=user_id,
             name=user.name,
             phone=user.phone,
+            email=user.email,
             balance=0,
             role="owner",
         )

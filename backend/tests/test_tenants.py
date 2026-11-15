@@ -290,6 +290,52 @@ async def test_update_tenant_endpoint(async_client: AsyncClient, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_owner_member_detail_includes_account_email(
+    async_client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    """Creating a tenant must copy the owner's account email onto the member row."""
+    body = await register_user_via_api(
+        async_client,
+        email="owner-email-detail@example.com",
+        name="Owner Email",
+        password="SecurePass123!",  # pragma: allowlist secret
+        monkeypatch=monkeypatch,
+    )
+    headers = {"Authorization": f"Bearer {body['token']}"}
+
+    created = await async_client.post(
+        "/api/tenants", headers=headers, json={"name": "Email Detail Club"}
+    )
+    assert created.status_code == 201, created.text
+    tenant_id = created.json()["id"]
+
+    me = await async_client.get(
+        f"/api/tenants/{tenant_id}/members/me", headers=headers
+    )
+    assert me.status_code == 200, me.text
+    member_id = me.json()["id"]
+
+    detail = await async_client.get(
+        f"/api/tenants/{tenant_id}/members/{member_id}", headers=headers
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["email"] == "owner-email-detail@example.com"
+
+    # Existing rows created before the copy fix may have no member email;
+    # the detail endpoint must fall back to the linked account's email.
+    owner_row = await db_session.get(TenantMember, uuid.UUID(member_id))
+    assert owner_row is not None
+    owner_row.email = None
+    await db_session.flush()
+
+    fallback = await async_client.get(
+        f"/api/tenants/{tenant_id}/members/{member_id}", headers=headers
+    )
+    assert fallback.status_code == 200, fallback.text
+    assert fallback.json()["email"] == "owner-email-detail@example.com"
+
+
+@pytest.mark.asyncio
 async def test_join_tenant_with_pin(db_session: AsyncSession, monkeypatch):
     """Users must supply correct PIN if required by tenant."""
     user_repo = SQLAlchemyRepository(User, db_session)

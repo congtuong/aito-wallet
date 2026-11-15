@@ -115,6 +115,7 @@ class TestEventLifecycle:
         assert data["status"] == "open"
         assert data["vote_count"] == 0
         assert data["is_joined"] is False
+        assert data["created_by_member_id"] == str(admin_member.id)
         assert data["created_by_name"] == admin_member.name
 
     async def test_list_events_paginates(
@@ -323,6 +324,81 @@ class TestEventLifecycle:
         # 3 voters, host paid. Host's own share does not become a transfer → 2 transfers.
         assert len(transfers) == 2
         assert sum(t.amount for t in transfers) == 200000
+
+    async def test_convert_with_line_items_uses_normal_cash_out_shape(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        """The event sheet submits ordinary line items, including zero shares."""
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=4)
+        host_headers = auth_headers_for(host)
+        headers_list = [auth_headers_for(m) for m in members]
+
+        create = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=host_headers,
+            json={"title": "Line-item event"},
+        )
+        assert create.status_code == 201, create.text
+        event_id = create.json()["id"]
+        for h in headers_list:
+            assert (
+                await client.post(
+                    f"/api/tenants/{tenant_id}/events/{event_id}/vote", headers=h
+                )
+            ).status_code == 201
+        assert (
+            await client.post(
+                f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
+                headers=host_headers,
+            )
+        ).status_code == 200
+
+        participant_ids = [str(m.id) for m in members]
+        custom = {
+            participant_ids[0]: 100000,
+            participant_ids[1]: 200000,
+            participant_ids[2]: 0,
+            participant_ids[3]: 0,
+        }
+        resp = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/convert",
+            headers=host_headers,
+            json={
+                "paid_by_member_id": str(host.id),
+                "title": "Court + shuttles",
+                "category": "booking",
+                "line_items": [
+                    {
+                        "description": "Court + shuttles",
+                        "quantity": 1,
+                        "unit_price": 300000,
+                        "discount_amount": 0,
+                        "split_type": "custom",
+                        "participant_ids": participant_ids,
+                        "custom_amounts": custom,
+                    }
+                ],
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        cash_out_id = resp.json()["cash_out_id"]
+
+        detail = await client.get(
+            f"/api/tenants/{tenant_id}/cash-outs/{cash_out_id}",
+            headers=host_headers,
+        )
+        assert detail.status_code == 200, detail.text
+        cash_out = detail.json()
+        assert cash_out["total_amount"] == 300000
+        assert cash_out["paid_by"] == str(host.id)
+        assert len(cash_out["line_items"]) == 1
+        shares = {
+            split["member_id"]: split["share_amount"]
+            for split in cash_out["line_items"][0]["splits"]
+        }
+        assert shares[participant_ids[2]] == 0
+        assert shares[participant_ids[3]] == 0
+        assert sum(shares.values()) == 300000
 
     async def test_convert_with_host_pays_all(
         self, client: AsyncClient, db_session: AsyncSession

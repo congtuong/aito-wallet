@@ -1,10 +1,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.database import get_db
 from courtpay.models.cash_out import CashOut
+from courtpay.models.event import Event
 from courtpay.schemas.cash_out import (
     CashOutCreate,
     CashOutMemberShareResponse,
@@ -158,7 +160,7 @@ async def get_cash_out(
     """Get a cash out by ID."""
     service = _service(session)
     cash_out = await service.get_with_participants(cash_out_id)
-    _ensure_cash_out_visible(cash_out, current_member, tenant_id)
+    await _ensure_cash_out_visible(cash_out, current_member, tenant_id, session)
     return CashOutResponse.model_validate(cash_out)
 
 
@@ -348,7 +350,7 @@ async def get_cash_out_participants(
     """Get derived member shares for a cash out."""
     service = _service(session)
     cash_out = await service.get_with_participants(cash_out_id)
-    _ensure_cash_out_visible(cash_out, current_member, tenant_id)
+    await _ensure_cash_out_visible(cash_out, current_member, tenant_id, session)
     return [
         CashOutMemberShareResponse(**share)
         for share in service.get_member_shares(cash_out)
@@ -366,15 +368,25 @@ def _ensure_cash_out_in_tenant(cash_out: CashOut | None, tenant_id: uuid.UUID) -
         )
 
 
-def _ensure_cash_out_visible(
-    cash_out: CashOut, member: TenantMember, tenant_id: uuid.UUID
+async def _ensure_cash_out_visible(
+    cash_out: CashOut,
+    member: TenantMember,
+    tenant_id: uuid.UUID,
+    session: AsyncSession,
 ) -> None:
-    """Tenant + participant check for a single-cash-out read."""
+    """Tenant + participant (or linked-event host) check for a single read."""
     _ensure_cash_out_in_tenant(cash_out, tenant_id)
-    if not CashOutService.can_view(cash_out, member):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
-        )
+    if CashOutService.can_view(cash_out, member):
+        return
+    host_stmt = select(Event.id).where(
+        Event.cash_out_id == cash_out.id,
+        Event.created_by_member_id == member.id,
+    )
+    if (await session.execute(host_stmt)).scalar_one_or_none() is not None:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="Cash out not found"
+    )
 
 
 def _build_cash_out_update_kwargs(data: CashOutUpdate) -> dict:

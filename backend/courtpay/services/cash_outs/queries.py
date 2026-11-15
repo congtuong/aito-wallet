@@ -7,6 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 from courtpay.shared.roles import is_staff
 from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay.models.event import Event
 from courtpay.models.tenant_member import TenantMember
 
 
@@ -121,7 +122,7 @@ class CashOutQueriesMixin:
 
     async def check_can_edit(self, cash_out: CashOut, member_id: uuid.UUID) -> None:
         """Check if a member is authorized to edit a cash out."""
-        if cash_out.paid_by == member_id:
+        if cash_out.paid_by == member_id or cash_out.created_by == member_id:
             return
 
         stmt = select(TenantMember).where(
@@ -133,6 +134,13 @@ class CashOutQueriesMixin:
 
         if not member:
             raise ValueError("Member not found")
+
+        host_stmt = select(Event.id).where(
+            Event.cash_out_id == cash_out.id,
+            Event.created_by_member_id == member_id,
+        )
+        if (await self.session.execute(host_stmt)).scalar_one_or_none() is not None:
+            return
 
         if not is_staff(member.role):
             raise ValueError(

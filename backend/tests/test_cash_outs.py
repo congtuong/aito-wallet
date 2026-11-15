@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut, CashOutLineSplit
+from courtpay.models.event import Event
 from courtpay.models.transfer import Transfer
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
@@ -1178,6 +1179,88 @@ class TestCashOutService:
 
         # John (who paid) should be able to edit
         await service.check_can_edit(cash_out, john.id)
+
+    async def test_creator_can_edit_cash_out_without_being_payer(
+        self, db_session: AsyncSession
+    ):
+        """The member who created the invoice can edit it even if someone else paid."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        creator = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Creator", balance=0
+        )
+        payer = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Payer", balance=0
+        )
+        db_session.add_all([creator, payer])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=creator.id,
+            paid_by=payer.id,
+            title="Creator-owned invoice",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [creator.id, payer.id],
+                }
+            ],
+        )
+
+        await service.check_can_edit(cash_out, creator.id)
+
+    async def test_event_host_can_edit_converted_invoice(
+        self, db_session: AsyncSession
+    ):
+        """The linked event host can edit the invoice even when another person created it."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        host = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Host", balance=0
+        )
+        creator = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Creator", balance=0
+        )
+        db_session.add_all([host, creator])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=creator.id,
+            paid_by=creator.id,
+            title="Event invoice",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [creator.id],
+                }
+            ],
+        )
+        db_session.add(
+            Event(
+                tenant_id=tenant.id,
+                title="Linked event",
+                status="converted",
+                created_by_member_id=host.id,
+                cash_out_id=cash_out.id,
+            )
+        )
+        await db_session.flush()
+
+        await service.check_can_edit(cash_out, host.id)
 
     async def test_non_owner_non_admin_cannot_edit_cash_out(
         self, db_session: AsyncSession

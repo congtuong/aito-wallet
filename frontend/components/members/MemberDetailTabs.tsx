@@ -79,6 +79,12 @@ export function MemberDetailTabs({
                 <dt className="text-muted-foreground">Phone</dt>
                 <dd>{member.phone || "—"}</dd>
               </div>
+              <div className="space-y-1 md:col-span-2">
+                <dt className="text-muted-foreground">
+                  {t("members.form.email")}
+                </dt>
+                <dd className="break-all">{member.email || "—"}</dd>
+              </div>
               <div className="space-y-1">
                 <dt className="text-muted-foreground">Role</dt>
                 <dd>

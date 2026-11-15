@@ -2,15 +2,17 @@
 
 import { EventMetaCard } from "./EventMetaCard";
 import { EventFormFields } from "./EventFormFields";
+import { EventInvoiceCard } from "./EventInvoiceCard";
 import { EventVoterBreakdown } from "./EventVoterBreakdown";
+import { cn } from "@/components/parts/helpers/utils";
 import type { EventDetailResponse } from "@/components/events/types/event";
+import type { MemberResponse } from "@/components/members/types/member";
 import type { EventFormState } from "./event-modal-types";
 
 interface EventModalFormBodyProps {
   mode: "create" | "view";
   event: EventDetailResponse | null;
   editing: boolean;
-  isOpen: boolean;
   tenantId: string;
   intlLocale: string;
   form: EventFormState;
@@ -21,6 +23,10 @@ interface EventModalFormBodyProps {
   yesVoters: { id: string; name: string }[];
   noVoters: { id: string; name: string }[];
   pendingMembers: { id: string; name: string }[];
+  currentMember: Pick<MemberResponse, "id" | "name" | "role"> | null;
+  members: MemberResponse[];
+  onChanged: () => void;
+  onOpenExpense?: (cashOutId: string) => void;
   t: (k: string) => string;
 }
 
@@ -29,7 +35,6 @@ export function EventModalFormBody({
   mode,
   event,
   editing,
-  isOpen,
   tenantId,
   intlLocale,
   form,
@@ -40,20 +45,49 @@ export function EventModalFormBody({
   yesVoters,
   noVoters,
   pendingMembers,
+  currentMember,
+  members,
+  onChanged,
+  onOpenExpense,
   t,
 }: EventModalFormBodyProps) {
+  const isDetail = mode === "view" && Boolean(event) && !editing;
   return (
     <div className="flex-1 overflow-y-auto p-5 lg:p-6">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-5",
+          !isDetail && "lg:grid-cols-3",
+        )}
+      >
         {/* Left column — meta (view) or form (create/edit) */}
-        <div className="lg:col-span-2 space-y-5">
+        <div
+          className={cn(
+            "min-w-0 space-y-5",
+            !isDetail && "lg:col-span-2",
+          )}
+        >
           {mode === "view" && event && !editing ? (
-            <EventMetaCard
-              ev={event}
-              tenantId={tenantId}
-              intlLocale={intlLocale}
-              t={t}
-            />
+            <>
+              <EventMetaCard
+                ev={event}
+                intlLocale={intlLocale}
+                t={t}
+              />
+              {event.cash_out_id && (
+                <EventInvoiceCard
+                  tenantId={tenantId}
+                  cashOutId={event.cash_out_id}
+                  currentMemberId={currentMember?.id}
+                  currentMemberRole={currentMember?.role}
+                  eventHostId={event.created_by_member_id}
+                  members={members}
+                  onOpenExpense={onOpenExpense}
+                  onChanged={onChanged}
+                  t={t}
+                />
+              )}
+            </>
           ) : (
             <EventFormFields
               form={form}
@@ -67,8 +101,13 @@ export function EventModalFormBody({
         </div>
 
         {/* Right column — voter breakdown (view) or guidance (create/edit) */}
-        <div className="lg:col-span-1 space-y-5">
-          {mode === "view" && event && !editing && isOpen ? (
+        <div
+          className={cn(
+            "min-w-0 space-y-5",
+            !isDetail && "lg:col-span-1",
+          )}
+        >
+          {mode === "view" && event && !editing ? (
             <EventVoterBreakdown
               yesVoters={yesVoters}
               noVoters={noVoters}

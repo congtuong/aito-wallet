@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { EventsCalendar } from "@/components/events/EventsCalendar";
 import { DayPanel } from "@/components/events/DayPanel";
 import { EventModal } from "@/components/events/EventModal";
-import { ConvertEventDialog } from "@/components/events/ConvertEventDialog";
+import { EventConvertSheet } from "@/components/events/EventConvertSheet";
 import { SubscribeIcalDialog } from "@/components/events/SubscribeIcalDialog";
 import { Button } from "@/components/members/ui/button";
 import { useEventsByMonth } from "@/lib/hooks/use-events-by-month";
@@ -206,6 +206,18 @@ export default function CalendarPage({
     setModalSourceDate(null);
   }, []);
 
+  const refreshModalEvent = useCallback(async () => {
+    const id = modalEvent?.id;
+    if (!id) return;
+    try {
+      const detail = await eventApi.get(tenantId, id);
+      setModalEvent(detail);
+    } catch (err) {
+      console.error(err);
+      toast.error(t("events.modal.loadFailed"));
+    }
+  }, [tenantId, modalEvent?.id, t]);
+
   const backFromModal = useCallback(() => {
     // Restore the day panel the user came from, then drop the modal.
     if (modalSourceDate) setSelectedDate(modalSourceDate);
@@ -216,10 +228,11 @@ export default function CalendarPage({
     setModalSourceDate(null);
   }, [modalSourceDate]);
 
-  const handleRequestConvert = (eventId: string) => {
-    if (!modalEvent || modalEvent.id !== eventId) return;
-    setConvertEvent(modalEvent);
+  const handleRequestConvert = (detail: EventDetailResponse) => {
+    setConvertEvent(detail);
     setConvertOpen(true);
+    setModalMode(null);
+    setModalEvent(null);
   };
 
   const toggleStatus = (key: StatusKey) => {
@@ -350,6 +363,7 @@ export default function CalendarPage({
         memberLookup={memberLookup}
         locale={locale}
         onChanged={refresh}
+        onRefreshEvent={refreshModalEvent}
         onClose={closeModal}
         onBack={modalSourceDate ? backFromModal : undefined}
         onRequestConvert={handleRequestConvert}
@@ -362,18 +376,18 @@ export default function CalendarPage({
       )}
 
       {convertEvent && (
-        <ConvertEventDialog
+        <EventConvertSheet
           open={convertOpen}
-          onOpenChange={setConvertOpen}
+          onOpenChange={(open) => {
+            setConvertOpen(open);
+            if (!open) setConvertEvent(null);
+          }}
           tenantId={tenantId}
-          eventId={convertEvent.id}
-          voters={convertEvent.votes}
-          memberLookup={memberLookup}
+          event={convertEvent}
+          members={members.items}
           onSuccess={() => {
             setConvertOpen(false);
             setConvertEvent(null);
-            setModalMode(null);
-            setModalEvent(null);
             refresh();
           }}
         />

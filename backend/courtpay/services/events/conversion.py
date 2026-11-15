@@ -45,6 +45,7 @@ async def _build_event_detail(
         status=event.status,
         vote_count=len(event.votes),
         is_joined=is_joined,
+        created_by_member_id=event.created_by_member_id,
         created_by_name=created_by_name,
         created_at=event.created_at,
         description=event.description,
@@ -266,39 +267,55 @@ async def convert_to_cash_out(
     """
     event = await _load_convertible_event(db, event_id, requester_member)
 
-    # Only an affirmative RSVP puts a member in the expense. A "no" is a
-    # decline, not an attendance: charging it would bill people who said
-    # they are not coming.
-    attendee_ids = sorted(
-        {
-            vote.voter_member_id
-            for vote in event.votes
-            if (vote.vote_kind or "yes") == "yes"
-        }
-    )
-    if payload.split_type != "host_pays_all" and not attendee_ids:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No attending members — cannot convert with non-host split",
-        )
-
     await _validate_paid_by_member(db, event, payload)
-    _validate_split_math(payload, attendee_ids)
 
-    (
-        participant_ids,
-        line_split_type,
-        custom_amounts,
-        percentages,
-    ) = _resolve_split_parameters(payload, attendee_ids)
+    if payload.line_items is not None:
+        # The event sheet reuses the normal cash-out editor. Its line items
+        # are already validated by the CashOut service, including tenant
+        # membership, split math and discounts.
+        line_items_data = [item.model_dump() for item in payload.line_items]
+        if not line_items_data:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="At least one line item is required",
+            )
+    else:
+        # Legacy single-line path: only affirmative RSVPs are billed. A "no"
+        # is a decline, not an attendance.
+        attendee_ids = sorted(
+            {
+                vote.voter_member_id
+                for vote in event.votes
+                if (vote.vote_kind or "yes") == "yes"
+            }
+        )
+        if payload.split_type != "host_pays_all" and not attendee_ids:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No attending members — cannot convert with non-host split",
+            )
+        if payload.total_amount is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="total_amount is required without line_items",
+            )
 
-    line_items_data = _build_line_items_data(
-        payload,
-        participant_ids,
-        line_split_type,
-        custom_amounts,
-        percentages,
-    )
+        _validate_split_math(payload, attendee_ids)
+
+        (
+            participant_ids,
+            line_split_type,
+            custom_amounts,
+            percentages,
+        ) = _resolve_split_parameters(payload, attendee_ids)
+
+        line_items_data = _build_line_items_data(
+            payload,
+            participant_ids,
+            line_split_type,
+            custom_amounts,
+            percentages,
+        )
 
     cash_out_service = new_cash_out_service(db)
     cash_out = await cash_out_service.create(
@@ -309,6 +326,7 @@ async def convert_to_cash_out(
         category=payload.category,
         line_items_data=line_items_data,
         notes=payload.notes,
+        discount_amount=payload.discount_amount,
     )
 
     event.cash_out_id = cash_out.id

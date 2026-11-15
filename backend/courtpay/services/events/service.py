@@ -209,6 +209,7 @@ class EventService:
             status=event.status,
             vote_count=len(event.votes),
             is_joined=is_joined,
+            created_by_member_id=event.created_by_member_id,
             created_by_name=created_by_name,
             created_at=event.created_at,
             description=event.description,
@@ -236,6 +237,7 @@ class EventService:
             status=event.status,
             vote_count=vote_count,
             is_joined=is_joined,
+            created_by_member_id=event.created_by_member_id,
             created_by_name=created_by_name,
             created_at=event.created_at,
         )

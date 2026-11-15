@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/members/ui/button";
-import { Pencil } from "lucide-react";
-
+import { toast } from "sonner";
 import { SidePanel } from "@/components/members/ui/side-panel";
+import { useDelayedUnmount } from "@/components/events/hooks/use-delayed-unmount";
+import type { AppLocale } from "@/lib/i18n";
+import { isStaffRole } from "@/lib/helpers/roles";
 import { eventApi } from "@/components/events/api/event";
 import { toIntlLocale } from "@/lib/i18n";
 import { useLocale } from "@/components/members/context/locale-context";
-import { useDelayedUnmount } from "@/components/events/hooks/use-delayed-unmount";
-import type { AppLocale } from "@/lib/i18n";
 import type {
   EventDetailResponse,
   EventListResponse,
@@ -49,14 +48,18 @@ interface Props {
   event: EventDetailResponse | null;
   prefillDate?: Date | null;
   prefillEnd?: Date | null;
-  currentMember: MemberResponse | null;
+  currentMember: Pick<MemberResponse, "id" | "name" | "role"> | null;
   memberLookup?: Record<string, MemberResponse>;
+  /** False for PIN-only ghosts who cannot call the authenticated RSVP route. */
+  canRsvp?: boolean;
+  onOpenExpense?: (cashOutId: string) => void;
   locale: AppLocale;
   onChanged: () => void;
+  onRefreshEvent: () => Promise<void>;
   onClose: () => void;
   /** Optional back action — restores the day panel the user came from. */
   onBack?: () => void;
-  onRequestConvert: (eventId: string) => void;
+  onRequestConvert: (event: EventDetailResponse) => void;
 }
 
 export function EventModal({
@@ -68,8 +71,11 @@ export function EventModal({
   prefillEnd,
   currentMember,
   memberLookup,
+  canRsvp = true,
+  onOpenExpense,
   locale,
   onChanged,
+  onRefreshEvent,
   onClose,
   onBack,
   onRequestConvert,
@@ -130,21 +136,23 @@ export function EventModal({
     };
   }, [open, mode, tenantId, eventId]);
 
-  // Permission gates
+  // Permission gates. The creator id is authoritative; the name fallback
+  // keeps older cached detail payloads usable during a rolling deploy.
   const isHost = !!(
     event &&
     currentMember &&
-    event.created_by_name === currentMember.name
+    (event.created_by_member_id === currentMember.id ||
+      (!event.created_by_member_id &&
+        event.created_by_name === currentMember.name))
   );
   const isAdmin = !!(
-    currentMember &&
-    (currentMember.role === "admin" ||
-      currentMember.role === "owner" ||
-      currentMember.role === "tenant_admin")
+    currentMember && isStaffRole(currentMember.role)
   );
   const canManage = isHost || isAdmin;
   const isOpen = event?.status === "open";
-  const isVotingClosed = event?.status === "voting_closed";
+  const isConverted = event?.status === "converted";
+  const canCreateExpense =
+    event?.status === "open" || event?.status === "voting_closed";
 
   const keepMounted = useDelayedUnmount(open);
   if (!keepMounted) return null;
@@ -158,6 +166,7 @@ export function EventModal({
     currentMemberId: currentMember?.id,
     t,
     onChanged,
+    onRefreshEvent,
     onClose,
     setError,
     setSubmitting,
@@ -176,6 +185,25 @@ export function EventModal({
     await closeEventVoting(actionDeps);
   };
 
+  const handleCreateExpense = async () => {
+    if (!event) return;
+    if (isOpen && !window.confirm(t("events.detail.convertConfirm"))) return;
+    setActing(true);
+    try {
+      const latest = isOpen
+        ? await eventApi.closeVoting(tenantId, event.id)
+        : await eventApi.get(tenantId, event.id);
+      await onRefreshEvent();
+      onChanged();
+      setActing(false);
+      onRequestConvert(latest);
+    } catch (err) {
+      console.error(err);
+      toast.error(t("events.modal.actionFailed"));
+      setActing(false);
+    }
+  };
+
   const handleCastVote = async (voteKind: "yes" | "no") => {
     await castEventVote(actionDeps, voteKind);
   };
@@ -188,8 +216,11 @@ export function EventModal({
 
   let pendingMembers: Array<{ id: string; name: string }> = [];
   if (roster.length > 0) {
+    const votedMemberIds = new Set(
+      (event?.votes ?? []).map((v) => v.voter_member_id),
+    );
     pendingMembers = roster
-      .filter((r) => r.vote_kind === null)
+      .filter((r) => !votedMemberIds.has(r.member_id))
       .map((r) => ({ id: r.member_id, name: r.name }));
   } else if (memberLookup) {
     const votedMemberIds = new Set(
@@ -227,27 +258,13 @@ export function EventModal({
       ariaLabel={titleText}
       className="overflow-hidden"
     >
-      <div className="flex flex-col h-full max-h-screen">
+      <div className="flex min-h-0 flex-1 flex-col">
         <EventModalHero
           eyebrow={eyebrow}
           title={titleText}
           status={showStatusInHero}
           onBack={onBack}
           backLabel={t("common.goBack")}
-          rightSlot={
-            mode === "view" && !editing && event && canManage ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                {t("events.modal.edit")}
-              </Button>
-            ) : undefined
-          }
         />
 
         <form
@@ -258,7 +275,6 @@ export function EventModal({
             mode={mode}
             event={event}
             editing={editing}
-            isOpen={isOpen}
             tenantId={tenantId}
             intlLocale={intlLocale}
             form={form}
@@ -275,6 +291,10 @@ export function EventModal({
               name: v.voter_name_snapshot,
             }))}
             pendingMembers={pendingMembers}
+            currentMember={currentMember}
+            members={memberLookup ? Object.values(memberLookup) : []}
+            onChanged={onChanged}
+            onOpenExpense={onOpenExpense}
             t={t}
           />
 
@@ -285,13 +305,15 @@ export function EventModal({
             submitting={submitting}
             isMutating={isMutating}
             isOpen={isOpen}
-            isVotingClosed={isVotingClosed}
+            isConverted={isConverted}
             canManage={canManage}
+            canCreateExpense={canCreateExpense}
+            canRsvp={canRsvp}
             acting={acting}
             myVote={myVote}
             onVote={handleCastVote}
             onCloseVoting={handleCloseVoting}
-            onConvert={(eventId) => onRequestConvert(eventId)}
+            onConvert={handleCreateExpense}
             onEdit={() => setEditing(true)}
             onDelete={handleDelete}
             onCancelEdit={() => setEditing(false)}

@@ -16,6 +16,7 @@ export interface EventModalActionDeps {
   currentMemberId?: string;
   t: EventTranslator;
   onChanged: () => void;
+  onRefreshEvent: () => Promise<void>;
   onClose: () => void;
   setError: (error: string | null) => void;
   setSubmitting: (submitting: boolean) => void;
@@ -111,9 +112,9 @@ export async function closeEventVoting(
   deps.setActing(true);
   try {
     await eventApi.closeVoting(tenantId, event.id);
-    toast.success(t("events.detail.closeSuccess"));
+    await deps.onRefreshEvent();
     deps.onChanged();
-    deps.onClose();
+    toast.success(t("events.detail.closeSuccess"));
   } catch (err) {
     console.error(err);
     toast.error(t("events.modal.actionFailed"));
@@ -141,6 +142,7 @@ export async function castEventVote(
     toast.success(
       voteKind === "yes" ? t("events.vote.joined") : t("events.vote.declined"),
     );
+    await deps.onRefreshEvent();
     deps.onChanged();
   } catch (err) {
     console.error(err);

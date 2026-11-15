@@ -29,9 +29,19 @@ import {
   validateCashOutForm,
 } from "./cash-out/parts/cash-out-form-submit";
 
+interface CashOutFormPrefill {
+  title?: string;
+  category?: CashOutCategory;
+  paid_by?: string;
+  discount_amount?: number;
+  line_items?: CashOutLineItemCreate[];
+  notes?: string;
+}
+
 interface CashOutFormProps {
   tenantId: string;
   initialData?: CashOutResponse;
+  prefill?: CashOutFormPrefill;
   members?: MemberResponse[];
   onSubmit: (data: CashOutCreate | CashOutUpdate) => Promise<void>;
   onCancel: () => void;
@@ -41,6 +51,7 @@ interface CashOutFormProps {
 export function CashOutForm({
   tenantId,
   initialData,
+  prefill,
   members: initialMembers,
   onSubmit,
   onCancel,
@@ -54,16 +65,26 @@ export function CashOutForm({
   const effectiveSubmitLabel = submitLabel || (initialData ? t("cashOut.form.submitUpdate") : t("cashOut.form.submitCreate"));
 
   // Form state
-  const [title, setTitle] = useState(initialData?.title || "");
+  const [title, setTitle] = useState(
+    initialData?.title ?? prefill?.title ?? "",
+  );
   const [category, setCategory] = useState<CashOutCategory>(
-    (initialData?.category as CashOutCategory) || "booking"
+    (initialData?.category as CashOutCategory) ??
+      prefill?.category ??
+      "booking"
   );
   const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>(
-    initialData?.line_items.map(createLineItemFromResponse) || [createEmptyLineItem()]
+    initialData?.line_items.map(createLineItemFromResponse) ??
+      prefill?.line_items ??
+      [createEmptyLineItem()]
   );
-  const [paidById, setPaidById] = useState(initialData?.paid_by || "");
-  const [discountAmount, setDiscountAmount] = useState(initialData?.discount_amount || 0);
-  const [notes, setNotes] = useState(initialData?.notes || "");
+  const [paidById, setPaidById] = useState(
+    initialData?.paid_by ?? prefill?.paid_by ?? "",
+  );
+  const [discountAmount, setDiscountAmount] = useState(
+    initialData?.discount_amount ?? prefill?.discount_amount ?? 0,
+  );
+  const [notes, setNotes] = useState(initialData?.notes ?? prefill?.notes ?? "");
 
   const [paidByError, setPaidByError] = useState<string | null>(null);
   const [discountError, setDiscountError] = useState<string | null>(null);

@@ -33,7 +33,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.config import settings
-from courtpay.models.agents import TelegramLink
 from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
@@ -653,18 +652,19 @@ class TelegramDispatcher(ExternalMemberDispatcher):
 
     async def prepare(self, notification: Notification) -> "TelegramTarget":
         member = await super().prepare(notification)
-        link_stmt = select(TelegramLink).where(TelegramLink.user_id == member.user_id)
-        link = (await self.session.execute(link_stmt)).scalar_one_or_none()
+        # A user may have several Telegram links (one Telegram account each).
+        # Resolve to one private chat instead of treating the set as one row.
+        from courtpay.services.notifications.preferences import (
+            resolve_private_telegram_link,
+        )
+
+        link = await resolve_private_telegram_link(self.session, member.user_id)
         if not link or not link.telegram_chat_id:
-            raise RuntimeError(f"user {member.user_id} has no telegram link")
-        chat_id = str(link.telegram_chat_id)
-        # Group ids are negative. A link stored from a group chat would put
-        # this member's debt messages in front of the whole group; refuse it
-        # and let the member relink in a private chat.
-        if chat_id.startswith("-"):
             raise RuntimeError(
-                f"telegram link for user {member.user_id} points at a group chat"
+                f"user {member.user_id} has no private telegram link; "
+                "group chat links are not used"
             )
+        chat_id = str(link.telegram_chat_id)
         return TelegramTarget(
             chat_id=chat_id,
             member_name=member.name,

@@ -10,10 +10,12 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from courtpay.models.agents import TelegramLink
 from courtpay.models.bank_config import BankConfig
 from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.cash_outs.service import CashOutService
+from courtpay.services.notifications.dispatchers import TelegramDispatcher
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.services.notifications.worker import _process_one
 from tests.support import link_member_account, reachable_channels
@@ -142,6 +144,79 @@ async def test_disabled_email_is_not_enqueued(db_session):
 
     assert "email" not in notif.delivery_status
     assert "telegram" in notif.delivery_status
+
+
+@pytest.mark.asyncio
+async def test_two_telegram_links_do_not_abort_create_or_close(db_session):
+    """A user may link more than one Telegram account.
+
+    The old lookup used ``scalar_one_or_none()`` on ``user_id``; a second link
+    raised ``MultipleResultsFound`` inside ``enqueue`` and rolled back the whole
+    expense transaction. The business row and its mandatory in-app
+    notification must both survive.
+    """
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    payer_user, _payer = await link_member_account(
+        db_session, tenant_id=tenant_id, member_id=paid_by, name="Payer"
+    )
+    db_session.add(
+        TelegramLink(
+            user_id=payer_user.id,
+            telegram_chat_id="999",
+            telegram_user_id="second-telegram-account",
+        )
+    )
+    await _bare_member(db_session, tenant_id, debtor, "Debtor")
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    with reachable_channels():
+        cash_out = await service.create(
+            tenant_id=tenant_id,
+            created_by=paid_by,
+            paid_by=paid_by,
+            title="Court booking",
+            category="court",
+            line_items_data=[
+                {
+                    "description": "Court 1",
+                    "quantity": 1,
+                    "unit_price": 100000,
+                    "discount_amount": 0,
+                    "participant_ids": [paid_by, debtor],
+                }
+            ],
+        )
+        await _close_cash_out(service, cash_out)
+
+    created = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.tenant_id == tenant_id,
+                Notification.member_id == paid_by,
+                Notification.type == "cash_out_created",
+            )
+        )
+    ).scalar_one()
+    assert "in_app" in created.delivery_status
+    assert "telegram" in created.delivery_status
+
+    with reachable_channels():
+        target = await TelegramDispatcher(db_session).prepare(created)
+    assert target.chat_id in {"123456", "999"}
+
+    closed = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.tenant_id == tenant_id,
+                Notification.member_id == debtor,
+                Notification.type == "cash_out_closed",
+            )
+        )
+    ).scalar_one()
+    assert "in_app" in closed.delivery_status
 
 
 # --- worker re-check ---------------------------------------------------------

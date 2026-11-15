@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.config import settings
@@ -52,17 +52,42 @@ class ChannelPreferences:
         )
 
 
-def _telegram_chat_is_private(link: TelegramLink | None) -> bool:
-    """A group chat id starts with ``-``; personal debt messages stay private."""
-    if link is None or not link.telegram_chat_id:
-        return False
-    return not str(link.telegram_chat_id).startswith("-")
+def _private_chat_conditions(user_id: uuid.UUID) -> tuple:
+    """Predicates for a private Telegram DM.
+
+    A group chat id starts with ``-``; personal debt messages must never be
+    sent to a group. There may be several links per user (one Telegram account
+    each), so every caller must treat the set as a set, never as one row.
+    """
+    return (
+        TelegramLink.user_id == user_id,
+        TelegramLink.telegram_chat_id.isnot(None),
+        TelegramLink.telegram_chat_id != "",
+        TelegramLink.telegram_chat_id.notlike("-%"),
+    )
 
 
-async def _telegram_link(
+async def has_private_telegram_link(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether any of this user's links points at a private chat.
+
+    ``EXISTS`` cannot raise ``MultipleResultsFound``: a second Telegram
+    account must not abort the business transaction that enqueues a
+    notification.
+    """
+    stmt = select(exists().where(*_private_chat_conditions(user_id)))
+    return bool((await session.execute(stmt)).scalar())
+
+
+async def resolve_private_telegram_link(
     session: AsyncSession, user_id: uuid.UUID
 ) -> TelegramLink | None:
-    stmt = select(TelegramLink).where(TelegramLink.user_id == user_id)
+    """Pick one private link deterministically for the dispatcher."""
+    stmt = (
+        select(TelegramLink)
+        .where(*_private_chat_conditions(user_id))
+        .order_by(TelegramLink.created_at.asc(), TelegramLink.id.asc())
+        .limit(1)
+    )
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
@@ -70,12 +95,11 @@ async def load_user_preferences(
     session: AsyncSession, user: User
 ) -> ChannelPreferences:
     """Resolve a linked account's channel policy."""
-    link = await _telegram_link(session, user.id)
     return ChannelPreferences(
         has_user=True,
         telegram=bool(user.notify_telegram),
         email=bool(user.notify_email),
-        telegram_linked=_telegram_chat_is_private(link),
+        telegram_linked=await has_private_telegram_link(session, user.id),
         email_address=user.email,
     )
 

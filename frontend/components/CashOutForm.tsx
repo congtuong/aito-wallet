@@ -113,6 +113,11 @@ export function CashOutForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // This form can be rendered inside another form (the event sheet opens
+    // the invoice editor in a dialog). A native submit bubbles through the
+    // React tree even across a portal; without this the outer event form
+    // would also submit and close the sheet.
+    e.stopPropagation();
 
     const validation = validateCashOutForm({
       paidById,

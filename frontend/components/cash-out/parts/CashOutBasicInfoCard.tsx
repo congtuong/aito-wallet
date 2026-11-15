@@ -13,7 +13,6 @@ import { digitsOnly } from "@/components/forms/helpers/numeric-input";
 import { cn } from "@/components/parts/helpers/utils";
 import type React from "react";
 import type { CashOutCategory } from "@/lib/types/enums";
-import type { MemberResponse } from "@/components/members/types/member";
 import type { FormTranslator } from "@/components/forms/parts/form-translator";
 
 const CATEGORIES: CashOutCategory[] = [
@@ -35,7 +34,6 @@ interface CashOutBasicInfoCardProps {
   remainingAfterDiscount: number;
   paidByRef: React.RefObject<HTMLDivElement | null>;
   discountRef: React.RefObject<HTMLDivElement | null>;
-  members: MemberResponse[];
   onTitleChange: (value: string) => void;
   onCategoryChange: (value: CashOutCategory) => void;
   onPaidByChange: (value: string) => void;
@@ -55,7 +53,6 @@ export function CashOutBasicInfoCard({
   remainingAfterDiscount,
   paidByRef,
   discountRef,
-  members,
   onTitleChange,
   onCategoryChange,
   onPaidByChange,
@@ -105,7 +102,6 @@ export function CashOutBasicInfoCard({
             onChange={onPaidByChange}
             label={t("cashOut.form.paidBy") + " *"}
             error={paidByError ?? undefined}
-            members={members}
           />
         </div>
 

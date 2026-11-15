@@ -195,7 +195,6 @@ export function CashOutForm({
         remainingAfterDiscount={remainingAfterDiscount}
         paidByRef={paidByRef}
         discountRef={discountRef}
-        members={members}
         onTitleChange={setTitle}
         onCategoryChange={setCategory}
         onPaidByChange={(value) => {

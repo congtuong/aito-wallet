@@ -19,8 +19,6 @@ interface MemberSelectorProps {
   onChange: (memberId: string) => void
   label?: string
   error?: string
-  /** Roster already fetched by the parent form; avoids a duplicate request. */
-  members?: MemberResponse[]
 }
 
 export function MemberSelector({
@@ -29,17 +27,15 @@ export function MemberSelector({
   onChange,
   label,
   error,
-  members: initialMembers,
 }: MemberSelectorProps) {
   const { t } = useLocale()
-  const [members, setMembers] = useState<MemberResponse[]>(initialMembers ?? [])
-  const [isLoading, setIsLoading] = useState(!initialMembers)
+  const [members, setMembers] = useState<MemberResponse[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   // Ties the visible label to the select trigger so the control has an
   // accessible name instead of being announced as a bare combobox.
   const triggerId = useId()
 
   useEffect(() => {
-    if (initialMembers) return
     memberApi
       .listAll(tenantId, { archived: false })
       .then((data) => setMembers(data))
@@ -47,7 +43,7 @@ export function MemberSelector({
         // Handle error silently or show toast
       })
       .finally(() => setIsLoading(false))
-  }, [tenantId, initialMembers])
+  }, [tenantId])
 
   const placeholder = isLoading
     ? t('members.selector.loading')

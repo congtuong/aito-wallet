@@ -8,6 +8,7 @@ import {
   UserPlus,
   Settings,
   CalendarDays,
+  QrCode,
 } from "lucide-react";
 import {
   Card,
@@ -54,6 +55,13 @@ export function QuickActionsCard({ tenantId, isAdmin }: Props) {
             </p>
           </div>
         </button>
+
+        <ActionRow
+          icon={QrCode}
+          label={t("dashboard.myPosition.settleCta")}
+          hint={t("dashboard.actions.settleHint")}
+          href={`/t/${tenantId}/finance?tab=settle`}
+        />
 
         {isAdmin && (
           <ActionRow

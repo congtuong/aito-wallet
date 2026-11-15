@@ -25,6 +25,7 @@ export const dashboard: Dictionary = {
   'dashboard.actions.sendP2P': 'Send P2P',
   'dashboard.actions.directTransfer': 'Direct transfer',
   'dashboard.actions.createEvent': 'Create Event',
+  'dashboard.actions.settleHint': 'Clear debts with QR',
   'dashboard.actions.collectRsvps': 'Plan + collect RSVPs',
 
   // My Position

@@ -25,6 +25,7 @@ export const dashboard: Dictionary = {
   'dashboard.actions.sendP2P': 'Chuyển P2P',
   'dashboard.actions.directTransfer': 'Chuyển trực tiếp',
   'dashboard.actions.createEvent': 'Tạo sự kiện',
+  'dashboard.actions.settleHint': 'Tất toán bằng QR',
   'dashboard.actions.collectRsvps': 'Lên kế hoạch + nhận RSVP',
 
   // My Position

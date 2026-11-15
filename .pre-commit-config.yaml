@@ -58,7 +58,7 @@ repos:
     hooks:
       - id: eslint
         name: ESLint
-        entry: bash -c 'cd frontend && npx eslint --cache --quiet'
+        entry: bash -c 'cd frontend && npx eslint --cache --quiet "${@#frontend/}"' --
         language: system
         types: [file]
         files: ^frontend/.*\.(js|jsx|ts|tsx)$

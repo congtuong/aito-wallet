@@ -18,6 +18,7 @@ from courtpay.models.notification_action_token import NotificationActionToken
 from courtpay.services.notifications.actions import digest, tokens
 from courtpay.services.notifications.actions.specs import (
     ACTION_SPECS,
+    is_topup_review,
     target_for,
 )
 from courtpay.shared.time import now_naive_utc
@@ -25,13 +26,57 @@ from courtpay.shared.time import now_naive_utc
 logger = logging.getLogger(__name__)
 
 
+def _is_payer_info(notification: Notification) -> bool:
+    """A top-up row for the payer, who cannot decide it."""
+    metadata = notification.notif_metadata or {}
+    return is_topup_review(notification.type, metadata) and not metadata.get(
+        "can_decide"
+    )
+
+
+def _action_target(notification: Notification, specs) -> tuple | None:
+    target = target_for(notification.type, notification.notif_metadata)
+    if not specs or target is None:
+        return None
+    return target
+
+
+def _token_rows(
+    session: AsyncSession,
+    notification: Notification,
+    specs,
+    target_type: str,
+    target_id: uuid.UUID,
+    terms: str,
+) -> list[NotificationActionToken]:
+    rows = []
+    for spec in specs:
+        row = NotificationActionToken(
+            notification_id=notification.id,
+            member_id=notification.member_id,
+            tenant_id=notification.tenant_id,
+            action=spec.id,
+            target_type=target_type,
+            target_id=target_id,
+            terms_digest=terms,
+            expires_at=tokens.expires_at(),
+        )
+        session.add(row)
+        rows.append(row)
+    return rows
+
+
 async def mint_for(
     session: AsyncSession, notification: Notification
 ) -> list[NotificationActionToken]:
     """Create one row per action this notification carries."""
     specs = ACTION_SPECS.get(notification.type)
-    target = target_for(notification.type, notification.notif_metadata)
-    if not specs or target is None:
+    target = _action_target(notification, specs)
+    if target is None:
+        return []
+    if _is_payer_info(notification):
+        # Only staff may decide a top-up; a payer-facing info row gets no
+        # buttons, while the staff copy is minted with can_decide=True.
         return []
     if not tokens.configured():
         logger.warning(
@@ -50,21 +95,7 @@ async def mint_for(
     await revoke_for_member_target(
         session, notification.member_id, target_type, target_id
     )
-
-    rows = []
-    for spec in specs:
-        row = NotificationActionToken(
-            notification_id=notification.id,
-            member_id=notification.member_id,
-            tenant_id=notification.tenant_id,
-            action=spec.id,
-            target_type=target_type,
-            target_id=target_id,
-            terms_digest=terms,
-            expires_at=tokens.expires_at(),
-        )
-        session.add(row)
-        rows.append(row)
+    rows = _token_rows(session, notification, specs, target_type, target_id, terms)
     await session.flush()
     return rows
 
@@ -136,30 +167,43 @@ async def cleanup_expired(session: AsyncSession) -> int:
     return result.rowcount or 0
 
 
-async def link_rows(
-    session: AsyncSession, notification: Notification
-) -> list[tuple[str, str, str]]:
-    """(label, variant, token) for every still-usable action on a notification."""
+def _spec_maps(notification_type: str) -> tuple[dict, dict]:
+    """The specs by id, and their declared order, for one notification type."""
     from courtpay.services.notifications.actions.specs import ACTION_SPECS
 
+    specs_list = ACTION_SPECS.get(notification_type, ())
+    return (
+        {spec.id: spec for spec in specs_list},
+        {spec.id: index for index, spec in enumerate(specs_list)},
+    )
+
+
+async def link_rows(
+    session: AsyncSession, notification: Notification
+) -> list[tuple[str, str, str, str]]:
+    """(action id, label, variant, token) for every still-usable action."""
     if not tokens.configured():
         return []
-    specs = {spec.id: spec for spec in ACTION_SPECS.get(notification.type, ())}
+    specs, order = _spec_maps(notification.type)
     rows = (
         await session.execute(
             select(NotificationActionToken).where(
                 NotificationActionToken.notification_id == notification.id,
                 NotificationActionToken.used_at.is_(None),
                 NotificationActionToken.revoked_at.is_(None),
+                NotificationActionToken.expires_at >= now_naive_utc(),
             )
         )
     ).scalars()
+    # Database order is unspecified; the buttons follow the spec order so the
+    # destructive action never renders before the primary one.
+    ordered = sorted(rows, key=lambda row: order.get(row.action, len(order)))
     links = []
-    for row in rows:
+    for row in ordered:
         spec = specs.get(row.action)
         if spec is None:
             continue
-        links.append((spec.label, spec.variant, tokens.encode(row)))
+        links.append((row.action, spec.label, spec.variant, tokens.encode(row)))
     return links
 
 

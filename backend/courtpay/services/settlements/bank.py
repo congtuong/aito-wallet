@@ -115,14 +115,17 @@ class SettlementBankMixin:
             return None, None
 
         # Late import — build_bank_qr_payload pulls in cryptography optionally.
-        from courtpay.services.payments.bankqr import build_bank_qr_payload
+        from courtpay.services.payments.bankqr import (
+            build_bank_qr_payload,
+            settlement_content,
+        )
 
-        transfer_content = f"STL{batch.id.hex.upper()}"
+        content = settlement_content(batch.id)
         qr_payload = build_bank_qr_payload(
             bank_bin,
             bank_account_number,
             remaining_amount,
-            transfer_content,
+            content,
             bank_account_name=bank_account_name,
         )
         bank_details = {

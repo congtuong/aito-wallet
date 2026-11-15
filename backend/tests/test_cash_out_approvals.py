@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut
+from courtpay.models.notification_action_token import NotificationActionToken
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
@@ -146,6 +147,16 @@ async def test_majority_rejection_cancels_without_transfers(db_session: AsyncSes
 
     assert cancelled.status == "cancelled"
     assert await _transfers(db_session, cash_out) == []
+    tokens = list(
+        (
+            await db_session.execute(
+                select(NotificationActionToken).where(
+                    NotificationActionToken.target_id == cash_out.id
+                )
+            )
+        ).scalars()
+    )
+    assert tokens and all(row.revoked_at is not None for row in tokens)
     await db_session.refresh(third)
     assert third.balance == 0
 

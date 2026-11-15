@@ -165,6 +165,30 @@ def cta(href: str, label: str) -> str:
     )
 
 
+def note_box(paragraphs: list[str]) -> str:
+    """A tinted callout for the sentence that explains what an email is *not*.
+
+    *paragraphs* are trusted HTML; escape before calling. Plain paragraphs
+    read as body copy, while a decision email has to say out loud "this is a
+    confirmation, not a settlement request".
+    """
+    if not paragraphs:
+        return ""
+    note_style = (
+        f"margin:0 0 8px;font-family:{FONT_STACK};font-size:13px;"
+        f"line-height:1.6;color:{INK}"
+    )
+    body = "".join(
+        f'<p class="cp-ink" style="{note_style}">{text}</p>' for text in paragraphs
+    )
+    return (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'border="0" class="cp-surface" bgcolor="{SURFACE}" style="margin:0 0 18px;'
+        f'background:{SURFACE};border-left:3px solid {WARNING};border-radius:8px">'
+        f'<tr><td style="padding:12px 14px">{body}</td></tr></table>'
+    )
+
+
 def cta_variant(href: str, label: str, variant: str = "primary") -> str:
     """A secondary or destructive action beside the primary one."""
     background = "#b91c1c" if variant == "destructive" else BRAND
@@ -192,6 +216,38 @@ def fallback_link(href: str) -> str:
         f'word-break:break-all">'
         f"{escape(href)}</a></p>"
     )
+
+
+def qr_image(src: str, caption: str) -> str:
+    """A payment QR, centred with a caption.
+
+    *src* is ``cid:…`` for an inline part: remote images are blocked by
+    default in most clients, while a related part travels with the message.
+    """
+    return (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'border="0" style="margin:2px 0 16px"><tr><td align="center">'
+        f'<img src="{escape(src)}" alt="Mã QR thanh toán" width="220" height="220" '
+        f'style="display:block;width:220px;height:220px;border:1px solid {BORDER};'
+        f'border-radius:10px;background:#ffffff;padding:8px">'
+        f'<p class="cp-muted" style="margin:8px 0 0;font-family:{FONT_STACK};'
+        f'font-size:12px;line-height:1.5;color:{MUTED}">{escape(caption)}</p>'
+        f"</td></tr></table>"
+    )
+
+
+def action_guide(rows: list[tuple[str, str]]) -> str:
+    """Label/effect rows shown above the decision buttons."""
+    if not rows:
+        return ""
+    body = "".join(
+        f'<p class="cp-muted" style="margin:0 0 6px;font-family:{FONT_STACK};'
+        f'font-size:13px;line-height:1.55;color:{MUTED}">'
+        f'<strong class="cp-ink" style="font-weight:600;color:{INK}">'
+        f"{escape(label)}</strong> — {escape(description)}</p>"
+        for label, description in rows
+    )
+    return f'<div style="margin:0 0 12px">{body}</div>'
 
 
 def layout(

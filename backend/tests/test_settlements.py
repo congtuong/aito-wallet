@@ -1092,3 +1092,50 @@ async def test_cannot_cancel_paid_batch(db_session):
 
     with pytest.raises(ValueError, match="Cannot cancel batch with status"):
         await service.cancel_batch(batch.id, tenant_id, debtor.id)
+
+
+@pytest.mark.asyncio
+async def test_generate_qr_uses_the_settlement_reference(db_session):
+    """Settlement QR content must be the STL reference, not an inline string."""
+    from courtpay.models.bank_config import BankConfig
+    from courtpay.models.tenant import Tenant
+    from courtpay.services.payments.bankqr import (
+        extract_settlement_content,
+        settlement_content,
+    )
+
+    tenant = Tenant(name="QR", invite_code=f"qr-{uuid.uuid4().hex[:8]}")
+    db_session.add(tenant)
+    await db_session.flush()
+    debtor = await _create_member(db_session, tenant.id, "Debtor")
+    creditor = await _create_member(db_session, tenant.id, "Creditor")
+    transfer = await _create_pending_transfer(
+        db_session, tenant.id, debtor.id, creditor.id, 100_000
+    )
+    batch = SettlementBatch(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        from_member_id=debtor.id,
+        to_member_id=creditor.id,
+        total_amount=100_000,
+        transfer_count=1,
+        status="pending",
+    )
+    batch.transfers = [transfer]
+    db_session.add(
+        BankConfig(
+            tenant_id=tenant.id,
+            bank_bin="970436",
+            bank_name="Vietcombank",
+            bank_short_name="VCB",
+            bank_account_number="0123456789",
+            bank_account_name="NGUYEN VAN A",
+            is_default=True,
+        )
+    )
+    await db_session.flush()
+
+    qr_payload, details = await SettlementService(db_session).generate_qr(batch)
+
+    assert qr_payload and details
+    assert extract_settlement_content(qr_payload) == settlement_content(batch.id)

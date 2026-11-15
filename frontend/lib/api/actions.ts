@@ -3,10 +3,12 @@ import { request } from './http'
 
 export interface ActionPreview {
   action: 'approve' | 'reject' | 'confirm'
+  description?: string
   target_type: 'cash_out' | 'transfer' | 'settlement'
   title: string
   message: string
   member_name: string
+  depositor_name?: string | null
   expires_at: string
 }
 

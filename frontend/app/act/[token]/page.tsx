@@ -83,7 +83,23 @@ export default function ActionPage() {
             <dd>{preview.title}</dd>
             <dt className="text-muted-foreground">Người nhận</dt>
             <dd>{preview.member_name}</dd>
+            {preview.depositor_name ? (
+              <>
+                <dt className="text-muted-foreground">Người nộp</dt>
+                <dd>{preview.depositor_name}</dd>
+              </>
+            ) : null}
           </dl>
+          {preview.description ? (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                Nút này sẽ làm gì
+              </p>
+              <p className="mt-1 text-sm text-amber-900 dark:text-amber-100">
+                {preview.description}
+              </p>
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={run}

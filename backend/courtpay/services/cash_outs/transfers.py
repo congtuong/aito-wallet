@@ -48,7 +48,10 @@ class CashOutTransfersMixin:
         from sqlalchemy import select as _select
 
         from courtpay.models.bank_config import BankConfig
-        from courtpay.services.payments.bankqr import build_bank_qr_payload
+        from courtpay.services.payments.bankqr import (
+            build_bank_qr_payload,
+            transfer_content,
+        )
 
         stmt = (
             _select(BankConfig)
@@ -59,7 +62,7 @@ class CashOutTransfersMixin:
         if not config:
             return None, None
 
-        content = f"BM{transfer.id.hex.upper()}"
+        content = transfer_content(transfer.id)
         qr_payload = build_bank_qr_payload(
             config.bank_bin,
             config.bank_account_number,

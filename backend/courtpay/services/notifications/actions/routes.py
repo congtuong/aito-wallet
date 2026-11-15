@@ -65,14 +65,30 @@ async def _resolve_live(session, token: str) -> NotificationActionToken:
     return row
 
 
+def _notification_fields(notification: Notification | None) -> dict:
+    if notification is None:
+        return {"title": "", "message": "", "depositor_name": None}
+    return {
+        "title": notification.title,
+        "message": notification.message or "",
+        "depositor_name": (notification.notif_metadata or {}).get("depositor_name"),
+    }
+
+
 async def _notification_summary(session, row: NotificationActionToken) -> dict:
+    from courtpay.services.notifications.actions.specs import description_for
+
     notification = await session.get(Notification, row.notification_id)
     member = await session.get(TenantMember, row.member_id)
     return {
         "action": row.action,
         "target_type": row.target_type,
-        "title": notification.title if notification else "",
-        "message": notification.message if notification else "",
+        "description": (
+            description_for(notification.type, row.action, notification.notif_metadata)
+            if notification
+            else ""
+        ),
+        **_notification_fields(notification),
         "member_name": member.name if member else "",
         "expires_at": row.expires_at.isoformat(),
     }

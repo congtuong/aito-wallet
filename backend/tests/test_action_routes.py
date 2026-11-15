@@ -75,6 +75,7 @@ async def test_preview_is_read_only_and_execute_is_one_shot(
     body = preview.json()
     assert body["action"] == "approve"
     assert body["title"]
+    assert "xác nhận hóa đơn" in body["description"].lower()
 
     await db_session.refresh(row)
     assert row.used_at is None
@@ -137,5 +138,91 @@ async def test_closing_the_cash_out_revokes_the_links(async_client, db_session):
         current = await service.cast_vote(cash_out.id, member_id, "approve")
     await db_session.commit()
 
+    response = await async_client.post(f"/api/notifications/actions/{token}")
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_transfer_approval_link_refreshes_balances(async_client, db_session):
+    """The link path bypasses PaymentService, so it must recalculate itself."""
+    from courtpay.models.tenant import Tenant
+    from courtpay.services.payments.sepay import SePayParser
+    from courtpay.services.payments.service import PaymentService
+    from courtpay.services.transfers.service import TransferService
+
+    tenant = Tenant(name="Transfer link", invite_code=f"tr-{uuid.uuid4().hex[:8]}")
+    db_session.add(tenant)
+    await db_session.flush()
+    payer = TenantMember(
+        tenant_id=tenant.id, name="Payer", phone="0111", balance=0, role="member"
+    )
+    receiver = TenantMember(
+        tenant_id=tenant.id, name="Receiver", phone="0222", balance=0, role="member"
+    )
+    db_session.add_all([payer, receiver])
+    await db_session.flush()
+
+    transfer = await TransferService(db_session).create(
+        tenant_id=tenant.id,
+        cash_out_id=None,
+        from_id=payer.id,
+        to_id=receiver.id,
+        amount=50_000,
+        description="Link approval",
+        status="pending",
+        settlement_method="bank_transfer",
+    )
+    await PaymentService(db_session, SePayParser()).request_review(
+        tenant.id, transfer.id, payer.id
+    )
+    notification = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.member_id == receiver.id,
+                Notification.type == "transfer_approval",
+            )
+        )
+    ).scalar_one()
+    row = (
+        await db_session.execute(
+            select(NotificationActionToken).where(
+                NotificationActionToken.notification_id == notification.id,
+                NotificationActionToken.action == "approve",
+            )
+        )
+    ).scalar_one()
+
+    # Stale balances: only a real recalculation after the payment resets them.
+    payer.balance = -50_000
+    receiver.balance = 50_000
+    await db_session.commit()
+
+    response = await async_client.post(
+        f"/api/notifications/actions/{tokens.encode(row)}"
+    )
+    assert response.status_code == 200
+
+    await db_session.refresh(payer)
+    await db_session.refresh(receiver)
+    assert payer.balance == 0
+    assert receiver.balance == 0
+    assert transfer.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_cancelling_the_cash_out_revokes_the_links(async_client, db_session):
+    """The app's cancel button must also kill the emailed approval buttons."""
+    _, _, cash_out, row = await _pending_cash_out(db_session)
+    token = tokens.encode(row)
+
+    from courtpay.services.cash_outs.service import CashOutService
+
+    await CashOutService(db_session).cancel(
+        cash_out.id, actor_member_id=cash_out.paid_by
+    )
+    await db_session.commit()
+
+    await db_session.refresh(row)
+    assert row.revoked_at is not None
     response = await async_client.post(f"/api/notifications/actions/{token}")
     assert response.status_code == 409

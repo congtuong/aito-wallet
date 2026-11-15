@@ -21,13 +21,21 @@ class PermissionDenied(ValueError):
     """The actor is not allowed to perform this decision (HTTP 403)."""
 
 
+def _assert_can_confirm_topup(
+    transfer: Transfer, actor: TenantMember, actor_id: uuid.UUID
+) -> None:
+    if not is_staff(actor.role):
+        raise PermissionDenied("Only an admin can confirm a topup payment")
+    if transfer.to_member_id == actor_id:
+        raise PermissionDenied("A payer cannot confirm their own topup")
+
+
 def assert_can_confirm_transfer(
     transfer: Transfer, actor: TenantMember, actor_id: uuid.UUID
 ) -> None:
     """Raise unless *actor* may confirm this transfer."""
     if transfer.from_member_id is None:
-        if not is_staff(actor.role):
-            raise PermissionDenied("Only an admin can confirm a topup payment")
+        _assert_can_confirm_topup(transfer, actor, actor_id)
         return
     if transfer.to_member_id != actor_id and not is_staff(actor.role):
         raise PermissionDenied(

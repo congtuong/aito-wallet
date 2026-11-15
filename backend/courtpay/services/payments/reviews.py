@@ -3,18 +3,28 @@
 A transfer that needs a second pair of eyes before it is accepted.
 """
 
+import logging
 import uuid
+
+from sqlalchemy import select
+
 from courtpay.shared.time import now_utc
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
 from courtpay.services.notifications.outbox import NotificationOutbox
-from courtpay.services.transfers.authorization import assert_can_reject_transfer
+from courtpay.services.transfers.authorization import (
+    assert_can_confirm_transfer,
+    assert_can_reject_transfer,
+)
 from courtpay.services.transfers.locking import load_locked_transfer
 from courtpay.shared.locks import lock_pair
 from courtpay.shared.repository import SQLAlchemyRepository
-from courtpay.shared.roles import is_staff
+from courtpay.shared.roles import STAFF_ROLES, is_staff
 from courtpay.shared.activity import log_activity
+
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentReviewsMixin:
@@ -46,34 +56,107 @@ class PaymentReviewsMixin:
 
         _authorize_payer_or_admin(transfer, requester, requester_id)
 
+        await self._ensure_topup_confirmer(transfer)
+
         transfer.status = "progressing"
         await self.db.flush()
-
-        # Create notification for the receiver
-
-        outbox = NotificationOutbox(self.db)
 
         # Get sender name
         sender = await self.member_repo.get_by_id(requester_id)
         sender_name = sender.name if sender else "Ai đó"
 
-        actions = _build_review_request_actions(transfer)
-
-        metadata = actions.to_dict()
-        metadata["payment_id"] = str(transfer.id)
-        await outbox.enqueue(
-            tenant_id=transfer.tenant_id,
-            member_id=transfer.to_member_id,
-            type="transfer_approval",
-            title="Yêu cầu xác nhận thanh toán",
-            message=f"{sender_name} đã gửi yêu cầu xác nhận thanh toán {transfer.amount:,} VND",
-            notif_metadata=metadata,
-            channels=("in_app", "telegram", "email"),
-        )
+        if transfer.from_member_id is None:
+            await self._notify_topup_review(transfer, sender_name)
+        else:
+            await self._notify_debt_review(transfer, sender_name)
 
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{transfer.tenant_id}:*")
         return transfer
+
+    async def _ensure_topup_confirmer(self, transfer: Transfer) -> None:
+        """A top-up needs someone other than its depositor to confirm it."""
+        if transfer.from_member_id is None and not await self._decidable_staff(
+            transfer
+        ):
+            raise ValueError("Cần một quản trị viên khác xác nhận khoản nộp này")
+
+    async def _notify_debt_review(self, transfer: Transfer, sender_name: str) -> None:
+        """Ask the receiver to confirm the payment they should have received."""
+        title, message = _review_copy(transfer, sender_name, False)
+        await NotificationOutbox(self.db).enqueue(
+            tenant_id=transfer.tenant_id,
+            member_id=transfer.to_member_id,
+            type="transfer_approval",
+            title=title,
+            message=message,
+            notif_metadata=_review_metadata(transfer, sender_name, False),
+            channels=("in_app", "telegram", "email"),
+        )
+
+    async def _notify_topup_review(self, transfer: Transfer, sender_name: str) -> None:
+        """Ask staff to confirm a top-up; tell the payer it is waiting."""
+        outbox = NotificationOutbox(self.db)
+        staff = await self._decidable_staff(transfer)
+        depositor = await self.member_repo.get_by_id(transfer.to_member_id)
+        depositor_name = depositor.name if depositor else "Ai đó"
+        if not staff:
+            logger.info(
+                "No linked staff for top-up review %s in tenant %s",
+                transfer.id,
+                transfer.tenant_id,
+            )
+        actions = _build_review_request_actions(transfer).to_dict()
+        title, message = _review_copy(
+            transfer, sender_name, True, for_staff=True, depositor_name=depositor_name
+        )
+        for member in staff:
+            metadata = _review_metadata(
+                transfer, sender_name, True, depositor_name=depositor_name
+            )
+            metadata["can_decide"] = True
+            metadata.update(actions)
+            await outbox.enqueue(
+                tenant_id=transfer.tenant_id,
+                member_id=member.id,
+                type="transfer_approval",
+                title=title,
+                message=message,
+                notif_metadata=metadata,
+                channels=("in_app", "telegram", "email"),
+            )
+        info_title, info_message = _review_copy(
+            transfer, sender_name, True, for_staff=False
+        )
+        await outbox.enqueue(
+            tenant_id=transfer.tenant_id,
+            member_id=transfer.to_member_id,
+            type="transfer_topup_submitted",
+            title=info_title,
+            message=info_message,
+            notif_metadata=_review_metadata(
+                transfer, sender_name, True, depositor_name=depositor_name
+            ),
+            channels=("in_app", "telegram", "email"),
+        )
+
+    async def _decidable_staff(self, transfer: Transfer) -> list[TenantMember]:
+        """Staff who may confirm this top-up; the depositor is excluded."""
+        return [
+            member
+            for member in await self._staff_members(transfer.tenant_id)
+            if member.id != transfer.to_member_id
+        ]
+
+    async def _staff_members(self, tenant_id: uuid.UUID) -> list[TenantMember]:
+        """Staff who can decide a top-up and have an account to notify."""
+        stmt = select(TenantMember).where(
+            TenantMember.tenant_id == tenant_id,
+            TenantMember.role.in_(STAFF_ROLES),
+            TenantMember.archived_at.is_(None),
+            TenantMember.user_id.isnot(None),
+        )
+        return list((await self.db.execute(stmt)).scalars())
 
     async def approve_payment(
         self,
@@ -144,6 +227,8 @@ class PaymentReviewsMixin:
         verifier_member_id: uuid.UUID,
     ) -> Transfer:
         transfer = await self._load_verifiable_transfer(tenant_id, payment_id)
+        verifier = await self._load_approver_or_raise(verifier_member_id, tenant_id)
+        assert_can_confirm_transfer(transfer, verifier, verifier_member_id)
 
         transfer.status = "completed"
         transfer.paid_amount = transfer.amount
@@ -226,6 +311,49 @@ class PaymentReviewsMixin:
         if transfer.from_member_id is not None:
             raise ValueError("Not a topup transfer")
         return transfer
+
+
+def _review_copy(
+    transfer: Transfer,
+    sender_name: str,
+    is_topup: bool,
+    *,
+    for_staff: bool = False,
+    depositor_name: str | None = None,
+) -> tuple[str, str]:
+    """The title/message for the recipient: staff decide a top-up."""
+    if is_topup and for_staff:
+        who = f" của {depositor_name}" if depositor_name else ""
+        return (
+            "Xác nhận khoản nộp",
+            f"Khoản nộp {transfer.amount:,} VND{who} đang chờ bạn xác nhận.",
+        )
+    if is_topup:
+        return (
+            "Khoản nộp đã gửi",
+            f"Khoản nộp {transfer.amount:,} VND đang chờ quản trị viên xác nhận.",
+        )
+    return (
+        "Yêu cầu xác nhận thanh toán",
+        f"{sender_name} đã gửi yêu cầu xác nhận thanh toán {transfer.amount:,} VND",
+    )
+
+
+def _review_metadata(
+    transfer: Transfer,
+    sender_name: str,
+    is_topup: bool,
+    depositor_name: str | None = None,
+) -> dict:
+    """The notification context; staff top-ups add their actions afterwards."""
+    metadata = {} if is_topup else _build_review_request_actions(transfer).to_dict()
+    metadata["payment_id"] = str(transfer.id)
+    metadata["amount"] = transfer.amount
+    metadata["sender_name"] = sender_name
+    metadata["transfer_kind"] = "topup" if is_topup else "debt"
+    if depositor_name:
+        metadata["depositor_name"] = depositor_name
+    return metadata
 
 
 def _build_review_request_actions(transfer: Transfer):

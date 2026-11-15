@@ -31,19 +31,91 @@ class ActionSpec:
     id: str
     label: str
     variant: str = "default"
+    description: str = ""
 
 
 ACTION_SPECS: dict[str, tuple[ActionSpec, ...]] = {
     "cash_out_approval": (
-        ActionSpec("approve", "Xác nhận", "primary"),
-        ActionSpec("reject", "Từ chối", "destructive"),
+        ActionSpec(
+            "approve",
+            "Xác nhận",
+            "primary",
+            "Chỉ xác nhận hóa đơn là có thật và phần chi phí của bạn đúng. "
+            "Không chuyển tiền ở bước này; khi đủ phiếu, hóa đơn chốt và bạn "
+            "nhận thông báo thanh toán.",
+        ),
+        ActionSpec(
+            "reject",
+            "Từ chối",
+            "destructive",
+            "Báo hóa đơn sai hoặc phần của bạn không đúng. Đủ số người từ chối, "
+            "hóa đơn sẽ bị hủy.",
+        ),
     ),
     "transfer_approval": (
-        ActionSpec("approve", "Đã nhận tiền", "primary"),
-        ActionSpec("reject", "Chưa nhận được", "destructive"),
+        ActionSpec(
+            "approve",
+            "Đã nhận tiền",
+            "primary",
+            "Xác nhận bạn đã nhận được khoản tiền này. Khoản nợ được ghi nhận "
+            "đã trả và số dư hai bên được cập nhật.",
+        ),
+        ActionSpec(
+            "reject",
+            "Chưa nhận được",
+            "destructive",
+            "Báo bạn chưa nhận được tiền. Khoản nợ vẫn còn hiệu lực và tiếp tục "
+            "hiện trong danh sách cần thanh toán.",
+        ),
     ),
-    "settlement_created": (ActionSpec("confirm", "Xác nhận đã nhận tiền", "primary"),),
+    "settlement_created": (
+        ActionSpec(
+            "confirm",
+            "Xác nhận đã nhận tiền",
+            "primary",
+            "Xác nhận bạn đã nhận tiền tất toán. Hệ thống ghi nhận các khoản nợ "
+            "trong lần tất toán này đã được trả.",
+        ),
+    ),
 }
+
+
+#: A top-up request has no debt side: approving credits the payer, rejecting
+#: voids the request. It shares the ``transfer_approval`` notification type,
+#: but only staff get actionable links (``can_decide=True``); the payer gets a
+#: separate informational notification with no buttons.
+_TOPUP_TRANSFER_DESCRIPTIONS = {
+    "approve": (
+        "Xác nhận nhóm đã nhận khoản nộp này. Khoản nộp được ghi có cho người "
+        "nộp và số dư được cập nhật."
+    ),
+    "reject": (
+        "Báo chưa nhận được khoản nộp này. Yêu cầu nộp tiền bị từ chối và không "
+        "được ghi có."
+    ),
+}
+
+
+def is_topup(metadata: dict | None) -> bool:
+    """Whether this notification is about a top-up rather than a debt."""
+    return (metadata or {}).get("transfer_kind") == "topup"
+
+
+def is_topup_review(notification_type: str, metadata: dict | None) -> bool:
+    """Whether this decision belongs to a top-up (no debt, admin-only confirm)."""
+    return notification_type == "transfer_approval" and is_topup(metadata)
+
+
+def description_for(
+    notification_type: str, action_id: str, metadata: dict | None = None
+) -> str:
+    """What pressing this button does, for previews and message copy."""
+    if is_topup_review(notification_type, metadata):
+        return _TOPUP_TRANSFER_DESCRIPTIONS.get(action_id, "")
+    for spec in ACTION_SPECS.get(notification_type, ()):
+        if spec.id == action_id:
+            return spec.description
+    return ""
 
 
 #: Notification types that carry a deep link, and the path shape they use.
@@ -78,6 +150,10 @@ _LINKS: dict[str, tuple[str, str]] = {
         "/t/{tenant}/share/settle",
     ),
     "transfer_approval": ("/t/{tenant}/finance?tab=settle", "/t/{tenant}/share/settle"),
+    "transfer_topup_submitted": (
+        "/t/{tenant}/finance?tab=settle",
+        "/t/{tenant}/share/settle",
+    ),
 }
 
 

@@ -124,6 +124,15 @@ async def _execute_cash_out(session, actor, row) -> dict:
     return {"target_status": cash_out.status, "decision": decision}
 
 
+async def _refresh_pair_balances(session, transfer) -> None:
+    """The link path bypasses PaymentService, so refresh both balances here."""
+    from courtpay.services.members.balance import recalculate
+
+    await recalculate(session, transfer.to_member_id)
+    if transfer.from_member_id:
+        await recalculate(session, transfer.from_member_id)
+
+
 async def _execute_transfer(session, actor, row) -> dict:
     from courtpay.services.payments.sepay import SePayParser
     from courtpay.services.payments.service import PaymentService
@@ -131,6 +140,7 @@ async def _execute_transfer(session, actor, row) -> dict:
 
     if row.action == "approve":
         transfer = await confirm_receipt(session, actor, transfer_id=row.target_id)
+        await _refresh_pair_balances(session, transfer)
         return {"target_status": transfer.status, "decision": "approve"}
 
     service = PaymentService(session, SePayParser(), cache=None, queue=None)

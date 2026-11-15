@@ -164,14 +164,21 @@ class TestPaymentReview:
         For a topup ``to_member_id`` *is* the payer, so treating it as the
         receiver let one member request a review and approve it in two calls.
         """
+        admin_user = User(
+            id=uuid.uuid4(),
+            email=f"admin-{uuid.uuid4().hex[:8]}@example.test",
+            password_hash="x",
+            name="Admin",
+        )
         admin = TenantMember(
             id=uuid.uuid4(),
             tenant_id=tenant.id,
+            user_id=admin_user.id,
             name="Admin",
             role="admin",
             balance=0,
         )
-        db_session.add(admin)
+        db_session.add_all([admin_user, admin])
         await db_session.flush()
 
         parser = SePayParser()
@@ -276,3 +283,210 @@ async def webhook_owner_administers_tenant(tenant, user, db_session):
         )
     )
     await db_session.flush()
+
+
+@pytest.mark.asyncio
+async def test_admin_payer_cannot_confirm_own_topup(db_session, tenant):
+    """A depositor must never vouch for their own cash, even as staff."""
+    payer_user = User(
+        id=uuid.uuid4(),
+        email=f"payer-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Admin Payer",
+    )
+    payer_admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=payer_user.id,
+        name="Admin Payer",
+        balance=0,
+        role="admin",
+    )
+    other_user = User(
+        id=uuid.uuid4(),
+        email=f"other-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Other Admin",
+    )
+    other_admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=other_user.id,
+        name="Other Admin",
+        balance=0,
+        role="admin",
+    )
+    db_session.add_all([payer_user, payer_admin, other_user, other_admin])
+    await db_session.flush()
+    transfer = await TransferService(db_session).create(
+        tenant_id=tenant.id,
+        cash_out_id=None,
+        from_id=None,
+        to_id=payer_admin.id,
+        amount=100_000,
+        created_by=payer_admin.id,
+        status="pending",
+    )
+    service = PaymentService(db_session, SePayParser())
+    await service.request_review(tenant.id, transfer.id, payer_admin.id)
+
+    with pytest.raises(ValueError, match="own topup"):
+        await service.approve_payment(tenant.id, transfer.id, payer_admin.id)
+    approved = await service.approve_payment(tenant.id, transfer.id, other_admin.id)
+    assert approved.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_sole_staff_payer_cannot_request_a_topup_review(db_session):
+    """With nobody else able to confirm, fail before the transfer moves."""
+    from courtpay.models.tenant import Tenant
+
+    tenant = Tenant(name="Sole", invite_code=f"sole-{uuid.uuid4().hex[:8]}")
+    db_session.add(tenant)
+    await db_session.flush()
+    payer_user = User(
+        id=uuid.uuid4(),
+        email=f"sole-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Sole Admin",
+    )
+    payer_admin = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=payer_user.id,
+        name="Sole Admin",
+        balance=0,
+        role="admin",
+    )
+    db_session.add_all([payer_user, payer_admin])
+    await db_session.flush()
+    transfer = await TransferService(db_session).create(
+        tenant_id=tenant.id,
+        cash_out_id=None,
+        from_id=None,
+        to_id=payer_admin.id,
+        amount=100_000,
+        created_by=payer_admin.id,
+        status="pending",
+    )
+    service = PaymentService(db_session, SePayParser())
+
+    with pytest.raises(ValueError, match="quản trị viên khác"):
+        await service.request_review(tenant.id, transfer.id, payer_admin.id)
+    await db_session.refresh(transfer)
+    assert transfer.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_payer_cannot_self_verify_a_topup(db_session, tenant):
+    """The legacy verify route shares the no-self-confirm rule."""
+    payer_user = User(
+        id=uuid.uuid4(),
+        email=f"verify-payer-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Payer",
+    )
+    other_user = User(
+        id=uuid.uuid4(),
+        email=f"verify-admin-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Other",
+    )
+    payer = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=payer_user.id,
+        name="Payer",
+        balance=0,
+        role="admin",
+    )
+    other = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=other_user.id,
+        name="Other",
+        balance=0,
+        role="admin",
+    )
+    db_session.add_all([payer_user, other_user, payer, other])
+    await db_session.flush()
+    transfer = await TransferService(db_session).create(
+        tenant_id=tenant.id,
+        cash_out_id=None,
+        from_id=None,
+        to_id=payer.id,
+        amount=100_000,
+        created_by=payer.id,
+        status="pending",
+    )
+    service = PaymentService(db_session, SePayParser())
+
+    with pytest.raises(ValueError, match="own topup"):
+        await service.verify(tenant.id, transfer.id, payer.id)
+    verified = await service.verify(tenant.id, transfer.id, other.id)
+    assert verified.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_admin_submitting_a_topup_names_the_actual_depositor(db_session):
+    """Two same-amount deposits must be distinguishable for the approver."""
+    from courtpay.models.notification import Notification
+    from courtpay.models.tenant import Tenant
+
+    tenant = Tenant(name="Depositor copy", invite_code=f"dep-{uuid.uuid4().hex[:8]}")
+    db_session.add(tenant)
+    await db_session.flush()
+    depositor_user = User(
+        id=uuid.uuid4(),
+        email=f"depositor-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Depositor",
+    )
+    admin_user = User(
+        id=uuid.uuid4(),
+        email=f"requester-{uuid.uuid4().hex[:8]}@example.test",
+        password_hash="x",
+        name="Requester",
+    )
+    depositor = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=depositor_user.id,
+        name="Depositor",
+        balance=0,
+        role="member",
+    )
+    requester = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        user_id=admin_user.id,
+        name="Requester",
+        balance=0,
+        role="admin",
+    )
+    db_session.add_all([depositor_user, admin_user, depositor, requester])
+    await db_session.flush()
+    transfer = await TransferService(db_session).create(
+        tenant_id=tenant.id,
+        cash_out_id=None,
+        from_id=None,
+        to_id=depositor.id,
+        amount=100_000,
+        created_by=requester.id,
+        status="pending",
+    )
+    await PaymentService(db_session, SePayParser()).request_review(
+        tenant.id, transfer.id, requester.id
+    )
+
+    notification = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.type == "transfer_approval",
+                Notification.member_id == requester.id,
+            )
+        )
+    ).scalar_one()
+    assert "Depositor" in notification.message
+    assert "Requester" not in notification.message
+    assert (notification.notif_metadata or {})["depositor_name"] == "Depositor"

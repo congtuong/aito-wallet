@@ -10,7 +10,10 @@ from courtpay.shared.roles import is_staff
 from courtpay.models.bank_config import BankConfig
 from courtpay.models.transfer import Transfer
 from courtpay.models.user import User
-from courtpay.services.payments.bankqr import build_bank_qr_payload
+from courtpay.services.payments.bankqr import (
+    build_bank_qr_payload,
+    transfer_content as bankqr_transfer_content,
+)
 from courtpay.shared.repository import SQLAlchemyRepository
 
 
@@ -61,7 +64,7 @@ class PaymentQrMixin:
                 "The tenant must set a default bank account or the receiver must have bank info."
             )
 
-        transfer_content = f"BM{transfer.id.hex.upper()}"
+        transfer_content = bankqr_transfer_content(transfer.id)
         qr_payload = build_bank_qr_payload(
             bank_bin,
             bank_account_number,

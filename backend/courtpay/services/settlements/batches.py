@@ -292,7 +292,13 @@ class SettlementBatchesMixin:
                 if batch.from_member
                 else f"Tất toán {batch.total_amount:,} VND ({batch.transfer_count} khoản)"
             ),
-            metadata={"batch_id": str(batch.id), **actions},
+            metadata={
+                "batch_id": str(batch.id),
+                "amount": batch.total_amount,
+                "transfer_count": batch.transfer_count,
+                "from_name": getattr(batch.from_member, "name", None),
+                **actions,
+            },
         )
 
     async def cancel_batch(

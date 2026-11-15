@@ -16,6 +16,16 @@ SETTLEMENT_CONTENT_PREFIX = "STL"
 SETTLEMENT_CONTENT_PATTERN = re.compile(rf"{SETTLEMENT_CONTENT_PREFIX}[0-9A-F]{{32}}")
 
 
+def transfer_content(transfer_id: uuid.UUID) -> str:
+    """The Sepay-matching reference for one transfer."""
+    return f"{TRANSFER_CONTENT_PREFIX}{transfer_id.hex.upper()}"
+
+
+def settlement_content(batch_id: uuid.UUID) -> str:
+    """The Sepay-matching reference for one settlement batch."""
+    return f"{SETTLEMENT_CONTENT_PREFIX}{batch_id.hex.upper()}"
+
+
 def parse_transfer_content(content: str) -> uuid.UUID | None:
     if not content.startswith(TRANSFER_CONTENT_PREFIX):
         return None

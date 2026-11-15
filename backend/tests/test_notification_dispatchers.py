@@ -230,6 +230,209 @@ async def test_email_dispatch_raises_when_member_missing(db_session):
             await EmailDispatcher(db_session).dispatch(notif)
 
 
+@pytest.mark.asyncio
+async def test_email_dispatch_sends_the_action_buttons(db_session):
+    """The emailed decision buttons come from prepare(), so deliver() is pure I/O."""
+    from courtpay.models.cash_out import CashOut
+    from courtpay.services.notifications.outbox import NotificationOutbox
+
+    tenant_id = uuid.uuid4()
+    user = User(
+        id=uuid.uuid4(), email="voter@example.com", password_hash="x", name="Voter"
+    )
+    member = TenantMember(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        user_id=user.id,
+        name="Voter",
+        balance=0,
+    )
+    cash_out = CashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        created_by=member.id,
+        paid_by=member.id,
+        title="Court",
+        category="court",
+        total_amount=100_000,
+        discount_amount=0,
+        status="pending_approval",
+    )
+    db_session.add_all([user, member, cash_out])
+    await db_session.flush()
+
+    notif = await NotificationOutbox(db_session).enqueue(
+        tenant_id=tenant_id,
+        member_id=member.id,
+        type="cash_out_approval",
+        title="Xác nhận hóa đơn",
+        message="Cần bạn xác nhận",
+        notif_metadata={
+            "cash_out_id": str(cash_out.id),
+            "share_amount": 100_000,
+            "total_amount": 300_000,
+            "required_approvals": 2,
+            "participant_count": 3,
+            "payer_name": "Payer",
+        },
+        channels=("in_app", "email"),
+    )
+
+    sent = {}
+    with (
+        patch("courtpay.config.settings.EMAIL_ENABLED", True),
+        patch("courtpay.config.settings.SMTP_HOST", "smtp.example.com"),
+    ):
+        dispatcher = EmailDispatcher(db_session)
+        target = await dispatcher.prepare(notif)
+        # The worker runs deliver() in parallel on one session, so the button
+        # URLs (a DB read) must be resolved during the serial prepare phase.
+        assert len(target.links) == 2
+        assert [label for label, _variant, _url, _desc in target.links] == [
+            "Xác nhận",
+            "Từ chối",
+        ]
+        assert all(description for *_rest, description in target.links)
+        dispatcher._send_sync = lambda message: sent.setdefault("message", message)
+        with (
+            patch.object(
+                db_session,
+                "execute",
+                side_effect=AssertionError("deliver must not query"),
+            ),
+            patch.object(
+                db_session, "get", side_effect=AssertionError("deliver must not query")
+            ),
+        ):
+            await dispatcher.deliver(notif, target)
+
+    html = sent["message"].get_body(preferencelist=("html",)).get_content()
+    plain = sent["message"].get_body(preferencelist=("plain",)).get_content()
+    assert "/act/" in html and "/act/" in plain
+    assert "Xác nhận" in html and "Từ chối" in html
+    assert "30 ngày" in html
+    for body in (html, plain):
+        assert "không phải yêu cầu tất toán" in body
+        assert "chưa cần chuyển tiền" in body
+        assert "2/3 người" in body
+        assert "Tổng hóa đơn" in body and "Người ứng trước" in body and "Payer" in body
+
+
+def test_closed_email_embeds_the_payment_qr():
+    """The closed-bill email carries the VietQR as an inline part, not a URL."""
+    from courtpay.services.notifications.dispatchers import (
+        BankDetails,
+        NotificationContent,
+        QR_CID,
+    )
+
+    content = NotificationContent(
+        title="Hóa đơn đã đóng",
+        message="Bạn cần thanh toán 100,000 VND.",
+        share_amount=100_000,
+        bank=BankDetails("Vietcombank", "970436", "0123456789", "NGUYEN VAN A"),
+        deep_link="",
+        cta_label="",
+        amount_label="Số tiền cần thanh toán",
+        kind="cash_out_closed",
+        counterparty="An",
+        qr_payload="00020101021238570010A000000727",
+    )
+
+    message = EmailDispatcher._build_message("member@example.com", "An", content)
+
+    raw = message.as_bytes().decode("utf-8", "replace")
+    assert "image/png" in [part.get_content_type() for part in message.walk()]
+    html = message.get_body(preferencelist=("html",)).get_content()
+    plain = message.get_body(preferencelist=("plain",)).get_content()
+    assert f"cid:{QR_CID}" in html
+    assert "Mã QR" in plain
+    # A CID reference only renders when the part is inline after serialization;
+    # contentmanager would otherwise mark a filename-bearing part as attachment.
+    assert "Content-Disposition: inline" in raw
+    assert f"Content-ID: <{QR_CID}>" in raw
+    assert 'filename="courtpay-qr.png"' in raw
+
+    without_qr = NotificationContent(
+        title="Hóa đơn đã đóng",
+        message="Không có cấu hình ngân hàng.",
+        share_amount=100_000,
+        bank=BankDetails(None, None, None, None),
+        deep_link="",
+        cta_label="",
+        amount_label="Số tiền cần thanh toán",
+        kind="cash_out_closed",
+    )
+    plain_message = EmailDispatcher._build_message(
+        "member@example.com", "An", without_qr
+    )
+    assert "image/png" not in [
+        part.get_content_type() for part in plain_message.walk()
+    ]
+    assert "cid:" not in plain_message.get_body(preferencelist=("html",)).get_content()
+
+
+def test_decision_emails_explain_what_they_are_not():
+    """Each decision type says whether it asks for a settlement or only a vote."""
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    cases = [
+        (
+            "transfer_approval",
+            {"amount": 50_000, "sender_name": "An"},
+            "không phải yêu cầu tất toán",
+        ),
+        (
+            "settlement_created",
+            {"amount": 200_000, "transfer_count": 2, "from_name": "Bình"},
+            "không phải thông báo nợ mới",
+        ),
+        (
+            "cash_out_closed",
+            {
+                "share_amount": 100_000,
+                "total_amount": 300_000,
+                "payer_name": "An",
+                "qr_payload": "000201010212",
+                "transfer_content": "BMABC",
+            },
+            "Mã QR VietQR đính kèm trong email này",
+        ),
+    ]
+    for kind, metadata, needle in cases:
+        notification = Notification(
+            tenant_id=uuid.uuid4(),
+            member_id=uuid.uuid4(),
+            type=kind,
+            title="T",
+            message="M",
+            notif_metadata=metadata,
+            is_read=False,
+            delivery_status={},
+        )
+        content = NotificationContent.from_notification(notification)
+        assert needle in " ".join(content.notes())
+        assert content.detail_pairs()
+
+    closed = Notification(
+        tenant_id=uuid.uuid4(),
+        member_id=uuid.uuid4(),
+        type="cash_out_closed",
+        title="T",
+        message="M",
+        notif_metadata={
+            "share_amount": 100_000,
+            "payer_name": "An",
+            "transfer_content": "BMABC",
+        },
+        is_read=False,
+        delivery_status={},
+    )
+    pairs = dict(NotificationContent.from_notification(closed).detail_pairs())
+    assert pairs["Người nhận tiền"] == "An"
+    assert pairs["Nội dung chuyển khoản"] == "BMABC"
+
+
 # --- NotificationContent ----------------------------------------------------
 
 

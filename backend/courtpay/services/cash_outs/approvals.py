@@ -203,6 +203,7 @@ class CashOutApprovalMixin:
             cash_out.id,
             {"via": "rejection"},
         )
+        await self._revoke_action_links(cash_out)
         await self._clear_tenant_cache(cash_out.tenant_id)
         return cash_out
 
@@ -242,7 +243,13 @@ class CashOutApprovalMixin:
             ]
         ).to_dict()
         outbox = NotificationOutbox(self.session)
-        for member_id in cash_out.voter_ids:
+        voter_ids = cash_out.voter_ids
+        payer = (
+            await self.session.get(TenantMember, cash_out.paid_by)
+            if cash_out.paid_by
+            else None
+        )
+        for member_id in voter_ids:
             share = shares.get(member_id, 0)
             await outbox.enqueue(
                 tenant_id=cash_out.tenant_id,
@@ -255,7 +262,10 @@ class CashOutApprovalMixin:
                 notif_metadata={
                     "cash_out_id": str(cash_out.id),
                     "share_amount": share,
+                    "total_amount": cash_out.total_amount,
                     "required_approvals": cash_out.approvals_required,
+                    "participant_count": len(voter_ids),
+                    **({"payer_name": payer.name} if payer else {}),
                     **actions,
                 },
                 channels=("in_app", "telegram", "email"),

@@ -261,6 +261,11 @@ class CashOutLifecycleMixin:
     async def _enqueue_closed_notifications(self, cash_out: CashOut) -> None:
         """Enqueue one notification per debtor, with a sepay-matching QR."""
         transfers_by_debtor = await self._load_transfers_by_debtor(cash_out)
+        payer = (
+            await self.session.get(TenantMember, cash_out.paid_by)
+            if cash_out.paid_by
+            else None
+        )
 
         outbox = NotificationOutbox(self.session)
         for share_row in self.get_member_shares(cash_out):
@@ -274,14 +279,6 @@ class CashOutLifecycleMixin:
                 transfer=transfer,
                 amount=share,
             )
-            notif_metadata: dict = {
-                "cash_out_id": str(cash_out.id),
-                "share_amount": share,
-            }
-            if qr_payload is not None:
-                notif_metadata["qr_payload"] = qr_payload
-            if bank_details is not None:
-                notif_metadata["bank_details"] = bank_details
             await outbox.enqueue(
                 tenant_id=cash_out.tenant_id,
                 member_id=member_id,
@@ -291,9 +288,38 @@ class CashOutLifecycleMixin:
                     f"Hóa đơn '{cash_out.title}' đã đóng. "
                     f"Bạn cần thanh toán {share:,} VND."
                 ),
-                notif_metadata=notif_metadata,
+                notif_metadata=self._closed_metadata(
+                    cash_out, share, transfer, payer, qr_payload, bank_details
+                ),
                 channels=("in_app", "telegram", "email"),
             )
+
+    def _closed_metadata(
+        self,
+        cash_out: CashOut,
+        share: int,
+        transfer,
+        payer: TenantMember | None,
+        qr_payload: str | None,
+        bank_details: dict | None,
+    ) -> dict:
+        """The context the payment email/Telegram renders for one debtor."""
+        metadata: dict = {
+            "cash_out_id": str(cash_out.id),
+            "share_amount": share,
+            "total_amount": cash_out.total_amount,
+        }
+        if payer:
+            metadata["payer_name"] = payer.name
+        if transfer is not None:
+            from courtpay.services.payments.bankqr import transfer_content
+
+            metadata["transfer_content"] = transfer_content(transfer.id)
+        if qr_payload is not None:
+            metadata["qr_payload"] = qr_payload
+        if bank_details is not None:
+            metadata["bank_details"] = bank_details
+        return metadata
 
     async def cancel(
         self,
@@ -327,6 +353,7 @@ class CashOutLifecycleMixin:
             "cash_out",
             cash_out.id,
         )
+        await self._revoke_action_links(cash_out)
         return cash_out
 
     async def delete(
@@ -342,6 +369,8 @@ class CashOutLifecycleMixin:
             return False
         if cash_out.status not in ("pending_approval", "open"):
             raise ValueError("Cannot delete a cash out that is not pending or open")
+
+        await self._revoke_action_links(cash_out)
 
         # Capture affected members BEFORE cascade wipes line splits,
         # so we can recompute balances after deletion.

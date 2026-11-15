@@ -18,6 +18,7 @@ from courtpay.schemas.payment import (
 from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.payments.sepay import SePayParser
+from courtpay.services.payments.bankqr import transfer_content as _transfer_content
 from courtpay.services.payments.service import PaymentService
 from courtpay.shared.dependencies import get_tenant_member, get_admin_member
 from courtpay.tasks.queue import ArqQueue
@@ -146,7 +147,7 @@ async def create_bank_transfer_qr(
         paid_amount=transfer.paid_amount,
         remaining_amount=transfer.remaining_amount,
         description=transfer.description,
-        transfer_content=f"BM{transfer.id.hex.upper()}",
+        transfer_content=_transfer_content(transfer.id),
         status=transfer.status,
         bank_bin=bank_details["bank_bin"],
         bank_account_number=bank_details["bank_account_number"],

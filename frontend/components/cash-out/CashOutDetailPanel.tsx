@@ -49,6 +49,7 @@ import {
   refreshCashOutDetail,
   rejectCashOutAction,
   rejectCashOutTransferAction,
+  resendCashOutNotificationsAction,
   transferCashOutOwnershipAction,
   type CashOutDetailActionDeps,
 } from "./parts/cash-out-detail-actions";
@@ -320,6 +321,9 @@ export function CashOutDetailPanel({
                 isActionLoading={isActionLoading}
                 onTransferOwnership={() => setIsTransferDialogOpen(true)}
                 onEdit={() => setIsEditing(true)}
+                onResendNotifications={() =>
+                  resendCashOutNotificationsAction(actionDeps)
+                }
                 onCloseCashOut={() => closeCashOutAction(actionDeps)}
                 onCancelCashOut={() => cancelCashOutAction(actionDeps)}
                 onDelete={() => deleteCashOutAction(actionDeps)}

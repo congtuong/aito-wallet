@@ -25,6 +25,7 @@ const api = {
   transferOwnership: jest.fn(),
   update: jest.fn(),
   delete: jest.fn(),
+  resendNotifications: jest.fn(),
 };
 jest.mock("@/lib/api", () => ({
   cashOutApi: api,
@@ -38,6 +39,7 @@ import type { CashOutDetailActionDeps } from "../cash-out-detail-actions";
 import {
   approveCashOutAction,
   reloadCashOutDetail,
+  resendCashOutNotificationsAction,
 } from "../cash-out-detail-actions";
 
 const cashOutA = {
@@ -118,6 +120,39 @@ describe("cash-out detail actions", () => {
     await flush();
 
     expect(deps.setCashOut).toHaveBeenCalledWith(cashOutA);
+  });
+
+  test("a debtor cannot resend the payer's notifications", async () => {
+    const deps = makeDeps({
+      cashOut: {
+        ...cashOutA,
+        status: "closed" as const,
+        created_by: "payer",
+        paid_by: "payer",
+      },
+      currentTenantMember: { id: "debtor", name: "D", role: "member" },
+    });
+
+    await resendCashOutNotificationsAction(deps);
+
+    expect(api.resendNotifications).not.toHaveBeenCalled();
+  });
+
+  test("the payer can resend closed-invoice notifications", async () => {
+    window.confirm = jest.fn(() => true);
+    const deps = makeDeps({
+      cashOut: {
+        ...cashOutA,
+        status: "closed" as const,
+        created_by: "payer",
+        paid_by: "payer",
+      },
+      currentTenantMember: { id: "payer", name: "P", role: "member" },
+    });
+
+    await resendCashOutNotificationsAction(deps);
+
+    expect(api.resendNotifications).toHaveBeenCalledWith("tenant-1", "cashout-a");
   });
 
   test("an approve that resolves after switching sheets does not repaint", async () => {

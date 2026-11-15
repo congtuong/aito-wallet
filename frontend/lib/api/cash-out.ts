@@ -58,6 +58,10 @@ export const cashOutApi = {
     return request(`/api/tenants/${tenantId}/cash-outs/${id}/cancel`, { method: 'POST' })
   },
 
+  resendNotifications(tenantId: string, id: string): Promise<void> {
+    return request(`/api/tenants/${tenantId}/cash-outs/${id}/notify`, { method: 'POST' })
+  },
+
   transferOwnership(tenantId: string, cashOutId: string, data: TransferOwnershipRequest): Promise<CashOutResponse> {
     return request(`/api/tenants/${tenantId}/cash-outs/${cashOutId}/transfer-ownership`, {
       method: 'PATCH',

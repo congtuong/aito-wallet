@@ -164,6 +164,23 @@ async def get_cash_out(
     return CashOutResponse.model_validate(cash_out)
 
 
+@router.post("/{cash_out_id}/notify", status_code=status.HTTP_204_NO_CONTENT)
+async def resend_cash_out_notifications(
+    tenant_id: uuid.UUID,
+    cash_out_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    session: AsyncSession = Depends(get_db),
+):
+    """Re-queue the closed-invoice payment notifications (payer/creator only)."""
+    service = _service(session, with_queue=True)
+    cash_out = await service.get(cash_out_id)
+    _ensure_cash_out_in_tenant(cash_out, tenant_id)
+    try:
+        await service.resend_closed_notifications(cash_out_id, current_member.id)
+    except ValueError as e:
+        raise HTTPException(status_code=_cash_out_error_status(str(e)), detail=str(e))
+
+
 @router.patch("/{cash_out_id}", response_model=CashOutResponse)
 async def update_cash_out(
     tenant_id: uuid.UUID,

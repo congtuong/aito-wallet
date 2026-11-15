@@ -260,6 +260,25 @@ class CashOutLifecycleMixin:
         for member_id in member_ids:
             await recalculate(self.session, member_id)
 
+    async def resend_closed_notifications(
+        self, cash_out_id: uuid.UUID, requester_member_id: uuid.UUID
+    ) -> None:
+        """Queue a fresh closed-cash-out notification for every debtor.
+
+        Only the payer or the original creator may trigger this; staff acting
+        on someone else's invoice cannot spam its debtors.
+        """
+        cash_out = await self._get_with_details(cash_out_id)
+        if not cash_out:
+            raise ValueError(f"Cash out {cash_out_id} not found")
+        if cash_out.status != "closed":
+            raise ValueError("Cannot resend notifications for a non-closed cash out")
+        if requester_member_id not in (cash_out.paid_by, cash_out.created_by):
+            raise ValueError(
+                "Access denied: only the payer or creator can resend notifications"
+            )
+        await self._enqueue_closed_notifications(cash_out)
+
     async def _enqueue_closed_notifications(self, cash_out: CashOut) -> None:
         """Enqueue one notification per debtor, with a sepay-matching QR."""
         transfers_by_debtor = await self._load_transfers_by_debtor(cash_out)

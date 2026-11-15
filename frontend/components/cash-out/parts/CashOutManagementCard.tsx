@@ -7,6 +7,7 @@ import {
   CheckCircle,
   Trash2,
   XCircle,
+  Send,
 } from "lucide-react";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
@@ -19,6 +20,7 @@ interface CashOutManagementCardProps {
   isActionLoading: boolean;
   onTransferOwnership: () => void;
   onEdit: () => void;
+  onResendNotifications: () => void;
   onCloseCashOut: () => void;
   onCancelCashOut: () => void;
   onDelete: () => void;
@@ -32,6 +34,7 @@ export function CashOutManagementCard({
   isActionLoading,
   onTransferOwnership,
   onEdit,
+  onResendNotifications,
   onCloseCashOut,
   onCancelCashOut,
   onDelete,
@@ -61,6 +64,11 @@ export function CashOutManagementCard({
     (cashOut.paid_by === currentTenantMember.id ||
       currentTenantMember.role === "owner" ||
       currentTenantMember.role === "admin");
+  const canResendNotifications =
+    isClosed &&
+    currentTenantMember &&
+    (cashOut.paid_by === currentTenantMember.id ||
+      cashOut.created_by === currentTenantMember.id);
   return (
     <Card className="animate-content-right border border-border">
       <CardHeader className="pb-3">
@@ -138,6 +146,17 @@ export function CashOutManagementCard({
           </>
         ) : isClosed ? (
           <>
+            {canResendNotifications && (
+              <Button
+                onClick={onResendNotifications}
+                disabled={isActionLoading}
+                variant="outline"
+                className="w-full justify-start rounded-lg h-9"
+              >
+                <Send className="mr-2 h-4 w-4" />
+                {t("cashOut.detail.resendNotifications")}
+              </Button>
+            )}
             {canEdit && (
               <Button
                 onClick={onCancelCashOut}

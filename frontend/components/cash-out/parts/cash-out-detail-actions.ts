@@ -94,6 +94,32 @@ export function refreshCashOutDetail(
   deps.onChanged?.();
 }
 
+export async function resendCashOutNotificationsAction(
+  deps: CashOutDetailActionDeps,
+): Promise<void> {
+  const { cashOut, currentTenantMember, tenantId, t } = deps;
+  if (
+    !cashOut ||
+    cashOut.status !== "closed" ||
+    !currentTenantMember ||
+    (cashOut.paid_by !== currentTenantMember.id &&
+      cashOut.created_by !== currentTenantMember.id)
+  )
+    return;
+  if (!window.confirm(t("cashOut.detail.resendNotificationsConfirm"))) return;
+
+  deps.setIsActionLoading(true);
+  try {
+    await cashOutApi.resendNotifications(tenantId, cashOut.id);
+    toast.success(t("cashOut.detail.toast.resendNotificationsSuccess"));
+  } catch (error) {
+    toast.error(t("cashOut.detail.toast.resendNotificationsFailed"));
+    console.error(error);
+  } finally {
+    deps.setIsActionLoading(false);
+  }
+}
+
 export async function approveCashOutAction(
   deps: CashOutDetailActionDeps,
 ): Promise<void> {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, Pencil, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Pencil, Send, XCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,7 @@ export function PortalExpenseDetail({
   const intlLocale = toIntlLocale(locale);
   const [data, setData] = useState<CashOutResponse | null>(expense);
   const [isVoting, setIsVoting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
@@ -112,6 +113,27 @@ export function PortalExpenseDetail({
         isStaffRole(memberRole)),
   );
 
+  const canResendNotifications = Boolean(
+    current &&
+      current.status === "closed" &&
+      (current.paid_by === memberId || current.created_by === memberId),
+  );
+
+  const resendNotifications = async () => {
+    if (!current || !canResendNotifications) return;
+    if (!window.confirm(t("cashOut.detail.resendNotificationsConfirm"))) return;
+    setIsResending(true);
+    try {
+      await cashOutApi.resendNotifications(current.tenant_id, current.id);
+      toast.success(t("cashOut.detail.toast.resendNotificationsSuccess"));
+    } catch (error) {
+      console.error(error);
+      toast.error(t("cashOut.detail.toast.resendNotificationsFailed"));
+    } finally {
+      setIsResending(false);
+    }
+  };
+
   const saveEdit = async (payload: CashOutUpdate) => {
     if (!current) return;
     try {
@@ -159,18 +181,33 @@ export function PortalExpenseDetail({
               </DialogDescription>
             </DialogHeader>
 
-            {canEdit ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 self-start rounded-lg"
-                onClick={() => setIsEditing(true)}
-              >
-                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                {t("cashOut.detail.editDetails")}
-              </Button>
-            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {canEdit ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg"
+                  onClick={() => setIsEditing(true)}
+                >
+                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                  {t("cashOut.detail.editDetails")}
+                </Button>
+              ) : null}
+              {canResendNotifications ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg"
+                  disabled={isResending}
+                  onClick={() => void resendNotifications()}
+                >
+                  <Send className="mr-1.5 h-3.5 w-3.5" />
+                  {t("cashOut.detail.resendNotifications")}
+                </Button>
+              ) : null}
+            </div>
 
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/40 p-3 text-sm">
               <div>

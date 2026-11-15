@@ -18,6 +18,8 @@ async def _approve_to_close(service, cash_out):
             break
         current = await service.cast_vote(cash_out.id, member_id, "approve")
     return await service.get_with_participants(cash_out.id)
+
+
 from sqlalchemy import select
 
 from courtpay.models.bank_config import BankConfig
@@ -507,9 +509,7 @@ async def test_cosmetic_edit_keeps_the_settlement_batch_payable(db_session):
     assert reconciled.total_amount == 45_000
     assert reconciled.transfer_count == 1
 
-    paid = await settlements.apply_payment(
-        batch.id, 45_000, caps_to_outstanding=True
-    )
+    paid = await settlements.apply_payment(batch.id, 45_000, caps_to_outstanding=True)
 
     assert paid.paid_amount == 45_000
     assert paid.status == "paid"
@@ -528,3 +528,64 @@ async def test_cosmetic_edit_keeps_the_settlement_batch_payable(db_session):
         .all()
     )
     assert credits == []
+
+
+@pytest.mark.asyncio
+async def test_resend_closed_notifications_only_payer_or_creator(db_session):
+    """A repeat send is allowed for the payer/creator, not another debtor."""
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=[
+            {
+                "description": "Court 1",
+                "quantity": 1,
+                "unit_price": 100000,
+                "discount_amount": 0,
+                "participant_ids": [paid_by, debtor],
+            }
+        ],
+    )
+    await _approve_to_close(service, cash_out)
+
+    stmt = select(Notification).where(
+        Notification.tenant_id == tenant_id,
+        Notification.member_id == debtor,
+        Notification.type == "cash_out_closed",
+    )
+    assert len((await db_session.execute(stmt)).scalars().all()) == 1
+
+    await service.resend_closed_notifications(cash_out.id, paid_by)
+    assert len((await db_session.execute(stmt)).scalars().all()) == 2
+
+    with pytest.raises(ValueError, match="Access denied"):
+        await service.resend_closed_notifications(cash_out.id, debtor)
+
+    open_cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Open booking",
+        category="court",
+        line_items_data=[
+            {
+                "description": "Court 2",
+                "quantity": 1,
+                "unit_price": 50000,
+                "discount_amount": 0,
+                "participant_ids": [paid_by, debtor],
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="non-closed"):
+        await service.resend_closed_notifications(open_cash_out.id, paid_by)

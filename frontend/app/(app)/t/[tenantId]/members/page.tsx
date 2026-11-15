@@ -28,6 +28,7 @@ import {
 } from "@/components/members/MemberListToolbar";
 import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { MemberDetailSidePanel } from "@/components/members/MemberDetailSidePanel";
+import { PageHero } from "@/components/layouts/PageHero";
 import { MemberPinDialogProvider } from "@/components/members/context/pin-dialog-context";
 import { CopyTenantShareLinkButton } from "@/components/members/CopyTenantShareLinkButton";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
@@ -280,59 +281,52 @@ export default function MembersPage({
       onChanged={() => members.refresh()}
     >
       <div ref={containerRef} className="space-y-6 pb-20">
-        {/* Header — same compact shape as finance/dashboard: title left, action
-            group right. View toggle lives in the same row so switching contexts
-            never requires leaving the header. */}
-        <div className="animate-header flex flex-col gap-4 rounded-2xl border border-border/70 bg-card p-5 md:flex-row md:items-center md:justify-between md:p-6">
-          <div className="min-w-0 space-y-0.5">
-            <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
-              <UsersIcon className="h-5 w-5 text-primary" />
-              {t("members.title")}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {t("members.subtitle")}
-            </p>
-          </div>
+        <PageHero
+          className="animate-header"
+          icon={<UsersIcon className="h-5 w-5" />}
+          title={t("members.title")}
+          subtitle={t("members.subtitle")}
+          actions={
+            <div className="flex shrink-0 flex-wrap items-center gap-2 md:flex-nowrap">
+              <div className="flex gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
+                <button
+                  type="button"
+                  onClick={() => setView("list")}
+                  className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                    view === "list"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t("members.view.list")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView("balances")}
+                  className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                    view === "balances"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t("members.view.balances")}
+                </button>
+              </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 md:flex-nowrap">
-            <div className="flex gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
-              <button
-                type="button"
-                onClick={() => setView("list")}
-                className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
-                  view === "list"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t("members.view.list")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("balances")}
-                className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
-                  view === "balances"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t("members.view.balances")}
-              </button>
+              <CopyTenantShareLinkButton
+                tenantId={tenantId}
+                className="h-9 rounded-lg px-3 text-xs"
+              />
+
+              <Link href={`/t/${tenantId}/members/new`}>
+                <Button className="h-9 rounded-lg px-3 text-xs">
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                  {t("members.addMember")}
+                </Button>
+              </Link>
             </div>
-
-            <CopyTenantShareLinkButton
-              tenantId={tenantId}
-              className="h-9 rounded-lg px-3 text-xs"
-            />
-
-            <Link href={`/t/${tenantId}/members/new`}>
-              <Button className="h-9 rounded-lg px-3 text-xs">
-                <Plus className="mr-1.5 h-3.5 w-3.5" />
-                {t("members.addMember")}
-              </Button>
-            </Link>
-          </div>
-        </div>
+          }
+        />
 
         {/* Search — list view only, sits in its own compact row. */}
         {view === "list" && (

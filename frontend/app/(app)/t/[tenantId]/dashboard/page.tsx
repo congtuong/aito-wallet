@@ -25,6 +25,7 @@ import { ThisMonthStats } from "@/components/dashboard/ThisMonthStats";
 import { ActionQueue } from "@/components/dashboard/ActionQueue";
 import dynamic from "next/dynamic";
 import { QuickActionsCard } from "@/components/dashboard/QuickActionsCard";
+import { PageHero } from "@/components/layouts/PageHero";
 
 // Recharts (~150KB min+gzip + d3 deps) loads on demand; charts render below
 // the fold and are not needed for first paint.
@@ -171,40 +172,38 @@ export default function DashboardPage({
 
   return (
     <div ref={containerRef} className="space-y-6 pb-12">
-      {/* Hero strip */}
-      <div className="animate-header flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[32px] font-bold leading-tight tracking-tight text-foreground md:text-3xl md:font-semibold">
-            {t("common.dashboard")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {user?.name
-              ? t("dashboard.greeting", { name: user.name.split(" ")[0] })
-              : t("dashboard.heroSubtitle")}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          className="h-9 rounded-lg"
-          onClick={async () => {
-            try {
-              const res = await shareTokenApi.get(tenantId);
-              if (!res.share_token) {
-                toast.error(t("dashboard.shareMissing"));
-                return;
+      <PageHero
+        className="animate-header"
+        title={t("common.dashboard")}
+        subtitle={
+          user?.name
+            ? t("dashboard.greeting", { name: user.name.split(" ")[0] })
+            : t("dashboard.heroSubtitle")
+        }
+        actions={
+          <Button
+            variant="outline"
+            className="h-9 rounded-lg bg-background/70"
+            onClick={async () => {
+              try {
+                const res = await shareTokenApi.get(tenantId);
+                if (!res.share_token) {
+                  toast.error(t("dashboard.shareMissing"));
+                  return;
+                }
+                const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
+                await navigator.clipboard.writeText(url);
+                toast.success(t("dashboard.shareCopied"));
+              } catch {
+                toast.error(t("dashboard.shareFailed"));
               }
-              const url = `${window.location.origin}/t/${tenantId}/share?share_token=${encodeURIComponent(res.share_token)}`;
-              await navigator.clipboard.writeText(url);
-              toast.success(t("dashboard.shareCopied"));
-            } catch {
-              toast.error(t("dashboard.shareFailed"));
-            }
-          }}
-        >
-          <Share2 className="mr-2 h-4 w-4" />
-          {t("dashboard.shareGroup")}
-        </Button>
-      </div>
+            }}
+          >
+            <Share2 className="mr-2 h-4 w-4" />
+            {t("dashboard.shareGroup")}
+          </Button>
+        }
+      />
 
       {/* Top row: My Position + Quick Actions */}
       <div className="animate-section grid gap-4 lg:grid-cols-5">

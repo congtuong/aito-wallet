@@ -7,6 +7,7 @@ import {
   FILTERABLE_EVENTS,
 } from "@/components/activity/ActivityFeed";
 import { useLocale } from "@/components/members/context/locale-context";
+import { PageHero } from "@/components/layouts/PageHero";
 
 /**
  * Phase 09 — Admin activity feed.
@@ -33,14 +34,13 @@ export default function ActivityPage({
 
   return (
     <div className="space-y-6 pb-20">
-      <header className="space-y-0.5">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {label("activity.title", "Activity Log")}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {label("activity.subtitle", "Audit trail for tenant mutations.")}
-        </p>
-      </header>
+      <PageHero
+        title={label("activity.title", "Activity Log")}
+        subtitle={label(
+          "activity.subtitle",
+          "Audit trail for tenant mutations.",
+        )}
+      />
 
       <div className="flex flex-wrap gap-2" data-testid="activity-filter-row">
         <FilterChip

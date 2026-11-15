@@ -13,6 +13,7 @@ import { History } from "lucide-react";
 import gsap from "gsap";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { useLocale } from "@/components/members/context/locale-context";
+import { PageHero } from "@/components/layouts/PageHero";
 import { E } from "@/lib/motion/tokens";
 
 export default function ChatPage({
@@ -38,12 +39,10 @@ export default function ChatPage({
 
   return (
     <div ref={containerRef} className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">{t("copilot.chat.title")}</h1>
-        <p className="text-muted-foreground">
-          {t("copilot.chat.subtitle")}
-        </p>
-      </div>
+      <PageHero
+        title={t("copilot.chat.title")}
+        subtitle={t("copilot.chat.subtitle")}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <Card className="min-h-[720px] border-border/70 bg-card/80 shadow-xl">
@@ -68,7 +67,9 @@ export default function ChatPage({
 
         <Card className="border-border/70 bg-gradient-to-b from-background to-muted/40 shadow-sm">
           <CardHeader>
-            <CardTitle className="text-base">{t("copilot.chat.quickUsage")}</CardTitle>
+            <CardTitle className="text-base">
+              {t("copilot.chat.quickUsage")}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-muted-foreground">
             <div className="rounded-2xl border border-border/70 bg-background/75 p-4">

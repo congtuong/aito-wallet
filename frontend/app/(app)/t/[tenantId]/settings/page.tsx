@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Settings } from "lucide-react";
+import { PageHero } from "@/components/layouts/PageHero";
 import { tenantApi } from "@/components/settings/api/tenant";
 import { memberApi } from "@/components/members/api/member";
 import type { TenantResponse } from "@/components/settings/types/tenant";
@@ -163,20 +164,12 @@ export default function SettingsPage() {
 
   return (
     <div ref={containerRef} className="space-y-10 pb-12">
-      {/* Page header */}
-      <div className="animate-header flex items-center gap-4 rounded-2xl border border-border/70 bg-card p-5 md:p-6">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Settings className="h-6 w-6" />
-        </div>
-        <div className="min-w-0 space-y-0.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {t("settings.hero.title")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("settings.hero.subtitle")}
-          </p>
-        </div>
-      </div>
+      <PageHero
+        className="animate-header"
+        icon={<Settings className="h-5 w-5" />}
+        title={t("settings.hero.title")}
+        subtitle={t("settings.hero.subtitle")}
+      />
 
       <div className="space-y-6">
         <SettingsGroupView {...sectionProps} />

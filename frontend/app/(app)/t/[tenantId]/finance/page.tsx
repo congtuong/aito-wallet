@@ -15,6 +15,7 @@ import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
 import { FinanceSummary } from "@/components/finance/FinanceSummary";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
+import { PageHero } from "@/components/layouts/PageHero";
 import { HandCoins, Plus, Loader2 } from "lucide-react";
 import {
   cashOutApi,
@@ -341,44 +342,33 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
 
   return (
     <div className="space-y-5 pb-20">
-      {/* Header */}
-      <div
-        ref={headerRef}
-        className="relative overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-card p-5 md:p-7"
-      >
-        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative flex flex-col justify-between gap-5 md:flex-row md:items-end">
-          <div className="min-w-0 space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-              {t("finance.eyebrow")}
-            </p>
-            <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
-              {t("finance.title")}
-            </h1>
-            <p className="max-w-xl text-sm text-muted-foreground">
-              {t("finance.subtitle")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onTabChange("settle")}
-              className="h-9 rounded-lg bg-background/70"
-            >
-              <HandCoins className="mr-2 h-4 w-4" />
-              {t("finance.actions.settle")}
-            </Button>
-            <Button
-              type="button"
-              onClick={() => openQuickAction()}
-              className="h-9 rounded-lg"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              {t("finance.newEntry")}
-            </Button>
-          </div>
-        </div>
+      <div ref={headerRef}>
+        <PageHero
+          eyebrow={t("finance.eyebrow")}
+          title={t("finance.title")}
+          subtitle={t("finance.subtitle")}
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onTabChange("settle")}
+                className="h-9 rounded-lg bg-background/70"
+              >
+                <HandCoins className="mr-2 h-4 w-4" />
+                {t("finance.actions.settle")}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => openQuickAction()}
+                className="h-9 rounded-lg"
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                {t("finance.newEntry")}
+              </Button>
+            </>
+          }
+        />
       </div>
 
       {/* KPI Summary */}

@@ -10,6 +10,7 @@ import { DayPanel } from "@/components/events/DayPanel";
 import { EventModal } from "@/components/events/EventModal";
 import { EventConvertSheet } from "@/components/events/EventConvertSheet";
 import { SubscribeIcalDialog } from "@/components/events/SubscribeIcalDialog";
+import { PageHero } from "@/components/layouts/PageHero";
 import { Button } from "@/components/members/ui/button";
 import { useEventsByMonth } from "@/lib/hooks/use-events-by-month";
 import { usePaginatedData } from "@/components/finance/hooks/use-paginated-data";
@@ -249,36 +250,31 @@ export default function CalendarPage({
 
   return (
     <div className="space-y-4 pb-24">
-      {/* Page header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-card rounded-xl border border-border p-4">
-        <div className="space-y-0.5 min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight">
-            {t("events.calendar.title")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("events.calendar.subtitle")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-9 rounded-lg"
-            onClick={() => setSubscribeOpen(true)}
-          >
-            <Rss className="mr-2 h-4 w-4" />
-            {t("events.subscribe.button")}
-          </Button>
-          <Button
-            type="button"
-            className="h-9 rounded-lg"
-            onClick={handleCreateFromHeader}
-          >
-            <CalendarPlus className="mr-2 h-4 w-4" />
-            {t("events.newEvent")}
-          </Button>
-        </div>
-      </div>
+      <PageHero
+        title={t("events.calendar.title")}
+        subtitle={t("events.calendar.subtitle")}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 rounded-lg bg-background/70"
+              onClick={() => setSubscribeOpen(true)}
+            >
+              <Rss className="mr-2 h-4 w-4" />
+              {t("events.subscribe.button")}
+            </Button>
+            <Button
+              type="button"
+              className="h-9 rounded-lg"
+              onClick={handleCreateFromHeader}
+            >
+              <CalendarPlus className="mr-2 h-4 w-4" />
+              {t("events.newEvent")}
+            </Button>
+          </>
+        }
+      />
 
       {/* Status chip filter row */}
       <div className="flex flex-wrap items-center gap-2 px-1">

@@ -19,6 +19,7 @@ The retry path is two-stage:
 
 import asyncio
 import json
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from courtpay_agents.agent.execution.types import PendingActionType, TaskPlan
@@ -64,7 +65,10 @@ def _extract_failure_reason(result: Any) -> str | None:
 _ERROR_TOKENS: list[tuple[str, tuple[str, ...]]] = [
     ("validation", ("validation", "must be", "invalid", "missing", "khong hop le")),
     ("not_found", ("not found", "does not exist", "khong tim thay", "404")),
-    ("auth", ("forbidden", "unauthorized", "khong co quyen", "401", "403", "permission")),
+    (
+        "auth",
+        ("forbidden", "unauthorized", "khong co quyen", "401", "403", "permission"),
+    ),
     ("conflict", ("already exists", "duplicate", "conflict", "409")),
 ]
 
@@ -272,9 +276,36 @@ def _pre_check_create_expense(args: dict) -> dict | None:
     return None
 
 
+# Keep in sync with backend/courtpay/shared/money.py and courtpay_mcp/money.py.
+QUANTITY_STEP = Decimal("0.001")
+MAX_LINE_QUANTITY = 100_000
+
+
 def _is_positive_int(value: Any) -> bool:
     """True for a real (non-bool) integer greater than zero."""
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_bounded_quantity(quantity: Decimal) -> bool:
+    return quantity.is_finite() and 0 < quantity <= MAX_LINE_QUANTITY
+
+
+def _parse_quantity(value: Any) -> Decimal | None:
+    """A positive quantity with at most three decimals, else None."""
+    try:
+        quantity = Decimal(str(value))
+    except (ArithmeticError, ValueError):
+        return None
+    if not _is_bounded_quantity(quantity):
+        return None
+    if quantity != quantity.quantize(QUANTITY_STEP):
+        return None
+    return quantity
+
+
+def _line_subtotal(quantity: Decimal, unit_price: int) -> int:
+    """Quantity × price, rounded half-up to whole VND."""
+    return int((quantity * unit_price).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 def _is_valid_description(desc: Any) -> bool:
@@ -282,7 +313,7 @@ def _is_valid_description(desc: Any) -> bool:
     return isinstance(desc, str) and bool(desc.strip())
 
 
-def _parse_line_item(idx: int, item: Any) -> tuple[dict | None, int, int]:
+def _parse_line_item(idx: int, item: Any) -> tuple[dict | None, Decimal | None, int]:
     """Validate one `create_multi_line_expense` line item.
 
     Returns `(error_envelope_or_None, quantity, unit_price)`.
@@ -290,16 +321,16 @@ def _parse_line_item(idx: int, item: Any) -> tuple[dict | None, int, int]:
     if not isinstance(item, dict):
         return (
             _failure_envelope(f"line_items[{idx}] không phải dict: {item!r}"),
-            0,
+            None,
             0,
         )
     desc = item.get("description")
-    qty = item.get("quantity", 1)
+    qty = _parse_quantity(item.get("quantity", 1))
     unit = item.get("unit_price")
     if not _is_valid_description(desc):
         return (
             _failure_envelope(f"line_items[{idx}].description rỗng hoặc sai kiểu."),
-            0,
+            None,
             0,
         )
     if not _is_positive_int(unit):
@@ -308,16 +339,16 @@ def _parse_line_item(idx: int, item: Any) -> tuple[dict | None, int, int]:
                 f"line_items[{idx}].unit_price={unit!r} không hợp lệ. "
                 "Phải là số nguyên dương (VND)."
             ),
-            0,
+            None,
             0,
         )
-    if not _is_positive_int(qty):
+    if qty is None:
         return (
             _failure_envelope(
-                f"line_items[{idx}].quantity={qty!r} không hợp lệ. "
-                "Phải là số nguyên dương."
+                f"line_items[{idx}].quantity={item.get('quantity', 1)!r} không "
+                "hợp lệ. Phải là số dương, tối đa 3 chữ số thập phân."
             ),
-            0,
+            None,
             0,
         )
     return (None, qty, unit)
@@ -330,7 +361,8 @@ def _sum_line_items(line_items: list) -> tuple[int, dict | None]:
         error, qty, unit = _parse_line_item(idx, item)
         if error is not None:
             return 0, error
-        computed_total += qty * unit
+        assert qty is not None
+        computed_total += _line_subtotal(qty, unit)
     return computed_total, None
 
 
@@ -356,7 +388,8 @@ def _pre_check_cash_out_args(tool_name: str, args: dict) -> dict | None:
     Enforces the skill rule "user's stated final amount is the source of truth":
     - create_expense: total_amount must be a positive integer.
     - create_multi_line_expense: every line item must be well-formed
-      (description str, unit_price int > 0, quantity int > 0) and the
+      (description str, unit_price int > 0, quantity > 0 with ≤3 decimals)
+      and the
       computed sum must be > 0.
 
     Returns a failure envelope if invalid, or None if OK.

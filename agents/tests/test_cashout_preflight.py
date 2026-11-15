@@ -11,9 +11,7 @@ from courtpay_agents.agent.execution.interceptor import _pre_check_cash_out_args
 
 
 def test_create_expense_accepts_positive_int():
-    assert _pre_check_cash_out_args(
-        "create_expense", {"total_amount": 500_000}
-    ) is None
+    assert _pre_check_cash_out_args("create_expense", {"total_amount": 500_000}) is None
 
 
 def test_create_expense_rejects_zero():
@@ -135,3 +133,38 @@ def test_other_tools_are_unaffected():
     assert _pre_check_cash_out_args("list_members", {}) is None
     assert _pre_check_cash_out_args("settle_all_debts", {"to_member_id": "x"}) is None
     assert _pre_check_cash_out_args("get_balance", {"member_id": "x"}) is None
+
+
+def test_multi_line_accepts_fractional_quantity():
+    args = {
+        "line_items": [
+            {"description": "shuttles", "quantity": 1.5, "unit_price": 10_000},
+            {"description": "half", "quantity": 0.5, "unit_price": 3},
+        ]
+    }
+    assert _pre_check_cash_out_args("create_multi_line_expense", args) is None
+
+
+def test_multi_line_fractional_total_rounds_half_up():
+    from courtpay_agents.agent.execution.interceptor import _sum_line_items
+
+    total, error = _sum_line_items(
+        [
+            {"description": "a", "quantity": 1.005, "unit_price": 100},
+            {"description": "b", "quantity": 1.5, "unit_price": 10_000},
+        ]
+    )
+    assert error is None
+    assert total == 15_101
+
+
+def test_multi_line_rejects_more_than_three_decimals():
+    args = {
+        "line_items": [
+            {"description": "x", "quantity": 1.2345, "unit_price": 100},
+        ]
+    }
+    err = _pre_check_cash_out_args("create_multi_line_expense", args)
+    assert err is not None
+    assert err["success"] is False
+    assert "3 chữ số thập phân" in err["message"]

@@ -124,7 +124,7 @@ async def create_multi_line_expense(
         line_items: List of dicts. Each dict:
             - 'description': (str, required) What this item is.
             - 'unit_price': (int, required) Price per unit in VND.
-            - 'quantity': (int, optional) Default 1.
+            - 'quantity': (number, optional) Default 1; up to 3 decimal places.
             - 'participant_names': (list[str], optional) Override default participants for this line.
             - 'split_type': (str, optional) Override default split type for this line.
             - 'custom_splits': (dict, optional) Override default splits for this line.

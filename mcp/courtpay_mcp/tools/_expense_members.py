@@ -13,6 +13,7 @@ from courtpay_mcp.tools._expense_shares import (
     _apply_discount_to_share_maps,
     calculate_shares,
 )
+from courtpay_mcp.money import line_subtotal as round_line_subtotal, parse_quantity
 from courtpay_mcp.tools._expense_validation import (
     _normalize_split_mapping,
     _participant_name_map,
@@ -145,7 +146,9 @@ async def _prepare_multi_line_item(
         line_custom_splits,
     )
 
-    line_subtotal = item["quantity"] * item["unit_price"]
+    line_subtotal = round_line_subtotal(
+        parse_quantity(item["quantity"]), item["unit_price"]
+    )
     line_discount_amount, line_amount = _validate_multi_line_item_discount(
         item, line_subtotal
     )

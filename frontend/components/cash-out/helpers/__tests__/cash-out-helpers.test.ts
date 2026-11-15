@@ -5,6 +5,7 @@ import {
   buildLineItemSubmission,
   calculateLineItemsTotal,
   createEmptyLineItem,
+  lineItemSubtotal,
   createLineItemFromResponse,
   getCashOutMemberShares,
   getLineItemParticipantIds,
@@ -240,6 +241,22 @@ describe('cash-out-helpers', () => {
           c: 20,
         },
       },
+    )
+  })
+
+  test('lineItemSubtotal rounds half-up like the backend Decimal result', () => {
+    assert.equal(lineItemSubtotal(1.005, 100), 101)
+    assert.equal(lineItemSubtotal(1.5, 10000), 15000)
+    assert.equal(lineItemSubtotal(0.5, 3), 2)
+  })
+
+  test('calculateLineItemsTotal rounds fractional line subtotals to VND', () => {
+    assert.equal(
+      calculateLineItemsTotal([
+        { description: 'Shuttles', quantity: 1.5, unit_price: 10000, participant_ids: ['a'] },
+        { description: 'Half', quantity: 0.5, unit_price: 3, participant_ids: ['a'] },
+      ]),
+      15002,
     )
   })
 })

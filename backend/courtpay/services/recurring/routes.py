@@ -11,12 +11,22 @@ from courtpay.schemas.recurring import (
     RecurringCashOutUpdate,
 )
 from courtpay.services.recurring.service import RecurringService
+from courtpay.shared.money import line_subtotal, parse_quantity
 from courtpay.schemas.pagination import PaginatedData, PaginationParams
 from courtpay.shared.dependencies import get_admin_member, get_tenant_member
 from courtpay.models.tenant_member import TenantMember
 from typing import Annotated
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/recurring", tags=["recurring"])
+
+
+def _legacy_amount(item: dict) -> int:
+    """Rows written before ``amount`` was stored fall back to the subtotal."""
+    if "amount" in item:
+        return item["amount"]
+    return line_subtotal(
+        parse_quantity(item["quantity"]), item["unit_price"]
+    ) - item.get("discount_amount", 0)
 
 
 @router.post(
@@ -220,11 +230,7 @@ def _to_response(recurring) -> RecurringCashOutResponse:
                 "quantity": item["quantity"],
                 "unit_price": item["unit_price"],
                 "discount_amount": item.get("discount_amount", 0),
-                "amount": item.get(
-                    "amount",
-                    item["quantity"] * item["unit_price"]
-                    - item.get("discount_amount", 0),
-                ),
+                "amount": _legacy_amount(item),
                 "split_type": item.get("split_type", "equal"),
                 "participant_ids": [uuid.UUID(pid) for pid in item["participant_ids"]],
                 "custom_amounts": item.get("custom_amounts"),

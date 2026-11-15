@@ -4,7 +4,17 @@ import uuid
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from decimal import Decimal
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from courtpay.models.base import Base, BaseMixin
@@ -78,7 +88,7 @@ class CashOutLineItem(Base, BaseMixin):
         ForeignKey("cash_outs.id", ondelete="CASCADE")
     )
     description: Mapped[str] = mapped_column(String(500))
-    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=1)
     unit_price: Mapped[int] = mapped_column(Integer)
     discount_amount: Mapped[int] = mapped_column(Integer, default=0)
     amount: Mapped[int] = mapped_column(Integer)

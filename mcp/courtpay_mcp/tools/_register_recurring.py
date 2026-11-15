@@ -60,7 +60,7 @@ async def create_recurring(
         cron_pattern: Recurrence pattern:
             - 'weekly:mon' through 'weekly:sun' — weekly on specific weekday.
             - 'monthly:1' through 'monthly:31' — monthly on specific day.
-        line_items: Optional list of line item dicts (same format as create_multi_line_expense).
+        line_items: Optional list of line item dicts (same format as create_multi_line_expense; quantity may have up to 3 decimals).
         split_type: Default split strategy — 'equal', 'custom', or 'percentage'.
         participant_names: Default participant names/IDs for each execution.
 

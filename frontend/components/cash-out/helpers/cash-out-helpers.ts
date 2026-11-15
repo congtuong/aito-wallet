@@ -6,6 +6,25 @@ import type {
   SplitType,
  } from '@/components/cash-out/types/cash-out'
 
+const QUANTITY_SCALE = 1000
+
+/**
+ * Quantity × unit price, rounded half-up to whole VND.
+ *
+ * Quantities carry at most three decimals. Scaling to integer thousandths
+ * first avoids the `1.005 * 100 = 100.49999…` trap, so the browser's total
+ * matches the backend's Decimal ROUND_HALF_UP result.
+ */
+export function lineItemSubtotal(quantity: number, unitPrice: number): number {
+  const thousandths = Math.round(quantity * QUANTITY_SCALE)
+  return Math.round((thousandths * unitPrice) / QUANTITY_SCALE)
+}
+
+export function hasAtMostThreeDecimals(quantity: number): boolean {
+  const scaled = quantity * QUANTITY_SCALE
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6
+}
+
 export function createEmptyLineItem(defaultParticipantIds: string[] = []): CashOutLineItemCreate {
   return {
     description: '',
@@ -30,7 +49,7 @@ export function createLineItemFromResponse(
       ? grossUpParticipantValues(
           participant_ids,
           raw_custom_amounts,
-          lineItem.quantity * lineItem.unit_price,
+          lineItemSubtotal(lineItem.quantity, lineItem.unit_price),
         )
       : raw_custom_amounts
 
@@ -80,13 +99,17 @@ export function getLineItemValidationError(
     return 'Each line item needs a quantity and unit price greater than zero'
   }
 
+  if (!hasAtMostThreeDecimals(lineItem.quantity)) {
+    return 'Quantity supports at most 3 decimal places'
+  }
+
   if (lineItem.participant_ids.length === 0) {
     return 'Each line item must have at least one participant'
   }
 
   if (lineItem.split_type === 'custom') {
     const total = sumParticipantValues(lineItem.participant_ids, lineItem.custom_amounts)
-    if (total !== lineItem.quantity * lineItem.unit_price) {
+    if (total !== lineItemSubtotal(lineItem.quantity, lineItem.unit_price)) {
       return 'Custom split amounts must equal the line total'
     }
   }
@@ -105,7 +128,8 @@ export function calculateLineItemsTotal<
   T extends { quantity: number; unit_price: number; discount_amount?: number }
 >(items: T[]): number {
   return items.reduce(
-    (sum, item) => sum + item.quantity * item.unit_price - (item.discount_amount ?? 0),
+    (sum, item) =>
+      sum + lineItemSubtotal(item.quantity, item.unit_price) - (item.discount_amount ?? 0),
     0,
   )
 }

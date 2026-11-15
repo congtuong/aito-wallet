@@ -51,7 +51,7 @@ async def test_update_cash_out_with_line_items_router(db_session):
         "line_items": [
             {
                 "description": "New item",
-                "quantity": 1,
+                "quantity": 1.5,
                 "unit_price": 1000,
                 "participant_ids": [str(member_id)],
                 "split_type": "equal"
@@ -70,6 +70,8 @@ async def test_update_cash_out_with_line_items_router(db_session):
         data = response.json()
         assert data["title"] == "Updated Title"
         assert len(data["line_items"]) == 1
+        assert data["line_items"][0]["quantity"] == 1.5
+        assert data["line_items"][0]["amount"] == 1500
 
     app.dependency_overrides.clear()
 
@@ -173,3 +175,20 @@ async def test_list_cash_outs_scopes_non_admin_to_own_expenses(db_session):
         assert ids == {str(mine.id)}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_line_item_schema_rejects_more_than_three_decimals():
+    import uuid as _uuid
+
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    from courtpay.schemas.cash_out import CashOutLineItemCreate
+
+    with _pytest.raises(ValidationError):
+        CashOutLineItemCreate(
+            description="Too precise",
+            quantity=1.2345,
+            unit_price=1000,
+            participant_ids=[_uuid.uuid4()],
+        )

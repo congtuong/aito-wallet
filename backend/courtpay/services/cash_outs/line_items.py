@@ -5,7 +5,9 @@ Normalizing the raw line items, computing their shares and writing them
 """
 
 import uuid
+
 from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay.shared.money import line_subtotal, parse_quantity
 from courtpay.services.cash_outs.split_normalization import (
     normalize_split_type,
     normalize_split_values,
@@ -74,10 +76,10 @@ class CashOutLineItemsMixin:
         """
         participant_ids = self._parse_participant_ids(item)
 
-        quantity = int(item["quantity"])
+        quantity = parse_quantity(item["quantity"])
         unit_price = int(item["unit_price"])
         discount_amount = int(item.get("discount_amount", 0) or 0)
-        subtotal_amount = quantity * unit_price
+        subtotal_amount = line_subtotal(quantity, unit_price)
         self._validate_line_item_amounts(
             quantity, unit_price, discount_amount, subtotal_amount
         )
@@ -142,7 +144,9 @@ class CashOutLineItemsMixin:
                 "description": line_item.description,
                 "quantity": line_item.quantity,
                 "unit_price": line_item.unit_price,
-                "subtotal_amount": line_item.quantity * line_item.unit_price,
+                "subtotal_amount": line_subtotal(
+                    line_item.quantity, line_item.unit_price
+                ),
                 "discount_amount": line_item.discount_amount,
                 "amount": line_item.amount,
                 "split_type": "equal",

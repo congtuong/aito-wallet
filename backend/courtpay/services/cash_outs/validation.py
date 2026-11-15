@@ -5,6 +5,7 @@ the split configuration and the reported shares.
 """
 
 import uuid
+from decimal import Decimal
 from sqlalchemy import select
 from courtpay.models.tenant_member import TenantMember
 from courtpay.shared.money import MAX_LINE_QUANTITY, assert_amount_within_limits
@@ -107,7 +108,7 @@ class CashOutValidationMixin:
 
     def _validate_line_item_amounts(
         self,
-        quantity: int,
+        quantity: Decimal,
         unit_price: int,
         discount_amount: int,
         subtotal_amount: int,
@@ -125,7 +126,7 @@ class CashOutValidationMixin:
         # driver error (500) instead of a validation message.
         if quantity > MAX_LINE_QUANTITY:
             raise ValueError(
-                f"Line item quantity ({quantity:,}) exceeds the maximum of "
+                f"Line item quantity ({quantity:f}) exceeds the maximum of "
                 f"{MAX_LINE_QUANTITY:,}"
             )
         assert_amount_within_limits(unit_price, label="Line item unit_price")

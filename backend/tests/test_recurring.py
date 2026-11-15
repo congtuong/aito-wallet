@@ -549,3 +549,34 @@ async def test_execute_recurring_preserves_custom_split_configuration(db_session
         member2.id: 40000,
         member3.id: 60000,
     }
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_with_fractional_quantity(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Fraction Recurring", invite_code="frac123")
+    db_session.add(tenant)
+    await db_session.flush()
+    member = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Member", balance=0
+    )
+    db_session.add(member)
+    await db_session.flush()
+
+    recurring = await RecurringService(db_session).create(
+        tenant_id=tenant.id,
+        title="Fractional recurring",
+        category="equipment",
+        line_items=[
+            _line_item(
+                description="Shuttles",
+                quantity=1.5,
+                unit_price=30_000,
+                participant_ids=[member.id],
+            )
+        ],
+        cron_pattern="weekly:tue",
+        paid_by=member.id,
+        created_by=member.id,
+    )
+
+    assert recurring.total_amount == 45_000

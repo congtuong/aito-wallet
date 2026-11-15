@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from decimal import Decimal
 from calendar import monthrange
 from datetime import datetime, timedelta
 
@@ -21,6 +22,7 @@ from courtpay.services.cash_outs.split_normalization import (
     normalize_split_values,
 )
 from courtpay.shared.activity import log_activity
+from courtpay.shared.money import MAX_LINE_QUANTITY, line_subtotal, parse_quantity
 from courtpay.shared.time import now_utc
 
 
@@ -46,15 +48,18 @@ def _normalize_participant_ids(item: dict) -> list[str]:
     return participant_ids
 
 
-def _read_line_amounts(item: dict) -> tuple[int, int, int]:
+def _read_line_amounts(item: dict) -> tuple[Decimal, int, int]:
     """Read and validate quantity, unit price and line discount of an item."""
-    quantity = int(item["quantity"])
+    quantity = parse_quantity(item["quantity"])
     unit_price = int(item["unit_price"])
     line_discount_amount = int(item.get("discount_amount", 0) or 0)
-    if quantity <= 0:
-        raise ValueError("Recurring line item quantity must be greater than 0")
     if unit_price <= 0:
         raise ValueError("Recurring line item unit_price must be greater than 0")
+    if quantity > MAX_LINE_QUANTITY:
+        raise ValueError(
+            f"Recurring line item quantity ({quantity:f}) exceeds the maximum "
+            f"of {MAX_LINE_QUANTITY:,}"
+        )
     if line_discount_amount < 0:
         raise ValueError("Recurring line item discount_amount cannot be negative")
     return quantity, unit_price, line_discount_amount
@@ -497,7 +502,7 @@ class RecurringService:
         participant_ids = _normalize_participant_ids(item)
         quantity, unit_price, line_discount_amount = _read_line_amounts(item)
 
-        subtotal_amount = quantity * unit_price
+        subtotal_amount = line_subtotal(quantity, unit_price)
         if line_discount_amount > subtotal_amount:
             raise ValueError(
                 "Recurring line item discount_amount cannot exceed line subtotal"
@@ -518,7 +523,7 @@ class RecurringService:
         return (
             {
                 "description": item["description"],
-                "quantity": quantity,
+                "quantity": float(quantity),
                 "unit_price": unit_price,
                 "discount_amount": line_discount_amount,
                 "amount": amount,

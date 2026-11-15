@@ -2,9 +2,11 @@
 
 import json
 import uuid
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from courtpay_mcp.money import line_subtotal as round_line_subtotal, parse_quantity
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.repositories.recurring_repo import RecurringRepo
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
@@ -26,7 +28,10 @@ async def list_recurring(
     tenant_uuid = uuid.UUID(tenant_id)
 
     recurring_list = await repo.list_by_tenant(
-        tenant_uuid, is_active=is_active, category=category, title_search=title_search,
+        tenant_uuid,
+        is_active=is_active,
+        category=category,
+        title_search=title_search,
     )
 
     members = await member_repo.get_by_tenant(tenant_uuid)
@@ -233,7 +238,11 @@ async def toggle_recurring(
 
     return ok(
         f"Recurring expense '{recurring.title}' is now {'ACTIVE' if recurring.is_active else 'PAUSED'}.",
-        {"id": str(recurring.id), "title": recurring.title, "is_active": recurring.is_active},
+        {
+            "id": str(recurring.id),
+            "title": recurring.title,
+            "is_active": recurring.is_active,
+        },
     )
 
 
@@ -354,7 +363,7 @@ async def _prepare_recurring_item(
 
     return {
         "description": item_data.get("description", recurring.title),
-        "quantity": qty,
+        "quantity": float(qty),
         "unit_price": price,
         "discount_amount": line_discount_amount,
         "amount": amount,
@@ -366,12 +375,12 @@ async def _prepare_recurring_item(
 def _recurring_item_amounts(
     item_data: dict,
     recurring,
-) -> tuple[int, int, int, int, int]:
+) -> tuple[Decimal, int, int, int, int]:
     """Compute quantity, price, discount, subtotal and amount of a line item."""
-    qty = item_data.get("quantity", 1)
-    price = item_data.get("unit_price", recurring.total_amount)
+    qty = parse_quantity(item_data.get("quantity", 1) or 0)
+    price = int(item_data.get("unit_price", recurring.total_amount))
     line_discount_amount = int(item_data.get("discount_amount", 0) or 0)
-    subtotal = qty * price
+    subtotal = round_line_subtotal(qty, price)
     if line_discount_amount < 0:
         raise ValueError("Line item discount_amount cannot be negative")
     if line_discount_amount > subtotal:
@@ -396,7 +405,9 @@ def _apply_recurring_discount(
             _recurring_share_maps(prepared_items),
             discount_amount,
         )
-        for prepared_item, share_map in zip(prepared_items, adjusted_share_maps, strict=False):
+        for prepared_item, share_map in zip(
+            prepared_items, adjusted_share_maps, strict=False
+        ):
             prepared_item["participant_shares"] = {
                 uuid.UUID(member_id): share for member_id, share in share_map.items()
             }
@@ -405,22 +416,27 @@ def _apply_recurring_discount(
 def _recurring_share_maps(prepared_items: list[dict]) -> list[dict[str, int]]:
     """Convert prepared participant shares into string-keyed share maps."""
     return [
-        {str(member_id): share for member_id, share in item["participant_shares"].items()}
+        {
+            str(member_id): share
+            for member_id, share in item["participant_shares"].items()
+        }
         for item in prepared_items
     ]
 
 
 def _default_recurring_item(recurring) -> list[dict]:
     """Build the fallback line item used when the template has no line items."""
-    return [{
-        "description": recurring.title,
-        "quantity": 1,
-        "unit_price": recurring.total_amount + recurring.discount_amount,
-        "discount_amount": 0,
-        "amount": recurring.total_amount,
-        "sort_order": 0,
-        "participant_shares": {},
-    }]
+    return [
+        {
+            "description": recurring.title,
+            "quantity": 1,
+            "unit_price": recurring.total_amount + recurring.discount_amount,
+            "discount_amount": 0,
+            "amount": recurring.total_amount,
+            "sort_order": 0,
+            "participant_shares": {},
+        }
+    ]
 
 
 async def _load_executable_recurring(
@@ -529,7 +545,10 @@ async def execute_recurring(
     requester_member_id: str | None = None,
 ) -> dict:
     """Execute a recurring template to create a new expense (cash out)."""
-    from courtpay_mcp.tools.expense_tools import _apply_discount_to_share_maps, calculate_shares
+    from courtpay_mcp.tools.expense_tools import (
+        _apply_discount_to_share_maps,
+        calculate_shares,
+    )
 
     repo = RecurringRepo(db)
     member_repo = MemberRepo(db)

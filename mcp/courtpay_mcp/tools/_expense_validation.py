@@ -7,6 +7,9 @@ heuristics that spot a discounted receipt.
 import re
 import uuid
 
+from decimal import Decimal
+
+from courtpay_mcp.money import line_subtotal as round_line_subtotal, parse_quantity
 from courtpay_mcp.repositories.member_repo import MemberRepo
 
 
@@ -290,7 +293,7 @@ def _validate_line_item_discount(
 def _build_normalized_line_item(
     *,
     description: str,
-    quantity: int,
+    quantity: Decimal,
     unit_price: int,
     discount_amount: int,
     line_amount: int,
@@ -338,16 +341,16 @@ def _validate_line_item_split(
     )
 
 
-def _parse_line_item_quantity_and_price(item: dict) -> tuple[int, int]:
+def _parse_line_item_quantity_and_price(item: dict) -> tuple[Decimal, int]:
     """Read the quantity and unit price of one line item."""
-    quantity = int(item.get("quantity", 1) or 0)
+    quantity = parse_quantity(item.get("quantity", 1) or 0)
     unit_price = int(item.get("unit_price", 0) or 0)
     return quantity, unit_price
 
 
 def _validate_line_item_header(
     description: str | None,
-    quantity: int,
+    quantity: Decimal,
     unit_price: int,
     errors: list[str],
 ) -> bool:
@@ -404,7 +407,7 @@ def _validate_line_item(
     line_split_type = item.get("split_type", split_type)
     line_split_values = item.get("custom_splits", custom_splits)
     discount_amount = int(item.get("discount_amount", 0) or 0)
-    line_subtotal = quantity * unit_price
+    line_subtotal = round_line_subtotal(quantity, unit_price)
     line_amount = _validate_line_item_discount(
         description, discount_amount, line_subtotal, errors
     )

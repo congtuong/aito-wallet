@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -9,7 +10,9 @@ from courtpay.shared.money import MAX_LINE_QUANTITY, MAX_VND
 
 class CashOutLineItemCreate(BaseModel):
     description: str = Field(..., max_length=200)
-    quantity: int = Field(1, ge=1, le=MAX_LINE_QUANTITY)
+    quantity: Decimal = Field(
+        Decimal(1), gt=0, le=MAX_LINE_QUANTITY, max_digits=9, decimal_places=3
+    )
     unit_price: int = Field(..., gt=0, le=MAX_VND)
     discount_amount: int = Field(0, ge=0, le=MAX_VND)
     split_type: Literal["equal", "custom", "percentage"] = "equal"
@@ -43,7 +46,7 @@ class CashOutLineItemResponse(BaseModel):
     id: uuid.UUID
     cash_out_id: uuid.UUID
     description: str
-    quantity: int
+    quantity: float
     unit_price: int
     discount_amount: int
     amount: int
@@ -90,7 +93,7 @@ class CashOutValidateShare(BaseModel):
 
 class CashOutValidateLineItem(BaseModel):
     description: str
-    quantity: int
+    quantity: float
     unit_price: int
     discount_amount: int
     amount: int

@@ -27,19 +27,27 @@ def _aggregate_shares(cash_out) -> dict[uuid.UUID, int]:
     shares: dict[uuid.UUID, int] = {}
     for line_item in cash_out.line_items:
         for split in line_item.splits:
-            shares[split.member_id] = shares.get(split.member_id, 0) + split.share_amount
+            shares[split.member_id] = (
+                shares.get(split.member_id, 0) + split.share_amount
+            )
     return shares
 
 
 @pytest.mark.asyncio
 class TestCashOutService:
-    async def test_create_cash_out_with_line_level_splits(self, db_session: AsyncSession):
+    async def test_create_cash_out_with_line_level_splits(
+        self, db_session: AsyncSession
+    ):
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -86,8 +94,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -171,8 +183,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -206,8 +222,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -232,13 +252,19 @@ class TestCashOutService:
         assert updated.title == "Updated title"
         assert updated.total_amount == 300000
 
-    async def test_edit_cash_out_after_close_resyncs_pending_transfers(self, db_session: AsyncSession):
+    async def test_edit_cash_out_after_close_resyncs_pending_transfers(
+        self, db_session: AsyncSession
+    ):
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -268,8 +294,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -308,8 +338,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -347,9 +381,7 @@ class TestCashOutService:
         assert (await db_session.execute(stmt)).scalar_one_or_none() is None
 
         # Orphaned transfers removed too
-        stmt = select(Transfer).where(
-            Transfer.cash_out_id == cash_out.id
-        )
+        stmt = select(Transfer).where(Transfer.cash_out_id == cash_out.id)
         assert (await db_session.execute(stmt)).scalars().all() == []  # noqa: E501
 
     async def test_create_cash_out_rejects_non_tenant_participant(
@@ -360,7 +392,9 @@ class TestCashOutService:
         db_session.add_all([tenant, other_tenant])
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
         outsider = TenantMember(
             id=uuid.uuid4(), tenant_id=other_tenant.id, name="Outsider", balance=0
         )
@@ -392,8 +426,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -420,13 +458,19 @@ class TestCashOutService:
         assert len(found.line_items) == 1
         assert len(found.line_items[0].splits) == 2
 
-    async def test_create_cash_out_with_custom_line_split(self, db_session: AsyncSession):
+    async def test_create_cash_out_with_custom_line_split(
+        self, db_session: AsyncSession
+    ):
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -468,8 +512,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -508,8 +556,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -555,7 +607,9 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
         db_session.add(john)
         await db_session.flush()
 
@@ -585,8 +639,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -616,8 +674,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -669,8 +731,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -729,8 +795,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -782,7 +852,9 @@ class TestCashOutService:
 
         # Verify transfer amounts match split amounts
         for transfer in transfers:
-            matching_split = next(s for s in non_payer_splits if s.id == transfer.split_id)
+            matching_split = next(
+                s for s in non_payer_splits if s.id == transfer.split_id
+            )
             assert transfer.amount == matching_split.share_amount
             assert transfer.from_member_id == matching_split.member_id
             assert transfer.to_member_id == john.id
@@ -800,8 +872,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -871,8 +947,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -947,8 +1027,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -997,8 +1081,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -1062,8 +1150,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -1087,14 +1179,20 @@ class TestCashOutService:
         # John (who paid) should be able to edit
         await service.check_can_edit(cash_out, john.id)
 
-    async def test_non_owner_non_admin_cannot_edit_cash_out(self, db_session: AsyncSession):
+    async def test_non_owner_non_admin_cannot_edit_cash_out(
+        self, db_session: AsyncSession
+    ):
         """Test that a non-owner, non-admin member cannot edit someone else's cash out."""
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -1125,8 +1223,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0, role="admin")
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0, role="admin"
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -1156,8 +1258,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0, role="owner")
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0, role="owner"
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         db_session.add_all([john, jane])
         await db_session.flush()
 
@@ -1187,8 +1293,12 @@ class TestCashOutService:
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -1217,14 +1327,20 @@ class TestCashOutService:
         await db_session.refresh(cash_out)
         assert cash_out.paid_by == jane.id
 
-    async def test_transfer_ownership_syncs_settlement_transfers(self, db_session: AsyncSession):
+    async def test_transfer_ownership_syncs_settlement_transfers(
+        self, db_session: AsyncSession
+    ):
         """Test that transferring ownership syncs settlement transfers."""
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
 
-        john = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0)
-        jane = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0)
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
         bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
         db_session.add_all([john, jane, bob])
         await db_session.flush()
@@ -1315,8 +1431,14 @@ async def test_validate_returns_computed_total_without_writing(
     from courtpay.models.cash_out import CashOut
 
     count = (
-        await db_session.execute(sa_select(CashOut).where(CashOut.tenant_id == tenant.id))
-    ).scalars().all()
+        (
+            await db_session.execute(
+                sa_select(CashOut).where(CashOut.tenant_id == tenant.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     assert count == []
 
 
@@ -1653,3 +1775,109 @@ async def test_reopen_route_returns_403_for_unrelated_member(db_session):
 
     assert response.status_code == 403
     assert "Access denied" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+class TestFractionalQuantity:
+    async def _group(self, db_session):
+        tenant = Tenant(
+            id=uuid.uuid4(), name="Fraction", invite_code=f"fr-{uuid.uuid4().hex[:8]}"
+        )
+        db_session.add(tenant)
+        await db_session.flush()
+        payer = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Payer", balance=0
+        )
+        other = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Other", balance=0
+        )
+        db_session.add_all([payer, other])
+        await db_session.flush()
+        return tenant, payer, other
+
+    async def test_accepts_fractional_quantity(self, db_session: AsyncSession):
+        from decimal import Decimal
+
+        tenant, payer, other = await self._group(db_session)
+        cash_out = await CashOutService(db_session).create(
+            tenant_id=tenant.id,
+            created_by=payer.id,
+            paid_by=payer.id,
+            title="Shuttles",
+            category="equipment",
+            line_items_data=[
+                {
+                    "description": "Shuttles",
+                    "quantity": 1.5,
+                    "unit_price": 10_000,
+                    "discount_amount": 0,
+                    "participant_ids": [payer.id, other.id],
+                }
+            ],
+        )
+        line = cash_out.line_items[0]
+        assert line.quantity == Decimal("1.5")
+        assert line.amount == 15_000
+
+    async def test_rounds_fractional_subtotal_half_up(self, db_session: AsyncSession):
+        tenant, payer, other = await self._group(db_session)
+        cash_out = await CashOutService(db_session).create(
+            tenant_id=tenant.id,
+            created_by=payer.id,
+            paid_by=payer.id,
+            title="Half unit",
+            category="other",
+            line_items_data=[
+                {
+                    "description": "Half unit",
+                    "quantity": 0.5,
+                    "unit_price": 3,
+                    "discount_amount": 0,
+                    "participant_ids": [payer.id, other.id],
+                }
+            ],
+        )
+        assert cash_out.line_items[0].amount == 2
+
+    async def test_rounds_100_point_5_half_up_like_the_browser(
+        self, db_session: AsyncSession
+    ):
+        """1.005 × 100 must be 101 in both layers (JS 1.005*100 is 100.4999...)."""
+        tenant, payer, other = await self._group(db_session)
+        cash_out = await CashOutService(db_session).create(
+            tenant_id=tenant.id,
+            created_by=payer.id,
+            paid_by=payer.id,
+            title="Half-up",
+            category="other",
+            line_items_data=[
+                {
+                    "description": "Half-up",
+                    "quantity": 1.005,
+                    "unit_price": 100,
+                    "discount_amount": 0,
+                    "participant_ids": [payer.id, other.id],
+                }
+            ],
+        )
+        assert cash_out.line_items[0].amount == 101
+
+    async def test_rejects_more_than_three_decimals(self, db_session: AsyncSession):
+        tenant, payer, other = await self._group(db_session)
+        with pytest.raises(ValueError, match="3 decimal places"):
+            await CashOutService(db_session).create(
+                tenant_id=tenant.id,
+                created_by=payer.id,
+                paid_by=payer.id,
+                title="Too precise",
+                category="other",
+                line_items_data=[
+                    {
+                        "description": "Too precise",
+                        "quantity": 1.2345,
+                        "unit_price": 10_000,
+                        "discount_amount": 0,
+                        "participant_ids": [payer.id, other.id],
+                    }
+                ],
+            )

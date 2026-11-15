@@ -13,6 +13,7 @@ from courtpay_mcp.models.cash_out import (
     CashOutLineSplit,
 )
 from courtpay_mcp.models.tenant_member import TenantMember
+from courtpay_mcp.money import line_subtotal, parse_quantity
 from courtpay_mcp.models.transfer import Transfer
 from courtpay_mcp.repositories.base import SQLAlchemyRepository
 from courtpay_mcp.services.balance import recalculate
@@ -48,26 +49,39 @@ class CashOutRepo(SQLAlchemyRepository):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    def _process_line_items(self, line_items_data: list[dict]) -> tuple[list[dict], int]:
+    def _process_line_items(
+        self, line_items_data: list[dict]
+    ) -> tuple[list[dict], int]:
         """Normalize the raw line items and total their amounts."""
         total_amount = 0
         processed_items = []
         for i, item in enumerate(line_items_data):
-            amount = item.get('amount', item['quantity'] * item['unit_price'])
-            line_discount_amount = int(item.get('discount_amount', 0) or 0)
+            quantity = parse_quantity(item["quantity"])
+            provided_amount = item.get("amount")
+            amount = (
+                provided_amount
+                if isinstance(provided_amount, int)
+                and not isinstance(provided_amount, bool)
+                else line_subtotal(quantity, item["unit_price"])
+            )
+            line_discount_amount = int(item.get("discount_amount", 0) or 0)
             total_amount += amount
-            processed_items.append({
-                'description': item['description'],
-                'quantity': item['quantity'],
-                'unit_price': item['unit_price'],
-                'discount_amount': line_discount_amount,
-                'amount': amount,
-                'participant_shares': item['participant_shares'],
-                'sort_order': i,
-            })
+            processed_items.append(
+                {
+                    "description": item["description"],
+                    "quantity": quantity,
+                    "unit_price": item["unit_price"],
+                    "discount_amount": line_discount_amount,
+                    "amount": amount,
+                    "participant_shares": item["participant_shares"],
+                    "sort_order": i,
+                }
+            )
         return processed_items, total_amount
 
-    def _validate_cash_out_discount(self, discount_amount: int, total_amount: int) -> None:
+    def _validate_cash_out_discount(
+        self, discount_amount: int, total_amount: int
+    ) -> None:
         """The cash-out discount must be non-negative and within the total."""
         if discount_amount < 0:
             raise ValueError("Cash out discount_amount cannot be negative")
@@ -82,17 +96,17 @@ class CashOutRepo(SQLAlchemyRepository):
         """Create one line item and its participant splits."""
         line_item = CashOutLineItem(
             cash_out_id=cash_out.id,
-            description=item_data['description'],
-            quantity=item_data['quantity'],
-            unit_price=item_data['unit_price'],
-            discount_amount=item_data['discount_amount'],
-            amount=item_data['amount'],
-            sort_order=item_data['sort_order'],
+            description=item_data["description"],
+            quantity=item_data["quantity"],
+            unit_price=item_data["unit_price"],
+            discount_amount=item_data["discount_amount"],
+            amount=item_data["amount"],
+            sort_order=item_data["sort_order"],
         )
         self.session.add(line_item)
         await self.session.flush()
 
-        for member_id, share_amount in item_data['participant_shares'].items():
+        for member_id, share_amount in item_data["participant_shares"].items():
             self.session.add(
                 CashOutLineSplit(
                     cash_out_line_item_id=line_item.id,
@@ -121,7 +135,9 @@ class CashOutRepo(SQLAlchemyRepository):
         total_amount -= discount_amount
 
         # Auto-generate title
-        effective_title = title or (line_items_data[0]['description'] if line_items_data else 'Untitled')
+        effective_title = title or (
+            line_items_data[0]["description"] if line_items_data else "Untitled"
+        )
 
         cash_out = CashOut(
             tenant_id=tenant_id,
@@ -169,7 +185,9 @@ class CashOutRepo(SQLAlchemyRepository):
             raise ValueError(f"Cash out {cash_out_id} not found")
 
         if cash_out.status not in ("pending_approval", "open"):
-            raise ValueError(f"Cannot update payer of cash out with status: {cash_out.status}")
+            raise ValueError(
+                f"Cannot update payer of cash out with status: {cash_out.status}"
+            )
 
         payer_stmt = select(TenantMember).where(TenantMember.id == new_payer_id)
         payer_result = await self.session.execute(payer_stmt)
@@ -213,7 +231,10 @@ class CashOutRepo(SQLAlchemyRepository):
         """The per-member share totals and split ids of the cash out."""
         split_stmt = (
             select(CashOutLineSplit)
-            .join(CashOutLineItem, CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id)
+            .join(
+                CashOutLineItem,
+                CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id,
+            )
             .where(CashOutLineItem.cash_out_id == cash_out_id)
         )
         split_result = await self.session.execute(split_stmt)
@@ -252,9 +273,7 @@ class CashOutRepo(SQLAlchemyRepository):
             )
             self.session.add(transfer)
 
-    async def _decision_counts(
-        self, cash_out_id: uuid.UUID
-    ) -> tuple[int, int]:
+    async def _decision_counts(self, cash_out_id: uuid.UUID) -> tuple[int, int]:
         """Return (approvals, rejections) recorded for a cash out."""
         stmt = select(CashOutApproval.decision).where(
             CashOutApproval.cash_out_id == cash_out_id
@@ -262,9 +281,7 @@ class CashOutRepo(SQLAlchemyRepository):
         decisions = list((await self.session.execute(stmt)).scalars().all())
         return decisions.count("approve"), decisions.count("reject")
 
-    async def approval_state(
-        self, cash_out_id: uuid.UUID
-    ) -> tuple[int, int, int]:
+    async def approval_state(self, cash_out_id: uuid.UUID) -> tuple[int, int, int]:
         """Return (voters, approvals, rejections) for a cash out."""
         member_totals, _ = await self._load_line_splits(cash_out_id)
         voters = len([amount for amount in member_totals.values() if amount > 0])

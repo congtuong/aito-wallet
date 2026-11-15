@@ -2,6 +2,7 @@
 
 Listing the group's expenses and the detail of one.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any
 import uuid
 from courtpay_mcp.tools._expense_members import _resolve_member
+
 
 async def list_expenses(
     db: AsyncSession,
@@ -61,12 +63,13 @@ async def list_expenses(
         {"expenses": expenses},
     )
 
+
 def _build_line_item_details(line_items) -> list[dict]:
     """Build the line-item payload of an expense detail response."""
     return [
         {
             "description": li.description,
-            "quantity": li.quantity,
+            "quantity": float(li.quantity),
             "unit_price": li.unit_price,
             "discount_amount": li.discount_amount,
             "amount": li.amount,
@@ -74,12 +77,14 @@ def _build_line_item_details(line_items) -> list[dict]:
         for li in line_items
     ]
 
+
 def _aggregate_participant_totals(all_splits) -> dict[uuid.UUID, int]:
     """Sum the share amounts of every participant across all line splits."""
     participant_totals: dict[uuid.UUID, int] = defaultdict(int)
     for split in all_splits:
         participant_totals[split.member_id] += split.share_amount
     return participant_totals
+
 
 def _build_shares_data(
     participant_totals: dict[uuid.UUID, int],
@@ -95,7 +100,10 @@ def _build_shares_data(
         for mid, total in participant_totals.items()
     ]
 
-async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str) -> dict[str, Any]:
+
+async def get_expense_detail(
+    db: AsyncSession, tenant_id: str, cash_out_id: str
+) -> dict[str, Any]:
     """Get detailed information about a specific expense.
 
     Args:
@@ -118,9 +126,11 @@ async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str)
     if not cash_out or cash_out.tenant_id != tenant_uuid:
         raise ValueError("Expense not found or access denied.")
 
-    li_stmt = select(CashOutLineItem).where(
-        CashOutLineItem.cash_out_id == cash_out_uuid
-    ).order_by(CashOutLineItem.sort_order)
+    li_stmt = (
+        select(CashOutLineItem)
+        .where(CashOutLineItem.cash_out_id == cash_out_uuid)
+        .order_by(CashOutLineItem.sort_order)
+    )
     li_result = await db.execute(li_stmt)
     line_items = list(li_result.scalars().all())
 
@@ -130,7 +140,10 @@ async def get_expense_detail(db: AsyncSession, tenant_id: str, cash_out_id: str)
     # Get all splits for this cash out
     split_stmt = (
         select(CashOutLineSplit)
-        .join(CashOutLineItem, CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id)
+        .join(
+            CashOutLineItem,
+            CashOutLineItem.id == CashOutLineSplit.cash_out_line_item_id,
+        )
         .where(CashOutLineItem.cash_out_id == cash_out_uuid)
     )
     split_result = await db.execute(split_stmt)

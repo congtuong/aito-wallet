@@ -1,8 +1,11 @@
+import { useState } from "react";
+
 import { Input } from "@/components/settings/ui/input";
 import { Label } from "@/components/settings/ui/label";
 import { cn } from "@/components/parts/helpers/utils";
 import { digitsOnly } from "@/components/forms/helpers/numeric-input";
 import { formatVnd } from "@/lib/api";
+import { lineItemSubtotal } from "@/components/cash-out/helpers/cash-out-helpers";
 import type { CashOutLineItemCreate } from "@/components/cash-out/types/cash-out";
 import type { LineItemFieldErrors } from "@/components/forms/line-item-types";
 import type { FormTranslator } from "./form-translator";
@@ -29,7 +32,18 @@ export function LineItemHeaderFields({
   onUpdate,
   t,
 }: LineItemHeaderFieldsProps) {
-  const lineSubtotal = item.quantity * item.unit_price;
+  const [quantityDraft, setQuantityDraft] = useState(() => ({
+    value: String(item.quantity),
+    quantity: item.quantity,
+  }));
+  if (quantityDraft.quantity !== item.quantity) {
+    setQuantityDraft({
+      value: String(item.quantity),
+      quantity: item.quantity,
+    });
+  }
+
+  const lineSubtotal = lineItemSubtotal(item.quantity, item.unit_price);
   const lineDiscount = item.discount_amount ?? 0;
   const lineAmount = lineSubtotal - lineDiscount;
 
@@ -65,16 +79,23 @@ export function LineItemHeaderFields({
           id={`line-item-quantity-${index}`}
           aria-label={t("cashOut.form.lineItems.quantity")}
           type="number"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          min={1}
-          value={item.quantity}
-          onChange={(e) =>
-            onUpdate(
-              index,
-              "quantity",
-              parseInt(digitsOnly(e.target.value), 10) || 1,
-            )
+          inputMode="decimal"
+          step="0.001"
+          min={0.001}
+          value={quantityDraft.value}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setQuantityDraft({ value: raw, quantity: item.quantity });
+            const parsed = Number(raw);
+            if (raw.trim() && Number.isFinite(parsed) && parsed > 0) {
+              onUpdate(index, "quantity", parsed);
+            }
+          }}
+          onBlur={() =>
+            setQuantityDraft({
+              value: String(item.quantity),
+              quantity: item.quantity,
+            })
           }
           className="bg-background"
         />

@@ -24,10 +24,34 @@ class CashOutTransfersMixin:
             Transfer.to_member_id == cash_out.paid_by,
             Transfer.from_member_id.isnot(None),
         )
-        return {
-            t.from_member_id: t
-            for t in (await self.session.execute(transfer_stmt)).scalars().all()
+        rows = (await self.session.execute(transfer_stmt)).scalars().all()
+        status_rank = {
+            "pending": 4,
+            "progressing": 3,
+            "partially_paid": 2,
+            "completed": 1,
+            "cancelled": 0,
+            "rejected": 0,
         }
+        by_debtor = {}
+        for transfer in rows:
+            current = by_debtor.get(transfer.from_member_id)
+            candidate_rank = (
+                status_rank.get(transfer.status, 0),
+                transfer.split_id is None,
+                transfer.created_at.timestamp() if transfer.created_at else 0,
+            )
+            if current is None:
+                by_debtor[transfer.from_member_id] = transfer
+                continue
+            current_rank = (
+                status_rank.get(current.status, 0),
+                current.split_id is None,
+                current.created_at.timestamp() if current.created_at else 0,
+            )
+            if candidate_rank > current_rank:
+                by_debtor[transfer.from_member_id] = transfer
+        return by_debtor
 
     async def _build_share_qr(
         self,
@@ -131,11 +155,11 @@ class CashOutTransfersMixin:
                 transfer.from_member_id in shares
                 and transfer.to_member_id == cash_out.paid_by
             )
-            if not expected:
-                self._cancel_unowed_transfer(transfer)
+            if expected and pair in settled_pairs:
+                # A partly/completely settled legacy group is left untouched:
+                # a sibling pending row still represents unpaid debt.
                 continue
-            if pair in settled_pairs:
-                # A settled legacy row already covers this debtor's debt.
+            if not expected:
                 self._cancel_unowed_transfer(transfer)
                 continue
 

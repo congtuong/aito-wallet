@@ -10,8 +10,10 @@ describe("Badge", () => {
 
   it("exposes success variant (emerald-tinted)", () => {
     const cls = badgeVariants({ variant: "success" });
-    expect(cls).toContain("bg-accent/15");
-    expect(cls).toContain("text-accent");
+    expect(cls).toContain("bg-emerald-500/15");
+    expect(cls).toContain("text-emerald-700");
+    expect(cls).toContain("dark:bg-emerald-400/20");
+    expect(cls).toContain("dark:text-emerald-300");
   });
 
   it("exposes warning variant (amber-OKLCH)", () => {

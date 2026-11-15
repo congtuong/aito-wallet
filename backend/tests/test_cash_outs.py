@@ -847,6 +847,155 @@ class TestCashOutService:
             assert transfer.split_id is None
             assert transfer.cash_out_id == cash_out.id
 
+    @pytest.mark.parametrize("settled_status", ["completed", "partially_paid"])
+    async def test_sync_preserves_pending_sibling_of_settled_split(
+        self, db_session: AsyncSession, settled_status: str
+    ):
+        """A partly/fully paid legacy group keeps its unpaid sibling debt."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
+        bob = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", balance=0)
+        db_session.add_all([john, jane, bob])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Two lines",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court",
+                    "quantity": 1,
+                    "unit_price": 300000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+                {
+                    "description": "Shuttles",
+                    "quantity": 1,
+                    "unit_price": 150000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
+            ],
+        )
+        jane_splits = sorted(
+            (
+                split
+                for item in cash_out.line_items
+                for split in item.splits
+                if split.member_id == jane.id
+            ),
+            key=lambda split: split.share_amount,
+        )
+        assert [split.share_amount for split in jane_splits] == [50000, 100000]
+
+        transfer_service = TransferService(db_session)
+        paid = await transfer_service.create(
+            tenant_id=tenant.id,
+            cash_out_id=cash_out.id,
+            from_id=jane.id,
+            to_id=john.id,
+            amount=100000,
+            status="completed",
+            split_id=jane_splits[1].id,
+            recalculate_balances=False,
+            log_creation=False,
+            notify_debtor=False,
+        )
+        pending = await transfer_service.create(
+            tenant_id=tenant.id,
+            cash_out_id=cash_out.id,
+            from_id=jane.id,
+            to_id=john.id,
+            amount=50000,
+            status="pending",
+            split_id=jane_splits[0].id,
+            recalculate_balances=False,
+            log_creation=False,
+            notify_debtor=False,
+        )
+        if settled_status == "partially_paid":
+            paid.status = "partially_paid"
+            paid.paid_amount = 25000
+            await db_session.flush()
+
+        await service._sync_settlement_transfers(cash_out)
+        await db_session.refresh(paid)
+        await db_session.refresh(pending)
+
+        assert paid.status == settled_status
+        assert pending.status == "pending"
+        assert pending.amount == 50000
+
+    async def test_debtor_transfer_lookup_prefers_active_aggregate(
+        self, db_session: AsyncSession
+    ):
+        """Reopening leaves a cancelled sibling; the live aggregate wins."""
+        tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
+        db_session.add(tenant)
+        await db_session.flush()
+
+        john = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="John", balance=0
+        )
+        jane = TenantMember(
+            id=uuid.uuid4(), tenant_id=tenant.id, name="Jane", balance=0
+        )
+        db_session.add_all([john, jane])
+        await db_session.flush()
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Two lines",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court",
+                    "quantity": 1,
+                    "unit_price": 100000,
+                    "participant_ids": [john.id, jane.id],
+                },
+                {
+                    "description": "Shuttles",
+                    "quantity": 1,
+                    "unit_price": 50000,
+                    "participant_ids": [john.id, jane.id],
+                },
+            ],
+        )
+        await _approve_to_close(service, cash_out)
+        await service.reopen(cash_out.id, john.id)
+
+        transfer_service = TransferService(db_session)
+        active = await transfer_service.create(
+            tenant_id=tenant.id,
+            cash_out_id=cash_out.id,
+            from_id=jane.id,
+            to_id=john.id,
+            amount=75000,
+            status="pending",
+            split_id=None,
+            recalculate_balances=False,
+            log_creation=False,
+            notify_debtor=False,
+        )
+
+        chosen = await service._load_transfers_by_debtor(cash_out)
+        assert chosen[jane.id].id == active.id
+
     async def test_editing_a_closed_cash_out_returns_it_to_approval(
         self, db_session: AsyncSession
     ):

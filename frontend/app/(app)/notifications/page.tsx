@@ -28,6 +28,7 @@ import type { NotificationFilter } from "@/lib/hooks/use-notifications";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
+import { PageHero } from "@/components/layouts/PageHero";
 import { notificationActionFactory } from "@/components/notifications/handlers";
 import { whenMotionAllowed } from "@/components/motion/when-motion-allowed";
 import { E } from "@/lib/motion/tokens";
@@ -66,23 +67,21 @@ export default function GlobalNotificationsPage() {
 
   return (
     <div ref={containerRef} className="space-y-6">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">
-            {t("notifications.title")}
-          </h1>
-          <p className="text-muted-foreground">
-            {t("notifications.subtitleGlobal")}
-          </p>
-        </div>
-        <Button
-          onClick={markAllRead}
-          disabled={notifications.items.length === 0}
-        >
-          <CheckCheck className="mr-2 h-4 w-4" />
-          {t("notifications.markAllRead")}
-        </Button>
-      </div>
+      <PageHero
+        icon={<Bell className="h-5 w-5" />}
+        title={t("notifications.title")}
+        subtitle={t("notifications.subtitleGlobal")}
+        actions={
+          <Button
+            onClick={markAllRead}
+            disabled={notifications.items.length === 0}
+            className="h-9 rounded-lg"
+          >
+            <CheckCheck className="mr-2 h-4 w-4" />
+            {t("notifications.markAllRead")}
+          </Button>
+        }
+      />
 
       <Card data-notification-card>
         <CardHeader>

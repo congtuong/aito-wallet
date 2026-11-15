@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { useLocale } from "@/components/members/context/locale-context";
+import { PageHero } from "@/components/layouts/PageHero";
 import { CollapsibleSettingCard } from "@/components/settings/CollapsibleSettingCard";
 import { AccountInfoForm } from "@/components/settings/profile/AccountInfoForm";
 import { AccountDetailsCard } from "@/components/settings/profile/AccountDetailsCard";
@@ -128,10 +129,11 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">{t("profile.title")}</h1>
-        <p className="text-muted-foreground mt-1">{t("profile.subtitle")}</p>
-      </div>
+      <PageHero
+        icon={<User className="h-5 w-5" />}
+        title={t("profile.title")}
+        subtitle={t("profile.subtitle")}
+      />
 
       <div ref={containerRef} className="w-full space-y-4">
         {/* Account Information Card */}

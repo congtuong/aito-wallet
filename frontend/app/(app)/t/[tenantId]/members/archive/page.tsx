@@ -7,6 +7,7 @@ import { ArchiveSidePanel } from "@/components/members/ArchiveSidePanel";
 import { useLocale } from "@/components/members/context/locale-context";
 import { Button } from "@/components/members/ui/button";
 import { Card, CardContent } from "@/components/cash-out/ui/card";
+import { PageHero } from "@/components/layouts/PageHero";
 
 // Deep-linkable archive view: opens the side-panel on mount so the user lands
 // in the same UX as the slide-over entrypoint. Back-link returns to the main
@@ -22,25 +23,22 @@ export default function ArchivePage({
 
   return (
     <div className="space-y-6 pb-20">
-      <div className="bg-card p-5 md:p-6 rounded-xl border border-border">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div className="space-y-0.5 min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-3">
-              <ArchiveIcon className="h-5 w-5 text-primary" />
-              {t("members.archive.title")}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {t("members.archive.subtitle")}
-            </p>
-          </div>
+      <PageHero
+        icon={<ArchiveIcon className="h-5 w-5" />}
+        title={t("members.archive.title")}
+        subtitle={t("members.archive.subtitle")}
+        actions={
           <Link href={`/t/${tenantId}/members`}>
-            <Button variant="outline" className="h-9 rounded-lg">
+            <Button
+              variant="outline"
+              className="h-9 rounded-lg bg-background/70"
+            >
               <ArrowLeft className="mr-2 h-4 w-4" />
               {t("members.archive.back")}
             </Button>
           </Link>
-        </div>
-      </div>
+        }
+      />
 
       <Card className="rounded-xl border border-border bg-card">
         <CardContent className="p-6">

@@ -7,11 +7,11 @@ member's share, and a bill must not fan out to the whole tenant.
 
 import uuid
 from datetime import datetime
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 from sqlalchemy import select
-from unittest.mock import AsyncMock, patch
 
 from courtpay.models.agents import TelegramLink
 from courtpay.models.notification import Notification
@@ -90,22 +90,30 @@ async def test_approval_delivered_to_each_voter_only(db_session):
     dung = await _linked_member(db_session, tenant_id, "Dung", "dung@x.dev", "444")
 
     service = CashOutService(db_session)
-    await service.create(
-        tenant_id=tenant_id,
-        created_by=payer.id,
-        paid_by=payer.id,
-        title="Court booking",
-        category="court",
-        line_items_data=[
-            {
-                "description": "Court",
-                "quantity": 1,
-                "unit_price": 120_000,
-                "discount_amount": 0,
-                "participant_ids": [payer.id, an.id, binh.id, dung.id],
-            }
-        ],
-    )
+    # Channel availability is decided at enqueue time, so the transport config
+    # must be in place before the cash-out is created — not only when the
+    # worker drains the row.
+    with (
+        patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"),
+        patch("courtpay.config.settings.EMAIL_ENABLED", True),
+        patch("courtpay.config.settings.SMTP_HOST", "smtp.example"),
+    ):
+        await service.create(
+            tenant_id=tenant_id,
+            created_by=payer.id,
+            paid_by=payer.id,
+            title="Court booking",
+            category="court",
+            line_items_data=[
+                {
+                    "description": "Court",
+                    "quantity": 1,
+                    "unit_price": 120_000,
+                    "discount_amount": 0,
+                    "participant_ids": [payer.id, an.id, binh.id, dung.id],
+                }
+            ],
+        )
 
     rows = list(
         (
@@ -162,4 +170,7 @@ async def test_approval_delivered_to_each_voter_only(db_session):
     # The owner's inbox holds the created row plus their own approval row —
     # never a second copy of somebody else's.
     owner_mail = [subject for to, subject in mail if to == "owner@x.dev"]
-    assert sorted(owner_mail) == ["Hóa đơn mới: Court booking", "Xác nhận hóa đơn: Court booking"]
+    assert sorted(owner_mail) == [
+        "Hóa đơn mới: Court booking",
+        "Xác nhận hóa đơn: Court booking",
+    ]

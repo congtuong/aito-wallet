@@ -14,6 +14,7 @@ from sqlalchemy import select
 from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.notifications.outbox import NotificationOutbox
+from tests.support import link_member_account, reachable_channels
 
 
 @pytest.mark.asyncio
@@ -21,21 +22,20 @@ async def test_enqueue_inserts_notification_row_with_all_channels_pending(db_ses
     """enqueue creates a Notification row with delivery_status=pending for every channel."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-    member = TenantMember(
-        id=member_id, tenant_id=tenant_id, name="M", balance=0, joined_at=datetime.now()
+    await link_member_account(
+        db_session, tenant_id=tenant_id, member_id=member_id, name="M"
     )
-    db_session.add(member)
-    await db_session.flush()
 
-    notif = await NotificationOutbox(db_session).enqueue(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="cash_out_closed",
-        title="T",
-        message="M",
-        notif_metadata={"k": "v"},
-        channels=("in_app", "telegram", "email"),
-    )
+    with reachable_channels():
+        notif = await NotificationOutbox(db_session).enqueue(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            type="cash_out_closed",
+            title="T",
+            message="M",
+            notif_metadata={"k": "v"},
+            channels=("in_app", "telegram", "email"),
+        )
 
     assert notif.id is not None
     assert notif.tenant_id == tenant_id
@@ -99,12 +99,22 @@ async def test_claim_pending_returns_pending_rows(db_session):
 
     outbox = NotificationOutbox(db_session)
     pending = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="x", title="T", message="M",
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("in_app",),
     )
     sent = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="x", title="T", message="M",
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("in_app",),
     )
     await outbox.mark_status(sent, "in_app", "sent")
 
@@ -119,17 +129,21 @@ async def test_mark_status_updates_delivery_status_jsonb(db_session):
     """mark_status rewrites the JSONB path for one channel, leaves others alone."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-    member = TenantMember(
-        id=member_id, tenant_id=tenant_id, name="M", balance=0, joined_at=datetime.now()
+    await link_member_account(
+        db_session, tenant_id=tenant_id, member_id=member_id, name="M"
     )
-    db_session.add(member)
-    await db_session.flush()
 
     outbox = NotificationOutbox(db_session)
-    notif = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="x", title="T", message="M",
-        notif_metadata=None, channels=("in_app", "telegram", "email"),
-    )
+    with reachable_channels():
+        notif = await outbox.enqueue(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            type="x",
+            title="T",
+            message="M",
+            notif_metadata=None,
+            channels=("in_app", "telegram", "email"),
+        )
 
     await outbox.mark_status(notif, "in_app", "sent")
     await db_session.refresh(notif)
@@ -144,17 +158,21 @@ async def test_mark_status_records_error_on_failure(db_session):
     """mark_status with error= stores last_error + increments attempts."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-    member = TenantMember(
-        id=member_id, tenant_id=tenant_id, name="M", balance=0, joined_at=datetime.now()
+    await link_member_account(
+        db_session, tenant_id=tenant_id, member_id=member_id, name="M"
     )
-    db_session.add(member)
-    await db_session.flush()
 
     outbox = NotificationOutbox(db_session)
-    notif = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="x", title="T", message="M",
-        notif_metadata=None, channels=("telegram",),
-    )
+    with reachable_channels(email=False):
+        notif = await outbox.enqueue(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            type="x",
+            title="T",
+            message="M",
+            notif_metadata=None,
+            channels=("telegram",),
+        )
 
     await outbox.mark_status(notif, "telegram", "pending", error="smtp timeout")
     await db_session.refresh(notif)

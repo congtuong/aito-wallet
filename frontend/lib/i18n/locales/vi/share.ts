@@ -145,6 +145,7 @@ export const share: Record<string, string> = {
   'share.portal.changePinDesc': 'Đây là mã PIN 6 số bạn dùng cùng số điện thoại hoặc email tại link nhóm.',
   'share.portal.signedOut': 'Đã đăng xuất',
   'share.portal.notifications': 'Thông báo',
+  'share.portal.notificationChannels': 'Kênh thông báo',
   'share.portal.noNotifications': 'Chưa có thông báo nào.',
   'share.portal.markAllRead': 'Đánh dấu đã đọc',
   'share.portal.unreadCount': '{{count}} chưa đọc',

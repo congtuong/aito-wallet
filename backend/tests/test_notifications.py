@@ -15,6 +15,7 @@ from courtpay.models.notification import Notification
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.shared.time import now_utc
+from tests.support import link_member_account, reachable_channels
 
 
 @pytest.mark.asyncio
@@ -22,25 +23,20 @@ async def test_enqueue_creates_row_for_each_channel(db_session):
     """enqueue writes a row with delivery_status entries for every channel."""
     tenant_id = uuid.uuid4()
     member_id = uuid.uuid4()
-    member = TenantMember(
-        id=member_id,
-        tenant_id=tenant_id,
-        name="M",
-        balance=0,
-        joined_at=datetime.now(),
+    await link_member_account(
+        db_session, tenant_id=tenant_id, member_id=member_id, name="M"
     )
-    db_session.add(member)
-    await db_session.flush()
 
-    notif = await NotificationOutbox(db_session).enqueue(
-        tenant_id=tenant_id,
-        member_id=member_id,
-        type="payment_received",
-        title="Payment received",
-        message="You received 500,000 VND",
-        notif_metadata=None,
-        channels=("in_app", "telegram", "email"),
-    )
+    with reachable_channels():
+        notif = await NotificationOutbox(db_session).enqueue(
+            tenant_id=tenant_id,
+            member_id=member_id,
+            type="payment_received",
+            title="Payment received",
+            message="You received 500,000 VND",
+            notif_metadata=None,
+            channels=("in_app", "telegram", "email"),
+        )
 
     assert notif.id is not None
     assert notif.tenant_id == tenant_id
@@ -69,7 +65,13 @@ async def test_enqueue_persists_metadata(db_session):
 
     actions_dict = {
         "actions": [
-            {"id": "approve", "label": "Approve", "url": "/api/x", "method": "POST", "variant": "primary"}
+            {
+                "id": "approve",
+                "label": "Approve",
+                "url": "/api/x",
+                "method": "POST",
+                "variant": "primary",
+            }
         ]
     }
     notif = await NotificationOutbox(db_session).enqueue(
@@ -83,9 +85,11 @@ async def test_enqueue_persists_metadata(db_session):
     )
 
     assert notif.notif_metadata == actions_dict
-    stored = (await db_session.execute(
-        select(Notification).where(Notification.id == notif.id)
-    )).scalar_one()
+    stored = (
+        await db_session.execute(
+            select(Notification).where(Notification.id == notif.id)
+        )
+    ).scalar_one()
     assert stored.notif_metadata["actions"][0]["id"] == "approve"
 
 
@@ -141,16 +145,31 @@ async def test_list_unread_filters(db_session):
 
     outbox = NotificationOutbox(db_session)
     n1 = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="t1", title="A", message=None,
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="t1",
+        title="A",
+        message=None,
+        notif_metadata=None,
+        channels=("in_app",),
     )
     n2 = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="t2", title="B", message=None,
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="t2",
+        title="B",
+        message=None,
+        notif_metadata=None,
+        channels=("in_app",),
     )
     n3 = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=member_id, type="t3", title="C", message=None,
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=member_id,
+        type="t3",
+        title="C",
+        message=None,
+        notif_metadata=None,
+        channels=("in_app",),
     )
 
     n2.is_read = True
@@ -176,14 +195,24 @@ async def test_claim_pending_is_not_starved_by_terminal_rows(db_session):
 
     for _ in range(100):
         terminal = await outbox.enqueue(
-            tenant_id=tenant_id, member_id=None, type="x", title="T", message="M",
-            notif_metadata=None, channels=("in_app",),
+            tenant_id=tenant_id,
+            member_id=None,
+            type="x",
+            title="T",
+            message="M",
+            notif_metadata=None,
+            channels=("in_app",),
         )
         await outbox.mark_status(terminal, "in_app", "sent")
 
     pending = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=None, type="x", title="T", message="M",
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=None,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("in_app",),
     )
 
     claimed = await outbox.claim_pending(limit=100)
@@ -197,8 +226,13 @@ async def test_claim_pending_skips_channels_until_next_retry_is_due(db_session):
     tenant_id = uuid.uuid4()
     outbox = NotificationOutbox(db_session)
     notif = await outbox.enqueue(
-        tenant_id=tenant_id, member_id=None, type="x", title="T", message="M",
-        notif_metadata=None, channels=("in_app",),
+        tenant_id=tenant_id,
+        member_id=None,
+        type="x",
+        title="T",
+        message="M",
+        notif_metadata=None,
+        channels=("in_app",),
     )
 
     status = dict(notif.delivery_status)

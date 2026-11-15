@@ -40,7 +40,8 @@ bank details behind a settlement, and the read queries — over a shared
 ### `bank.py`
 
 - `SettlementBankMixin`
-  - `generate_qr(...)` — the bank account the money goes to (the batch's, the tenant's default, or the creditor's) and the QR built from it.
+  - `generate_qr(...)` — builds the VietQR from the shared bank resolution and the batch's remaining amount.
+- `bank_resolution.resolve_settlement_bank_details(...)` — the single fallback chain: explicit `bank_config_id` → tenant default → creditor's `User` bank fields → any tenant config (ordered deterministically). Close notifications use the same resolver, so a creditor with personal bank fields is configured without a tenant default.
 
 ### `queries.py`
 

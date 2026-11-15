@@ -47,4 +47,16 @@ export const notifications: Dictionary = {
   'notifications.actions.settlement.confirmed': 'Confirmed!',
   'notifications.actions.settlement.alreadyPaid': 'Already paid',
   'notifications.actions.settlement.loading': 'Loading…',
+
+  // Closed cash-out payment card (in-app)
+  'notifications.settlement.amount': 'Amount to pay',
+  'notifications.settlement.total': 'Bill total',
+  'notifications.settlement.payer': 'Pay to',
+  'notifications.settlement.bank': 'Bank account',
+  'notifications.settlement.accountNumber': 'Account number',
+  'notifications.settlement.accountName': 'Account name',
+  'notifications.settlement.transferContent': 'Transfer content',
+  'notifications.settlement.payNow': 'Open payment page',
+  'notifications.settlement.noBank': 'No bank account is configured yet. Open the payment page for the current instructions.',
+  'notifications.settlement.qrAlt': 'Payment QR code',
 };

@@ -37,6 +37,8 @@ import them without importing each other.
 - `PATCH /api/auth/me/bank-account` → `UserBankAccountResponse`.
 - `GET /api/auth/me/webhook-secret` → `UserWebhookSecretResponse`.
 - `POST /api/auth/me/webhook-secret/regenerate` → `UserWebhookSecretResponse`.
+- `GET /api/auth/me/notification-preferences` → `NotificationPreferencesResponse` — the caller's optional channels plus whether Telegram/email are reachable.
+- `PATCH /api/auth/me/notification-preferences` → `NotificationPreferencesResponse` — toggles `telegram`/`email`; in-app is not editable.
 
 ### `oauth.py`
 

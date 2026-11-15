@@ -101,6 +101,7 @@ export function PortalNotificationsBell({
             tenantId={tenantId}
             onMarkRead={(id) => void markRead(id)}
             onActionComplete={() => void load()}
+            preferShareLink
           />
         </div>
         <DropdownMenuSeparator className="bg-primary/5" />

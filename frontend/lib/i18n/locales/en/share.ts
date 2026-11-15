@@ -171,6 +171,7 @@ export const share: Record<string, string> = {
   "share.portal.changePinDesc": "This is the 6-digit PIN you use with your phone or email at the group link.",
   "share.portal.signedOut": "Signed out",
   "share.portal.notifications": "Notifications",
+  "share.portal.notificationChannels": "Notification channels",
   "share.portal.noNotifications": "No notifications yet.",
   "share.portal.markAllRead": "Mark all read",
   "share.portal.unreadCount": "{{count}} unread",

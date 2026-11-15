@@ -14,7 +14,6 @@ from datetime import datetime, timedelta, timezone
 
 from courtpay.database import async_session
 from courtpay.models.notification import Notification
-from courtpay.shared.time import now_utc
 from courtpay.services.notifications.dispatchers import (
     EmailDispatcher,
     InAppDispatcher,
@@ -26,8 +25,16 @@ from courtpay.services.notifications.outbox import (
     PENDING,
     SENDING,
     SENT,
+    SKIPPED,
     NotificationOutbox,
 )
+from courtpay.services.notifications.preferences import (
+    EXTERNAL_CHANNELS,
+    ChannelPreferences,
+    load_member_preferences,
+    preference_allows,
+)
+from courtpay.shared.time import now_utc
 
 logger = logging.getLogger(__name__)
 
@@ -99,9 +106,30 @@ async def process_notification_outbox(ctx: dict) -> None:
 async def _process_one(
     session, outbox: NotificationOutbox, notification: Notification
 ) -> None:
-    """Claim, dispatch and record the channels that are due on one row."""
+    """Claim, dispatch and record the channels that are due on one row.
+
+    Preferences are checked again here, not only at enqueue: a failed channel
+    can sit in backoff for hours, and the user may turn it off in that window.
+    Such a channel is recorded as terminal ``skipped`` so it is never sent and
+    never claimed again.
+    """
     claims: dict[str, str] = {}
+    preferences: ChannelPreferences | None = None
     for channel in _dispatchable_channels(notification):
+        if channel in EXTERNAL_CHANNELS and notification.member_id is not None:
+            if preferences is None:
+                preferences = await load_member_preferences(
+                    session, notification.member_id
+                )
+            if not preference_allows(preferences, channel):
+                await outbox.mark_status(
+                    notification,
+                    channel,
+                    SKIPPED,
+                    error="disabled_by_user_preference",
+                )
+                continue
+
         dispatcher_cls = CHANNEL_DISPATCHERS.get(channel)
         if dispatcher_cls is None:
             # Terminal, and still under the row lock this tick took.

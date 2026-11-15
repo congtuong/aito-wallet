@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import uuid
+
 from sqlalchemy import select
-from courtpay.shared.roles import is_staff
+
 from courtpay.models.cash_out import CashOut
 from courtpay.models.tenant_member import TenantMember
 from courtpay.services.members.balance import recalculate
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.services.transfers.port import SqlTransferReads
 from courtpay.shared.activity import log_activity
+from courtpay.shared.roles import is_staff
 
 
 class CashOutLifecycleMixin:
@@ -270,9 +272,11 @@ class CashOutLifecycleMixin:
         outbox = NotificationOutbox(self.session)
         for share_row in self.get_member_shares(cash_out):
             member_id = share_row["member_id"]
-            if member_id == cash_out.paid_by:
-                continue
             share = share_row["share_amount"]
+            if member_id == cash_out.paid_by or share <= 0:
+                # No debt was created for this member, so a payment prompt
+                # would ask them to transfer 0 VND.
+                continue
             transfer = transfers_by_debtor.get(member_id)
             qr_payload, bank_details = await self._build_share_qr(
                 tenant_id=cash_out.tenant_id,

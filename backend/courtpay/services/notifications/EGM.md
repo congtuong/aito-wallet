@@ -17,12 +17,22 @@ go through `NotificationService`; writes never touch the router.
   - `claim_pending(db, limit, ...)` — claim pending rows for the worker (uses `FOR UPDATE SKIP LOCKED`).
   - `mark_status(db, notification_id, channel, status, ...)` — record a channel's delivery outcome.
 - `CHANNELS = ("in_app", "telegram", "email")` — the channel set carried in `delivery_status`.
-- `PENDING = "pending"`, `SENDING = "sending"`, `SENT = "sent"`, `FAILED = "failed"`, `DEAD_LETTER = "dead_letter"` — the per-channel delivery states.
+- `PENDING = "pending"`, `SENDING = "sending"`, `SENT = "sent"`, `FAILED = "failed"`, `DEAD_LETTER = "dead_letter"`, `SKIPPED = "skipped"` — the per-channel delivery states. `skipped` is terminal: the user disabled the channel after the row was written.
+- `NotificationOutbox.enqueue` intersects the producer's requested channels with `preferences.effective_channels`: in-app is always present for a member, Telegram/email only when enabled and reachable.
 - `DISPATCH_LEASE_SECONDS = 300` — how long a `sending` claim suppresses another attempt; only a crashed worker reaches the expiry.
 - `dispatch_lease_deadline()` — the instant an in-flight claim may be retried.
 - `NotificationOutbox.begin_dispatch(notification, channel)` — stamps `sending` + `claim_id` + lease and returns the claim token. Call it while holding the row and commit immediately.
 - `NotificationOutbox.finalize(notification_id, channel, claim_id, decide)` — re-reads the row under `FOR UPDATE` (`populate_existing`) and writes **only** the owned channel; returns False when the claim was reassigned. This is what keeps a late telegram completion from resetting email's claim on the same row.
 - `_empty_entry` — the default entry for a freshly-enqueued channel.
+
+### `preferences.py`
+
+- `ChannelPreferences` — a recipient's Telegram/email toggles plus whether the transports can reach the account (`telegram_linked`, `email_address`).
+- `load_member_preferences(session, member_id)` — resolves a member → linked `User`; a ghost row returns `has_user=False` and only in-app is selected.
+- `load_user_preferences(session, user)` — the profile API path.
+- `effective_channels(requested, preferences)` — the channel keys an outbox row should carry. In-app is mandatory; external channels are optional and availability-gated.
+- `preference_allows(preferences, channel)` — the worker re-check for rows already in flight.
+- `preference_state(preferences)` — the profile response flags (`in_app`, `telegram`, `email`, linked/available).
 
 ### `worker.py`
 
@@ -96,6 +106,9 @@ go through `NotificationService`; writes never touch the router.
 - **Per-channel status is tracked independently.** `delivery_status` is a
   JSONB map keyed by channel; one channel failing does not block the
   others.
+- **In-app is mandatory; Telegram/email are opt-in by account.** A ghost
+  member gets only `in_app`. A channel turned off while a row sits in retry
+  backoff is marked terminal `skipped` by the worker, never sent.
 - **A failed channel is retried on a fixed ladder, then dead-lettered.**
   After `MAX_ATTEMPTS` the entry becomes `dead_letter` and `next_retry_at`
   becomes `None`.

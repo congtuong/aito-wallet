@@ -5,6 +5,7 @@ member owes, and the QR the payer shares.
 """
 
 import uuid
+
 from courtpay.models.cash_out import CashOut
 from courtpay.services.transfers.port import SqlTransferReads, new_transfer_service
 from courtpay.shared.locks import lock_pair
@@ -61,42 +62,50 @@ class CashOutTransfersMixin:
     ) -> tuple[str | None, dict | None]:
         """Build a VietQR payload for one debtor's share.
 
-        Uses the tenant's default BankConfig. Returns (None, None) if no
-        config exists. The QR `content` field follows the existing sepay
-        webhook pattern: `BM{transfer.id.hex.upper()}` so a matching bank
-        transfer gets matched back to this Transfer by the webhook handler.
-        """
-        if transfer is None:
-            return None, None
-        from sqlalchemy import select as _select
+        Bank resolution is the same chain the settlement page uses: explicit
+        config → tenant default → creditor's personal bank → any tenant config.
+        A payer who saved bank details in their profile is therefore
+        configured even when the tenant has no default account.
 
-        from courtpay.models.bank_config import BankConfig
+        The QR `content` stays transfer-specific — ``BM{transfer.id.hex.upper()}``
+        — so a matching bank transfer is reconciled to this exact Transfer by
+        the sepay webhook. Settlement batch content would not match.
+        """
+        if transfer is None or amount <= 0:
+            return None, None
+
         from courtpay.services.payments.bankqr import (
             build_bank_qr_payload,
             transfer_content,
         )
-
-        stmt = (
-            _select(BankConfig)
-            .where(BankConfig.tenant_id == tenant_id, BankConfig.is_default.is_(True))
-            .limit(1)
+        from courtpay.services.settlements.bank_resolution import (
+            resolve_settlement_bank_details,
         )
-        config = (await self.session.execute(stmt)).scalar_one_or_none()
-        if not config:
+
+        (
+            bank_bin,
+            bank_account_number,
+            bank_account_name,
+        ) = await resolve_settlement_bank_details(
+            self.session,
+            tenant_id=tenant_id,
+            creditor_member_id=transfer.to_member_id,
+        )
+        if not bank_bin or not bank_account_number:
             return None, None
 
         content = transfer_content(transfer.id)
         qr_payload = build_bank_qr_payload(
-            config.bank_bin,
-            config.bank_account_number,
+            bank_bin,
+            bank_account_number,
             amount,
             content,
-            bank_account_name=config.bank_account_name,
+            bank_account_name=bank_account_name,
         )
         bank_details = {
-            "bank_bin": config.bank_bin,
-            "bank_account_number": config.bank_account_number,
-            "bank_account_name": config.bank_account_name,
+            "bank_bin": bank_bin,
+            "bank_account_number": bank_account_number,
+            "bank_account_name": bank_account_name,
         }
         return qr_payload, bank_details
 

@@ -4,6 +4,7 @@ import { Button } from "@/components/members/ui/button";
 import { Building2, Loader2 } from "lucide-react";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
+import { NotificationSettlementCard } from "@/components/notifications/parts/NotificationSettlementCard";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import type { NotificationResponse } from "@/components/notifications/types/notification";
@@ -57,6 +58,8 @@ export function NotificationDetail({
           </span>
         </div>
       </div>
+
+      <NotificationSettlementCard notification={notification} />
 
       <div className="flex flex-col gap-2 pt-4 border-t">
         {!notification.is_read && (

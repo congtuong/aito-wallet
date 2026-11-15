@@ -1,24 +1,33 @@
 """The signed-in user's own routes.""
 
-The caller's bank account and webhook secret.
+The caller's bank account, webhook secret, and notification channels.
 """
 
 from __future__ import annotations
 
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from courtpay.database import get_db
 from courtpay.models.user import User
+from courtpay.routers.auth_dependencies import (
+    get_auth_service,
+    get_current_user,
+)
 from courtpay.schemas.auth import (
+    NotificationPreferencesResponse,
+    NotificationPreferencesUpdate,
     UserBankAccountResponse,
     UserBankAccountUpdate,
     UserWebhookSecretResponse,
 )
 from courtpay.services.auth.service import AuthService
-from courtpay.routers.auth_dependencies import (
-    get_auth_service,
-    get_current_user,
+from courtpay.services.notifications.preferences import (
+    load_user_preferences,
+    preference_state,
 )
-
 
 router = APIRouter(tags=["auth"])
 
@@ -94,3 +103,49 @@ async def regenerate_my_webhook_secret(
     """Regenerate the current user's webhook secret."""
     new_secret = await service.regenerate_webhook_secret(current_user.id)
     return UserWebhookSecretResponse(webhook_secret=new_secret)
+
+
+@router.get(
+    "/me/notification-preferences",
+    response_model=NotificationPreferencesResponse,
+)
+async def get_my_notification_preferences(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Return the caller's channel preferences and what is reachable today."""
+    user = await session.get(User, current_user.id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+        )
+    preferences = await load_user_preferences(session, user)
+    return NotificationPreferencesResponse(**preference_state(preferences))
+
+
+@router.patch(
+    "/me/notification-preferences",
+    response_model=NotificationPreferencesResponse,
+)
+async def update_my_notification_preferences(
+    data: NotificationPreferencesUpdate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Update the caller's optional channels. In-app is always on."""
+    user = await session.get(User, current_user.id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+        )
+
+    if data.telegram is not None:
+        user.notify_telegram = data.telegram
+    if data.email is not None:
+        user.notify_email = data.email
+    await session.flush()
+
+    preferences = await load_user_preferences(session, user)
+    return NotificationPreferencesResponse(**preference_state(preferences))

@@ -6,6 +6,7 @@ import { NotificationActionRenderer } from "@/components/notifications/Notificat
 import { notificationActionFactory } from "@/components/notifications/handlers";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { formatVnd } from "@/lib/api";
 import type { NotificationResponse } from "@/components/notifications/types/notification";
 
 interface NotificationListProps {
@@ -14,6 +15,19 @@ interface NotificationListProps {
   tenantId?: string;
   onMarkRead: (id: string, tenantId: string) => void;
   onActionComplete: (id: string, tenantId: string) => void;
+  /** Portal readers must open the share page, not the management app. */
+  preferShareLink?: boolean;
+}
+
+function paymentLink(
+  notification: NotificationResponse,
+  preferShareLink: boolean,
+): string | null {
+  const metadata = (notification.notif_metadata ?? {}) as Record<string, unknown>;
+  const links = (metadata.links ?? null) as Record<string, unknown> | null;
+  const app = typeof links?.app === "string" ? links.app : null;
+  const share = typeof links?.share === "string" ? links.share : null;
+  return preferShareLink ? (share ?? app) : (app ?? share);
 }
 
 export function NotificationList({
@@ -22,8 +36,9 @@ export function NotificationList({
   tenantId,
   onMarkRead,
   onActionComplete,
+  preferShareLink = false,
 }: NotificationListProps) {
-  const { locale } = useLocale();
+  const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
 
   if (notifications.length === 0) {
@@ -68,6 +83,28 @@ export function NotificationList({
           <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
             {notification.message}
           </p>
+
+          {notification.type === "cash_out_closed" &&
+          typeof (notification.notif_metadata as Record<string, unknown> | null)
+            ?.share_amount === "number" ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-foreground">
+                {formatVnd(
+                  (notification.notif_metadata as Record<string, unknown>)
+                    .share_amount as number,
+                )}
+              </span>
+              {paymentLink(notification, preferShareLink) ? (
+                <a
+                  href={paymentLink(notification, preferShareLink) ?? undefined}
+                  onClick={(event) => event.stopPropagation()}
+                  className="text-[11px] font-medium text-primary hover:underline"
+                >
+                  {t("notifications.settlement.payNow")}
+                </a>
+              ) : null}
+            </div>
+          ) : null}
 
           <div onClick={(e) => e.stopPropagation()}>
             <NotificationActionRenderer

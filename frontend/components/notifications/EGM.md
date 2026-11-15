@@ -24,8 +24,9 @@ that maps a notification type to its handler.
     handlers and the registry instance.
   - [Handler Parts](./handlers/parts/EGM.md) — the presentational pieces of the
     handlers.
-  - [Parts](./parts/EGM.md) — the bell button, dropdown header, list, and
-    "view all" link.
+  - [Parts](./parts/EGM.md) — the bell button, dropdown header, list,
+    "view all" link, and the closed-bill settlement card (amount, bank
+    details, QR, transfer content, payment link).
   - [Types](./types/EGM.md) — the notification shapes.
 
 ## Invariants

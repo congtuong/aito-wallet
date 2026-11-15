@@ -23,8 +23,8 @@ re-sending on the next tick; the lease expiry turns it back into a retry.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
-from typing import Callable, Iterable
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,8 +35,12 @@ from courtpay.services.notifications.actions import (
     links_for,
     target_for,
 )
+from courtpay.services.notifications.preferences import (
+    ChannelPreferences,
+    effective_channels,
+    load_member_preferences,
+)
 from courtpay.shared.time import now_utc
-
 
 CHANNELS = ("in_app", "telegram", "email")
 PENDING = "pending"
@@ -44,6 +48,10 @@ SENDING = "sending"
 SENT = "sent"
 FAILED = "failed"
 DEAD_LETTER = "dead_letter"
+# Terminal: the user opted out after the row was written, so this channel must
+# never be claimed or retried. It is deliberately absent from ``CHANNELS``,
+# whose entries are the ones the worker may pick up.
+SKIPPED = "skipped"
 
 # How long a ``sending`` claim suppresses another attempt. It has to exceed a
 # single channel send (Telegram's HTTP timeout is 10s) with room to spare, so a
@@ -103,6 +111,10 @@ class NotificationOutbox:
 
     def __init__(self, session: AsyncSession):
         self.session = session
+        # Producers often enqueue a batch (one row per debtor/voter) with the
+        # same outbox instance. Resolving each recipient's preferences once
+        # keeps that loop from paying three lookups per row.
+        self._preferences_cache: dict[uuid.UUID, ChannelPreferences] = {}
 
     async def enqueue(
         self,
@@ -115,12 +127,25 @@ class NotificationOutbox:
         notif_metadata: dict | None,
         channels: Iterable[str],
     ) -> Notification:
-        """Insert a Notification row with every channel marked pending.
+        """Insert a Notification row with every deliverable channel pending.
+
+        The producer names the channels it wants; this writer intersects that
+        with the recipient's preferences and the transports that can actually
+        reach the account. In-app is always present for a member, so a member
+        who disabled email/Telegram still receives the notification.
 
         The row also carries ``links`` (app + portal destinations); producers
         no longer hand-build URLs, so a notification can never point at a route
         that does not exist.
         """
+        requested = tuple(dict.fromkeys(channels))
+        if member_id is not None:
+            preferences = self._preferences_cache.get(member_id)
+            if preferences is None:
+                preferences = await load_member_preferences(self.session, member_id)
+                self._preferences_cache[member_id] = preferences
+            requested = effective_channels(requested, preferences)
+
         notif_metadata = dict(notif_metadata or {})
         links = links_for(type, tenant_id, notif_metadata)
         if links is not None:
@@ -129,7 +154,7 @@ class NotificationOutbox:
             raise ValueError(
                 f"{type} notification needs its target id in notif_metadata"
             )
-        delivery_status = {ch: _empty_entry() for ch in channels}
+        delivery_status = {ch: _empty_entry() for ch in requested}
         notif = Notification(
             tenant_id=tenant_id,
             member_id=member_id,
@@ -244,9 +269,11 @@ class NotificationOutbox:
         """Update the JSONB entry for one channel on one notification.
 
         ``status`` should be one of ``pending``, ``sending``, ``sent``,
-        ``failed``, ``dead_letter``. ``error`` records ``last_error`` and bumps
-        ``attempts``. ``sending`` stamps the dispatch lease and leaves the
-        attempt count alone: the attempt is only counted once it fails.
+        ``failed``, ``dead_letter``, ``skipped``. ``error`` records
+        ``last_error`` and bumps ``attempts``. ``sending`` stamps the dispatch
+        lease and leaves the attempt count alone: the attempt is only counted
+        once it fails. ``skipped`` is terminal and records why without counting
+        an attempt — the user disabled the channel, no transport ran.
         """
         # Reassign to trigger SQLAlchemy JSONB change detection on the
         # plain dict (no MutableDict.as_mutable wrapper used).
@@ -254,7 +281,11 @@ class NotificationOutbox:
         entry = dict(status_map.get(channel) or _empty_entry())
 
         entry["status"] = status
-        if error is not None:
+        if status == SKIPPED:
+            entry["last_error"] = error
+            entry["next_retry_at"] = None
+            entry["lease_expires_at"] = None
+        elif error is not None:
             entry["last_error"] = error
             entry["attempts"] = int(entry.get("attempts", 0)) + 1
         if status == SENDING:

@@ -47,4 +47,16 @@ export const notifications: Dictionary = {
   'notifications.actions.settlement.confirmed': 'Đã xác nhận!',
   'notifications.actions.settlement.alreadyPaid': 'Đã thanh toán',
   'notifications.actions.settlement.loading': 'Đang tải…',
+
+  // Closed cash-out payment card (in-app)
+  'notifications.settlement.amount': 'Số tiền cần thanh toán',
+  'notifications.settlement.total': 'Tổng hóa đơn',
+  'notifications.settlement.payer': 'Thanh toán cho',
+  'notifications.settlement.bank': 'Tài khoản ngân hàng',
+  'notifications.settlement.accountNumber': 'Số tài khoản',
+  'notifications.settlement.accountName': 'Tên tài khoản',
+  'notifications.settlement.transferContent': 'Nội dung chuyển khoản',
+  'notifications.settlement.payNow': 'Mở trang thanh toán',
+  'notifications.settlement.noBank': 'Chưa cấu hình tài khoản ngân hàng. Mở trang thanh toán để xem hướng dẫn hiện tại.',
+  'notifications.settlement.qrAlt': 'Mã QR thanh toán',
 };

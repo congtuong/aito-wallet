@@ -2,13 +2,16 @@
 
 ## Overview
 The user-scoped settings surfaces: read-only account information, the bank
-configuration used for bank transfers, and the webhook secret.
+configuration used for bank transfers, notification channels, and the webhook
+secret.
 
 ## Interface
 - `AccountDetailsCard` — the read-only summary of the signed-in account (user
   id and join date; the access token is never rendered).
 - `AccountInfoForm` — the read-only account information (name, email, phone).
 - `BankConfigForm` — the bank account used for incoming bank transfers.
+- `NotificationPreferencesCard` — the account's channel policy: in-app is
+  locked on; Telegram/email are toggles with availability hints.
 - `WebhookConfigForm` — the webhook secret and its reveal / regenerate actions.
 
 ## Invariants
@@ -22,6 +25,9 @@ configuration used for bank transfers, and the webhook secret.
 - Account name, email, and phone are read-only: the backend exposes only
   `GET /api/auth/me`, with no profile update route. `AccountInfoForm` must not
   offer an editable field or a save action until one exists.
+- In-app notifications cannot be disabled. The Telegram/email toggles only
+  change the server-side preference; a channel that is not linked/configured
+  is omitted at enqueue time rather than retried into a dead letter.
 - The profile forms hold no amount fields; their text inputs are plain
   controlled `Input`s whose values are trimmed before they are submitted, so a
   non-numeric value cannot reach the form state.

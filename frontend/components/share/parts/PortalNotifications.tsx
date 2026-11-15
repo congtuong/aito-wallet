@@ -6,8 +6,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/members/ui/button";
 import { useLocale } from "@/components/members/context/locale-context";
+import { useAuth } from "@/components/cash-out/context/auth";
 import { NotificationActionRenderer } from "@/components/notifications/NotificationActionRenderer";
 import { notificationActionFactory } from "@/components/notifications/handlers";
+import { NotificationSettlementCard } from "@/components/notifications/parts/NotificationSettlementCard";
+import { NotificationPreferencesCard } from "@/components/settings/profile/NotificationPreferencesCard";
 import { notificationApi } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
 import type { NotificationResponse } from "@/components/notifications/types/notification";
@@ -22,6 +25,7 @@ export function PortalNotifications({
   onUnreadChange?: (count: number) => void;
 }) {
   const { t, locale } = useLocale();
+  const { user } = useAuth();
   const intlLocale = toIntlLocale(locale);
   const [items, setItems] = useState<NotificationResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -114,12 +118,24 @@ export function PortalNotifications({
   );
 
   return (
-    <PortalSection
-      title={t("share.portal.notifications")}
-      empty={t("share.portal.noNotifications")}
-      isEmpty={!isLoading && items.length === 0}
-      action={action}
-    >
+    <>
+      {!user?.is_ghost ? (
+        <details className="duo-glass mt-4 rounded-[var(--duo-radius)] px-4 py-3">
+          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+            {t("share.portal.notificationChannels")}
+          </summary>
+          <div className="pt-3">
+            <NotificationPreferencesCard t={t} />
+          </div>
+        </details>
+      ) : null}
+
+      <PortalSection
+        title={t("share.portal.notifications")}
+        empty={t("share.portal.noNotifications")}
+        isEmpty={!isLoading && items.length === 0}
+        action={action}
+      >
       {isLoading && items.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
           {t("share.portal.loading")}
@@ -156,6 +172,10 @@ export function PortalNotifications({
                 )}
               </span>
             </div>
+            <NotificationSettlementCard
+              notification={notification}
+              preferShareLink
+            />
             <div
               className={processingId === notification.id ? "opacity-60" : ""}
             >
@@ -168,7 +188,8 @@ export function PortalNotifications({
             </div>
           </div>
         ))
-      )}
-    </PortalSection>
+        )}
+      </PortalSection>
+    </>
   );
 }

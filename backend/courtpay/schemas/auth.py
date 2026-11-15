@@ -180,3 +180,23 @@ class UserBankAccountResponse(BaseModel):
 
 class UserWebhookSecretResponse(BaseModel):
     webhook_secret: str
+
+
+class NotificationPreferencesUpdate(BaseModel):
+    """The optional external channels a user may turn on or off.
+
+    In-app is intentionally absent: it is the primary surface and cannot be
+    disabled. Omitting a field leaves that preference unchanged.
+    """
+
+    telegram: bool | None = None
+    email: bool | None = None
+
+
+class NotificationPreferencesResponse(BaseModel):
+    in_app: bool = True
+    telegram: bool
+    email: bool
+    telegram_linked: bool
+    telegram_available: bool
+    email_available: bool

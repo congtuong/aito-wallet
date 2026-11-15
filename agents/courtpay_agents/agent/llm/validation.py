@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import urlsplit
 
 from courtpay_agents.agent.llm.domain import (
     ConfigInput,
@@ -15,10 +16,16 @@ from courtpay_agents.agent.llm.ports import BaseUrlGuard
 
 
 def _url_values(value: Any) -> Iterator[str]:
-    """Every http(s) URL embedded in a credential document."""
+    """Every http(s) URL embedded in a credential document.
+
+    Requests (used by google-auth) lowercases the scheme and strips surrounding
+    whitespace before sending, so the scan must be case-insensitive and
+    whitespace-tolerant too.
+    """
     if isinstance(value, str):
-        if value.startswith(("http://", "https://")):
-            yield value
+        candidate = value.strip()
+        if candidate.lower().startswith(("http://", "https://")):
+            yield candidate
     elif isinstance(value, dict):
         for item in value.values():
             yield from _url_values(item)
@@ -169,14 +176,24 @@ class ConfigValidator:
         if credential_type not in self.ALLOWED_CREDENTIAL_TYPES:
             raise self._field_error(field_name, "Unsupported credential type.")
 
-        urls = list(_url_values(document))
-        if not urls:
+        # token_uri drives google-auth's refresh POST. Read it by name instead
+        # of relying on the URL scan, so a mixed-case or whitespace-padded
+        # value cannot slip through next to some public URL.
+        token_uri = document.get("token_uri")
+        if not isinstance(token_uri, str) or not token_uri.strip():
             raise self._field_error(
                 field_name, "Credential JSON must include token_uri."
             )
+        normalised = token_uri.strip()
+        parsed = urlsplit(normalised)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            raise self._field_error(field_name, "token_uri must be an http(s) URL.")
+
         if guard_urls:
-            for url in urls:
-                self._url_guard.validate(url, field=field_name)
+            self._url_guard.validate(normalised, field=field_name)
+            for url in _url_values(document):
+                if url != normalised:
+                    self._url_guard.validate(url, field=field_name)
 
     @staticmethod
     def _field_error(field_name: str, message: str) -> LLMConfigError:

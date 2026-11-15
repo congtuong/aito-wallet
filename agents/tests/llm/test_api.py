@@ -190,8 +190,18 @@ def _app_for(db_session, user_id):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "token_uri",
+    [
+        "https://169.254.169.254/token",
+        "HTTPS://169.254.169.254/token",
+        "HtTpS://169.254.169.254/token",
+        "  https://169.254.169.254/token  ",
+        "\thttps://169.254.169.254/token\n",
+    ],
+)
 async def test_vertex_credential_token_uri_ssrf_is_rejected(
-    db_session, user_id, monkeypatch
+    db_session, user_id, monkeypatch, token_uri
 ):
     """A private token_uri inside the service-account JSON must never reach google-auth."""
     import json
@@ -209,9 +219,13 @@ async def test_vertex_credential_token_uri_ssrf_is_rejected(
         {
             "type": "service_account",
             "project_id": "p",
+            "private_key_id": "kid",
             "private_key": "fake-key-material",
             "client_email": "svc@p.iam.gserviceaccount.com",
-            "token_uri": "https://169.254.169.254/token",
+            "client_id": "123",
+            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+            "token_uri": token_uri,
+            "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
         }
     )
 
@@ -240,6 +254,45 @@ async def test_vertex_credential_token_uri_ssrf_is_rejected(
 
         config = await client.get("/api/llm/config")
         assert config.json()["data"]["configured"] is False
+
+
+@pytest.mark.asyncio
+async def test_vertex_credentials_without_token_uri_are_rejected(db_session, user_id):
+    import json
+
+    credentials = json.dumps(
+        {
+            "type": "service_account",
+            "project_id": "p",
+            "private_key": "fake-key-material",
+            "client_email": "svc@p.iam.gserviceaccount.com",
+            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+        }
+    )
+
+    app = _app_for(db_session, user_id)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.put(
+            "/api/llm/config",
+            json={
+                "provider": "vertex_ai",
+                "fields": {
+                    "model": "gemini-3.8-flash",
+                    "vertex_project": "p",
+                    "vertex_location": "us-central1",
+                    "vertex_credentials": credentials,
+                },
+            },
+        )
+
+        assert response.status_code == 422
+        error = response.json()["error"]
+        assert error["code"] == "invalid_llm_fields"
+        assert error["fields"] == {
+            "vertex_credentials": "Credential JSON must include token_uri."
+        }
 
 
 @pytest.mark.asyncio

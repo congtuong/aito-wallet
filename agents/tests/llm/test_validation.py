@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from courtpay_agents.agent.llm.catalog import get_provider
@@ -131,24 +133,29 @@ def test_every_url_field_goes_through_the_guard():
     ]
 
 
-def _service_account_json(
-    token_uri: str,
+def _service_account(
+    token_uri: str = "https://oauth2.googleapis.com/token",
     auth_uri: str = "https://accounts.google.com/o/oauth2/auth",
     credential_type: str = "service_account",
-) -> str:
-    import json
+) -> dict:
+    return {
+        "type": credential_type,
+        "project_id": "p",
+        "private_key_id": "kid",
+        "private_key": "fake-key-material",
+        "client_email": "svc@p.iam.gserviceaccount.com",
+        "client_id": "123",
+        "token_uri": token_uri,
+        "auth_uri": auth_uri,
+        "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+        "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/svc",
+    }
 
-    return json.dumps(
-        {
-            "type": credential_type,
-            "project_id": "p",
-            "private_key_id": "kid",
-            "private_key": "fake-key-material",
-            "client_email": "svc@p.iam.gserviceaccount.com",
-            "token_uri": token_uri,
-            "auth_uri": auth_uri,
-        }
-    )
+
+def _service_account_json(
+    token_uri: str = "https://oauth2.googleapis.com/token", **kwargs
+) -> str:
+    return json.dumps(_service_account(token_uri=token_uri, **kwargs))
 
 
 def test_vertex_requires_user_owned_credentials(monkeypatch):
@@ -190,7 +197,17 @@ def test_bedrock_does_not_accept_ambient_aws_credentials(monkeypatch):
     assert "aws_profile_name" in unknown.value.fields
 
 
-def test_vertex_credentials_reject_a_private_token_uri():
+@pytest.mark.parametrize(
+    "token_uri",
+    [
+        "https://169.254.169.254/token",
+        "HTTPS://169.254.169.254/token",
+        "HtTpS://169.254.169.254/token",
+        "  https://169.254.169.254/token  ",
+        "\thttps://169.254.169.254/token\n",
+    ],
+)
+def test_vertex_credentials_reject_a_private_token_uri(token_uri):
     guard = NetworkBaseUrlGuard(allowed_hosts=[])
     with pytest.raises(LLMConfigError) as exc:
         ConfigValidator(guard).validate(
@@ -199,9 +216,44 @@ def test_vertex_credentials_reject_a_private_token_uri():
                 "model": "gemini-3.8-flash",
                 "vertex_project": "p",
                 "vertex_location": "us-central1",
-                "vertex_credentials": _service_account_json(
-                    "https://169.254.169.254/token"
-                ),
+                "vertex_credentials": _service_account_json(token_uri=token_uri),
+            },
+        )
+    assert "vertex_credentials" in exc.value.fields
+
+
+def test_missing_token_uri_is_rejected_despite_other_urls():
+    document = _service_account()
+    del document["token_uri"]
+    with pytest.raises(LLMConfigError) as exc:
+        ConfigValidator(AllowAllGuard()).validate(
+            get_provider("vertex_ai"),
+            {
+                "model": "gemini-3.8-flash",
+                "vertex_project": "p",
+                "vertex_location": "us-central1",
+                "vertex_credentials": json.dumps(document),
+            },
+        )
+    assert exc.value.fields == {
+        "vertex_credentials": "Credential JSON must include token_uri."
+    }
+
+
+def test_mixed_case_embedded_url_is_rejected():
+    guard = NetworkBaseUrlGuard(allowed_hosts=[])
+    document = _service_account(
+        token_uri="https://8.8.8.8/token",
+        auth_uri="HtTpS://169.254.169.254/auth",
+    )
+    with pytest.raises(LLMConfigError) as exc:
+        ConfigValidator(guard).validate(
+            get_provider("vertex_ai"),
+            {
+                "model": "gemini-3.8-flash",
+                "vertex_project": "p",
+                "vertex_location": "us-central1",
+                "vertex_credentials": json.dumps(document),
             },
         )
     assert "vertex_credentials" in exc.value.fields
@@ -216,7 +268,7 @@ def test_vertex_credentials_reject_unsupported_types():
                 "vertex_project": "p",
                 "vertex_location": "us-central1",
                 "vertex_credentials": _service_account_json(
-                    "https://oauth2.googleapis.com/token",
+                    token_uri="https://oauth2.googleapis.com/token",
                     credential_type="external_account",
                 ),
             },

@@ -423,7 +423,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
   const meta = portalViewMeta(activeView);
 
   const shell = (
-      <div className="flex h-screen overflow-hidden bg-transparent md:gap-3 md:p-3">
+      <div className="flex min-h-[100dvh] bg-transparent md:h-screen md:overflow-hidden md:gap-3 md:p-3">
         <PortalRail
           tenantName={tenantName || t("share.tenantFallback")}
           memberName={member.name}
@@ -435,7 +435,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
           onLogout={handleLogout}
         />
 
-        <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-visible pt-[calc(4.75rem+env(safe-area-inset-top))] md:overflow-hidden md:pt-0">
           <PortalMobileHeader
             tenantName={tenantName || t("share.tenantFallback")}
             onLogout={handleLogout}
@@ -443,7 +443,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
 
           <div
             ref={mainRef}
-            className="custom-scrollbar relative z-0 flex-1 overflow-y-auto px-3 pb-28 pt-4 md:px-6 md:pb-6 md:pt-5"
+            className="custom-scrollbar relative z-0 flex-1 overflow-visible px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 md:h-full md:overflow-y-auto md:px-6 md:pb-6 md:pt-5"
           >
             <div className="mb-4 flex items-start justify-between gap-3 md:pr-20">
               {activeView !== "settle" ? (

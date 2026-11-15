@@ -244,7 +244,7 @@ export function PortalMobileHeader({
 }) {
   const { t } = useLocale();
   return (
-    <header className="duo-glass-strong relative z-50 mx-3 mt-3 flex h-14 items-center justify-between rounded-2xl px-3 md:hidden">
+    <header className="duo-glass-strong fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 flex h-14 items-center justify-between rounded-2xl px-3 md:relative md:inset-x-auto md:top-auto md:mx-3 md:mt-3 md:hidden">
       <div className="flex min-w-0 items-center gap-2">
         <BrandMark size={34} />
         <div className="min-w-0 leading-tight">
@@ -279,7 +279,7 @@ export function PortalMobileNav({
 }) {
   const { t } = useLocale();
   return (
-    <nav className="duo-glass-strong fixed inset-x-3 bottom-3 z-40 flex items-center gap-0.5 rounded-3xl p-1.5 md:hidden">
+    <nav className="duo-glass-strong fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-0.5 rounded-3xl p-1.5 md:hidden">
       {PORTAL_NAV_VIEWS.map((view) => {
         const Icon = view.icon;
         const selected = view.value === active;

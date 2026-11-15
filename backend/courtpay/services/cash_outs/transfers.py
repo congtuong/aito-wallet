@@ -60,7 +60,7 @@ class CashOutTransfersMixin:
         transfer: "Transfer | None",  # noqa: F821
         amount: int,
     ) -> tuple[str | None, dict | None]:
-        """Build a VietQR payload for one debtor's share.
+        """Build a VietQR payload for one debtor's outstanding amount.
 
         Bank resolution is the same chain the settlement page uses: explicit
         config → tenant default → creditor's personal bank → any tenant config.

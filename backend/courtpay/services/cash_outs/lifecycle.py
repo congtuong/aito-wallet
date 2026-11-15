@@ -297,10 +297,20 @@ class CashOutLifecycleMixin:
                 # would ask them to transfer 0 VND.
                 continue
             transfer = transfers_by_debtor.get(member_id)
+            if transfer is None or transfer.status not in (
+                "pending",
+                "progressing",
+                "partially_paid",
+            ):
+                # Paid (or settled) members must not be asked for money again.
+                continue
+            amount_due = transfer.remaining_amount
+            if amount_due <= 0:
+                continue
             qr_payload, bank_details = await self._build_share_qr(
                 tenant_id=cash_out.tenant_id,
                 transfer=transfer,
-                amount=share,
+                amount=amount_due,
             )
             await outbox.enqueue(
                 tenant_id=cash_out.tenant_id,
@@ -309,10 +319,10 @@ class CashOutLifecycleMixin:
                 title=f"Hóa đơn đã đóng: {cash_out.title}",
                 message=(
                     f"Hóa đơn '{cash_out.title}' đã đóng. "
-                    f"Bạn cần thanh toán {share:,} VND."
+                    f"Bạn cần thanh toán {amount_due:,} VND."
                 ),
                 notif_metadata=self._closed_metadata(
-                    cash_out, share, transfer, payer, qr_payload, bank_details
+                    cash_out, amount_due, transfer, payer, qr_payload, bank_details
                 ),
                 channels=("in_app", "telegram", "email"),
             )
@@ -320,7 +330,7 @@ class CashOutLifecycleMixin:
     def _closed_metadata(
         self,
         cash_out: CashOut,
-        share: int,
+        amount_due: int,
         transfer,
         payer: TenantMember | None,
         qr_payload: str | None,
@@ -329,7 +339,7 @@ class CashOutLifecycleMixin:
         """The context the payment email/Telegram renders for one debtor."""
         metadata: dict = {
             "cash_out_id": str(cash_out.id),
-            "share_amount": share,
+            "share_amount": amount_due,
             "total_amount": cash_out.total_amount,
         }
         if payer:

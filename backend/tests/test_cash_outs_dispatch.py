@@ -4,6 +4,7 @@ Phase 04 rewrite: notifications are written via NotificationOutbox.enqueue
 inside the same TX as create/close — no queue, no worker hop.
 """
 
+import re
 import uuid
 from unittest.mock import MagicMock
 
@@ -20,11 +21,11 @@ async def _approve_to_close(service, cash_out):
     return await service.get_with_participants(cash_out.id)
 
 
-from sqlalchemy import select
-
 from courtpay.models.bank_config import BankConfig
 from courtpay.models.notification import Notification
+from courtpay.models.transfer import Transfer
 from courtpay.services.cash_outs.service import CashOutService
+from sqlalchemy import select
 
 
 async def _make_member(db_session, tenant_id, member_id, name):
@@ -589,3 +590,84 @@ async def test_resend_closed_notifications_only_payer_or_creator(db_session):
     )
     with pytest.raises(ValueError, match="non-closed"):
         await service.resend_closed_notifications(open_cash_out.id, paid_by)
+
+
+@pytest.mark.asyncio
+async def test_resend_uses_remaining_amount_and_skips_paid_debtor(db_session):
+    """A resend must not ask for money the debtor already paid."""
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+    await _make_member(db_session, tenant_id, paid_by, "Payer")
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+    db_session.add(
+        BankConfig(
+            tenant_id=tenant_id,
+            bank_bin="970436",
+            bank_name="VCB",
+            bank_short_name="VCB",
+            bank_account_number="1234567890",
+            bank_account_name="Test",
+            is_default=True,
+        )
+    )
+    await db_session.flush()
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=[
+            {
+                "description": "Court 1",
+                "quantity": 1,
+                "unit_price": 100000,
+                "discount_amount": 0,
+                "participant_ids": [paid_by, debtor],
+            }
+        ],
+    )
+    await _approve_to_close(service, cash_out)
+
+    transfer = (
+        await db_session.execute(
+            select(Transfer).where(
+                Transfer.cash_out_id == cash_out.id,
+                Transfer.from_member_id == debtor,
+            )
+        )
+    ).scalar_one()
+    transfer.paid_amount = 40000
+    transfer.status = "partially_paid"
+    await db_session.flush()
+
+    stmt = (
+        select(Notification)
+        .where(
+            Notification.tenant_id == tenant_id,
+            Notification.member_id == debtor,
+            Notification.type == "cash_out_closed",
+        )
+        .order_by(Notification.created_at)
+    )
+    await service.resend_closed_notifications(cash_out.id, paid_by)
+    rows = (await db_session.execute(stmt)).scalars().all()
+    assert len(rows) == 2
+    resent = rows[-1]
+    assert "10,000 VND" in resent.message
+    assert resent.notif_metadata["share_amount"] == 10000
+    match = re.search(
+        r"5303704\d*54(\d{2})(\d{5})", resent.notif_metadata["qr_payload"]
+    )
+    assert match and int(match.group(2)) == 10000
+
+    transfer.paid_amount = transfer.amount
+    transfer.status = "completed"
+    await db_session.flush()
+
+    await service.resend_closed_notifications(cash_out.id, paid_by)
+    rows = (await db_session.execute(stmt)).scalars().all()
+    assert len(rows) == 2

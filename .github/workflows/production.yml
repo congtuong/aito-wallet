@@ -111,13 +111,10 @@ jobs:
           chmod 600 ~/.ssh/config
 
           REMOTE="$SSH_USER@$SSH_HOST"
-          # Only the compose file and .env are written to the server; the
-          # repository is never cloned there and the directory is removed
-          # on exit (the /space2 volume is nearly full).
+          # Compose checkout is temporary; persistent Postgres/Qdrant data
+          # lives under PROD_PATH/data and is exported to compose below.
           DEPLOY_DIR="${DEPLOY_PATH%/}/.courtpay-deploy"
 
-          # Also clean up from the runner side when scp/ssh fails before the
-          # remote script gets a chance to run its trap.
           cleanup() {
             timeout 20 "${SSH_CMD[@]}" "$REMOTE" "rm -rf '$DEPLOY_DIR'" >/dev/null 2>&1 || true
           }
@@ -144,13 +141,14 @@ jobs:
               "${SSH_CMD[@]}" "$REMOTE" "docker login -u '$DOCKERHUB_USERNAME' --password-stdin"
           fi
 
-          "${SSH_CMD[@]}" "$REMOTE" bash -s -- "$DEPLOY_DIR" <<'REMOTE_SCRIPT'
+          "${SSH_CMD[@]}" "$REMOTE" bash -s -- "$DEPLOY_DIR" "${DEPLOY_PATH%/}" <<'REMOTE_SCRIPT'
           set -euo pipefail
           DEPLOY_DIR="$1"
+          PROD_PATH="$2"
+          export PROD_PATH
 
-          # Leave nothing behind on the nearly-full /space2 volume, even on
-          # failure. Docker keeps the pulled images; the deploy dir is build
-          # input only.
+          # Leave no compose checkout on the host; the data directories under
+          # PROD_PATH are the persistent part.
           trap 'rm -rf "$DEPLOY_DIR"' EXIT
 
           cd "$DEPLOY_DIR"

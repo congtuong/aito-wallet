@@ -122,14 +122,14 @@ A push to `main` runs `.github/workflows/production.yml`:
    `:latest` (human convenience).
 3. **Deploy over Cloudflare Access** — the job installs `cloudflared` and
    `sshpass`, connects to the server through `cloudflared access ssh`, and
-   copies only `docker-compose.prod.yml` and a generated `.env` into
-   `${PROD_PATH}/.courtpay-deploy`. It writes
-   `IMAGE_TAG=<commit-sha>` into that `.env`, logs in to Docker Hub when a
-   token is present, then runs `docker compose pull` and
-   `up -d --no-build --wait`. It runs the DB setup inside the backend image,
-   health-checks, and **removes the deploy directory on exit** — the
-   repository is never cloned to the server and nothing is left on the
-   `/space2` volume.
+   copies only `docker-compose.prod.yml` and a generated `.env` into the
+   temporary `${PROD_PATH}/.courtpay-deploy`. It writes
+   `IMAGE_TAG=<commit-sha>` into that `.env`, exports `PROD_PATH` for compose,
+   logs in to Docker Hub when a token is present, then runs
+   `docker compose pull` and `up -d --no-build --wait`. It runs the DB setup
+   inside the backend image and health-checks. The compose checkout is
+   removed on exit; Postgres and Qdrant data live under
+   `${PROD_PATH}/data/db` and `${PROD_PATH}/data/qdrant`.
 
 The production server never compiles anything; it only pulls the images built
 by the workflow.
@@ -155,7 +155,7 @@ Required repository secrets:
 | `CLOUDFLARED_SSH_USER` | `tuongnc` |
 | `CLOUDFLARED_SSH_PASSWORD` | SSH password |
 | `PROD_PATH` | `/space2/tuongnc` |
-| `PROD_ENV_FILE` | full production `.env`; must include `PROXY_AUTH_TOKEN`, `DEPLOY_DIR`, and the usual values. Set `DEPLOY_DIR` to a persistent host directory (e.g. `/space2/tuongnc/courtpay-data`); the compose file mounts `$DEPLOY_DIR/db` and `$DEPLOY_DIR/qdrant`. |
+| `PROD_ENV_FILE` | full production `.env`; must include `PROXY_AUTH_TOKEN` and the usual values. The workflow exports `PROD_PATH` to compose automatically. |
 
 The previous direct-SSH secrets (`PROD_HOST`, `PROD_USERNAME`, `PROD_SSH_KEY`,
 `PROD_PORT`) are no longer read by the workflow; the deployment now goes
@@ -165,10 +165,11 @@ through Cloudflare Access, and `PROD_PATH` is the remote working directory.
 > The runner reaches the server with `ssh <user>@<host>`, where the SSH config
 > uses `cloudflared access ssh --hostname %h`. This must complete without an
 > interactive browser prompt (a bypass policy or an Access service token).
-> The deploy path is created as `${PROD_PATH}/.courtpay-deploy` and deleted
-> when the step exits, even on failure. Database and Qdrant data live under
-> `DEPLOY_DIR`, never inside that temporary checkout. Docker images live in
-> the Docker data root, not in that directory; make sure that root has space.
+> The compose checkout is `${PROD_PATH}/.courtpay-deploy` and is deleted
+> when the step exits, even on failure. Persistent data is outside it:
+> Postgres in `${PROD_PATH}/data/db` and Qdrant in
+> `${PROD_PATH}/data/qdrant`. Docker images live in the Docker data root,
+> not in either directory; make sure that root has space.
 
 **Option B: Local Script (Manual)**
 To build and push all production images manually from your local machine:
@@ -200,11 +201,12 @@ directory on the server, pin the image tag, and pull without building:
 ```bash
 mkdir -p /space2/tuongnc/.courtpay-deploy && cd /space2/tuongnc/.courtpay-deploy
 # copy docker-compose.prod.yml and .env here (with IMAGE_TAG=<commit-sha>)
-# .env must set DEPLOY_DIR to a persistent path, e.g. /space2/tuongnc/courtpay-data
+export PROD_PATH=/space2/tuongnc
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d --no-build --wait
 docker compose -f docker-compose.prod.yml exec -T backend uv run python scripts/setup_db.py
 cd / && rm -rf /space2/tuongnc/.courtpay-deploy
+# Data remains at /space2/tuongnc/data/{db,qdrant}.
 ```
 
 Rollback is the same sequence with the previous SHA; the tag is immutable and

@@ -29,10 +29,9 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      # Must be a persistent host directory (set DEPLOY_DIR in .env). Never
-      # point this at the temporary compose checkout: that directory is
-      # removed after deploy.
-      - ${DEPLOY_DIR:?Set DEPLOY_DIR to a persistent host directory}/db:/var/lib/postgresql/data
+      # PROD_PATH is the persistent host root; the temporary compose
+      # checkout below it is removed after deploy, so data lives here.
+      - ${PROD_PATH:?Set PROD_PATH to the persistent production root}/data/db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d badminton"]
       interval: 10s
@@ -128,7 +127,7 @@ services:
     restart: always
     # No ports exposed, isolated within internal network
     volumes:
-      - ${DEPLOY_DIR:?Set DEPLOY_DIR to a persistent host directory}/qdrant:/qdrant/storage
+      - ${PROD_PATH:?Set PROD_PATH to the persistent production root}/data/qdrant:/qdrant/storage
     networks:
       - internal
 

@@ -184,7 +184,9 @@ def _assert_transfer_changes_allowed(
                 "Access denied: only the receiver can approve or refuse a "
                 "transfer. The payer can request a review instead."
             )
-        if status == "rejected" and transfer.split_id is not None:
+        if status == "rejected" and (
+            transfer.split_id is not None or transfer.cash_out_id is not None
+        ):
             # A manual request can be refused — the two members never agreed
             # to it. An expense share was already approved by the group, so a
             # refusal must not erase the debt it represents.

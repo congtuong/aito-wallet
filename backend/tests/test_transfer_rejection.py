@@ -65,7 +65,7 @@ async def _closed_expense(db_session: AsyncSession):
 
     rows = await db_session.execute(
         select(Transfer).where(
-            Transfer.tenant_id == tenant.id, Transfer.split_id.isnot(None)
+            Transfer.tenant_id == tenant.id, Transfer.cash_out_id.isnot(None)
         )
     )
     transfers = {t.from_member_id: t for t in rows.scalars().all()}

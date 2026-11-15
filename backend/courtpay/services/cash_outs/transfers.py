@@ -5,7 +5,6 @@ member owes, and the QR the payer shares.
 """
 
 import uuid
-from typing import Any
 from courtpay.models.cash_out import CashOut
 from courtpay.services.transfers.port import SqlTransferReads, new_transfer_service
 from courtpay.shared.locks import lock_pair
@@ -93,12 +92,12 @@ class CashOutTransfersMixin:
     async def _sync_settlement_transfers(
         self, cash_out: CashOut, *, notify_debtors: bool = False
     ) -> None:
-        """Rebuild the settlement transfers of a cash out.
+        """Rebuild one settlement transfer per debtor.
 
-        ``notify_debtors`` sends one debt notification per debtor. It defaults
-        to False because the close path already tells every debtor what they
-        owe (``cash_out_closed``): notifying per split made a three-line bill
-        send three Telegram messages about the same expense.
+        Multiple line items may give the same member several splits; the debt
+        is the sum of those splits, so it is represented by one transfer. The
+        aggregate transfer has ``split_id=None``; its ``cash_out_id`` is what
+        marks it as an expense obligation.
         """
         from courtpay.tasks.queue import ArqQueue
 
@@ -109,49 +108,88 @@ class CashOutTransfersMixin:
             cash_out.id
         )
 
-        # Get current split IDs
-        current_split_ids = self._collect_current_split_ids(cash_out)
+        shares = {
+            row["member_id"]: row["share_amount"]
+            for row in self.get_member_shares(cash_out)
+            if row["member_id"] != cash_out.paid_by and row["share_amount"] > 0
+        }
 
-        # Cancel pending transfers whose splits no longer exist
-        self._cancel_orphaned_transfers(existing_transfers, current_split_ids)
+        settled_pairs = {
+            (transfer.from_member_id, transfer.to_member_id)
+            for transfer in existing_transfers
+            if transfer.status in ("completed", "partially_paid")
+        }
 
-        # Build mapping of existing transfers by split_id (BEFORE creating new ones)
-        transfers_by_split = self._build_transfers_by_split(existing_transfers)
+        # Pick one live transfer per debtor. Prefer an already-aggregated
+        # transfer (split_id is NULL) over legacy per-split rows.
+        candidate_by_pair = {}
+        for transfer in existing_transfers:
+            if transfer.status in ("completed", "partially_paid"):
+                continue
+            pair = (transfer.from_member_id, transfer.to_member_id)
+            expected = (
+                transfer.from_member_id in shares
+                and transfer.to_member_id == cash_out.paid_by
+            )
+            if not expected:
+                self._cancel_unowed_transfer(transfer)
+                continue
+            if pair in settled_pairs:
+                # A settled legacy row already covers this debtor's debt.
+                self._cancel_unowed_transfer(transfer)
+                continue
 
-        # Build set of split IDs that should have transfers (member != paid_by)
-        active_split_ids: set[uuid.UUID] = set()
+            chosen = candidate_by_pair.get(pair)
+            if chosen is None or (
+                chosen.split_id is not None and transfer.split_id is None
+            ):
+                if chosen is not None:
+                    self._cancel_unowed_transfer(chosen)
+                candidate_by_pair[pair] = transfer
+            else:
+                self._cancel_unowed_transfer(transfer)
 
-        # Create/update transfers for each split where member != paid_by
-        for line_item in cash_out.line_items:
-            for split in line_item.splits:
-                if split.member_id == cash_out.paid_by:
-                    # Cancel any existing pending transfer for this split
-                    # (member is now the payer, so they shouldn't owe money)
-                    self._cancel_unowed_transfer(transfers_by_split.get(split.id))
+        for member_id, share in shares.items():
+            pair = (member_id, cash_out.paid_by)
+            existing_transfer = candidate_by_pair.get(pair)
+
+            if existing_transfer is not None:
+                if existing_transfer.status in ("completed", "partially_paid"):
                     continue
-                if split.share_amount <= 0:
-                    # Nothing is owed on this split: rounding can leave a
-                    # participant at zero (2 VND across five people). The
-                    # transfer service rejects non-positive amounts, so a
-                    # transfer here would block the cash-out from closing.
-                    self._cancel_unowed_transfer(transfers_by_split.get(split.id))
-                    continue
+                existing_transfer.amount = share
+                existing_transfer.to_member_id = cash_out.paid_by
+                # This row now covers every split for this debtor.
+                existing_transfer.split_id = None
+                self._reactivate_withdrawn_transfer(existing_transfer)
+                continue
 
-                active_split_ids.add(split.id)
+            if pair in settled_pairs:
+                # A settled legacy transfer already covers this debt; do not
+                # create a second obligation for the same member.
+                continue
 
-                await self._sync_split_transfer(
-                    cash_out,
-                    split,
-                    transfers_by_split.get(split.id),
-                    transfer_service,
-                )
+            await lock_pair(
+                self.session, cash_out.tenant_id, member_id, cash_out.paid_by
+            )
+            await transfer_service.create(
+                tenant_id=cash_out.tenant_id,
+                cash_out_id=cash_out.id,
+                from_id=member_id,
+                to_id=cash_out.paid_by,
+                amount=share,
+                description=f"Settlement for {cash_out.title}",
+                created_by=cash_out.created_by,
+                status="pending",
+                settlement_method="bank_transfer",
+                source="manual",
+                split_id=None,
+                recalculate_balances=False,
+                log_creation=False,
+                notify_debtor=False,
+            )
 
         await self.session.flush()
 
-        # Re-point every debtor's batch at the transfers that now exist, then
-        # (optionally) tell them once. The refresh is unconditional: a batch
-        # left pointing at withdrawn transfers makes the next payment look like
-        # an overpayment.
         await self._sync_debtor_batches(
             cash_out, transfer_service, notify=notify_debtors
         )
@@ -190,33 +228,6 @@ class CashOutTransfersMixin:
                 created_by=cash_out.created_by,
             )
 
-    def _collect_current_split_ids(self, cash_out: CashOut) -> set[uuid.UUID]:
-        """Collect the ids of every split currently on the cash out."""
-        current_split_ids: set[uuid.UUID] = set()
-        for line_item in cash_out.line_items:
-            for split in line_item.splits:
-                current_split_ids.add(split.id)
-        return current_split_ids
-
-    def _cancel_orphaned_transfers(
-        self, existing_transfers: list, current_split_ids: set[uuid.UUID]
-    ) -> None:
-        """Cancel pending transfers whose splits no longer exist."""
-        for transfer in existing_transfers:
-            if (
-                transfer.status == "pending"
-                and transfer.split_id not in current_split_ids
-            ):
-                transfer.status = "cancelled"
-
-    def _build_transfers_by_split(self, existing_transfers: list) -> dict:
-        """Map existing transfers by the split they settle."""
-        transfers_by_split: dict[uuid.UUID, "Transfer"] = {}  # noqa: F821
-        for transfer in existing_transfers:
-            if transfer.split_id:
-                transfers_by_split[transfer.split_id] = transfer
-        return transfers_by_split
-
     def _cancel_unowed_transfer(self, existing_transfer) -> None:
         """Cancel the transfer of a split that owes nothing.
 
@@ -228,37 +239,6 @@ class CashOutTransfersMixin:
             "progressing",
         ):
             existing_transfer.status = "cancelled"
-
-    async def _sync_split_transfer(
-        self,
-        cash_out: CashOut,
-        split,
-        existing_transfer,
-        transfer_service: Any,
-    ) -> None:
-        """Create or update the settlement transfer for one split."""
-        if existing_transfer:
-            self._update_existing_split_transfer(cash_out, split, existing_transfer)
-            return
-
-        await self._create_split_transfer(cash_out, split, transfer_service)
-
-    def _update_existing_split_transfer(
-        self,
-        cash_out: CashOut,
-        split,
-        existing_transfer,
-    ) -> None:
-        """Refresh the amount and payer of an outstanding transfer."""
-        # Completed or partially-paid transfers are immutable - skip
-        if existing_transfer.status in ("completed", "partially_paid"):
-            return
-
-        # Update pending transfer amount and to_member_id
-        existing_transfer.amount = split.share_amount
-        existing_transfer.to_member_id = cash_out.paid_by
-
-        self._reactivate_withdrawn_transfer(existing_transfer)
 
     def _reactivate_withdrawn_transfer(self, existing_transfer) -> None:
         """Make a withdrawn transfer owed again when no money moved through it."""
@@ -273,31 +253,3 @@ class CashOutTransfersMixin:
             and existing_transfer.completed_at is None
         ):
             existing_transfer.status = "pending"
-
-    async def _create_split_transfer(
-        self,
-        cash_out: CashOut,
-        split,
-        transfer_service: Any,
-    ) -> None:
-        """Create a new pending settlement transfer for a split."""
-        await lock_pair(
-            self.session, cash_out.tenant_id, split.member_id, cash_out.paid_by
-        )
-        await transfer_service.create(
-            tenant_id=cash_out.tenant_id,
-            cash_out_id=cash_out.id,
-            from_id=split.member_id,
-            to_id=cash_out.paid_by,
-            amount=split.share_amount,
-            description=f"Settlement for {cash_out.title}",
-            created_by=cash_out.created_by,
-            status="pending",
-            settlement_method="bank_transfer",
-            source="manual",
-            split_id=split.id,
-            recalculate_balances=False,
-            # One debtor notification per sync, not one per split.
-            log_creation=False,
-            notify_debtor=False,
-        )

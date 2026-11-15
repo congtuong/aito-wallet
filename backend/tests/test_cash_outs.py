@@ -788,10 +788,10 @@ class TestCashOutService:
         assert len(pending) == 2
         assert total == 2
 
-    async def test_close_cash_out_creates_one_transfer_per_split_with_split_id(
+    async def test_close_cash_out_creates_one_transfer_per_debtor(
         self, db_session: AsyncSession
     ):
-        """Test that closing a cash out creates one transfer per split, not aggregated."""
+        """Multiple line items for one member collapse into one settlement transfer."""
         tenant = Tenant(id=uuid.uuid4(), name="Test Tenant", invite_code="test123")
         db_session.add(tenant)
         await db_session.flush()
@@ -820,45 +820,32 @@ class TestCashOutService:
                     "unit_price": 300000,
                     "participant_ids": [john.id, jane.id, bob.id],
                 },
+                {
+                    "description": "Shuttles",
+                    "quantity": 1,
+                    "unit_price": 30000,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                },
             ],
         )
 
         await _approve_to_close(service, cash_out)
 
-        # Get all transfers for this cash out
         transfer_service = TransferService(db_session)
         transfers = await transfer_service.list_for_cash_out(cash_out.id)
 
-        # Should have 2 transfers (one for jane, one for bob)
-        # john == paid_by so no transfer for john
+        # John paid, so only Jane and Bob owe. Each has two splits but one
+        # transfer, summing both line items.
         assert len(transfers) == 2
+        by_member = {transfer.from_member_id: transfer for transfer in transfers}
+        assert by_member[jane.id].amount == 110000
+        assert by_member[bob.id].amount == 110000
+        assert by_member[jane.id].to_member_id == john.id
+        assert by_member[bob.id].to_member_id == john.id
 
-        # Each transfer should have a split_id
         for transfer in transfers:
-            assert transfer.split_id is not None
-
-        # Get all splits to verify 1:1 mapping
-        splits = []
-        for line_item in cash_out.line_items:
-            splits.extend(line_item.splits)
-
-        # Filter splits where member_id != paid_by
-        non_payer_splits = [s for s in splits if s.member_id != john.id]
-        assert len(non_payer_splits) == 2
-
-        # Each split should have exactly one transfer with matching split_id
-        split_ids = {s.id for s in non_payer_splits}
-        transfer_split_ids = {t.split_id for t in transfers}
-        assert split_ids == transfer_split_ids
-
-        # Verify transfer amounts match split amounts
-        for transfer in transfers:
-            matching_split = next(
-                s for s in non_payer_splits if s.id == transfer.split_id
-            )
-            assert transfer.amount == matching_split.share_amount
-            assert transfer.from_member_id == matching_split.member_id
-            assert transfer.to_member_id == john.id
+            assert transfer.split_id is None
+            assert transfer.cash_out_id == cash_out.id
 
     async def test_editing_a_closed_cash_out_returns_it_to_approval(
         self, db_session: AsyncSession
@@ -1118,7 +1105,6 @@ class TestCashOutService:
 
         # Get bob's transfer
         bob_transfer = next(t for t in initial_transfers if t.from_member_id == bob.id)
-        bob_split_id = bob_transfer.split_id
 
         # Edit cash out to remove bob from participants
         updated = await service.update(
@@ -1140,10 +1126,8 @@ class TestCashOutService:
         assert [t for t in updated_transfers if t.status == "pending"] == []
         assert all(t.status == "cancelled" for t in updated_transfers)
 
-        # Bob's transfer keeps its split_id for the audit trail.
         await db_session.refresh(bob_transfer)
         assert bob_transfer.status == "cancelled"
-        assert bob_transfer.split_id == bob_split_id  # split_id remains
 
     async def test_paid_by_member_can_edit_cash_out(self, db_session: AsyncSession):
         """Test that the member who paid for the cash out can edit it."""

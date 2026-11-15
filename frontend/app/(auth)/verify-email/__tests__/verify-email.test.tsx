@@ -97,7 +97,7 @@ describe("/verify-email", () => {
     });
   });
 
-  it("redirects to / when user is already verified", async () => {
+  it("redirects to the group picker when user is already verified", async () => {
     mockUseAuth.mockReturnValue({
       user: {
         id: "u-1",
@@ -110,7 +110,7 @@ describe("/verify-email", () => {
     });
     render(<VerifyEmailPage />);
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith("/");
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/new");
     });
   });
 
@@ -134,7 +134,7 @@ describe("/verify-email", () => {
     }
   });
 
-  it("calls AuthProvider.verifyCode when 6 digits are entered, then redirects to /", async () => {
+  it("calls AuthProvider.verifyCode when 6 digits are entered, then redirects to the group picker", async () => {
     mockUseAuth.mockReturnValue({
       user: {
         id: "u-1",
@@ -165,7 +165,7 @@ describe("/verify-email", () => {
       expect(mockVerifyCodeApi).not.toHaveBeenCalled();
     });
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith("/");
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/new");
     });
   });
 
@@ -197,7 +197,7 @@ describe("/verify-email", () => {
     }
 
     await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith("/");
+      expect(mockRouterPush).toHaveBeenCalledWith("/t/new");
     });
   });
 });

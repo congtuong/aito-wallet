@@ -54,10 +54,16 @@ function LoginForm() {
       // unauthenticated user tried to open an (app) page. `safeNextPath`
       // parses it against this origin: a prefix check was bypassable with a
       // backslash (`/\evil.example` normalises to an external origin).
-      router.refresh();
-      router.push(
-        safeNextPath(searchParams.get("next"), window.location.origin),
+      //
+      // With no target, land on the group picker — not the marketing page.
+      // The landing view is intentionally heavy (scroll choreography, Lenis,
+      // canvas), and a signed-in reader has no use for it.
+      const next = safeNextPath(
+        searchParams.get("next"),
+        window.location.origin,
       );
+      router.refresh();
+      router.push(next === "/" ? "/t/new" : next);
     } catch (error) {
       // The account exists but the address was never confirmed. Sending
       // the person to the verification step — with the password they just

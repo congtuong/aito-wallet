@@ -51,4 +51,15 @@ describe("middleware — auth gate", () => {
     const response = middleware(request("/t/abc/share/"));
     expect(isRedirected(response)).toBe(false);
   });
+
+  it("keeps the marketing landing for an anonymous visitor", () => {
+    const response = middleware(request("/"));
+    expect(isRedirected(response)).toBe(false);
+  });
+
+  it("sends a signed-in visitor from the marketing page to the group picker", () => {
+    const response = middleware(request("/", "a-token"));
+    expect(isRedirected(response)).toBe(true);
+    expect(response.headers.get("location")).toContain("/t/new");
+  });
 });

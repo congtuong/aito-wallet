@@ -27,8 +27,7 @@ jest.mock("@/lib/api", () => ({
 const mockRouterPush = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockRouterPush, refresh: jest.fn() }),
-  useSearchParams: () =>
-    new URLSearchParams("email=Verifier%40Example.com"),
+  useSearchParams: () => new URLSearchParams("email=Verifier%40Example.com"),
   usePathname: () => "/verify-email",
 }));
 
@@ -78,7 +77,7 @@ describe("verify-email for a logged-out, unverified account", () => {
         name: "",
       });
     });
-    await waitFor(() => expect(mockRouterPush).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(mockRouterPush).toHaveBeenCalledWith("/t/new"));
   });
 
   it("sends a logged-out visitor back to login when no handoff exists", async () => {

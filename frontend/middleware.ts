@@ -32,6 +32,16 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // A signed-in reader has no use for the marketing page. Redirect before
+  // the landing route is rendered so they never download its scroll/canvas
+  // bundle; `/t/new` is the group picker between sign-in and a tenant.
+  if (pathname === "/" && request.cookies.get("token")) {
+    const groupsUrl = request.nextUrl.clone();
+    groupsUrl.pathname = "/t/new";
+    groupsUrl.search = "";
+    return NextResponse.redirect(groupsUrl);
+  }
+
   // Auth gating. Only run for `(app)` and `/profile` — leave `(public)`
   // and `(auth)` groups alone so login / register / share landing work
   // without a cookie.

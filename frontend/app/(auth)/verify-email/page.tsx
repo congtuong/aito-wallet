@@ -82,7 +82,7 @@ function VerifyEmailInner() {
       return;
     }
     if (user?.email_verified) {
-      router.push("/");
+      router.push("/t/new");
     }
   }, [isLoading, pendingLoaded, user, email, router]);
 
@@ -114,7 +114,7 @@ function VerifyEmailInner() {
       });
       clearPendingVerification();
       toast.success(t("auth.success.emailVerified"));
-      router.push("/");
+      router.push("/t/new");
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
       const message = error instanceof Error ? error.message : "";
@@ -132,7 +132,7 @@ function VerifyEmailInner() {
         // the user landed here out-of-band, bounce them home and let
         // the AuthProvider re-fetch to flip email_verified=true.
         toast.success(t("auth.success.emailVerified"));
-        router.push("/");
+        router.push("/t/new");
       } else if (status === 429) {
         toast.error(t("auth.verify.tooManyRequests"));
       } else {
@@ -164,7 +164,7 @@ function VerifyEmailInner() {
       if (status === 409 && message === "email_taken") {
         // The address is verified already: this screen has nothing left to do.
         toast.success(t("auth.success.emailVerified"));
-        router.push("/");
+        router.push("/t/new");
         return;
       }
       toast.error(

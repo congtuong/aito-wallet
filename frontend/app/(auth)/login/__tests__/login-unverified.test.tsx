@@ -100,4 +100,13 @@ describe("login with an unverified account", () => {
     await waitFor(() => expect(mockLogin).toHaveBeenCalled());
     expect(mockRouterPush).not.toHaveBeenCalled();
   });
+
+  it("lands on the group picker, not the marketing page", async () => {
+    mockLogin.mockResolvedValueOnce(undefined);
+
+    render(<LoginPage />);
+    await fillAndSubmit();
+
+    await waitFor(() => expect(mockRouterPush).toHaveBeenCalledWith("/t/new"));
+  });
 });

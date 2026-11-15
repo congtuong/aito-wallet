@@ -189,18 +189,23 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   }, [isTenantScopedRoute, isMemberSurface, router, tenantId, pathname]);
 
   // Duo shell: drive the mobile header's liquid scroll-progress line.
-  // Depends on the loading gate because `main` only mounts once it clears.
+  // Compact viewports scroll the document (fixed bars, native momentum);
+  // desktop keeps the inset canvas as the scroll container.
   useEffect(() => {
     const scroller = mainRef.current;
     const bar = progressRef.current;
     if (!scroller || !bar) return;
 
+    const compact = window.matchMedia("(max-width: 767px)");
     let raf = 0;
     const update = () => {
       raf = 0;
-      const max = scroller.scrollHeight - scroller.clientHeight;
-      const progress =
-        max > 0 ? Math.min(Math.max(scroller.scrollTop / max, 0), 1) : 0;
+      const isCompact = compact.matches;
+      const top = isCompact ? window.scrollY : scroller.scrollTop;
+      const max = isCompact
+        ? document.documentElement.scrollHeight - window.innerHeight
+        : scroller.scrollHeight - scroller.clientHeight;
+      const progress = max > 0 ? Math.min(Math.max(top / max, 0), 1) : 0;
       gsap.set(bar, { scaleX: progress });
     };
     const onScroll = () => {
@@ -208,13 +213,17 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       raf = requestAnimationFrame(update);
     };
 
+    window.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    compact.addEventListener("change", update);
     update();
     return () => {
+      window.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("scroll", onScroll);
+      compact.removeEventListener("change", update);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [isWaitingForTenant]);
+  }, [isWaitingForTenant, mounted]);
 
   useEffect(() => {
     if (!mounted || !user || !isTenantScopedRoute || isWaitingForTenant) {
@@ -278,7 +287,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-transparent md:gap-3 md:p-3">
+    <div className="flex min-h-[100dvh] bg-transparent md:h-[100dvh] md:overflow-hidden md:gap-3 md:p-3">
       {/* Duo rail — the floating side toolbar (hidden on compact). */}
       <AppSidebar
         tenantId={tenantId}
@@ -291,7 +300,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       />
 
       {/* Main Content Area — the inset "inner display" canvas. */}
-      <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-visible pt-[calc(3.25rem+env(safe-area-inset-top))] md:overflow-hidden md:pt-0">
         <AppMobileHeader
           tenantId={shellTenantId}
           tenantName={currentTenant?.name}
@@ -308,7 +317,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
         <main
           ref={mainRef}
           id="main"
-          className="custom-scrollbar relative z-0 flex-1 overflow-auto px-4 pb-28 pt-4 md:px-8 md:pb-24 md:pt-7"
+          className="custom-scrollbar relative z-0 flex-1 overflow-visible px-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] pt-4 md:h-full md:overflow-auto md:px-8 md:pb-24 md:pt-7"
         >
           <div className="w-full overflow-x-clip">
             <PageTransition>{children}</PageTransition>

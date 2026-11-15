@@ -55,7 +55,10 @@ export default function RootLayout({
           {/* Orbs — static. Animated pulse + heavy blur kept the GPU compositor
               repainting every tick; static gradient looks the same and costs
               zero paint time. */}
-          <div className="absolute inset-0 opacity-[0.45] dark:opacity-[0.25] mix-blend-multiply dark:mix-blend-screen">
+          {/* Mobile compositor budget: three 60–80vw layers with 120–150px
+              blurs cost GPU memory and slow scrolling on phones. The base
+              colour plus grid carry the look there; the orbs return at md. */}
+          <div className="absolute inset-0 hidden opacity-[0.45] mix-blend-multiply dark:opacity-[0.25] dark:mix-blend-screen md:block">
             <div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-[var(--orb-blue)]/30 blur-[120px]" />
             <div className="absolute top-[30%] right-[-10%] w-[70vw] h-[70vw] rounded-full bg-[var(--orb-emerald)]/30 blur-[150px]" />
             <div className="absolute bottom-[-20%] left-[10%] w-[80vw] h-[80vw] rounded-full bg-[var(--orb-purple)]/30 blur-[130px]" />

@@ -11,8 +11,9 @@ import { tenantNavItems } from "@/lib/helpers/nav-config";
  * iOS-style bottom tab bar for the owner/admin shell.
  *
  * Five primary destinations, always visible, with the active tab in the brand
- * colour. It is a flex row in the shell (not `fixed`), so the scroll area ends
- * above it and the home-indicator inset is respected instead of covered.
+ * colour. It is fixed to the viewport on compact screens so nested scrolling
+ * (and the browser's dynamic toolbar) cannot move it; the document scroll area
+ * reserves space for the bar and its home-indicator inset.
  */
 export function MobileTabBar({ tenantId }: { tenantId?: string }) {
   const { t } = useLocale();
@@ -24,7 +25,7 @@ export function MobileTabBar({ tenantId }: { tenantId?: string }) {
   return (
     <nav
       aria-label={t("app.mobile.navigation")}
-      className="duo-glass-strong relative z-40 shrink-0 border-t border-border/50 pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="duo-glass-strong fixed inset-x-0 bottom-0 z-40 shrink-0 border-t border-border/50 pb-[env(safe-area-inset-bottom)] md:relative md:inset-x-auto md:bottom-auto md:hidden"
     >
       <ul className="grid h-14 grid-cols-5">
         {items.map(({ href, labelKey, icon: Icon }) => {

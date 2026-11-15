@@ -41,10 +41,11 @@ interface Props {
 /**
  * iOS-style compact navigation bar for the owner/admin shell.
  *
- * Edge-to-edge and translucent, inset by the device's safe area rather than
- * floating inside it. Leading: the group (the app's context). Trailing: the
- * notification bell and one "more" button. Navigation itself lives in the
- * bottom tab bar; appearance toggles live in this menu, not in the bar.
+ * Fixed to the viewport on compact screens, inset by the device's safe area
+ * rather than floating inside a scroll container. Leading: the group (the
+ * app's context). Trailing: the notification bell and one "more" button.
+ * Navigation itself lives in the bottom tab bar; appearance toggles live in
+ * this menu, not in the bar.
  */
 export function AppMobileHeader({
   tenantId,
@@ -57,7 +58,7 @@ export function AppMobileHeader({
   const { t } = useLocale();
 
   return (
-    <header className="relative z-50 shrink-0 md:hidden">
+    <header className="fixed inset-x-0 top-0 z-50 shrink-0 md:relative md:inset-x-auto md:top-auto md:hidden">
       <div className="duo-glass-strong border-b border-border/50 px-4 pt-[env(safe-area-inset-top)]">
         <div className="flex h-11 items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">

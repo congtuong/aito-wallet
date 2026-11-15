@@ -274,10 +274,12 @@ class CashOutUpdatesMixin:
             )
             cash_out.line_items.append(line_item)
 
+            participant_slots = item["participant_slots"]
             for participant_id in item["participant_ids"]:
                 split = CashOutLineSplit(
                     member_id=participant_id,
                     share_amount=line_shares[str(participant_id)],
+                    slot_count=participant_slots.get(str(participant_id), 1),
                 )
                 line_item.splits.append(split)
 

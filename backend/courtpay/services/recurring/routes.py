@@ -235,6 +235,7 @@ def _to_response(recurring) -> RecurringCashOutResponse:
                 "participant_ids": [uuid.UUID(pid) for pid in item["participant_ids"]],
                 "custom_amounts": item.get("custom_amounts"),
                 "percentages": item.get("percentages"),
+                "participant_slots": item.get("participant_slots"),
             }
             for item in line_items
         ],

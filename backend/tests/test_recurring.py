@@ -1,10 +1,13 @@
+import json
 import uuid
 from datetime import datetime, timezone
 
 import pytest
+from pydantic import ValidationError
 
 from courtpay.models.tenant import Tenant
 from courtpay.models.tenant_member import TenantMember
+from courtpay.schemas.recurring import RecurringCashOutLineItemCreate
 from courtpay.services.recurring.service import (
     RecurringService,
     _calculate_monthly_next_run,
@@ -21,6 +24,7 @@ def _line_item(
     custom_amounts: dict[str, int] | None = None,
     percentages: dict[str, int] | None = None,
     discount_amount: int | None = None,
+    participant_slots: dict[str, int] | None = None,
 ):
     payload = {
         "description": description,
@@ -36,6 +40,8 @@ def _line_item(
         payload["percentages"] = percentages
     if discount_amount is not None:
         payload["discount_amount"] = discount_amount
+    if participant_slots is not None:
+        payload["participant_slots"] = participant_slots
 
     return payload
 
@@ -580,3 +586,196 @@ async def test_create_recurring_with_fractional_quantity(db_session):
     )
 
     assert recurring.total_amount == 45_000
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_stores_participant_slots(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Slots Tenant", invite_code="slots123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 1", balance=0)
+    member2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 2", balance=0)
+    db_session.add_all([member1, member2])
+    await db_session.flush()
+
+    recurring = await RecurringService(db_session).create(
+        tenant_id=tenant.id,
+        title="Slotted recurring",
+        category="booking",
+        line_items=[
+            _line_item(
+                description="Court",
+                quantity=1,
+                unit_price=120_000,
+                participant_ids=[member1.id, member2.id],
+                participant_slots={str(member1.id): 2, str(member2.id): 1},
+            )
+        ],
+        cron_pattern="weekly:tue",
+        paid_by=member1.id,
+        created_by=member1.id,
+    )
+
+    stored = json.loads(recurring.line_items)
+    assert stored[0]["participant_slots"] == {
+        str(member1.id): 2,
+        str(member2.id): 1,
+    }
+    # Slots weight the shares, never the line amount or the template total.
+    assert recurring.total_amount == 120_000
+    assert stored[0]["amount"] == 120_000
+
+
+@pytest.mark.asyncio
+async def test_execute_recurring_applies_participant_slots(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Slots Tenant", invite_code="slots123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 1", balance=0)
+    member2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 2", balance=0)
+    db_session.add_all([member1, member2])
+    await db_session.flush()
+
+    service = RecurringService(db_session)
+    recurring = await service.create(
+        tenant_id=tenant.id,
+        title="Slotted recurring",
+        category="booking",
+        line_items=[
+            _line_item(
+                description="Court",
+                quantity=1,
+                unit_price=120_000,
+                participant_ids=[member1.id, member2.id],
+                participant_slots={str(member1.id): 2, str(member2.id): 1},
+            )
+        ],
+        cron_pattern="weekly:tue",
+        paid_by=member1.id,
+        created_by=member1.id,
+    )
+
+    cash_out = await service.execute(tenant.id, recurring.id, member1.id)
+
+    splits = {split.member_id: split for split in cash_out.line_items[0].splits}
+    assert splits[member1.id].share_amount == 80_000
+    assert splits[member2.id].share_amount == 40_000
+    assert splits[member1.id].slot_count == 2
+    assert splits[member2.id].slot_count == 1
+    assert cash_out.total_amount == 120_000
+
+
+@pytest.mark.asyncio
+async def test_execute_recurring_legacy_template_without_slots(db_session):
+    tenant = Tenant(id=uuid.uuid4(), name="Legacy Tenant", invite_code="legacy123")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    member1 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 1", balance=0)
+    member2 = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Member 2", balance=0)
+    db_session.add_all([member1, member2])
+    await db_session.flush()
+
+    service = RecurringService(db_session)
+    recurring = await service.create(
+        tenant_id=tenant.id,
+        title="Legacy recurring",
+        category="booking",
+        line_items=[
+            _line_item(
+                description="Court",
+                quantity=1,
+                unit_price=120_000,
+                participant_ids=[member1.id, member2.id],
+            )
+        ],
+        cron_pattern="weekly:tue",
+        paid_by=member1.id,
+        created_by=member1.id,
+    )
+
+    # Simulate a row written before slots existed: no key at all.
+    stored = json.loads(recurring.line_items)
+    stored[0].pop("participant_slots", None)
+    recurring.line_items = json.dumps(stored)
+    await db_session.flush()
+
+    cash_out = await service.execute(tenant.id, recurring.id, member1.id)
+
+    splits = {split.member_id: split for split in cash_out.line_items[0].splits}
+    assert splits[member1.id].share_amount == 60_000
+    assert splits[member2.id].share_amount == 60_000
+    assert splits[member1.id].slot_count == 1
+    assert splits[member2.id].slot_count == 1
+
+
+def test_recurring_line_item_rejects_slots_on_non_equal_split():
+    member_id = uuid.uuid4()
+
+    with pytest.raises(ValidationError, match="only supported for equal splits"):
+        RecurringCashOutLineItemCreate(
+            description="Snacks",
+            unit_price=100_000,
+            split_type="custom",
+            participant_ids=[member_id],
+            custom_amounts={str(member_id): 100_000},
+            participant_slots={str(member_id): 2},
+        )
+
+
+def test_recurring_line_item_rejects_invalid_slot_maps():
+    member_id = uuid.uuid4()
+    other_id = uuid.uuid4()
+
+    with pytest.raises(ValidationError, match="non-participant"):
+        RecurringCashOutLineItemCreate(
+            description="Court",
+            unit_price=100_000,
+            participant_ids=[member_id],
+            participant_slots={str(other_id): 2},
+        )
+
+    with pytest.raises(ValidationError, match="must be an integer >= 1"):
+        RecurringCashOutLineItemCreate(
+            description="Court",
+            unit_price=100_000,
+            participant_ids=[member_id],
+            participant_slots={str(member_id): 0},
+        )
+
+    with pytest.raises(ValidationError, match="Total slots cannot exceed 1000"):
+        RecurringCashOutLineItemCreate(
+            description="Court",
+            unit_price=100_000,
+            participant_ids=[member_id, other_id],
+            participant_slots={str(member_id): 600, str(other_id): 600},
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_rejects_slots_on_non_equal_split(db_session):
+    """The service validates templates even when the schema is bypassed."""
+    member_id = uuid.uuid4()
+
+    with pytest.raises(ValueError, match="only supported for equal splits"):
+        await RecurringService(db_session).create(
+            tenant_id=uuid.uuid4(),
+            created_by=member_id,
+            paid_by=member_id,
+            title="Custom split with slots",
+            category="ministop",
+            line_items=[
+                _line_item(
+                    description="Snacks",
+                    quantity=1,
+                    unit_price=100_000,
+                    participant_ids=[member_id],
+                    split_type="custom",
+                    custom_amounts={str(member_id): 100_000},
+                    participant_slots={str(member_id): 2},
+                )
+            ],
+            cron_pattern="weekly:tue",
+        )

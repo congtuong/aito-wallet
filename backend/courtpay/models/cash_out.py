@@ -7,6 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -104,6 +105,12 @@ class CashOutLineItem(Base, BaseMixin):
 
 class CashOutLineSplit(Base, BaseMixin):
     __tablename__ = "cash_out_line_splits"
+    __table_args__ = (
+        CheckConstraint(
+            "slot_count >= 1 AND slot_count <= 1000",
+            name="ck_cash_out_line_splits_slot_count",
+        ),
+    )
 
     cash_out_line_item_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("cash_out_line_items.id", ondelete="CASCADE"), index=True
@@ -112,6 +119,9 @@ class CashOutLineSplit(Base, BaseMixin):
         ForeignKey("tenant_members.id"), index=True, nullable=True
     )
     share_amount: Mapped[int] = mapped_column(Integer)
+    slot_count: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1", nullable=False
+    )
     line_item: Mapped[CashOutLineItem] = relationship(back_populates="splits")
     # The target is a string, not an import: ``Transfer`` points back
     # here, and importing it would make the two model modules a cycle.

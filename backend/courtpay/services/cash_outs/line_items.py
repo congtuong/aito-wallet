@@ -65,6 +65,7 @@ class CashOutLineItemsMixin:
                         cash_out_line_item_id=line_item.id,
                         member_id=participant_id,
                         share_amount=line_shares[str(participant_id)],
+                        slot_count=item["participant_slots"][str(participant_id)],
                     )
                 )
 
@@ -75,6 +76,13 @@ class CashOutLineItemsMixin:
         the item's position, used as its sort order.
         """
         participant_ids = self._parse_participant_ids(item)
+        split_type = normalize_split_type(
+            item.get("split_type"), self._split_strategies
+        )
+        self._validate_participant_slots(
+            split_type, item.get("participant_slots"), participant_ids
+        )
+        participant_slots = self._parse_participant_slots(item, participant_ids)
 
         quantity = parse_quantity(item["quantity"])
         unit_price = int(item["unit_price"])
@@ -91,10 +99,9 @@ class CashOutLineItemsMixin:
             "subtotal_amount": subtotal_amount,
             "discount_amount": discount_amount,
             "amount": subtotal_amount - discount_amount,
-            "split_type": normalize_split_type(
-                item.get("split_type"), self._split_strategies
-            ),
+            "split_type": split_type,
             "participant_ids": participant_ids,
+            "participant_slots": participant_slots,
             "custom_amounts": normalize_split_values(item.get("custom_amounts")),
             "percentages": normalize_split_values(item.get("percentages")),
             "sort_order": index,
@@ -116,6 +123,20 @@ class CashOutLineItemsMixin:
             )
         return participant_ids
 
+    def _parse_participant_slots(
+        self, item: dict, participant_ids: list[uuid.UUID]
+    ) -> dict[str, int]:
+        """Return the slot count of every participant, defaulting to one."""
+        raw_slots = item.get("participant_slots") or {}
+        provided = {
+            self._slot_member_key(member_id): int(count)
+            for member_id, count in raw_slots.items()
+        }
+        return {
+            str(participant_id): provided.get(str(participant_id), 1)
+            for participant_id in participant_ids
+        }
+
     def _prepare_line_items(self, line_items_data: list[dict]) -> list[dict]:
         """Normalize line item payloads and compute derived amounts."""
         return [
@@ -127,16 +148,24 @@ class CashOutLineItemsMixin:
         participant_ids = [
             str(participant_id) for participant_id in item["participant_ids"]
         ]
+        strategy = self._split_strategies[item["split_type"]]
+        return strategy.calculate(
+            item["subtotal_amount"],
+            participant_ids,
+            self._line_share_config(item),
+        )
+
+    def _line_share_config(self, item: dict) -> dict | None:
+        """Return the strategy config for one line item, if it needs any."""
         split_type = item["split_type"]
-        strategy = self._split_strategies[split_type]
-        config = None
-
         if split_type == "custom":
-            config = {"amounts": item["custom_amounts"]}
-        elif split_type == "percentage":
-            config = {"percentages": item["percentages"]}
-
-        return strategy.calculate(item["subtotal_amount"], participant_ids, config)
+            return {"amounts": item["custom_amounts"]}
+        if split_type == "percentage":
+            return {"percentages": item["percentages"]}
+        # Unweighted equal splits keep the original calculation path.
+        if any(count != 1 for count in item["participant_slots"].values()):
+            return {"slots": item["participant_slots"]}
+        return None
 
     def _line_items_from_cash_out(self, cash_out: CashOut) -> list[dict]:
         return [
@@ -151,6 +180,11 @@ class CashOutLineItemsMixin:
                 "amount": line_item.amount,
                 "split_type": "equal",
                 "participant_ids": [split.member_id for split in line_item.splits],
+                "participant_slots": {
+                    str(split.member_id): split.slot_count
+                    for split in line_item.splits
+                    if split.member_id is not None
+                },
                 "custom_amounts": None,
                 "percentages": None,
                 "sort_order": line_item.sort_order,

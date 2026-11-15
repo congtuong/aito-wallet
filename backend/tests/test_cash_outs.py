@@ -1881,3 +1881,234 @@ class TestFractionalQuantity:
                     }
                 ],
             )
+
+
+# --- Slot-weighted equal splits ---------------------------------------------
+
+# A participant can occupy more than one equal share of a line: a player
+# who brings a friend counts as two slots. The shares still have to sum to
+# the line subtotal, and the DB rows have to remember the weights so an
+# edit or a discount redraw can reproduce them.
+
+
+@pytest.mark.asyncio
+class TestSlotWeightedEqualSplit:
+    async def _group(self, db_session: AsyncSession, count: int = 4):
+        tenant = Tenant(
+            id=uuid.uuid4(), name="Slots", invite_code=f"sl-{uuid.uuid4().hex[:8]}"
+        )
+        db_session.add(tenant)
+        await db_session.flush()
+        members = [
+            TenantMember(
+                id=uuid.uuid4(),
+                tenant_id=tenant.id,
+                name=f"Member {index}",
+                balance=0,
+            )
+            for index in range(count)
+        ]
+        db_session.add_all(members)
+        await db_session.flush()
+        return tenant, members
+
+    async def test_persists_slot_counts_and_weighted_shares(
+        self, db_session: AsyncSession
+    ):
+        tenant, (john, jane, bob, alice) = await self._group(db_session)
+        cash_out = await CashOutService(db_session).create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court with a guest",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 1001,
+                    "participant_ids": [john.id, jane.id, bob.id, alice.id],
+                    "participant_slots": {str(john.id): 2},
+                }
+            ],
+        )
+
+        splits = {split.member_id: split for split in cash_out.line_items[0].splits}
+        assert {
+            member_id: split.slot_count for member_id, split in splits.items()
+        } == {john.id: 2, jane.id: 1, bob.id: 1, alice.id: 1}
+        assert {
+            member_id: split.share_amount for member_id, split in splits.items()
+        } == {john.id: 401, jane.id: 200, bob.id: 200, alice.id: 200}
+        assert cash_out.total_amount == 1001
+        assert sum(_aggregate_shares(cash_out).values()) == 1001
+
+    async def test_all_one_slots_match_the_plain_equal_split(
+        self, db_session: AsyncSession
+    ):
+        tenant, (john, jane, bob) = await self._group(db_session, 3)
+        service = CashOutService(db_session)
+        base_line = {
+            "description": "Shuttles",
+            "quantity": 1,
+            "unit_price": 100_000,
+            "participant_ids": [john.id, jane.id, bob.id],
+        }
+
+        plain = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Plain",
+            category="equipment",
+            line_items_data=[dict(base_line)],
+        )
+        with_slots = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Explicit one slot each",
+            category="equipment",
+            line_items_data=[
+                {
+                    **base_line,
+                    "participant_slots": {
+                        str(member.id): 1 for member in (john, jane, bob)
+                    },
+                }
+            ],
+        )
+
+        assert _aggregate_shares(with_slots) == _aggregate_shares(plain)
+        assert _aggregate_shares(plain) == {
+            john.id: 33334,
+            jane.id: 33333,
+            bob.id: 33333,
+        }
+        assert all(
+            split.slot_count == 1
+            for line_item in with_slots.line_items
+            for split in line_item.splits
+        )
+
+    @pytest.mark.parametrize(
+        ("case", "message"),
+        [
+            ("zero", "between 1 and 1000"),
+            ("outsider", "non-participant"),
+            ("over-cap", "cannot exceed"),
+            ("on-custom", "only supported for equal splits"),
+        ],
+    )
+    async def test_rejects_invalid_slots(
+        self, db_session: AsyncSession, case: str, message: str
+    ):
+        tenant, (john, jane) = await self._group(db_session, 2)
+        payload: dict = {
+            "description": "Snacks",
+            "quantity": 1,
+            "unit_price": 1000,
+            "participant_ids": [john.id, jane.id],
+        }
+        if case == "on-custom":
+            payload["split_type"] = "custom"
+            payload["custom_amounts"] = {str(john.id): 400, str(jane.id): 600}
+        payload["participant_slots"] = {
+            "zero": {str(john.id): 0},
+            "outsider": {str(uuid.uuid4()): 2},
+            "over-cap": {str(john.id): 600, str(jane.id): 600},
+            "on-custom": {str(john.id): 2},
+        }[case]
+
+        with pytest.raises(ValueError, match=message):
+            await CashOutService(db_session).create(
+                tenant_id=tenant.id,
+                created_by=john.id,
+                paid_by=john.id,
+                title="Invalid slots",
+                category="ministop",
+                line_items_data=[payload],
+            )
+
+    async def test_line_and_cash_out_discounts_still_sum_with_slots(
+        self, db_session: AsyncSession
+    ):
+        tenant, (john, jane, bob) = await self._group(db_session, 3)
+        cash_out = await CashOutService(db_session).create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Discounted court",
+            category="booking",
+            discount_amount=100,
+            line_items_data=[
+                {
+                    "description": "Court and shuttles",
+                    "quantity": 1,
+                    "unit_price": 1001,
+                    "discount_amount": 1,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                    "participant_slots": {str(john.id): 2},
+                }
+            ],
+        )
+
+        assert cash_out.total_amount == 900
+        shares = _aggregate_shares(cash_out)
+        assert sum(shares.values()) == 900
+        assert all(amount >= 0 for amount in shares.values())
+
+    async def test_validate_reports_slot_weighted_shares(
+        self, db_session: AsyncSession
+    ):
+        tenant, (john, jane, bob, alice) = await self._group(db_session)
+        result = await CashOutService(db_session).validate(
+            tenant_id=tenant.id,
+            paid_by=john.id,
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 1001,
+                    "participant_ids": [john.id, jane.id, bob.id, alice.id],
+                    "participant_slots": {str(john.id): 2},
+                }
+            ],
+        )
+
+        assert result["valid"] is True
+        shares = {
+            share["member_id"]: share["share_amount"]
+            for share in result["line_items"][0]["shares"]
+        }
+        assert shares == {john.id: 401, jane.id: 200, bob.id: 200, alice.id: 200}
+
+    async def test_discount_change_preserves_slot_weights(
+        self, db_session: AsyncSession
+    ):
+        tenant, (john, jane, bob) = await self._group(db_session, 3)
+        service = CashOutService(db_session)
+        cash_out = await service.create(
+            tenant_id=tenant.id,
+            created_by=john.id,
+            paid_by=john.id,
+            title="Court with a guest",
+            category="booking",
+            line_items_data=[
+                {
+                    "description": "Court booking",
+                    "quantity": 1,
+                    "unit_price": 1001,
+                    "participant_ids": [john.id, jane.id, bob.id],
+                    "participant_slots": {str(john.id): 2},
+                }
+            ],
+        )
+
+        updated = await service.update(cash_out.id, discount_amount=101)
+
+        assert updated.total_amount == 900
+        assert sum(_aggregate_shares(updated).values()) == 900
+        splits = {split.member_id: split for split in updated.line_items[0].splits}
+        assert splits[john.id].slot_count == 2
+        assert splits[jane.id].slot_count == 1

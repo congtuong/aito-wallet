@@ -91,6 +91,7 @@ def _calculate_line_item_shares(
     line_split_type: str,
     normalized_custom_splits: dict[str, int] | None,
     description: str,
+    slots: dict[str, int] | None = None,
 ) -> dict[str, int]:
     """Split the subtotal of one line item across its participants."""
     try:
@@ -99,6 +100,7 @@ def _calculate_line_item_shares(
             resolved_participant_ids,
             line_split_type,
             normalized_custom_splits,
+            slots=slots,
         )
     except ValueError as e:
         raise ValueError(f"Split calculation error for '{description}': {e}")
@@ -141,9 +143,14 @@ async def _prepare_multi_line_item(
 
     line_split_type = item.get("split_type", split_type)
     line_custom_splits = item.get("custom_splits", custom_splits)
+    participant_names_by_id = _participant_name_map(line_participants)
     normalized_custom_splits = _normalize_split_mapping(
-        _participant_name_map(line_participants),
+        participant_names_by_id,
         line_custom_splits,
+    )
+    normalized_line_slots = _normalize_split_mapping(
+        participant_names_by_id,
+        item.get("participant_slots"),
     )
 
     line_subtotal = round_line_subtotal(
@@ -158,6 +165,7 @@ async def _prepare_multi_line_item(
         line_split_type,
         normalized_custom_splits,
         item["description"],
+        slots=normalized_line_slots,
     )
 
     prepared_item = {
@@ -170,6 +178,10 @@ async def _prepare_multi_line_item(
         "split_type": line_split_type,
         "participant_shares": {
             uuid.UUID(pid): amount for pid, amount in shares_by_id.items()
+        },
+        "participant_slots": {
+            uuid.UUID(pid): count
+            for pid, count in (normalized_line_slots or {}).items()
         },
     }
     return prepared_item, shares_by_id

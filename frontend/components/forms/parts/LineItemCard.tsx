@@ -31,6 +31,7 @@ interface LineItemCardProps {
     memberId: string,
     value: number,
   ) => void;
+  onUpdateSlotCount: (index: number, memberId: string, count: number) => void;
   onRemove: (index: number) => void;
   t: FormTranslator;
 }
@@ -48,6 +49,7 @@ export function LineItemCard({
   onUpdateSplitType,
   onToggleParticipant,
   onUpdateSplitValue,
+  onUpdateSlotCount,
   onRemove,
   t,
 }: LineItemCardProps) {
@@ -111,6 +113,7 @@ export function LineItemCard({
         fieldErrors={fieldErrors}
         onToggleParticipant={onToggleParticipant}
         onUpdateSplitValue={onUpdateSplitValue}
+        onUpdateSlotCount={onUpdateSlotCount}
         t={t}
       />
     </div>

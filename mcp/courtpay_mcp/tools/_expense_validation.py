@@ -11,12 +11,17 @@ from decimal import Decimal
 
 from courtpay_mcp.money import line_subtotal as round_line_subtotal, parse_quantity
 from courtpay_mcp.repositories.member_repo import MemberRepo
+from courtpay_mcp.tools._expense_shares import _validate_participant_slots
 
 
 def _normalize_split_mapping(
     participants_by_name: dict[str, uuid.UUID],
     custom_splits: dict[str, int] | None,
 ) -> dict[str, int] | None:
+    if custom_splits is None:
+        return None
+    if not isinstance(custom_splits, dict):
+        raise ValueError("Split values must map participant names to integers")
     if not custom_splits:
         return None
 
@@ -300,6 +305,7 @@ def _build_normalized_line_item(
     item_participants: list[str],
     line_split_type: str,
     line_split_values: dict[str, int] | None,
+    line_slots: dict[str, int] | None,
 ) -> dict:
     """Build the normalized representation of a validated line item."""
     return {
@@ -311,7 +317,32 @@ def _build_normalized_line_item(
         "participant_names": item_participants,
         "split_type": line_split_type,
         "custom_splits": line_split_values,
+        "participant_slots": line_slots,
     }
+
+
+def _validate_line_item_slots(
+    *,
+    split_type: str,
+    participant_names: list[str],
+    participant_slots: dict[str, int] | None,
+    member_name_map: dict[str, uuid.UUID],
+    missing_members: list[str],
+    errors: list[str],
+) -> None:
+    """Validate the slot map of one line item and track its members."""
+    if not participant_slots:
+        return
+    if not isinstance(participant_slots, dict):
+        errors.append("participant_slots must map participant names to integers")
+        return
+    _track_missing_members(
+        member_name_map, missing_members, list(participant_slots.keys())
+    )
+    try:
+        _validate_participant_slots(participant_slots, participant_names, split_type)
+    except ValueError as exc:
+        errors.append(str(exc))
 
 
 def _validate_line_item_split(
@@ -406,6 +437,7 @@ def _validate_line_item(
 
     line_split_type = item.get("split_type", split_type)
     line_split_values = item.get("custom_splits", custom_splits)
+    line_slots = item.get("participant_slots") or None
     discount_amount = int(item.get("discount_amount", 0) or 0)
     line_subtotal = round_line_subtotal(quantity, unit_price)
     line_amount = _validate_line_item_discount(
@@ -424,6 +456,15 @@ def _validate_line_item(
         errors=errors,
     )
 
+    _validate_line_item_slots(
+        split_type=line_split_type,
+        participant_names=item_participants,
+        participant_slots=line_slots,
+        member_name_map=member_name_map,
+        missing_members=missing_members,
+        errors=errors,
+    )
+
     normalized_line_item = _build_normalized_line_item(
         description=description,
         quantity=quantity,
@@ -433,6 +474,7 @@ def _validate_line_item(
         item_participants=item_participants,
         line_split_type=line_split_type,
         line_split_values=line_split_values,
+        line_slots=line_slots,
     )
     return normalized_line_item, line_amount
 

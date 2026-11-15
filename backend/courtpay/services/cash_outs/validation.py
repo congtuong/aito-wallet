@@ -8,6 +8,7 @@ import uuid
 from decimal import Decimal
 from sqlalchemy import select
 from courtpay.models.tenant_member import TenantMember
+from courtpay.schemas.line_item_slots import MAX_TOTAL_SLOTS
 from courtpay.shared.money import MAX_LINE_QUANTITY, assert_amount_within_limits
 
 
@@ -149,6 +150,65 @@ class CashOutValidationMixin:
     def _split_participant_keys(self, item: dict) -> set[str]:
         """Return the participant ids of a line item as canonical strings."""
         return {str(participant_id) for participant_id in item["participant_ids"]}
+
+    def _validate_participant_slots(
+        self,
+        split_type: str,
+        raw_slots: dict | None,
+        participant_ids: list[uuid.UUID],
+    ) -> None:
+        """Reject slots outside an equal split or outside the allowed shape."""
+        if raw_slots is None:
+            return
+        if split_type != "equal":
+            raise ValueError("participant_slots is only supported for equal splits")
+        self._validate_slot_entries(
+            raw_slots, {str(participant_id) for participant_id in participant_ids}
+        )
+
+    def _validate_slot_entries(
+        self, raw_slots: dict, participant_keys: set[str]
+    ) -> None:
+        """Ensure every slot names a participant and stays within the cap."""
+        if not isinstance(raw_slots, dict):
+            raise ValueError(
+                "participant_slots must map participant ids to slot counts"
+            )
+
+        total_slots = 0
+        for member_id, count in raw_slots.items():
+            if self._slot_member_key(member_id) not in participant_keys:
+                raise ValueError(
+                    f"participant_slots contains a non-participant: {member_id}"
+                )
+            self._assert_slot_count(member_id, count)
+            total_slots += count
+
+        missing = len(participant_keys - set(raw_slots))
+        if total_slots + missing > MAX_TOTAL_SLOTS:
+            raise ValueError(f"Total slots cannot exceed {MAX_TOTAL_SLOTS}")
+
+    def _slot_member_key(self, member_id: object) -> str:
+        """Canonicalise a slot key so it compares with a participant id."""
+        try:
+            return str(uuid.UUID(str(member_id)))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"participant_slots contains an invalid member id: {member_id}"
+            ) from exc
+
+    def _assert_slot_count(self, member_id: object, count: object) -> None:
+        # ``bool`` is an ``int`` subclass: ``True`` must not mean one slot.
+        if (
+            isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 1
+            or count > MAX_TOTAL_SLOTS
+        ):
+            raise ValueError(
+                f"participant_slots[{member_id}] must be an integer between "
+                f"1 and {MAX_TOTAL_SLOTS}"
+            )
 
     def _validate_custom_split_configuration(
         self, participant_keys: set[str], custom_amounts: dict[str, int]

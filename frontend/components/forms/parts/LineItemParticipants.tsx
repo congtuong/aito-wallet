@@ -3,6 +3,10 @@ import { Label } from "@/components/settings/ui/label";
 import { cn } from "@/components/parts/helpers/utils";
 import { digitsOnly } from "@/components/forms/helpers/numeric-input";
 import { formatVnd } from "@/lib/api";
+import {
+  allocateSlots,
+  lineItemSubtotal,
+} from "@/components/cash-out/helpers/cash-out-helpers";
 import type { CashOutLineItemCreate } from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { LineItemFieldErrors } from "@/components/forms/line-item-types";
@@ -20,6 +24,7 @@ interface LineItemParticipantsProps {
     memberId: string,
     value: number,
   ) => void;
+  onUpdateSlotCount: (index: number, memberId: string, count: number) => void;
   t: FormTranslator;
 }
 
@@ -31,9 +36,26 @@ export function LineItemParticipants({
   fieldErrors,
   onToggleParticipant,
   onUpdateSplitValue,
+  onUpdateSlotCount,
   t,
 }: LineItemParticipantsProps) {
   const participantCount = item.participant_ids.length;
+  const isEqualSplit = item.split_type === "equal";
+  const selectedMembers = members.filter((member) =>
+    item.participant_ids.includes(member.id),
+  );
+  const totalSlots = selectedMembers.reduce(
+    (sum, member) => sum + (item.participant_slots?.[member.id] ?? 1),
+    0,
+  );
+  const shares = isEqualSplit
+    ? allocateSlots(
+        lineItemSubtotal(item.quantity, item.unit_price) -
+          (item.discount_amount ?? 0),
+        item.participant_ids,
+        item.participant_slots,
+      )
+    : {};
 
   return (
     <div className="space-y-2">
@@ -124,9 +146,65 @@ export function LineItemParticipants({
                   className="w-24 bg-background h-8 text-xs"
                 />
               )}
+            {isEqualSplit && item.participant_ids.includes(member.id) && (
+              <span className="flex shrink-0 items-center gap-1">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {t("cashOut.form.lineItems.slotCount")}
+                </span>
+                <Input
+                  type="number"
+                  id={`line-item-slot-count-${index}-${member.id}`}
+                  aria-label={t("cashOut.form.lineItems.slotCountFor", {
+                    name: member.name,
+                  })}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  min={1}
+                  step={1}
+                  value={item.participant_slots?.[member.id] ?? 1}
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={(event) =>
+                    onUpdateSlotCount(
+                      index,
+                      member.id,
+                      parseInt(digitsOnly(event.target.value), 10) || 1,
+                    )
+                  }
+                  className="h-8 w-16 bg-background text-xs"
+                />
+              </span>
+            )}
           </label>
         ))}
       </div>
+      {isEqualSplit && participantCount > 0 && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{t("cashOut.form.lineItems.totalSlots")}</span>
+            <span>
+              {t("cashOut.form.lineItems.slotsSummary", {
+                slots: totalSlots,
+                count: participantCount,
+              })}
+            </span>
+          </div>
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {selectedMembers.map((member) => (
+              <li
+                key={member.id}
+                className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-2 py-1 text-xs"
+              >
+                <span className="min-w-0 truncate text-foreground">
+                  {member.name}
+                </span>
+                <span className="shrink-0 font-medium text-muted-foreground">
+                  {formatVnd(shares[member.id] ?? 0)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {item.split_type === "custom" && (
         <p className="text-xs text-muted-foreground">
           {t("cashOut.form.lineItems.allocated")}:{" "}

@@ -19,6 +19,7 @@ The retry path is two-stage:
 
 import asyncio
 import json
+import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -280,6 +281,9 @@ def _pre_check_create_expense(args: dict) -> dict | None:
 QUANTITY_STEP = Decimal("0.001")
 MAX_LINE_QUANTITY = 100_000
 
+# Keep in sync with backend/courtpay/schemas/line_item_slots.py.
+MAX_LINE_SLOTS = 1_000
+
 
 def _is_positive_int(value: Any) -> bool:
     """True for a real (non-bool) integer greater than zero."""
@@ -311,6 +315,146 @@ def _line_subtotal(quantity: Decimal, unit_price: int) -> int:
 def _is_valid_description(desc: Any) -> bool:
     """True for a non-empty string description."""
     return isinstance(desc, str) and bool(desc.strip())
+
+
+def _declared_participants(source: dict) -> set[str]:
+    declared: set[str] = set()
+    for key in ("participant_names", "participant_ids"):
+        values = source.get(key)
+        if isinstance(values, list):
+            declared.update(value for value in values if isinstance(value, str))
+    return declared
+
+
+def _participant_identifiers(item: dict, args: dict) -> set[str]:
+    """The member names/ids that identify one line item's participants.
+
+    The nearest declaration wins: a line item may narrow the participants
+    with its own lists, otherwise the tool-level list applies.
+    """
+    for source in (item, args):
+        declared = _declared_participants(source)
+        if declared:
+            return declared
+    return set()
+
+
+def _slot_split_error(idx: int, item: dict, args: dict) -> dict | None:
+    line_split_type = item.get("split_type", args.get("split_type"))
+    if line_split_type is not None and line_split_type != "equal":
+        return _failure_envelope(
+            f"line_items[{idx}].participant_slots chỉ dùng được với "
+            f"split_type='equal' (nhận {line_split_type!r})."
+        )
+    return None
+
+
+def _slot_header_error(idx: int, slots: object, item: dict, args: dict) -> dict | None:
+    if slots is None:
+        return None
+    if not isinstance(slots, dict):
+        return _failure_envelope(
+            f"line_items[{idx}].participant_slots phải là dict "
+            "{tên_hoặc_id: số_slot}."
+        )
+    if not slots:
+        return None
+    return _slot_split_error(idx, item, args)
+
+
+def _is_uuid_string(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _declared_forms(declared: set[str]) -> tuple[set[str], set[str]]:
+    declared_ids = {value for value in declared if _is_uuid_string(value)}
+    return declared_ids, declared - declared_ids
+
+
+def _key_form_allowed(
+    key: str, declared_ids: set[str], declared_names: set[str]
+) -> bool:
+    # Names and ids are both accepted. Defer to MCP when the key uses the
+    # form this line did not declare; only reject a same-form mismatch.
+    if _is_uuid_string(key):
+        return not declared_ids or key in declared_ids
+    return not declared_names or key in declared_names
+
+
+def _slot_key_error(idx: int, key: object, declared: set[str]) -> dict | None:
+    if not isinstance(key, str) or not key.strip():
+        return _failure_envelope(
+            f"line_items[{idx}].participant_slots có key không hợp lệ: {key!r}."
+        )
+    if not declared:
+        return None
+    declared_ids, declared_names = _declared_forms(declared)
+    if _key_form_allowed(key, declared_ids, declared_names):
+        return None
+    return _failure_envelope(
+        f"line_items[{idx}].participant_slots['{key}'] không phải người "
+        "tham gia của dòng này."
+    )
+
+
+def _slot_value_error(idx: int, key: str, value: object) -> dict | None:
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or not 1 <= value <= MAX_LINE_SLOTS
+    ):
+        return _failure_envelope(
+            f"line_items[{idx}].participant_slots['{key}']={value!r} không hợp "
+            "lệ. Mỗi người cần số slot nguyên từ 1 đến 1000."
+        )
+    return None
+
+
+def _slot_entry_error(
+    idx: int, key: object, value: object, declared: set[str]
+) -> dict | None:
+    key_error = _slot_key_error(idx, key, declared)
+    if key_error is not None:
+        return key_error
+    return _slot_value_error(idx, str(key), value)
+
+
+def _slot_total_error(
+    idx: int, slots: dict, declared: set[str], total_slots: int
+) -> dict | None:
+    missing = len(declared - set(slots)) if declared else 0
+    if total_slots + missing > MAX_LINE_SLOTS:
+        return _failure_envelope(
+            f"line_items[{idx}].participant_slots có tổng "
+            f"{total_slots + missing} slot, vượt quá giới hạn {MAX_LINE_SLOTS}."
+        )
+    return None
+
+
+def _slot_entries_error(idx: int, slots: dict, declared: set[str]) -> dict | None:
+    total_slots = 0
+    for key, value in slots.items():
+        error = _slot_entry_error(idx, key, value, declared)
+        if error is not None:
+            return error
+        total_slots += value
+    return _slot_total_error(idx, slots, declared, total_slots)
+
+
+def _validate_line_item_slots(idx: int, item: dict, args: dict) -> dict | None:
+    """Validate `participant_slots` on one `create_multi_line_expense` item."""
+    slots = item.get("participant_slots")
+    header_error = _slot_header_error(idx, slots, item, args)
+    if header_error is not None:
+        return header_error
+    if slots is None or not slots:
+        return None
+    declared = _participant_identifiers(item, args)
+    return _slot_entries_error(idx, slots, declared)
 
 
 def _parse_line_item(idx: int, item: Any) -> tuple[dict | None, Decimal | None, int]:
@@ -366,17 +510,35 @@ def _sum_line_items(line_items: list) -> tuple[int, dict | None]:
     return computed_total, None
 
 
-def _pre_check_create_multi_line_expense(args: dict) -> dict | None:
-    """Validate `create_multi_line_expense` args: well-formed items, sum > 0."""
-    line_items = args.get("line_items")
+def _first_slot_error(line_items: list, args: dict) -> dict | None:
+    for idx, item in enumerate(line_items):
+        error = _validate_line_item_slots(idx, item, args)
+        if error is not None:
+            return error
+    return None
+
+
+def _line_items_arg_error(line_items: object) -> dict | None:
     if not isinstance(line_items, list) or not line_items:
         return _failure_envelope(
             "create_multi_line_expense bị chặn: line_items rỗng hoặc sai kiểu. "
             "Phải là list các dòng {description, quantity, unit_price}."
         )
+    return None
+
+
+def _pre_check_create_multi_line_expense(args: dict) -> dict | None:
+    """Validate `create_multi_line_expense` args: well-formed items, sum > 0."""
+    line_items = args.get("line_items")
+    arg_error = _line_items_arg_error(line_items)
+    if arg_error is not None:
+        return arg_error
     computed_total, error = _sum_line_items(line_items)
     if error is not None:
         return error
+    slot_error = _first_slot_error(line_items, args)
+    if slot_error is not None:
+        return slot_error
     if computed_total <= 0:
         return _failure_envelope("Tổng line items phải > 0.")
     return None
@@ -390,7 +552,9 @@ def _pre_check_cash_out_args(tool_name: str, args: dict) -> dict | None:
     - create_multi_line_expense: every line item must be well-formed
       (description str, unit_price int > 0, quantity > 0 with ≤3 decimals)
       and the
-      computed sum must be > 0.
+      computed sum must be > 0. Optional `participant_slots` must be an
+      equal-split map of real int slots (1..1000 each, ≤1000 in total) keyed
+      by the line item's declared participant names or ids.
 
     Returns a failure envelope if invalid, or None if OK.
     The envelope shape matches what MCP tools return so the LLM sees

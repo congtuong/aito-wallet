@@ -16,6 +16,7 @@ import { LineItemCard } from './forms/parts/LineItemCard'
 import {
   toggleLineItemParticipant,
   updateLineItem,
+  updateLineItemSlotCount,
   updateLineItemSplitType,
   updateLineItemSplitValue,
 } from './forms/parts/line-items-updates'
@@ -82,6 +83,10 @@ export function LineItemsForm({
     onChange(toggleLineItemParticipant(items, index, memberId))
   }
 
+  const updateSlotCount = (index: number, memberId: string, count: number) => {
+    onChange(updateLineItemSlotCount(items, index, memberId, count))
+  }
+
   const addItem = () => {
     onChange([...items, createEmptyLineItem(defaultParticipantIds)])
   }
@@ -112,6 +117,7 @@ export function LineItemsForm({
             onUpdateSplitType={updateSplitType}
             onToggleParticipant={toggleParticipant}
             onUpdateSplitValue={updateSplitValue}
+            onUpdateSlotCount={updateSlotCount}
             onRemove={removeItem}
             t={t}
           />

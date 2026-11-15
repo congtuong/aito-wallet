@@ -3,8 +3,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt, model_validator
 
+from courtpay.schemas.line_item_slots import validate_participant_slots
 from courtpay.shared.money import MAX_LINE_QUANTITY, MAX_VND
 
 
@@ -19,6 +20,16 @@ class RecurringCashOutLineItemCreate(BaseModel):
     participant_ids: list[uuid.UUID]
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
+    participant_slots: dict[str, StrictInt] | None = None
+
+    @model_validator(mode="after")
+    def validate_slots(self):
+        validate_participant_slots(
+            self.participant_slots,
+            split_type=self.split_type,
+            participant_ids=self.participant_ids,
+        )
+        return self
 
 
 class RecurringCashOutLineItemResponse(BaseModel):
@@ -31,6 +42,7 @@ class RecurringCashOutLineItemResponse(BaseModel):
     participant_ids: list[uuid.UUID]
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
+    participant_slots: dict[str, StrictInt] | None = None
 
 
 class RecurringCashOutCreate(BaseModel):

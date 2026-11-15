@@ -6,6 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -57,6 +58,12 @@ class CashOutLineSplit(Base, BaseMixin):
     """Member share allocation for a specific line item."""
 
     __tablename__ = "cash_out_line_splits"
+    __table_args__ = (
+        CheckConstraint(
+            "slot_count >= 1 AND slot_count <= 1000",
+            name="ck_cash_out_line_splits_slot_count",
+        ),
+    )
 
     cash_out_line_item_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("cash_out_line_items.id", ondelete="CASCADE"),
@@ -66,6 +73,9 @@ class CashOutLineSplit(Base, BaseMixin):
         ForeignKey("tenant_members.id"), index=True
     )
     share_amount: Mapped[int] = mapped_column(Integer)
+    slot_count: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1", nullable=False
+    )
 
 
 class CashOutApproval(Base, BaseMixin):

@@ -74,6 +74,7 @@ class CashOutRepo(SQLAlchemyRepository):
                     "discount_amount": line_discount_amount,
                     "amount": amount,
                     "participant_shares": item["participant_shares"],
+                    "participant_slots": item.get("participant_slots") or {},
                     "sort_order": i,
                 }
             )
@@ -106,12 +107,17 @@ class CashOutRepo(SQLAlchemyRepository):
         self.session.add(line_item)
         await self.session.flush()
 
+        slot_counts = {
+            uuid.UUID(str(member_id)): int(count)
+            for member_id, count in (item_data.get("participant_slots") or {}).items()
+        }
         for member_id, share_amount in item_data["participant_shares"].items():
             self.session.add(
                 CashOutLineSplit(
                     cash_out_line_item_id=line_item.id,
                     member_id=member_id,
                     share_amount=share_amount,
+                    slot_count=slot_counts.get(uuid.UUID(str(member_id)), 1),
                 )
             )
         return line_item

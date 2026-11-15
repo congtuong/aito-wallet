@@ -11,6 +11,8 @@ from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.repositories.recurring_repo import RecurringRepo
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
 from courtpay_mcp.tools._authorization import authorize_creator_or_admin
+from courtpay_mcp.tools._expense_shares import _validate_participant_slots
+from courtpay_mcp.tools._expense_validation import _normalize_split_mapping
 from courtpay_mcp.tools._member_resolver import _resolve_member
 from courtpay_mcp.tools._response import ok, fail
 
@@ -64,6 +66,25 @@ def _validate_discount_amount(discount_amount: int, total_amount: int) -> None:
         raise ValueError("Recurring discount_amount cannot exceed total_amount")
 
 
+def _validate_template_slots(template_items: list[dict]) -> None:
+    """Reject malformed slot maps stored on a recurring template.
+
+    Participant names are only known for items that declare them; an item
+    without a participant list falls back to every member at execution, so
+    only the shape of its slot map is checked here.
+    """
+    for item in template_items:
+        slots = item.get("participant_slots")
+        if not slots:
+            continue
+        if not isinstance(slots, dict):
+            raise ValueError("participant_slots must map names to integers")
+        participant_names = list(item.get("participant_names") or slots.keys())
+        _validate_participant_slots(
+            slots, participant_names, item.get("split_type", "equal")
+        )
+
+
 async def create_recurring(
     db: AsyncSession,
     tenant_id: str,
@@ -112,6 +133,8 @@ async def create_recurring(
             "participant_names": participant_names or [],
         }
     ]
+
+    _validate_template_slots(template_items)
 
     recurring = await repo.create_template(
         tenant_id=tenant_uuid,
@@ -321,11 +344,20 @@ def _calculate_recurring_shares(
     split_type: str,
     split_values,
     calculate_shares,
+    slots: dict[str, int] | None = None,
 ) -> dict:
-    """Split a recurring line item, falling back to an even split on error."""
+    """Split a recurring line item, falling back to an even split on error.
+
+    A stamped slot map is never silently dropped: when the weighted split
+    fails, the error propagates instead of paying an unweighted share.
+    """
     try:
-        return calculate_shares(subtotal, participant_ids, split_type, split_values)
+        return calculate_shares(
+            subtotal, participant_ids, split_type, split_values, slots=slots
+        )
     except ValueError:
+        if slots:
+            raise
         shares = {pid: subtotal // len(participant_ids) for pid in participant_ids}
         for pid in participant_ids[: subtotal % len(participant_ids)]:
             shares[pid] += 1
@@ -354,9 +386,18 @@ async def _prepare_recurring_item(
     participant_ids = [str(p.id) for p in participants]
     split_type = item_data.get("split_type", "equal")
     split_values = _recurring_split_values(item_data)
+    normalized_slots = _normalize_split_mapping(
+        {participant.name: participant.id for participant in participants},
+        item_data.get("participant_slots"),
+    )
 
     shares = _calculate_recurring_shares(
-        subtotal, participant_ids, split_type, split_values, calculate_shares
+        subtotal,
+        participant_ids,
+        split_type,
+        split_values,
+        calculate_shares,
+        slots=normalized_slots,
     )
 
     shares = apply_discount_to_share_maps([shares], line_discount_amount)[0]
@@ -369,6 +410,9 @@ async def _prepare_recurring_item(
         "amount": amount,
         "sort_order": sort_order,
         "participant_shares": {uuid.UUID(pid): share for pid, share in shares.items()},
+        "participant_slots": {
+            uuid.UUID(pid): count for pid, count in (normalized_slots or {}).items()
+        },
     }
 
 

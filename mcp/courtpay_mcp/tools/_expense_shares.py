@@ -9,6 +9,7 @@ from fractions import Fraction
 from typing import Any
 import uuid
 
+
 def _member_totals(line_item_shares: list[dict[str, int]]) -> dict[str, int]:
     """Total each member's share across every line item."""
     member_totals: dict[str, int] = {}
@@ -16,6 +17,7 @@ def _member_totals(line_item_shares: list[dict[str, int]]) -> dict[str, int]:
         for member_id, share_amount in shares.items():
             member_totals[member_id] = member_totals.get(member_id, 0) + share_amount
     return member_totals
+
 
 def _allocate_discount(
     member_totals: dict[str, int], discount_amount: int
@@ -44,6 +46,7 @@ def _allocate_discount(
 
     return member_discounts
 
+
 def _apply_discount_to_share_maps(
     line_item_shares: list[dict[str, int]],
     discount_amount: int,
@@ -67,6 +70,7 @@ def _apply_discount_to_share_maps(
 
     return adjusted_shares
 
+
 def _reduce_shares_by_member_discounts(
     adjusted_shares: list[dict[str, int]],
     member_discounts: dict[str, int],
@@ -75,11 +79,14 @@ def _reduce_shares_by_member_discounts(
     remaining_member_discounts = dict(member_discounts)
     for shares in adjusted_shares:
         for member_id in sorted(shares):
-            reduction = min(shares[member_id], remaining_member_discounts.get(member_id, 0))
+            reduction = min(
+                shares[member_id], remaining_member_discounts.get(member_id, 0)
+            )
             shares[member_id] -= reduction
             remaining_member_discounts[member_id] = (
                 remaining_member_discounts.get(member_id, 0) - reduction
             )
+
 
 def _aggregate_shares(line_item_shares: list[dict[str, int]]) -> dict[uuid.UUID, int]:
     totals: defaultdict[uuid.UUID, int] = defaultdict(int)
@@ -87,6 +94,7 @@ def _aggregate_shares(line_item_shares: list[dict[str, int]]) -> dict[uuid.UUID,
         for member_id, share_amount in shares.items():
             totals[uuid.UUID(member_id)] += share_amount
     return dict(totals)
+
 
 def _equal_shares(total_amount: int, participant_ids: list[str]) -> dict[str, int]:
     """Split ``total_amount`` equally, spreading the remainder one unit each."""
@@ -101,6 +109,79 @@ def _equal_shares(total_amount: int, participant_ids: list[str]) -> dict[str, in
         result[pid] = amount
     return result
 
+
+MAX_TOTAL_SLOTS = 1000
+
+
+def _is_valid_slot_count(count: object) -> bool:
+    return isinstance(count, int) and not isinstance(count, bool) and count >= 1
+
+
+def _validate_slot_entries(slots: dict[str, int], allowed: set[str]) -> None:
+    for member_id, count in slots.items():
+        if member_id not in allowed:
+            raise ValueError(
+                f"participant_slots contains a non-participant: {member_id}"
+            )
+        if not _is_valid_slot_count(count):
+            raise ValueError(f"participant_slots[{member_id}] must be an integer >= 1")
+
+
+def _validate_slot_total(slots: dict[str, int], allowed: set[str]) -> None:
+    missing = len(allowed - set(slots))
+    if sum(slots.values()) + missing > MAX_TOTAL_SLOTS:
+        raise ValueError(f"Total slots cannot exceed {MAX_TOTAL_SLOTS}")
+
+
+def _validate_participant_slots(
+    slots: dict[str, int] | None,
+    participant_ids: list[str],
+    split_type: str,
+) -> None:
+    """Reject slots on a non-equal split or a malformed slot map."""
+    if slots is None:
+        return
+    if not isinstance(slots, dict):
+        raise ValueError("participant_slots must map participant ids to integers")
+    if split_type != "equal":
+        raise ValueError("participant_slots is only supported for equal splits")
+    allowed = set(participant_ids)
+    _validate_slot_entries(slots, allowed)
+    _validate_slot_total(slots, allowed)
+
+
+def _slot_shares(
+    total_amount: int,
+    participant_ids: list[str],
+    slots: dict[str, int],
+) -> dict[str, int]:
+    """Split ``total_amount`` in proportion to each participant's slots.
+
+    A slot is a share unit: ``total_amount * slots_i // total_slots``. The
+    units lost to integer division go to the largest remainders, ties broken
+    by participant order, so the shares always sum to ``total_amount``. With
+    one slot each this is exactly ``_equal_shares``.
+    """
+    weights = {pid: slots.get(pid, 1) for pid in participant_ids}
+    total_slots = sum(weights.values())
+
+    result: dict[str, int] = {}
+    remainders: dict[str, int] = {}
+    for pid in participant_ids:
+        weighted = total_amount * weights[pid]
+        result[pid] = weighted // total_slots
+        remainders[pid] = weighted % total_slots
+
+    leftover = total_amount - sum(result.values())
+    ordered = sorted(
+        enumerate(participant_ids),
+        key=lambda indexed_pid: (-remainders[indexed_pid[1]], indexed_pid[0]),
+    )
+    for _, pid in ordered[:leftover]:
+        result[pid] += 1
+    return result
+
+
 def _custom_shares(
     participant_ids: list[str], custom_splits: dict[str, int] | None
 ) -> dict[str, int]:
@@ -112,6 +193,7 @@ def _custom_shares(
     # Convert name-based splits to ID-based
     return {pid: custom_splits.get(pid, 0) for pid in participant_ids}
 
+
 def _apply_percentage_rounding(
     result: dict[str, int],
     total_amount: int,
@@ -122,6 +204,7 @@ def _apply_percentage_rounding(
     if calculated_total != total_amount and participant_ids:
         diff = total_amount - calculated_total
         result[participant_ids[0]] += diff
+
 
 def _percentage_shares(
     total_amount: int,
@@ -152,11 +235,21 @@ def _percentage_shares(
 
     return result
 
+
+def _equal_split(
+    total_amount: int, participant_ids: list[str], slots: dict[str, int] | None
+) -> dict[str, int]:
+    if slots:
+        return _slot_shares(total_amount, participant_ids, slots)
+    return _equal_shares(total_amount, participant_ids)
+
+
 def calculate_shares(
     total_amount: int,
     participant_ids: list[str],
     split_type: str,
     custom_splits: dict[str, int] | None = None,
+    slots: dict[str, int] | None = None,
 ) -> dict[str, int]:
     """Calculate share amounts based on split type.
 
@@ -166,12 +259,17 @@ def calculate_shares(
         split_type: One of 'equal', 'custom', 'percentage'
         custom_splits: For 'custom': dict of name -> amount
                        For 'percentage': dict of name -> percentage
+        slots: For 'equal' only: dict of participant ID -> slot count. A
+               participant without an entry takes one slot. Absent or all-1
+               slots reproduce the plain equal split exactly.
 
     Returns:
         Dict mapping participant ID to their share amount
     """
+    _validate_participant_slots(slots, participant_ids, split_type)
+
     if split_type == "equal":
-        return _equal_shares(total_amount, participant_ids)
+        return _equal_split(total_amount, participant_ids, slots)
     if split_type == "custom":
         shares = _custom_shares(participant_ids, custom_splits)
         # The custom split must account for the whole total, exactly as
@@ -186,6 +284,7 @@ def calculate_shares(
         return _percentage_shares(total_amount, participant_ids, custom_splits)
     raise ValueError(f"Unknown split_type: {split_type}")
 
+
 def _expense_shares_list(
     participants: list[Any], shares_by_id: dict[str, int]
 ) -> list[dict[str, Any]]:
@@ -199,6 +298,7 @@ def _expense_shares_list(
         }
         for pid, amount in shares_by_id.items()
     ]
+
 
 def _build_shares_list(
     overall_participants: dict[str, object],

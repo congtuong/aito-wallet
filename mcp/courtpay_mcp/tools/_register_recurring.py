@@ -9,9 +9,6 @@ from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import recurring_tools
 
 
-
-
-
 @mcp.tool()
 async def list_recurring(
     is_active: bool | None = None,
@@ -30,7 +27,9 @@ async def list_recurring(
     """
     tenant_id = get_tenant_id()
     async with current_db() as db:
-        return await recurring_tools.list_recurring(db, tenant_id, is_active, category, title_search)
+        return await recurring_tools.list_recurring(
+            db, tenant_id, is_active, category, title_search
+        )
 
 
 @mcp.tool()
@@ -60,7 +59,11 @@ async def create_recurring(
         cron_pattern: Recurrence pattern:
             - 'weekly:mon' through 'weekly:sun' — weekly on specific weekday.
             - 'monthly:1' through 'monthly:31' — monthly on specific day.
-        line_items: Optional list of line item dicts (same format as create_multi_line_expense; quantity may have up to 3 decimals).
+        line_items: Optional list of line item dicts (same format as
+            create_multi_line_expense; quantity may have up to 3 decimals).
+            Each item may carry 'participant_slots' — an equal-split share-unit
+            map such as {"Alice": 2, "Bob": 1}; each value is 1..1000 and the
+            total is at most 1000.
         split_type: Default split strategy — 'equal', 'custom', or 'percentage'.
         participant_names: Default participant names/IDs for each execution.
 
@@ -77,9 +80,18 @@ async def create_recurring(
     member_id = get_member_id()
     async with current_db() as db:
         return await recurring_tools.create_recurring(
-            db, tenant_id, created_by_name, paid_by_name,
-            title, category, total_amount, cron_pattern,
-            line_items, split_type, participant_names, discount_amount,
+            db,
+            tenant_id,
+            created_by_name,
+            paid_by_name,
+            title,
+            category,
+            total_amount,
+            cron_pattern,
+            line_items,
+            split_type,
+            participant_names,
+            discount_amount,
             requester_member_id=member_id,
         )
 
@@ -112,7 +124,13 @@ async def update_recurring(
     member_id = get_member_id()
     async with current_db() as db:
         return await recurring_tools.update_recurring(
-            db, tenant_id, recurring_id, title, category, total_amount, cron_pattern,
+            db,
+            tenant_id,
+            recurring_id,
+            title,
+            category,
+            total_amount,
+            cron_pattern,
             requester_member_id=member_id,
         )
 
@@ -130,7 +148,9 @@ async def toggle_recurring(recurring_id: str) -> dict:
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await recurring_tools.toggle_recurring(db, tenant_id, recurring_id, requester_member_id=member_id)
+        return await recurring_tools.toggle_recurring(
+            db, tenant_id, recurring_id, requester_member_id=member_id
+        )
 
 
 @mcp.tool()
@@ -149,7 +169,9 @@ async def delete_recurring(recurring_id: str) -> dict:
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await recurring_tools.delete_recurring(db, tenant_id, recurring_id, requester_member_id=member_id)
+        return await recurring_tools.delete_recurring(
+            db, tenant_id, recurring_id, requester_member_id=member_id
+        )
 
 
 @mcp.tool()
@@ -173,4 +195,6 @@ async def execute_recurring(recurring_id: str) -> dict:
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
-        return await recurring_tools.execute_recurring(db, tenant_id, recurring_id, requester_member_id=member_id)
+        return await recurring_tools.execute_recurring(
+            db, tenant_id, recurring_id, requester_member_id=member_id
+        )

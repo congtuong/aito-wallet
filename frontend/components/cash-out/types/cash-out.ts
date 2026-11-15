@@ -13,6 +13,7 @@ export interface ParticipantScopedLineItemCreate {
   participant_ids: string[]
   custom_amounts?: Record<string, number>
   percentages?: Record<string, number>
+  participant_slots?: Record<string, number>
 }
 
 export type CashOutLineItemCreate = ParticipantScopedLineItemCreate
@@ -22,6 +23,7 @@ export interface CashOutLineSplitResponse {
   cash_out_line_item_id: string
   member_id: string
   share_amount: number
+  slot_count: number
   created_at: string
 }
 

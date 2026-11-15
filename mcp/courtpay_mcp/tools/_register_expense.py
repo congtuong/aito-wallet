@@ -128,6 +128,11 @@ async def create_multi_line_expense(
             - 'participant_names': (list[str], optional) Override default participants for this line.
             - 'split_type': (str, optional) Override default split type for this line.
             - 'custom_splits': (dict, optional) Override default splits for this line.
+            - 'participant_slots': (dict, optional) Equal splits only. Share units per
+              participant, e.g. {"Alice": 2, "Bob": 1} — Alice pays twice Bob's share.
+              Omitted participants take 1 slot; each value is 1..1000 and the total
+              is at most 1000. With every participant at 1 slot this is the plain
+              equal split.
         split_type: Default split strategy ('equal', 'custom', 'percentage') for lines without override.
         participant_names: Default participants for lines without explicit participant_names.
         category: Overall category — 'booking', 'ministop', 'coaching', 'equipment', 'other' (default 'other').

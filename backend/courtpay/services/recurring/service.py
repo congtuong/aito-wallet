@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from courtpay.models.cash_out import CashOut
 from courtpay.models.recurring_cash_out import RecurringCashOut
 from courtpay.models.tenant_member import TenantMember
+from courtpay.schemas.line_item_slots import validate_participant_slots
 from courtpay.services.cash_outs.custom_split import CustomSplit
 from courtpay.services.cash_outs.equal_split import EqualSplit
 from courtpay.services.cash_outs.percentage_split import PercentageSplit
@@ -111,6 +112,29 @@ def _validate_percentage_split(
     total_pct = sum((percentages or {}).values())
     if total_pct != 100:
         raise ValueError(f"Percentages must sum to 100: got {total_pct}")
+
+
+def _normalize_participant_slots(
+    item: dict, split_type: str, participant_ids: list[str]
+) -> dict[str, int] | None:
+    """Normalize and validate the slot map of one recurring line item.
+
+    Slots weight an equal split only. The map is keyed by the canonical
+    member-id string so the stored template stays JSON-safe and the cash-out
+    executor can look it up without re-parsing keys.
+    """
+    raw_slots = item.get("participant_slots")
+    if raw_slots is None:
+        return None
+    if not isinstance(raw_slots, dict):
+        raise ValueError("participant_slots must map participant ids to slot counts")
+
+    validate_participant_slots(
+        raw_slots,
+        split_type=split_type,
+        participant_ids=[uuid.UUID(member_id) for member_id in participant_ids],
+    )
+    return normalize_split_values(raw_slots)
 
 
 def _calculate_weekly_next_run(value: str, now: datetime) -> datetime:
@@ -520,6 +544,9 @@ class RecurringService:
             custom_amounts,
             percentages,
         )
+        participant_slots = _normalize_participant_slots(
+            item, split_type, participant_ids
+        )
         return (
             {
                 "description": item["description"],
@@ -531,6 +558,7 @@ class RecurringService:
                 "participant_ids": participant_ids,
                 "custom_amounts": custom_amounts,
                 "percentages": percentages,
+                "participant_slots": participant_slots,
             },
             amount,
         )
@@ -549,6 +577,7 @@ class RecurringService:
                 ],
                 "custom_amounts": item.get("custom_amounts"),
                 "percentages": item.get("percentages"),
+                "participant_slots": item.get("participant_slots"),
             }
             for item in json.loads(payload)
         ]

@@ -3,8 +3,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 
+from courtpay.schemas.line_item_slots import validate_participant_slots
 from courtpay.shared.money import MAX_LINE_QUANTITY, MAX_VND
 
 
@@ -19,6 +20,7 @@ class CashOutLineItemCreate(BaseModel):
     participant_ids: list[uuid.UUID]
     custom_amounts: dict[str, int] | None = None
     percentages: dict[str, int] | None = None
+    participant_slots: dict[str, StrictInt] | None = None
 
     @field_validator("participant_ids")
     @classmethod
@@ -31,12 +33,22 @@ class CashOutLineItemCreate(BaseModel):
             )
         return v
 
+    @model_validator(mode="after")
+    def validate_slots(self):
+        validate_participant_slots(
+            self.participant_slots,
+            split_type=self.split_type,
+            participant_ids=self.participant_ids,
+        )
+        return self
+
 
 class CashOutLineSplitResponse(BaseModel):
     id: uuid.UUID
     cash_out_line_item_id: uuid.UUID
     member_id: uuid.UUID
     share_amount: int
+    slot_count: int = 1
     created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { calculateLineItemsTotal, createEmptyLineItem, getLineItemValidationError } from '@/components/cash-out/helpers/cash-out-helpers'
+import {
+  calculateLineItemsTotal,
+  createEmptyLineItem,
+  createLineItemFromRecurring,
+  getLineItemValidationError,
+} from '@/components/cash-out/helpers/cash-out-helpers'
 import { memberApi } from '@/lib/api'
 import type { CashOutCategory } from '@/lib/types/enums';
 import type { CashOutLineItemCreate } from '@/components/cash-out/types/cash-out';
@@ -75,16 +80,7 @@ export function RecurringCashOutForm({
   const [cronPattern, setCronPattern] = useState(initialData?.cron_pattern ?? 'weekly:sat')
   const [discountAmount, setDiscountAmount] = useState(initialData?.discount_amount ?? 0)
   const [lineItems, setLineItems] = useState<CashOutLineItemCreate[]>(
-    initialData?.line_items.map((item) => ({
-      description: item.description,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      discount_amount: item.discount_amount,
-      split_type: item.split_type,
-      participant_ids: item.participant_ids,
-      custom_amounts: item.custom_amounts,
-      percentages: item.percentages,
-    })) ?? [createEmptyLineItem()],
+    initialData?.line_items.map(createLineItemFromRecurring) ?? [createEmptyLineItem()],
   )
 
   useEffect(() => {

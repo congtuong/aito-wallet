@@ -2055,3 +2055,447 @@ def test_recurring_item_amounts_uses_decimal_half_up():
         ]
     )
     assert total == items[0]["amount"] == 101
+
+
+# ---------------------------------------------------------------------------
+# participant_slots
+# ---------------------------------------------------------------------------
+
+
+def _ten_member_slots():
+    """Ten participants where the first takes two slots (eleven in total)."""
+    participant_ids = [f"member-{i}" for i in range(10)]
+    slots = {pid: 1 for pid in participant_ids}
+    slots[participant_ids[0]] = 2
+    return participant_ids, slots
+
+
+def test_equal_split_with_slots_weights_the_extra_slot():
+    """Eleven slots over ten members: the two-slot member pays two shares."""
+    from courtpay_mcp.tools._expense_shares import calculate_shares
+
+    participant_ids, slots = _ten_member_slots()
+
+    shares = calculate_shares(1_000_000, participant_ids, "equal", slots=slots)
+
+    assert sum(shares.values()) == 1_000_000
+    assert shares[participant_ids[0]] == 181_819
+    assert {shares[pid] for pid in participant_ids[1:]} == {90_909}
+
+
+@pytest.mark.parametrize("total_amount", [0, 1, 7, 100, 150_000, 999_999])
+@pytest.mark.parametrize("count", [1, 2, 3, 7])
+def test_all_single_slots_match_the_plain_equal_split(total_amount, count):
+    """One slot each must reproduce the old equal split exactly."""
+    from courtpay_mcp.tools._expense_shares import _equal_shares, calculate_shares
+
+    participant_ids = [f"member-{i}" for i in range(count)]
+    slots = {pid: 1 for pid in participant_ids}
+
+    assert calculate_shares(
+        total_amount, participant_ids, "equal", slots=slots
+    ) == _equal_shares(total_amount, participant_ids)
+    assert calculate_shares(total_amount, participant_ids, "equal") == _equal_shares(
+        total_amount, participant_ids
+    )
+
+
+def test_calculate_shares_rejects_invalid_slots():
+    from courtpay_mcp.tools._expense_shares import calculate_shares
+
+    participant_ids = ["alice", "bob"]
+
+    with pytest.raises(ValueError, match="non-participant"):
+        calculate_shares(100, participant_ids, "equal", slots={"carol": 1})
+    with pytest.raises(ValueError, match="integer >= 1"):
+        calculate_shares(100, participant_ids, "equal", slots={"alice": 0})
+    with pytest.raises(ValueError, match="integer >= 1"):
+        calculate_shares(100, participant_ids, "equal", slots={"alice": True})
+    with pytest.raises(ValueError, match="Total slots cannot exceed 1000"):
+        calculate_shares(100, participant_ids, "equal", slots={"alice": 1000, "bob": 1})
+    with pytest.raises(ValueError, match="only supported for equal splits"):
+        calculate_shares(
+            100,
+            participant_ids,
+            "custom",
+            {"alice": 100, "bob": 0},
+            slots={"alice": 1},
+        )
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_reports_invalid_participant_slots(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Slots Validate", invite_code="SLOTV1")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    def line_with_slots(slots):
+        return [
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 100_000,
+                "participant_names": ["Alice", "Bob"],
+                "participant_slots": slots,
+            }
+        ]
+
+    zero_slot = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        line_items=line_with_slots({"Alice": 0}),
+    )
+    assert zero_slot["ok"] is False
+    assert any("integer >= 1" in error for error in zero_slot["errors"])
+
+    stranger_slot = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        line_items=line_with_slots({"Carol": 1}),
+    )
+    assert stranger_slot["ok"] is False
+    assert any("non-participant: Carol" in error for error in stranger_slot["errors"])
+    assert stranger_slot["missing_members"] == ["Carol"]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_accepts_valid_participant_slots(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Slots Valid", invite_code="SLOTV2")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        line_items=[
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 300_000,
+                "participant_names": ["Alice", "Bob"],
+                "participant_slots": {"Alice": 2, "Bob": 1},
+            }
+        ],
+    )
+
+    assert result["ok"] is True
+    assert result["errors"] == []
+    assert result["normalized_draft"]["line_items"][0]["participant_slots"] == {
+        "Alice": 2,
+        "Bob": 1,
+    }
+
+
+@pytest.mark.asyncio
+async def test_create_multi_line_expense_persists_slot_count(db_session):
+    """A two-slot member pays two shares and the split row keeps the count."""
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Slots Persist", invite_code="SLOTP1")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    members = [
+        TenantMember(tenant_id=tenant.id, name=f"Member {i}", balance=0)
+        for i in range(10)
+    ]
+    db_session.add_all(members)
+    await db_session.flush()
+
+    participant_names = [member.name for member in members]
+    slots = {name: 1 for name in participant_names}
+    slots[participant_names[0]] = 2
+
+    result = await create_multi_line_expense(
+        db_session,
+        str(tenant.id),
+        "Member 0",
+        "Member 0",
+        [
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 1_000_000,
+                "participant_names": participant_names,
+                "participant_slots": slots,
+            }
+        ],
+        "equal",
+        participant_names,
+        category="booking",
+    )
+
+    assert result["success"] is True
+    shares_by_name = {s["name"]: s["amount"] for s in result["data"]["shares"]}
+    assert shares_by_name[participant_names[0]] == 181_819
+    assert sum(shares_by_name.values()) == 1_000_000
+
+    cash_out = (
+        await db_session.execute(select(CashOut).where(CashOut.tenant_id == tenant.id))
+    ).scalar_one()
+    line_item = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalar_one()
+    splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(
+                    CashOutLineSplit.cash_out_line_item_id == line_item.id
+                )
+            )
+        ).scalars()
+    )
+
+    slot_counts = {split.member_id: split.slot_count for split in splits}
+    share_amounts = {split.member_id: split.share_amount for split in splits}
+
+    assert slot_counts[members[0].id] == 2
+    assert all(slot_counts[member.id] == 1 for member in members[1:])
+    assert share_amounts[members[0].id] == 181_819
+    assert sum(share_amounts.values()) == 1_000_000
+
+
+@pytest.mark.asyncio
+async def test_create_multi_line_expense_rejects_slots_on_custom_split(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Slots Custom", invite_code="SLOTC1")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="only supported for equal splits"):
+        await create_multi_line_expense(
+            db_session,
+            str(tenant.id),
+            "Alice",
+            "Alice",
+            [
+                {
+                    "description": "Snacks",
+                    "quantity": 1,
+                    "unit_price": 60_000,
+                    "participant_names": ["Alice", "Bob"],
+                    "split_type": "custom",
+                    "custom_splits": {"Alice": 40_000, "Bob": 20_000},
+                    "participant_slots": {"Alice": 2},
+                }
+            ],
+            "equal",
+            ["Alice", "Bob"],
+            category="ministop",
+        )
+
+
+@pytest.mark.asyncio
+async def test_execute_recurring_applies_participant_slots(db_session):
+    """A template's slot map survives storage and weights the generated splits."""
+    import json
+
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.models.recurring_cash_out import RecurringCashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.tools.recurring_tools import execute_recurring
+
+    tenant = Tenant(name="Slots Recurring", invite_code="SLOTR1")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    charlie = TenantMember(tenant_id=tenant.id, name="Charlie", balance=0)
+    db_session.add_all([alice, bob, charlie])
+    await db_session.flush()
+
+    recurring = RecurringCashOut(
+        tenant_id=tenant.id,
+        created_by=alice.id,
+        paid_by=alice.id,
+        title="Weekly court",
+        category="booking",
+        total_amount=1_000_000,
+        discount_amount=0,
+        line_items=json.dumps(
+            [
+                {
+                    "description": "Court",
+                    "quantity": 1,
+                    "unit_price": 1_000_000,
+                    "split_type": "equal",
+                    "participant_names": ["Alice", "Bob", "Charlie"],
+                    "participant_slots": {"Alice": 2, "Bob": 1, "Charlie": 1},
+                }
+            ]
+        ),
+        cron_pattern="weekly:mon",
+        is_active=True,
+    )
+    db_session.add(recurring)
+    await db_session.flush()
+
+    result = await execute_recurring(db_session, str(tenant.id), str(recurring.id))
+
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 1_000_000
+
+    cash_out = (
+        await db_session.execute(
+            select(CashOut).where(
+                CashOut.id == uuid.UUID(result["data"]["cash_out_id"])
+            )
+        )
+    ).scalar_one()
+    line_item = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalar_one()
+    splits = list(
+        (
+            await db_session.execute(
+                select(CashOutLineSplit).where(
+                    CashOutLineSplit.cash_out_line_item_id == line_item.id
+                )
+            )
+        ).scalars()
+    )
+
+    slot_counts = {split.member_id: split.slot_count for split in splits}
+    share_amounts = {split.member_id: split.share_amount for split in splits}
+
+    assert slot_counts == {alice.id: 2, bob.id: 1, charlie.id: 1}
+    assert share_amounts == {alice.id: 500_000, bob.id: 250_000, charlie.id: 250_000}
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_rejects_invalid_participant_slots(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.tools.recurring_tools import create_recurring
+
+    tenant = Tenant(name="Slots Recurring Bad", invite_code="SLOTR2")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="non-participant: Carol"):
+        await create_recurring(
+            db_session,
+            str(tenant.id),
+            "Alice",
+            "Alice",
+            "Weekly court",
+            "booking",
+            100_000,
+            "weekly:mon",
+            line_items=[
+                {
+                    "description": "Court",
+                    "quantity": 1,
+                    "unit_price": 100_000,
+                    "split_type": "equal",
+                    "participant_names": ["Alice", "Bob"],
+                    "participant_slots": {"Carol": 1},
+                }
+            ],
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_stores_participant_slots(db_session):
+    """The template keeps the slot map for every future execution."""
+    import json
+
+    from courtpay_mcp.models.recurring_cash_out import RecurringCashOut
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+    from courtpay_mcp.tools.recurring_tools import create_recurring
+
+    tenant = Tenant(name="Slots Recurring Store", invite_code="SLOTR3")
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+
+    result = await create_recurring(
+        db_session,
+        str(tenant.id),
+        "Alice",
+        "Alice",
+        "Weekly court",
+        "booking",
+        300_000,
+        "weekly:mon",
+        line_items=[
+            {
+                "description": "Court",
+                "quantity": 1,
+                "unit_price": 300_000,
+                "split_type": "equal",
+                "participant_names": ["Alice", "Bob"],
+                "participant_slots": {"Alice": 2, "Bob": 1},
+            }
+        ],
+    )
+    assert result["success"] is True
+
+    recurring = (
+        await db_session.execute(
+            select(RecurringCashOut).where(
+                RecurringCashOut.id == uuid.UUID(result["data"]["id"])
+            )
+        )
+    ).scalar_one()
+    stored_items = json.loads(recurring.line_items)
+    assert stored_items[0]["participant_slots"] == {"Alice": 2, "Bob": 1}
+
+
+def test_slot_validation_rejects_non_mapping():
+    import pytest as _pytest
+
+    from courtpay_mcp.tools._expense_shares import _validate_participant_slots
+
+    with _pytest.raises(ValueError, match="participant_slots"):
+        _validate_participant_slots(["Alice"], ["Alice"], "equal")  # type: ignore[arg-type]

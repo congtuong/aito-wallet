@@ -86,6 +86,14 @@ def _aggregate_pending_groups(bind: sa.Connection) -> int:
         )
 
         bind.execute(
+            sa.text(
+                "UPDATE payment_webhooks SET matched_transfer_id = :keeper_id "
+                "WHERE matched_transfer_id IN :ids"
+            ).bindparams(sa.bindparam("ids", expanding=True)),
+            {"keeper_id": keeper_id, "ids": duplicate_ids},
+        )
+
+        bind.execute(
             sa.text("DELETE FROM transfers WHERE id IN :ids").bindparams(
                 sa.bindparam("ids", expanding=True)
             ),

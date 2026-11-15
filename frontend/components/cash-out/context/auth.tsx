@@ -157,6 +157,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('refreshToken', response.refresh_token)
       setAccessToken(response.access_token)
       setRefreshToken(response.refresh_token)
+      // Write the cookie immediately: the login page navigates as soon as
+      // this resolves, and the server-side `/` and `/t/**` guards only read
+      // the cookie, not localStorage.
+      syncTokenCookie(response.access_token)
       const me = await authApi.me()
       setUser(me)
     } finally {
@@ -225,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('refreshToken', response.refresh_token)
       setAccessToken(response.access_token)
       setRefreshToken(response.refresh_token)
+      syncTokenCookie(response.access_token)
       window.dispatchEvent(new Event('auth-token-updated'))
       try {
         const me = await authApi.me()

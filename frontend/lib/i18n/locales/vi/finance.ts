@@ -5,7 +5,7 @@ export const finance: Dictionary = {
 
   'finance.title': 'Quản lý tài chính',
   'finance.subtitle': 'Quản lý giao dịch và hoạt động tài chính của nhóm.',
-  "finance.overview.recordsHint": "Khoản chi, thanh toán và chuyển khoản đều có thể mở để xem chi tiết.",
+  "finance.overview.recordsHint": "Chọn một loại sổ để mở danh sách. Khoản chi mở chi tiết; thanh toán và chuyển khoản dùng các nút thao tác trên từng dòng.",
   "finance.overview.recordsTitle": "Đi nhanh tới sổ",
   "finance.overview.subtitle": "Chọn loại sổ để xem hoặc xử lý.",
   "finance.overview.title": "Sổ ghi & hoạt động",

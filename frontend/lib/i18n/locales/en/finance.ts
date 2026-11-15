@@ -5,7 +5,7 @@ export const finance: Dictionary = {
 
   'finance.title': 'Finance Hub',
   'finance.subtitle': "Manage your group’s financial records and activity.",
-  "finance.overview.recordsHint": "Expenses, payments, and transfers are actionable records — open one to review it.",
+  "finance.overview.recordsHint": "Choose a category to open its list. Expense rows open details; payments and transfers use the actions shown on each row.",
   "finance.overview.recordsTitle": "Jump to records",
   "finance.overview.subtitle": "Choose a record type to review or take action.",
   "finance.overview.title": "Records & activity",

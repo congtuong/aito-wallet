@@ -127,4 +127,5 @@ def _message(*, to_email: str, subject: str, plain: str, html: str) -> EmailMess
     msg["To"] = to_email
     msg.set_content(plain)
     msg.add_alternative(html, subtype="html")
+    tpl.add_logo(msg)
     return msg

@@ -533,12 +533,11 @@ def _email_action_pieces(
     """Decision buttons, the 30-day note and the deep-link fallback."""
     pieces = [*_email_action_guide_pieces(links)]
     if links:
-        pieces.append(
-            "".join(
-                tpl.cta_variant(url, label, variant)
-                for label, variant, url, _description in links
-            )
+        buttons = "".join(
+            tpl.cta_variant(url, label, variant)
+            for label, variant, url, _description in links
         )
+        pieces.append(f'<div style="text-align:center;margin:0 0 10px">{buttons}</div>')
         pieces.append(tpl.muted(ACTION_NOTE))
     if content.deep_link:
         # With decision buttons the extra CTA is a second primary button for
@@ -795,6 +794,7 @@ class EmailDispatcher(ExternalMemberDispatcher):
                 disposition="inline",
                 filename="courtpay-qr.png",
             )
+        tpl.add_logo(m)
         return m
 
     @staticmethod

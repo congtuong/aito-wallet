@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass
+from email.message import EmailMessage
+from pathlib import Path
 
 CANVAS = "#f2f5f8"
 CARD = "#ffffff"
@@ -33,6 +35,8 @@ SURFACE = "#ebeff4"
 BRAND = "#21bb6f"
 BRAND_INK = "#021709"
 WARNING = "#e38f00"
+LOGO_CID = "courtpay-logo"
+LOGO_PATH = Path(__file__).with_name("logo-mark.png")
 
 FONT_STACK = (
     "'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, "
@@ -155,7 +159,7 @@ def cta(href: str, label: str) -> str:
     """The one primary action. Emerald with dark ink, as in the app."""
     return (
         f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
-        f'style="margin:4px 0 18px"><tr>'
+        f'align="center" style="margin:4px auto 18px"><tr>'
         f'<td align="center" bgcolor="{BRAND}" style="background:{BRAND};border-radius:10px">'
         f'<a href="{escape(href)}" target="_blank" rel="noopener noreferrer" '
         f'style="display:inline-block;padding:12px 22px;font-family:{FONT_STACK};'
@@ -195,7 +199,7 @@ def cta_variant(href: str, label: str, variant: str = "primary") -> str:
     ink = "#ffffff" if variant == "destructive" else BRAND_INK
     return (
         f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
-        f'style="margin:4px 10px 18px 0;display:inline-block"><tr>'
+        f'style="margin:0 6px 8px;display:inline-block"><tr>'
         f'<td align="center" bgcolor="{background}" style="background:{background};'
         f'border-radius:10px">'
         f'<a href="{escape(href)}" target="_blank" rel="noopener noreferrer" '
@@ -250,6 +254,24 @@ def action_guide(rows: list[tuple[str, str]]) -> str:
     return f'<div style="margin:0 0 12px">{body}</div>'
 
 
+def add_logo(message: EmailMessage) -> None:
+    """Attach the CourtPay mark so the header renders without remote images."""
+    if not LOGO_PATH.exists():
+        return
+    for part in message.walk():
+        if part.get_content_type() != "text/html":
+            continue
+        part.add_related(
+            LOGO_PATH.read_bytes(),
+            maintype="image",
+            subtype="png",
+            cid=f"<{LOGO_CID}>",
+            disposition="inline",
+            filename="courtpay-logo.png",
+        )
+        return
+
+
 def layout(
     *,
     preheader: str,
@@ -257,6 +279,7 @@ def layout(
     title: str,
     body_html: str,
     footer_note: str,
+    logo_cid: str | None = None,
 ) -> str:
     """Wrap *body_html* in the CourtPay chrome.
 
@@ -264,6 +287,13 @@ def layout(
     hidden in the body. *tag* is the small label in the header ("Security",
     "Thông báo"). *footer_note* is the reason-this-arrived line.
     """
+    logo_ref = logo_cid or (LOGO_CID if LOGO_PATH.exists() else None)
+    logo_cell = (
+        f'<img src="cid:{logo_ref}" width="36" height="36" alt="CourtPay" '
+        f'style="display:block;width:36px;height:36px;border:0;outline:none;text-decoration:none;">'
+        if logo_ref
+        else f'<div style="width:36px;height:36px;background:{BRAND};border-radius:9px;text-align:center;line-height:36px;font-family:{FONT_STACK};font-size:18px;font-weight:700;color:{BRAND_INK}">C</div>'
+    )
     return f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -285,7 +315,7 @@ def layout(
 <td style="padding:0 4px 18px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td width="36" valign="middle">
-<div style="width:36px;height:36px;background:{BRAND};border-radius:9px;text-align:center;line-height:36px;font-family:{FONT_STACK};font-size:18px;font-weight:700;color:{BRAND_INK}">C</div>
+{logo_cell}
 </td>
 <td valign="middle" style="padding-left:10px;font-family:{FONT_STACK};font-size:16px;font-weight:600;color:{INK}" class="cp-ink">CourtPay</td>
 <td valign="middle" style="padding-left:12px;font-family:{FONT_STACK};font-size:12px;color:{MUTED}" class="cp-muted">{escape(tag)}</td>

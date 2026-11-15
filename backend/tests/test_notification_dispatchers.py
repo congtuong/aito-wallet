@@ -69,9 +69,7 @@ async def test_telegram_dispatch_succeeds_when_member_linked(db_session):
     member = TenantMember(
         id=member_id, tenant_id=tenant_id, user_id=user_id, name="P", balance=0
     )
-    link = TelegramLink(
-        user_id=user_id, telegram_chat_id="123", telegram_user_id="456"
-    )
+    link = TelegramLink(user_id=user_id, telegram_chat_id="123", telegram_user_id="456")
     db_session.add_all([member, link])
     await db_session.flush()
 
@@ -140,9 +138,7 @@ async def test_telegram_dispatch_raises_on_non_200_response(db_session):
     member = TenantMember(
         id=member_id, tenant_id=tenant_id, user_id=user_id, name="P", balance=0
     )
-    link = TelegramLink(
-        user_id=user_id, telegram_chat_id="123", telegram_user_id="456"
-    )
+    link = TelegramLink(user_id=user_id, telegram_chat_id="123", telegram_user_id="456")
     db_session.add_all([member, link])
     await db_session.flush()
 
@@ -175,9 +171,7 @@ async def test_email_dispatch_succeeds_when_user_has_email(db_session):
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
     member_id = uuid.uuid4()
-    user = User(
-        id=user_id, email="u@example.com", password_hash="x", name="U"
-    )
+    user = User(id=user_id, email="u@example.com", password_hash="x", name="U")
     member = TenantMember(
         id=member_id, tenant_id=tenant_id, user_id=user_id, name="U", balance=0
     )
@@ -366,10 +360,10 @@ def test_closed_email_embeds_the_payment_qr():
     plain_message = EmailDispatcher._build_message(
         "member@example.com", "An", without_qr
     )
-    assert "image/png" not in [
-        part.get_content_type() for part in plain_message.walk()
-    ]
-    assert "cid:" not in plain_message.get_body(preferencelist=("html",)).get_content()
+    no_qr_html = plain_message.get_body(preferencelist=("html",)).get_content()
+    assert f"cid:{QR_CID}" not in no_qr_html
+    assert "courtpay-qr.png" not in plain_message.as_bytes().decode("utf-8", "replace")
+    assert "cid:courtpay-logo" in no_qr_html
 
 
 def test_decision_emails_explain_what_they_are_not():
@@ -468,6 +462,7 @@ def test_cash_out_approval_content_uses_approval_copy_and_expense_link():
     assert content.amount_label == "Phần của bạn"
     assert content.deep_link == "https://app.courtpay.test/t/x/share/expenses"
 
+
 # --- Telegram HTML escaping --------------------------------------------------
 
 
@@ -488,16 +483,16 @@ def test_telegram_render_escapes_user_controlled_text():
         share_amount=None,
         bank=BankDetails(None, None, None, None),
         deep_link="https://app.example/t/1/debts?x=1&y=2",
-        cta_label='Open <script>',
+        cta_label="Open <script>",
         amount_label="amount",
     )
 
-    text = TelegramDispatcher._render_text(content, '<i>Mallory</i>')
+    text = TelegramDispatcher._render_text(content, "<i>Mallory</i>")
 
     assert '<a href="https://evil.example">' not in text
-    assert '&lt;a href=' in text
-    assert '&lt;b&gt;pay now&lt;/b&gt;' in text
-    assert '&lt;i&gt;Mallory&lt;/i&gt;' in text
+    assert "&lt;a href=" in text
+    assert "&lt;b&gt;pay now&lt;/b&gt;" in text
+    assert "&lt;i&gt;Mallory&lt;/i&gt;" in text
     # Our own markup survives, and the href keeps its query string.
     assert text.startswith("<b>🔔 ")
     assert 'href="https://app.example/t/1/debts?x=1&amp;y=2"' in text
@@ -607,6 +602,7 @@ def test_email_body_carries_the_same_link():
     plain = EmailDispatcher._render_plain("An", content)
     assert link in html
     assert link in plain
+    assert 'align="center"' in html
 
 
 def test_approval_notification_keeps_its_own_cta():
@@ -658,9 +654,7 @@ async def test_telegram_prepare_rejects_a_group_chat_link(db_session):
     member = await db_session.get(TenantMember, notif.member_id)
     assert member is None
 
-    user = User(
-        id=uuid.uuid4(), email="group@x.dev", password_hash="x", name="Group"
-    )
+    user = User(id=uuid.uuid4(), email="group@x.dev", password_hash="x", name="Group")
     db_session.add(user)
     await db_session.flush()
     member = TenantMember(

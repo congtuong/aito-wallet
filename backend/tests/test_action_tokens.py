@@ -195,9 +195,17 @@ def test_email_and_telegram_render_the_buttons_and_the_30_day_note():
     plain = EmailDispatcher._render_plain("An", content, links)
     assert "https://app.test/act/abc" in html
     assert "https://app.test/act/abc" in plain
+    assert '<div style="text-align:center;margin:0 0 10px">' in html
     assert ACTION_NOTE in plain
     assert "Chỉ xác nhận hóa đơn là có thật." in html
     assert "Chỉ xác nhận hóa đơn là có thật." in plain
+
+    message = EmailDispatcher._build_message("an@example.com", "An", content, links)
+    html_part = next(
+        part for part in message.walk() if part.get_content_type() == "text/html"
+    )
+    assert f"cid:courtpay-logo" in html_part.get_content()
+    assert any(part.get("Content-ID") == "<courtpay-logo>" for part in message.walk())
 
     markup = _inline_buttons(links)
     assert markup == {"inline_keyboard": [[{"text": "Xác nhận", "url": links[0][2]}]]}

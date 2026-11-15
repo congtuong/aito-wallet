@@ -1,25 +1,34 @@
 """Chat-capable LiteLLM provider catalog and field contracts.
 
-The catalog is the single place that knows which LiteLLM providers are
-user-configurable and which fields each provider needs. Adding a provider is a
-data change here; the resolver, API, and frontend form do not branch on
-provider ids.
+The catalog is generated from the installed LiteLLM metadata
+(``proxy/public_endpoints/provider_create_fields.json``) and committed as
+``catalog.generated.json``; regenerate with ``scripts/generate_llm_catalog.py``.
+The hand-written part (allowlist, defaults, alternatives, field kinds) lives in
+``catalog_build.py``, not here.
+
+Adding a provider is a data change: add its id to ``CHAT_PROVIDER_IDS`` and
+regenerate. The resolver, API, and frontend form never branch on provider ids.
 """
 
 from __future__ import annotations
 
-import re
+import json
 from functools import lru_cache
+from pathlib import Path
 
 from courtpay_agents.agent.llm.domain import (
+    FieldRule,
     ProviderField,
     ProviderNotFoundError,
     ProviderSpec,
 )
 
+CATALOG_PATH = Path(__file__).with_name("catalog.generated.json")
+
 # Providers we expose as verified chat providers. LiteLLM's raw provider list
 # contains aliases, text-completion variants, and non-chat families; this is
-# the support boundary, not a mirror of every entry in the package.
+# the support boundary, not a mirror of every entry in the package. The
+# generated file contains only these ids.
 CHAT_PROVIDER_IDS: tuple[str, ...] = (
     "openai",
     "azure",
@@ -72,7 +81,6 @@ CHAT_PROVIDER_IDS: tuple[str, ...] = (
     "cloudflare",
     "viron",
     "novita",
-    "xinference",
 )
 
 # Aliases/internal names that must never appear in the picker.
@@ -90,323 +98,58 @@ HIDDEN_PROVIDER_IDS: frozenset[str] = frozenset(
 )
 
 
-def _model_field(default: str | None = None) -> ProviderField:
-    return ProviderField(
-        name="model",
-        label="Model",
-        required=True,
-        placeholder=default,
-        default=default,
-        help="LiteLLM model id. Pick a suggestion or enter one manually.",
-    )
-
-
-def _api_key(required: bool = True) -> ProviderField:
-    return ProviderField(
-        name="api_key",
-        label="API key",
-        kind="password",
-        required=required,
-        secret=True,
-        placeholder="Provider API key",
-    )
-
-
-def _api_base(required: bool = False, default: str | None = None) -> ProviderField:
-    return ProviderField(
-        name="api_base",
-        label="API base URL",
-        kind="url",
-        required=required,
-        default=default,
-        placeholder="https://api.example.com/v1",
-        help="Only needed for a custom gateway or self-hosted endpoint.",
-    )
-
-
-def _spec(
-    provider: str,
-    label: str,
-    *,
-    auth_mode: str,
-    fields: tuple[ProviderField, ...],
-    model_prefix: str | None = None,
-    default_model: str | None = None,
-    docs_url: str | None = None,
-    experimental: bool = False,
-) -> ProviderSpec:
+def _provider_from_row(row: dict) -> ProviderSpec:
     return ProviderSpec(
-        id=provider,
-        label=label,
-        auth_mode=auth_mode,  # type: ignore[arg-type]
-        fields=fields,
-        model_prefix=model_prefix,
-        default_model=default_model,
-        docs_url=docs_url,
-        experimental=experimental,
-    )
-
-
-def _special_specs() -> dict[str, ProviderSpec]:
-    docs = "https://docs.litellm.ai/docs/providers"
-    specs = {
-        "openai": _spec(
-            "openai",
-            "OpenAI",
-            auth_mode="api_key",
-            fields=(_model_field("gpt-4o"), _api_key(), _api_base()),
-            model_prefix="openai",
-            default_model="gpt-4o",
-            docs_url=docs,
+        id=row["id"],
+        label=row["label"],
+        auth_mode=row.get("auth_mode", "api_key"),  # type: ignore[arg-type]
+        fields=tuple(
+            ProviderField(
+                name=field["name"],
+                label=field["label"],
+                kind=field.get("kind", "text"),  # type: ignore[arg-type]
+                required=bool(field.get("required")),
+                secret=bool(field.get("secret")),
+                placeholder=field.get("placeholder"),
+                default=field.get("default"),
+                options=tuple(field.get("options") or ()),
+                help=field.get("help"),
+            )
+            for field in row["fields"]
         ),
-        "azure": _spec(
-            "azure",
-            "Azure OpenAI",
-            auth_mode="azure",
-            fields=(
-                _model_field("azure/gpt-4o"),
-                _api_key(),
-                _api_base(required=True),
-                ProviderField(
-                    name="deployment",
-                    label="Deployment",
-                    required=False,
-                    placeholder="gpt-4o",
-                    help="Used when the model is a bare deployment name.",
+        model_prefix=row.get("model_prefix"),
+        default_model=row.get("default_model"),
+        docs_url=row.get("docs_url"),
+        experimental=bool(row.get("experimental")),
+        rules=tuple(
+            FieldRule(
+                alternatives=tuple(
+                    tuple(group) for group in rule.get("alternatives") or ()
                 ),
-                ProviderField(
-                    name="api_version",
-                    label="API version",
-                    required=False,
-                    default="2024-12-01-preview",
-                ),
-            ),
-            model_prefix="azure",
-            default_model="azure/gpt-4o",
-            docs_url=docs,
+                skip_model_prefixes=tuple(rule.get("skip_model_prefixes") or ()),
+            )
+            for rule in row.get("rules") or ()
         ),
-        "gemini": _spec(
-            "gemini",
-            "Google Gemini",
-            auth_mode="api_key",
-            fields=(_model_field("gemini-2.0-flash"), _api_key(), _api_base()),
-            model_prefix="gemini",
-            default_model="gemini-2.0-flash",
-            docs_url=docs,
-        ),
-        "anthropic": _spec(
-            "anthropic",
-            "Anthropic Claude",
-            auth_mode="api_key",
-            fields=(_model_field("claude-sonnet-4-5"), _api_key(), _api_base()),
-            model_prefix="anthropic",
-            default_model="claude-sonnet-4-5",
-            docs_url=docs,
-        ),
-        "openrouter": _spec(
-            "openrouter",
-            "OpenRouter",
-            auth_mode="api_key",
-            fields=(_model_field("openai/gpt-4o-mini"), _api_key(), _api_base()),
-            model_prefix="openrouter",
-            default_model="openai/gpt-4o-mini",
-            docs_url=docs,
-        ),
-        "zai": _spec(
-            "zai",
-            "Z.ai (Zhipu)",
-            auth_mode="api_key",
-            fields=(_model_field("glm-5.1"), _api_key(), _api_base()),
-            model_prefix="zai",
-            default_model="glm-5.1",
-            docs_url=docs,
-        ),
-        "bedrock": _spec(
-            "bedrock",
-            "AWS Bedrock",
-            auth_mode="aws",
-            fields=(
-                _model_field("anthropic.claude-3-5-sonnet-20240620-v1:0"),
-                ProviderField(
-                    name="aws_access_key_id",
-                    label="AWS access key ID",
-                    required=True,
-                    secret=True,
-                ),
-                ProviderField(
-                    name="aws_secret_access_key",
-                    label="AWS secret access key",
-                    kind="password",
-                    required=True,
-                    secret=True,
-                ),
-                ProviderField(
-                    name="aws_region_name",
-                    label="AWS region",
-                    required=True,
-                    default="us-east-1",
-                ),
-            ),
-            model_prefix="bedrock",
-            default_model="anthropic.claude-3-5-sonnet-20240620-v1:0",
-            docs_url=docs,
-        ),
-        "vertex_ai": _spec(
-            "vertex_ai",
-            "Google Vertex AI",
-            auth_mode="gcp_service_account",
-            fields=(
-                _model_field("gemini-2.0-flash"),
-                ProviderField(
-                    name="service_account_json",
-                    label="Service account JSON",
-                    kind="json",
-                    required=True,
-                    secret=True,
-                ),
-                ProviderField(
-                    name="project",
-                    label="GCP project",
-                    required=True,
-                ),
-                ProviderField(
-                    name="location",
-                    label="Location",
-                    required=False,
-                    default="us-central1",
-                ),
-            ),
-            model_prefix="vertex_ai",
-            default_model="gemini-2.0-flash",
-            docs_url=docs,
-        ),
-        "ollama": _spec(
-            "ollama",
-            "Ollama (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field("llama3.1"),
-                _api_base(required=True, default="http://host.docker.internal:11434"),
-            ),
-            model_prefix="ollama",
-            default_model="llama3.1",
-            docs_url=docs,
-        ),
-        "ollama_chat": _spec(
-            "ollama_chat",
-            "Ollama Chat (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field("llama3.1"),
-                _api_base(required=True, default="http://host.docker.internal:11434"),
-            ),
-            model_prefix="ollama_chat",
-            default_model="llama3.1",
-            docs_url=docs,
-        ),
-        "vllm": _spec(
-            "vllm",
-            "vLLM (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field(),
-                _api_base(required=True, default="http://host.docker.internal:8000/v1"),
-            ),
-            model_prefix="vllm",
-        ),
-        "lm_studio": _spec(
-            "lm_studio",
-            "LM Studio (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field(),
-                _api_base(required=True, default="http://host.docker.internal:1234/v1"),
-            ),
-            model_prefix="lm_studio",
-        ),
-        "xinference": _spec(
-            "xinference",
-            "Xinference (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field(),
-                _api_base(required=True, default="http://host.docker.internal:9997/v1"),
-            ),
-            model_prefix="xinference",
-        ),
-        "oobabooga": _spec(
-            "oobabooga",
-            "oobabooga (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field(),
-                _api_base(required=True, default="http://host.docker.internal:5000/v1"),
-            ),
-            model_prefix="oobabooga",
-        ),
-        "llamafile": _spec(
-            "llamafile",
-            "llamafile (self-hosted)",
-            auth_mode="no_auth",
-            fields=(
-                _model_field(),
-                _api_base(required=True, default="http://host.docker.internal:8080/v1"),
-            ),
-            model_prefix="llamafile",
-        ),
-        "docker_model_runner": _spec(
-            "docker_model_runner",
-            "Docker Model Runner",
-            auth_mode="no_auth",
-            fields=(
-                _model_field(),
-                _api_base(required=True, default="http://host.docker.internal:12434/engines/v1"),
-            ),
-            model_prefix=None,
-        ),
-        "custom_openai": _spec(
-            "custom_openai",
-            "Custom OpenAI-compatible",
-            auth_mode="custom_openai",
-            fields=(
-                _model_field(),
-                _api_key(),
-                _api_base(required=True),
-            ),
-            model_prefix=None,
-            docs_url=docs,
-        ),
-    }
-    return specs
-
-
-def _generic_spec(provider: str) -> ProviderSpec:
-    label = re.sub(r"[_-]+", " ", provider).title()
-    return _spec(
-        provider,
-        label,
-        auth_mode="api_key",
-        fields=(_model_field(), _api_key(), _api_base()),
-        model_prefix=provider,
-        experimental=True,
-        docs_url="https://docs.litellm.ai/docs/providers",
     )
 
 
 @lru_cache(maxsize=1)
 def get_catalog() -> dict[str, ProviderSpec]:
-    """Build the verified chat-provider catalog once per process."""
+    """Build the generated provider catalog once per process."""
     from litellm import provider_list
 
-    installed = {
-        str(getattr(item, "value", item)).lower() for item in provider_list
-    }
-    specials = _special_specs()
+    installed = {str(getattr(item, "value", item)).lower() for item in provider_list}
+    document = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     catalog: dict[str, ProviderSpec] = {}
-    for provider in CHAT_PROVIDER_IDS:
-        if provider in HIDDEN_PROVIDER_IDS or provider not in installed:
+    for row in document["providers"]:
+        provider = str(row["id"]).lower()
+        if (
+            provider in HIDDEN_PROVIDER_IDS
+            or provider not in CHAT_PROVIDER_IDS
+            or provider not in installed
+        ):
             continue
-        catalog[provider] = specials.get(provider, _generic_spec(provider))
+        catalog[provider] = _provider_from_row(row)
     return dict(sorted(catalog.items()))
 
 

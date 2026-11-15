@@ -76,7 +76,7 @@ DATABASE_URL=postgresql+asyncpg://user:pass@localhost/dbname
 
 # Default model when the user's BYOK provider matches
 LLM_PROVIDER=gemini  # gemini | openai | anthropic | openrouter
-LLM_MODEL=gemini-2.0-flash
+LLM_MODEL=gemini-3.8-flash
 
 # There are no global chat LLM keys. Users add their own in Settings → AI.
 # Optional dedicated credential for cortexmem embeddings:

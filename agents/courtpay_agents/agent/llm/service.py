@@ -10,8 +10,21 @@ from courtpay_agents.agent.llm.domain import (
     ProviderSpec,
     UserLLMConfig,
 )
-from courtpay_agents.agent.llm.ports import ConfigStore, CredentialVault, ProviderCatalog
+from courtpay_agents.agent.llm.ports import (
+    ConfigStore,
+    CredentialVault,
+    ProviderCatalog,
+)
 from courtpay_agents.agent.llm.validation import ConfigValidator
+
+# Field names used by rows saved before the catalog was generated from
+# LiteLLM's metadata. Kept so an existing Vertex configuration still resolves
+# and still renders in Settings instead of looking unset.
+_LEGACY_FIELD_ALIASES = {
+    "service_account_json": "vertex_credentials",
+    "project": "vertex_project",
+    "location": "vertex_location",
+}
 
 
 class LLMConfigService:
@@ -44,7 +57,9 @@ class LLMConfigService:
         credentials = self._decrypt(stored)
         return self._public_view(spec, stored, credentials)
 
-    async def save(self, user_id: uuid.UUID, provider: str, fields: dict[str, str]) -> dict:
+    async def save(
+        self, user_id: uuid.UUID, provider: str, fields: dict[str, str]
+    ) -> dict:
         spec = self._catalog.get(provider)
         # A masked secret in the form means "keep the saved value". Merge it
         # before validation so re-saving a non-secret field does not force the
@@ -84,25 +99,40 @@ class LLMConfigService:
                 code="missing_llm_model",
                 fields={"model": "Choose a model."},
             )
+        config = self._normalise_keys(stored.config)
+        self._validator.check_stored(
+            spec, {"model": model, **config, **credentials}, model
+        )
         return UserLLMConfig(
             provider=spec.id,
             model=model,
             credentials=credentials,
-            config=stored.config,
+            config=config,
         )
 
     def _decrypt(self, stored) -> dict[str, str]:
         if stored.encrypted_credentials:
-            return self._vault.decrypt(stored.encrypted_credentials)
+            return self._normalise_keys(
+                self._vault.decrypt(stored.encrypted_credentials)
+            )
         if stored.legacy_encrypted_key:
-            return self._vault.decrypt_legacy(stored.legacy_encrypted_key)
+            return self._normalise_keys(
+                self._vault.decrypt_legacy(stored.legacy_encrypted_key)
+            )
         raise LLMConfigError(
             "The saved provider has no credentials. Save the configuration again.",
             code="invalid_llm_credentials",
         )
 
     @staticmethod
+    def _normalise_keys(values: dict[str, str]) -> dict[str, str]:
+        return {
+            _LEGACY_FIELD_ALIASES.get(key, key): value for key, value in values.items()
+        }
+
+    @staticmethod
     def _public_view(spec: ProviderSpec, stored, credentials: dict[str, str]) -> dict:
+        stored_config = LLMConfigService._normalise_keys(stored.config)
         fields: dict[str, str] = {}
         for field in spec.fields:
             if field.name == "model":
@@ -110,7 +140,7 @@ class LLMConfigService:
             elif field.secret:
                 fields[field.name] = "••••••••" if credentials.get(field.name) else ""
             else:
-                fields[field.name] = stored.config.get(field.name, field.default or "")
+                fields[field.name] = stored_config.get(field.name, field.default or "")
         return {
             "configured": True,
             "provider": spec.id,

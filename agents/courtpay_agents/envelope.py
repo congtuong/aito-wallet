@@ -37,7 +37,10 @@ def envelope(data: Any) -> dict[str, Any]:
 
 
 def error_envelope(
-    *, code: str, message: str, fields: list[dict[str, Any]] | None = None
+    *,
+    code: str,
+    message: str,
+    fields: list[dict[str, Any]] | dict[str, str] | None = None,
 ) -> dict[str, Any]:
     error: dict[str, Any] = {"code": code, "message": message}
     if fields:
@@ -109,6 +112,26 @@ class ApiEnvelopeMiddleware:
         await send({"type": "http.response.body", "body": wrapped})
 
 
+def _error_code_from_detail(
+    detail: Any,
+) -> tuple[str, str, list[dict[str, Any]] | dict[str, str] | None]:
+    """Split ``HTTPException.detail`` into (code, message, fields).
+
+    Routes raise ``HTTPException(detail={"code", "message", "fields"})`` — the
+    same shape the backend uses. Passing that dict through as ``fields`` makes
+    the client see ``error.message = "Request failed"`` and field errors keyed
+    by ``code``/``message`` instead of the real field names.
+    """
+    if isinstance(detail, list):
+        return "validation_error", "Request validation failed", detail
+    if isinstance(detail, dict):
+        code = str(detail.get("code") or "http_error")
+        message = str(detail.get("message") or code)
+        return code, message, detail.get("fields")
+    text = str(detail) if detail is not None else "Request failed"
+    return text, text, None
+
+
 def install_error_handlers(app: FastAPI) -> None:
     """Errors under ``/api`` answer the same envelope as the backend."""
 
@@ -131,12 +154,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException):
-        detail = exc.detail
-        if isinstance(detail, (dict, list)):
-            code, message, fields = "validation_error", "Request failed", detail
-        else:
-            code = message = str(detail)
-            fields = None
+        code, message, fields = _error_code_from_detail(exc.detail)
         return JSONResponse(
             status_code=exc.status_code,
             content=error_envelope(code=code, message=message, fields=fields),

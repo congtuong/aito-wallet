@@ -83,6 +83,19 @@ class ProviderField:
 
 
 @dataclass(frozen=True)
+class FieldRule:
+    """A credential rule: one of ``alternatives`` must be fully filled.
+
+    Watsonx accepts an API key *or* a token, and separately a project id *or*
+    a space id; Azure and Bedrock accept several credential shapes. Per-field
+    ``required`` cannot express alternatives, so these are explicit rules.
+    """
+
+    alternatives: tuple[tuple[str, ...], ...]
+    skip_model_prefixes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ProviderSpec:
     """Everything the backend and frontend need to configure one provider."""
 
@@ -94,6 +107,7 @@ class ProviderSpec:
     default_model: str | None = None
     docs_url: str | None = None
     experimental: bool = False
+    rules: tuple[FieldRule, ...] = ()
 
     def field(self, name: str) -> ProviderField | None:
         return next((item for item in self.fields if item.name == name), None)

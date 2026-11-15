@@ -1,0 +1,2366 @@
+{
+  "generated_from": "litellm/proxy/public_endpoints/provider_create_fields.json",
+  "litellm_version": "1.103.0",
+  "providers": [
+    {
+      "id": "ai21",
+      "label": "Ai21",
+      "auth_mode": "api_key",
+      "model_prefix": "ai21",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/ai21",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic Claude",
+      "auth_mode": "api_key",
+      "model_prefix": "anthropic",
+      "default_model": "claude-sonnet-4-5",
+      "docs_url": "https://docs.litellm.ai/docs/providers/anthropic",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "claude-sonnet-4-5",
+          "default": "claude-sonnet-4-5",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "Upstream API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://api.anthropic.com",
+          "default": null,
+          "options": [],
+          "help": "Optional. Where the proxy forwards requests upstream. Leave blank to use Anthropic's public API. Set this only for private Anthropic deployments or reverse proxies. Do NOT set this to your LiteLLM proxy URL — that causes a recursive loop."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": "sk-",
+          "default": null,
+          "options": [],
+          "help": "Leave empty for BYOK (bring-your-own-key) flows, where clients forward their own Anthropic key via the x-api-key header. Requires the 'Forward LLM provider auth headers' UI setting to be enabled."
+        }
+      ]
+    },
+    {
+      "id": "azure",
+      "label": "Azure OpenAI",
+      "auth_mode": "azure",
+      "model_prefix": "azure",
+      "default_model": "azure/gpt-4o",
+      "docs_url": "https://docs.litellm.ai/docs/providers/azure",
+      "experimental": false,
+      "rules": [
+        {
+          "alternatives": [
+            [
+              "api_key"
+            ],
+            [
+              "azure_ad_token"
+            ],
+            [
+              "tenant_id",
+              "client_id",
+              "client_secret"
+            ]
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "azure/gpt-4o",
+          "default": "azure/gpt-4o",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": "https://...",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_version",
+          "label": "API Version",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "2023-07-01-preview",
+          "default": "2024-12-01-preview",
+          "options": [],
+          "help": "By default litellm will use the latest version. If you want to use a different version, you can specify it here"
+        },
+        {
+          "name": "base_model",
+          "label": "Base Model",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "azure/gpt-3.5-turbo",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "Azure API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": "Enter your Azure API Key",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "azure_ad_token",
+          "label": "Azure AD Token",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": "Enter your Azure AD Token",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "tenant_id",
+          "label": "Tenant ID",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "Enter your Azure AD tenant ID",
+          "default": null,
+          "options": [],
+          "help": "Entra ID (Service Principal) auth. Provide tenant id, client id, and client secret together as an alternative to api key."
+        },
+        {
+          "name": "client_id",
+          "label": "Client ID",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "Enter your Service Principal client ID",
+          "default": null,
+          "options": [],
+          "help": "Entra ID (Service Principal) auth. Provide tenant id, client id, and client secret together as an alternative to api key."
+        },
+        {
+          "name": "client_secret",
+          "label": "Client Secret",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": "Enter your Service Principal client secret",
+          "default": null,
+          "options": [],
+          "help": "Entra ID (Service Principal) auth. Provide tenant id, client id, and client secret together as an alternative to api key."
+        },
+        {
+          "name": "deployment",
+          "label": "Deployment",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "gpt-4o",
+          "default": null,
+          "options": [],
+          "help": "Used when the model is a bare deployment name."
+        }
+      ]
+    },
+    {
+      "id": "bedrock",
+      "label": "AWS Bedrock",
+      "auth_mode": "aws",
+      "model_prefix": "bedrock",
+      "default_model": "anthropic.claude-3-5-sonnet-20240620-v1:0",
+      "docs_url": "https://docs.litellm.ai/docs/providers/bedrock",
+      "experimental": false,
+      "rules": [
+        {
+          "alternatives": [
+            [
+              "api_key"
+            ],
+            [
+              "aws_access_key_id",
+              "aws_secret_access_key"
+            ]
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "anthropic.claude-3-5-sonnet-20240620-v1:0",
+          "default": "anthropic.claude-3-5-sonnet-20240620-v1:0",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "aws_access_key_id",
+          "label": "AWS Access Key ID",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "You can provide the raw key or the environment variable (e.g. `os.environ/MY_SECRET_KEY`)."
+        },
+        {
+          "name": "aws_secret_access_key",
+          "label": "AWS Secret Access Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "You can provide the raw key or the environment variable (e.g. `os.environ/MY_SECRET_KEY`)."
+        },
+        {
+          "name": "api_key",
+          "label": "AWS Bedrock API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "You can provide the API Key for accessing the Bedrock API."
+        },
+        {
+          "name": "aws_session_token",
+          "label": "AWS Session Token",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Temporary credentials session token. You can provide the raw token or the environment variable (e.g. `os.environ/MY_SESSION_TOKEN`)."
+        },
+        {
+          "name": "aws_region_name",
+          "label": "AWS Region Name",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "us-east-1",
+          "default": "us-east-1",
+          "options": [],
+          "help": "You can provide the raw key or the environment variable (e.g. `os.environ/MY_SECRET_KEY`)."
+        },
+        {
+          "name": "aws_bedrock_runtime_endpoint",
+          "label": "AWS Bedrock Runtime Endpoint",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://bedrock-runtime.us-east-1.amazonaws.com",
+          "default": null,
+          "options": [],
+          "help": "Custom Bedrock runtime endpoint URL. You can provide the raw value or the environment variable (e.g. `os.environ/MY_BEDROCK_ENDPOINT`)."
+        }
+      ]
+    },
+    {
+      "id": "cerebras",
+      "label": "Cerebras",
+      "auth_mode": "api_key",
+      "model_prefix": "cerebras",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/cerebras",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "clarifai",
+      "label": "Clarifai",
+      "auth_mode": "api_key",
+      "model_prefix": "clarifai",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/clarifai",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "label": "Cloudflare",
+      "auth_mode": "api_key",
+      "model_prefix": "cloudflare",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/cloudflare",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "cohere",
+      "label": "Cohere",
+      "auth_mode": "api_key",
+      "model_prefix": "cohere",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/cohere",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "custom_openai",
+      "label": "Custom OpenAI-compatible",
+      "auth_mode": "custom_openai",
+      "model_prefix": null,
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/custom_openai",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "dashscope",
+      "label": "Dashscope",
+      "auth_mode": "api_key",
+      "model_prefix": "dashscope",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/dashscope",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "Dashscope API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+          "default": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+          "options": [],
+          "help": "The base URL for your Dashscope server. Defaults to https://dashscope-intl.aliyuncs.com/compatible-mode/v1 if not specified."
+        }
+      ]
+    },
+    {
+      "id": "databricks",
+      "label": "Databricks",
+      "auth_mode": "api_key",
+      "model_prefix": "databricks",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/databricks",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "deepinfra",
+      "label": "DeepInfra",
+      "auth_mode": "api_key",
+      "model_prefix": "deepinfra",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/deepinfra",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "label": "Deepseek",
+      "auth_mode": "api_key",
+      "model_prefix": "deepseek",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/deepseek",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "docker_model_runner",
+      "label": "Docker Model Runner",
+      "auth_mode": "no_auth",
+      "model_prefix": "docker_model_runner",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/docker_model_runner",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:12434/engines/v1",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "fireworks_ai",
+      "label": "Fireworks AI",
+      "auth_mode": "api_key",
+      "model_prefix": "fireworks_ai",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/fireworks_ai",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "friendliai",
+      "label": "Friendliai",
+      "auth_mode": "api_key",
+      "model_prefix": "friendliai",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/friendliai",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "auth_mode": "api_key",
+      "model_prefix": "gemini",
+      "default_model": "gemini-3.8-flash",
+      "docs_url": "https://docs.litellm.ai/docs/providers/gemini",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "gemini-3.8-flash",
+          "default": "gemini-3.8-flash",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://generativelanguage.googleapis.com/v1beta",
+          "default": null,
+          "options": [],
+          "help": "Leave blank to let LiteLLM pick the right Gemini API version automatically (v1alpha for Gemini 3+ models, v1beta otherwise). Override only when fronting Gemini through a custom gateway; if you do, include the version prefix (e.g. /v1beta) but not the trailing slash. LiteLLM appends '/models/{model}:generateContent'."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": "aig-",
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "groq",
+      "label": "Groq",
+      "auth_mode": "api_key",
+      "model_prefix": "groq",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/groq",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "huggingface",
+      "label": "Huggingface",
+      "auth_mode": "api_key",
+      "model_prefix": "huggingface",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/huggingface",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "hyperbolic",
+      "label": "Hyperbolic",
+      "auth_mode": "api_key",
+      "model_prefix": "hyperbolic",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/hyperbolic",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "lambda_ai",
+      "label": "Lambda Ai",
+      "auth_mode": "api_key",
+      "model_prefix": "lambda_ai",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/lambda_ai",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "litellm_proxy",
+      "label": "LiteLLM Proxy",
+      "auth_mode": "api_key",
+      "model_prefix": "litellm_proxy",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/litellm_proxy",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "llamafile",
+      "label": "llamafile (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "llamafile",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/llamafile",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:8080/v1",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "lm_studio",
+      "label": "LM Studio (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "lm_studio",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/lm_studio",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:1234/v1",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "meta_llama",
+      "label": "Meta Llama",
+      "auth_mode": "api_key",
+      "model_prefix": "meta_llama",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/meta_llama",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "minimax",
+      "label": "MiniMax",
+      "auth_mode": "api_key",
+      "model_prefix": "minimax",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/minimax",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": "your-minimax-api-key",
+          "default": null,
+          "options": [],
+          "help": "MiniMax API Key from https://platform.minimaxi.com/"
+        },
+        {
+          "name": "api_base",
+          "label": "API Base URL",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://api.minimax.io/v1",
+          "default": "https://api.minimax.io/v1",
+          "options": [],
+          "help": "International: https://api.minimax.io/v1, China: https://api.minimaxi.com/v1"
+        }
+      ]
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral AI",
+      "auth_mode": "api_key",
+      "model_prefix": "mistral",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/mistral",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "moonshot",
+      "label": "Moonshot",
+      "auth_mode": "api_key",
+      "model_prefix": "moonshot",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/moonshot",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "nebius",
+      "label": "Nebius",
+      "auth_mode": "api_key",
+      "model_prefix": "nebius",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/nebius",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "novita",
+      "label": "Novita",
+      "auth_mode": "api_key",
+      "model_prefix": "novita",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/novita",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "nvidia_nim",
+      "label": "Nvidia Nim",
+      "auth_mode": "api_key",
+      "model_prefix": "nvidia_nim",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/nvidia_nim",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "ollama",
+      "default_model": "llama3.1",
+      "docs_url": "https://docs.litellm.ai/docs/providers/ollama",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "llama3.1",
+          "default": "llama3.1",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": "http://localhost:11434",
+          "default": "http://host.docker.internal:11434",
+          "options": [],
+          "help": "The base URL for your Ollama server. Defaults to http://localhost:11434 if not specified."
+        }
+      ]
+    },
+    {
+      "id": "ollama_chat",
+      "label": "Ollama Chat (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "ollama_chat",
+      "default_model": "llama3.1",
+      "docs_url": "https://docs.litellm.ai/docs/providers/ollama_chat",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "llama3.1",
+          "default": "llama3.1",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:11434",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "oobabooga",
+      "label": "oobabooga (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "oobabooga",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/oobabooga",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:5000/v1",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "auth_mode": "api_key",
+      "model_prefix": "openai",
+      "default_model": "gpt-4o",
+      "docs_url": "https://docs.litellm.ai/docs/providers/openai",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "gpt-4o",
+          "default": "gpt-4o",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://api.openai.com/v1",
+          "default": "https://api.openai.com/v1",
+          "options": [],
+          "help": "Common endpoints: https://api.openai.com/v1, https://eu.api.openai.com, https://us.api.openai.com"
+        },
+        {
+          "name": "organization",
+          "label": "OpenAI Organization ID",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": "[OPTIONAL] my-unique-org",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "OpenAI API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "auth_mode": "api_key",
+      "model_prefix": "openrouter",
+      "default_model": "openai/gpt-4o-mini",
+      "docs_url": "https://docs.litellm.ai/docs/providers/openrouter",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "openai/gpt-4o-mini",
+          "default": "openai/gpt-4o-mini",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "ovhcloud",
+      "label": "Ovhcloud",
+      "auth_mode": "api_key",
+      "model_prefix": "ovhcloud",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/ovhcloud",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity",
+      "auth_mode": "api_key",
+      "model_prefix": "perplexity",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/perplexity",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "predibase",
+      "label": "Predibase",
+      "auth_mode": "api_key",
+      "model_prefix": "predibase",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/predibase",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "predibase_tenant_id",
+          "label": "Tenant ID",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "Predibase tenant id",
+          "default": null,
+          "options": [],
+          "help": "Required by Predibase for every request."
+        }
+      ]
+    },
+    {
+      "id": "replicate",
+      "label": "Replicate",
+      "auth_mode": "api_key",
+      "model_prefix": "replicate",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/replicate",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "sambanova",
+      "label": "Sambanova",
+      "auth_mode": "api_key",
+      "model_prefix": "sambanova",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/sambanova",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "scaleway",
+      "label": "Scaleway",
+      "auth_mode": "api_key",
+      "model_prefix": "scaleway",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/scaleway",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": "Provider API key",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_base",
+          "label": "API base URL",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://api.example.com/v1",
+          "default": null,
+          "options": [],
+          "help": "Only needed for a custom gateway or self-hosted endpoint."
+        }
+      ]
+    },
+    {
+      "id": "together_ai",
+      "label": "TogetherAI",
+      "auth_mode": "api_key",
+      "model_prefix": "together_ai",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/together_ai",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "vertex_ai",
+      "label": "Google Vertex AI",
+      "auth_mode": "gcp_service_account",
+      "model_prefix": "vertex_ai",
+      "default_model": "gemini-3.8-flash",
+      "docs_url": "https://docs.litellm.ai/docs/providers/vertex_ai",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "gemini-3.8-flash",
+          "default": "gemini-3.8-flash",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "vertex_project",
+          "label": "Vertex Project",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "adroit-cadet-1234..",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "vertex_location",
+          "label": "Vertex Location",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "us-east-1",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_base",
+          "label": "API Base (Optional)",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Supports custom API base for Google Private API endpoints."
+        },
+        {
+          "name": "vertex_credentials",
+          "label": "Vertex Credentials",
+          "kind": "json",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Optional - Upload your GCP service account JSON file. If not provided, uses default GCP credentials (ADC)."
+        }
+      ]
+    },
+    {
+      "id": "vllm",
+      "label": "vLLM (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "vllm",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/vllm",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:8000/v1",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "volcengine",
+      "label": "VolcEngine",
+      "auth_mode": "api_key",
+      "model_prefix": "volcengine",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/volcengine",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "watsonx",
+      "label": "Watsonx",
+      "auth_mode": "api_key",
+      "model_prefix": "watsonx",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/watsonx",
+      "experimental": true,
+      "rules": [
+        {
+          "alternatives": [
+            [
+              "api_key"
+            ],
+            [
+              "token"
+            ],
+            [
+              "zen_api_key"
+            ]
+          ]
+        },
+        {
+          "alternatives": [
+            [
+              "project_id"
+            ],
+            [
+              "space_id"
+            ]
+          ],
+          "skip_model_prefixes": [
+            "deployment/"
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Base URL of your WatsonX instance"
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "IBM Cloud API key. Required if not using Token or Zen API Key"
+        },
+        {
+          "name": "token",
+          "label": "IAM Token",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Pre-generated IAM bearer token. Use instead of API Key if you manage tokens externally"
+        },
+        {
+          "name": "zen_api_key",
+          "label": "Zen API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Zen API Key for Cloud Pak for Data deployments. Use instead of API Key for on-premises"
+        },
+        {
+          "name": "project_id",
+          "label": "Project ID",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Optional: Your Watsonx.ai Project ID"
+        },
+        {
+          "name": "space_id",
+          "label": "Deployment Space ID",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "Optional: Watsonx.ai Deployment Space ID"
+        }
+      ]
+    },
+    {
+      "id": "xai",
+      "label": "xAI",
+      "auth_mode": "api_key",
+      "model_prefix": "xai",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/xai",
+      "experimental": true,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "xinference",
+      "label": "Xinference (self-hosted)",
+      "auth_mode": "no_auth",
+      "model_prefix": "xinference",
+      "default_model": null,
+      "docs_url": "https://docs.litellm.ai/docs/providers/xinference",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_base",
+          "label": "API Base",
+          "kind": "url",
+          "required": true,
+          "secret": false,
+          "placeholder": null,
+          "default": "http://host.docker.internal:9997/v1",
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_key",
+          "label": "API Key",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "placeholder": null,
+          "default": null,
+          "options": [],
+          "help": null
+        }
+      ]
+    },
+    {
+      "id": "zai",
+      "label": "Z.ai (Zhipu)",
+      "auth_mode": "api_key",
+      "model_prefix": "zai",
+      "default_model": "glm-5.1",
+      "docs_url": "https://docs.litellm.ai/docs/providers/zai",
+      "experimental": false,
+      "rules": [],
+      "fields": [
+        {
+          "name": "model",
+          "label": "Model",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "placeholder": "glm-5.1",
+          "default": "glm-5.1",
+          "options": [],
+          "help": "LiteLLM model id. Pick a suggestion or enter one manually."
+        },
+        {
+          "name": "api_key",
+          "label": "API key",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "placeholder": "Provider API key",
+          "default": null,
+          "options": [],
+          "help": null
+        },
+        {
+          "name": "api_base",
+          "label": "API base URL",
+          "kind": "url",
+          "required": false,
+          "secret": false,
+          "placeholder": "https://api.example.com/v1",
+          "default": null,
+          "options": [],
+          "help": "Only needed for a custom gateway or self-hosted endpoint."
+        }
+      ]
+    }
+  ]
+}

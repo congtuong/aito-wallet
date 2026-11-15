@@ -1,10 +1,11 @@
+import json
 import uuid
 
 import pytest
 
 from courtpay_agents.agent.llm.catalog import ProviderCatalogImpl
 from courtpay_agents.agent.llm.credentials import FernetCredentialVault
-from courtpay_agents.agent.llm.domain import MissingLLMKeyError
+from courtpay_agents.agent.llm.domain import LLMConfigError, MissingLLMKeyError
 from courtpay_agents.agent.llm.service import LLMConfigService
 from courtpay_agents.agent.llm.store import SqlAlchemyConfigStore
 from courtpay_agents.agent.llm.validation import ConfigValidator
@@ -86,5 +87,58 @@ async def test_legacy_single_key_row_still_resolves(db_session):
 
     resolved = await _service(db_session).resolve(user_id)
     assert resolved.provider == "gemini"
-    assert resolved.model == "gemini-2.0-flash"
+    assert resolved.model == "gemini-3.8-flash"
     assert resolved.credentials == {"api_key": "legacy-key"}
+
+
+@pytest.mark.asyncio
+async def test_legacy_vertex_field_names_still_resolve(db_session):
+    """Rows saved before the generated catalog used project/location/service_account_json."""
+    user_id = uuid.uuid4()
+    credentials = json.dumps(
+        {
+            "type": "service_account",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        }
+    )
+    db_session.add(
+        UserApiKey(
+            user_id=user_id,
+            provider="vertex_ai",
+            model="gemini-2.0-flash",
+            config={"project": "p", "location": "us-central1"},
+            encrypted_credentials=encrypt_key(
+                json.dumps({"service_account_json": credentials})
+            ),
+        )
+    )
+    await db_session.flush()
+
+    service = _service(db_session)
+    resolved = await service.resolve(user_id)
+    assert resolved.config["vertex_project"] == "p"
+    assert resolved.config["vertex_location"] == "us-central1"
+    assert resolved.credentials["vertex_credentials"] == credentials
+
+    view = await service.get(user_id)
+    assert view["fields"]["vertex_credentials"] == "••••••••"
+    assert view["fields"]["vertex_project"] == "p"
+
+
+@pytest.mark.asyncio
+async def test_stored_config_without_user_credentials_is_rejected(db_session):
+    """A row saved under an older contract must not fall back to ambient ADC."""
+    user_id = uuid.uuid4()
+    db_session.add(
+        UserApiKey(
+            user_id=user_id,
+            provider="vertex_ai",
+            model="gemini-3.8-flash",
+            config={"vertex_project": "p", "vertex_location": "us-central1"},
+            encrypted_credentials=encrypt_key("{}"),
+        )
+    )
+    await db_session.flush()
+
+    with pytest.raises(LLMConfigError):
+        await _service(db_session).resolve(user_id)

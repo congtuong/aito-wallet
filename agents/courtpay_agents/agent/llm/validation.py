@@ -3,18 +3,37 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from typing import Any
 
 from courtpay_agents.agent.llm.domain import (
     ConfigInput,
     LLMConfigError,
-    ProviderField,
     ProviderSpec,
 )
 from courtpay_agents.agent.llm.ports import BaseUrlGuard
 
 
+def _url_values(value: Any) -> Iterator[str]:
+    """Every http(s) URL embedded in a credential document."""
+    if isinstance(value, str):
+        if value.startswith(("http://", "https://")):
+            yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _url_values(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _url_values(item)
+
+
 class ConfigValidator:
     """Split and validate a provider payload into secrets and connection config."""
+
+    # Fields holding a credential document rather than a plain secret.
+    CREDENTIAL_JSON_FIELDS = frozenset({"vertex_credentials", "service_account_json"})
+    # Google credential types whose outbound endpoints we can guard.
+    ALLOWED_CREDENTIAL_TYPES = frozenset({"service_account", "authorized_user"})
 
     def __init__(self, url_guard: BaseUrlGuard) -> None:
         self._url_guard = url_guard
@@ -65,6 +84,9 @@ class ConfigValidator:
                 fields={"model": "Enter a model id."},
             )
 
+        self.check_values(spec, values)
+        self.check_rules(spec, values, model)
+
         credentials: dict[str, str] = {}
         config: dict[str, str] = {}
         for field in spec.fields:
@@ -76,13 +98,115 @@ class ConfigValidator:
             elif field.name != "model":
                 config[field.name] = value
 
-        api_base = config.get("api_base")
-        if api_base:
-            self._url_guard.validate(api_base)
-
         return ConfigInput(
             provider=spec.id,
             model=model,
             credentials=credentials,
             config=config,
         )
+
+    def check_stored(
+        self, spec: ProviderSpec, values: dict[str, str], model: str
+    ) -> None:
+        """Re-check a stored configuration before it reaches the provider SDK.
+
+        The catalog changes between releases; a row saved under an older
+        contract must not silently fall back to ambient credentials (ADC files,
+        ~/.aws/credentials) just because a newly-required field is absent.
+
+        Runs on every chat turn, so it stays offline: credential documents are
+        checked structurally, not by resolving their URLs. Save-time validation
+        resolves every host.
+        """
+        missing = {
+            field.name: "This field is required."
+            for field in spec.fields
+            if field.required and not values.get(field.name)
+        }
+        if missing:
+            raise LLMConfigError(
+                "The saved provider configuration is incomplete. Save it again.",
+                code="invalid_llm_fields",
+                fields=missing,
+            )
+        for field in spec.fields:
+            value = values.get(field.name)
+            if (
+                value
+                and field.kind == "json"
+                and field.name in self.CREDENTIAL_JSON_FIELDS
+            ):
+                self._check_credential_json(field.name, value, guard_urls=False)
+        self.check_rules(spec, values, model)
+
+    def check_values(self, spec: ProviderSpec, values: dict[str, str]) -> None:
+        """Guard every URL the provider SDK will call, under its own name.
+
+        ``api_base`` is the obvious one, but ``aws_bedrock_runtime_endpoint``
+        becomes boto3's ``endpoint_url`` and a service-account document carries
+        a ``token_uri`` that google-auth refreshes.
+        """
+        for field in spec.fields:
+            value = values.get(field.name)
+            if not value:
+                continue
+            if field.kind == "url":
+                self._url_guard.validate(value, field=field.name)
+            elif field.kind == "json" and field.name in self.CREDENTIAL_JSON_FIELDS:
+                self._check_credential_json(field.name, value)
+
+    def _check_credential_json(
+        self, field_name: str, value: str, *, guard_urls: bool = True
+    ) -> None:
+        try:
+            document = json.loads(value)
+        except (TypeError, ValueError) as exc:
+            raise self._field_error(field_name, "Enter valid JSON.") from exc
+        if not isinstance(document, dict):
+            raise self._field_error(field_name, "Enter a JSON object.")
+
+        credential_type = document.get("type")
+        if credential_type not in self.ALLOWED_CREDENTIAL_TYPES:
+            raise self._field_error(field_name, "Unsupported credential type.")
+
+        urls = list(_url_values(document))
+        if not urls:
+            raise self._field_error(
+                field_name, "Credential JSON must include token_uri."
+            )
+        if guard_urls:
+            for url in urls:
+                self._url_guard.validate(url, field=field_name)
+
+    @staticmethod
+    def _field_error(field_name: str, message: str) -> LLMConfigError:
+        return LLMConfigError(
+            "Some provider fields are invalid.",
+            code="invalid_llm_fields",
+            fields={field_name: message},
+        )
+
+    @staticmethod
+    def check_rules(spec: ProviderSpec, values: dict[str, str], model: str) -> None:
+        """Enforce "one of these credential shapes" for providers that need it.
+
+        Watsonx accepts ``api_key``/``token``/``zen_api_key``, and separately
+        ``project_id`` *or* ``space_id`` (neither for ``deployment/`` models);
+        Bedrock and Azure accept several credential shapes. No single field is
+        required, so this cannot live on ``ProviderField.required``.
+        """
+        for rule in spec.rules:
+            if any(model.startswith(prefix) for prefix in rule.skip_model_prefixes):
+                continue
+            if any(
+                all(values.get(name) for name in group) for group in rule.alternatives
+            ):
+                continue
+
+            alternatives = " or ".join(" + ".join(group) for group in rule.alternatives)
+            message = f"Provide one of: {alternatives}."
+            raise LLMConfigError(
+                "Some provider fields are invalid.",
+                code="invalid_llm_fields",
+                fields={name: message for group in rule.alternatives for name in group},
+            )

@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/transactions/ui/select";
 import { llmSettingsApi } from "@/components/settings/api/llm-settings";
+import { ApiError } from "@/lib/api/http";
 import { useLocale } from "@/components/members/context/locale-context";
 import type {
   LLMConfig,
@@ -55,6 +56,7 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
   const [providerId, setProviderId] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [models, setModels] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -114,11 +116,18 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
     const next = providers.find((item) => item.id === nextId);
     setProviderId(nextId);
     setFields(next ? fieldsForProvider(next, config) : {});
+    setFieldErrors({});
     onConfigChange(config?.configured ? config : null, nextId);
   };
 
   const setField = (name: string, value: string) => {
     setFields((current) => ({ ...current, [name]: value }));
+    setFieldErrors((current) => {
+      if (!current[name]) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
   };
 
   const isConfigured = Boolean(
@@ -136,6 +145,7 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
 
     try {
       setIsSaving(true);
+      setFieldErrors({});
       const updated = await llmSettingsApi.save(provider.id, payload);
       setConfig(updated);
       setFields(fieldsForProvider(provider, updated));
@@ -143,6 +153,9 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
       toast.success(t("settings.toast.aiSaved"));
     } catch (error) {
       console.error("Failed to save LLM settings:", error);
+      if (error instanceof ApiError && error.fields) {
+        setFieldErrors(error.fields);
+      }
       toast.error(
         error instanceof Error && error.message
           ? error.message
@@ -217,6 +230,7 @@ export function AiSettingsForm({ onConfigChange }: AiSettingsFormProps) {
           field={field}
           value={fields[field.name] ?? ""}
           models={field.name === "model" ? models : []}
+          error={fieldErrors[field.name]}
           onChange={(value) => setField(field.name, value)}
         />
       ))}
@@ -254,11 +268,13 @@ function ProviderFieldInput({
   field,
   value,
   models,
+  error,
   onChange,
 }: {
   field: LLMProviderField;
   value: string;
   models: string[];
+  error?: string;
   onChange: (value: string) => void;
 }) {
   const { t } = useLocale();
@@ -284,7 +300,9 @@ function ProviderFieldInput({
             ))}
           </SelectContent>
         </Select>
-        {field.help ? (
+        {error ? (
+          <p className="text-xs text-destructive">{error}</p>
+        ) : field.help ? (
           <p className="text-xs text-muted-foreground">{field.help}</p>
         ) : null}
       </div>
@@ -294,6 +312,7 @@ function ProviderFieldInput({
   const common = {
     id: inputId,
     value,
+    "aria-invalid": Boolean(error),
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onChange(event.target.value),
     placeholder,
@@ -328,7 +347,9 @@ function ProviderFieldInput({
           ))}
         </datalist>
       ) : null}
-      {field.help ? (
+      {error ? (
+        <p className="text-xs text-destructive">{error}</p>
+      ) : field.help ? (
         <p className="text-xs text-muted-foreground">{field.help}</p>
       ) : null}
     </div>

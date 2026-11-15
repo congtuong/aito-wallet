@@ -31,6 +31,8 @@ export class ApiError extends Error {
     message: string,
     /** Stable discriminator from the envelope (`email_taken`, `pin_required`, …). */
     public code?: string,
+    /** Field-level validation messages keyed by field name. */
+    public fields?: Record<string, string>,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -86,6 +88,48 @@ export function getApiErrorCode(body: string): string | undefined {
   }
 }
 
+/** Field-level validation messages, from either API envelope shape. */
+export function getApiErrorFields(body: string): Record<string, string> | undefined {
+  if (!body) return undefined
+  try {
+    const parsed = JSON.parse(body) as {
+      ok?: boolean
+      error?: { fields?: unknown }
+      detail?: { fields?: unknown }
+    }
+    if (!parsed || typeof parsed !== 'object') return undefined
+    return normalizeErrorFields(parsed.error?.fields ?? parsed.detail?.fields)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Normalise the two shapes the API uses for field errors:
+ * a map (`{api_key: "This field is required."}`) from router-raised 422s, and
+ * a list (`[{loc: "body.api_key", message}]`) from FastAPI validation.
+ */
+function normalizeErrorFields(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+
+  if (Array.isArray(raw)) {
+    const pairs: [string, string][] = []
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue
+      const entry = item as { loc?: unknown; message?: unknown }
+      if (typeof entry.message !== 'string' || !entry.message) continue
+      const name = String(entry.loc ?? '').split('.').filter(Boolean).pop()
+      if (name) pairs.push([name, entry.message])
+    }
+    return pairs.length ? Object.fromEntries(pairs) : undefined
+  }
+
+  const pairs = Object.entries(raw as Record<string, unknown>).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '',
+  )
+  return pairs.length ? Object.fromEntries(pairs) : undefined
+}
+
 function getApiErrorMessage(body: string, fallback: string): string {
   if (!body) return fallback
 
@@ -126,6 +170,14 @@ function getApiErrorMessage(body: string, fallback: string): string {
 
           if (messages.length > 0) {
             return messages.join(', ')
+          }
+        }
+
+        // FastAPI envelope: {"detail": {"code", "message", "fields"}}.
+        if (typeof parsed.detail === 'object' && parsed.detail !== null) {
+          const detail = parsed.detail as { message?: unknown }
+          if (typeof detail.message === 'string' && detail.message) {
+            return detail.message
           }
         }
       }
@@ -318,6 +370,7 @@ async function requestInternal<T>(
       response.status,
       getApiErrorMessage(body, response.statusText),
       getApiErrorCode(body),
+      getApiErrorFields(body),
     )
   }
 
@@ -399,6 +452,7 @@ export async function agentsRequest<T>(
       response.status,
       getApiErrorMessage(body, response.statusText),
       getApiErrorCode(body),
+      getApiErrorFields(body),
     )
   }
 

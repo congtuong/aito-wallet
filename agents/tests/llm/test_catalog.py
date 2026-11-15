@@ -38,7 +38,9 @@ def test_representative_providers_are_configured(provider):
 def test_secret_fields_are_marked():
     assert get_provider("openai").field("api_key").secret is True
     assert get_provider("bedrock").field("aws_secret_access_key").secret is True
-    assert get_provider("vertex_ai").field("service_account_json").secret is True
+    vertex_credentials = get_provider("vertex_ai").field("vertex_credentials")
+    assert vertex_credentials.secret is True
+    assert vertex_credentials.kind == "json"
     assert get_provider("ollama").field("api_key") is None
 
 

@@ -19,6 +19,8 @@ interface MemberSelectorProps {
   onChange: (memberId: string) => void
   label?: string
   error?: string
+  /** Roster already fetched by the parent form; avoids a duplicate request. */
+  members?: MemberResponse[]
 }
 
 export function MemberSelector({
@@ -27,15 +29,17 @@ export function MemberSelector({
   onChange,
   label,
   error,
+  members: initialMembers,
 }: MemberSelectorProps) {
   const { t } = useLocale()
-  const [members, setMembers] = useState<MemberResponse[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [members, setMembers] = useState<MemberResponse[]>(initialMembers ?? [])
+  const [isLoading, setIsLoading] = useState(!initialMembers)
   // Ties the visible label to the select trigger so the control has an
   // accessible name instead of being announced as a bare combobox.
   const triggerId = useId()
 
   useEffect(() => {
+    if (initialMembers) return
     memberApi
       .listAll(tenantId, { archived: false })
       .then((data) => setMembers(data))
@@ -43,24 +47,11 @@ export function MemberSelector({
         // Handle error silently or show toast
       })
       .finally(() => setIsLoading(false))
-  }, [tenantId])
+  }, [tenantId, initialMembers])
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        {label && (
-          <label htmlFor={triggerId} className="text-sm font-medium text-foreground">
-            {label}
-          </label>
-        )}
-        <Select disabled>
-          <SelectTrigger id={triggerId} className="bg-background">
-            <SelectValue placeholder={t('members.selector.loading')} />
-          </SelectTrigger>
-        </Select>
-      </div>
-    )
-  }
+  const placeholder = isLoading
+    ? t('members.selector.loading')
+    : t('members.selector.placeholder')
 
   return (
     <div className="space-y-2">
@@ -69,7 +60,7 @@ export function MemberSelector({
           {label}
         </label>
       )}
-      <Select value={value} onValueChange={onChange}>
+      <Select value={value} onValueChange={onChange} disabled={isLoading}>
         <SelectTrigger
           id={triggerId}
           className={cn(
@@ -78,7 +69,7 @@ export function MemberSelector({
           )}
           aria-invalid={error ? true : undefined}
         >
-          <SelectValue placeholder={t('members.selector.placeholder')} />
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {members.map((member) => (

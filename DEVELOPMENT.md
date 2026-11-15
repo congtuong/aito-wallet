@@ -155,7 +155,7 @@ Required repository secrets:
 | `CLOUDFLARED_SSH_USER` | `tuongnc` |
 | `CLOUDFLARED_SSH_PASSWORD` | SSH password |
 | `PROD_PATH` | `/space2/tuongnc` |
-| `PROD_ENV_FILE` | full production `.env`; must include `PROXY_AUTH_TOKEN` and the usual values |
+| `PROD_ENV_FILE` | full production `.env`; must include `PROXY_AUTH_TOKEN`, `DEPLOY_DIR`, and the usual values. Set `DEPLOY_DIR` to a persistent host directory (e.g. `/space2/tuongnc/courtpay-data`); the compose file mounts `$DEPLOY_DIR/db` and `$DEPLOY_DIR/qdrant`. |
 
 The previous direct-SSH secrets (`PROD_HOST`, `PROD_USERNAME`, `PROD_SSH_KEY`,
 `PROD_PORT`) are no longer read by the workflow; the deployment now goes
@@ -166,8 +166,9 @@ through Cloudflare Access, and `PROD_PATH` is the remote working directory.
 > uses `cloudflared access ssh --hostname %h`. This must complete without an
 > interactive browser prompt (a bypass policy or an Access service token).
 > The deploy path is created as `${PROD_PATH}/.courtpay-deploy` and deleted
-> when the step exits, even on failure. Docker images live in the Docker data
-> root, not in that directory; make sure that root has space.
+> when the step exits, even on failure. Database and Qdrant data live under
+> `DEPLOY_DIR`, never inside that temporary checkout. Docker images live in
+> the Docker data root, not in that directory; make sure that root has space.
 
 **Option B: Local Script (Manual)**
 To build and push all production images manually from your local machine:
@@ -199,6 +200,7 @@ directory on the server, pin the image tag, and pull without building:
 ```bash
 mkdir -p /space2/tuongnc/.courtpay-deploy && cd /space2/tuongnc/.courtpay-deploy
 # copy docker-compose.prod.yml and .env here (with IMAGE_TAG=<commit-sha>)
+# .env must set DEPLOY_DIR to a persistent path, e.g. /space2/tuongnc/courtpay-data
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d --no-build --wait
 docker compose -f docker-compose.prod.yml exec -T backend uv run python scripts/setup_db.py

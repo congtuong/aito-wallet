@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   ArrowRightLeft,
+  ChevronRight,
   QrCode,
   Trash2,
   Loader2,
@@ -186,9 +187,9 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
               key={expense?.id}
               type="button"
               onClick={() => expense?.id && handlers.onOpenCashOut(expense.id)}
-              className="text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+              className="group w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
             >
-              <Card className="hover:border-primary/40 hover:bg-muted/30 transition-colors rounded-xl border-border overflow-hidden cursor-pointer">
+              <Card className="cursor-pointer overflow-hidden rounded-xl border-border transition-colors hover:border-primary/40 hover:bg-muted/30">
                 <CardContent className="p-0">
                   <div className="flex items-center justify-between p-4 gap-4">
                     <div className="flex items-center gap-3 min-w-0">
@@ -207,16 +208,19 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
                         </p>
                       </div>
                     </div>
-                    <div className="text-right shrink-0 space-y-0.5">
-                      <p className="font-semibold text-destructive">
-                        -{formatVnd(expense?.total_amount || 0)}
-                      </p>
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
-                      >
-                        {statusLabel(expense?.status, "cashout", t)}
-                      </Badge>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="space-y-0.5 text-right">
+                        <p className="font-semibold text-destructive">
+                          -{formatVnd(expense?.total_amount || 0)}
+                        </p>
+                        <Badge
+                          variant="outline"
+                          className={`h-4 rounded-sm px-1.5 py-0 text-[10px] ${tone}`}
+                        >
+                          {statusLabel(expense?.status, "cashout", t)}
+                        </Badge>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
                     </div>
                   </div>
                 </CardContent>
@@ -300,7 +304,7 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
         {payments.items.map((payment) => {
           const tone = statusTone(payment?.status, "payment");
           return (
-            <Card key={payment?.id} className="hover:border-primary/40 transition-colors rounded-xl border-border overflow-hidden">
+            <Card key={payment?.id} className="overflow-hidden rounded-xl border-border bg-card">
               <CardContent className="p-0">
                 <div className="flex items-center justify-between p-4">
                   <div className="flex items-center gap-3 min-w-0">
@@ -575,7 +579,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
 }
 
 export function HistoryView({ s }: { s: FinanceTabState }) {
-  const { activities, intlLocale, t, helpers } = s;
+  const { activities, intlLocale, t } = s;
   const summary = useMemo(() => {
     // eslint-disable-next-line react-hooks/purity
     const now = Date.now();

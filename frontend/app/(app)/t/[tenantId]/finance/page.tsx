@@ -15,7 +15,7 @@ import { RecurringTab } from "@/components/finance/RecurringTab";
 import { SettleTab } from "@/components/finance/SettleTab";
 import { FinanceSummary } from "@/components/finance/FinanceSummary";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
-import { Plus, Loader2 } from "lucide-react";
+import { HandCoins, Plus, Loader2 } from "lucide-react";
 import {
   cashOutApi,
   paymentApi,
@@ -340,25 +340,44 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
   }
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-5 pb-20">
       {/* Header */}
       <div
         ref={headerRef}
-        className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card p-5 md:p-6 rounded-2xl border border-border/70"
+        className="relative overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-card p-5 md:p-7"
       >
-        <div className="space-y-0.5">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {t("finance.title")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("finance.subtitle")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={() => openQuickAction()} className="h-9 rounded-lg">
-            <Plus className="mr-2 h-4 w-4" />
-            {t("finance.newEntry")}
-          </Button>
+        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="min-w-0 space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+              {t("finance.eyebrow")}
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+              {t("finance.title")}
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              {t("finance.subtitle")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onTabChange("settle")}
+              className="h-9 rounded-lg bg-background/70"
+            >
+              <HandCoins className="mr-2 h-4 w-4" />
+              {t("finance.actions.settle")}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => openQuickAction()}
+              className="h-9 rounded-lg"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {t("finance.newEntry")}
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -368,9 +387,20 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
         currentMemberId={currentMember?.id ?? null}
       />
 
-      {/* Tabs Section */}
-      <div ref={contentRef}>
-        <div className="w-full">
+      {/* Records surface */}
+      <section
+        ref={contentRef}
+        className="rounded-2xl border border-border/70 bg-card/70 p-4 md:p-6"
+      >
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">
+              {t("finance.overview.title")}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t("finance.overview.subtitle")}
+            </p>
+          </div>
           <FinanceTabs
             activeTab={activeTab}
             tabs={[
@@ -380,31 +410,31 @@ function FinanceContent({ params }: { params: Promise<{ tenantId: string }> }) {
             ]}
             onTabChange={onTabChange}
           />
-
-          {activeTab === "activity" && (
-            <TabTransition tabKey="activity" direction="forward">
-              <ActivityTab
-                s={tabState}
-                initialFilter={normalizeActivityFilter(
-                  searchParams.get("filter"),
-                )}
-              />
-            </TabTransition>
-          )}
-
-          {activeTab === "recurring" && (
-            <TabTransition tabKey="recurring" direction="forward">
-              <RecurringTab tenantId={tenantId} />
-            </TabTransition>
-          )}
-
-          {activeTab === "settle" && (
-            <TabTransition tabKey="settle" direction="forward">
-              <SettleTab tenantId={tenantId} />
-            </TabTransition>
-          )}
         </div>
-      </div>
+
+        {activeTab === "activity" && (
+          <TabTransition tabKey="activity" direction="forward">
+            <ActivityTab
+              s={tabState}
+              initialFilter={normalizeActivityFilter(
+                searchParams.get("filter"),
+              )}
+            />
+          </TabTransition>
+        )}
+
+        {activeTab === "recurring" && (
+          <TabTransition tabKey="recurring" direction="forward">
+            <RecurringTab tenantId={tenantId} />
+          </TabTransition>
+        )}
+
+        {activeTab === "settle" && (
+          <TabTransition tabKey="settle" direction="forward">
+            <SettleTab tenantId={tenantId} />
+          </TabTransition>
+        )}
+      </section>
 
       {/* Bank QR Modal */}
       <Dialog open={isQrModalOpen} onOpenChange={setIsQrModalOpen}>

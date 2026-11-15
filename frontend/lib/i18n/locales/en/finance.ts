@@ -5,6 +5,12 @@ export const finance: Dictionary = {
 
   'finance.title': 'Finance Hub',
   'finance.subtitle': "Manage your group’s financial records and activity.",
+  "finance.overview.recordsHint": "Expenses, payments, and transfers are actionable records — open one to review it.",
+  "finance.overview.recordsTitle": "Jump to records",
+  "finance.overview.subtitle": "Choose a record type to review or take action.",
+  "finance.overview.title": "Records & activity",
+  "finance.actions.settle": "Settle up",
+  "finance.eyebrow": "Finance operations",
   'finance.newEntry': 'New Entry',
   'finance.searchPlaceholder': 'Search records…',
   'finance.member': 'Member',
@@ -86,7 +92,7 @@ export const finance: Dictionary = {
   'finance.activity.filter.audit': 'Audit',
   'finance.activity.summary.total': '{{count}} records total',
   'finance.activity.summary.last24h': '{{count}} in the last 24h',
-  'finance.activity.open': 'Tap to open',
+  'finance.activity.open': 'View records',
   'finance.activity.empty': 'Nothing yet',
   // Shared status labels (finance/helpers/finance-status.ts)
   'finance.status.cashout.open': 'Open',

@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowUpRight, ChevronRight } from "lucide-react";
+
 import type { ActivityFilterOption } from "./ActivityFilterBar";
 import type { Translate } from "./translate";
 
@@ -24,7 +26,7 @@ export function ActivityCountTiles({
   onSelect,
 }: ActivityCountTilesProps) {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {filters
         .filter((f) => f.value !== "all")
         .map((f) => {
@@ -36,24 +38,33 @@ export function ActivityCountTiles({
               key={f.value}
               type="button"
               onClick={() => onSelect(f.value)}
-              className={`text-left rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background ${
-                empty ? "opacity-70" : ""
-              }`}
+              aria-label={`${f.label}: ${count}. ${t("finance.activity.open")}`}
+              className="group flex min-h-32 flex-col justify-between rounded-xl border border-border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
- <p className="text-xs font-medium text-muted-foreground truncate">
+                  <p className="truncate text-xs font-medium text-muted-foreground">
                     {f.label}
                   </p>
-                  <p className="text-xl font-semibold tabular-nums mt-1">{count}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                    {count}
+                  </p>
                 </div>
-                <div className="h-9 w-9 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
                   <Icon className="h-4 w-4" />
-                </div>
+                </span>
               </div>
-              <p className="text-[10px] text-muted-foreground mt-2">
-                {empty ? t("finance.activity.empty") : t("finance.activity.open")}
-              </p>
+
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {empty ? t("finance.activity.empty") : t("finance.activity.open")}
+                </span>
+                {empty ? (
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-primary transition-transform group-hover:translate-x-0.5" />
+                )}
+              </div>
             </button>
           );
         })}

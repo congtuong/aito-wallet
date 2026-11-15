@@ -44,19 +44,29 @@ export function ActivityAllView({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-        <ActivityIcon className="h-3.5 w-3.5" />
-        <span>
-          {t("finance.activity.summary.total", { count: totalCount })}
-        </span>
-        {last24h > 0 && (
-          <>
-            <span className="h-3 w-px bg-border" />
-            <span className="font-medium text-foreground">
-              {t("finance.activity.summary.last24h", { count: last24h })}
-            </span>
-          </>
-        )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            {t("finance.overview.recordsTitle")}
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t("finance.overview.recordsHint")}
+          </p>
+        </div>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <ActivityIcon className="h-3.5 w-3.5" />
+          <span>
+            {t("finance.activity.summary.total", { count: totalCount })}
+          </span>
+          {last24h > 0 && (
+            <>
+              <span className="h-3 w-px bg-border" />
+              <span className="font-medium text-foreground">
+                {t("finance.activity.summary.last24h", { count: last24h })}
+              </span>
+            </>
+          )}
+        </div>
       </div>
 
       <ActivityCountTiles

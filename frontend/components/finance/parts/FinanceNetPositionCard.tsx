@@ -33,7 +33,7 @@ export function FinanceNetPositionCard({
               {t("finance.summary.netPosition")}
             </p>
             <p
-              className={`text-xl md:text-2xl font-semibold tracking-tight tabular-nums truncate ${
+              className={`truncate text-lg font-semibold tracking-tight tabular-nums md:text-xl ${
                 netIsZero
                   ? "text-foreground"
                   : netIsPositive

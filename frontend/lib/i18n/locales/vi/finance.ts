@@ -5,6 +5,12 @@ export const finance: Dictionary = {
 
   'finance.title': 'Quản lý tài chính',
   'finance.subtitle': 'Quản lý giao dịch và hoạt động tài chính của nhóm.',
+  "finance.overview.recordsHint": "Khoản chi, thanh toán và chuyển khoản đều có thể mở để xem chi tiết.",
+  "finance.overview.recordsTitle": "Đi nhanh tới sổ",
+  "finance.overview.subtitle": "Chọn loại sổ để xem hoặc xử lý.",
+  "finance.overview.title": "Sổ ghi & hoạt động",
+  "finance.actions.settle": "Tất toán",
+  "finance.eyebrow": "Vận hành tài chính",
   'finance.newEntry': 'Thêm mục mới',
   'finance.searchPlaceholder': 'Tìm khoản chi, thanh toán…',
   'finance.member': 'Thành viên',
@@ -84,7 +90,7 @@ export const finance: Dictionary = {
   'finance.activity.filter.audit': 'Nhật ký',
   'finance.activity.summary.total': 'Tổng {{count}} mục',
   'finance.activity.summary.last24h': '{{count}} trong 24 giờ qua',
-  'finance.activity.open': 'Bấm để mở',
+  'finance.activity.open': 'Xem danh sách',
   'finance.activity.empty': 'Chưa có gì',
   // Shared status labels (finance/helpers/finance-status.ts)
   'finance.status.cashout.open': 'Chưa chốt',

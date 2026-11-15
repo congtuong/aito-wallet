@@ -54,7 +54,7 @@ export function FinanceTabs({ activeTab, tabs, onTabChange }: Props) {
   }, [activeTab, reduced, tabs.length]);
 
   return (
-    <div className="mb-4">
+    <div>
       <div className="w-full overflow-x-auto pb-2">
         <div className="duo-glass-strong relative flex h-auto w-max rounded-lg p-1 md:w-auto">
           <div

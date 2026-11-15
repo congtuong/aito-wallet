@@ -212,6 +212,39 @@ cd / && rm -rf /space2/tuongnc/.courtpay-deploy
 Rollback is the same sequence with the previous SHA; the tag is immutable and
 still on Docker Hub.
 
+### Moving existing data to PROD_PATH
+
+The old production volumes lived in `~/data`. Run this only from a directory
+that contains the production compose file, and only after the stack is stopped.
+
+```bash
+set -euo pipefail
+
+export PROD_PATH=/space2/tuongnc
+DEPLOY_DIR="$PROD_PATH/.courtpay-deploy"
+
+test -f "$DEPLOY_DIR/docker-compose.prod.yml"
+cd "$DEPLOY_DIR"
+
+docker compose -f docker-compose.prod.yml down
+
+# Refuse to copy over a live or partially stopped stack.
+test -z "$(docker compose -f docker-compose.prod.yml ps --status running -q)"
+
+mkdir -p "$PROD_PATH/data"
+test ! -e "$PROD_PATH/data/db"
+test ! -e "$PROD_PATH/data/qdrant"
+
+test -d "$HOME/data/db"
+mv "$HOME/data/db" "$PROD_PATH/data/db"
+if [ -d "$HOME/data/qdrant" ]; then
+  mv "$HOME/data/qdrant" "$PROD_PATH/data/qdrant"
+fi
+```
+
+With `set -e`, any failed stop/check/move aborts before the next step. Do not
+run the `mv` commands while Postgres or Qdrant is running.
+
 
 ## Architecture Notes
 - `backend/` is the primary API and business-logic service.

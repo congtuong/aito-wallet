@@ -4,7 +4,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from courtpay.shared.roles import is_staff
 from courtpay.database import get_db
 from courtpay.models.settlement import SettlementBatch
 from courtpay.models.tenant_member import TenantMember
@@ -22,6 +21,7 @@ from courtpay.services.debt_calculation.service import DebtCalculationService
 from courtpay.services.settlements.service import SettlementService
 from courtpay.services.transfers.authorization import PermissionDenied
 from courtpay.shared.dependencies import get_tenant_member
+from courtpay.shared.roles import is_staff
 from courtpay.tasks.queue import ArqQueue
 
 router = APIRouter(prefix="/api/tenants", tags=["settlements"])

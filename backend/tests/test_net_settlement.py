@@ -246,10 +246,10 @@ async def test_create_net_settlement_is_idempotent(db_session):
     member_a = await _create_member(db_session, tenant_id, "Alice")
     member_b = await _create_member(db_session, tenant_id, "Bob")
 
-    await _create_pending_transfer(
+    a_to_b = await _create_pending_transfer(
         db_session, tenant_id, member_a.id, member_b.id, 60_000
     )
-    await _create_pending_transfer(
+    b_to_a = await _create_pending_transfer(
         db_session, tenant_id, member_b.id, member_a.id, 20_000
     )
     await db_session.commit()
@@ -257,21 +257,77 @@ async def test_create_net_settlement_is_idempotent(db_session):
     service = SettlementService(db_session)
     first = await service.create_net_settlement(
         tenant_id=tenant_id,
-        from_member_id=member_b.id,
-        to_member_id=member_a.id,
+        from_member_id=member_a.id,
+        to_member_id=member_b.id,
         net_amount=40_000,
-        created_by=member_b.id,
+        created_by=member_a.id,
     )
     second = await service.create_net_settlement(
         tenant_id=tenant_id,
-        from_member_id=member_b.id,
-        to_member_id=member_a.id,
+        from_member_id=member_a.id,
+        to_member_id=member_b.id,
         net_amount=40_000,
-        created_by=member_b.id,
+        created_by=member_a.id,
     )
 
     assert second.id == first.id
-    synthetic = await db_session.execute(
-        select(Transfer).where(Transfer.source == "net_settlement")
+    synthetic = (
+        await db_session.execute(
+            select(Transfer).where(Transfer.source == "net_settlement")
+        )
+    ).scalars().all()
+    assert len(synthetic) == 1
+    assert synthetic[0].from_member_id == member_a.id
+    assert synthetic[0].to_member_id == member_b.id
+    assert synthetic[0].amount == 40_000
+    await db_session.refresh(a_to_b)
+    await db_session.refresh(b_to_a)
+    assert a_to_b.status == b_to_a.status == "completed"
+    assert a_to_b.paid_amount == 60_000
+    assert b_to_a.paid_amount == 20_000
+
+
+@pytest.mark.asyncio
+async def test_create_net_settlement_rejects_payment_after_snapshot(db_session):
+    """A payment between the route's snapshot and the pair lock is not erased."""
+    tenant_id = uuid.uuid4()
+    member_a = await _create_member(db_session, tenant_id, "Alice")
+    member_b = await _create_member(db_session, tenant_id, "Bob")
+
+    a_to_b = await _create_pending_transfer(
+        db_session, tenant_id, member_a.id, member_b.id, 60_000
     )
-    assert len(synthetic.scalars().all()) == 1
+    b_to_a = await _create_pending_transfer(
+        db_session, tenant_id, member_b.id, member_a.id, 20_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    snapshot = await DebtCalculationService(db_session).get_pairwise_net_debts(
+        tenant_id
+    )
+    pair = next(d for d in snapshot if d.from_member_id == member_a.id)
+    assert pair.net_amount == 40_000
+
+    # The debtor pays the full A->B debt after the snapshot was taken.
+    a_to_b.paid_amount = a_to_b.amount
+    a_to_b.status = "completed"
+    await db_session.flush()
+
+    with pytest.raises(ValueError, match="direction changed"):
+        await service.create_net_settlement(
+            tenant_id=tenant_id,
+            from_member_id=member_a.id,
+            to_member_id=member_b.id,
+            net_amount=pair.net_amount,
+            created_by=member_a.id,
+        )
+
+    batches = (
+        await db_session.execute(
+            select(SettlementBatch).where(SettlementBatch.tenant_id == tenant_id)
+        )
+    ).scalars().all()
+    assert batches == []
+    await db_session.refresh(b_to_a)
+    assert b_to_a.status == "pending"

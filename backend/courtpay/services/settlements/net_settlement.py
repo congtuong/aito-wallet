@@ -5,13 +5,15 @@ settlement that clears them.
 """
 
 import uuid
+
 from sqlalchemy import select
+
 from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
-from courtpay.shared.time import now_utc
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
 from courtpay.shared.activity import log_activity
 from courtpay.shared.locks import lock_pair
+from courtpay.shared.time import now_utc
 
 
 class SettlementNetMixin:
@@ -41,6 +43,19 @@ class SettlementNetMixin:
             raise ValueError("Net amount must be positive")
 
         await lock_pair(self.session, tenant_id, from_member_id, to_member_id)
+
+        # The caller computed this amount before we owned the pair lock. A
+        # payment may have cleared one side in between; recompute the signed
+        # remainder from the locked rows before touching anything.
+        actual_net = await self._fresh_signed_net(
+            tenant_id, from_member_id, to_member_id
+        )
+        if actual_net == 0:
+            raise ValueError("No outstanding debt remains for this pair")
+        if actual_net < 0:
+            raise ValueError("Debt direction changed; refresh the settlement")
+        if actual_net != net_amount:
+            raise ValueError("Debt amount changed; refresh the settlement")
 
         existing = await self._find_pending_batch(
             tenant_id, from_member_id, to_member_id
@@ -165,6 +180,47 @@ class SettlementNetMixin:
         )
 
         return batch
+
+    async def _fresh_signed_net(
+        self,
+        tenant_id: uuid.UUID,
+        from_member_id: uuid.UUID,
+        to_member_id: uuid.UUID,
+    ) -> int:
+        """Signed remaining debt for the requested direction, under the lock.
+
+        Positive means ``from`` owes ``to``; negative means the pair has
+        flipped. ``paid_amount`` is subtracted so a partial payment narrows
+        the net instead of being discarded.
+        """
+        stmt = (
+            select(Transfer)
+            .where(
+                Transfer.tenant_id == tenant_id,
+                Transfer.from_member_id.in_([from_member_id, to_member_id]),
+                Transfer.to_member_id.in_([from_member_id, to_member_id]),
+                Transfer.status.in_(["pending", "progressing", "partially_paid"]),
+            )
+            .order_by(Transfer.id)
+            .with_for_update()
+        )
+        rows = (await self.session.execute(stmt)).scalars().all()
+        net = 0
+        for transfer in rows:
+            remaining = transfer.amount - (transfer.paid_amount or 0)
+            if remaining <= 0:
+                continue
+            if (
+                transfer.from_member_id == from_member_id
+                and transfer.to_member_id == to_member_id
+            ):
+                net += remaining
+            elif (
+                transfer.from_member_id == to_member_id
+                and transfer.to_member_id == from_member_id
+            ):
+                net -= remaining
+        return net
 
     async def bulk_create_net_settlements(
         self,

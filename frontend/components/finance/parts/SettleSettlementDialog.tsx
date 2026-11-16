@@ -40,6 +40,7 @@ function SettleTargetQrModal({
           currentMember?.role === "owner")
       }
       fromMemberId={target.from_member_id ?? undefined}
+      netPair
       onClose={onClose}
       onSuccess={onSuccess}
     />

@@ -237,3 +237,41 @@ async def test_bulk_create_empty_when_no_debts(db_session):
     )
 
     assert batches == []
+
+
+@pytest.mark.asyncio
+async def test_create_net_settlement_is_idempotent(db_session):
+    """Opening the same net request twice reuses one batch and one synthetic."""
+    tenant_id = uuid.uuid4()
+    member_a = await _create_member(db_session, tenant_id, "Alice")
+    member_b = await _create_member(db_session, tenant_id, "Bob")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, member_a.id, member_b.id, 60_000
+    )
+    await _create_pending_transfer(
+        db_session, tenant_id, member_b.id, member_a.id, 20_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    first = await service.create_net_settlement(
+        tenant_id=tenant_id,
+        from_member_id=member_b.id,
+        to_member_id=member_a.id,
+        net_amount=40_000,
+        created_by=member_b.id,
+    )
+    second = await service.create_net_settlement(
+        tenant_id=tenant_id,
+        from_member_id=member_b.id,
+        to_member_id=member_a.id,
+        net_amount=40_000,
+        created_by=member_b.id,
+    )
+
+    assert second.id == first.id
+    synthetic = await db_session.execute(
+        select(Transfer).where(Transfer.source == "net_settlement")
+    )
+    assert len(synthetic.scalars().all()) == 1

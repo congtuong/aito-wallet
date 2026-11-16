@@ -34,6 +34,13 @@ export const settlementApi = {
     })
   },
 
+  createNet(tenantId: string, data: SettlementCreateRequest): Promise<SettlementQrResponse> {
+    return request(`/api/tenants/${tenantId}/settlements`, {
+      method: 'POST',
+      body: JSON.stringify({ ...data, net: true }),
+    })
+  },
+
   get(
     tenantId: string,
     batchId: string,

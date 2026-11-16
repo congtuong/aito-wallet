@@ -60,7 +60,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
   const [summary, setSummary] = useState<DebtSummaryResponse | null>(null);
   const [summaryKey, setSummaryKey] = useState(0);
 
-  const [debtPairs, setDebtPairs] = useState<DebtPair[]>([]);
   const [simplifiedDebts, setSimplifiedDebts] = useState<NetDebtPair[]>([]);
   const [settlementBatches, setSettlementBatches] = useState<
     SettlementBatchResponse[]
@@ -102,13 +101,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
 
   const currentMember = useCurrentTenantMember(tenantId);
 
-  const refreshDebtPairs = useCallback(() => {
-    settlementApi
-      .debtPairs(tenantId)
-      .then((data) => setDebtPairs(data))
-      .catch(() => {});
-  }, [tenantId]);
-
   const refreshSettlementBatches = useCallback(() => {
     settlementApi
       .list(tenantId, undefined, "participant")
@@ -125,21 +117,23 @@ export function SettleTab({ tenantId }: SettleTabProps) {
 
   useEffect(() => {
     if (currentMember) {
-      refreshDebtPairs();
       refreshSettlementBatches();
       refreshSimplifiedDebts();
     }
-  }, [currentMember, refreshDebtPairs, refreshSettlementBatches, refreshSimplifiedDebts]);
+  }, [currentMember, refreshSettlementBatches, refreshSimplifiedDebts]);
 
-  // Panel 1 (BẠN NỢ): debt pairs — aggregated per counterparty, what currentMember owes.
-  const owedByYou = debtPairs;
+  // Both panels read the same pairwise net result. Showing gross transfers on
+  // one side would say "you owe B 20k" while the other says "B owes you 40k"
+  // for the same pair — the two debts cancel and only the net is payable.
+  const owedByYou = useMemo(
+    () => simplifiedDebts.filter((p) => p.from_member_id === currentMember?.id),
+    [simplifiedDebts, currentMember?.id],
+  );
   const owedByYouTotal = useMemo(
-    () => owedByYou.reduce((acc, p) => acc + p.remaining_amount, 0),
+    () => owedByYou.reduce((acc, p) => acc + p.net_amount, 0),
     [owedByYou],
   );
 
-  // Panel 2 (ĐƯỢC NHẬN): simplified debts where currentMember is the recipient —
-  // these are the net amounts other members owe them after accounting.
   const owedToYou = useMemo(
     () => simplifiedDebts.filter((p) => p.to_member_id === currentMember?.id),
     [simplifiedDebts, currentMember?.id],
@@ -170,7 +164,6 @@ export function SettleTab({ tenantId }: SettleTabProps) {
       if (batches.length > 0) {
         refreshSettlementBatches();
         refreshSimplifiedDebts();
-        refreshDebtPairs();
       }
     } catch (error) {
       console.error(error);
@@ -212,23 +205,24 @@ export function SettleTab({ tenantId }: SettleTabProps) {
 
   const resolveName = (id: string) => resolveMemberName(members, id, t);
 
+  const targetFromNet = (p: NetDebtPair): DebtPair => ({
+    from_member_id: p.from_member_id,
+    to_member_id: p.to_member_id,
+    to_member_name: p.to_member_name,
+    total_amount: p.net_amount,
+    paid_amount: 0,
+    remaining_amount: p.net_amount,
+    transfer_count: 1,
+  });
+
   const owedByYouItems: SettleDebtPanelItem[] = owedByYou.map((p) => ({
     key: p.to_member_id,
     name: p.to_member_name,
-    meta:
-      p.transfer_count === 1
-        ? t("debts.settleAll.transferOne")
-        : t("debts.settleAll.transfers", { count: p.transfer_count }),
-    amount: p.remaining_amount,
+    meta: t("settle.panel.netDebt"),
+    amount: p.net_amount,
     primaryLabel: t("debts.settleAll.settleBtn"),
     onPrimary: () => {
-      // The debt-pairs API is caller-relative and omits from_member_id.
-      // Fill it in so the QR modal knows this caller is the debtor and
-      // renders the "Mark Fully Paid" action.
-      setSettlementTarget({
-        ...p,
-        from_member_id: p.from_member_id ?? currentMember?.id ?? null,
-      });
+      setSettlementTarget(targetFromNet(p));
       setIsSettlementModalOpen(true);
     },
   }));
@@ -240,23 +234,13 @@ export function SettleTab({ tenantId }: SettleTabProps) {
     amount: p.net_amount,
     primaryLabel: t("debts.simplified.settleBtn"),
     onPrimary: () => {
-      // Build a synthetic DebtPair so the existing modal can render.
-      setSettlementTarget({
-        from_member_id: p.from_member_id,
-        to_member_id: p.to_member_id,
-        to_member_name: p.from_member_name,
-        total_amount: p.net_amount,
-        paid_amount: 0,
-        remaining_amount: p.net_amount,
-        transfer_count: 1,
-      });
+      setSettlementTarget(targetFromNet(p));
       setIsSettlementModalOpen(true);
     },
   }));
 
   const handleSettlementSuccess = () => {
     refreshSettlementBatches();
-    refreshDebtPairs();
     refreshSimplifiedDebts();
     // The metric strip reads the cached debt summary; without this it kept
     // showing the debt the user just paid (and inviting another payment).

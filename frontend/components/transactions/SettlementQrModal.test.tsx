@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 const mockSettlementApi = {
   get: jest.fn(),
   create: jest.fn(),
+  createNet: jest.fn(),
   confirm: jest.fn(),
 };
 
@@ -83,7 +84,7 @@ const baseBatch = {
 describe("SettlementQrModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockSettlementApi.create.mockResolvedValue({
+    const response = {
       batch: baseBatch,
       qr_payload: "000201010212",
       bank_details: {
@@ -91,7 +92,34 @@ describe("SettlementQrModal", () => {
         bank_account_number: "1234",
         bank_account_name: "Creditor",
       },
+    };
+    mockSettlementApi.create.mockResolvedValue(response);
+    mockSettlementApi.createNet.mockResolvedValue(response);
+  });
+
+  it("requests a netted batch when the target is a net pair", async () => {
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={40000}
+        transferCount={1}
+        isCreditor
+        fromMemberId="member-debtor"
+        netPair
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockSettlementApi.createNet).toHaveBeenCalledWith("tenant-1", {
+        to_member_id: "member-creditor",
+        from_member_id: "member-debtor",
+      });
     });
+    expect(mockSettlementApi.create).not.toHaveBeenCalled();
   });
 
   it("shows creditor copy when isCreditor=true", async () => {

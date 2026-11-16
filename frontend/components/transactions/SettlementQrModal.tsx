@@ -42,6 +42,8 @@ export interface SettlementQrModalProps {
   batchId?: string;
   scope?: SettlementScope;
   fromMemberId?: string;
+  /** Collapse opposite transfers between the pair before creating the batch. */
+  netPair?: boolean;
 }
 
 export function SettlementQrModal({
@@ -57,6 +59,7 @@ export function SettlementQrModal({
   batchId,
   scope = "participant",
   fromMemberId,
+  netPair = false,
 }: SettlementQrModalProps) {
   const { t } = useLocale();
   const [isCreating, setIsCreating] = useState(true);
@@ -73,10 +76,13 @@ export function SettlementQrModal({
         if (batchId) {
           response = await settlementApi.get(tenantId, batchId, scope);
         } else {
-          response = await settlementApi.create(tenantId, {
+          const payload = {
             to_member_id: toMemberId,
             from_member_id: fromMemberId || undefined,
-          });
+          };
+          response = netPair
+            ? await settlementApi.createNet(tenantId, payload)
+            : await settlementApi.create(tenantId, payload);
         }
         setQrResponse(response);
       } catch (error) {
@@ -87,7 +93,7 @@ export function SettlementQrModal({
       }
     }
     init();
-  }, [tenantId, toMemberId, batchId, scope, t, fromMemberId]);
+  }, [tenantId, toMemberId, batchId, scope, t, fromMemberId, netPair]);
 
   const handleConfirm = async (amount: number) => {
     if (!qrResponse || amount <= 0) return;

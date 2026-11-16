@@ -708,3 +708,49 @@ async def test_unrelated_member_cannot_create_settlement_for_others(
     )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_net_settlement_request_collapses_both_directions(
+    async_client: AsyncClient, db_session: AsyncSession
+):
+    """A 60k receivable and a 20k payable produce one 40k QR, not two."""
+    user_a = await _create_user(db_session, "net-a@example.com", "Alice")
+    tenant, member_a = await _create_tenant_and_member(db_session, user_a)
+    member_b = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, name="Bob", role="member"
+    )
+    db_session.add(member_b)
+    await db_session.flush()
+
+    await _create_pending_transfer(
+        db_session, tenant.id, member_b.id, member_a.id, 60_000
+    )
+    await _create_pending_transfer(
+        db_session, tenant.id, member_a.id, member_b.id, 20_000
+    )
+    await db_session.commit()
+
+    payload = {
+        "to_member_id": str(member_a.id),
+        "from_member_id": str(member_b.id),
+        "net": True,
+    }
+    response = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements",
+        headers=_auth_headers(user_a),
+        json=payload,
+    )
+    assert response.status_code == 200
+    batch = response.json()["batch"]
+    assert batch["from_member_id"] == str(member_b.id)
+    assert batch["to_member_id"] == str(member_a.id)
+    assert batch["total_amount"] == 40_000
+
+    again = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements",
+        headers=_auth_headers(user_a),
+        json=payload,
+    )
+    assert again.status_code == 200
+    assert again.json()["batch"]["id"] == batch["id"]

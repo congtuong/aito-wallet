@@ -54,6 +54,8 @@ export interface SettlementCreateRequest {
   to_member_id: string
   bank_config_id?: string | null
   from_member_id?: string | null
+  /** Net both directions before creating the batch. */
+  net?: boolean
 }
 
 export type SettlementScope = 'participant' | 'tenant'

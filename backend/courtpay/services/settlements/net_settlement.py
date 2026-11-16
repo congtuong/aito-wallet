@@ -42,6 +42,27 @@ class SettlementNetMixin:
 
         await lock_pair(self.session, tenant_id, from_member_id, to_member_id)
 
+        existing = await self._find_pending_batch(
+            tenant_id, from_member_id, to_member_id
+        )
+        if existing is not None:
+            linked = list(existing.transfers)
+            already_netted = (
+                existing.total_amount == net_amount
+                and len(linked) == 1
+                and linked[0].source == "net_settlement"
+            )
+            if already_netted:
+                return existing
+            if existing.paid_amount or any(t.paid_amount for t in linked):
+                raise ValueError(
+                    "A pending settlement with payments already exists; "
+                    "finish or cancel it first"
+                )
+            # The pre-netting batch is stale; replace it with the net one.
+            existing.status = "cancelled"
+            await self.session.flush()
+
         # 1. Find all original pending/progressing/partially_paid transfers between the pair (both directions)
         stmt = select(Transfer).where(
             Transfer.tenant_id == tenant_id,

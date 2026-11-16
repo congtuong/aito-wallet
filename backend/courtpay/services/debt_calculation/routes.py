@@ -144,33 +144,73 @@ async def get_or_create_settlement(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Get or create a settlement batch (idempotent) and generate QR."""
+    """Get or create a settlement batch (idempotent) and generate QR.
+
+    ``net=true`` collapses both directions between the pair first: if B owes
+    A 60k and A owes B 20k, the QR is for B -> A 40k, not either gross side.
+    """
     service = SettlementService(db, queue=ArqQueue())
 
-    from_member_id = current_member.id
-    if data.from_member_id and data.from_member_id != current_member.id:
-        # A payer settles their own debt. A payee may also generate the QR
-        # for the person who owes them, so a creditor can show it without
-        # an admin. Anyone else needs admin rights.
-        is_admin = is_staff(current_member.role)
-        is_payee = data.to_member_id == current_member.id
-        if not is_admin and not is_payee:
+    if data.net:
+        net_debts = await DebtCalculationService(db).get_pairwise_net_debts(tenant_id)
+        pair = next(
+            (
+                debt
+                for debt in net_debts
+                if {debt.from_member_id, debt.to_member_id}
+                == {data.from_member_id or current_member.id, data.to_member_id}
+            ),
+            None,
+        )
+        if pair is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No net debt between these members",
+            )
+        if current_member.id not in (
+            pair.from_member_id,
+            pair.to_member_id,
+        ) and not is_staff(current_member.role):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only admins can create settlements for another member",
+                detail="Only the pair's members or an admin can settle this debt",
             )
-        from_member_id = data.from_member_id
+        try:
+            batch = await service.create_net_settlement(
+                tenant_id=tenant_id,
+                from_member_id=pair.from_member_id,
+                to_member_id=pair.to_member_id,
+                net_amount=pair.net_amount,
+                created_by=current_member.id,
+                bank_config_id=data.bank_config_id,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    else:
+        from_member_id = current_member.id
+        if data.from_member_id and data.from_member_id != current_member.id:
+            # A payer settles their own debt. A payee may also generate the QR
+            # for the person who owes them, so a creditor can show it without
+            # an admin. Anyone else needs admin rights.
+            is_admin = is_staff(current_member.role)
+            is_payee = data.to_member_id == current_member.id
+            if not is_admin and not is_payee:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only admins can create settlements for another member",
+                )
+            from_member_id = data.from_member_id
 
-    try:
-        batch = await service.get_or_create_batch(
-            tenant_id=tenant_id,
-            from_member_id=from_member_id,
-            to_member_id=data.to_member_id,
-            created_by=current_member.id,
-            bank_config_id=data.bank_config_id,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        try:
+            batch = await service.get_or_create_batch(
+                tenant_id=tenant_id,
+                from_member_id=from_member_id,
+                to_member_id=data.to_member_id,
+                created_by=current_member.id,
+                bank_config_id=data.bank_config_id,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
     qr_payload, bank_details = await service.generate_qr(batch)
     return SettlementQrResponse(

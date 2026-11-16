@@ -9,6 +9,8 @@ class SettlementCreateRequest(BaseModel):
     to_member_id: uuid.UUID
     bank_config_id: uuid.UUID | None = None
     from_member_id: uuid.UUID | None = None  # admin only
+    # Net both directions between the pair before creating the batch.
+    net: bool = False
 
 
 class SettlementConfirmRequest(BaseModel):

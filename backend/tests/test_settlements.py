@@ -528,6 +528,32 @@ async def test_apply_payment_partial_completes_transfers_fifo(db_session):
     assert t_b.status == "completed"
     assert t_c.status == "pending"
 
+    # The debtor is told what closed — and that 50k is still owed. The
+    # "nothing left to do" reassurance must not appear while FIFO left a
+    # transfer open.
+    from courtpay.models.notification import Notification
+    from courtpay.services.notifications.dispatchers import NotificationContent
+
+    rows = list(
+        (
+            await db_session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == tenant_id,
+                    Notification.member_id == debtor.id,
+                    Notification.type == "settlement_confirmed",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    content = NotificationContent.from_notification(rows[0])
+    assert content.remaining_amount == 50_000
+    notes = content.notes()
+    assert any("còn 50,000 VND" in note for note in notes)
+    assert not any("không cần làm gì thêm" in note for note in notes)
+
 
 @pytest.mark.asyncio
 async def test_apply_payment_full_completes_all(db_session):

@@ -29,7 +29,14 @@ bank details behind a settlement, and the read queries — over a shared
 
 - `SettlementFifoMixin`
   - `apply_payment(...)` — apply a payment to a settlement in FIFO order; an overpayment leaves a credit behind.
+- `_settlement_paid_message` — the debtor-facing message for a payment that closed at least one transfer.
 - `_open_transfers` — the same pending/progressing/partially-paid filter as in `batches.py`.
+
+`apply_payment` enqueues one `settlement_confirmed` notification to the debtor
+(`from_member_id`) whenever the payment closes at least one transfer — this is
+the path a bank webhook takes, so without it a debt settled from a real
+receipt told nobody. A payment that only moves a transfer to `partially_paid`
+sends nothing.
 
 ### `net_settlement.py`
 
@@ -91,7 +98,9 @@ bank details behind a settlement, and the read queries — over a shared
 - Database reads and writes on `settlement_batches`, `transfers`,
   `bank_configs` and member `balance` columns.
 - Enqueues the settlement-confirmed notification through the outbox
-  (`../notifications/EGM.md`).
+  (`../notifications/EGM.md`): `complete_batch` on a full payment, and
+  `apply_payment` whenever it closes at least one transfer (webhook, manual
+  cash entry, creditor confirmation).
 - The QR is produced locally as an EMV string — no outbound network call.
 
 ## Verification

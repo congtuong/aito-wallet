@@ -19,6 +19,27 @@ def _open_transfers(transfers) -> list[Transfer]:
     ]
 
 
+def _settlement_paid_message(
+    amount: int,
+    completed_count: int,
+    remaining_amount: int,
+) -> str:
+    """Tell a debtor what a received payment closed, and what is left.
+
+    The amount is the money that actually arrived, which can exceed the
+    transfers it closed (the excess becomes a credit) or cover only part of
+    the next one — so the remaining figure is stated explicitly rather than
+    implying the whole settlement is done.
+    """
+    settled = (
+        f"Đã ghi nhận thanh toán {amount:,} VND — "
+        f"{completed_count} khoản nợ đã tất toán"
+    )
+    if remaining_amount > 0:
+        return f"{settled}, còn {remaining_amount:,} VND."
+    return f"{settled}."
+
+
 class SettlementFifoMixin:
     """Applying a payment to a settlement."""
 
@@ -150,6 +171,30 @@ class SettlementFifoMixin:
         await self._log_payment_applied(
             batch, amount, len(completed_transfer_ids), remaining_to_apply
         )
+
+        # A transfer that has just been paid off is news to its debtor. The
+        # bank receipt (webhook) or the creditor's confirmation closed it
+        # inside this call, and nothing else in the flow tells the payer it
+        # is done — ``complete_batch``'s notification is on a branch the
+        # webhook never takes.
+        if completed_transfer_ids:
+            await self._notify(
+                tenant_id=batch.tenant_id,
+                member_id=batch.from_member_id,
+                type="settlement_confirmed",
+                title="Tất toán thành công",
+                message=_settlement_paid_message(
+                    amount,
+                    len(completed_transfer_ids),
+                    batch.total_amount,
+                ),
+                metadata={
+                    "batch_id": str(batch.id),
+                    "amount": amount,
+                    "transfer_count": len(completed_transfer_ids),
+                    "remaining_amount": batch.total_amount,
+                },
+            )
 
         await self.session.refresh(batch)
         return batch

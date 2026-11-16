@@ -87,6 +87,140 @@ class TestPaymentService:
         assert webhook.matched_transfer_id == transfer.id
         assert webhook.tenant_id == tenant.id
 
+    async def test_process_webhook_completing_transfer_notifies_debtor(
+        self,
+        db_session,
+        user,
+        tenant,
+        member,
+        receive_member,
+    ):
+        """A webhook that pays a transfer off must tell the debtor it settled.
+
+        The webhook path applies the payment through ``apply_payment``, which
+        never reaches ``complete_batch``'s notification branch: without an
+        explicit enqueue here the payer's transfer silently flips to
+        ``completed`` and nobody is told.
+        """
+        from courtpay.models.notification import Notification
+        from courtpay.services.transfers.service import TransferService
+
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=member.id,
+            to_id=receive_member.id,
+            amount=100000,
+            description="Test transfer",
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+
+        payload = {
+            "transferAmount": 100000,
+            "content": f"BM{transfer.id.hex.upper()}",
+            "id": "txn_settle_notify",
+            "transferType": "in",
+            "description": "Payment",
+        }
+        webhook = await service.process_webhook(
+            user.id,
+            "sepay",
+            payload,
+            auth_header=f"Apikey {user.webhook_secret}",
+        )
+
+        assert webhook.status == "matched"
+        await db_session.refresh(transfer)
+        assert transfer.status == "completed"
+
+        rows = list(
+            (
+                await db_session.execute(
+                    select(Notification).where(
+                        Notification.tenant_id == tenant.id,
+                        Notification.member_id == member.id,
+                        Notification.type == "settlement_confirmed",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(rows) == 1
+        notification = rows[0]
+        assert notification.notif_metadata["amount"] == 100000
+        assert notification.notif_metadata["remaining_amount"] == 0
+        assert "100,000" in notification.message
+
+        from courtpay.services.notifications.dispatchers import NotificationContent
+
+        content = NotificationContent.from_notification(notification)
+        assert any("không cần làm gì thêm" in note for note in content.notes())
+
+    async def test_process_webhook_partial_payment_stays_silent(
+        self,
+        db_session,
+        user,
+        tenant,
+        member,
+        receive_member,
+    ):
+        """An installment that closes nothing is not a "settled" message."""
+        from courtpay.models.notification import Notification
+        from courtpay.services.transfers.service import TransferService
+
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=member.id,
+            to_id=receive_member.id,
+            amount=100000,
+            description="Test transfer",
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+
+        payload = {
+            "transferAmount": 40000,
+            "content": f"BM{transfer.id.hex.upper()}",
+            "id": "txn_partial_silent",
+            "transferType": "in",
+            "description": "Payment",
+        }
+        webhook = await service.process_webhook(
+            user.id,
+            "sepay",
+            payload,
+            auth_header=f"Apikey {user.webhook_secret}",
+        )
+
+        assert webhook.status == "matched"
+        await db_session.refresh(transfer)
+        assert transfer.status == "partially_paid"
+        assert transfer.paid_amount == 40000
+
+        rows = list(
+            (
+                await db_session.execute(
+                    select(Notification).where(
+                        Notification.tenant_id == tenant.id,
+                        Notification.member_id == member.id,
+                        Notification.type == "settlement_confirmed",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert rows == []
+
     async def test_process_webhook_duplicate_transaction_ignored(
         self,
         db_session,

@@ -115,6 +115,7 @@ class NotificationContent:
     amount_label: str
     kind: str = ""
     total_amount: int | None = None
+    remaining_amount: int | None = None
     counterparty: str | None = None
     required_approvals: int | None = None
     participant_count: int | None = None
@@ -147,6 +148,7 @@ class NotificationContent:
             amount_label=amount_label,
             kind=notification.type,
             total_amount=_int_or_none(metadata.get("total_amount")),
+            remaining_amount=_int_or_none(metadata.get("remaining_amount")),
             counterparty=_content_counterparty(notification.type, metadata),
             required_approvals=_int_or_none(metadata.get("required_approvals")),
             participant_count=_int_or_none(metadata.get("participant_count")),
@@ -279,12 +281,27 @@ def _settlement_notes(content: NotificationContent) -> list[str]:
     return notes
 
 
+def _settlement_confirmed_notes(content: NotificationContent) -> list[str]:
+    # FIFO can close some transfers while the batch still owes money: the
+    # "nothing left to do" line is only true when the remainder is zero.
+    if content.remaining_amount:
+        return [
+            f"Lần tất toán này chưa xong: còn {content.remaining_amount:,} VND — "
+            "mở CourtPay để thanh toán phần còn lại."
+        ]
+    return [
+        "Khoản nợ trong lần tất toán này đã được ghi nhận thanh toán. "
+        "Bạn không cần làm gì thêm."
+    ]
+
+
 _NOTE_BUILDERS = {
     "cash_out_approval": _approval_notes,
     "cash_out_closed": _closed_notes,
     "transfer_approval": _transfer_notes,
     "transfer_topup_submitted": _transfer_notes,
     "settlement_created": _settlement_notes,
+    "settlement_confirmed": _settlement_confirmed_notes,
 }
 
 
@@ -331,6 +348,7 @@ _CTA_LABELS = {
     "cash_out_approval": "Mở CourtPay để xác nhận",
     "transfer_approval": "Mở CourtPay để xác nhận",
     "settlement_created": "Mở CourtPay để xác nhận",
+    "settlement_confirmed": "Mở CourtPay để xem",
     "cash_out_closed": "Mở CourtPay để thanh toán",
     "default": "Thanh toán ngay",
 }
@@ -342,6 +360,7 @@ _AMOUNT_LABELS = {
     "cash_out_closed": "Số tiền cần thanh toán",
     "transfer_approval": "Số tiền cần xác nhận",
     "settlement_created": "Số tiền tất toán",
+    "settlement_confirmed": "Số tiền đã tất toán",
 }
 
 #: Who the counterparty is, per type.

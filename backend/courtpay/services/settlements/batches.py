@@ -73,6 +73,8 @@ class SettlementBatchesMixin:
         to_member_id: uuid.UUID,
         created_by: uuid.UUID,
         bank_config_id: uuid.UUID | None = None,
+        *,
+        notify: bool = True,
     ) -> SettlementBatch:
         """Get or create/update a pending settlement batch for a debt pair.
 
@@ -80,6 +82,11 @@ class SettlementBatchesMixin:
         - Existing batch: add new transfers, unlink completed ones, recalculate totals
         - No batch: create new
         - No debts: raise ValueError
+
+        ``notify=False`` is for mechanical callers that need a FIFO container
+        but not the creditor's "settlement created" request — a webhook that
+        creates the batch is about to pay it, so asking the creditor to
+        confirm receipt would be a request for a debt already settled.
         """
         # Snapshot current debts
         current_transfers = await self._get_pending_transfers(
@@ -109,6 +116,7 @@ class SettlementBatchesMixin:
             bank_config_id=bank_config_id,
             current_transfers=current_transfers,
             current_total=current_total,
+            notify=notify,
         )
 
     async def reconcile_pending_batch(
@@ -199,6 +207,8 @@ class SettlementBatchesMixin:
         bank_config_id: uuid.UUID | None,
         current_transfers: list[Transfer],
         current_total: int,
+        *,
+        notify: bool = True,
     ) -> SettlementBatch:
         """Create a pending batch, link its transfers and notify the creditor."""
         if bank_config_id is not None:
@@ -253,8 +263,10 @@ class SettlementBatchesMixin:
             {"amount": current_total, "transfers": len(current_transfers)},
         )
 
-        # Notify creditor that a settlement was created
-        await self._notify_batch_created(batch, tenant_id, to_member_id)
+        # Notify creditor that a settlement was created — unless the caller
+        # created it only to apply a payment it already holds.
+        if notify:
+            await self._notify_batch_created(batch, tenant_id, to_member_id)
 
         return batch
 

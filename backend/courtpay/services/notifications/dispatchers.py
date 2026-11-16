@@ -194,7 +194,9 @@ class NotificationContent:
 
     def _settlement_details(self) -> list[tuple[str, str]]:
         pairs: list[tuple[str, str]] = []
-        if self.transfer_count is not None:
+        # A partial installment closes no transfer; "0 khoản" is noise, and
+        # the message already says what arrived and what is left.
+        if self.transfer_count:
             pairs.append(("Số khoản nợ", f"{self.transfer_count} khoản"))
         if self.transfer_content:
             pairs.append(("Nội dung chuyển khoản", self.transfer_content))
@@ -295,6 +297,20 @@ def _settlement_confirmed_notes(content: NotificationContent) -> list[str]:
     ]
 
 
+def _settlement_received_notes(content: NotificationContent) -> list[str]:
+    # The receiver collects the rest, so the debtor's "pay the remainder"
+    # wording would point the wrong person at the wrong action.
+    if content.remaining_amount:
+        return [
+            f"Còn {content.remaining_amount:,} VND chưa thanh toán trong lần "
+            "tất toán này — chưa cần xác nhận gì thêm."
+        ]
+    return [
+        "Khoản nợ trong lần tất toán này đã được ghi nhận thanh toán. "
+        "Không cần xác nhận thêm."
+    ]
+
+
 _NOTE_BUILDERS = {
     "cash_out_approval": _approval_notes,
     "cash_out_closed": _closed_notes,
@@ -302,6 +318,7 @@ _NOTE_BUILDERS = {
     "transfer_topup_submitted": _transfer_notes,
     "settlement_created": _settlement_notes,
     "settlement_confirmed": _settlement_confirmed_notes,
+    "settlement_received": _settlement_received_notes,
 }
 
 
@@ -349,6 +366,7 @@ _CTA_LABELS = {
     "transfer_approval": "Mở CourtPay để xác nhận",
     "settlement_created": "Mở CourtPay để xác nhận",
     "settlement_confirmed": "Mở CourtPay để xem",
+    "settlement_received": "Mở CourtPay để xem",
     "cash_out_closed": "Mở CourtPay để thanh toán",
     "default": "Thanh toán ngay",
 }
@@ -361,6 +379,7 @@ _AMOUNT_LABELS = {
     "transfer_approval": "Số tiền cần xác nhận",
     "settlement_created": "Số tiền tất toán",
     "settlement_confirmed": "Số tiền đã tất toán",
+    "settlement_received": "Số tiền đã nhận",
 }
 
 #: Who the counterparty is, per type.
@@ -369,6 +388,7 @@ _COUNTERPARTY_LABELS = {
     "cash_out_closed": "Người nhận tiền",
     "transfer_approval": "Người gửi",
     "settlement_created": "Người tất toán",
+    "settlement_received": "Người chuyển",
 }
 
 

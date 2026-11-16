@@ -128,6 +128,7 @@ class PaymentWebhooksMixin:
                 self.db,
                 settlement_batch.id,
                 amount=amount,
+                origin="webhook",
             )
             webhook.status = "matched"
             await self.db.flush()
@@ -152,11 +153,13 @@ class PaymentWebhooksMixin:
             from_member_id=transfer.from_member_id,
             to_member_id=transfer.to_member_id,
             created_by=transfer.from_member_id,
+            notify=False,
         )
         await settlements_port.apply_payment(
             self.db,
             batch.id,
             amount=amount,
+            origin="webhook",
         )
         webhook.status = "matched"
         webhook.matched_transfer_id = transfer.id

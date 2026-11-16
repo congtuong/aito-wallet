@@ -554,6 +554,25 @@ async def test_apply_payment_partial_completes_transfers_fifo(db_session):
     assert any("còn 50,000 VND" in note for note in notes)
     assert not any("không cần làm gì thêm" in note for note in notes)
 
+    # The creditor hears money arrived, from whom, and that 50k is outstanding.
+    received = list(
+        (
+            await db_session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == tenant_id,
+                    Notification.member_id == creditor.id,
+                    Notification.type == "settlement_received",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(received) == 1
+    assert received[0].notif_metadata["remaining_amount"] == 50_000
+    assert "từ Debtor" in received[0].message
+    assert "còn 50,000 VND" in received[0].message
+
 
 @pytest.mark.asyncio
 async def test_apply_payment_full_completes_all(db_session):

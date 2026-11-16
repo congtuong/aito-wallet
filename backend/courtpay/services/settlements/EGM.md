@@ -17,7 +17,7 @@ bank details behind a settlement, and the read queries — over a shared
 ### `batches.py`
 
 - `SettlementBatchesMixin`
-  - `get_or_create_batch(...)` — idempotent batch creation for a member pair.
+  - `get_or_create_batch(...)` — idempotent batch creation for a member pair. `notify=False` skips the creditor's "settlement created" request for mechanical callers (a webhook that is about to pay the batch).
   - `cancel_batch(...)` — cancel a pending batch.
   - `complete_batch(...)` — complete a batch.
 - `_settlement_confirmed_message` — build the settlement-confirmed notification message.
@@ -29,14 +29,16 @@ bank details behind a settlement, and the read queries — over a shared
 
 - `SettlementFifoMixin`
   - `apply_payment(...)` — apply a payment to a settlement in FIFO order; an overpayment leaves a credit behind.
-- `_settlement_paid_message` — the debtor-facing message for a payment that closed at least one transfer.
+- `_payer_message` / `_payee_message` — the two sides' copy for a payment event.
 - `_open_transfers` — the same pending/progressing/partially-paid filter as in `batches.py`.
 
-`apply_payment` enqueues one `settlement_confirmed` notification to the debtor
-(`from_member_id`) whenever the payment closes at least one transfer — this is
-the path a bank webhook takes, so without it a debt settled from a real
-receipt told nobody. A payment that only moves a transfer to `partially_paid`
-sends nothing.
+`apply_payment` enqueues one notification per side for **every** applied
+payment, partial installments included: `settlement_confirmed` to the debtor
+(`from_member_id`, what closed and what is left) and `settlement_received` to
+the creditor (`to_member_id`, money arrived, from whom). `origin` (`webhook`,
+`cash`, `app`) only changes the copy — the creditor's message names a bank
+transfer so an automatic settlement is visibly a webhook, not a phantom
+ledger move.
 
 ### `net_settlement.py`
 
@@ -97,10 +99,9 @@ sends nothing.
 
 - Database reads and writes on `settlement_batches`, `transfers`,
   `bank_configs` and member `balance` columns.
-- Enqueues the settlement-confirmed notification through the outbox
-  (`../notifications/EGM.md`): `complete_batch` on a full payment, and
-  `apply_payment` whenever it closes at least one transfer (webhook, manual
-  cash entry, creditor confirmation).
+- Enqueues notifications through the outbox (`../notifications/EGM.md`):
+  `complete_batch` sends the debtor's confirmed copy, and `apply_payment`
+  sends one row to each side on every payment (partial included).
 - The QR is produced locally as an EMV string — no outbound network call.
 
 ## Verification

@@ -32,6 +32,7 @@ async def get_or_create_batch(
     from_member_id: uuid.UUID,
     to_member_id: uuid.UUID,
     created_by: uuid.UUID | None = None,
+    notify: bool = True,
 ) -> Any:
     """The settlement batch of one member pair."""
     service = new_settlement_service(session)
@@ -40,6 +41,7 @@ async def get_or_create_batch(
         from_member_id=from_member_id,
         to_member_id=to_member_id,
         created_by=created_by,
+        notify=notify,
     )
 
 
@@ -64,10 +66,11 @@ async def apply_payment(
     batch_id: uuid.UUID,
     *,
     amount: int,
+    origin: str = "app",
 ) -> Any:
     """Apply a payment to a settlement batch."""
     service = new_settlement_service(session)
-    return await service.apply_payment(batch_id, amount)
+    return await service.apply_payment(batch_id, amount, origin=origin)
 
 
 async def confirm_receipt(

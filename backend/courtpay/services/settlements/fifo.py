@@ -6,7 +6,9 @@ overpayment leaves behind.
 
 import uuid
 from datetime import datetime
+from sqlalchemy import select
 from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
+from courtpay.models.tenant_member import TenantMember
 from courtpay.shared.time import now_utc
 from courtpay.models.transfer import Transfer
 from courtpay.shared.activity import log_activity
@@ -19,25 +21,51 @@ def _open_transfers(transfers) -> list[Transfer]:
     ]
 
 
-def _settlement_paid_message(
+#: How the money arrived, as the receiver should read it. The webhook case
+#: says so explicitly: a creditor who never saw the member claim a transfer
+#: needs to know the ledger moved because a bank receipt arrived.
+_ORIGIN_PHRASES = {
+    "webhook": " qua chuyển khoản ngân hàng",
+    "cash": " bằng tiền mặt",
+}
+
+
+def _payment_parts(completed_count: int, remaining_amount: int) -> str:
+    """What the payment closed and what is still owed, for one message."""
+    parts = []
+    if completed_count:
+        parts.append(f"{completed_count} khoản nợ đã tất toán")
+    if remaining_amount > 0:
+        parts.append(f"còn {remaining_amount:,} VND")
+    return ", ".join(parts) or "đã ghi nhận"
+
+
+def _payer_message(
     amount: int,
     completed_count: int,
     remaining_amount: int,
+    origin: str,
 ) -> str:
-    """Tell a debtor what a received payment closed, and what is left.
-
-    The amount is the money that actually arrived, which can exceed the
-    transfers it closed (the excess becomes a credit) or cover only part of
-    the next one — so the remaining figure is stated explicitly rather than
-    implying the whole settlement is done.
-    """
-    settled = (
-        f"Đã ghi nhận thanh toán {amount:,} VND — "
-        f"{completed_count} khoản nợ đã tất toán"
+    """The debtor's copy: money recorded, what it closed, what is left."""
+    return (
+        f"Đã ghi nhận thanh toán {amount:,} VND{_ORIGIN_PHRASES.get(origin, '')} — "
+        f"{_payment_parts(completed_count, remaining_amount)}."
     )
-    if remaining_amount > 0:
-        return f"{settled}, còn {remaining_amount:,} VND."
-    return f"{settled}."
+
+
+def _payee_message(
+    amount: int,
+    completed_count: int,
+    remaining_amount: int,
+    origin: str,
+    payer_name: str | None,
+) -> str:
+    """The creditor's copy: money arrived, from whom, and what it closed."""
+    sender = f" từ {payer_name}" if payer_name else ""
+    return (
+        f"Đã nhận {amount:,} VND{sender}{_ORIGIN_PHRASES.get(origin, '')} — "
+        f"{_payment_parts(completed_count, remaining_amount)}."
+    )
 
 
 class SettlementFifoMixin:
@@ -103,6 +131,7 @@ class SettlementFifoMixin:
         amount: int,
         *,
         caps_to_outstanding: bool = False,
+        origin: str = "app",
     ) -> SettlementBatch:
         """Apply a payment to a settlement batch using FIFO transfer completion.
 
@@ -114,6 +143,9 @@ class SettlementFifoMixin:
         amount may not exceed what is still owed, because a surplus would
         manufacture credit from an assertion rather than a receipt.
         Bank webhooks keep the default (a real overpayment is possible).
+
+        ``origin`` says how the money arrived (``webhook``, ``cash``,
+        ``app``); it only changes the copy both sides read.
 
         Args:
             batch_id: The settlement batch ID
@@ -172,32 +204,72 @@ class SettlementFifoMixin:
             batch, amount, len(completed_transfer_ids), remaining_to_apply
         )
 
-        # A transfer that has just been paid off is news to its debtor. The
-        # bank receipt (webhook) or the creditor's confirmation closed it
-        # inside this call, and nothing else in the flow tells the payer it
-        # is done — ``complete_batch``'s notification is on a branch the
-        # webhook never takes.
-        if completed_transfer_ids:
-            await self._notify(
-                tenant_id=batch.tenant_id,
-                member_id=batch.from_member_id,
-                type="settlement_confirmed",
-                title="Tất toán thành công",
-                message=_settlement_paid_message(
-                    amount,
-                    len(completed_transfer_ids),
-                    batch.total_amount,
-                ),
-                metadata={
-                    "batch_id": str(batch.id),
-                    "amount": amount,
-                    "transfer_count": len(completed_transfer_ids),
-                    "remaining_amount": batch.total_amount,
-                },
-            )
+        # Both sides hear about every applied payment, partial ones included:
+        # the debtor learns what closed, and the creditor learns that money
+        # actually arrived. Without the creditor's copy a bank webhook moves
+        # the ledger invisibly — nobody can tell it ran.
+        await self._notify_payment_applied(
+            batch, amount, len(completed_transfer_ids), origin
+        )
 
         await self.session.refresh(batch)
         return batch
+
+    async def _notify_payment_applied(
+        self,
+        batch: SettlementBatch,
+        amount: int,
+        completed_count: int,
+        origin: str,
+    ) -> None:
+        """Enqueue the payer's and the payee's copy of one payment event."""
+        names = await self._pair_member_names(batch)
+        remaining_amount = batch.total_amount
+        metadata = {
+            "batch_id": str(batch.id),
+            "amount": amount,
+            "transfer_count": completed_count,
+            "remaining_amount": remaining_amount,
+            "origin": origin,
+        }
+        await self._notify(
+            tenant_id=batch.tenant_id,
+            member_id=batch.from_member_id,
+            type="settlement_confirmed",
+            title="Đã ghi nhận thanh toán",
+            message=_payer_message(amount, completed_count, remaining_amount, origin),
+            metadata=dict(metadata),
+        )
+        payer_name = names.get(batch.from_member_id)
+        payee_metadata = dict(metadata)
+        if payer_name:
+            payee_metadata["payer_name"] = payer_name
+        await self._notify(
+            tenant_id=batch.tenant_id,
+            member_id=batch.to_member_id,
+            type="settlement_received",
+            title="Đã nhận thanh toán",
+            message=_payee_message(
+                amount, completed_count, remaining_amount, origin, payer_name
+            ),
+            metadata=payee_metadata,
+        )
+
+    async def _pair_member_names(self, batch: SettlementBatch) -> dict[uuid.UUID, str]:
+        """Resolve both names in one query.
+
+        Reading ``batch.from_member`` directly would lazy-load in async
+        context; the copy needs the payer's name, so one row pair is cheaper
+        than relying on whichever eager loader the caller happened to use.
+        """
+        rows = (
+            await self.session.execute(
+                select(TenantMember.id, TenantMember.name).where(
+                    TenantMember.id.in_((batch.from_member_id, batch.to_member_id))
+                )
+            )
+        ).all()
+        return {row[0]: row[1] for row in rows}
 
     def _create_overpayment_credit(
         self,

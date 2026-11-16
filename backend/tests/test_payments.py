@@ -87,7 +87,7 @@ class TestPaymentService:
         assert webhook.matched_transfer_id == transfer.id
         assert webhook.tenant_id == tenant.id
 
-    async def test_process_webhook_completing_transfer_notifies_debtor(
+    async def test_process_webhook_completion_notifies_both_sides(
         self,
         db_session,
         user,
@@ -95,14 +95,15 @@ class TestPaymentService:
         member,
         receive_member,
     ):
-        """A webhook that pays a transfer off must tell the debtor it settled.
+        """Settling a transfer tells the payer what closed and the creditor money arrived.
 
-        The webhook path applies the payment through ``apply_payment``, which
-        never reaches ``complete_batch``'s notification branch: without an
-        explicit enqueue here the payer's transfer silently flips to
-        ``completed`` and nobody is told.
+        The webhook applies the payment through ``apply_payment``, which never
+        reaches ``complete_batch``'s notification branch. Without both copies a
+        bank receipt moves the ledger invisibly: the debtor cannot tell the
+        debt is closed and the creditor cannot tell the webhook ran.
         """
         from courtpay.models.notification import Notification
+        from courtpay.services.notifications.dispatchers import NotificationContent
         from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
@@ -137,31 +138,39 @@ class TestPaymentService:
         await db_session.refresh(transfer)
         assert transfer.status == "completed"
 
-        rows = list(
-            (
-                await db_session.execute(
-                    select(Notification).where(
-                        Notification.tenant_id == tenant.id,
-                        Notification.member_id == member.id,
-                        Notification.type == "settlement_confirmed",
+        async def _rows(member_id, notif_type):
+            return list(
+                (
+                    await db_session.execute(
+                        select(Notification).where(
+                            Notification.tenant_id == tenant.id,
+                            Notification.member_id == member_id,
+                            Notification.type == notif_type,
+                        )
                     )
                 )
+                .scalars()
+                .all()
             )
-            .scalars()
-            .all()
-        )
-        assert len(rows) == 1
-        notification = rows[0]
-        assert notification.notif_metadata["amount"] == 100000
-        assert notification.notif_metadata["remaining_amount"] == 0
-        assert "100,000" in notification.message
 
-        from courtpay.services.notifications.dispatchers import NotificationContent
+        payer_rows = await _rows(member.id, "settlement_confirmed")
+        assert len(payer_rows) == 1
+        payer_copy = payer_rows[0]
+        assert payer_copy.notif_metadata["amount"] == 100000
+        assert payer_copy.notif_metadata["remaining_amount"] == 0
+        assert "qua chuyển khoản ngân hàng" in payer_copy.message
+        payer_content = NotificationContent.from_notification(payer_copy)
+        assert any("không cần làm gì thêm" in note for note in payer_content.notes())
 
-        content = NotificationContent.from_notification(notification)
-        assert any("không cần làm gì thêm" in note for note in content.notes())
+        payee_rows = await _rows(receive_member.id, "settlement_received")
+        assert len(payee_rows) == 1
+        payee_copy = payee_rows[0]
+        assert payee_copy.notif_metadata["amount"] == 100000
+        assert payee_copy.notif_metadata["payer_name"] == "Test Member"
+        assert "từ Test Member" in payee_copy.message
+        assert "qua chuyển khoản ngân hàng" in payee_copy.message
 
-    async def test_process_webhook_partial_payment_stays_silent(
+    async def test_process_webhook_partial_payment_notifies_both_with_remaining(
         self,
         db_session,
         user,
@@ -169,8 +178,9 @@ class TestPaymentService:
         member,
         receive_member,
     ):
-        """An installment that closes nothing is not a "settled" message."""
+        """An installment closes nothing, yet both sides still hear about it."""
         from courtpay.models.notification import Notification
+        from courtpay.services.notifications.dispatchers import NotificationContent
         from courtpay.services.transfers.service import TransferService
 
         parser = SePayParser()
@@ -190,7 +200,7 @@ class TestPaymentService:
         payload = {
             "transferAmount": 40000,
             "content": f"BM{transfer.id.hex.upper()}",
-            "id": "txn_partial_silent",
+            "id": "txn_partial_notify",
             "transferType": "in",
             "description": "Payment",
         }
@@ -206,20 +216,136 @@ class TestPaymentService:
         assert transfer.status == "partially_paid"
         assert transfer.paid_amount == 40000
 
-        rows = list(
+        async def _one(member_id, notif_type):
+            rows = list(
+                (
+                    await db_session.execute(
+                        select(Notification).where(
+                            Notification.tenant_id == tenant.id,
+                            Notification.member_id == member_id,
+                            Notification.type == notif_type,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(rows) == 1
+            return rows[0]
+
+        payer_copy = await _one(member.id, "settlement_confirmed")
+        assert payer_copy.notif_metadata["remaining_amount"] == 60000
+        assert "còn 60,000 VND" in payer_copy.message
+        assert not any(
+            "không cần làm gì thêm" in note
+            for note in NotificationContent.from_notification(payer_copy).notes()
+        )
+
+        payee_copy = await _one(receive_member.id, "settlement_received")
+        assert payee_copy.notif_metadata["remaining_amount"] == 60000
+        assert "còn 60,000 VND" in payee_copy.message
+        payee_notes = NotificationContent.from_notification(payee_copy).notes()
+        assert any("60,000 VND chưa thanh toán" in note for note in payee_notes)
+        assert not any("thanh toán phần còn lại" in note for note in payee_notes)
+        assert not any("không cần làm gì thêm" in note for note in payee_notes)
+
+    async def test_webhook_created_batch_does_not_ask_creditor_to_confirm(
+        self,
+        db_session,
+        user,
+        tenant,
+        member,
+        receive_member,
+    ):
+        """A batch the webhook creates is paid immediately, so ask nothing.
+
+        ``cancel_batch`` leaves the debt open by design, so the next webhook
+        has to build a batch through ``get_or_create_batch``. That creation
+        used to enqueue "Yêu cầu tất toán mới" with an actionable confirm
+        button for a batch paid in the same call — and pressing it fails
+        against a non-pending batch.
+        """
+        from courtpay.models.notification import Notification
+        from courtpay.models.settlement import SettlementBatch
+        from courtpay.services.settlements.service import SettlementService
+        from courtpay.services.transfers.service import TransferService
+
+        parser = SePayParser()
+        service = PaymentService(db_session, parser)
+
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=member.id,
+            to_id=receive_member.id,
+            amount=100000,
+            description="Test transfer",
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+        batch = (
+            await db_session.execute(
+                select(SettlementBatch).where(
+                    SettlementBatch.tenant_id == tenant.id,
+                    SettlementBatch.from_member_id == member.id,
+                    SettlementBatch.to_member_id == receive_member.id,
+                    SettlementBatch.status == "pending",
+                )
+            )
+        ).scalar_one()
+        settlements = SettlementService(db_session)
+        await settlements.cancel_batch(batch.id, tenant.id, member.id)
+
+        async def _settle_requests():
+            return list(
+                (
+                    await db_session.execute(
+                        select(Notification).where(
+                            Notification.tenant_id == tenant.id,
+                            Notification.type == "settlement_created",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+
+        requests_before = len(await _settle_requests())
+
+        webhook = await service.process_webhook(
+            user.id,
+            "sepay",
+            {
+                "transferAmount": 100000,
+                "content": f"BM{transfer.id.hex.upper()}",
+                "id": "txn_after_cancel",
+                "transferType": "in",
+                "description": "Payment",
+            },
+            auth_header=f"Apikey {user.webhook_secret}",
+        )
+
+        assert webhook.status == "matched"
+        assert len(await _settle_requests()) == requests_before
+
+        received = list(
             (
                 await db_session.execute(
                     select(Notification).where(
                         Notification.tenant_id == tenant.id,
-                        Notification.member_id == member.id,
-                        Notification.type == "settlement_confirmed",
+                        Notification.member_id == receive_member.id,
+                        Notification.type == "settlement_received",
                     )
                 )
             )
             .scalars()
             .all()
         )
-        assert rows == []
+        assert len(received) == 1
+        assert (
+            await settlements._find_pending_batch(tenant.id, member.id, receive_member.id)
+            is None
+        )
 
     async def test_process_webhook_duplicate_transaction_ignored(
         self,

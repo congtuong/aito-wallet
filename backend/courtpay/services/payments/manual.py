@@ -202,5 +202,7 @@ class PaymentManualMixin:
         if first_affected_transfer is None:
             first_affected_transfer = transfers_by_creditor[creditor_id][0]
 
-        await settlements_port.apply_payment(self.db, batch.id, amount=payment_amount)
+        await settlements_port.apply_payment(
+            self.db, batch.id, amount=payment_amount, origin="cash"
+        )
         return first_affected_transfer, remaining - payment_amount

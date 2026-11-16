@@ -91,9 +91,8 @@ async def _resolve_member_bank_details(
     user = await db.get(User, to_member.user_id)
     if not user:
         return None
-    # The holder name is optional in the VietQR payload, so a profile with only
-    # bank + account number is payable; requiring the name hid the QR.
-    if not user.bank_bin or not user.bank_account_number:
+    # The API only stores complete bank configs, so all three or none.
+    if not all([user.bank_bin, user.bank_account_number, user.bank_account_name]):
         return None
     return _bank_details_payload(
         user.bank_bin,

@@ -185,17 +185,26 @@ async def test_close_notification_includes_share_qr_with_bank_config(db_session)
 
 
 @pytest.mark.asyncio
-async def test_close_qr_survives_a_missing_account_holder_name(db_session):
-    """Bank + account number alone must produce the payment QR.
+async def test_close_email_carries_the_qr_for_a_configured_payer(db_session):
+    """End to end with the real guards: profile bank -> close -> worker -> email.
 
-    The profile form lets a user save those two without the holder name, and
-    the VietQR payload emits no field for the name — requiring it dropped the
-    QR from every close email and Telegram prompt.
+    The bank fields go through ``AuthService.update_bank_account``, which rejects
+    partial values (and the profile form does the same), so this covers what a
+    real tenant can actually store. The assertion is on the serialized mail: an
+    inline image part the client can render, not just the payload in metadata.
     """
+    from unittest.mock import AsyncMock, patch
+
     from courtpay.auth.password import hash_password
-    from courtpay.services.notifications.dispatchers import NotificationContent
     from courtpay.models.tenant_member import TenantMember
     from courtpay.models.user import User
+    from courtpay.shared.repository import SQLAlchemyRepository
+    from courtpay.services.auth.service import AuthService
+    from courtpay.services.notifications.dispatchers import (
+        EmailDispatcher,
+        QR_CID,
+    )
+    from courtpay.services.notifications.worker import process_notification_outbox
 
     tenant_id = uuid.uuid4()
     paid_by = uuid.uuid4()
@@ -205,56 +214,98 @@ async def test_close_qr_survives_a_missing_account_holder_name(db_session):
         email="payer@example.com",
         password_hash=hash_password("Pass123!"),
         name="Payer",
+    )
+    debtor_user = User(
+        email="debtor@example.com",
+        password_hash=hash_password("Pass123!"),
+        name="Debtor",
+    )
+    db_session.add_all([payer_user, debtor_user])
+    await db_session.flush()
+    await AuthService(SQLAlchemyRepository(User, db_session), db_session).update_bank_account(
+        payer_user.id,
         bank_bin="970436",
         bank_account_number="1234567890",
+        bank_account_name="PAYER NAME",
     )
-    db_session.add(payer_user)
+    db_session.add_all(
+        [
+            TenantMember(
+                id=paid_by,
+                tenant_id=tenant_id,
+                user_id=payer_user.id,
+                name="Payer",
+                balance=0,
+            ),
+            TenantMember(
+                id=debtor,
+                tenant_id=tenant_id,
+                user_id=debtor_user.id,
+                name="Debtor",
+                balance=0,
+            ),
+        ]
+    )
     await db_session.flush()
-    db_session.add(
-        TenantMember(
-            id=paid_by,
+
+    sent: list = []
+    # The channel list is decided at enqueue time, so SMTP must be "enabled"
+    # while the close runs, not only while the worker drains.
+    with (
+        patch("courtpay.config.settings.EMAIL_ENABLED", True),
+        patch("courtpay.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch.object(EmailDispatcher, "_send_sync", staticmethod(sent.append)),
+        patch("courtpay.services.notifications.worker.async_session") as session_cm,
+    ):
+        session_cm.return_value.__aenter__ = AsyncMock(return_value=db_session)
+        session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
+
+        service = CashOutService(db_session)
+        cash_out = await service.create(
             tenant_id=tenant_id,
-            user_id=payer_user.id,
-            name="Payer",
-            balance=0,
+            created_by=paid_by,
+            paid_by=paid_by,
+            title="Court booking",
+            category="court",
+            line_items_data=[
+                {
+                    "description": "Court 1",
+                    "quantity": 1,
+                    "unit_price": 100000,
+                    "discount_amount": 0,
+                    "participant_ids": [paid_by, debtor],
+                }
+            ],
         )
-    )
-    await _make_member(db_session, tenant_id, debtor, "Debtor")
+        await _approve_to_close(service, cash_out)
 
-    service = CashOutService(db_session)
-    cash_out = await service.create(
-        tenant_id=tenant_id,
-        created_by=paid_by,
-        paid_by=paid_by,
-        title="Court booking",
-        category="court",
-        line_items_data=[
-            {
-                "description": "Court 1",
-                "quantity": 1,
-                "unit_price": 100000,
-                "discount_amount": 0,
-                "participant_ids": [paid_by, debtor],
-            }
-        ],
-    )
-    await _approve_to_close(service, cash_out)
-
-    notif = (
-        await db_session.execute(
-            select(Notification).where(
-                Notification.tenant_id == tenant_id,
-                Notification.member_id == debtor,
-                Notification.type == "cash_out_closed",
+        notif = (
+            await db_session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == tenant_id,
+                    Notification.member_id == debtor,
+                    Notification.type == "cash_out_closed",
+                )
             )
+        ).scalar_one()
+        assert (
+            notif.notif_metadata["bank_details"]["bank_account_name"] == "PAYER NAME"
         )
-    ).scalar_one()
+        assert "qr_payload" in notif.notif_metadata
 
-    assert "qr_payload" in notif.notif_metadata
-    assert notif.notif_metadata["bank_details"]["bank_account_number"] == "1234567890"
-    assert notif.notif_metadata["bank_details"]["bank_account_name"] is None
-    content = NotificationContent.from_notification(notif)
-    assert content.qr_payload
+        await process_notification_outbox(ctx={})
+
+    debtor_mails = [m for m in sent if m["To"] == "debtor@example.com"]
+    # The debtor also gets the approval request; the payment QR belongs to the
+    # closed-bill mail.
+    closed_mails = [m for m in debtor_mails if "Hóa đơn đã đóng" in m["Subject"]]
+    assert len(closed_mails) == 1
+    mail = closed_mails[0]
+    raw = mail.as_bytes().decode("utf-8", "replace")
+    html = mail.get_body(preferencelist=("html",)).get_content()
+    assert f"cid:{QR_CID}" in html
+    assert f"Content-ID: <{QR_CID}>" in raw
+    assert 'filename="courtpay-qr.png"' in raw
 
 
 @pytest.mark.asyncio

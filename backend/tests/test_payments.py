@@ -347,6 +347,115 @@ class TestPaymentService:
             is None
         )
 
+    async def test_webhook_notifications_reach_email_worker(
+        self,
+        db_session,
+        user,
+        tenant,
+        member,
+        receive_member,
+    ):
+        """End to end: the webhook's two rows are actually emailed by the worker.
+
+        Enqueueing is not delivery. The ARQ cron ``process_notification_outbox``
+        drains the rows, and the SMTP channel only exists when
+        ``EMAIL_ENABLED``/``SMTP_HOST`` are on and each recipient has a linked
+        account with ``notify_email``. This pins the whole chain, so a prod
+        "webhook ran but no mail" report can be localized to config, worker,
+        or the message itself.
+        """
+        from unittest.mock import AsyncMock, patch
+
+        from courtpay.auth.password import hash_password
+        from courtpay.models.notification import Notification
+        from courtpay.models.user import User
+        from courtpay.services.notifications.dispatchers import EmailDispatcher
+        from courtpay.services.notifications.worker import process_notification_outbox
+        from courtpay.services.transfers.service import TransferService
+
+        payer_user = User(
+            email="payer@example.com",
+            password_hash=hash_password("Pass123!"),
+            name="Payer",
+            notify_email=True,
+        )
+        payee_user = User(
+            email="payee@example.com",
+            password_hash=hash_password("Pass123!"),
+            name="Receiver",
+            notify_email=True,
+        )
+        db_session.add_all([payer_user, payee_user])
+        await db_session.flush()
+        member.user_id = payer_user.id
+        receive_member.user_id = payee_user.id
+        await db_session.flush()
+
+        transfer = await TransferService(db_session).create(
+            tenant_id=tenant.id,
+            cash_out_id=None,
+            from_id=member.id,
+            to_id=receive_member.id,
+            amount=50000,
+            description="Test transfer",
+            status="pending",
+            settlement_method="bank_transfer",
+        )
+
+        service = PaymentService(db_session, SePayParser())
+        sent: list = []
+
+        with (
+            patch("courtpay.config.settings.EMAIL_ENABLED", True),
+            patch("courtpay.config.settings.SMTP_HOST", "smtp.example.com"),
+            patch.object(EmailDispatcher, "_send_sync", staticmethod(sent.append)),
+            patch(
+                "courtpay.services.notifications.worker.async_session"
+            ) as session_cm,
+        ):
+            session_cm.return_value.__aenter__ = AsyncMock(return_value=db_session)
+            session_cm.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            webhook = await service.process_webhook(
+                user.id,
+                "sepay",
+                {
+                    "transferAmount": 50000,
+                    "content": f"BM{transfer.id.hex.upper()}",
+                    "id": "txn_email_e2e",
+                    "transferType": "in",
+                    "description": "Payment",
+                },
+                auth_header=f"Apikey {user.webhook_secret}",
+            )
+            assert webhook.status == "matched"
+
+            await process_notification_outbox(ctx={})
+
+        recipients = sorted(message["To"] for message in sent)
+        assert recipients == ["payee@example.com", "payer@example.com"]
+        subjects = {message["To"]: message["Subject"] for message in sent}
+        assert subjects["payer@example.com"] == "Đã ghi nhận thanh toán"
+        assert subjects["payee@example.com"] == "Đã nhận thanh toán"
+
+        rows = list(
+            (
+                await db_session.execute(
+                    select(Notification).where(
+                        Notification.tenant_id == tenant.id,
+                        Notification.member_id.in_((member.id, receive_member.id)),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        emailed = [row for row in rows if "email" in row.delivery_status]
+        assert len(emailed) == 2
+        assert all(
+            row.delivery_status["email"]["status"] == "sent" for row in emailed
+        )
+
     async def test_process_webhook_duplicate_transaction_ignored(
         self,
         db_session,

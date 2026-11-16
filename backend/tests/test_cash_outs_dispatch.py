@@ -185,6 +185,79 @@ async def test_close_notification_includes_share_qr_with_bank_config(db_session)
 
 
 @pytest.mark.asyncio
+async def test_close_qr_survives_a_missing_account_holder_name(db_session):
+    """Bank + account number alone must produce the payment QR.
+
+    The profile form lets a user save those two without the holder name, and
+    the VietQR payload emits no field for the name — requiring it dropped the
+    QR from every close email and Telegram prompt.
+    """
+    from courtpay.auth.password import hash_password
+    from courtpay.services.notifications.dispatchers import NotificationContent
+    from courtpay.models.tenant_member import TenantMember
+    from courtpay.models.user import User
+
+    tenant_id = uuid.uuid4()
+    paid_by = uuid.uuid4()
+    debtor = uuid.uuid4()
+
+    payer_user = User(
+        email="payer@example.com",
+        password_hash=hash_password("Pass123!"),
+        name="Payer",
+        bank_bin="970436",
+        bank_account_number="1234567890",
+    )
+    db_session.add(payer_user)
+    await db_session.flush()
+    db_session.add(
+        TenantMember(
+            id=paid_by,
+            tenant_id=tenant_id,
+            user_id=payer_user.id,
+            name="Payer",
+            balance=0,
+        )
+    )
+    await _make_member(db_session, tenant_id, debtor, "Debtor")
+
+    service = CashOutService(db_session)
+    cash_out = await service.create(
+        tenant_id=tenant_id,
+        created_by=paid_by,
+        paid_by=paid_by,
+        title="Court booking",
+        category="court",
+        line_items_data=[
+            {
+                "description": "Court 1",
+                "quantity": 1,
+                "unit_price": 100000,
+                "discount_amount": 0,
+                "participant_ids": [paid_by, debtor],
+            }
+        ],
+    )
+    await _approve_to_close(service, cash_out)
+
+    notif = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.tenant_id == tenant_id,
+                Notification.member_id == debtor,
+                Notification.type == "cash_out_closed",
+            )
+        )
+    ).scalar_one()
+
+    assert "qr_payload" in notif.notif_metadata
+    assert notif.notif_metadata["bank_details"]["bank_account_number"] == "1234567890"
+    assert notif.notif_metadata["bank_details"]["bank_account_name"] is None
+    content = NotificationContent.from_notification(notif)
+    assert content.qr_payload
+
+
+@pytest.mark.asyncio
 async def test_close_notification_without_bank_config_has_no_qr(db_session):
     """Without a default BankConfig, QR is omitted but share_amount still present."""
     tenant_id = uuid.uuid4()

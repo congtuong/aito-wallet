@@ -66,9 +66,11 @@ async def _from_creditor_user(
     if not member or member.tenant_id != tenant_id or not member.user_id:
         return None, None, None
     user = await session.get(User, member.user_id)
-    if not user or not all(
-        [user.bank_bin, user.bank_account_number, user.bank_account_name]
-    ):
+    # The holder name is optional in the VietQR payload
+    # (``build_bank_qr_payload`` accepts it but emits no field for it), so a
+    # profile that saved only bank + account number is still payable. Requiring
+    # the name here silently dropped the QR from every payment prompt.
+    if not user or not user.bank_bin or not user.bank_account_number:
         return None, None, None
     return user.bank_bin, user.bank_account_number, user.bank_account_name
 

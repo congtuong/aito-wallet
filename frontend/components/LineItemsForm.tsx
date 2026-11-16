@@ -43,7 +43,6 @@ export function LineItemsForm({
   const { t } = useLocale()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const total = calculateLineItemsTotal(items)
-  const defaultParticipantIds = members.map((member) => member.id)
 
   useEffect(() => whenMotionAllowed(() => {
     if (!rootRef.current) {
@@ -88,7 +87,9 @@ export function LineItemsForm({
   }
 
   const addItem = () => {
-    onChange([...items, createEmptyLineItem(defaultParticipantIds)])
+    // A new line starts with nobody selected: the payer picks participants per
+    // line instead of silently splitting across the whole tenant.
+    onChange([...items, createEmptyLineItem()])
   }
 
   const removeItem = (index: number) => {

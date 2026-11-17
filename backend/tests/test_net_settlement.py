@@ -18,6 +18,7 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.debt_calculation.service import DebtCalculationService
 from courtpay.services.settlements.service import SettlementService
+from courtpay.services.transfers.port import new_transfer_service
 
 
 # --- Helpers ---
@@ -331,3 +332,61 @@ async def test_create_net_settlement_rejects_payment_after_snapshot(db_session):
     assert batches == []
     await db_session.refresh(b_to_a)
     assert b_to_a.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_net_settlement_cancels_opposite_pending_batch(db_session):
+    """The B->A batch left by notification cannot be paid after A->B nets it."""
+    tenant_id = uuid.uuid4()
+    member_a = await _create_member(db_session, tenant_id, "Alice")
+    member_b = await _create_member(db_session, tenant_id, "Bob")
+
+    transfer_service = new_transfer_service(db_session)
+    for _ in range(2):
+        await transfer_service.create(
+            tenant_id=tenant_id,
+            cash_out_id=None,
+            from_id=member_a.id,
+            to_id=member_b.id,
+            amount=30_000,
+            status="pending",
+            notify_debtor=False,
+        )
+    await transfer_service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=member_b.id,
+        to_id=member_a.id,
+        amount=20_000,
+        status="pending",
+        notify_debtor=True,
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    stale = (
+        await db_session.execute(
+            select(SettlementBatch).where(
+                SettlementBatch.tenant_id == tenant_id,
+                SettlementBatch.from_member_id == member_b.id,
+                SettlementBatch.to_member_id == member_a.id,
+                SettlementBatch.status == "pending",
+            )
+        )
+    ).scalar_one()
+    assert stale.total_amount == 20_000
+
+    batch = await service.create_net_settlement(
+        tenant_id=tenant_id,
+        from_member_id=member_a.id,
+        to_member_id=member_b.id,
+        net_amount=40_000,
+        created_by=member_a.id,
+    )
+    await db_session.refresh(stale)
+    assert stale.status == "cancelled"
+    assert batch.status == "pending"
+    assert batch.total_amount == 40_000
+
+    with pytest.raises(ValueError, match="Cannot apply payment"):
+        await service.apply_payment(stale.id, 20_000)

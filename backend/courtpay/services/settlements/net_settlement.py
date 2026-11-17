@@ -47,9 +47,10 @@ class SettlementNetMixin:
         # The caller computed this amount before we owned the pair lock. A
         # payment may have cleared one side in between; recompute the signed
         # remainder from the locked rows before touching anything.
-        actual_net = await self._fresh_signed_net(
+        outstanding = await self._fresh_outstanding_transfers(
             tenant_id, from_member_id, to_member_id
         )
+        actual_net = self._signed_net(outstanding, from_member_id, to_member_id)
         if actual_net == 0:
             raise ValueError("No outstanding debt remains for this pair")
         if actual_net < 0:
@@ -57,40 +58,50 @@ class SettlementNetMixin:
         if actual_net != net_amount:
             raise ValueError("Debt amount changed; refresh the settlement")
 
-        existing = await self._find_pending_batch(
-            tenant_id, from_member_id, to_member_id
-        )
-        if existing is not None:
-            linked = list(existing.transfers)
-            already_netted = (
-                existing.total_amount == net_amount
-                and len(linked) == 1
-                and linked[0].source == "net_settlement"
+        # A batch may exist in either direction. The opposite one is just as
+        # obsolete as a pre-netting gross batch: its transfers are about to be
+        # completed by this net, so leaving it pending would expose a QR for
+        # debt that no longer exists.
+        pending_batches = [
+            batch
+            for batch in (
+                await self._find_pending_batch(tenant_id, from_member_id, to_member_id),
+                await self._find_pending_batch(tenant_id, to_member_id, from_member_id),
             )
-            if already_netted:
-                return existing
-            if existing.paid_amount or any(t.paid_amount for t in linked):
-                raise ValueError(
-                    "A pending settlement with payments already exists; "
-                    "finish or cancel it first"
-                )
-            # The pre-netting batch is stale; replace it with the net one.
-            existing.status = "cancelled"
-            await self.session.flush()
-
-        # 1. Find all original pending/progressing/partially_paid transfers between the pair (both directions)
-        stmt = select(Transfer).where(
-            Transfer.tenant_id == tenant_id,
-            Transfer.from_member_id.in_([from_member_id, to_member_id]),
-            Transfer.to_member_id.in_([from_member_id, to_member_id]),
-            Transfer.status.in_(["pending", "progressing", "partially_paid"]),
+            if batch is not None
+        ]
+        net_batch = next(
+            (
+                batch
+                for batch in pending_batches
+                if batch.from_member_id == from_member_id
+                and batch.total_amount == net_amount
+                and len(batch.transfers) == 1
+                and batch.transfers[0].source == "net_settlement"
+            ),
+            None,
         )
-        result = await self.session.execute(stmt)
-        original_transfers = result.scalars().all()
+        net_ids = {t.id for t in net_batch.transfers} if net_batch else set()
+        has_other_outstanding = any(
+            transfer.id not in net_ids for transfer in outstanding
+        )
+        if net_batch is not None and not has_other_outstanding:
+            for batch in pending_batches:
+                if batch.id == net_batch.id:
+                    continue
+                self._assert_batch_unpaid(batch)
+                batch.status = "cancelled"
+            await self.session.flush()
+            return net_batch
 
-        # 2. Mark all original transfers as completed
+        for batch in pending_batches:
+            self._assert_batch_unpaid(batch)
+            batch.status = "cancelled"
+        await self.session.flush()
+
+        # 2. Mark all outstanding transfers, both directions, as completed.
         now = now_utc()
-        for t in original_transfers:
+        for t in outstanding:
             t.status = "completed"
             t.paid_amount = t.amount
             t.completed_at = now
@@ -149,7 +160,7 @@ class SettlementNetMixin:
             batch.id,
             {
                 "amount": net_amount,
-                "netted_transfers": len(original_transfers),
+                "netted_transfers": len(outstanding),
                 "net": True,
             },
         )
@@ -181,18 +192,13 @@ class SettlementNetMixin:
 
         return batch
 
-    async def _fresh_signed_net(
+    async def _fresh_outstanding_transfers(
         self,
         tenant_id: uuid.UUID,
         from_member_id: uuid.UUID,
         to_member_id: uuid.UUID,
-    ) -> int:
-        """Signed remaining debt for the requested direction, under the lock.
-
-        Positive means ``from`` owes ``to``; negative means the pair has
-        flipped. ``paid_amount`` is subtracted so a partial payment narrows
-        the net instead of being discarded.
-        """
+    ) -> list[Transfer]:
+        """Outstanding transfers for the pair, locked against writers."""
         stmt = (
             select(Transfer)
             .where(
@@ -204,9 +210,17 @@ class SettlementNetMixin:
             .order_by(Transfer.id)
             .with_for_update()
         )
-        rows = (await self.session.execute(stmt)).scalars().all()
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    def _signed_net(
+        transfers: list[Transfer],
+        from_member_id: uuid.UUID,
+        to_member_id: uuid.UUID,
+    ) -> int:
+        """Signed remaining debt for the requested direction."""
         net = 0
-        for transfer in rows:
+        for transfer in transfers:
             remaining = transfer.amount - (transfer.paid_amount or 0)
             if remaining <= 0:
                 continue
@@ -221,6 +235,15 @@ class SettlementNetMixin:
             ):
                 net -= remaining
         return net
+
+    @staticmethod
+    def _assert_batch_unpaid(batch: SettlementBatch) -> None:
+        """A batch with money applied cannot be cancelled by netting."""
+        if batch.paid_amount or any(t.paid_amount for t in batch.transfers):
+            raise ValueError(
+                "A pending settlement with payments already exists; "
+                "finish or cancel it first"
+            )
 
     async def bulk_create_net_settlements(
         self,

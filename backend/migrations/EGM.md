@@ -33,7 +33,7 @@ revision scripts share; `versions/` holds the numbered revision scripts.
 ### `versions/`
 
 - The numbered revision scripts, each with an `upgrade()` and a
-  `downgrade()` function. The current head reaches revision `050_reconcile_net_settlements`.
+  `downgrade()` function. The current head reaches revision `051_backfill_opposite_netting`.
 - `script.py.mako` — the template Alembic uses when a new revision file is
   scaffolded.
 
@@ -72,7 +72,8 @@ revision scripts share; `versions/` holds the numbered revision scripts.
 - `existing_columns` / `existing_indexes` run an inspector query against
   the live database.
 - Most migrations only touch schema. Data migrations (for example
-  `048_aggregate_pending_transfers` and `050_reconcile_net_settlements`)
+  `048_aggregate_pending_transfers`, `050_reconcile_net_settlements` and
+  `051_backfill_opposite_netting`)
   normalize existing rows in the same transaction and must be reviewed with
   the data shape they consume.
 

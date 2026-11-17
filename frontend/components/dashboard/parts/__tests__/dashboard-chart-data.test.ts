@@ -131,3 +131,16 @@ describe("dashboard chart data", () => {
       { name: "Binh", value: 50_000 },
     ]);
   });
+
+  it("keeps every creditor when there are more than eight", () => {
+    const members = Array.from({ length: 10 }, (_, index) => ({
+      id: `m-${index}`,
+      name: `Member ${index}`,
+      credit: 0,
+      incoming_credit: (index + 1) * 10_000,
+    }));
+    const data = buildCreditData(members as never);
+    expect(data).toHaveLength(10);
+    expect(data.map((row) => row.name)).toContain("Member 0");
+    expect(data.some((row) => row.name === "Others")).toBe(false);
+  });

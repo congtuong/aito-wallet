@@ -38,10 +38,7 @@ export function DashboardCharts({
     [members, othersLabel],
   );
 
-  const creditData = useMemo(
-    () => buildCreditData(members, othersLabel),
-    [members, othersLabel],
-  );
+  const creditData = useMemo(() => buildCreditData(members), [members]);
 
   const columnData = useMemo(
     () => buildColumnData(transfers, locale),

@@ -94,10 +94,7 @@ export function buildPieData(
 }
 
 /** Members holding credit — the other half of the balance sheet. */
-export function buildCreditData(
-  members: MemberResponse[],
-  othersLabel = "Others",
-): PieDatum[] {
+export function buildCreditData(members: MemberResponse[]): PieDatum[] {
   const rows = members
     .map((m) => ({
       name: m.name,
@@ -107,7 +104,9 @@ export function buildCreditData(
     }))
     .filter((row) => row.value > 0)
     .sort((a, b) => b.value - a.value);
-  return foldTail(rows, othersLabel);
+  // This is a single-colour bar list, not a donut: the eight-colour palette
+  // limit does not apply, so every creditor stays visible.
+  return rows;
 }
 
 /** Spend per cash-out category inside the chart window, largest first. */

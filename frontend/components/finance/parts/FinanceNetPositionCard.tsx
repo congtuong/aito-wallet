@@ -19,8 +19,7 @@ export function FinanceNetPositionCard({
   remaining,
   credit,
 }: FinanceNetPositionCardProps) {
-  // Net position = credit I can claim minus what I still owe. Positive means
-  // the group owes me; negative means I owe the group.
+  // `credit` is already net of outstanding debt; do not subtract it again.
   const netIsPositive = netPosition > 0;
   const netIsZero = netPosition === 0;
 

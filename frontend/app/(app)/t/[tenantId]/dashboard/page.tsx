@@ -26,6 +26,7 @@ import { ActionQueue } from "@/components/dashboard/ActionQueue";
 import dynamic from "next/dynamic";
 import { QuickActionsCard } from "@/components/dashboard/QuickActionsCard";
 import { PageHero } from "@/components/layouts/PageHero";
+import { memberNetPosition } from "@/components/members/helpers/net-position";
 
 // Recharts (~150KB min+gzip + d3 deps) loads on demand; charts render below
 // the fold and are not needed for first paint.
@@ -166,8 +167,9 @@ export default function DashboardPage({
 
   const myRemainingAmount = currentMember?.remaining_debt ?? 0;
   const myCredit = currentMember?.credit ?? 0;
-  // net = credit (others owe me) - remaining_debt (I owe others)
-  const myNetPosition = myCredit - myRemainingAmount;
+  // `credit` is already the net positive balance; remaining_debt is the
+  // negative side of that same position. Subtracting them double-counts debt.
+  const myNetPosition = currentMember ? memberNetPosition(currentMember) : 0;
   const myPendingFromSummary = debtSummary?.my_pending_amount ?? 0;
 
   return (

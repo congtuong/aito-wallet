@@ -9,7 +9,7 @@ import { NumberTicker } from "@/components/motion/NumberTicker";
 interface MyPositionCardProps {
   myRemainingAmount: number;
   myCredit: number;
-  /** user-visible net: credit - remaining_debt; >0 means others owe you, <0 you owe */
+  /** Canonical signed net: positive = others owe you, negative = you owe. */
   myNetPosition: number;
 }
 

@@ -39,6 +39,7 @@ def _outstanding(bind: sa.Connection):
                    paid_amount, status, created_at, source
             FROM transfers
             WHERE from_member_id IS NOT NULL
+              AND to_member_id IS NOT NULL
               AND status IN ('pending', 'progressing', 'partially_paid')
             ORDER BY created_at ASC, id ASC
             """

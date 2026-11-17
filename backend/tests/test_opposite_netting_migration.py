@@ -243,3 +243,44 @@ def test_payment_provenance_leaves_pair_unchanged(engine):
             ).scalar_one()
             == 0
         )
+
+
+def test_orphan_receiver_does_not_break_other_pairs(engine):
+    """A NULL receiver is ignored; the valid reciprocal pair still nets."""
+    with engine.begin() as conn:
+        tenant, a, b, t1, t2, t3 = _seed(conn)
+        _transfer(
+            conn,
+            tenant=tenant,
+            from_id=a,
+            to_id=None,
+            amount=10_000,
+            when=datetime(2026, 1, 1),
+        )
+
+        netted, skipped = _migration._net_pairs(conn)
+        assert (netted, skipped) == (1, 0)
+
+    with engine.connect() as conn:
+        orphan = conn.execute(
+            sa_text(
+                "SELECT status, paid_amount FROM transfers "
+                "WHERE tenant_id = :tenant AND to_member_id IS NULL"
+            ),
+            {"tenant": tenant},
+        ).one()
+        assert orphan.status == "pending"
+        assert orphan.paid_amount == 0
+        valid_states = {
+            row.id: row.status
+            for row in conn.execute(
+                sa_text(
+                    "SELECT id, status FROM transfers "
+                    "WHERE tenant_id = :tenant AND to_member_id IS NOT NULL"
+                ),
+                {"tenant": tenant},
+            )
+        }
+        assert valid_states[t1] == "partially_paid"
+        assert valid_states[t2] == "pending"
+        assert valid_states[t3] == "completed"

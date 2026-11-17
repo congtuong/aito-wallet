@@ -99,11 +99,13 @@ export function buildCreditData(
   othersLabel = "Others",
 ): PieDatum[] {
   const rows = members
-    .filter((m) => (m.credit ?? 0) > 0)
     .map((m) => ({
       name: m.name,
-      value: m.credit ?? 0,
+      // Gross receivable: someone owing this member must appear even when the
+      // member also owes another person and their net credit is zero.
+      value: m.incoming_credit ?? m.credit ?? 0,
     }))
+    .filter((row) => row.value > 0)
     .sort((a, b) => b.value - a.value);
   return foldTail(rows, othersLabel);
 }

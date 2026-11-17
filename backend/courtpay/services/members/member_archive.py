@@ -17,7 +17,7 @@ from courtpay.database import get_db
 from courtpay.schemas.member import MemberResponse
 from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
 from courtpay.services.members.balance import credit as member_credit
-from courtpay.services.members.balance import remaining_debt
+from courtpay.services.members.balance import incoming_credit, remaining_debt
 from courtpay.services.members.service import MemberService
 from courtpay.shared.dependencies import get_admin_member
 from courtpay.models.tenant_member import TenantMember
@@ -46,6 +46,7 @@ async def list_archived_members(
         resp = MemberResponse.model_validate(member)
         resp.remaining_debt = await remaining_debt(db, member.id)
         resp.credit = await member_credit(db, member.id)
+        resp.incoming_credit = await incoming_credit(db, member.id)
         # member_credit() recalculates and writes the canonical signed balance;
         # the response snapshot was taken before that recalculation.
         resp.balance = member.balance
@@ -89,5 +90,6 @@ async def restore_member(
     resp = MemberResponse.model_validate(member)
     resp.remaining_debt = await remaining_debt(db, member.id)
     resp.credit = await member_credit(db, member.id)
+    resp.incoming_credit = await incoming_credit(db, member.id)
     resp.balance = member.balance
     return resp

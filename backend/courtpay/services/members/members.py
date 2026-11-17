@@ -29,7 +29,7 @@ from courtpay.services.auth.pin_reset import (
     PinResetService,
 )
 from courtpay.services.members.balance import credit as member_credit
-from courtpay.services.members.balance import remaining_debt
+from courtpay.services.members.balance import incoming_credit, remaining_debt
 from courtpay.services.members.service import AmbiguousMemberError, MemberService
 from courtpay.shared.dependencies import get_admin_member, get_tenant_member
 
@@ -68,6 +68,7 @@ async def list_members(
         resp = MemberResponse.model_validate(member)
         resp.remaining_debt = await remaining_debt(db, member.id)
         resp.credit = await member_credit(db, member.id)
+        resp.incoming_credit = await incoming_credit(db, member.id)
         # member_credit() recalculates and writes the canonical signed balance;
         # the response snapshot was taken before that recalculation.
         resp.balance = member.balance
@@ -208,6 +209,7 @@ async def merge_member(
     resp = MemberResponse.model_validate(target)
     resp.remaining_debt = await remaining_debt(db, target.id)
     resp.credit = await member_credit(db, target.id)
+    resp.incoming_credit = await incoming_credit(db, target.id)
     resp.balance = target.balance
     return resp
 
@@ -257,6 +259,7 @@ async def get_member(
         resp.email = account_email
     resp.remaining_debt = await remaining_debt(db, member.id)
     resp.credit = await member_credit(db, member.id)
+    resp.incoming_credit = await incoming_credit(db, member.id)
     resp.balance = member.balance
     return resp
 

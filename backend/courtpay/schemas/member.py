@@ -96,6 +96,8 @@ class MemberResponse(BaseModel):
     balance: int
     remaining_debt: int = 0
     credit: int = 0
+    # Gross receivable, before netting against this member's own debt.
+    incoming_credit: int = 0
     role: str
     joined_at: datetime
     archived_at: datetime | None = None

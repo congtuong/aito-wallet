@@ -57,6 +57,9 @@ async def test_summary_keeps_negative_and_zero_signed_balance(db_session):
     assert summary["my_balance"] == -10_000
     assert summary["my_credit"] == 0
     assert summary["my_remaining_amount"] == 40_000
+    from courtpay.services.members.balance import incoming_credit
+
+    assert await incoming_credit(db_session, a.id) == 30_000
 
 
 @pytest.mark.asyncio

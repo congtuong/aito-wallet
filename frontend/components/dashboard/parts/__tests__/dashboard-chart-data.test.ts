@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { buildCategoryData, buildColumnData } from "../dashboard-chart-data";
+import {
+  buildCategoryData,
+  buildColumnData,
+  buildCreditData,
+} from "../dashboard-chart-data";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
@@ -113,3 +117,17 @@ describe("dashboard chart data", () => {
     expect(days.at(-1)?.cumulative).toBe(40_000);
   });
 });
+
+
+  it("lists every member with a gross receivable, including net-zero members", () => {
+    const data = buildCreditData([
+      { id: "a", name: "An", credit: 0, incoming_credit: 100_000 },
+      { id: "b", name: "Binh", credit: 50_000, incoming_credit: 50_000 },
+      { id: "c", name: "Chi", credit: 0, incoming_credit: 0 },
+    ] as never);
+
+    expect(data).toEqual([
+      { name: "An", value: 100_000 },
+      { name: "Binh", value: 50_000 },
+    ]);
+  });

@@ -77,6 +77,23 @@ async def remaining_debt(session: AsyncSession, member_id: uuid.UUID) -> int:
     return result.scalar() or 0
 
 
+async def incoming_credit(session: AsyncSession, member_id: uuid.UUID) -> int:
+    """Gross outstanding amount other members owe this member.
+
+    Unlike ``credit``, this is not netted against what the member owes and is
+    not clamped, so the owner/admin credit chart can list every person with a
+    receivable.
+    """
+    stmt = select(
+        func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0)
+    ).where(
+        Transfer.to_member_id == member_id,
+        Transfer.from_member_id.isnot(None),
+        Transfer.status.in_(["pending", "progressing", "partially_paid"]),
+    )
+    return (await session.execute(stmt)).scalar() or 0
+
+
 async def credit(session: AsyncSession, member_id: uuid.UUID) -> int:
     """Net credit available to this member (positive balance)."""
     balance = await recalculate(session, member_id)

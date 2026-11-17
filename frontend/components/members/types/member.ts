@@ -49,6 +49,8 @@ export interface MemberResponse {
   balance: number
   remaining_debt: number
   credit: number
+  /** Gross outstanding receivable, before netting against own debt. */
+  incoming_credit: number
   role: string
   joined_at: string
   /** ISO timestamp if the member has been soft-archived. */

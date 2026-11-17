@@ -574,3 +574,51 @@ async def test_second_offset_can_reuse_an_offset_funded_partial_batch(db_session
     assert batches[0].total_amount == 35_000
     assert batches[0].transfer_count == 2
     assert batches[0].paid_amount == 0
+
+
+@pytest.mark.asyncio
+async def test_auto_net_rejection_leaves_both_batches_unchanged(db_session):
+    """A reverse batch with cash aborts the attempt before target cancellation."""
+    tenant_id = uuid.uuid4()
+    member_a = await _create_member(db_session, tenant_id, "Alice")
+    member_b = await _create_member(db_session, tenant_id, "Bob")
+
+    await _create_pending_transfer(
+        db_session, tenant_id, member_a.id, member_b.id, 60_000
+    )
+    reverse_transfer = await _create_pending_transfer(
+        db_session, tenant_id, member_b.id, member_a.id, 20_000
+    )
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    target_batch = await service.get_or_create_batch(
+        tenant_id=tenant_id,
+        from_member_id=member_a.id,
+        to_member_id=member_b.id,
+        created_by=member_a.id,
+    )
+    reverse_batch = await service.get_or_create_batch(
+        tenant_id=tenant_id,
+        from_member_id=member_b.id,
+        to_member_id=member_a.id,
+        created_by=member_b.id,
+    )
+    reverse_batch.paid_amount = 10_000
+    reverse_transfer.paid_amount = 10_000
+    reverse_transfer.status = "partially_paid"
+    await db_session.flush()
+
+    result = await service.auto_net_pair(
+        tenant_id=tenant_id,
+        from_member_id=member_a.id,
+        to_member_id=member_b.id,
+        created_by=member_a.id,
+    )
+    assert result is None
+
+    await db_session.refresh(target_batch)
+    await db_session.refresh(reverse_batch)
+    assert target_batch.status == "pending"
+    assert reverse_batch.status == "pending"
+    assert reverse_batch.paid_amount == 10_000

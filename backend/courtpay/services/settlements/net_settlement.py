@@ -6,7 +6,7 @@ settlement that clears them.
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from courtpay.models.settlement import SettlementBatch
 from courtpay.models.transfer import Transfer
@@ -75,18 +75,30 @@ class SettlementNetMixin:
                 notify=True,
             )
 
-        # A batch in either direction is stale once its transfers are offset.
-        pending_batches = [
-            batch
-            for batch in (
-                await self._find_pending_batch(tenant_id, from_member_id, to_member_id),
-                await self._find_pending_batch(tenant_id, to_member_id, from_member_id),
+        # Read every pending batch without _find_pending_batch: that helper
+        # cancels duplicate rows as a side effect before we have validated
+        # their payment state.
+        pending_batches = list(
+            (
+                await self.session.execute(
+                    select(SettlementBatch).where(
+                        SettlementBatch.tenant_id == tenant_id,
+                        SettlementBatch.status == "pending",
+                        or_(
+                            SettlementBatch.from_member_id == from_member_id,
+                            SettlementBatch.from_member_id == to_member_id,
+                        ),
+                        or_(
+                            SettlementBatch.to_member_id == from_member_id,
+                            SettlementBatch.to_member_id == to_member_id,
+                        ),
+                    )
+                )
             )
-            if batch is not None
-        ]
-        for batch in pending_batches:
-            self._assert_batch_unpaid(batch)
-            batch.status = "cancelled"
+            .scalars()
+            .all()
+        )
+        self._cancel_pending_batches(pending_batches)
         await self.session.flush()
 
         now = now_utc()
@@ -229,16 +241,18 @@ class SettlementNetMixin:
             return None
 
         try:
-            return await self.create_net_settlement(
-                tenant_id=tenant_id,
-                from_member_id=pair.from_member_id,
-                to_member_id=pair.to_member_id,
-                net_amount=pair.net_amount,
-                created_by=created_by,
-            )
+            async with self.session.begin_nested():
+                return await self.create_net_settlement(
+                    tenant_id=tenant_id,
+                    from_member_id=pair.from_member_id,
+                    to_member_id=pair.to_member_id,
+                    net_amount=pair.net_amount,
+                    created_by=created_by,
+                )
         except ValueError:
             # A payment or another writer changed the pair after the read;
-            # leave the normal path to decide rather than mutating stale debt.
+            # the savepoint discarded any partial writes, so the normal path
+            # can continue without committing an aborted netting attempt.
             return None
 
     @staticmethod
@@ -269,6 +283,19 @@ class SettlementNetMixin:
             .with_for_update()
         )
         return list((await self.session.execute(stmt)).scalars().all())
+
+    def _cancel_pending_batches(
+        self,
+        batches: list[SettlementBatch],
+        *,
+        keep_id: uuid.UUID | None = None,
+    ) -> None:
+        """Validate every batch before mutating any of them."""
+        stale = [batch for batch in batches if batch.id != keep_id]
+        for batch in stale:
+            self._assert_batch_unpaid(batch)
+        for batch in stale:
+            batch.status = "cancelled"
 
     @staticmethod
     def _assert_batch_unpaid(batch: SettlementBatch) -> None:

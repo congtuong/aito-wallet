@@ -95,8 +95,8 @@ function ShareLandingInner() {
 
   const isPortalMember = Boolean(
     membership &&
-      (membership.role === "member" || membership.role === "guest") &&
-      !isStaffRole(membership.role),
+    (membership.role === "member" || membership.role === "guest") &&
+    !isStaffRole(membership.role),
   );
 
   // Resolve the client-only inputs after mount.
@@ -197,7 +197,10 @@ function ShareLandingInner() {
           </p>
           <Link
             href="/"
-            className={cn(buttonVariants({ variant: "outline" }), "mt-5 h-10 w-full")}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "mt-5 h-10 w-full",
+            )}
           >
             {t("share.missingLinkCta")}
           </Link>
@@ -297,12 +300,10 @@ function ShareLandingInner() {
 
   return (
     <InvitationShell groupName={displayName}>
-      <div className="duo-glass rounded-3xl p-6 sm:p-7">
+      <div className="duo-glass rounded-2xl p-6 sm:p-7">
         <div className="flex flex-col gap-1">
-          <h2 className="break-words text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl">
-            {isReturningMember
-              ? t("share.welcomeBack")
-              : t("share.heading")}
+          <h2 className="break-words text-xl font-semibold tracking-tight text-balance text-foreground sm:text-2xl">
+            {isReturningMember ? t("share.welcomeBack") : t("share.heading")}
           </h2>
           {isReturningMember ? null : (
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -371,10 +372,11 @@ function ShareLandingInner() {
         ) : null}
 
         <div className="mt-5 flex items-start gap-2 border-t border-border/60 pt-4 text-[11px] leading-relaxed text-muted-foreground">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span data-testid="share-saved-hint">
-            {t("share.savedOnDevice")}
-          </span>
+          <Check
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <span data-testid="share-saved-hint">{t("share.savedOnDevice")}</span>
         </div>
       </div>
 

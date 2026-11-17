@@ -452,7 +452,7 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                     {t("share.portal.title")} ·{" "}
                     {tenantName || t("share.tenantFallback")}
                   </p>
-                  <h1 className="truncate text-2xl font-black tracking-tight text-foreground md:text-3xl">
+                  <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
                     {t(meta.labelKey)}
                   </h1>
                   <p className="mt-0.5 text-sm text-muted-foreground">

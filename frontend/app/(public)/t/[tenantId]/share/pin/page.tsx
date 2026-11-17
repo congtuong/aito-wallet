@@ -170,7 +170,7 @@ function SharePinInner() {
             <p className="text-xs font-medium text-muted-foreground">
               {t("share.pin.eyebrow")}
             </p>
-            <h2 className="text-2xl lg:text-3xl font-black tracking-tight">
+            <h2 className="text-xl font-semibold tracking-tight lg:text-2xl">
               {isLegacyLink
                 ? t("share.pin.legacyHeading")
                 : t("share.pin.heading")}

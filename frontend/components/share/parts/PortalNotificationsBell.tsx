@@ -86,7 +86,7 @@ export function PortalNotificationsBell({
       <NotificationBellButton unreadCount={unreadCount} compact />
       <DropdownMenuContent
         align="end"
-        className="w-80 rounded-[2rem] border-primary/5 bg-background/95 p-2 shadow-2xl backdrop-blur-xl"
+        className="w-80 rounded-xl border-border/70 bg-background/95 p-2 shadow-lg backdrop-blur-xl"
       >
         <NotificationDropdownHeader
           unreadCount={unreadCount}

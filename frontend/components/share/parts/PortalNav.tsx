@@ -279,7 +279,7 @@ export function PortalMobileNav({
 }) {
   const { t } = useLocale();
   return (
-    <nav className="duo-glass-strong fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-0.5 rounded-3xl p-1.5 md:hidden">
+    <nav className="duo-glass-strong fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-0.5 rounded-2xl p-1.5 md:hidden">
       {PORTAL_NAV_VIEWS.map((view) => {
         const Icon = view.icon;
         const selected = view.value === active;

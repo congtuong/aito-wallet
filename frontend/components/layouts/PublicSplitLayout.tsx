@@ -49,7 +49,7 @@ export function PublicSplitLayout({
             <p className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary ring-1 ring-inset ring-primary/15">
               {eyebrow}
             </p>
-            <h1 className="mt-6 text-4xl font-black leading-[0.95] tracking-tighter lg:text-6xl">
+            <h1 className="mt-6 text-3xl font-semibold leading-tight tracking-tight lg:text-4xl">
               {heading}
             </h1>
             {body ? (

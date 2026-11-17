@@ -94,7 +94,7 @@ export function InvitationShell(props: Props) {
           <p className="mt-8 text-xs font-medium text-muted-foreground lg:mt-12">
             {t("share.eyebrow")}
           </p>
-          <h1 className="mt-2 break-words text-4xl font-black leading-[1.05] tracking-tight text-balance text-foreground sm:text-5xl lg:text-6xl">
+          <h1 className="mt-2 break-words text-3xl font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-4xl">
             {groupName}
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground">

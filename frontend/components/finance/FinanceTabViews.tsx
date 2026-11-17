@@ -392,12 +392,13 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
 export function TransfersView({ s }: { s: FinanceTabState }) {
   const { transfers, members, currentMember, isProcessing, t, handlers, helpers } = s;
   const summary = useMemo(() => {
-    // Requested/pending/partially paid transfers are not money moved yet; the
-    // header total counts only what the counterparty confirmed.
-    const total = transfers.items.reduce(
-      (acc, tr) => (tr?.status === "completed" ? acc + (tr.amount || 0) : acc),
-      0,
-    );
+    // A partially paid transfer has already moved `paid_amount`; counting
+    // only completed rows made the header understate money moved.
+    const total = transfers.items.reduce((acc, tr) => {
+      if (tr?.status === "completed") return acc + (tr.amount || 0);
+      if (tr?.status === "partially_paid") return acc + (tr.paid_amount || 0);
+      return acc;
+    }, 0);
     return { total, count: transfers.items.length };
   }, [transfers.items]);
 

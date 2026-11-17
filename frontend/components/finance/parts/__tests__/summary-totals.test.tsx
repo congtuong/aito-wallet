@@ -86,17 +86,17 @@ describe("finance header totals", () => {
     expect(totalText()).not.toContain(formatVnd(100_000));
   });
 
-  test("transfers: requested and pending rows are not money moved", () => {
+  test("transfers: partial payments count only money moved", () => {
     const state = makeState({
       transfers: slice([
-        { id: "a", status: "completed", amount: 60_000 },
-        { id: "b", status: "progressing", amount: 40_000 },
-        { id: "c", status: "pending", amount: 30_000 },
+        { id: "a", status: "completed", amount: 60_000, paid_amount: 60_000 },
+        { id: "b", status: "partially_paid", amount: 40_000, paid_amount: 10_000 },
+        { id: "c", status: "pending", amount: 30_000, paid_amount: 0 },
       ] as never),
     });
     render(<TransfersView s={state} />);
 
-    expect(totalText()).toContain(formatVnd(60_000));
+    expect(totalText()).toContain(formatVnd(70_000));
     expect(totalText()).not.toContain(formatVnd(130_000));
   });
 });

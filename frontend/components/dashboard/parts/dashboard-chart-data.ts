@@ -184,8 +184,14 @@ export function buildColumnData(
     if (!ref) continue;
     const key = ref.slice(0, 10);
     const bucket = byKey.get(key);
-    if (bucket && tr.status === "completed") {
+    if (!bucket) continue;
+    // A partial settlement has moved real money even while the transfer
+    // remains open. Counting only `completed` rows made the daily debt line
+    // keep showing the full obligation after a partial payment.
+    if (tr.status === "completed") {
       bucket.settled += tr.amount;
+    } else if (tr.status === "partially_paid") {
+      bucket.settled += tr.paid_amount ?? 0;
     }
   }
 

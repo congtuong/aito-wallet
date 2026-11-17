@@ -82,6 +82,7 @@ export interface DebtSummaryResponse {
   my_pending_amount: number
   my_remaining_amount: number
   my_credit: number
+  my_balance: number
 }
 
 export interface AllPairsResponse {

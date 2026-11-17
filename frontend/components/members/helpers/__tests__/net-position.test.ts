@@ -1,38 +1,60 @@
 import { describe, expect, test } from "bun:test";
-import {
-  memberNetPosition,
-  netPositionFromDebtPairs,
-} from "../net-position";
+import { memberNetPosition, netPositionFromDebtPairs } from "../net-position";
 import type { NetDebtPair } from "@/components/members/types/settlement";
 
+const pair = (
+  from: string,
+  to: string,
+  amount: number,
+): NetDebtPair => ({
+  from_member_id: from,
+  to_member_id: to,
+  from_member_name: from,
+  to_member_name: to,
+  net_amount: amount,
+});
+
 describe("member net position", () => {
-  test("admin totals and shared pairwise debts agree after a partial payment", () => {
-    // Incoming 100k; outgoing 50k with 10k already paid, so 40k remains.
-    const admin = memberNetPosition({ credit: 60_000, remaining_debt: 40_000 });
-    const shared: NetDebtPair[] = [
-      {
-        from_member_id: "b",
-        to_member_id: "a",
-        from_member_name: "B",
-        to_member_name: "A",
-        net_amount: 100_000,
-      },
-      {
-        from_member_id: "a",
-        to_member_id: "b",
-        from_member_name: "A",
-        to_member_name: "B",
-        net_amount: 40_000,
-      },
-    ];
+  test.each([
+    {
+      label: "net debtor",
+      balance: -10_000,
+      credit: 0,
+      remainingDebt: 40_000,
+      incoming: 30_000,
+      outgoing: 40_000,
+      expected: -10_000,
+    },
+    {
+      label: "settled",
+      balance: 0,
+      credit: 0,
+      remainingDebt: 40_000,
+      incoming: 40_000,
+      outgoing: 40_000,
+      expected: 0,
+    },
+    {
+      label: "net creditor",
+      balance: 60_000,
+      credit: 60_000,
+      remainingDebt: 40_000,
+      incoming: 100_000,
+      outgoing: 40_000,
+      expected: 60_000,
+    },
+  ])(
+    "$label uses the signed balance, not clamped credit",
+    ({ balance, credit, remainingDebt, incoming, outgoing, expected }) => {
+      expect(
+        memberNetPosition({ balance, credit, remaining_debt: remainingDebt }),
+      ).toBe(expected);
 
-    expect(admin).toBe(60_000);
-    expect(netPositionFromDebtPairs(shared, "a")).toBe(60_000);
-  });
-
-  test("a net debtor uses the outstanding side, not credit minus debt", () => {
-    expect(memberNetPosition({ credit: 0, remaining_debt: 40_000 })).toBe(
-      -40_000,
-    );
-  });
+      const pairs = [
+        pair("b", "a", incoming),
+        pair("a", "b", outgoing),
+      ];
+      expect(netPositionFromDebtPairs(pairs, "a")).toBe(expected);
+    },
+  );
 });

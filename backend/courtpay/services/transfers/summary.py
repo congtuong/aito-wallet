@@ -37,7 +37,7 @@ class TransferSummaryMixin:
             progressing_count,
         ) = await self._fetch_debt_counts(tenant_id, statuses)
 
-        my_remaining, my_credit = await self._fetch_member_totals(
+        my_remaining, my_credit, my_balance = await self._fetch_member_totals(
             tenant_id, member_id, statuses
         )
 
@@ -50,6 +50,7 @@ class TransferSummaryMixin:
             "my_pending_amount": my_remaining,
             "my_remaining_amount": my_remaining,
             "my_credit": my_credit,
+            "my_balance": my_balance,
         }
 
         await self._set_cached_summary(cache_key, summary)
@@ -115,6 +116,7 @@ class TransferSummaryMixin:
         """Fetch the member's remaining debt and credit."""
         my_remaining = 0
         my_credit = 0
+        my_balance = 0
         if member_id:
             my_stmt = select(
                 func.coalesce(func.sum(Transfer.amount - Transfer.paid_amount), 0)
@@ -124,10 +126,11 @@ class TransferSummaryMixin:
                 Transfer.from_member_id == member_id,
             )
             my_remaining = (await self.session.execute(my_stmt)).scalar()
-            from courtpay.services.members.balance import credit as member_credit
+            from courtpay.services.members.balance import recalculate
 
-            my_credit = await member_credit(self.session, member_id)
-        return my_remaining, my_credit
+            my_balance = await recalculate(self.session, member_id)
+            my_credit = max(my_balance, 0)
+        return my_remaining, my_credit, my_balance
 
     async def list(
         self,

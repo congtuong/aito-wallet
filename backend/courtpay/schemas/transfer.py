@@ -58,6 +58,8 @@ class DebtSummary(BaseModel):
     my_pending_amount: int = 0
     my_remaining_amount: int = 0
     my_credit: int = 0
+    # Signed net position (topups + incoming remaining - outgoing remaining).
+    my_balance: int = 0
 
 
 def _apply_member_name(res, obj, attr: str, field: str) -> None:

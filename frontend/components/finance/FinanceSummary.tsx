@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { settlementApi, transferApi } from "@/lib/api";
 import { useLocale } from "@/components/members/context/locale-context";
-import { memberNetPosition } from "@/components/members/helpers/net-position";
 import { FinanceActiveSettlementsCard } from "./parts/FinanceActiveSettlementsCard";
 import { FinanceNetPositionCard } from "./parts/FinanceNetPositionCard";
 import { FinancePendingOutgoingCard } from "./parts/FinancePendingOutgoingCard";
@@ -69,12 +68,10 @@ export function FinanceSummary({ tenantId, currentMemberId }: Props) {
 
   const myRemaining = summary?.my_remaining_amount ?? 0;
   const myCredit = summary?.my_credit ?? 0;
-  // `credit` is already net of outstanding debt. The two fields describe the
-  // positive and negative sides of one signed position, not additive buckets.
-  const netPosition = memberNetPosition({
-    credit: myCredit,
-    remaining_debt: myRemaining,
-  });
+  // Only the signed balance can represent a net debtor: credit is clamped at
+  // zero, so credit - remaining_debt would turn -10k into -40k.
+  const netPosition =
+    summary?.my_balance ?? (myCredit > 0 ? myCredit : -myRemaining);
   const awaitingVerification =
     (summary?.progressing_count || 0) + (summary?.partially_paid_count || 0);
 

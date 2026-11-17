@@ -9,10 +9,9 @@ import type { NetDebtPair } from "@/components/members/types/settlement";
  * independent buckets: adding them would double-charge the outgoing side.
  */
 export function memberNetPosition(
-  member: Pick<MemberResponse, "credit" | "remaining_debt">,
+  member: Pick<MemberResponse, "balance" | "credit" | "remaining_debt">,
 ): number {
-  if ((member.credit ?? 0) > 0) return member.credit;
-  return -(member.remaining_debt ?? 0);
+  return member.balance;
 }
 
 /** Same signed position from the shared portal's pairwise net debts. */

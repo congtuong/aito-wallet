@@ -69,6 +69,14 @@ class TransferNotificationsMixin:
         """Notify the debtor about a new pending/progressing transfer."""
         if from_id is None or status not in ("pending", "progressing"):
             return
+        net_batch = await self._auto_net_pair(
+            tenant_id=tenant_id,
+            from_id=from_id,
+            to_id=to_id,
+            created_by=created_by,
+        )
+        if net_batch is not None:
+            return
         # Outbox writes happen in this same TX; worker cron drains later.
         await self.notify_debtor_batch_settlement(
             tenant_id=tenant_id,
@@ -77,6 +85,25 @@ class TransferNotificationsMixin:
             transfer_amount=transfer_amount,
             transfer_desc=transfer_desc,
             created_by=created_by,
+        )
+
+    async def _auto_net_pair(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        from_id: uuid.UUID,
+        to_id: uuid.UUID,
+        created_by: uuid.UUID | None,
+    ):
+        """Net the pair when both directions now have outstanding debt."""
+        from courtpay.services.settlements.port import auto_net_pair
+
+        return await auto_net_pair(
+            self.session,
+            tenant_id=tenant_id,
+            from_member_id=from_id,
+            to_member_id=to_id,
+            created_by=created_by or to_id,
         )
 
     async def refresh_settlement_batch(

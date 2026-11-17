@@ -43,7 +43,11 @@ ledger move.
 ### `net_settlement.py`
 
 - `SettlementNetMixin`
-  - `create_net_settlement(...)`
+  - `create_net_settlement(...)` — applies the smaller side FIFO against the
+    larger side; the larger side keeps its original rows (one may become
+    `partially_paid`) and its remaining rows become the net batch.
+  - `auto_net_pair(...)` — called when a transfer creation makes both
+    directions outstanding; no synthetic transfer is created.
   - `bulk_create_net_settlements(...)`
 
 ### `bank.py`

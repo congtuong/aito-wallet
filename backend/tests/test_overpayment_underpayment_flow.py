@@ -151,9 +151,10 @@ async def test_full_partial_over_under_payment_flow(
     assert batch_a.status == "pending"
     assert batch_a.total_amount == 100_000
 
-    # Original transfer A is completed and replaced by synthetic
+    # There is no opposite debt to offset, so the original transfer stays open
+    # and becomes the batch's FIFO row.
     await db_session.refresh(t_a)
-    assert t_a.status == "completed"
+    assert t_a.status == "pending"
 
     # 4. Partial payment on net settlement
     updated = await settlement_service.apply_payment(batch_a.id, 50_000)

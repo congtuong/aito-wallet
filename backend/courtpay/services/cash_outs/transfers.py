@@ -244,6 +244,17 @@ class CashOutTransfersMixin:
         for member_id, share in shares.items():
             if member_id == cash_out.paid_by or share <= 0:
                 continue
+            from courtpay.services.settlements.port import auto_net_pair
+
+            net_batch = await auto_net_pair(
+                self.session,
+                tenant_id=cash_out.tenant_id,
+                from_member_id=member_id,
+                to_member_id=cash_out.paid_by,
+                created_by=cash_out.created_by or member_id,
+            )
+            if net_batch is not None:
+                continue
             if not notify:
                 await transfer_service.refresh_settlement_batch(
                     tenant_id=cash_out.tenant_id,

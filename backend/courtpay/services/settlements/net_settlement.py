@@ -8,7 +8,7 @@ import uuid
 
 from sqlalchemy import select
 
-from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
+from courtpay.models.settlement import SettlementBatch
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
 from courtpay.shared.activity import log_activity
@@ -28,16 +28,13 @@ class SettlementNetMixin:
         created_by: uuid.UUID,
         bank_config_id: uuid.UUID | None = None,
     ) -> SettlementBatch:
-        """Create a net settlement by completing originals and creating a synthetic transfer.
+        """Offset the pair FIFO and leave only the net obligation open.
 
-        Steps:
-        1. Find all pending transfers between the pair (both directions).
-        2. Mark ALL original transfers as completed.
-        3. Create a new synthetic Transfer for the net amount.
-        4. Create a SettlementBatch linking ONLY the synthetic transfer.
-
-        Existing FIFO / apply_payment() needs zero changes because
-        batch.total_amount == synthetic_transfer.amount always holds.
+        The smaller side is consumed as a settlement against the larger side:
+        its transfers become completed, and its total is applied oldest-first
+        to the larger side's transfers. The larger side keeps its original
+        rows — one may become ``partially_paid`` — and those remaining rows
+        form the net settlement batch. No synthetic transfer is created.
         """
         if net_amount <= 0:
             raise ValueError("Net amount must be positive")
@@ -50,7 +47,15 @@ class SettlementNetMixin:
         outstanding = await self._fresh_outstanding_transfers(
             tenant_id, from_member_id, to_member_id
         )
-        actual_net = self._signed_net(outstanding, from_member_id, to_member_id)
+        target = [
+            t for t in outstanding if self._is_target(t, from_member_id, to_member_id)
+        ]
+        opposite = [
+            t for t in outstanding if self._is_target(t, to_member_id, from_member_id)
+        ]
+        target_gross = sum(t.remaining_amount for t in target)
+        opposite_gross = sum(t.remaining_amount for t in opposite)
+        actual_net = target_gross - opposite_gross
         if actual_net == 0:
             raise ValueError("No outstanding debt remains for this pair")
         if actual_net < 0:
@@ -58,10 +63,19 @@ class SettlementNetMixin:
         if actual_net != net_amount:
             raise ValueError("Debt amount changed; refresh the settlement")
 
-        # A batch may exist in either direction. The opposite one is just as
-        # obsolete as a pre-netting gross batch: its transfers are about to be
-        # completed by this net, so leaving it pending would expose a QR for
-        # debt that no longer exists.
+        if opposite_gross == 0:
+            # Nothing to offset (already netted, or only one direction exists).
+            # get_or_create notifies only when it actually creates the batch.
+            return await self.get_or_create_batch(
+                tenant_id=tenant_id,
+                from_member_id=from_member_id,
+                to_member_id=to_member_id,
+                created_by=created_by,
+                bank_config_id=bank_config_id,
+                notify=True,
+            )
+
+        # A batch in either direction is stale once its transfers are offset.
         pending_batches = [
             batch
             for batch in (
@@ -70,86 +84,58 @@ class SettlementNetMixin:
             )
             if batch is not None
         ]
-        net_batch = next(
-            (
-                batch
-                for batch in pending_batches
-                if batch.from_member_id == from_member_id
-                and batch.total_amount == net_amount
-                and len(batch.transfers) == 1
-                and batch.transfers[0].source == "net_settlement"
-            ),
-            None,
-        )
-        net_ids = {t.id for t in net_batch.transfers} if net_batch else set()
-        has_other_outstanding = any(
-            transfer.id not in net_ids for transfer in outstanding
-        )
-        if net_batch is not None and not has_other_outstanding:
-            for batch in pending_batches:
-                if batch.id == net_batch.id:
-                    continue
-                self._assert_batch_unpaid(batch)
-                batch.status = "cancelled"
-            await self.session.flush()
-            return net_batch
-
         for batch in pending_batches:
             self._assert_batch_unpaid(batch)
             batch.status = "cancelled"
         await self.session.flush()
 
-        # 2. Mark all outstanding transfers, both directions, as completed.
         now = now_utc()
-        for t in outstanding:
-            t.status = "completed"
-            t.paid_amount = t.amount
-            t.completed_at = now
-            prefix = (
-                f"{t.description} (settled by net settlement)"
-                if t.description
-                else "Settled by net settlement"
-            )
-            t.description = prefix
+        applied = opposite_gross
+        # FIFO: the oldest obligation absorbs the offset first.
+        for transfer in sorted(
+            target,
+            key=lambda t: (
+                t.created_at.timestamp() if t.created_at else 0,
+                str(t.id),
+            ),
+        ):
+            if applied <= 0:
+                break
+            take = min(transfer.remaining_amount, applied)
+            if take <= 0:
+                continue
+            transfer.paid_amount = (transfer.paid_amount or 0) + take
+            if transfer.paid_amount >= transfer.amount:
+                transfer.status = "completed"
+                transfer.completed_at = now
+            else:
+                transfer.status = "partially_paid"
+                transfer.completed_at = None
+            applied -= take
 
-        # 3. Create synthetic transfer for the net amount
-        synthetic = Transfer(
-            id=uuid.uuid4(),
-            tenant_id=tenant_id,
-            from_member_id=from_member_id,
-            to_member_id=to_member_id,
-            amount=net_amount,
-            paid_amount=0,
-            description="Net settlement",
-            created_by=created_by,
-            status="pending",
-            settlement_method="manual",
-            source="net_settlement",
-        )
-        self.session.add(synthetic)
+        if applied != 0:
+            raise ValueError("Debt amount changed; refresh the settlement")
+
+        for transfer in opposite:
+            transfer.paid_amount = transfer.amount
+            transfer.status = "completed"
+            transfer.completed_at = now
+            transfer.description = (
+                f"{transfer.description} (offset by net settlement)"
+                if transfer.description
+                else "Offset by net settlement"
+            )
+
         await self.session.flush()
 
-        # 4. Create batch linking only the synthetic transfer
-        batch = SettlementBatch(
+        batch = await self.get_or_create_batch(
             tenant_id=tenant_id,
             from_member_id=from_member_id,
             to_member_id=to_member_id,
-            total_amount=net_amount,
-            transfer_count=1,
-            status="pending",
+            created_by=created_by,
             bank_config_id=bank_config_id,
-            created_by=created_by,
+            notify=False,
         )
-        self.session.add(batch)
-        await self.session.flush()
-
-        await self.session.execute(
-            settlement_batch_transfers.insert().values(
-                settlement_batch_id=batch.id, transfer_id=synthetic.id
-            )
-        )
-        await self.session.flush()
-        await self.session.refresh(batch)
 
         await log_activity(
             self.session,
@@ -159,18 +145,17 @@ class SettlementNetMixin:
             "settlement",
             batch.id,
             {
-                "amount": net_amount,
+                "amount": batch.total_amount,
+                "offset_amount": opposite_gross,
                 "netted_transfers": len(outstanding),
                 "net": True,
             },
         )
 
-        # Recalculate balances
         await recalculate(self.session, from_member_id)
         await recalculate(self.session, to_member_id)
         await self.session.flush()
 
-        # Notify creditor
         await self._notify(
             tenant_id=tenant_id,
             member_id=to_member_id,
@@ -185,12 +170,85 @@ class SettlementNetMixin:
             metadata={
                 "batch_id": str(batch.id),
                 "amount": batch.total_amount,
+                "offset_amount": opposite_gross,
                 "transfer_count": batch.transfer_count,
                 "from_name": getattr(batch.from_member, "name", None),
             },
         )
 
         return batch
+
+    async def auto_net_pair(
+        self,
+        tenant_id: uuid.UUID,
+        from_member_id: uuid.UUID,
+        to_member_id: uuid.UUID,
+        created_by: uuid.UUID,
+    ) -> SettlementBatch | None:
+        """Net a pair automatically when a new transfer makes both sides exist.
+
+        Called after a transfer is created. Returns ``None`` when the pair is
+        one-directional (the normal case), so callers keep the ordinary
+        settlement-batch/notification path.
+        """
+        from courtpay.services.debt_calculation.service import (
+            DebtCalculationService,
+        )
+
+        rows = (
+            await self.session.execute(
+                select(Transfer.from_member_id, Transfer.to_member_id)
+                .where(
+                    Transfer.tenant_id == tenant_id,
+                    Transfer.from_member_id.in_([from_member_id, to_member_id]),
+                    Transfer.to_member_id.in_([from_member_id, to_member_id]),
+                    Transfer.status.in_(["pending", "progressing", "partially_paid"]),
+                )
+                .distinct()
+            )
+        ).all()
+        directions = {(row[0], row[1]) for row in rows}
+        if not (
+            (from_member_id, to_member_id) in directions
+            and (to_member_id, from_member_id) in directions
+        ):
+            return None
+
+        pair = next(
+            (
+                debt
+                for debt in await DebtCalculationService(
+                    self.session
+                ).get_pairwise_net_debts(tenant_id)
+                if {debt.from_member_id, debt.to_member_id}
+                == {from_member_id, to_member_id}
+            ),
+            None,
+        )
+        if pair is None:
+            return None
+
+        try:
+            return await self.create_net_settlement(
+                tenant_id=tenant_id,
+                from_member_id=pair.from_member_id,
+                to_member_id=pair.to_member_id,
+                net_amount=pair.net_amount,
+                created_by=created_by,
+            )
+        except ValueError:
+            # A payment or another writer changed the pair after the read;
+            # leave the normal path to decide rather than mutating stale debt.
+            return None
+
+    @staticmethod
+    def _is_target(
+        transfer: Transfer, from_member_id: uuid.UUID, to_member_id: uuid.UUID
+    ) -> bool:
+        return (
+            transfer.from_member_id == from_member_id
+            and transfer.to_member_id == to_member_id
+        )
 
     async def _fresh_outstanding_transfers(
         self,
@@ -213,33 +271,14 @@ class SettlementNetMixin:
         return list((await self.session.execute(stmt)).scalars().all())
 
     @staticmethod
-    def _signed_net(
-        transfers: list[Transfer],
-        from_member_id: uuid.UUID,
-        to_member_id: uuid.UUID,
-    ) -> int:
-        """Signed remaining debt for the requested direction."""
-        net = 0
-        for transfer in transfers:
-            remaining = transfer.amount - (transfer.paid_amount or 0)
-            if remaining <= 0:
-                continue
-            if (
-                transfer.from_member_id == from_member_id
-                and transfer.to_member_id == to_member_id
-            ):
-                net += remaining
-            elif (
-                transfer.from_member_id == to_member_id
-                and transfer.to_member_id == from_member_id
-            ):
-                net -= remaining
-        return net
-
-    @staticmethod
     def _assert_batch_unpaid(batch: SettlementBatch) -> None:
-        """A batch with money applied cannot be cancelled by netting."""
-        if batch.paid_amount or any(t.paid_amount for t in batch.transfers):
+        """A batch with cash applied cannot be cancelled by netting.
+
+        ``Transfer.paid_amount`` can be funded by an earlier FIFO offset, not
+        by cash. Only the batch's own paid amount proves money moved; an
+        offset-funded partial row must remain eligible for the next offset.
+        """
+        if batch.paid_amount:
             raise ValueError(
                 "A pending settlement with payments already exists; "
                 "finish or cancel it first"

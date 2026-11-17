@@ -86,3 +86,22 @@ async def confirm_receipt(
     return await service.confirm_receipt(
         actor, transfer_id=transfer_id, batch_id=batch_id, amount=amount
     )
+
+
+async def auto_net_pair(
+    session,
+    *,
+    tenant_id,
+    from_member_id,
+    to_member_id,
+    created_by,
+):
+    """Net a pair if a new transfer made both directions outstanding."""
+    from courtpay.services.settlements.service import SettlementService
+
+    return await SettlementService(session).auto_net_pair(
+        tenant_id=tenant_id,
+        from_member_id=from_member_id,
+        to_member_id=to_member_id,
+        created_by=created_by,
+    )

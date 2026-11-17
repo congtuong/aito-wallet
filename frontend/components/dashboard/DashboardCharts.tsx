@@ -44,8 +44,8 @@ export function DashboardCharts({
   );
 
   const columnData = useMemo(
-    () => buildColumnData(cashOuts, transfers, locale),
-    [cashOuts, transfers, locale],
+    () => buildColumnData(transfers, locale),
+    [transfers, locale],
   );
 
   const categoryData = useMemo(

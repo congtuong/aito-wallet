@@ -140,7 +140,6 @@ export function buildCategoryData(
 }
 
 export function buildColumnData(
-  cashOuts: CashOutResponse[],
   transfers: TransferResponse[],
   locale: string
 ): DailyDatum[] {
@@ -153,7 +152,7 @@ export function buildColumnData(
     d.setDate(today.getDate() - i);
     days.push({
       // Local calendar day. `toISOString()` would shift the key a day back
-      // for every timezone east of UTC, so today's cash-outs landed in a
+      // for every timezone east of UTC, so today's transfers landed in a
       // bucket that did not exist.
       key: localDateKey(d),
       label: d.toLocaleDateString(intlLocale, { day: "2-digit", month: "2-digit" }),
@@ -167,32 +166,23 @@ export function buildColumnData(
 
   const byKey = new Map(days.map((d) => [d.key, d]));
 
-  for (const co of cashOuts) {
-    if (co.status === "cancelled") continue;
-    if (co.status === "pending_approval") continue;
-    const key = co.created_at.slice(0, 10);
-    const bucket = byKey.get(key);
-    if (bucket) {
-      bucket.owed += co.total_amount;
-    }
-  }
-
-  for (const tr of transfers) {
-    if (tr.status === "cancelled") continue;
-    const withFallback = tr as { updated_at?: string };
-    const ref = tr.created_at || withFallback.updated_at;
-    if (!ref) continue;
-    const key = ref.slice(0, 10);
-    const bucket = byKey.get(key);
+  // Debt is a transfer obligation, not invoice spend. A cash-out's
+  // `total_amount` and a transfer's `amount` describe different things;
+  // subtracting every settlement from cash-out totals made manual transfers
+  // and FIFO offsets produce a negative "debt". Each transfer contributes its
+  // original amount and its paid/offset amount; the difference is its current
+  // remaining obligation.
+  for (const transfer of transfers) {
+    if (transfer.status === "cancelled") continue;
+    if (!transfer.from_member_id || !transfer.to_member_id) continue;
+    const bucket = byKey.get(transfer.created_at.slice(0, 10));
     if (!bucket) continue;
-    // A partial settlement has moved real money even while the transfer
-    // remains open. Counting only `completed` rows made the daily debt line
-    // keep showing the full obligation after a partial payment.
-    if (tr.status === "completed") {
-      bucket.settled += tr.amount;
-    } else if (tr.status === "partially_paid") {
-      bucket.settled += tr.paid_amount ?? 0;
-    }
+
+    bucket.owed += transfer.amount;
+    bucket.settled +=
+      transfer.status === "completed"
+        ? transfer.amount
+        : (transfer.paid_amount ?? 0);
   }
 
   let running = 0;

@@ -57,7 +57,6 @@ describe("dashboard chart data", () => {
     });
 
     const days = buildColumnData(
-      [],
       [
         transfer({ amount: 100_000, paid_amount: 100_000, remaining_amount: 0, status: "completed" }),
         transfer({ amount: 50_000, paid_amount: 20_000, remaining_amount: 30_000, status: "partially_paid" }),
@@ -66,18 +65,51 @@ describe("dashboard chart data", () => {
     );
 
     expect(days.reduce((sum, day) => sum + day.settled, 0)).toBe(120_000);
-    expect(days.reduce((sum, day) => sum + day.net, 0)).toBe(-120_000);
+    expect(days.reduce((sum, day) => sum + day.net, 0)).toBe(30_000);
   });
 
-  it("excludes pending approvals from daily owed totals", () => {
+  it("keeps the FIFO-net result at +40k instead of subtracting settlements from cash-outs", () => {
+    const now = new Date().toISOString();
+    const transfer = (
+      overrides: Partial<TransferResponse>,
+    ): TransferResponse => ({
+      id: crypto.randomUUID(),
+      tenant_id: "t",
+      from_member_id: "a",
+      to_member_id: "b",
+      amount: 30_000,
+      paid_amount: 0,
+      remaining_amount: 30_000,
+      created_by: "a",
+      status: "pending",
+      settlement_method: "manual",
+      created_at: now,
+      ...overrides,
+    });
+
     const days = buildColumnData(
       [
-        cashOut({ status: "closed", total_amount: 100000 }),
-        cashOut({ status: "pending_approval", total_amount: 500000 }),
+        transfer({
+          paid_amount: 20_000,
+          remaining_amount: 10_000,
+          status: "partially_paid",
+        }),
+        transfer(),
+        transfer({
+          from_member_id: "b",
+          to_member_id: "a",
+          amount: 20_000,
+          paid_amount: 20_000,
+          remaining_amount: 0,
+          status: "completed",
+        }),
       ],
-      [],
       "en",
     );
-    expect(days.reduce((sum, day) => sum + day.owed, 0)).toBe(100000);
+
+    expect(days.reduce((sum, day) => sum + day.owed, 0)).toBe(80_000);
+    expect(days.reduce((sum, day) => sum + day.settled, 0)).toBe(40_000);
+    expect(days.reduce((sum, day) => sum + day.net, 0)).toBe(40_000);
+    expect(days.at(-1)?.cumulative).toBe(40_000);
   });
 });

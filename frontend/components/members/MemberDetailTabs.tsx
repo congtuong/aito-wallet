@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/members/ui/empty-state";
 import { MemberActivityTimeline } from "./MemberActivityTimeline";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { statusLabel } from "@/components/finance/helpers/finance-status";
 import { History, Receipt, Trophy, UserCircle, Wallet } from "lucide-react";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 import type { DebtPair } from "@/components/members/types/settlement";
@@ -161,13 +162,20 @@ export function MemberDetailTabs({
                     </div>
                     <div className="text-right">
                       <p className="font-semibold tabular-nums">
-                        {formatVnd(tr.amount)}
+                        {formatVnd(
+                          tr.status === "completed"
+                            ? tr.amount
+                            : tr.remaining_amount,
+                        )}
                       </p>
-                      {tr.paid_amount > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          paid {formatVnd(tr.paid_amount)}
-                        </p>
-                      )}
+                      <p className="text-xs text-muted-foreground">
+                        {statusLabel(tr.status, "transfer", t)}
+                        {tr.paid_amount > 0 &&
+                          tr.status !== "completed" &&
+                          ` · paid ${formatVnd(tr.paid_amount)}`}
+                        {tr.status !== "completed" &&
+                          ` · of ${formatVnd(tr.amount)}`}
+                      </p>
                     </div>
                   </li>
                 ))}

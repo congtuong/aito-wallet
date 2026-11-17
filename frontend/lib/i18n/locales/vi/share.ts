@@ -152,6 +152,7 @@ export const share: Record<string, string> = {
   'share.portal.paymentHistory': 'Lịch sử thanh toán',
   'share.portal.noPaymentHistory': 'Chưa có thanh toán nào hoàn tất.',
   'share.portal.completed': 'Hoàn tất',
+  'share.portal.paidOf': 'Đã trả {{paid}} / {{total}}',
   'share.portal.expenseDetails': 'Chi tiết khoản chi',
   'share.portal.total': 'Tổng cộng',
   'share.portal.paidBy': 'Người trả',

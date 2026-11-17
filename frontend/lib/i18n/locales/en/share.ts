@@ -178,6 +178,7 @@ export const share: Record<string, string> = {
   "share.portal.paymentHistory": "Payment history",
   "share.portal.noPaymentHistory": "No completed payments yet.",
   "share.portal.completed": "Completed",
+  "share.portal.paidOf": "Paid {{paid}} of {{total}}",
   "share.portal.expenseDetails": "Expense details",
   "share.portal.total": "Total",
   "share.portal.paidBy": "Paid by",

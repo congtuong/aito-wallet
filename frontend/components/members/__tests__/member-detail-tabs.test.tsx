@@ -124,6 +124,17 @@ describe("MemberDetailTabs", () => {
         status: "completed",
         created_at: "2026-09-01T00:00:00Z",
       } as TransferResponse,
+      {
+        id: "tr-2",
+        tenant_id: "t-1",
+        from_member_id: "m-1",
+        to_member_id: "m-3",
+        amount: 30_000,
+        paid_amount: 10_000,
+        remaining_amount: 20_000,
+        status: "partially_paid",
+        created_at: "2026-09-02T00:00:00Z",
+      } as TransferResponse,
     ];
     render(
       <MemberDetailTabs
@@ -136,6 +147,8 @@ describe("MemberDetailTabs", () => {
       />,
     );
     expect(screen.getByTestId("detail-transfers")).toBeInTheDocument();
+    expect(screen.getByText("20.000 ₫")).toBeInTheDocument();
+    expect(screen.getByText(/paid 10\.000/)).toBeInTheDocument();
   });
 
   it("events tab lists items", () => {

@@ -725,6 +725,14 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
                             )}{" "}
                             · {statusLabel(transfer.status, "transfer", t)}
                           </p>
+                          {transfer.paid_amount > 0 && (
+                            <p className="text-[11px] text-muted-foreground">
+                              {t("share.portal.paidOf", {
+                                paid: formatVnd(transfer.paid_amount),
+                                total: formatVnd(transfer.amount),
+                              })}
+                            </p>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           {outgoing && transfer.status === "pending" ? (

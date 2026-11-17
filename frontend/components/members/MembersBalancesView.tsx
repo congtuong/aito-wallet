@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/members/ui/empty-state";
 import { formatVnd } from "@/lib/api/format";
 import { computeSuggestedPayments, type MemberBalance } from "@/components/members/helpers/settlement-transfers";
 import type { MemberResponse } from "@/components/members/types/member";
+import { memberNetPosition } from "./helpers/net-position";
 
 interface Props {
   members: MemberResponse[];
@@ -18,7 +19,7 @@ function toBalances(members: MemberResponse[]): MemberBalance[] {
     .map((m) => ({
       id: m.id,
       name: m.name,
-      netPosition: (m.credit ?? 0) - (m.remaining_debt ?? 0),
+      netPosition: memberNetPosition(m),
     }))
     .filter((b) => b.netPosition !== 0)
     .sort((a, b) => b.netPosition - a.netPosition);

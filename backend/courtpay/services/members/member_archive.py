@@ -46,6 +46,9 @@ async def list_archived_members(
         resp = MemberResponse.model_validate(member)
         resp.remaining_debt = await remaining_debt(db, member.id)
         resp.credit = await member_credit(db, member.id)
+        # member_credit() recalculates and writes the canonical signed balance;
+        # the response snapshot was taken before that recalculation.
+        resp.balance = member.balance
         responses.append(resp)
     return PaginatedResponse.create(
         items=responses,
@@ -86,4 +89,5 @@ async def restore_member(
     resp = MemberResponse.model_validate(member)
     resp.remaining_debt = await remaining_debt(db, member.id)
     resp.credit = await member_credit(db, member.id)
+    resp.balance = member.balance
     return resp

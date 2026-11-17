@@ -51,6 +51,7 @@ import {
 } from "@/components/parts/context/quick-action-context";
 import { useAuth } from "@/components/cash-out/context/auth";
 import { useLocale } from "@/components/members/context/locale-context";
+import { netPositionFromDebtPairs } from "@/components/members/helpers/net-position";
 import { tenantApi } from "@/components/settings/api/tenant";
 import { formatVnd } from "@/lib/api";
 import {
@@ -224,7 +225,11 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
     const youOwe = simplified
       .filter((debt) => debt.from_member_id === member.id)
       .reduce((total, debt) => total + debt.net_amount, 0);
-    return { owedToYou, youOwe, net: owedToYou - youOwe };
+    return {
+      owedToYou,
+      youOwe,
+      net: netPositionFromDebtPairs(simplified, member.id),
+    };
   }, [simplified, member.id]);
   const net = position.net;
   // PIN-only ghosts have no User row, and event RSVP requires a verified

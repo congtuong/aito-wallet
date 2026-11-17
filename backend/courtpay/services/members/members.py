@@ -68,6 +68,9 @@ async def list_members(
         resp = MemberResponse.model_validate(member)
         resp.remaining_debt = await remaining_debt(db, member.id)
         resp.credit = await member_credit(db, member.id)
+        # member_credit() recalculates and writes the canonical signed balance;
+        # the response snapshot was taken before that recalculation.
+        resp.balance = member.balance
         responses.append(resp)
     return PaginatedResponse.create(
         items=responses,
@@ -205,6 +208,7 @@ async def merge_member(
     resp = MemberResponse.model_validate(target)
     resp.remaining_debt = await remaining_debt(db, target.id)
     resp.credit = await member_credit(db, target.id)
+    resp.balance = target.balance
     return resp
 
 
@@ -253,6 +257,7 @@ async def get_member(
         resp.email = account_email
     resp.remaining_debt = await remaining_debt(db, member.id)
     resp.credit = await member_credit(db, member.id)
+    resp.balance = member.balance
     return resp
 
 

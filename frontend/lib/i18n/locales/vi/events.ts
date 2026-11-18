@@ -115,7 +115,7 @@ export const events: Dictionary = {
   "events.modal.updated": "Đã cập nhật sự kiện",
   "events.modal.deleted": "Đã xóa sự kiện",
   "events.modal.notified":
-    "Đã gửi cho {{count}} thành viên · {{email}} email · {{telegram}} Telegram",
+    "Đã xếp hàng cho {{count}} thành viên · {{email}} email · {{telegram}} Telegram",
   "events.modal.joined": "Đã xác nhận tham gia",
   "events.modal.retracted": "Đã rút lại tham gia",
   "events.modal.saveFailed": "Không thể lưu sự kiện.",

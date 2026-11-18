@@ -10,6 +10,8 @@ const LABELS: Record<ActionPreview["action"], string> = {
   approve: "Xác nhận",
   reject: "Từ chối",
   confirm: "Xác nhận đã nhận tiền",
+  join: "Tham gia",
+  decline: "Từ chối",
 };
 
 function failureMessage(error: unknown): string {

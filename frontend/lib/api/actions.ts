@@ -2,9 +2,9 @@
 import { request } from './http'
 
 export interface ActionPreview {
-  action: 'approve' | 'reject' | 'confirm'
+  action: 'approve' | 'reject' | 'confirm' | 'join' | 'decline'
   description?: string
-  target_type: 'cash_out' | 'transfer' | 'settlement'
+  target_type: 'cash_out' | 'transfer' | 'settlement' | 'event'
   title: string
   message: string
   member_name: string

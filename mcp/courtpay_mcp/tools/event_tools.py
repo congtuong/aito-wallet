@@ -83,6 +83,7 @@ async def _notify_members_of_event(
     )
     metadata = {
         "event_id": str(event.id),
+        "event_status": event.status,
         "links": {
             "app": f"/t/{event.tenant_id}/events",
             "share": f"/t/{event.tenant_id}/share/events/{event.id}",

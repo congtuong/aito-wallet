@@ -315,9 +315,16 @@ def _event_notes(content: NotificationContent) -> list[str]:
     """An event message is an invitation, never a bill."""
     return [
         "Đây là lời mời tham gia sự kiện — không phải yêu cầu thanh toán.",
-        "Chi phí của sự kiện (nếu có) chỉ được tạo sau khi chốt danh sách; "
-        "khi đó bạn sẽ nhận một thông báo riêng.",
+        "Khi sự kiện được chuyển thành khoản chi, những người đã điểm danh sẽ "
+        "nhận thông báo riêng.",
     ]
+
+
+def _event_cta(metadata: dict) -> str:
+    """RSVP is only open while the event is; a closed one links to the detail."""
+    if metadata.get("event_status") == "open":
+        return "Mở CourtPay để xem và điểm danh"
+    return "Mở CourtPay để xem chi tiết sự kiện"
 
 
 _NOTE_BUILDERS = {
@@ -341,6 +348,10 @@ def _content_labels(notification_type: str, metadata: dict) -> tuple[str, str]:
             else "Mở CourtPay để xem"
         )
         return cta, "Số tiền khoản nộp"
+    if notification_type in _EVENT_TYPES:
+        # An event never carries an amount; an empty label keeps the payment
+        # wording out even if a producer ever adds one by mistake.
+        return _event_cta(metadata), ""
     return (
         _CTA_LABELS.get(notification_type, _CTA_LABELS["default"]),
         _AMOUNT_LABELS.get(notification_type, "Số tiền cần thanh toán"),
@@ -382,8 +393,6 @@ _CTA_LABELS = {
     "settlement_confirmed": "Mở CourtPay để xem",
     "settlement_received": "Mở CourtPay để xem",
     "cash_out_closed": "Mở CourtPay để thanh toán",
-    "event_created": "Mở CourtPay để xem và điểm danh",
-    "event_reminder": "Mở CourtPay để xem và điểm danh",
     "default": "Thanh toán ngay",
 }
 

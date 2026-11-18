@@ -102,13 +102,13 @@ The package also serves the public iCal feed for a tenant's calendar.
   to `/t/{tenant}/events` in the app and `/t/{tenant}/share/events/{id}` in
   the portal, and carries `in_app`, `telegram` and `email` channels subject to
   each member's preferences.
-- **Members with an account get one-tap RSVP actions.** `notif_metadata.actions`
-  carries `join` (POST vote, `vote_kind=yes`) and `decline` (POST vote,
-  `vote_kind=no`) against the ordinary authenticated endpoints, so the in-app
-  renderer acts with the reader's own session. Decline records a "no" RSVP;
-  it is not a retraction. Ghosts (no `user_id`) get no actions — those routes
-  would 403 — only the deep link. Telegram/email show the link, not a
-  tokenized RSVP button.
+- **Members with an account get one-tap RSVP actions while voting is open.**
+  `notif_metadata.actions` carries `join` (POST vote, `vote_kind=yes`) and
+  `decline` (POST vote, `vote_kind=no`) against the ordinary authenticated
+  endpoints, so the in-app renderer acts with the reader's own session. A
+  closed event sends no actions — the vote route would 409 — and its reminder
+  CTA reads "xem chi tiết sự kiện". Ghosts (no `user_id`) get no actions at
+  all. Telegram/email show the link, not a tokenized RSVP button.
 - **Only the host or an admin may re-send the reminder.** `POST .../notify`
   enqueues `event_reminder` rows to the same audience as creation (creator
   excluded), and refuses `cancelled` / `converted` events with 409. It is an

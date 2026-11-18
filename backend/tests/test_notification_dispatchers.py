@@ -615,10 +615,11 @@ def test_event_notification_email_reads_as_an_invitation():
 
     notification, tenant_id = _notification_with_link(type_="event_reminder")
     notification.notif_metadata = {
+        "event_status": "open",
         "links": {
             "app": f"/t/{tenant_id}/events",
             "share": f"/t/{tenant_id}/share/events/evt-1",
-        }
+        },
     }
     link = audience_link(notification, "member")
     content = NotificationContent.from_notification(notification, deep_link=link)
@@ -630,8 +631,20 @@ def test_event_notification_email_reads_as_an_invitation():
     assert content.deep_link.endswith(f"/t/{tenant_id}/share/events/evt-1")
     for body in (html, plain):
         assert "không phải yêu cầu thanh toán" in body
+        # Only voters get the follow-up expense mail; do not promise it to all.
+        assert "những người đã điểm danh sẽ" in body
         assert "Thanh toán ngay" not in body
         assert "Số tiền cần thanh toán" not in body
+
+    # A closed event rejects RSVP, so its reminder must not invite one.
+    notification.notif_metadata = {
+        **notification.notif_metadata,
+        "event_status": "voting_closed",
+    }
+    closed = NotificationContent.from_notification(
+        notification, deep_link=audience_link(notification, "member")
+    )
+    assert closed.cta_label == "Mở CourtPay để xem chi tiết sự kiện"
 
 
 def test_approval_notification_keeps_its_own_cta():

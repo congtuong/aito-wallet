@@ -334,6 +334,53 @@ class TestEventLifecycle:
         # this endpoint, performs the delivery.
         assert body["email"] == 1
 
+    async def test_notify_closed_event_has_no_rsvp_buttons(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+    ):
+        from courtpay.models.notification import Notification
+
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
+        created = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={"title": "Closed night"},
+        )
+        event_id = created.json()["id"]
+        closed = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
+            headers=auth_headers_for(host),
+        )
+        assert closed.status_code == 200
+
+        sent = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/notify",
+            headers=auth_headers_for(host),
+        )
+        assert sent.status_code == 200
+
+        rows = (
+            (
+                await db_session.execute(
+                    select(Notification).where(
+                        Notification.type == "event_reminder",
+                        Notification.tenant_id == tenant_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert {row.member_id for row in rows} == {members[1].id}
+        for row in rows:
+            assert row.notif_metadata["event_status"] == "voting_closed"
+            # The vote route rejects a closed event; sending buttons would
+            # only produce a 409 for the reader.
+            assert "actions" not in row.notif_metadata
+
     async def test_list_events_paginates(
         self,
         client: AsyncClient,

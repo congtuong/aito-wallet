@@ -247,9 +247,14 @@ class EventService:
         outbox = NotificationOutbox(self.session)
         base_metadata = {
             "event_id": str(event.id),
+            "event_status": event.status,
             "deep_link_share": f"/t/{event.tenant_id}/share/events/{event.id}",
         }
-        rsvp_actions = _rsvp_actions(event.tenant_id, event.id)
+        # RSVP is only possible while voting is open: a closed event's
+        # reminder must not carry buttons the vote route would reject.
+        rsvp_actions = (
+            _rsvp_actions(event.tenant_id, event.id) if event.status == "open" else {}
+        )
         for member in recipients:
             metadata = dict(base_metadata)
             if member.user_id is not None:

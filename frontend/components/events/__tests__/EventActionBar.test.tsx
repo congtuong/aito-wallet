@@ -6,12 +6,12 @@ import { EventActionBar } from "../parts/EventActionBar";
 const t = (key: string) => key;
 const noop = () => {};
 
-function renderBar(canCreateExpense: boolean) {
+function renderBar(canCreateExpense: boolean, canManage = true) {
   return render(
     <EventActionBar
       isMutating={false}
       isOpen={false}
-      canManage
+      canManage={canManage}
       canCreateExpense={canCreateExpense}
       acting={false}
       onVote={noop}
@@ -19,6 +19,7 @@ function renderBar(canCreateExpense: boolean) {
       onConvert={noop}
       onEdit={noop}
       onDelete={noop}
+      onNotify={noop}
       t={t}
     />,
   );
@@ -35,5 +36,16 @@ describe("EventActionBar", () => {
     expect(screen.queryByText("events.detail.convert")).not.toBeInTheDocument();
     expect(screen.getByText("events.modal.edit")).toBeInTheDocument();
     expect(screen.getByText("events.detail.delete")).toBeInTheDocument();
+  });
+
+  test("offers a notify button to managers only", () => {
+    const manager = renderBar(false);
+    expect(screen.getByText("events.detail.notify")).toBeInTheDocument();
+    manager.unmount();
+
+    renderBar(false, false);
+    expect(
+      screen.queryByText("events.detail.notify"),
+    ).not.toBeInTheDocument();
   });
 });

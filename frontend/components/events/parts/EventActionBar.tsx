@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/members/ui/button";
 import {
+  Bell,
   Check,
   Loader2,
   Lock,
@@ -26,6 +27,7 @@ export function EventActionBar({
   onConvert,
   onEdit,
   onDelete,
+  onNotify,
   t,
 }: {
   myVote?: { vote_kind: "yes" | "no" };
@@ -40,6 +42,7 @@ export function EventActionBar({
   onConvert: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onNotify: () => void;
   t: (k: string) => string;
 }) {
   return (
@@ -101,7 +104,21 @@ export function EventActionBar({
             </Button>
           )}
 
-          <div className="grid grid-cols-3 gap-2 sm:ml-auto sm:flex sm:items-center">
+          <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:items-center">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onNotify}
+              disabled={isMutating}
+              className="h-10 px-2 sm:px-3"
+              aria-label={t("events.detail.notify")}
+              title={t("events.detail.notify")}
+            >
+              <Bell className="h-4 w-4" />
+              <span className="ml-1.5 hidden text-xs sm:inline">
+                {t("events.detail.notify")}
+              </span>
+            </Button>
             {isOpen && (
               <Button
                 type="button"

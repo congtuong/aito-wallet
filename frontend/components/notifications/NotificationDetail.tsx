@@ -27,6 +27,13 @@ export function NotificationDetail({
 }: Props) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
+  const linkMap =
+    (notification.notif_metadata?.links as Record<string, unknown> | undefined) ??
+    null;
+  const appLink =
+    notification.type !== "cash_out_closed" && typeof linkMap?.app === "string"
+      ? linkMap.app
+      : null;
 
   return (
     <div className="space-y-4">
@@ -48,6 +55,14 @@ export function NotificationDetail({
         <p className="text-sm text-muted-foreground">
           {notification.message || t("notifications.noMessage")}
         </p>
+        {appLink && (
+          <a
+            href={appLink}
+            className="inline-block text-sm font-medium text-primary hover:underline"
+          >
+            {t("notifications.openLink")}
+          </a>
+        )}
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="capitalize">
             {notification.type.replace(/_/g, " ")}

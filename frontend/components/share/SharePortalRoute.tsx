@@ -19,9 +19,11 @@ import type { PortalView } from "./parts/PortalNav";
 export function SharePortalRoute({
   tenantId,
   view,
+  initialEventId,
 }: {
   tenantId: string;
   view: PortalView;
+  initialEventId?: string | null;
 }) {
   const { user, hasCheckedSession } = useAuth();
   const router = useRouter();
@@ -86,6 +88,7 @@ export function SharePortalRoute({
       tenantId={tenantId}
       member={membership}
       initialView={view}
+      initialEventId={initialEventId ?? null}
     />
   );
 }

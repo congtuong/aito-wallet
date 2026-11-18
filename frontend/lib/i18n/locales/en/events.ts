@@ -37,6 +37,7 @@ export const events: Dictionary = {
   "events.detail.convertNeedsClose":
     "Closes RSVPs first, then opens the expense sheet.",
   "events.detail.delete": "Delete event",
+  "events.detail.notify": "Notify members",
   "events.detail.convertSuccess": "Expense created.",
   "events.detail.closeSuccess": "Voting closed.",
   "events.detail.deleteConfirm": "Delete this event? This cannot be undone.",
@@ -115,6 +116,7 @@ export const events: Dictionary = {
   "events.modal.created": "Event created",
   "events.modal.updated": "Event updated",
   "events.modal.deleted": "Event deleted",
+  "events.modal.notified": "Notified {{count}} members",
   "events.modal.joined": "RSVP confirmed",
   "events.modal.retracted": "RSVP retracted",
   "events.modal.saveFailed": "Could not save the event.",

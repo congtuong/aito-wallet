@@ -1,5 +1,5 @@
 // Frontend API client — one namespace per domain.
-import type { EventConvertRequest, EventConvertResponse, EventCreate, EventDetailResponse, EventListResponse, EventMemberRosterResponse, EventUpdate, EventVoteResponse } from '@/components/events/types/event'
+import type { EventConvertRequest, EventConvertResponse, EventCreate, EventDetailResponse, EventListResponse, EventMemberRosterResponse, EventNotifyResponse, EventUpdate, EventVoteResponse } from '@/components/events/types/event'
 import { request } from '@/lib/api/http'
 import type { PaginatedData } from '@/lib/api/http'
 
@@ -54,6 +54,12 @@ export const eventApi = {
   /** Per-member RSVP roster for one event. */
   listMembers(tenantId: string, eventId: string): Promise<EventMemberRosterResponse> {
     return request(`/api/tenants/${tenantId}/events/${eventId}/members`)
+  },
+  /** Re-send a reminder about this event to the rest of the tenant. */
+  notify(tenantId: string, id: string): Promise<EventNotifyResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/notify`, {
+      method: 'POST',
+    })
   },
   convert(tenantId: string, id: string, data: EventConvertRequest): Promise<EventConvertResponse> {
     return request(`/api/tenants/${tenantId}/events/${id}/convert`, {

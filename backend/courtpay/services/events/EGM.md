@@ -17,6 +17,7 @@ The package also serves the public iCal feed for a tenant's calendar.
 - `PATCH /api/tenants/{tenant_id}/events/{event_id}` → `EventDetailResponse`.
 - `DELETE /api/tenants/{tenant_id}/events/{event_id}` — 204.
 - `POST /api/tenants/{tenant_id}/events/{event_id}/close-voting` → `EventDetailResponse`.
+- `POST /api/tenants/{tenant_id}/events/{event_id}/notify` → `EventNotifyResponse` — re-send a reminder to the tenant (host/admin only).
 - `POST /api/tenants/{tenant_id}/events/{event_id}/vote` → `dict` (201) — cast an RSVP.
 - `DELETE /api/tenants/{tenant_id}/events/{event_id}/vote` — 204 — retract the RSVP.
 - `GET /api/tenants/{tenant_id}/events/{event_id}/members` → `EventMemberRosterResponse` — every active tenant member with their vote (null `vote_kind` / `voted_at` for non-responders).
@@ -35,6 +36,14 @@ The package also serves the public iCal feed for a tenant's calendar.
   - `create(...)`, `list(...)`, `get(...)`, `get_for_member(...)`, `to_list_response(...)`
   - `update(...)`, `delete(...)`, `close_voting(...)`, `list_member_roster(...)`
 - `_ensure_host_or_admin` — only the host or an admin may mutate an event.
+- `_notify_created` — enqueue one `event_created` notification for every active
+  member except the creator, inside the creation transaction.
+- `notify_members(...)` — host/admin re-send: one `event_reminder` per active
+  member except the caller; returns the recipient count. Rejected for
+  `cancelled` and `converted` events.
+- `_notify_members(...)` — shared enqueue loop for create + reminder.
+- `_format_event_when` / `_event_created_message` — VN-time `HH:MM DD/MM` and
+  the notification body copy.
 - `_validate_time_range` — reject an event whose `end_time` precedes `start_time`.
 - `_resolve_new_time_range` — resolve the effective start/end after applying an update payload.
 - `_has_yes_vote` — true when the member has cast a `yes` vote.
@@ -86,12 +95,30 @@ The package also serves the public iCal feed for a tenant's calendar.
 - **The iCal escaping is delegated to the `icalendar` library**, which
   handles commas, semicolons and newlines in `SUMMARY`, `DESCRIPTION` and
   `LOCATION` per RFC 5545.
+- **Creating an event notifies the rest of the tenant.** One `event_created`
+  row per active member (archived members and the creator excluded), written
+  through `NotificationOutbox` inside the creation transaction. The row links
+  to `/t/{tenant}/events` in the app and `/t/{tenant}/share/events/{id}` in
+  the portal, and carries `in_app`, `telegram` and `email` channels subject to
+  each member's preferences.
+- **Members with an account get one-tap RSVP actions.** `notif_metadata.actions`
+  carries `join` (POST vote, `vote_kind=yes`) and `decline` (POST vote,
+  `vote_kind=no`) against the ordinary authenticated endpoints, so the in-app
+  renderer acts with the reader's own session. Decline records a "no" RSVP;
+  it is not a retraction. Ghosts (no `user_id`) get no actions — those routes
+  would 403 — only the deep link. Telegram/email show the link, not a
+  tokenized RSVP button.
+- **Only the host or an admin may re-send the reminder.** `POST .../notify`
+  enqueues `event_reminder` rows to the same audience as creation (creator
+  excluded), and refuses `cancelled` / `converted` events with 409. It is an
+  explicit nudge, so repeat calls are allowed and send again.
 - **Conversion notifications are best-effort.** A failed dispatch never
   fails the conversion.
 
 ## Side Effects
 
 - Database reads and writes on `events` and `event_votes`.
+- Creating an event inserts `notifications` rows for the other active members.
 - A conversion creates a real `CashOut` with its line items and splits
   (through the cash-out service) and stamps the event's `converted_at`.
 - Rotating the share token writes an `activity_logs` row for

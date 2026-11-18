@@ -111,6 +111,8 @@ interface Props {
   tenantId: string;
   member: MemberMeResponse;
   initialView?: PortalView;
+  /** Event to open on mount, from `/share/events/<id>`. */
+  initialEventId?: string | null;
 }
 
 
@@ -138,7 +140,12 @@ export function MemberPortal(props: Props) {
   );
 }
 
-function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props) {
+function MemberPortalInner({
+  tenantId,
+  member,
+  initialView = "overview",
+  initialEventId = null,
+}: Props) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
   const router = useRouter();
@@ -157,7 +164,9 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
   const [qrTransfer, setQrTransfer] = useState<TransferResponse | null>(null);
   const [selectedExpense, setSelectedExpense] =
     useState<CashOutResponse | null>(null);
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(
+    initialEventId,
+  );
   const [convertOnEventOpen, setConvertOnEventOpen] = useState(false);
   const activeView = initialView;
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
@@ -1089,6 +1098,11 @@ function MemberPortalInner({ tenantId, member, initialView = "overview" }: Props
         onClose={() => {
           setConvertOnEventOpen(false);
           setSelectedEventId(null);
+          // The detail came from a `/share/events/<id>` URL: drop the id so
+          // a refresh or back-button lands on the list, not a dead panel.
+          if (initialEventId) {
+            router.replace(`/t/${tenantId}/share/events`);
+          }
         }}
         onChanged={refresh}
       />

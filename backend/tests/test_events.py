@@ -118,6 +118,152 @@ class TestEventLifecycle:
         assert data["created_by_member_id"] == str(admin_member.id)
         assert data["created_by_name"] == admin_member.name
 
+    async def test_create_event_notifies_other_members(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+    ):
+        from courtpay.models.notification import Notification
+
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=3)
+        response = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={
+                "title": "Saturday badminton",
+                "start_time": "2026-10-04T10:00:00Z",
+                "location": "Court 4",
+            },
+        )
+        assert response.status_code == 201
+        event_id = response.json()["id"]
+
+        rows = (
+            (
+                await db_session.execute(
+                    select(Notification).where(
+                        Notification.type == "event_created",
+                        Notification.tenant_id == tenant_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        # Every member except the creator hears about the new event.
+        assert {row.member_id for row in rows} == {m.id for m in members[1:]}
+        assert host.id not in {row.member_id for row in rows}
+        for row in rows:
+            assert row.title == "Sự kiện mới: Saturday badminton"
+            assert "Court 4" in row.message
+            assert row.notif_metadata["event_id"] == event_id
+            assert row.notif_metadata["links"] == {
+                "app": f"/t/{tenant_id}/events",
+                "share": f"/t/{tenant_id}/share/events/{event_id}",
+            }
+
+    async def test_notify_resends_reminder_to_other_members(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+    ):
+        from courtpay.models.notification import Notification
+
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=3)
+        ghost = TenantMember(
+            tenant_id=tenant_id, name="Ghost", role="member", balance=0
+        )
+        db_session.add(ghost)
+        await db_session.flush()
+
+        created = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={"title": "Reminder night", "location": "Court 2"},
+        )
+        event_id = created.json()["id"]
+
+        # A plain member cannot nudge the tenant.
+        forbidden = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/notify",
+            headers=auth_headers_for(members[1]),
+        )
+        assert forbidden.status_code == 403
+
+        response = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/notify",
+            headers=auth_headers_for(host),
+        )
+        assert response.status_code == 200
+        assert response.json() == {"notified": 3}
+
+        rows = (
+            (
+                await db_session.execute(
+                    select(Notification).where(
+                        Notification.type == "event_reminder",
+                        Notification.tenant_id == tenant_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert {row.member_id for row in rows} == {
+            *(m.id for m in members[1:]),
+            ghost.id,
+        }
+        vote_url = f"/api/tenants/{tenant_id}/events/{event_id}/vote"
+        rsvp_actions = [
+            {
+                "id": "join",
+                "label": "Tham gia",
+                "url": vote_url,
+                "method": "POST",
+                "variant": "primary",
+                "payload": {"vote_kind": "yes"},
+            },
+            {
+                "id": "decline",
+                "label": "Không tham gia",
+                "url": vote_url,
+                "method": "POST",
+                "variant": "outline",
+                "payload": {"vote_kind": "no"},
+            },
+        ]
+        for row in rows:
+            assert row.title == "Nhắc lịch: Reminder night"
+            assert "Court 2" in row.message
+            assert row.notif_metadata["links"] == {
+                "app": f"/t/{tenant_id}/events",
+                "share": f"/t/{tenant_id}/share/events/{event_id}",
+            }
+            if row.member_id == ghost.id:
+                # Ghosts have no account, so the vote routes would 403.
+                assert "actions" not in row.notif_metadata
+            else:
+                assert row.notif_metadata["actions"] == rsvp_actions
+
+        # The emitted actions must actually work, including Decline: it has
+        # to record a "no" RSVP, not retract the row (DELETE 404s the first
+        # time and never shows up in the roster).
+        voter_headers = auth_headers_for(members[1])
+        joined = await client.post(
+            vote_url, headers=voter_headers, json={"vote_kind": "yes"}
+        )
+        assert joined.status_code == 201
+        assert joined.json()["vote_kind"] == "yes"
+        declined = await client.post(
+            vote_url, headers=voter_headers, json={"vote_kind": "no"}
+        )
+        assert declined.status_code == 201
+        assert declined.json()["vote_kind"] == "no"
+
     async def test_list_events_paginates(
         self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
     ):

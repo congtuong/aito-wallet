@@ -19,3 +19,7 @@ class Notification(Base, BaseMixin):
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     notif_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Outbox per-channel state, same shape the backend worker drains. MCP
+    # producers can only reach in-app (they have no user-preference or
+    # transport checks), so that is the only entry they write.
+    delivery_status: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

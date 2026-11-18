@@ -104,6 +104,15 @@ export function NotificationList({
                 </a>
               ) : null}
             </div>
+          ) : notification.type !== "cash_out_closed" &&
+            paymentLink(notification, preferShareLink) ? (
+            <a
+              href={paymentLink(notification, preferShareLink) ?? undefined}
+              onClick={(event) => event.stopPropagation()}
+              className="text-[11px] font-medium text-primary hover:underline"
+            >
+              {t("notifications.openLink")}
+            </a>
           ) : null}
 
           <div onClick={(e) => e.stopPropagation()}>

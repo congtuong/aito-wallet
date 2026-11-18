@@ -6,7 +6,8 @@ Manages event CRUD, host authorization, and vote count lookups.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -24,8 +25,77 @@ from courtpay.schemas.event import (
     EventUpdate,
     EventVoteResponse,
 )
+from courtpay.services.notifications.actions import (
+    NotificationAction,
+    NotificationMetadata,
+)
+from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.shared.time import now_utc
+
+_VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _format_event_when(value: datetime | None) -> str:
+    """Render an event start time as `HH:MM DD/MM` in VN time, '' when unset."""
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_VN_TZ).strftime("%H:%M %d/%m")
+
+
+def _event_created_message(event: Event, creator_name: str) -> str:
+    """Body copy for the 'new event' notification."""
+    when = _format_event_when(event.start_time)
+    at = f" vào {when}" if when else ""
+    where = f" tại {event.location.strip()}" if (event.location or "").strip() else ""
+    return (
+        f'{creator_name} vừa tạo sự kiện "{event.title}"{at}{where}. '
+        "Bấm để xem và điểm danh."
+    )
+
+
+def _event_reminder_message(event: Event, actor_name: str) -> str:
+    """Body copy for a re-sent 'event reminder' notification."""
+    when = _format_event_when(event.start_time)
+    at = f" vào {when}" if when else ""
+    where = f" tại {event.location.strip()}" if (event.location or "").strip() else ""
+    return (
+        f'{actor_name} nhắc bạn về sự kiện "{event.title}"{at}{where}. '
+        "Bấm để xem và điểm danh."
+    )
+
+
+def _rsvp_actions(tenant_id: uuid.UUID, event_id: uuid.UUID) -> dict:
+    """One-tap RSVP buttons for a member who has an account.
+
+    The URLs are the ordinary authenticated vote endpoints, so the in-app
+    renderer calls them with the reader's own session. A ghost (no account)
+    cannot call them, so it gets the link only — never a button that would
+    403.
+    """
+    base = f"/api/tenants/{tenant_id}/events/{event_id}"
+    return NotificationMetadata(
+        [
+            NotificationAction(
+                id="join",
+                label="Tham gia",
+                url=f"{base}/vote",
+                method="POST",
+                variant="primary",
+                payload={"vote_kind": "yes"},
+            ),
+            NotificationAction(
+                id="decline",
+                label="Không tham gia",
+                url=f"{base}/vote",
+                method="POST",
+                variant="outline",
+                payload={"vote_kind": "no"},
+            ),
+        ]
+    ).to_dict()
 
 
 def _ensure_host_or_admin(event: Event, member: TenantMember) -> None:
@@ -106,7 +176,89 @@ class EventService:
         self.session.add(event)
         await self.session.flush()
         await self.session.refresh(event)
+        await self._notify_created(event, created_by_member)
         return event
+
+    async def _notify_created(self, event: Event, creator: TenantMember) -> None:
+        """Enqueue a 'new event' notification for every other active member.
+
+        Runs inside the creation transaction: a single flush writes the event
+        and its notification rows, so a failed commit leaves neither behind.
+        """
+        await self._notify_members(
+            event,
+            actor=creator,
+            notification_type="event_created",
+            title=f"Sự kiện mới: {event.title}",
+            message=_event_created_message(event, creator.name),
+        )
+
+    async def notify_members(
+        self, *, event_id: uuid.UUID, requester_member: TenantMember
+    ) -> int:
+        """Re-send an `event_reminder` to every active member but the caller.
+
+        Host/admin only, mirroring update/delete. Returns the number of
+        recipients so the UI can confirm what happened.
+        """
+        event = await self.get(event_id=event_id)
+        if not event or event.tenant_id != requester_member.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
+            )
+        _ensure_host_or_admin(event, requester_member)
+        if event.status in {"cancelled", "converted"}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot notify members about a '{event.status}' event",
+            )
+        return await self._notify_members(
+            event,
+            actor=requester_member,
+            notification_type="event_reminder",
+            title=f"Nhắc lịch: {event.title}",
+            message=_event_reminder_message(event, requester_member.name),
+        )
+
+    async def _notify_members(
+        self,
+        event: Event,
+        *,
+        actor: TenantMember,
+        notification_type: str,
+        title: str,
+        message: str,
+    ) -> int:
+        """Enqueue one notification row per active member except ``actor``.
+
+        Members with an account also carry the one-tap RSVP actions; ghosts
+        get the deep link only, since the vote endpoints need an account.
+        """
+        members = await self._load_roster_members(event.tenant_id)
+        recipients = [m for m in members if m.id != actor.id]
+        if not recipients:
+            return 0
+
+        outbox = NotificationOutbox(self.session)
+        base_metadata = {
+            "event_id": str(event.id),
+            "deep_link_share": f"/t/{event.tenant_id}/share/events/{event.id}",
+        }
+        rsvp_actions = _rsvp_actions(event.tenant_id, event.id)
+        for member in recipients:
+            metadata = dict(base_metadata)
+            if member.user_id is not None:
+                metadata.update(rsvp_actions)
+            await outbox.enqueue(
+                tenant_id=event.tenant_id,
+                member_id=member.id,
+                type=notification_type,
+                title=title,
+                message=message,
+                notif_metadata=metadata,
+                channels=("in_app", "telegram", "email"),
+            )
+        return len(recipients)
 
     async def list(
         self,

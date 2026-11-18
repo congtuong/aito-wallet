@@ -23,6 +23,7 @@ interface EventModalFooterProps {
   onConvert: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onNotify: () => void;
   onCancelEdit: () => void;
   onClose: () => void;
   t: (k: string) => string;
@@ -47,6 +48,7 @@ export function EventModalFooter({
   onConvert,
   onEdit,
   onDelete,
+  onNotify,
   onCancelEdit,
   onClose,
   t,
@@ -74,6 +76,7 @@ export function EventModalFooter({
             onConvert={onConvert}
             onEdit={onEdit}
             onDelete={onDelete}
+            onNotify={onNotify}
             t={t}
           />
         </div>

@@ -16,6 +16,7 @@ from courtpay.schemas.event import (
     EventCreate,
     EventDetailResponse,
     EventMemberRosterResponse,
+    EventNotifyResponse,
     EventUpdate,
     EventVoteRequest,
 )
@@ -138,6 +139,23 @@ async def close_voting(
     service = EventService(db)
     await service.close_voting(event_id=event_id, requester_member=member)
     return await service.get_for_member(event_id=event_id, member=member)
+
+
+@router.post("/{event_id}/notify", response_model=EventNotifyResponse)
+async def notify_event_members(
+    tenant_id: uuid.UUID,
+    event_id: uuid.UUID,
+    member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> EventNotifyResponse:
+    """Re-send a reminder about this event to the rest of the tenant.
+
+    Host/admin only. Creating an event already notifies members once; this
+    is the explicit nudge for people who have not RSVP'd yet.
+    """
+    service = EventService(db)
+    notified = await service.notify_members(event_id=event_id, requester_member=member)
+    return EventNotifyResponse(notified=notified)
 
 
 @router.post(

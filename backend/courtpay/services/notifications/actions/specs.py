@@ -133,6 +133,14 @@ _LINKS: dict[str, tuple[str, str]] = {
         "/t/{tenant}/finance?cashOut={cash_out}",
         "/t/{tenant}/share/expenses",
     ),
+    "event_created": (
+        "/t/{tenant}/events",
+        "/t/{tenant}/share/events",
+    ),
+    "event_reminder": (
+        "/t/{tenant}/events",
+        "/t/{tenant}/share/events",
+    ),
     "event_converted": (
         "/t/{tenant}/finance?cashOut={cash_out}",
         "/t/{tenant}/share/expenses",
@@ -187,7 +195,8 @@ def links_for(
 
     A producer that already computed an exact path (``metadata.deep_link``)
     wins for the app audience — that is how the event-convert link carries the
-    cash-out id.
+    cash-out id — and ``metadata.deep_link_share`` does the same for the
+    portal audience (the event-created link carries the event id).
     """
     shape = _LINKS.get(notification_type)
     if shape is None:
@@ -201,4 +210,7 @@ def links_for(
         app = app_path.format(tenant=tenant_id, cash_out=cash_out_segment)
         if app.endswith("cashOut="):
             app = app[: -len("?cashOut=")]
-    return {"app": app, "share": portal_path.format(tenant=tenant_id)}
+    share = (metadata or {}).get("deep_link_share")
+    if not isinstance(share, str) or not share.strip():
+        share = portal_path.format(tenant=tenant_id)
+    return {"app": app, "share": share}

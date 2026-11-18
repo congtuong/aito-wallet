@@ -4,11 +4,13 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from typing import get_args
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay_mcp.models.event import Event
+from courtpay_mcp.models.notification import Notification
 from courtpay_mcp.models.tenant import Tenant
 from courtpay_mcp.models.tenant_member import TenantMember
 from courtpay_mcp.repositories.cash_out_repo import CashOutRepo
@@ -17,6 +19,113 @@ from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.schemas.event import EventConvertRequest, EventCreate, EventSplitType
 from courtpay_mcp.tools._expense_shares import calculate_shares
 from courtpay_mcp.tools._response import ok
+
+_VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _pending_in_app_only() -> dict:
+    """``delivery_status`` for an MCP-authored row: in-app only.
+
+    MCP has no access to per-user channel preferences or the Telegram/SMTP
+    reachability checks, so it must not enqueue external channels — those
+    would be claimed by the backend worker and dead-lettered when the
+    account has no link. In-app is the surface every member can read.
+    """
+    return {
+        "in_app": {
+            "status": "pending",
+            "attempts": 0,
+            "next_retry_at": None,
+            "claim_id": None,
+            "lease_expires_at": None,
+            "delivered_at": None,
+            "last_error": None,
+        }
+    }
+
+
+def _format_event_when(value: datetime | None) -> str:
+    """Render an event start time as `HH:MM DD/MM` in VN time, '' when unset."""
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_VN_TZ).strftime("%H:%M %d/%m")
+
+
+async def _notify_members_of_event(
+    db: AsyncSession,
+    *,
+    event: Event,
+    requester: TenantMember,
+) -> None:
+    """Insert a 'new event' in-app notification for every other active member.
+
+    Runs before the tool's commit so the event and its notification rows are
+    written atomically. The requester is skipped: they just created the event.
+    """
+    stmt = select(TenantMember).where(
+        TenantMember.tenant_id == event.tenant_id,
+        TenantMember.archived_at.is_(None),
+        TenantMember.id != requester.id,
+    )
+    members = list((await db.execute(stmt)).scalars().all())
+    if not members:
+        return
+
+    when = _format_event_when(event.start_time)
+    at = f" vào {when}" if when else ""
+    where = f" tại {event.location.strip()}" if (event.location or "").strip() else ""
+    message = (
+        f'{requester.name} vừa tạo sự kiện "{event.title}"{at}{where}. '
+        "Bấm để xem và điểm danh."
+    )
+    metadata = {
+        "event_id": str(event.id),
+        "links": {
+            "app": f"/t/{event.tenant_id}/events",
+            "share": f"/t/{event.tenant_id}/share/events/{event.id}",
+        },
+    }
+    vote_url = f"/api/tenants/{event.tenant_id}/events/{event.id}/vote"
+    rsvp_actions = {
+        "actions": [
+            {
+                "id": "join",
+                "label": "Tham gia",
+                "url": vote_url,
+                "method": "POST",
+                "variant": "primary",
+                "payload": {"vote_kind": "yes"},
+            },
+            {
+                "id": "decline",
+                "label": "Không tham gia",
+                "url": vote_url,
+                "method": "POST",
+                "variant": "outline",
+                "payload": {"vote_kind": "no"},
+            },
+        ]
+    }
+    for member in members:
+        row_metadata = dict(metadata)
+        if member.user_id is not None:
+            # The vote routes need an account; a ghost gets the link only.
+            row_metadata.update(rsvp_actions)
+        db.add(
+            Notification(
+                tenant_id=event.tenant_id,
+                member_id=member.id,
+                type="event_created",
+                title=f"Sự kiện mới: {event.title}",
+                message=message,
+                notif_metadata=row_metadata,
+                is_read=False,
+                delivery_status=_pending_in_app_only(),
+            )
+        )
+    await db.flush()
 
 
 async def _resolve_member(
@@ -93,6 +202,7 @@ async def create_event(
         end_time=payload.end_time,
         location=payload.location,
     )
+    await _notify_members_of_event(db, event=event, requester=requester)
     await db.commit()
     await db.refresh(event)
     return ok(

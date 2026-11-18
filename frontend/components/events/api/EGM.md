@@ -21,6 +21,8 @@ the shared `lib/api/http` client.
   - `eventApi.unvote(tenantId, id)` — removes a vote.
   - `eventApi.listMembers(tenantId, eventId)` — fetches the event roster;
     returns `EventMemberRosterResponse`.
+  - `eventApi.notify(tenantId, id)` — re-sends the event reminder to the rest
+    of the tenant; returns `EventNotifyResponse` (`{ notified: number }`).
   - `eventApi.convert(tenantId, id, data: EventConvertRequest)` — converts an
     event into an expense; returns `EventConvertResponse`.
 - `shareTokenApi` — the share-token client namespace:

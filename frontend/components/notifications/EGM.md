@@ -20,8 +20,8 @@ that maps a notification type to its handler.
   `shouldRender`, optional `animationConfig`.
 - `AnimationConfig` — the animation descriptor of a handler.
 - Subdirectories:
-  - [Handlers](./handlers/EGM.md) — the transfer-approval and settlement-confirm
-    handlers and the registry instance.
+  - [Handlers](./handlers/EGM.md) — the transfer-approval, settlement-confirm,
+    cash-out approval, and event-RSVP handlers and the registry instance.
   - [Handler Parts](./handlers/parts/EGM.md) — the presentational pieces of the
     handlers.
   - [Parts](./parts/EGM.md) — the bell button, dropdown header, list,

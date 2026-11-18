@@ -47,6 +47,12 @@ class EventVoteRequest(BaseModel):
     vote_kind: Literal["yes", "no"] = "yes"
 
 
+class EventNotifyResponse(BaseModel):
+    """Result of POST /events/{id}/notify."""
+
+    notified: int
+
+
 class EventListResponse(BaseModel):
     id: uuid.UUID
     title: str

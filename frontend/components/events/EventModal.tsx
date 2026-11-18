@@ -27,6 +27,7 @@ import {
   castEventVote,
   closeEventVoting,
   deleteEventModal,
+  notifyEventModal,
   submitEventModal,
   type EventModalActionDeps,
 } from "./parts/event-modal-actions";
@@ -185,6 +186,10 @@ export function EventModal({
     await closeEventVoting(actionDeps);
   };
 
+  const handleNotify = async () => {
+    await notifyEventModal(actionDeps);
+  };
+
   const handleCreateExpense = async () => {
     if (!event) return;
     if (isOpen && !window.confirm(t("events.detail.convertConfirm"))) return;
@@ -316,6 +321,7 @@ export function EventModal({
             onConvert={handleCreateExpense}
             onEdit={() => setEditing(true)}
             onDelete={handleDelete}
+            onNotify={handleNotify}
             onCancelEdit={() => setEditing(false)}
             onClose={onClose}
             t={t}

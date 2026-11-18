@@ -37,6 +37,7 @@ export const events: Dictionary = {
   "events.detail.convertNeedsClose":
     "Chốt danh sách tham gia trước, sau đó mở form tạo khoản chi.",
   "events.detail.delete": "Xóa sự kiện",
+  "events.detail.notify": "Gửi thông báo",
   "events.detail.convertSuccess": "Đã tạo khoản chi.",
   "events.detail.closeSuccess": "Đã đóng bình chọn.",
   "events.detail.deleteConfirm": "Xóa sự kiện này? Không thể hoàn tác.",
@@ -113,6 +114,7 @@ export const events: Dictionary = {
   "events.modal.created": "Đã tạo sự kiện",
   "events.modal.updated": "Đã cập nhật sự kiện",
   "events.modal.deleted": "Đã xóa sự kiện",
+  "events.modal.notified": "Đã gửi thông báo cho {{count}} thành viên",
   "events.modal.joined": "Đã xác nhận tham gia",
   "events.modal.retracted": "Đã rút lại tham gia",
   "events.modal.saveFailed": "Không thể lưu sự kiện.",

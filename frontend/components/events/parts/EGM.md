@@ -26,6 +26,8 @@ Event modal parts:
 - `EventModalActionDeps` — the dependency bag for the modal actions.
 - `submitEventModal` / `deleteEventModal` — create/update and delete.
 - `closeEventVoting` / `castEventVote` — voting lifecycle actions.
+- `notifyEventModal` — re-send the event reminder to the other members; the
+  host/admin-only button lives in `EventActionBar`.
 - `toLocalInput` / `toIso` — the datetime <-> local-input conversions.
 - `formFromEvent` — build the form state from an existing event.
 - `EventFormState` — the event form's state shape.

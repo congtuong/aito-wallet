@@ -16,6 +16,7 @@ export const notifications: Dictionary = {
   'notifications.status.read': 'Đã đọc',
   'notifications.status.unread': 'Chưa đọc',
   'notifications.noMessage': 'Không có nội dung',
+  'notifications.openLink': 'Mở',
   'notifications.markRead': 'Đánh dấu đã đọc',
   'notifications.toast.loadMembersFailed': 'Không thể tải danh sách thành viên',
   'notifications.toast.markedRead': 'Đã đánh dấu thông báo là đã đọc',

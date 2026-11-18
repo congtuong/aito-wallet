@@ -10,15 +10,20 @@ type, and the module's registry wires those handlers into the
 - `TransferApprovalAction` — the approve / reject surface for a pending bank
   transfer.
 - `SettlementConfirmAction` — the confirm surface for an open settlement batch.
+- `EventRsvpAction` — the one-tap join / decline surface for event
+  notifications; the producer supplies the authenticated vote endpoints only
+  for members with an account.
 - `notificationActionFactory` — the singleton registry instance.
 - `index.ts` — re-exports `TransferApprovalAction`, `SettlementConfirmAction`,
-  and `notificationActionFactory`.
+  `EventRsvpAction`, and `notificationActionFactory`.
 
 Registry entries:
 - `transfer_approval` → `TransferApprovalAction`, rendered only when the
   notification's `notif_metadata.actions` is a non-empty array.
 - `settlement_created` → `SettlementConfirmAction`, rendered only when
   `notif_metadata.batch_id` is a string.
+- `event_created` / `event_reminder` → `EventRsvpAction`, rendered only when
+  `notif_metadata.actions` is a non-empty array (ghosts get the link only).
 
 ## Invariants
 - A handler declares a `type`, a `component`, a `shouldRender` predicate, and
@@ -44,8 +49,12 @@ Registry entries:
   notification action endpoint (`notificationApi.callAction`) with the method,
   URL and payload the notification carries.
 - `SettlementConfirmAction` calls the settlement confirm endpoint.
-- Both surface failures through the `sonner` toast and animate their state
-  transitions with GSAP.
+- `EventRsvpAction` posts the `join` action (`vote_kind=yes`) or the
+  `decline` action (`vote_kind=no`, not a retraction) through
+  `notificationApi.callAction`, using the URLs carried in
+  `notif_metadata.actions`.
+- All three surface failures through the `sonner` toast; the transfer and
+  settlement handlers animate their state transitions with GSAP.
 - `notificationActionFactory` holds registry state in memory only — nothing is
   persisted.
 

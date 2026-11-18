@@ -16,6 +16,7 @@ export const notifications: Dictionary = {
   'notifications.status.read': 'Read',
   'notifications.status.unread': 'Unread',
   'notifications.noMessage': 'No message',
+  'notifications.openLink': 'Open',
   'notifications.markRead': 'Mark Read',
   'notifications.toast.loadMembersFailed': 'Failed to load members',
   'notifications.toast.markedRead': 'Notification marked as read',

@@ -65,6 +65,11 @@ export interface EventMemberRosterResponse {
   members: EventMemberRosterItem[]
 }
 
+/** Result of POST /api/tenants/{tenantId}/events/{eventId}/notify. */
+export interface EventNotifyResponse {
+  notified: number
+}
+
 export type EventSplitType = 'equal' | 'custom' | 'percentage' | 'host_pays_all'
 
 export interface EventConvertRequest {

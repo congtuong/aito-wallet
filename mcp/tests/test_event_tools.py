@@ -64,6 +64,48 @@ async def test_create_event(db_session, host_tenant):
 
 
 @pytest.mark.asyncio
+async def test_create_event_notifies_other_members(db_session, multi_tenant):
+    from courtpay_mcp.models.notification import Notification
+
+    tenant, host, v1, v2, v3 = multi_tenant
+    result = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Sunday Match",
+        start_time="2026-10-04T10:00:00Z",
+        location="Court A",
+        requester_member_id=str(host.id),
+    )
+    assert result["success"] is True
+    event_id = result["data"]["event_id"]
+
+    rows = (
+        (
+            await db_session.execute(
+                select(Notification).where(
+                    Notification.tenant_id == tenant.id,
+                    Notification.type == "event_created",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Everyone except the creator, in-app only (MCP cannot reach external
+    # channels without the preference/transport checks).
+    assert {row.member_id for row in rows} == {v1.id, v2.id, v3.id}
+    for row in rows:
+        assert row.title == "Sự kiện mới: Sunday Match"
+        assert "Court A" in row.message
+        assert set(row.delivery_status) == {"in_app"}
+        assert row.notif_metadata["event_id"] == event_id
+        assert row.notif_metadata["links"] == {
+            "app": f"/t/{tenant.id}/events",
+            "share": f"/t/{tenant.id}/share/events/{event_id}",
+        }
+
+
+@pytest.mark.asyncio
 async def test_create_event_rejects_blank_title(db_session, host_tenant):
     tenant, host = host_tenant
     with pytest.raises(ValueError, match="title must be"):

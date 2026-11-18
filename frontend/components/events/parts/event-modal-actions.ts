@@ -4,7 +4,10 @@ import type { EventDetailResponse } from "@/components/events/types/event";
 import type { EventFormState } from "./event-modal-types";
 import { toIso } from "./event-modal-helpers";
 
-export type EventTranslator = (key: string) => string;
+export type EventTranslator = (
+  key: string,
+  vars?: Record<string, string | number>,
+) => string;
 
 /** Everything the event modal actions need from the owning component. */
 export interface EventModalActionDeps {
@@ -99,6 +102,23 @@ export async function deleteEventModal(
   } catch (err) {
     console.error(err);
     toast.error(t("events.modal.deleteFailed"));
+  } finally {
+    deps.setActing(false);
+  }
+}
+
+export async function notifyEventModal(
+  deps: EventModalActionDeps,
+): Promise<void> {
+  const { event, tenantId, t } = deps;
+  if (!event) return;
+  deps.setActing(true);
+  try {
+    const result = await eventApi.notify(tenantId, event.id);
+    toast.success(t("events.modal.notified", { count: result.notified }));
+  } catch (err) {
+    console.error(err);
+    toast.error(t("events.modal.actionFailed"));
   } finally {
     deps.setActing(false);
   }

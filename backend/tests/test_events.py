@@ -4,6 +4,7 @@ Ghost vote path is gone. Multi-voter scenarios build a single host plus
 ``n`` additional real-User members via ``TenantService.join`` and vote
 from each logged-in account.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -70,9 +71,7 @@ async def _make_tenant_with_members(
 
     members = [host_member]
     for i in range(n - 1):
-        _, m = await _join_member(
-            db, tenant, name=f"M{i}", phone=f"+8491{i:07d}"
-        )
+        _, m = await _join_member(db, tenant, name=f"M{i}", phone=f"+8491{i:07d}")
         members.append(m)
     return tenant.id, members, host_member
 
@@ -94,7 +93,11 @@ def auth_headers_for(member: TenantMember) -> dict:
 @pytest.mark.asyncio
 class TestEventLifecycle:
     async def test_create_event(
-        self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        auth_headers: dict,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
         response = await client.post(
             f"/api/tenants/{test_tenant.id}/events",
@@ -265,7 +268,11 @@ class TestEventLifecycle:
         assert declined.json()["vote_kind"] == "no"
 
     async def test_list_events_paginates(
-        self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        auth_headers: dict,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
         for i in range(5):
             await client.post(
@@ -327,7 +334,11 @@ class TestEventLifecycle:
         # response schema. Every vote is implicitly from a logged-in member.
 
     async def test_close_voting_changes_status(
-        self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        auth_headers: dict,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
         create = await client.post(
             f"/api/tenants/{test_tenant.id}/events",
@@ -345,7 +356,11 @@ class TestEventLifecycle:
         assert body["voting_closed_at"] is not None
 
     async def test_vote_idempotent(
-        self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        auth_headers: dict,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
         create = await client.post(
             f"/api/tenants/{test_tenant.id}/events",
@@ -366,7 +381,11 @@ class TestEventLifecycle:
         assert r1.json()["id"] == r2.json()["id"]
 
     async def test_retract_vote(
-        self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        auth_headers: dict,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
         create = await client.post(
             f"/api/tenants/{test_tenant.id}/events",
@@ -390,7 +409,11 @@ class TestEventLifecycle:
         assert get.json()["vote_count"] == 0
 
     async def test_vote_after_close_returns_409(
-        self, client: AsyncClient, auth_headers: dict, test_tenant: Tenant, admin_member: TenantMember
+        self,
+        client: AsyncClient,
+        auth_headers: dict,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
     ):
         create = await client.post(
             f"/api/tenants/{test_tenant.id}/events",
@@ -463,10 +486,14 @@ class TestEventLifecycle:
             assert approved.status_code == 200, approved.text
 
         transfers = (
-            await db_session.execute(
-                select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+            (
+                await db_session.execute(
+                    select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         # 3 voters, host paid. Host's own share does not become a transfer → 2 transfers.
         assert len(transfers) == 2
         assert sum(t.amount for t in transfers) == 200000
@@ -578,10 +605,14 @@ class TestEventLifecycle:
         assert resp.status_code == 200, resp.text
         cash_out_id = uuid.UUID(resp.json()["cash_out_id"])
         transfers = (
-            await db_session.execute(
-                select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+            (
+                await db_session.execute(
+                    select(Transfer).where(Transfer.cash_out_id == cash_out_id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(transfers) == 0
 
     async def test_convert_with_custom_split_sum_mismatch(
@@ -609,11 +640,18 @@ class TestEventLifecycle:
         )
 
         voter_ids = sorted(
-            {v.voter_member_id for v in (
-                await db_session.execute(
-                    select(EventVote).where(EventVote.event_id == uuid.UUID(event_id))
+            {
+                v.voter_member_id
+                for v in (
+                    await db_session.execute(
+                        select(EventVote).where(
+                            EventVote.event_id == uuid.UUID(event_id)
+                        )
+                    )
                 )
-            ).scalars().all()}
+                .scalars()
+                .all()
+            }
         )
         custom_amounts = {str(v): 100000 for v in voter_ids}  # sum != total
         resp = await client.post(
@@ -677,10 +715,17 @@ class TestServiceUnitChecks:
         event = await svc.create(
             tenant_id=tenant_id,
             created_by_member=host,
-            payload=type("P", (), {
-                "title": "x", "description": None,
-                "start_time": None, "end_time": None, "location": None,
-            })(),
+            payload=type(
+                "P",
+                (),
+                {
+                    "title": "x",
+                    "description": None,
+                    "start_time": None,
+                    "end_time": None,
+                    "location": None,
+                },
+            )(),
         )
         await db_session.flush()
         from fastapi import HTTPException
@@ -698,10 +743,17 @@ class TestServiceUnitChecks:
         event = await svc.create(
             tenant_id=tenant_id,
             created_by_member=host,
-            payload=type("P", (), {
-                "title": "x", "description": None,
-                "start_time": None, "end_time": None, "location": None,
-            })(),
+            payload=type(
+                "P",
+                (),
+                {
+                    "title": "x",
+                    "description": None,
+                    "start_time": None,
+                    "end_time": None,
+                    "location": None,
+                },
+            )(),
         )
         await db_session.flush()
         from fastapi import HTTPException

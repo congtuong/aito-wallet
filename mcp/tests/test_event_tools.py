@@ -1,4 +1,5 @@
 """TDD tests for event MCP tools."""
+
 from __future__ import annotations
 
 import uuid

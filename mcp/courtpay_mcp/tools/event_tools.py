@@ -1,4 +1,5 @@
 """MCP tools for event (plan + RSVP → convert to expense) management."""
+
 from __future__ import annotations
 
 import uuid
@@ -220,9 +221,7 @@ def _validate_event_status_filter(status_filter: str | None) -> None:
     """Validate the optional status filter of an event listing."""
     allowed = {"open", "voting_closed", "converted", "cancelled"}
     if status_filter and status_filter not in allowed:
-        raise ValueError(
-            f"status_filter must be one of {sorted(allowed)}"
-        )
+        raise ValueError(f"status_filter must be one of {sorted(allowed)}")
 
 
 async def _resolve_event_creator_name(
@@ -276,9 +275,7 @@ async def list_events(
 
     erepo = EventRepo(db)
     mrepo = MemberRepo(db)
-    events, counts = await erepo.list_by_tenant(
-        uuid.UUID(tenant_id), status_filter
-    )
+    events, counts = await erepo.list_by_tenant(uuid.UUID(tenant_id), status_filter)
 
     items = []
     member_cache: dict[uuid.UUID, str] = {}
@@ -306,17 +303,16 @@ async def _load_tenant_event(
 def _ensure_event_status(event: Event, expected: str) -> None:
     """Ensure the event is in the expected lifecycle status."""
     if event.status != expected:
-        raise ValueError(
-            f"Event status must be '{expected}' (got '{event.status}')"
-        )
+        raise ValueError(f"Event status must be '{expected}' (got '{event.status}')")
 
 
 def _is_event_host_or_admin(event: Event, requester: TenantMember) -> bool:
     """Tell whether the requester hosts the event or is a tenant admin."""
-    return (
-        event.created_by_member_id == requester.id
-        or requester.role in {"admin", "owner", "tenant_admin"}
-    )
+    return event.created_by_member_id == requester.id or requester.role in {
+        "admin",
+        "owner",
+        "tenant_admin",
+    }
 
 
 async def event_vote(
@@ -404,9 +400,7 @@ def _validate_event_convert_arguments(
     # Single source of truth: the EventSplitType Literal.
     allowed_splits = set(get_args(EventSplitType))
     if split_type not in allowed_splits:
-        raise ValueError(
-            f"split_type must be one of {sorted(allowed_splits)}"
-        )
+        raise ValueError(f"split_type must be one of {sorted(allowed_splits)}")
     allowed_cat = {"booking", "ministop", "coaching", "equipment", "other"}
     if category not in allowed_cat:
         raise ValueError(f"category must be one of {sorted(allowed_cat)}")
@@ -435,9 +429,7 @@ def _validate_custom_split_amounts(
         raise ValueError("custom_amounts required for split_type=custom")
     total = sum(custom_amounts.values())
     if abs(total - total_amount) > 1:
-        raise ValueError(
-            f"custom_amounts sum {total} != total_amount {total_amount}"
-        )
+        raise ValueError(f"custom_amounts sum {total} != total_amount {total_amount}")
 
 
 def _validate_split_percentages(
@@ -567,9 +559,7 @@ async def event_convert(
     requester = await mrepo.get_by_id(uuid.UUID(requester_member_id))
     _ensure_event_member_in_tenant(tenant_uuid, requester)
 
-    event = await _load_convertible_event(
-        erepo, tenant_uuid, event_id, requester
-    )
+    event = await _load_convertible_event(erepo, tenant_uuid, event_id, requester)
 
     attendee_ids = await erepo.list_attendees(event.id)
 
@@ -619,9 +609,7 @@ async def event_convert(
     # share there is nobody to approve, so the expense closes immediately
     # and its settlement transfers exist. Without this the agent leaves a
     # pending expense that no participant can ever approve.
-    positive_ids = {
-        uuid.UUID(pid) for pid, amount in shares.items() if amount > 0
-    }
+    positive_ids = {uuid.UUID(pid) for pid, amount in shares.items() if amount > 0}
     if positive_ids == {payer.id}:
         cash_out = await cash_out_repo.close_and_update_balances(
             cash_out.id, tenant_uuid

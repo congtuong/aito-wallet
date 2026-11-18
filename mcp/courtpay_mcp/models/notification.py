@@ -13,7 +13,9 @@ class Notification(Base, BaseMixin):
     __tablename__ = "notifications"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
-    member_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_members.id"), index=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenant_members.id"), index=True
+    )
     type: Mapped[str] = mapped_column(String)
     title: Mapped[str] = mapped_column(String)
     message: Mapped[str | None] = mapped_column(Text, nullable=True)

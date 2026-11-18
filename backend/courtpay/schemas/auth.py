@@ -161,6 +161,8 @@ class UserResponse(BaseModel):
     member_id: uuid.UUID | None = None
     tenant_id: uuid.UUID | None = None
     role: str | None = None
+    # The payer's own banking app, preselected in the payment dialog.
+    preferred_bank_app: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -170,6 +172,7 @@ class UserBankAccountUpdate(BaseModel):
     bank_account_number: str | None = None
     bank_account_name: str | None = None
     momo_link: str | None = None
+    preferred_bank_app: str | None = None
 
     @field_validator("momo_link", mode="before")
     @classmethod
@@ -178,13 +181,38 @@ class UserBankAccountUpdate(BaseModel):
 
         return normalize_momo_link(value)
 
+    @field_validator("preferred_bank_app", mode="before")
+    @classmethod
+    def _preferred_bank_app(cls, value: str | None) -> str | None:
+        from courtpay.utils.payment_links import normalize_bank_app_id
+
+        return normalize_bank_app_id(value)
+
 
 class UserBankAccountResponse(BaseModel):
     bank_bin: str | None = None
     bank_account_number: str | None = None
     bank_account_name: str | None = None
     momo_link: str | None = None
+    preferred_bank_app: str | None = None
     is_configured: bool
+
+
+class PaymentPreferenceUpdate(BaseModel):
+    """The payer's app only; never touches the payout fields."""
+
+    preferred_bank_app: str | None = None
+
+    @field_validator("preferred_bank_app", mode="before")
+    @classmethod
+    def _preferred_bank_app(cls, value: str | None) -> str | None:
+        from courtpay.utils.payment_links import normalize_bank_app_id
+
+        return normalize_bank_app_id(value)
+
+
+class PaymentPreferenceResponse(BaseModel):
+    preferred_bank_app: str | None = None
 
 
 class UserWebhookSecretResponse(BaseModel):

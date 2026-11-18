@@ -6,6 +6,7 @@ import { Loader2, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/members/ui/button";
 import { PaymentLinks } from "@/components/transactions/parts/PaymentLinks";
 import { QrModal } from "@/components/transactions/ui/qr-modal";
+import { usePreferredBankApp } from "@/lib/hooks/use-preferred-bank-app";
 import { formatVnd, paymentApi } from "@/lib/api";
 import { isMissingBankConfigError } from "@/components/transactions/helpers/qr-bank-config";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -27,6 +28,7 @@ export function SimpleTransferQrModal({
   onSuccess,
 }: SimpleTransferQrModalProps) {
   const { t } = useLocale();
+  const { preferredBankApp, save: savePreferredApp } = usePreferredBankApp();
   const [isGenerating, setIsGenerating] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [qrPayload, setQrPayload] = useState<string>("");
@@ -129,10 +131,13 @@ export function SimpleTransferQrModal({
       amount={amount}
       recipient={{ name: receiverName }}
       qrPayload={qrPayload}
+      qrSaveLabel={t("transfer.qr.saveQr")}
       paymentLinks={
         <PaymentLinks
           amount={amount}
           momoLink={qrResponse?.momo_link}
+          defaultAppId={preferredBankApp}
+          onAppSelected={savePreferredApp}
           bank={
             qrResponse?.bank_code
               ? {

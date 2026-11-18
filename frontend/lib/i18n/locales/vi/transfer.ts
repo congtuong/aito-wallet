@@ -26,7 +26,8 @@ export const transfer: Dictionary = {
   'transfer.payLinks.launchOnlyGroup': 'Chỉ mở app',
   'transfer.payLinks.openBankApp': 'Mở app ngân hàng',
   'transfer.payLinks.autofillHint': 'App mở sẵn tài khoản, số tiền và nội dung — kiểm tra rồi xác nhận.',
-  'transfer.payLinks.launchOnlyHint': 'App này chỉ mở ra, không điền sẵn; bạn nhập số tiền trong app.',
+  'transfer.payLinks.launchOnlyHint': 'App này không tự điền khi mở bằng link. Lưu mã QR ở trên, mở app rồi chọn quét QR từ thư viện — mã đã có sẵn số tài khoản, số tiền và nội dung.',
   'transfer.payLinks.momoPay': 'Trả qua MoMo',
   'transfer.payLinks.momoHint': 'Mở link nhận tiền MoMo của người nhận. Số tiền không được điền sẵn; hai bên xác nhận trong CourtPay.',
+  'transfer.qr.saveQr': 'Lưu mã QR',
 };

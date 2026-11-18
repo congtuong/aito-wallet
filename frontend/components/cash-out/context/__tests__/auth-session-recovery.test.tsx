@@ -44,6 +44,13 @@ function Probe() {
       <button type="button" onClick={auth.retrySession}>
         retry
       </button>
+      <span data-testid="pref">{auth.user?.preferred_bank_app ?? "none"}</span>
+      <button
+        type="button"
+        onClick={() => auth.setPreferredBankApp("mb")}
+      >
+        prefer
+      </button>
     </div>
   );
 }
@@ -119,5 +126,27 @@ describe("auth provider session recovery", () => {
     );
     expect(localStorage.getItem("accessToken")).toBeNull();
     expect(localStorage.getItem("refreshToken")).toBeNull();
+  });
+
+  it("updates the saved app in the session without refetching /me", async () => {
+    localStorage.setItem("accessToken", "stored-access");
+    localStorage.setItem("refreshToken", "stored-refresh");
+    mockMe.mockResolvedValueOnce({ ...user, preferred_bank_app: null });
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("view").textContent).toBe("authenticated"),
+    );
+    expect(screen.getByTestId("pref").textContent).toBe("none");
+
+    fireEvent.click(screen.getByText("prefer"));
+
+    await waitFor(() => expect(screen.getByTestId("pref").textContent).toBe("mb"));
+    // The profile save is the source of this change: no extra /me call.
+    expect(mockMe).toHaveBeenCalledTimes(1);
   });
 });

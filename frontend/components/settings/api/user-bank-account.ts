@@ -13,4 +13,14 @@ export const userBankAccountApi = {
       body: JSON.stringify(data),
     })
   },
+
+  /** Remember the payer's app only; never touches payout details. */
+  setPreferredBankApp(
+    preferredBankApp: string | null,
+  ): Promise<{ preferred_bank_app: string | null }> {
+    return request('/api/auth/me/payment-preference', {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_bank_app: preferredBankApp }),
+    })
+  },
 }

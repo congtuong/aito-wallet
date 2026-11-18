@@ -19,6 +19,8 @@ from courtpay.routers.auth_dependencies import (
 from courtpay.schemas.auth import (
     NotificationPreferencesResponse,
     NotificationPreferencesUpdate,
+    PaymentPreferenceResponse,
+    PaymentPreferenceUpdate,
     UserBankAccountResponse,
     UserBankAccountUpdate,
     UserWebhookSecretResponse,
@@ -41,6 +43,7 @@ async def get_my_bank_account(
         bank_account_number=current_user.bank_account_number,
         bank_account_name=current_user.bank_account_name,
         momo_link=current_user.momo_link,
+        preferred_bank_app=current_user.preferred_bank_app,
         is_configured=all(
             [
                 current_user.bank_bin,
@@ -64,6 +67,7 @@ async def update_my_bank_account(
             bank_account_number=data.bank_account_number,
             bank_account_name=data.bank_account_name,
             momo_link=data.momo_link,
+            preferred_bank_app=data.preferred_bank_app,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
@@ -73,6 +77,7 @@ async def update_my_bank_account(
         bank_account_number=user.bank_account_number,
         bank_account_name=user.bank_account_name,
         momo_link=user.momo_link,
+        preferred_bank_app=user.preferred_bank_app,
         is_configured=all(
             [
                 user.bank_bin,
@@ -81,6 +86,27 @@ async def update_my_bank_account(
             ]
         ),
     )
+
+
+@router.patch("/me/payment-preference", response_model=PaymentPreferenceResponse)
+async def update_my_payment_preference(
+    data: PaymentPreferenceUpdate,
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    """Remember the payer's app without touching their payout details.
+
+    The payment dialog saves the first app the member picks, so they do not
+    have to open Profile before their launcher is one tap.
+    """
+    try:
+        user = await service.set_preferred_bank_app(
+            current_user.id, data.preferred_bank_app
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return PaymentPreferenceResponse(preferred_bank_app=user.preferred_bank_app)
 
 
 @router.get("/me/webhook-secret", response_model=UserWebhookSecretResponse)

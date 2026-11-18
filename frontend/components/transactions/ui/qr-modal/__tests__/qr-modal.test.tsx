@@ -1,4 +1,10 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+
+const mockSaveQr = jest.fn().mockResolvedValue(undefined);
+
+jest.mock("@/lib/payments/save-qr", () => ({
+  saveQrImage: (...args: unknown[]) => mockSaveQr(...args),
+}));
 
 jest.mock("@/lib/api", () => ({
   formatVnd: (value: number | string | undefined) => {
@@ -23,6 +29,7 @@ import { QrModal } from "../qr-modal";
 describe("QrModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSaveQr.mockClear();
   });
 
   it("renders title", () => {
@@ -108,5 +115,27 @@ describe("QrModal", () => {
     expect(screen.getByText("MoMo").getAttribute("href")).toBe(
       "https://nhantien.momo.vn/0901234567",
     );
+  });
+
+  it("hands the QR image to the device for gallery scanning", async () => {
+    render(
+      <QrModal
+        open
+        onOpenChange={jest.fn()}
+        title="Settle All"
+        amount={120000}
+        qrPayload="000201010212"
+        qrSaveLabel="Save QR code"
+      />,
+    );
+
+    await screen.findByTestId("qr-image");
+    fireEvent.click(screen.getByText("Save QR code"));
+
+    await waitFor(() => expect(mockSaveQr).toHaveBeenCalledTimes(1));
+    const [dataUrl, filename, title] = mockSaveQr.mock.calls[0];
+    expect(dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(filename).toBe("courtpay-qr-120000.png");
+    expect(title).toBe("Settle All");
   });
 });

@@ -23,6 +23,28 @@ jest.mock("sonner", () => ({
   },
 }));
 
+let mockAuthUser: {
+  id?: string;
+  preferred_bank_app?: string | null;
+  is_ghost?: boolean;
+} | null = null;
+const mockSetPreferred = jest.fn();
+const mockPersistPreference = jest.fn();
+
+jest.mock("@/components/cash-out/context/auth", () => ({
+  useAuth: () => ({
+    user: mockAuthUser,
+    setPreferredBankApp: mockSetPreferred,
+  }),
+}));
+
+jest.mock("@/components/settings/api/user-bank-account", () => ({
+  userBankAccountApi: {
+    setPreferredBankApp: (...args: unknown[]) =>
+      mockPersistPreference(...args),
+  },
+}));
+
 jest.mock("@/components/members/context/locale-context", () => ({
   useLocale: () => ({
     t: (key: string) => {
@@ -84,11 +106,18 @@ const baseBatch = {
 describe("SettlementQrModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAuthUser = null;
+    mockSetPreferred.mockReset();
+    mockPersistPreference.mockReset();
+    mockPersistPreference.mockImplementation((appId: string) =>
+      Promise.resolve({ preferred_bank_app: appId }),
+    );
     const response = {
       batch: baseBatch,
       qr_payload: "000201010212",
       bank_details: {
         bank_bin: "970436",
+        bank_code: "vcb",
         bank_account_number: "1234",
         bank_account_name: "Creditor",
       },
@@ -228,5 +257,171 @@ describe("SettlementQrModal", () => {
     });
     expect(onSuccess).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("preselects the payer's saved banking app from the session", async () => {
+    mockAuthUser = { preferred_bank_app: "mb" };
+
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor={false}
+        isDebtor
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const select = (await screen.findByLabelText(
+      "transfer.payLinks.bankTitle",
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("mb");
+    expect(
+      screen
+        .getByText("transfer.payLinks.openBankApp")
+        .getAttribute("href"),
+    ).toContain("app=mb");
+  });
+
+  it("saves the first app the payer picks so the next dialog is prefilled", async () => {
+    mockAuthUser = {
+      id: "user-save",
+      preferred_bank_app: null,
+      is_ghost: false,
+    };
+
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor={false}
+        isDebtor
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const select = await screen.findByLabelText("transfer.payLinks.bankTitle");
+    fireEvent.change(select, { target: { value: "mb" } });
+
+    await waitFor(() => expect(mockSetPreferred).toHaveBeenCalledWith("mb"));
+    expect(mockPersistPreference).toHaveBeenCalledWith("mb");
+  });
+
+  it("keeps a guest's pick local: there is no profile row to save it to", async () => {
+    mockAuthUser = {
+      id: "user-ghost",
+      preferred_bank_app: null,
+      is_ghost: true,
+    };
+
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor={false}
+        isDebtor
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const select = await screen.findByLabelText("transfer.payLinks.bankTitle");
+    fireEvent.change(select, { target: { value: "mb" } });
+
+    await waitFor(() => expect(mockSetPreferred).toHaveBeenCalledWith("mb"));
+    expect(mockPersistPreference).not.toHaveBeenCalled();
+  });
+
+  it("does not adopt a rejected save, and the picker keeps the local choice", async () => {
+    mockAuthUser = {
+      id: "user-reject",
+      preferred_bank_app: null,
+      is_ghost: false,
+    };
+    mockPersistPreference.mockRejectedValue(new Error("offline"));
+
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor={false}
+        isDebtor
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const select = (await screen.findByLabelText(
+      "transfer.payLinks.bankTitle",
+    )) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "mb" } });
+
+    // One retry, then the old default stays.
+    await waitFor(() =>
+      expect(mockPersistPreference).toHaveBeenCalledTimes(2),
+    );
+    expect(mockSetPreferred).not.toHaveBeenCalled();
+    expect(select.value).toBe("mb");
+  });
+
+  it("lets the latest of two quick picks win", async () => {
+    mockAuthUser = {
+      id: "user-rapid",
+      preferred_bank_app: null,
+      is_ghost: false,
+    };
+    const first = Promise.withResolvers<{ preferred_bank_app: string | null }>();
+    const second = Promise.withResolvers<{
+      preferred_bank_app: string | null;
+    }>();
+    mockPersistPreference
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor={false}
+        isDebtor
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const select = await screen.findByLabelText("transfer.payLinks.bankTitle");
+    fireEvent.change(select, { target: { value: "mb" } });
+    fireEvent.change(select, { target: { value: "vcb" } });
+
+    // Serialized: the second write waits for the first to settle.
+    expect(mockPersistPreference.mock.calls).toEqual([["mb"]]);
+
+    first.resolve({ preferred_bank_app: "mb" });
+    await waitFor(() =>
+      expect(mockPersistPreference).toHaveBeenCalledTimes(2),
+    );
+    expect(mockPersistPreference).toHaveBeenLastCalledWith("vcb");
+
+    second.resolve({ preferred_bank_app: "vcb" });
+    await waitFor(() =>
+      expect(mockSetPreferred).toHaveBeenLastCalledWith("vcb"),
+    );
   });
 });

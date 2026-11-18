@@ -67,6 +67,50 @@ describe("PaymentLinks", () => {
     expect(screen.getByText("transfer.payLinks.launchOnlyHint")).toBeTruthy();
   });
 
+  it("preselects the app the payer saved as their default", () => {
+    render(
+      <PaymentLinks bank={bank} amount={100000} defaultAppId="mb" />,
+    );
+
+    expect(
+      (screen.getByLabelText("transfer.payLinks.bankTitle") as HTMLSelectElement)
+        .value,
+    ).toBe("mb");
+    const href =
+      screen.getByText("transfer.payLinks.openBankApp").getAttribute("href") ??
+      "";
+    expect(href).toContain("app=mb");
+    expect(screen.getByText("transfer.payLinks.autofillHint")).toBeTruthy();
+  });
+
+  it("ignores an app id the catalogue does not know", () => {
+    render(
+      <PaymentLinks bank={bank} amount={100000} defaultAppId="gone-bank" />,
+    );
+
+    expect(
+      (screen.getByLabelText("transfer.payLinks.bankTitle") as HTMLSelectElement)
+        .value,
+    ).toBe("");
+    expect(screen.queryByText("transfer.payLinks.openBankApp")).toBeNull();
+  });
+
+  it("tells the caller when the payer picks an app", () => {
+    const onSelected = jest.fn();
+    render(
+      <PaymentLinks
+        bank={bank}
+        amount={100000}
+        onAppSelected={onSelected}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("transfer.payLinks.bankTitle"), {
+      target: { value: "mb" },
+    });
+    expect(onSelected).toHaveBeenCalledWith("mb");
+  });
+
   it("renders the MoMo receive link as its own button", () => {
     render(
       <PaymentLinks

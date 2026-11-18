@@ -244,6 +244,7 @@ async def get_me(
             phone=current_user.phone,
             created_at=current_user.created_at.isoformat(),
             email_verified=current_user.email_verified_at is not None,
+            preferred_bank_app=current_user.preferred_bank_app,
         )
 
     member = session.member

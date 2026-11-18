@@ -7,6 +7,7 @@ import { useLocale } from "@/components/members/context/locale-context";
 import {
   buildBankAppLink,
   VIETQR_AUTOFILL_APPS,
+  VIETQR_BANK_APPS,
   VIETQR_LAUNCH_ONLY_APPS,
 } from "@/lib/payments/vietqr";
 
@@ -23,6 +24,10 @@ export interface PaymentLinksProps {
   amount?: number | null;
   /** The creditor's own MoMo receive link, when published. */
   momoLink?: string | null;
+  /** The payer's saved app id (payment preference), preselected here. */
+  defaultAppId?: string | null;
+  /** Fired when the payer picks an app; the caller may persist it. */
+  onAppSelected?: (appId: string) => void;
 }
 
 /**
@@ -33,9 +38,22 @@ export interface PaymentLinksProps {
  * no public amount-prefill link for a personal transfer, so its button only
  * opens the creditor's receive link; the amount is entered in the wallet.
  */
-export function PaymentLinks({ bank, amount, momoLink }: PaymentLinksProps) {
+export function PaymentLinks({
+  bank,
+  amount,
+  momoLink,
+  defaultAppId,
+  onAppSelected,
+}: PaymentLinksProps) {
   const { t } = useLocale();
-  const [appId, setAppId] = useState("");
+  // `null` = the payer has not overridden the picker yet, so their saved app
+  // stays selected even if the preference arrives after the dialog mounts.
+  const [chosenAppId, setChosenAppId] = useState<string | null>(null);
+  const savedAppId =
+    defaultAppId && VIETQR_BANK_APPS.some((app) => app.appId === defaultAppId)
+      ? defaultAppId
+      : "";
+  const appId = chosenAppId ?? savedAppId;
 
   // The bank app is handed a fixed same-origin return route: the current URL
   // may carry a share token or `?next=`, and none of it belongs to a third
@@ -81,7 +99,11 @@ export function PaymentLinks({ bank, amount, momoLink }: PaymentLinksProps) {
           <select
             id="vietqr-bank-app"
             value={appId}
-            onChange={(event) => setAppId(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              setChosenAppId(next);
+              if (next) onAppSelected?.(next);
+            }}
             className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-medium"
           >
             <option value="">{t("transfer.payLinks.chooseApp")}</option>

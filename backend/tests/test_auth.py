@@ -390,14 +390,66 @@ class TestAuthRouter:
         response = await async_client.patch(
             "/api/auth/me/bank-account",
             headers={"Authorization": f"Bearer {token}"},
-            json={"momo_link": "https://nhantien.momo.vn/0901234567"},
+            json={
+                "momo_link": "https://nhantien.momo.vn/0901234567",
+                "preferred_bank_app": "mb",
+            },
         )
 
         assert response.status_code == 200
         data = response.json()
         assert data["momo_link"] == "https://nhantien.momo.vn/0901234567"
+        assert data["preferred_bank_app"] == "mb"
         # A wallet link is not a bank account: "configured" stays about banks.
         assert data["is_configured"] is False
+
+        me = await async_client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert me.status_code == 200
+        assert me.json()["preferred_bank_app"] == "mb"
+
+    @pytest.mark.asyncio
+    async def test_payment_preference_endpoint_leaves_payout_fields_alone(self, async_client, monkeypatch):
+        body = await register_user_via_api(async_client, email="pref-user@example.com", name="Pref User", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+        token = body["token"]
+
+        await async_client.patch(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "bank_bin": "970422",
+                "bank_account_number": "123456789",
+                "bank_account_name": "PREF USER",
+                "momo_link": "https://nhantien.momo.vn/0901234567",
+            },
+        )
+
+        response = await async_client.patch(
+            "/api/auth/me/payment-preference",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"preferred_bank_app": " Mb "},
+        )
+        assert response.status_code == 200
+        assert response.json()["preferred_bank_app"] == "mb"
+
+        account = await async_client.get(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        data = account.json()
+        assert data["preferred_bank_app"] == "mb"
+        # A preference write must not clear the receiving account or wallet.
+        assert data["bank_bin"] == "970422"
+        assert data["momo_link"] == "https://nhantien.momo.vn/0901234567"
+
+        invalid = await async_client.patch(
+            "/api/auth/me/payment-preference",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"preferred_bank_app": "MB & am=1"},
+        )
+        assert invalid.status_code == 422
 
     @pytest.mark.asyncio
     async def test_momo_link_rejects_non_momo_hosts(self, async_client, monkeypatch):

@@ -110,4 +110,6 @@ export interface UserResponse {
   tenant_id?: string
   /** Member role inside the tenant (`admin`, `owner`, `member`, …). */
   role?: string
+  /** The payer's own banking app id, preselected in the payment dialog. */
+  preferred_bank_app?: string | null
 }

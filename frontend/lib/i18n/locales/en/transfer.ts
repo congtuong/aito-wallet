@@ -26,7 +26,8 @@ export const transfer: Dictionary = {
   'transfer.payLinks.launchOnlyGroup': 'Opens the app only',
   'transfer.payLinks.openBankApp': 'Open banking app',
   'transfer.payLinks.autofillHint': 'Your app opens with the account, amount and memo filled in — review before confirming.',
-  'transfer.payLinks.launchOnlyHint': 'This app opens without prefilled details; enter the amount in the app.',
+  'transfer.payLinks.launchOnlyHint': 'This app opens without prefilled details when launched by link. Save the QR above, open the app and scan it from your photos — the code already carries the account, amount and memo.',
   'transfer.payLinks.momoPay': 'Pay with MoMo',
   'transfer.payLinks.momoHint': "Opens the receiver's MoMo receive link. The amount is not prefilled; both sides confirm in CourtPay.",
+  'transfer.qr.saveQr': 'Save QR code',
 };

@@ -352,14 +352,19 @@ class AuthService:
         bank_account_number: str | None,
         bank_account_name: str | None,
         momo_link: str | None = None,
+        preferred_bank_app: str | None = None,
     ) -> User:
-        from courtpay.utils.payment_links import normalize_momo_link
+        from courtpay.utils.payment_links import (
+            normalize_bank_app_id,
+            normalize_momo_link,
+        )
 
         normalized = {
             "bank_bin": self._normalize_optional_string(bank_bin),
             "bank_account_number": self._normalize_optional_string(bank_account_number),
             "bank_account_name": self._normalize_optional_string(bank_account_name),
             "momo_link": normalize_momo_link(momo_link),
+            "preferred_bank_app": normalize_bank_app_id(preferred_bank_app),
         }
 
         bank_values = [
@@ -372,6 +377,19 @@ class AuthService:
             raise ValueError("Bank account config must be complete")
 
         user = await self._repository.update(user_id, **normalized)
+        if user is None:
+            raise ValueError("User not found")
+        return user
+
+    async def set_preferred_bank_app(
+        self, user_id: uuid.UUID, app_id: str | None
+    ) -> User:
+        """Save only the payer's app; payout fields are untouched."""
+        from courtpay.utils.payment_links import normalize_bank_app_id
+
+        user = await self._repository.update(
+            user_id, preferred_bank_app=normalize_bank_app_id(app_id)
+        )
         if user is None:
             raise ValueError("User not found")
         return user

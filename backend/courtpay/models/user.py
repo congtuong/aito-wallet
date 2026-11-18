@@ -23,6 +23,10 @@ class User(PhoneNormalizedMixin, Base, BaseMixin):
     # it lives with the other personal payout fields and is never used as a
     # tenant default.
     momo_link: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # The payer's own banking app (a VietQR app id such as ``mb``), used to
+    # preselect the launcher in the payment dialog so paying one's own debt
+    # is one tap instead of a picker every time.
+    preferred_bank_app: Mapped[str | None] = mapped_column(String(20), nullable=True)
     webhook_secret: Mapped[str | None] = mapped_column(String, nullable=True)
     password_version: Mapped[int] = mapped_column(Integer, default=0)
 

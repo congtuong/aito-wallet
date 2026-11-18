@@ -3,8 +3,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { X, Landmark } from "lucide-react";
+import { X, Landmark, Download } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
+import { saveQrImage } from "@/lib/payments/save-qr";
 import { formatVnd } from "@/lib/api";
 import { cn } from "@/components/parts/helpers/utils";
 import { resolveHighContrastPair } from "@/lib/ui/resolve-token-color";
@@ -39,6 +40,11 @@ export interface QrModalProps {
   footer?: ReactNode;
   /** Slot for the app-launcher / wallet shortcuts under the bank info. */
   paymentLinks?: ReactNode;
+  /**
+   * Label for the "save QR" control. Present only in flows where the payer
+   * may need to scan the code from their gallery (apps without autofill).
+   */
+  qrSaveLabel?: string;
   /** Visual density. `default` = standard padding; `compact` = tighter padding. */
   variant?: "default" | "compact";
 }
@@ -54,6 +60,7 @@ export function QrModal({
   bankInfo,
   footer,
   paymentLinks,
+  qrSaveLabel,
   variant = "default",
 }: QrModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -191,6 +198,23 @@ export function QrModal({
               )}
             </div>
           </div>
+
+          {qrSaveLabel && qrDataUrl ? (
+            <button
+              type="button"
+              onClick={() =>
+                void saveQrImage(
+                  qrDataUrl,
+                  `courtpay-qr-${amount ?? "payment"}.png`,
+                  title,
+                )
+              }
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background text-sm font-semibold text-foreground"
+            >
+              <Download className="h-4 w-4" />
+              {qrSaveLabel}
+            </button>
+          ) : null}
 
           {/* Bank Info */}
           {hasBankInfo && (

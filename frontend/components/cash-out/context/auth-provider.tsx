@@ -55,6 +55,11 @@ export interface AuthContextValue {
   sessionUnavailable: boolean
   /** Re-run the `/api/auth/me` check in place, keeping the tokens. */
   retrySession: () => void
+  /**
+   * Replace the payer's saved banking app in the session after a profile
+   * save, so the payment dialog reads the new default without a reload.
+   */
+  setPreferredBankApp: (appId: string | null) => void
   login: (email: string, password: string) => Promise<void>
   /**
    * @deprecated kept for backward compat — routes through legacy
@@ -119,6 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const retrySession = useCallback(() => {
     setSessionAttempt((attempt) => attempt + 1)
+  }, [])
+
+  const setPreferredBankApp = useCallback((appId: string | null) => {
+    setUser((current) =>
+      current ? { ...current, preferred_bank_app: appId } : current,
+    )
   }, [])
 
   useEffect(() => {
@@ -306,7 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, refreshToken, isLoading, hasCheckedSession, sessionUnavailable, retrySession, login, register, sendCode, verifyCode, saveSession, logout }}
+      value={{ user, accessToken, refreshToken, isLoading, hasCheckedSession, sessionUnavailable, retrySession, setPreferredBankApp, login, register, sendCode, verifyCode, saveSession, logout }}
     >
       {children}
     </AuthContext.Provider>

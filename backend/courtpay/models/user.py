@@ -18,6 +18,11 @@ class User(PhoneNormalizedMixin, Base, BaseMixin):
     bank_bin: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_account_number: Mapped[str | None] = mapped_column(String, nullable=True)
     bank_account_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The recipient's own MoMo receive link (https://nhantien.momo.vn/…).
+    # Personal, not tenant-wide: it routes money to the creditor's wallet, so
+    # it lives with the other personal payout fields and is never used as a
+    # tenant default.
+    momo_link: Mapped[str | None] = mapped_column(String(200), nullable=True)
     webhook_secret: Mapped[str | None] = mapped_column(String, nullable=True)
     password_version: Mapped[int] = mapped_column(Integer, default=0)
 

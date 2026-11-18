@@ -82,6 +82,7 @@ async def test_create_bank_qr_returns_qr_payload(async_client, db_session, monke
             "bank_bin": "970422",
             "bank_account_number": "0123456789",
             "bank_account_name": "RECEIVER",
+            "momo_link": "https://nhantien.momo.vn/0912345678",
         },
     )
     assert bank_response.status_code == 200
@@ -114,6 +115,9 @@ async def test_create_bank_qr_returns_qr_payload(async_client, db_session, monke
     assert data["bank_bin"] == "970422"
     assert data["bank_account_number"] == "0123456789"
     assert data["bank_account_name"] == "RECEIVER"
+    # The launcher addresses the beneficiary by bank code, not BIN.
+    assert data["bank_code"] == "mb"
+    assert data["momo_link"] == "https://nhantien.momo.vn/0912345678"
     assert data["transfer_content"]
     assert data["transfer_content"].startswith("BM")
     assert data["transfer_content"].endswith(data["transfer_id"].replace("-", "").upper())
@@ -342,6 +346,7 @@ async def test_create_bank_qr_for_partially_paid_uses_remaining_amount(
             "bank_bin": "970422",
             "bank_account_number": "0123456789",
             "bank_account_name": "RECEIVER",
+            "momo_link": "https://nhantien.momo.vn/0912345678",
         },
     )
     assert bank_response.status_code == 200

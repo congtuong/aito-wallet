@@ -90,6 +90,24 @@ async def _from_any_tenant_config(
     return _details(config)
 
 
+async def resolve_creditor_momo_link(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    creditor_member_id: uuid.UUID,
+) -> str | None:
+    """The creditor's own MoMo receive link, or ``None``.
+
+    Personal by design: only a linked member (one with a ``users`` row) can
+    publish it, and it is never borrowed from a tenant-level configuration.
+    """
+    member = await session.get(TenantMember, creditor_member_id)
+    if not member or member.tenant_id != tenant_id or not member.user_id:
+        return None
+    user = await session.get(User, member.user_id)
+    return user.momo_link if user else None
+
+
 async def resolve_settlement_bank_details(
     session: AsyncSession,
     *,

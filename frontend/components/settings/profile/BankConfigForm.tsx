@@ -24,6 +24,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
   const [bankBin, setBankBin] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [bankAccountName, setBankAccountName] = useState("");
+  const [momoLink, setMomoLink] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [bankOptions, setBankOptions] = useState<BankOption[]>([]);
@@ -40,6 +41,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
         setBankBin(data.bank_bin ?? "");
         setBankAccountNumber(data.bank_account_number ?? "");
         setBankAccountName(data.bank_account_name ?? "");
+        setMomoLink(data.momo_link ?? "");
         setBankOptions(options);
 
         // Notify parent of initial status
@@ -76,6 +78,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
     const trimmedBankBin = bankBin.trim();
     const trimmedBankAccountNumber = bankAccountNumber.trim();
     const trimmedBankAccountName = bankAccountName.trim();
+    const trimmedMomoLink = momoLink.trim();
 
     const hasAnyValue = Boolean(
       trimmedBankBin || trimmedBankAccountNumber || trimmedBankAccountName
@@ -94,11 +97,13 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
         bank_bin: trimmedBankBin || null,
         bank_account_number: trimmedBankAccountNumber || null,
         bank_account_name: trimmedBankAccountName || null,
+        momo_link: trimmedMomoLink || null,
       });
       setBankAccount(updated);
       setBankBin(updated.bank_bin ?? "");
       setBankAccountNumber(updated.bank_account_number ?? "");
       setBankAccountName(updated.bank_account_name ?? "");
+      setMomoLink(updated.momo_link ?? "");
 
       // Notify parent of updated status
       updateParentSummary(updated, bankOptions, trimmedBankBin);
@@ -165,6 +170,20 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
         </div>
       </div>
 
+      <div className="space-y-2">
+        <Label htmlFor="momoLink">{t("profile.bank.momoLink")}</Label>
+        <Input
+          id="momoLink"
+          value={momoLink}
+          onChange={(e) => setMomoLink(e.target.value)}
+          placeholder={t("profile.bank.momoLinkPlaceholder")}
+          className="bg-background"
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("profile.bank.momoLinkHint")}
+        </p>
+      </div>
+
       <div className="rounded-lg border bg-muted/30 p-4 text-sm">
         <div className="flex items-center justify-between gap-4">
           <span className="text-muted-foreground">{t("profile.bank.status")}</span>
@@ -195,6 +214,7 @@ export function BankConfigForm({ t, onConfigChange }: BankConfigFormProps) {
             setBankBin("");
             setBankAccountNumber("");
             setBankAccountName("");
+            setMomoLink("");
           }}
         >
           {t("profile.bank.clear")}

@@ -347,6 +347,7 @@ class TestAuthRouter:
                 "bank_bin": "970422",
                 "bank_account_number": "123456789",
                 "bank_account_name": "BANK USER",
+                "momo_link": "https://nhantien.momo.vn/0901234567",
             },
         )
         assert update_response.status_code == 200
@@ -361,6 +362,7 @@ class TestAuthRouter:
         assert data["bank_bin"] == "970422"
         assert data["bank_account_number"] == "123456789"
         assert data["bank_account_name"] == "BANK USER"
+        assert data["momo_link"] == "https://nhantien.momo.vn/0901234567"
         assert data["is_configured"] is True
 
     @pytest.mark.asyncio
@@ -379,3 +381,33 @@ class TestAuthRouter:
 
         assert response.status_code == 400
         assert "complete" in response.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    async def test_momo_link_is_independent_from_bank_fields(self, async_client, monkeypatch):
+        body = await register_user_via_api(async_client, email="momo-user@example.com", name="MoMo User", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+        token = body["token"]
+
+        response = await async_client.patch(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"momo_link": "https://nhantien.momo.vn/0901234567"},
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["momo_link"] == "https://nhantien.momo.vn/0901234567"
+        # A wallet link is not a bank account: "configured" stays about banks.
+        assert data["is_configured"] is False
+
+    @pytest.mark.asyncio
+    async def test_momo_link_rejects_non_momo_hosts(self, async_client, monkeypatch):
+        body = await register_user_via_api(async_client, email="phish-user@example.com", name="Phish User", password="SecurePass123!", monkeypatch=monkeypatch)  # pragma: allowlist secret
+        token = body["token"]
+
+        response = await async_client.patch(
+            "/api/auth/me/bank-account",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"momo_link": "https://momo.vn.evil.example/pay"},
+        )
+
+        assert response.status_code == 422

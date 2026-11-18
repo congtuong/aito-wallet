@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/members/ui/button";
+import { PaymentLinks } from "@/components/transactions/parts/PaymentLinks";
 import { QrModal } from "@/components/transactions/ui/qr-modal";
 import { formatVnd, paymentApi } from "@/lib/api";
 import { isMissingBankConfigError } from "@/components/transactions/helpers/qr-bank-config";
 import { useLocale } from "@/components/members/context/locale-context";
+import type { BankTransferQRResponse } from "@/components/transactions/types/payment";
 
 export interface SimpleTransferQrModalProps {
   tenantId: string;
@@ -29,6 +31,9 @@ export function SimpleTransferQrModal({
   const [isProcessing, setIsProcessing] = useState(false);
   const [qrPayload, setQrPayload] = useState<string>("");
   const [status, setStatus] = useState<string>("pending");
+  const [qrResponse, setQrResponse] = useState<BankTransferQRResponse | null>(
+    null,
+  );
 
   useEffect(() => {
     async function init() {
@@ -39,6 +44,7 @@ export function SimpleTransferQrModal({
         });
         setStatus(response.status);
         setQrPayload(response.qr_payload ?? "");
+        setQrResponse(response);
       } catch (error) {
         console.error(error);
         toast.error(
@@ -123,6 +129,22 @@ export function SimpleTransferQrModal({
       amount={amount}
       recipient={{ name: receiverName }}
       qrPayload={qrPayload}
+      paymentLinks={
+        <PaymentLinks
+          amount={amount}
+          momoLink={qrResponse?.momo_link}
+          bank={
+            qrResponse?.bank_code
+              ? {
+                  bankCode: qrResponse.bank_code,
+                  accountNumber: qrResponse.bank_account_number,
+                  accountName: qrResponse.bank_account_name,
+                  content: qrResponse.transfer_content,
+                }
+              : null
+          }
+        />
+      }
       footer={footer}
     />
   );

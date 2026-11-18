@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { QrModal } from "@/components/transactions/ui/qr-modal";
+import { PaymentLinks } from "@/components/transactions/parts/PaymentLinks";
 import { settlementApi, formatVnd } from "@/lib/api";
 import type { SettlementQrResponse, SettlementScope } from "@/components/members/types/settlement";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -180,6 +181,22 @@ export function SettlementQrModal({
       amount={batch?.remaining_amount ?? totalAmount}
       recipient={{ name: toMemberName }}
       qrPayload={qrResponse?.qr_payload ?? ""}
+      paymentLinks={
+        <PaymentLinks
+          amount={remainingAmount}
+          momoLink={bankDetails?.momo_link}
+          bank={
+            bankDetails?.bank_code
+              ? {
+                  bankCode: bankDetails.bank_code,
+                  accountNumber: bankDetails.bank_account_number,
+                  accountName: bankDetails.bank_account_name,
+                  content: qrResponse?.transfer_content ?? "",
+                }
+              : null
+          }
+        />
+      }
       bankInfo={
         bankDetails
           ? {

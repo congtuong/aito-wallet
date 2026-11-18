@@ -43,10 +43,13 @@ export interface SettlementBatchResponse {
 export interface SettlementQrResponse {
   batch: SettlementBatchResponse
   qr_payload: string | null
+  transfer_content?: string | null
   bank_details: {
     bank_bin: string
     bank_account_number: string
     bank_account_name: string
+    bank_code?: string | null
+    momo_link?: string | null
   } | null
 }
 

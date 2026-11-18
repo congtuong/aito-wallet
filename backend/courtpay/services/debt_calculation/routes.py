@@ -18,6 +18,7 @@ from courtpay.schemas.settlement import (
     SettlementQrResponse,
 )
 from courtpay.services.debt_calculation.service import DebtCalculationService
+from courtpay.services.payments.bankqr import settlement_content
 from courtpay.services.settlements.service import SettlementService
 from courtpay.services.transfers.authorization import PermissionDenied
 from courtpay.shared.dependencies import get_tenant_member
@@ -216,6 +217,7 @@ async def get_or_create_settlement(
     return SettlementQrResponse(
         batch=_batch_to_response(batch),
         qr_payload=qr_payload,
+        transfer_content=settlement_content(batch.id),
         bank_details=bank_details,
     )
 
@@ -260,6 +262,7 @@ async def bulk_create_settlements(
             SettlementQrResponse(
                 batch=_batch_to_response(batch),
                 qr_payload=qr_payload,
+                transfer_content=settlement_content(batch.id),
                 bank_details=bank_details,
             )
         )
@@ -291,6 +294,7 @@ async def get_settlement(
     return SettlementQrResponse(
         batch=batch_resp,
         qr_payload=qr_payload,
+        transfer_content=settlement_content(batch.id),
         bank_details=bank_details,
     )
 

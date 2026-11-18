@@ -94,4 +94,19 @@ describe("QrModal", () => {
     );
     expect(screen.getByText("Custom Action")).toBeInTheDocument();
   });
+
+  it("exposes the payment-links slot above the footer", () => {
+    render(
+      <QrModal
+        open
+        onOpenChange={jest.fn()}
+        title="Settle All"
+        qrPayload="000201010212"
+        paymentLinks={<a href="https://nhantien.momo.vn/0901234567">MoMo</a>}
+      />,
+    );
+    expect(screen.getByText("MoMo").getAttribute("href")).toBe(
+      "https://nhantien.momo.vn/0901234567",
+    );
+  });
 });

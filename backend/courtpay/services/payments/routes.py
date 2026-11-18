@@ -152,6 +152,8 @@ async def create_bank_transfer_qr(
         bank_bin=bank_details["bank_bin"],
         bank_account_number=bank_details["bank_account_number"],
         bank_account_name=bank_details["bank_account_name"],
+        bank_code=bank_details.get("bank_code"),
+        momo_link=bank_details.get("momo_link"),
         qr_payload=qr_payload,
         created_at=transfer.created_at,
     )

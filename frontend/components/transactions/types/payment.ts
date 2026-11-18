@@ -46,6 +46,10 @@ export interface BankTransferQRResponse {
   bank_bin: string
   bank_account_number: string
   bank_account_name: string
+  /** Short bank code for the VietQR app launcher. */
+  bank_code?: string | null
+  /** The creditor's personal MoMo receive link. */
+  momo_link?: string | null
   qr_payload: string
   created_at: string
 }

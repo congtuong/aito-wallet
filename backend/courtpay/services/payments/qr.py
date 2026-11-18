@@ -14,6 +14,7 @@ from courtpay.services.payments.bankqr import (
     build_bank_qr_payload,
     transfer_content as bankqr_transfer_content,
 )
+from courtpay.services.payments.bank_list import bank_code_for_bin
 from courtpay.shared.repository import SQLAlchemyRepository
 
 
@@ -77,6 +78,14 @@ class PaymentQrMixin:
             "bank_bin": bank_bin,
             "bank_account_number": bank_account_number,
             "bank_account_name": bank_account_name,
+            # The app launcher addresses the beneficiary by bank code, while
+            # the EMV QR carries the BIN. None when the BIN is not in the list.
+            "bank_code": bank_code_for_bin(bank_bin),
+            # The creditor's own wallet link. Personal, so it is never read
+            # from a tenant default; a topup pays the tenant, not a member.
+            "momo_link": (
+                receiver_user.momo_link if not is_topup and receiver_user else None
+            ),
         }
 
         return transfer, bank_details, qr_payload

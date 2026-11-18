@@ -40,6 +40,7 @@ async def get_my_bank_account(
         bank_bin=current_user.bank_bin,
         bank_account_number=current_user.bank_account_number,
         bank_account_name=current_user.bank_account_name,
+        momo_link=current_user.momo_link,
         is_configured=all(
             [
                 current_user.bank_bin,
@@ -62,6 +63,7 @@ async def update_my_bank_account(
             bank_bin=data.bank_bin,
             bank_account_number=data.bank_account_number,
             bank_account_name=data.bank_account_name,
+            momo_link=data.momo_link,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
@@ -70,6 +72,7 @@ async def update_my_bank_account(
         bank_bin=user.bank_bin,
         bank_account_number=user.bank_account_number,
         bank_account_name=user.bank_account_name,
+        momo_link=user.momo_link,
         is_configured=all(
             [
                 user.bank_bin,

@@ -351,14 +351,23 @@ class AuthService:
         bank_bin: str | None,
         bank_account_number: str | None,
         bank_account_name: str | None,
+        momo_link: str | None = None,
     ) -> User:
+        from courtpay.utils.payment_links import normalize_momo_link
+
         normalized = {
             "bank_bin": self._normalize_optional_string(bank_bin),
             "bank_account_number": self._normalize_optional_string(bank_account_number),
             "bank_account_name": self._normalize_optional_string(bank_account_name),
+            "momo_link": normalize_momo_link(momo_link),
         }
 
-        provided = [value is not None for value in normalized.values()]
+        bank_values = [
+            normalized["bank_bin"],
+            normalized["bank_account_number"],
+            normalized["bank_account_name"],
+        ]
+        provided = [value is not None for value in bank_values]
         if any(provided) and not all(provided):
             raise ValueError("Bank account config must be complete")
 

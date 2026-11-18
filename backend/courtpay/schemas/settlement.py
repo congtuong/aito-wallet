@@ -68,6 +68,9 @@ class SettlementBatchResponse(BaseModel):
 class SettlementQrResponse(BaseModel):
     batch: SettlementBatchResponse
     qr_payload: str | None = None
+    # The reference encoded in the QR, also used as the transfer memo in the
+    # app-launcher link (`BM…` / `STL…`, ASCII and within 40 characters).
+    transfer_content: str | None = None
     bank_details: dict | None = None
 
 

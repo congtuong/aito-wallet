@@ -4,11 +4,13 @@ export interface UserBankAccountUpdate {
   bank_bin?: string | null
   bank_account_number?: string | null
   bank_account_name?: string | null
+  momo_link?: string | null
 }
 
 export interface UserBankAccountResponse {
   bank_bin?: string | null
   bank_account_number?: string | null
   bank_account_name?: string | null
+  momo_link?: string | null
   is_configured: boolean
 }

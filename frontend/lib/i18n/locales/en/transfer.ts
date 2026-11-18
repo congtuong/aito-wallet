@@ -20,4 +20,13 @@ export const transfer: Dictionary = {
   'transfer.qr.referenceLabel': 'Transfer reference',
   'transfer.qr.amountLabel': 'Amount',
   'transfer.qr.receiverLabel': 'Receiver',
+  'transfer.payLinks.bankTitle': 'Pay from your banking app',
+  'transfer.payLinks.chooseApp': 'Choose your bank app…',
+  'transfer.payLinks.autofillGroup': 'Prefills the transfer',
+  'transfer.payLinks.launchOnlyGroup': 'Opens the app only',
+  'transfer.payLinks.openBankApp': 'Open banking app',
+  'transfer.payLinks.autofillHint': 'Your app opens with the account, amount and memo filled in — review before confirming.',
+  'transfer.payLinks.launchOnlyHint': 'This app opens without prefilled details; enter the amount in the app.',
+  'transfer.payLinks.momoPay': 'Pay with MoMo',
+  'transfer.payLinks.momoHint': "Opens the receiver's MoMo receive link. The amount is not prefilled; both sides confirm in CourtPay.",
 };

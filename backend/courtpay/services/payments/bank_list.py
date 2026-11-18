@@ -456,3 +456,18 @@ BANK_LIST = [
         "shortName": "StandardChartered",
     },
 ]
+
+
+def bank_code_for_bin(bin_code: str | None) -> str | None:
+    """The bank's short code (``vcb``, ``mb``) for a BIN, or ``None``.
+
+    The VietQR app launcher addresses the beneficiary as
+    ``<account>@<bank code>``; the code is the lower-case form of the
+    ``code`` column, not the BIN the EMV QR carries.
+    """
+    if not bin_code:
+        return None
+    for bank in BANK_LIST:
+        if bank["bin"] == bin_code:
+            return str(bank["code"]).lower()
+    return None

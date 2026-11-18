@@ -28,4 +28,9 @@ export const common: Dictionary = {
   'common.events': 'Sự kiện',
   'common.skip': 'Bỏ qua',
   'common.later': 'Để sau',
+
+  'paymentReturn.title': 'Đã quay lại từ ứng dụng ngân hàng',
+  'paymentReturn.body':
+    'Nếu đã chuyển khoản thành công, hãy quay lại CourtPay và đánh dấu khoản nợ là đã trả để người nhận xác nhận.',
+  'paymentReturn.back': 'Về CourtPay',
 };

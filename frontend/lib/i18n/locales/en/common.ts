@@ -28,4 +28,9 @@ export const common: Dictionary = {
   'common.events': 'Events',
   'common.skip': 'Skip',
   'common.later': 'Later',
+
+  'paymentReturn.title': 'Back from your banking app',
+  'paymentReturn.body':
+    'If the transfer went through, return to CourtPay and mark the debt as paid so the receiver can confirm it.',
+  'paymentReturn.back': 'Back to CourtPay',
 };

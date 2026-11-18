@@ -37,6 +37,8 @@ export interface QrModalProps {
   } | null;
   /** Slot for caller-supplied CTA row (e.g. Confirm Full / Send Request). */
   footer?: ReactNode;
+  /** Slot for the app-launcher / wallet shortcuts under the bank info. */
+  paymentLinks?: ReactNode;
   /** Visual density. `default` = standard padding; `compact` = tighter padding. */
   variant?: "default" | "compact";
 }
@@ -51,6 +53,7 @@ export function QrModal({
   qrPayload,
   bankInfo,
   footer,
+  paymentLinks,
   variant = "default",
 }: QrModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -101,12 +104,17 @@ export function QrModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "p-0 overflow-hidden",
+          // The dialog is centered with the page scroll locked, so tall
+          // content (QR + bank info + payment links + actions) would be
+          // clipped on short phones. Cap it to the viewport and let the
+          // inner column scroll instead.
+          "p-0 overflow-hidden max-h-[calc(100dvh-2rem)]",
         )}
       >
         <div
           className={cn(
-            "flex flex-col items-center",
+            "flex w-full flex-col items-center overflow-y-auto overscroll-contain",
+            "max-h-[calc(100dvh-2rem)]",
             isCompact ? "p-4 space-y-3" : "p-5 space-y-4",
           )}
         >
@@ -212,6 +220,8 @@ export function QrModal({
           )}
 
           {/* Footer slot */}
+          {paymentLinks && <div className="w-full">{paymentLinks}</div>}
+
           {footer && <div className="w-full">{footer}</div>}
         </div>
       </DialogContent>

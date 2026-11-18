@@ -20,4 +20,13 @@ export const transfer: Dictionary = {
   'transfer.qr.referenceLabel': 'Mã tham chiếu',
   'transfer.qr.amountLabel': 'Số tiền',
   'transfer.qr.receiverLabel': 'Người nhận',
+  'transfer.payLinks.bankTitle': 'Trả bằng app ngân hàng',
+  'transfer.payLinks.chooseApp': 'Chọn app ngân hàng của bạn…',
+  'transfer.payLinks.autofillGroup': 'Mở kèm thông tin điền sẵn',
+  'transfer.payLinks.launchOnlyGroup': 'Chỉ mở app',
+  'transfer.payLinks.openBankApp': 'Mở app ngân hàng',
+  'transfer.payLinks.autofillHint': 'App mở sẵn tài khoản, số tiền và nội dung — kiểm tra rồi xác nhận.',
+  'transfer.payLinks.launchOnlyHint': 'App này chỉ mở ra, không điền sẵn; bạn nhập số tiền trong app.',
+  'transfer.payLinks.momoPay': 'Trả qua MoMo',
+  'transfer.payLinks.momoHint': 'Mở link nhận tiền MoMo của người nhận. Số tiền không được điền sẵn; hai bên xác nhận trong CourtPay.',
 };

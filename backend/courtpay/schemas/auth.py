@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, model_validator
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
 
 from courtpay.schemas.phone import PhoneStr
 
@@ -169,12 +169,21 @@ class UserBankAccountUpdate(BaseModel):
     bank_bin: str | None = None
     bank_account_number: str | None = None
     bank_account_name: str | None = None
+    momo_link: str | None = None
+
+    @field_validator("momo_link", mode="before")
+    @classmethod
+    def _momo_link(cls, value: str | None) -> str | None:
+        from courtpay.utils.payment_links import normalize_momo_link
+
+        return normalize_momo_link(value)
 
 
 class UserBankAccountResponse(BaseModel):
     bank_bin: str | None = None
     bank_account_number: str | None = None
     bank_account_name: str | None = None
+    momo_link: str | None = None
     is_configured: bool
 
 

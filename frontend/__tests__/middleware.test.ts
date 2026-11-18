@@ -62,4 +62,10 @@ describe("middleware — auth gate", () => {
     expect(isRedirected(response)).toBe(true);
     expect(response.headers.get("location")).toContain("/t/new");
   });
+
+  it("keeps the bank-app return landing open for anonymous visitors", () => {
+    // The banking app opens this after a transfer; it must not bounce to
+    // /login before the person can read the "back to CourtPay" step.
+    expect(isRedirected(middleware(request("/bank-return")))).toBe(false);
+  });
 });

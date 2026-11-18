@@ -605,6 +605,35 @@ def test_email_body_carries_the_same_link():
     assert 'align="center"' in html
 
 
+def test_event_notification_email_reads_as_an_invitation():
+    """An event mail invites an RSVP; it must not read like a payment demand."""
+    from courtpay.services.notifications.dispatchers import (
+        EmailDispatcher,
+        NotificationContent,
+        audience_link,
+    )
+
+    notification, tenant_id = _notification_with_link(type_="event_reminder")
+    notification.notif_metadata = {
+        "links": {
+            "app": f"/t/{tenant_id}/events",
+            "share": f"/t/{tenant_id}/share/events/evt-1",
+        }
+    }
+    link = audience_link(notification, "member")
+    content = NotificationContent.from_notification(notification, deep_link=link)
+    html = EmailDispatcher._render_html("An", content)
+    plain = EmailDispatcher._render_plain("An", content)
+
+    assert content.cta_label == "Mở CourtPay để xem và điểm danh"
+    assert ">Sự kiện<" in html
+    assert content.deep_link.endswith(f"/t/{tenant_id}/share/events/evt-1")
+    for body in (html, plain):
+        assert "không phải yêu cầu thanh toán" in body
+        assert "Thanh toán ngay" not in body
+        assert "Số tiền cần thanh toán" not in body
+
+
 def test_approval_notification_keeps_its_own_cta():
     from courtpay.services.notifications.dispatchers import (
         NotificationContent,

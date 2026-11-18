@@ -311,6 +311,15 @@ def _settlement_received_notes(content: NotificationContent) -> list[str]:
     ]
 
 
+def _event_notes(content: NotificationContent) -> list[str]:
+    """An event message is an invitation, never a bill."""
+    return [
+        "Đây là lời mời tham gia sự kiện — không phải yêu cầu thanh toán.",
+        "Chi phí của sự kiện (nếu có) chỉ được tạo sau khi chốt danh sách; "
+        "khi đó bạn sẽ nhận một thông báo riêng.",
+    ]
+
+
 _NOTE_BUILDERS = {
     "cash_out_approval": _approval_notes,
     "cash_out_closed": _closed_notes,
@@ -319,6 +328,8 @@ _NOTE_BUILDERS = {
     "settlement_created": _settlement_notes,
     "settlement_confirmed": _settlement_confirmed_notes,
     "settlement_received": _settlement_received_notes,
+    "event_created": _event_notes,
+    "event_reminder": _event_notes,
 }
 
 
@@ -358,6 +369,9 @@ def _first_text(metadata: dict, keys: tuple[str, ...]) -> str | None:
     return None
 
 
+#: Kinds whose email must read as an invitation, not a bill.
+_EVENT_TYPES = frozenset({"event_created", "event_reminder"})
+
 #: What the button promises, per notification type. A debt request is not a
 #: payment prompt: the receiver has to accept or decline it first.
 _CTA_LABELS = {
@@ -368,6 +382,8 @@ _CTA_LABELS = {
     "settlement_confirmed": "Mở CourtPay để xem",
     "settlement_received": "Mở CourtPay để xem",
     "cash_out_closed": "Mở CourtPay để thanh toán",
+    "event_created": "Mở CourtPay để xem và điểm danh",
+    "event_reminder": "Mở CourtPay để xem và điểm danh",
     "default": "Thanh toán ngay",
 }
 
@@ -850,7 +866,10 @@ class EmailDispatcher(ExternalMemberDispatcher):
         notes = content.notes()
         note_block = ""
         if notes:
-            note_block = "\n" + "\n".join(notes) + "\n"
+            # The message block already ends with a blank line; only an amount
+            # line needs its own separator before the notes start.
+            separator = "\n" if amount_block else ""
+            note_block = separator + "\n".join(notes) + "\n"
         pay_line = _email_plain_pay_line(content)
         action_block = _plain_action_guide(links)
         if links:
@@ -877,9 +896,12 @@ class EmailDispatcher(ExternalMemberDispatcher):
             *_email_qr_pieces(content, qr_cid),
             *_email_action_pieces(content, links),
         ]
+        # The chip above the title says what kind of message this is: an
+        # event invite must not read as a payment notice.
+        tag = "Sự kiện" if content.kind in _EVENT_TYPES else "Thông báo"
         return tpl.layout(
             preheader=content.message or content.title,
-            tag="Thông báo",
+            tag=tag,
             title=content.title,
             body_html="".join(pieces),
             footer_note=(

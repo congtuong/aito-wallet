@@ -397,13 +397,28 @@ class TestEventLifecycle:
         event_id = created.json()["id"]
         target = members[1]
 
-        # A plain member cannot answer for someone else.
+        # A plain member cannot answer for someone else — not even for an
+        # event they created themselves: hosting is not staff authority.
+        own_event = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(target),
+            json={"title": "Self-hosted"},
+        )
+        assert own_event.status_code == 201
         forbidden = await client.post(
+            f"/api/tenants/{tenant_id}/events/{own_event.json()['id']}/votes",
+            headers=auth_headers_for(target),
+            json={"member_id": str(host.id), "vote_kind": "yes"},
+        )
+        assert forbidden.status_code == 403
+
+        # Same for a non-creator member on someone else's event.
+        forbidden_member = await client.post(
             f"/api/tenants/{tenant_id}/events/{event_id}/votes",
             headers=auth_headers_for(target),
             json={"member_id": str(target.id), "vote_kind": "yes"},
         )
-        assert forbidden.status_code == 403
+        assert forbidden_member.status_code == 403
 
         response = await client.post(
             f"/api/tenants/{tenant_id}/events/{event_id}/votes",

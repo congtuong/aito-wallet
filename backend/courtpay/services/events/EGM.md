@@ -113,10 +113,11 @@ The package also serves the public iCal feed for a tenant's calendar.
   closed event sends no actions — the vote route would 409 — and its reminder
   CTA reads "xem chi tiết sự kiện". Ghosts (no `user_id`) get no actions at
   all. Telegram/email show the link, not a tokenized RSVP button.
-- **Only the host or an admin may answer for a member — and only a missing
-  answer.** `POST .../votes` targets an active member of the same tenant,
-  refuses an existing vote (409) and a closed event (409). The member's own
-  RSVP always wins; the host cannot overwrite it.
+- **Only staff may answer for a member — and only a missing answer.**
+  `POST .../votes` requires owner/admin (a plain member who created the event
+  does not qualify), targets an active member of the same tenant, refuses an
+  existing vote (409) and a closed event (409). The member's own RSVP always
+  wins; it is never overwritten.
 - **Only the host or an admin may re-send the reminder.** `POST .../notify`
   enqueues `event_reminder` rows to the same audience as creation (creator
   excluded), and refuses `cancelled` / `converted` events with 409. It is an

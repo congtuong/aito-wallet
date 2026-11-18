@@ -193,10 +193,11 @@ async def record_member_vote(
     member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> EventVoteResponse:
-    """Host/admin records an RSVP for a member who has not answered yet.
+    """Staff (owner/admin) records an RSVP for a member who has not answered.
 
-    A member's own answer is never overwritten (409) and the roster is
-    frozen once voting closes.
+    Creating an event does not grant this: a plain member who hosts it still
+    cannot answer on someone's behalf. A member's own answer is never
+    overwritten (409) and the roster is frozen once voting closes.
     """
     service = EventService(db)
     vote = await service.record_vote_for_member(

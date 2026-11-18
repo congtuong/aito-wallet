@@ -320,7 +320,7 @@ export function EventModal({
             pendingMembers={pendingMembers}
             currentMember={currentMember}
             members={memberLookup ? Object.values(memberLookup) : []}
-            canManageRoster={canManage && isOpen}
+            canManageRoster={isAdmin && isOpen}
             recordingFor={recordingFor}
             onRecordVote={handleRecordMemberVote}
             onChanged={onChanged}

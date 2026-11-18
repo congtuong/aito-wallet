@@ -111,6 +111,19 @@ def _ensure_host_or_admin(event: Event, member: TenantMember) -> None:
         )
 
 
+def _ensure_staff(member: TenantMember) -> None:
+    """Answering *for* another member is staff-only, host or not.
+
+    Managing your own event (edit/close) is a host power; deciding what
+    someone else answered is not, so the creator role does not qualify here.
+    """
+    if member.role not in {"owner", "admin", "tenant_admin"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an owner or admin can record an RSVP for a member",
+        )
+
+
 def _validate_time_range(start: datetime | None, end: datetime | None) -> None:
     """Reject events where end_time is set but precedes start_time."""
     if start is not None and end is not None and end < start:
@@ -495,19 +508,20 @@ class EventService:
         member_id: uuid.UUID,
         vote_kind: str,
     ) -> EventVote:
-        """Host/admin records an RSVP for a member who has not answered.
+        """Staff records an RSVP for a member who has not answered.
 
         Only fills a gap: a member's own answer is never overwritten here, and
         the roster is frozen once voting closes. The unique
         ``(event_id, voter_member_id)`` index makes the "not answered" check
-        safe against two hosts acting at once.
+        safe against two staff members acting at once.
         """
         event = await self.get(event_id=event_id)
         if not event or event.tenant_id != requester_member.tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
             )
-        _ensure_host_or_admin(event, requester_member)
+        # The host may run the event, but only staff answer on someone's behalf.
+        _ensure_staff(requester_member)
         if event.status != "open":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="Voting is closed"

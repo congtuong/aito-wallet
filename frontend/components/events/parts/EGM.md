@@ -28,9 +28,9 @@ Event modal parts:
 - `closeEventVoting` / `castEventVote` — voting lifecycle actions.
 - `notifyEventModal` — re-send the event reminder to the other members; the
   host/admin-only button lives in `EventActionBar`.
-- `EventVoterBreakdown` — host/admin also gets one-tap ✓/✗ on each "chưa phản
-  hồi" row, wired to `eventApi.setMemberVote`; hidden for non-managers and
-  once voting is closed.
+- `EventVoterBreakdown` — staff (owner/admin) also gets one-tap ✓/✗ on each
+  "chưa phản hồi" row, wired to `eventApi.setMemberVote`; hidden for plain
+  members, including an event's own creator, and once voting is closed.
 - `toLocalInput` / `toIso` — the datetime <-> local-input conversions.
 - `formFromEvent` — build the form state from an existing event.
 - `EventFormState` — the event form's state shape.

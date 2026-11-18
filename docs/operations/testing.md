@@ -23,6 +23,73 @@ Each service owns its command; the root has none.
 - Frontend UI behaviour → a component test in the owning feature's
   `__tests__/`; verify the actual surface for flows that span pages.
 
+## Testing email and notifications for real
+
+The suites never send mail. When a change needs a real delivery, pick one of
+these, in increasing blast radius.
+
+### 1. Render only (safest)
+
+Build the message with the production code and inspect it without SMTP:
+
+```python
+from uuid import uuid4
+
+from courtpay.models.notification import Notification
+from courtpay.services.notifications.dispatchers import (
+    EmailDispatcher, NotificationContent,
+)
+from courtpay.services.notifications.actions.specs import ACTION_SPECS
+
+tenant_id, event_id = uuid4(), uuid4()
+notif = Notification(
+    id=uuid4(), tenant_id=tenant_id, member_id=uuid4(),
+    type="event_created",
+    title="Sự kiện mới: Court night",
+    message="Minh vừa tạo sự kiện Court night. Bấm để xem và điểm danh.",
+    notif_metadata={"event_id": str(event_id), "event_status": "open"},
+    is_read=False, delivery_status={},
+)
+content = NotificationContent.from_notification(
+    notif, deep_link=f"https://app.example/t/{tenant_id}/share/events/{event_id}"
+)
+links = [
+    (spec.label, spec.variant, f"https://app.example/act/demo-{spec.id}", spec.description)
+    for spec in ACTION_SPECS[notif.type]
+]
+message = EmailDispatcher._build_message("you@example.com", "Tên", content, links)
+print(message.get_body(preferencelist=("plain",)).get_content())
+```
+
+Run it from the repo root with `PYTHONPATH=backend backend/.venv/bin/python`
+so `courtpay.config` reads the root `.env`.
+
+### 2. Loopback SMTP sink (no real recipient)
+
+Start a local sink on `127.0.0.1:2525`, then point the backend/worker at it:
+`SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_USE_TLS=false SMTP_USERNAME= SMTP_PASSWORD=`.
+Run the real ARQ worker (`python -m arq courtpay.tasks.worker.WorkerSettings`)
+with an isolated Redis, trigger a producer, and assert the captured message and
+`notifications.delivery_status.<channel>.status == "sent"`. This exercises the
+worker, leases and retries without touching a mailbox.
+
+### 3. Real delivery to an address you control
+
+Only for a manual demo:
+
+- Use the `.env` SMTP settings (`SMTP_HOST/PORT/USERNAME/PASSWORD`,
+  `EMAIL_ENABLED`, `EMAIL_FROM`); never hardcode credentials in a script or doc.
+- Send with `send_email_blocking(message)` after `_build_message` — the same
+  path the worker uses.
+- Placeholder `/act/demo-...` links and fake UUIDs are inert by design; a real
+  send mints tokens only when the notification row exists in the database.
+- Delete the throwaway script afterwards; do not add a "send test mail" helper
+  to the repo.
+
+In all three, remember: an outbox row is **queued**, not delivered — check
+`delivery_status` and the worker logs ([../domain/notifications.md](../domain/notifications.md),
+[`troubleshooting.md`](troubleshooting.md)).
+
 ## Conventions
 
 - The offline backend suite swaps Postgres-only types for SQLite; a

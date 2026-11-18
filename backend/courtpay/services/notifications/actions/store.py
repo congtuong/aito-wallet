@@ -15,9 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.notification import Notification
 from courtpay.models.notification_action_token import NotificationActionToken
+from courtpay.models.tenant_member import TenantMember
 from courtpay.services.notifications.actions import digest, tokens
 from courtpay.services.notifications.actions.specs import (
     ACTION_SPECS,
+    EVENT_TYPES,
     is_topup_review,
     target_for,
 )
@@ -66,6 +68,25 @@ def _token_rows(
     return rows
 
 
+async def _event_rsvp_blocked(
+    session: AsyncSession, notification: Notification
+) -> bool:
+    """An event link is only actionable while voting is open, for an account.
+
+    A closed event's vote route returns 409, and a ghost (no account) cannot
+    call it at all, so minting there would only create dead links.
+    """
+    if notification.type not in EVENT_TYPES:
+        return False
+    metadata = notification.notif_metadata or {}
+    if metadata.get("event_status") != "open":
+        return True
+    if notification.member_id is None:
+        return True
+    member = await session.get(TenantMember, notification.member_id)
+    return member is None or member.user_id is None
+
+
 async def mint_for(
     session: AsyncSession, notification: Notification
 ) -> list[NotificationActionToken]:
@@ -77,6 +98,8 @@ async def mint_for(
     if _is_payer_info(notification):
         # Only staff may decide a top-up; a payer-facing info row gets no
         # buttons, while the staff copy is minted with can_decide=True.
+        return []
+    if await _event_rsvp_blocked(session, notification):
         return []
     if not tokens.configured():
         logger.warning(

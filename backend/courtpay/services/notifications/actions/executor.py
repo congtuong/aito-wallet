@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut
+from courtpay.models.event import Event
 from courtpay.models.notification_action_token import NotificationActionToken
 from courtpay.models.settlement import SettlementBatch
 from courtpay.models.tenant_member import TenantMember
@@ -41,6 +42,7 @@ _TARGET_MODEL = {
     "cash_out": CashOut,
     "settlement": SettlementBatch,
     "transfer": Transfer,
+    "event": Event,
 }
 
 #: The two members whose pair lock serialises this target's writers.
@@ -48,6 +50,9 @@ _TARGET_PAIR = {
     "cash_out": (CashOut.paid_by, CashOut.created_by),
     "settlement": (SettlementBatch.from_member_id, SettlementBatch.to_member_id),
     "transfer": (Transfer.from_member_id, Transfer.to_member_id),
+    # An event has no debt pair; keying the lock on its creator serialises the
+    # roster writers for that event without inventing a counterparty.
+    "event": (Event.created_by_member_id, Event.created_by_member_id),
 }
 
 _TERMINAL = {"closed", "cancelled", "completed", "rejected", "paid"}
@@ -155,12 +160,41 @@ async def _execute_settlement(session, actor, row) -> dict:
     return {"target_status": batch.status, "decision": "confirm"}
 
 
+async def _execute_event(session, actor, row) -> dict:
+    """Record the RSVP through the service that owns the open-event rule."""
+    from fastapi import HTTPException
+
+    from courtpay.services.events import votes
+
+    if actor.user_id is None:
+        # The vote route requires a verified account; a ghost must not get a
+        # working link through the email path either.
+        raise ActionInvalid("action_actor_invalid", "Event RSVP needs an account")
+    vote_kind = "yes" if row.action == "join" else "no"
+    try:
+        await votes.cast_vote(
+            session,
+            event_id=row.target_id,
+            voter_member=actor,
+            vote_kind=vote_kind,
+        )
+    except HTTPException as exc:
+        raise ActionInvalid("action_target_closed", str(exc.detail)) from exc
+    event = await session.get(Event, row.target_id)
+    return {
+        "target_status": event.status if event is not None else "open",
+        "decision": vote_kind,
+    }
+
+
 _EXECUTORS = {
     ("cash_out", "approve"): _execute_cash_out,
     ("cash_out", "reject"): _execute_cash_out,
     ("transfer", "approve"): _execute_transfer,
     ("transfer", "reject"): _execute_transfer,
     ("settlement", "confirm"): _execute_settlement,
+    ("event", "join"): _execute_event,
+    ("event", "decline"): _execute_event,
 }
 
 

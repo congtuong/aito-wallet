@@ -21,7 +21,12 @@ TARGET_KEYS: dict[str, tuple[str, str]] = {
     "cash_out_approval": ("cash_out", "cash_out_id"),
     "transfer_approval": ("transfer", "payment_id"),
     "settlement_created": ("settlement", "batch_id"),
+    "event_created": ("event", "event_id"),
+    "event_reminder": ("event", "event_id"),
 }
+
+#: Notification kinds whose decision is an RSVP on an event.
+EVENT_TYPES = frozenset({"event_created", "event_reminder"})
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,38 @@ ACTION_SPECS: dict[str, tuple[ActionSpec, ...]] = {
             "primary",
             "Xác nhận bạn đã nhận tiền tất toán. Hệ thống ghi nhận các khoản nợ "
             "trong lần tất toán này đã được trả.",
+        ),
+    ),
+    "event_created": (
+        ActionSpec(
+            "join",
+            "Tham gia",
+            "primary",
+            "Xác nhận bạn sẽ có mặt. Không tạo khoản chi và không cần chuyển "
+            "tiền; chi phí (nếu có) chỉ được tạo sau khi chốt danh sách.",
+        ),
+        ActionSpec(
+            "decline",
+            "Từ chối",
+            "outline",
+            "Báo bạn không tham gia được. Danh sách được cập nhật ngay và bạn "
+            "có thể đổi lại trong ứng dụng khi bình chọn còn mở.",
+        ),
+    ),
+    "event_reminder": (
+        ActionSpec(
+            "join",
+            "Tham gia",
+            "primary",
+            "Xác nhận bạn sẽ có mặt. Không tạo khoản chi và không cần chuyển "
+            "tiền; chi phí (nếu có) chỉ được tạo sau khi chốt danh sách.",
+        ),
+        ActionSpec(
+            "decline",
+            "Từ chối",
+            "outline",
+            "Báo bạn không tham gia được. Danh sách được cập nhật ngay và bạn "
+            "có thể đổi lại trong ứng dụng khi bình chọn còn mở.",
         ),
     ),
 }

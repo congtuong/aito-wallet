@@ -457,3 +457,129 @@ def test_telegram_guide_escapes_labels_and_descriptions():
     assert guide.startswith("• <b>Xác nhận</b>: ")
     assert "&lt;b&gt;hóa đơn&lt;/b&gt; &amp; phần" in guide
     assert "<b>hóa đơn</b>" not in guide
+
+
+async def _event(db, tenant_id, *, creator_id, status="open", title="Court night"):
+    from courtpay.models.event import Event
+
+    event = Event(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        title=title,
+        status=status,
+        created_by_member_id=creator_id,
+    )
+    db.add(event)
+    await db.flush()
+    return event
+
+
+@pytest.mark.asyncio
+async def test_event_rsvp_links_are_minted_only_for_an_open_event_and_an_account(
+    db_session,
+):
+    from courtpay.models.user import User
+
+    tenant_id = uuid.uuid4()
+    user = User(id=uuid.uuid4(), email="rsvp@x.dev", password_hash="x", name="Rsvp")
+    db_session.add(user)
+    await db_session.flush()
+    member = await _member(db_session, tenant_id)
+    member.user_id = user.id
+    await db_session.flush()
+    ghost = await _member(db_session, tenant_id, name="Ghost")
+    event = await _event(db_session, tenant_id, creator_id=member.id)
+
+    live = await _enqueue(
+        db_session,
+        type_="event_reminder",
+        member=member,
+        metadata={"event_id": str(event.id), "event_status": "open"},
+        tenant_id=tenant_id,
+    )
+    rows = await store.link_rows(db_session, live)
+    assert [(action, label) for action, label, *_ in rows] == [
+        ("join", "Tham gia"),
+        ("decline", "Từ chối"),
+    ]
+
+    # The email/Telegram dispatchers read those same links during prepare().
+    from unittest.mock import patch
+
+    with (
+        patch("courtpay.config.settings.EMAIL_ENABLED", True),
+        patch("courtpay.config.settings.SMTP_HOST", "smtp.test"),
+    ):
+        target = await EmailDispatcher(db_session).prepare(live)
+    assert [label for label, *_ in target.links] == ["Tham gia", "Từ chối"]
+    content = NotificationContent.from_notification(
+        live, deep_link="https://app.test/t/x/share/events/e1"
+    )
+    body = EmailDispatcher._render_plain("An", content, list(target.links))
+    assert "Tham gia: http://localhost:3000/act/" in body
+    assert "Từ chối: http://localhost:3000/act/" in body
+
+    closed = await _enqueue(
+        db_session,
+        type_="event_reminder",
+        member=member,
+        metadata={"event_id": str(event.id), "event_status": "voting_closed"},
+        tenant_id=tenant_id,
+    )
+    assert await store.link_rows(db_session, closed) == []
+
+    # A ghost cannot call the vote route, so it gets no working link either.
+    ghost_notif = await _enqueue(
+        db_session,
+        type_="event_reminder",
+        member=ghost,
+        metadata={"event_id": str(event.id), "event_status": "open"},
+        tenant_id=tenant_id,
+    )
+    assert await store.link_rows(db_session, ghost_notif) == []
+
+
+@pytest.mark.asyncio
+async def test_event_rsvp_links_record_the_vote(db_session):
+    from sqlalchemy import select as sa_select
+
+    from courtpay.models.event import EventVote
+    from courtpay.models.user import User
+    from courtpay.services.notifications.actions import executor
+
+    tenant_id = uuid.uuid4()
+    user = User(id=uuid.uuid4(), email="voter@x.dev", password_hash="x", name="Voter")
+    db_session.add(user)
+    await db_session.flush()
+    member = await _member(db_session, tenant_id, name="Voter")
+    member.user_id = user.id
+    await db_session.flush()
+    event = await _event(db_session, tenant_id, creator_id=member.id)
+
+    async def rsvp(action: str) -> dict:
+        notif = await _enqueue(
+            db_session,
+            type_="event_reminder",
+            member=member,
+            metadata={"event_id": str(event.id), "event_status": "open"},
+            tenant_id=tenant_id,
+        )
+        rows = await store.link_rows(db_session, notif)
+        link = next(row for row in rows if row[0] == action)
+        result = await executor.execute(db_session, link[3])
+        await db_session.commit()
+        return result
+
+    assert (await rsvp("join"))["decision"] == "yes"
+    vote = (
+        await db_session.execute(
+            sa_select(EventVote).where(EventVote.event_id == event.id)
+        )
+    ).scalar_one()
+    assert vote.vote_kind == "yes"
+
+    # The decline link is minted on a fresh message; using one action revokes
+    # the member's other links on that event.
+    assert (await rsvp("decline"))["decision"] == "no"
+    await db_session.refresh(vote)
+    assert vote.vote_kind == "no"

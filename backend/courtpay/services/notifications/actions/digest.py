@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+from courtpay.models.event import Event
 from courtpay.models.settlement import SettlementBatch
 from courtpay.models.transfer import Transfer
 
@@ -86,10 +87,27 @@ async def _settlement_digest(session: AsyncSession, target_id: uuid.UUID) -> str
     )
 
 
+async def _event_digest(session: AsyncSession, target_id: uuid.UUID) -> str | None:
+    event = await session.get(Event, target_id)
+    if event is None:
+        return None
+    return _sha(
+        {
+            "id": str(event.id),
+            "title": event.title,
+            "status": event.status,
+            "start": event.start_time,
+            "end": event.end_time,
+            "location": event.location,
+        }
+    )
+
+
 _DIGESTS = {
     "cash_out": _cash_out_digest,
     "transfer": _transfer_digest,
     "settlement": _settlement_digest,
+    "event": _event_digest,
 }
 
 

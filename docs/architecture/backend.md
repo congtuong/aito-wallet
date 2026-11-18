@@ -49,6 +49,20 @@ FastAPI service under `backend/courtpay/`, plus `e2e/` (live-stack suite) and
   enqueues rows in the same transaction as the business event. Details:
   [../domain/notifications.md](../domain/notifications.md).
 
+## Code conventions
+
+- **Models** register by module import (`courtpay/models/__init__` imports every
+  module; classes are imported from their own module, never re-exported from the
+  package — that would close an import cycle). Use SQLAlchemy 2.0
+  `Mapped`/`mapped_column`; metadata columns are JSONB.
+- **Schemas**: `*Create` for POST bodies, `*Update` for PATCH (optional fields),
+  `*Response` for reads. Monetary fields are `int` VND — never `float`/`Decimal`.
+- **Routers live next to the service** (`services/<domain>/routes.py`) and every
+  router is mounted in `courtpay/main.py`; a router that is not mounted does not
+  exist. Only service-less auth routes live under `routers/`.
+- **Shared helpers flush, they do not commit**: `SQLAlchemyRepository` and
+  `log_activity` leave the transaction to `get_db`.
+
 ## Tests
 
 - Offline suite: `cd backend && uv run pytest` (`pytest.ini` sets `testpaths=tests`).

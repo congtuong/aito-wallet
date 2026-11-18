@@ -30,6 +30,10 @@ directory root; the product lives in three subtrees.
 - Motion comes from `lib/motion` tokens and every GSAP context is reverted;
   primitives are themed only through CSS custom properties.
 - The locale engine is synchronous and pure: missing key → `en` → key string.
+- **The `(public)` group never imports `AuthProvider` or requires a session.**
+  The share token is its authorization primitive: never logged, never in
+  `localStorage`; portal data goes through the share helpers, not `tenantApi`.
+  A 404 there means an expired share link — never redirect to `/login`.
 
 ## Surfaces worth knowing
 

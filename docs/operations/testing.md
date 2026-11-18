@@ -25,6 +25,12 @@ Each service owns its command; the root has none.
 
 ## Conventions
 
+- The offline backend suite swaps Postgres-only types for SQLite; a
+  Postgres-only assumption (locks, JSONB predicates, partial indexes) needs a
+  live-stack or dedicated test.
+- Notification producers/worker must assert the queued channel entries and the
+  worker's sent/retry/dead-letter paths (`tests/test_notification_*.py`), not
+  just message text.
 - New tests must catch a consumer-visible bug: no tests of wiring, source text,
   or tautologies.
 - Tests are deterministic and isolated; the offline suites must not need the

@@ -31,7 +31,15 @@ Identity, membership, the PIN/ghost path, roles and email verification.
 - Only admins can issue a PIN reset; admins cannot issue a PIN for a linked
   member's account.
 - Account linking happens only through the person's own registration — admin
-  payloads must not carry `user_id`.
+  payloads must not carry `user_id`. An admin may *merge* two existing ghost
+  rows in the same tenant to resolve ambiguity (e.g. registration matching one
+  row by phone and another by email); the stronger role carries to the
+  survivor.
+- A member who signed in with a PIN at the share link already has a row. The
+  join takes that row over instead of creating a duplicate: by the account's
+  phone/email, or by the exact row the PIN access token names (the only way to
+  reach a ghost with neither contact). The handover clears the PIN and bumps
+  `auth_version`, so the old ghost session stops working.
 - Roles: `owner | admin | tenant_admin | member`. One owner per tenant; only the
   owner transfers ownership. `tenant_admin` counts as staff for management but
   is not a replacement owner.

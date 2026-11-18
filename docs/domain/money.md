@@ -7,7 +7,8 @@ balances and approvals. Integer VND only; balances are derived.
 
 - Splits must add up: equal (remainder to the first participants), percentage
   (exactly 100% over the selected participants), custom (covers exactly the
-  selected participants).
+  selected participants). Rounding remainders go to the first participant(s),
+  never disappear.
 - Status machine: `open` → `closed`; editing a closed expense re-syncs its
   settlement transfers; delete only while open.
 - Closing creates transfers for positive shares (zero shares are skipped);
@@ -48,6 +49,16 @@ balances and approvals. Integer VND only; balances are derived.
 `recalculate` = completed top-ups **to** the member + remaining amounts owed
 **to** them − amounts they owe. It runs after create/update/cancel/close/reopen
 of any financial record, from backend and MCP alike.
+
+## Recurring and reporting
+
+- Recurring schedules evaluate inline from `next_run` (the ARQ hourly runner),
+  never an external scheduler. Firing creates a normal cash-out from the stored
+  template; `participant_ids` (JSONB) resolve to members at run time, and a
+  participant who left the tenant is tolerated rather than crashing the run.
+- Debt simplification (`services/reporting/debt.py`) is a pure algorithm over
+  `{from_member_id, to_member_id, amount}` dicts — no database access. CSV
+  exports build in memory and join payments, cash-outs, transfers and members.
 
 ## Where the code lives
 

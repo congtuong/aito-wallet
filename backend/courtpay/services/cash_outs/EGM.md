@@ -1,5 +1,8 @@
 # courtpay/services/cash_outs
 
+> Domain rules: `docs/domain/money.md`. This file owns this package's symbols
+> and local traps only.
+
 ## Overview
 
 A cash-out is a shared expense: a set of line items, a split of who owes

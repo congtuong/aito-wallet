@@ -1,5 +1,8 @@
 # courtpay/services/events
 
+> Domain rules: `docs/domain/events.md`. This file owns this package's symbols
+> and local traps only.
+
 ## Overview
 
 Event planning and RSVP. An event is a proposed activity that tenant

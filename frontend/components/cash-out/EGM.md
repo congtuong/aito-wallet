@@ -16,11 +16,11 @@ guard both.
   against the line-item total.
 
 Subdirectories:
-- [Context](./context/EGM.md) — the session / auth provider.
-- [Helpers](./helpers/EGM.md) — the pure line-item and share helpers.
-- [Parts](./parts/EGM.md) — the cards, dialogs, and form behaviour modules.
-- [Types](./types/EGM.md) — the request/response shapes.
-- [UI](./ui/EGM.md) — the feature's local card and sheet primitives.
+- [Context](./context/) — the session / auth provider.
+- [Helpers](./helpers/) — the pure line-item and share helpers.
+- [Parts](./parts/) — the cards, dialogs, and form behaviour modules.
+- [Types](./types/) — the request/response shapes.
+- [UI](./ui/) — the feature's local card and sheet primitives.
 
 ## Invariants
 - An expense is always a set of line items plus a payer; the payer is required

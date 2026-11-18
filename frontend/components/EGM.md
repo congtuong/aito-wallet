@@ -52,25 +52,25 @@ Misc:
 - `PreferenceDock` — the compact locale + theme dock.
 
 Subdirectories:
-- [Activity](./activity/EGM.md) - The tenant audit feed and its API client.
-- [Auth](./auth/EGM.md) - The Google sign-in entry point.
-- [Bank Configs](./bank-configs/EGM.md) - The searchable bank picker and its types.
-- [Cash-Out](./cash-out/EGM.md) - The expense feature: detail panel, validation, helpers, types, and local primitives.
-- [Copilot](./copilot/EGM.md) - The copilot tool renderers and their payload helpers.
-- [Dashboard](./dashboard/EGM.md) - The dashboard cards and charts.
-- [Events](./events/EGM.md) - The event calendar, voting, and event-to-expense conversion.
-- [Finance](./finance/EGM.md) - The finance hub: ledger views, settle tab, recurring tab, activity tab.
-- [Forms](./forms/EGM.md) - The cross-feature form inputs and line-item parts.
-- [Landing](./landing/EGM.md) - The public landing page and its sections.
-- [Layouts](./layouts/EGM.md) - The public/onboarding split layout.
-- [Members](./members/EGM.md) - Member list, detail, PIN lifecycle, archive, and balances.
-- [Motion](./motion/EGM.md) - The shared motion primitives and the reduced-motion hook.
-- [Notifications](./notifications/EGM.md) - Notification detail, action dispatch, and handlers.
-- [Onboarding](./onboarding/EGM.md) - The Telegram group-link onboarding step.
-- [Parts](./parts/EGM.md) - The shared sidebar, copilot panel, and quick-action components.
-- [Settings](./settings/EGM.md) - The user- and group-scoped settings surfaces.
-- [Share](./share/EGM.md) - The public share portal's lockout notice and countdown.
-- [Transactions](./transactions/EGM.md) - Transaction history, forms, and the QR flows.
+- [Activity](./activity/) - The tenant audit feed and its API client.
+- [Auth](./auth/) - The Google sign-in entry point.
+- [Bank Configs](./bank-configs/) - The searchable bank picker and its types.
+- [Cash-Out](./cash-out/) - The expense feature: detail panel, validation, helpers, types, and local primitives.
+- [Copilot](./copilot/) - The copilot tool renderers and their payload helpers.
+- [Dashboard](./dashboard/) - The dashboard cards and charts.
+- [Events](./events/) - The event calendar, voting, and event-to-expense conversion.
+- [Finance](./finance/) - The finance hub: ledger views, settle tab, recurring tab, activity tab.
+- [Forms](./forms/) - The cross-feature form inputs and line-item parts.
+- [Landing](./landing/) - The public landing page and its sections.
+- [Layouts](./layouts/) - The public/onboarding split layout.
+- [Members](./members/) - Member list, detail, PIN lifecycle, archive, and balances.
+- [Motion](./motion/) - The shared motion primitives and the reduced-motion hook.
+- [Notifications](./notifications/) - Notification detail, action dispatch, and handlers.
+- [Onboarding](./onboarding/) - The Telegram group-link onboarding step.
+- [Parts](./parts/) - The shared sidebar, copilot panel, and quick-action components.
+- [Settings](./settings/) - The user- and group-scoped settings surfaces.
+- [Share](./share/) - The public share portal's lockout notice and countdown.
+- [Transactions](./transactions/) - Transaction history, forms, and the QR flows.
 
 ## Invariants
 - `AppProviders` is the single provider composition for the application: the

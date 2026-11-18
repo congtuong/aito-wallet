@@ -39,7 +39,7 @@ read state on their behalf.
 actions. In-app buttons use the authenticated vote endpoints; email and
 Telegram buttons use signed `/act/<token>` links (30 days, one use, refused as
 `action_superseded` when the event changed). A ghost or a closed event mints
-no links. See `docs/feature/event-notifications.md` for the user-facing rules.
+no links. See `docs/features/event-notifications.md` for the user-facing rules.
 
 ## MCP surface
 

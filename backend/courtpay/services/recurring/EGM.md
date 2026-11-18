@@ -1,5 +1,8 @@
 # courtpay/services/recurring
 
+> Domain rules: `docs/domain/money.md`. This file owns this package's symbols
+> and local traps only.
+
 ## Overview
 
 Recurring cash-out templates: a saved cash-out shape plus a cron pattern,

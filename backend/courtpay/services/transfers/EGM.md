@@ -1,5 +1,8 @@
 # courtpay/services/transfers
 
+> Domain rules: `docs/domain/money.md`. This file owns this package's symbols
+> and local traps only.
+
 ## Overview
 
 Money moving between members: a `Transfer` row is the unit of debt, and

@@ -9,7 +9,7 @@ shown when too many wrong PIN attempts lock the portal.
 - `LockoutCountdown` — the persistent lockout banner; props `durationSeconds`
   (defaults to 15 minutes), optional `lockedAt`, optional `adminContact`
   (`{ type: "email" | "phone", value }`), optional `onExpire`.
-- Subdirectory: [Hooks](./hooks/EGM.md) — the `useCountdown` hook.
+- Subdirectory: [Hooks](./hooks/) — the `useCountdown` hook.
 
 ## Invariants
 - The lock window defaults to **15 minutes** because the backend does not

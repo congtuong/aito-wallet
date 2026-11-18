@@ -1,5 +1,8 @@
 # courtpay/services/tenants
 
+> Domain rules: `docs/domain/members-auth.md`. This file owns this package's
+> symbols and local traps only.
+
 ## Overview
 
 Tenant lifecycle: creating a group, joining it with an invite code (and

@@ -16,11 +16,11 @@ the split the members agreed on.
 - `EventStatusPill` — the status chip of an event.
 - `EventModalMode` — the modal's mode discriminator: `"create" | "view"`.
 - Subdirectories:
-  - [API Client](./api/EGM.md) — the `eventApi` and `shareTokenApi` transports.
-  - [Hooks](./hooks/EGM.md) — the delayed-unmount hook.
-  - [Parts](./parts/EGM.md) — the grid, modal, and conversion sub-components.
-  - [Types](./types/EGM.md) — the event request/response shapes.
-  - [UI](./ui/EGM.md) — the feature's local textarea primitive.
+  - [API Client](./api/) — the `eventApi` and `shareTokenApi` transports.
+  - [Hooks](./hooks/) — the delayed-unmount hook.
+  - [Parts](./parts/) — the grid, modal, and conversion sub-components.
+  - [Types](./types/) — the event request/response shapes.
+  - [UI](./ui/) — the feature's local textarea primitive.
 
 ## Invariants
 - All calendar time maths is **local** time; an event's position on the grid

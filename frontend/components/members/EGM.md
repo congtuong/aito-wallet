@@ -57,15 +57,15 @@ PIN lifecycle:
   body.
 
 Subdirectories:
-- [API Client](./api/EGM.md) — the `memberApi`, `settlementApi`, and
+- [API Client](./api/) — the `memberApi`, `settlementApi`, and
   `transferApi` transports.
-- [Context](./context/EGM.md) — the locale provider and the PIN dialog
+- [Context](./context/) — the locale provider and the PIN dialog
   provider.
-- [Helpers](./helpers/EGM.md) — the pending-transfer filter and the greedy
+- [Helpers](./helpers/) — the pending-transfer filter and the greedy
   settlement planner.
-- [Parts](./parts/EGM.md) — the archive and debt sub-components.
-- [Types](./types/EGM.md) — the member, settlement, and activity shapes.
-- [UI](./ui/EGM.md) — the feature's local design-system primitives.
+- [Parts](./parts/) — the archive and debt sub-components.
+- [Types](./types/) — the member, settlement, and activity shapes.
+- [UI](./ui/) — the feature's local design-system primitives.
 
 ## Invariants
 - A member's phone number is their identifier at the group share portal. A

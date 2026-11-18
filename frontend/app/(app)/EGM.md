@@ -1,6 +1,7 @@
 # App Route Group
 
 ## Overview
+
 The authenticated route group. Its layout is the application shell: it
 guards unauthenticated visitors, loads the caller's tenant list, persists the
 last visited tenant, and renders the desktop sidebar, the iOS-style mobile
@@ -11,6 +12,7 @@ The shell injects the tenant id into every tenant-scoped route, so pages
 below this group read it from the URL rather than from a prop.
 
 ## Interface
+
 - `AppLayout` — the default export; the group layout. It reads the tenant id
   out of the pathname with `/^\/t\/([^/]+)/` and wraps its children in
   `QuickActionProvider`, `CopilotSessionProvider`, and `CopilotWrapper`.
@@ -36,19 +38,19 @@ below this group read it from the URL rather than from a prop.
 - `AppNotFound` — the group's 404, for `notFound()` thrown inside an
   authenticated route (a missing member id, a missing event id).
 - Subdirectories:
-  - [Components](./components/EGM.md) — the app-shell components owned by this
+  - [Components](./components/) — the app-shell components owned by this
     group, currently the email verification banner.
-  - [Guide](./guide/EGM.md) — the `/guide` product walkthrough page.
-  - [Notifications](./notifications/EGM.md) — the global `/notifications`
+  - [Guide](./guide/) — the `/guide` product walkthrough page.
+  - [Notifications](./notifications/) — the global `/notifications`
     centre across every tenant the caller belongs to.
-  - [Profile](./profile/EGM.md) — the `/profile` page for account details, bank
+  - [Profile](./profile/) — the `/profile` page for account details, bank
     configuration, and the webhook secret.
-  - [Tenant Scope](./t/EGM.md) — the `/t` routes: group creation plus the
-    tenant-scoped pages.
-  - [Verify Email](./verify-email/EGM.md) — the `/verify-email` page for
-    entering the emailed confirmation code.
+  - [Tenant Scope](./t/) — the `/t` routes: group creation plus the
+    tenant-scoped pages. The emailed-code page lives in the `(auth)` group,
+    not here.
 
 ## Invariants
+
 - The auth guard waits for `hasCheckedSession` before deciding the reader is
   signed out. The session lives in `localStorage`, so during hydration React
   reuses the server state (no user); guarding on `!user` alone bounces a
@@ -85,6 +87,7 @@ below this group read it from the URL rather than from a prop.
   a prop. A page under this group reads it from `useParams` or `usePathname`.
 
 ## Side Effects
+
 - Calls `tenantApi.list()` to load the caller's tenants, once on mount and
   at most once more for an unresolved tenant.
 - Persists the last visited tenant id in storage through
@@ -97,4 +100,5 @@ below this group read it from the URL rather than from a prop.
 - Lazy-loads the CopilotKit runtime chunks on demand.
 
 ## Verification
+
 - Run: `cd frontend && bun test`

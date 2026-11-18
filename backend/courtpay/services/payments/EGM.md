@@ -1,5 +1,8 @@
 # courtpay/services/payments
 
+> Domain rules: `docs/domain/money.md`. This file owns this package's symbols
+> and local traps only.
+
 ## Overview
 
 Everything about money arriving: manual payment recording, the bank

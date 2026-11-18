@@ -1,5 +1,8 @@
 # courtpay/services/notifications
 
+> Domain rules: `docs/domain/notifications.md`. This file owns this package's
+> symbols and local traps only.
+
 ## Overview
 
 The outbox-based notification subsystem. Domain code calls

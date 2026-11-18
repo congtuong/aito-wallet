@@ -3,10 +3,10 @@
 CourtPay is a multi-tenant badminton group finance app for tracking expenses, member balances, payments, transfers, settlements, recurring costs, share-link onboarding, notifications, and AI-assisted workflows.
 
 ## Documentation
-- [DEVELOPMENT.md](./DEVELOPMENT.md) — local setup and developer workflow
-- [PLAN.md](./PLAN.md) — current architecture and service topology
-- [AGENTS.md](./AGENTS.md) — repo guidance for AI coding agents
-- [TUTORIAL.md](./TUTORIAL.md) — end-user guide
+- [docs/README.md](./docs/README.md) — task router: pick the doc for what you are changing
+- [docs/architecture/overview.md](./docs/architecture/overview.md) — services, boundaries, global invariants
+- [docs/guides/tutorial.md](./docs/guides/tutorial.md) — end-user guide
+- [AGENTS.md](./AGENTS.md) — repo conventions and coding-agent rules
 
 ## Key Features
 - Share-link onboarding — admin sends `/t/<id>/share`; recipient registers, joins, and links Telegram in one flow

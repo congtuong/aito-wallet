@@ -1,5 +1,8 @@
 # courtpay/services/members
 
+> Domain rules: `docs/domain/members-auth.md`. This file owns this package's
+> symbols and local traps only.
+
 ## Overview
 
 Tenant membership: creating members (with or without an account), searching

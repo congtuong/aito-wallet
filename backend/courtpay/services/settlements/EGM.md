@@ -1,5 +1,8 @@
 # courtpay/services/settlements
 
+> Domain rules: `docs/domain/money.md`. This file owns this package's symbols
+> and local traps only.
+
 ## Overview
 
 Settlement batches: a group of pending debts between one debtor and one

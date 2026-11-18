@@ -8,19 +8,19 @@ The organising rule is **domain ownership**: a module that only one feature uses
 
 ## Subdirectories & Boundaries
 
-- [api](./api/EGM.md) — the only sanctioned HTTP layer: `http.ts` (base URLs, auth headers, token storage, refresh-and-retry, `ApiError`) plus the local domain clients and the VND money formatter. Also re-exports the feature-owned clients through its barrel.
-- [types](./types/EGM.md) — the type barrel: the locally-owned auth and enum types plus re-exports of every feature-owned type. Type-only; no runtime code.
-- [context](./context/EGM.md) — React providers for theme and Copilot session, plus the `storage.ts` browser-state helpers that own the local-storage keys.
-- [helpers](./helpers/EGM.md) — the per-tenant share-token storage, the guest (PIN) session detectors, the VND formatter re-export, and the navigation item configuration.
-- [hooks](./hooks/EGM.md) — the shared React hooks: `useCachedFetch`, `useCurrentTenant`, `useTenantDashboardData`, `useFinanceActions`, `useNotifications`, `useEventsByMonth`, and the two GSAP animation hooks.
-- [i18n](./i18n/EGM.md) — the locale engine (`createTranslator`, `isAppLocale`, `toIntlLocale`, the `AppLocale` / `Dictionary` / `I18nSchema` types) over the per-locale dictionaries in `locales/`.
-- [motion](./motion/EGM.md) — the animation design tokens (`D`, `E`, `EXIT_RATIO`, `STAGGER`, `PRESETS`) and the `useGsapContext` helper that scopes and reverts GSAP tweens.
-- [ui](./ui/EGM.md) — the design-system package barrel; re-exports the feature-owned primitives and owns the cross-feature primitives (`otp-input/`, `scroll-area/`, `member-initial-avatar/`) plus the `resolve-token-color.ts` colour utility.
-- [copilot](./copilot/EGM.md) — the agent action registry (`COPILOT_ACTIONS`), the runtime URL / auth-header helpers, the panel visibility rules, and the chat attachment configuration.
+- [api](./api/) — the only sanctioned HTTP layer: `http.ts` (base URLs, auth headers, token storage, refresh-and-retry, `ApiError`) plus the local domain clients and the VND money formatter. Also re-exports the feature-owned clients through its barrel.
+- [types](./types/) — the type barrel: the locally-owned auth and enum types plus re-exports of every feature-owned type. Type-only; no runtime code.
+- [context](./context/) — React providers for theme and Copilot session, plus the `storage.ts` browser-state helpers that own the local-storage keys.
+- [helpers](./helpers/) — the per-tenant share-token storage, the guest (PIN) session detectors, the VND formatter re-export, and the navigation item configuration.
+- [hooks](./hooks/) — the shared React hooks: `useCachedFetch`, `useCurrentTenant`, `useTenantDashboardData`, `useFinanceActions`, `useNotifications`, `useEventsByMonth`, and the two GSAP animation hooks.
+- [i18n](./i18n/) — the locale engine (`createTranslator`, `isAppLocale`, `toIntlLocale`, the `AppLocale` / `Dictionary` / `I18nSchema` types) over the per-locale dictionaries in `locales/`.
+- [motion](./motion/) — the animation design tokens (`D`, `E`, `EXIT_RATIO`, `STAGGER`, `PRESETS`) and the `useGsapContext` helper that scopes and reverts GSAP tweens.
+- [ui](./ui/) — the design-system package barrel; re-exports the feature-owned primitives and owns the cross-feature primitives (`otp-input/`, `scroll-area/`, `member-initial-avatar/`) plus the `resolve-token-color.ts` colour utility.
+- [copilot](./copilot/) — the agent action registry (`COPILOT_ACTIONS`), the runtime URL / auth-header helpers, the panel visibility rules, and the chat attachment configuration.
 
 ## Global Invariants
 
-- `api/` is the only place the frontend performs backend HTTP — the only sanctioned HTTP layer for domain requests. Ad-hoc `fetch` calls in pages or components are a contract violation — use a domain client. The one documented exception is the shared `useCachedFetch` primitive in `lib/hooks/`, which fetches a caller-supplied URL directly and is documented as such in [Hooks](./hooks/EGM.md).
+- `api/` is the only place the frontend performs backend HTTP — the only sanctioned HTTP layer for domain requests. Ad-hoc `fetch` calls in pages or components are a contract violation — use a domain client. The one documented exception is the shared `useCachedFetch` primitive in `lib/hooks/`, which fetches a caller-supplied URL directly and is documented as such in [Hooks](./hooks/).
 - `types/` stays aligned with the backend schemas. Field names are snake_case and mirror the wire format exactly.
 - Auth has two distinct session kinds — a normal user session and a guest (PIN) session — and the UI must tell them apart: guests are anchored to a tenant and are routed back to the tenant's PIN page, never to `/login`.
 - `context/` owns the local-storage keys it writes (`courtpay_last_tenant_id`, `courtpay_pending_claim`, `copilot-session-id`, `courtpay.theme-mode`). A new persisted client-state key belongs to `context/storage.ts`, not to a component.

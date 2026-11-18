@@ -1,6 +1,7 @@
 # App Router Root
 
 ## Overview
+
 The root of the Next.js App Router tree of CourtPay. This directory holds the
 root layout, the root page, the root route boundaries (loading, error,
 not-found), and the global stylesheet; everything below it is organised into
@@ -12,6 +13,7 @@ token-scoped guest portal. The parentheses do not appear in the URL, so the
 same path can exist in more than one group.
 
 ## Interface
+
 - `RootLayout` — the root layout. A Server Component that binds the Outfit
   font via `next/font/google`, declares `lang="vi"`, renders the shared
   luminous background, wraps the tree in `AppProviders`, and mounts the
@@ -33,17 +35,16 @@ same path can exist in more than one group.
   Tailwind 4 syntax is in use — the legacy `tailwind.config.js` pattern does
   not apply.
 - Subdirectories:
-  - [API Routes](./api/EGM.md) — the App Router route handlers, currently the
+  - [API Routes](./api/) — the App Router route handlers, currently the
     CopilotKit runtime bridge.
-  - [App Route Group](./(app)/EGM.md) — the authenticated shell and the
-    tenant-scoped pages.
-  - [Auth Route Group](./(auth)/EGM.md) — login, registration, and the
-    password-reset flows.
-  - [Public Route Group](./(public)/EGM.md) — the guest share portal.
-  - [OAuth Callback](./oauth-callback/EGM.md) — the bridge page that persists
+  - `(app)/` — the authenticated shell and the tenant-scoped pages.
+  - `(auth)/` — login, registration, and the password-reset flows.
+  - `(public)/` — the guest share portal.
+  - [OAuth Callback](./oauth-callback/) — the bridge page that persists
     the session after a Google OAuth redirect.
 
 ## Invariants
+
 - The skip link and the `<main id="main">` anchor are the accessibility
   contract between the root layout and the route groups.
 - `suppressHydrationWarning` on `<html>` absorbs the theme attribute
@@ -71,6 +72,7 @@ same path can exist in more than one group.
   `lib/motion/tokens`.
 
 ## Side Effects
+
 - Reads the session from `localStorage` and the share token from the cookie
   mirror through the shared context and API helpers.
 - Every tenant-scoped page calls the backend over the network through the
@@ -80,4 +82,5 @@ same path can exist in more than one group.
   backend.
 
 ## Verification
+
 - Run: `cd frontend && bun test`

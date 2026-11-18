@@ -82,8 +82,19 @@ export function NotificationPopover({
 
   useEffect(() => {
     loadNotifications();
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
+
+    // A hidden tab does not need the feed: the interval and the visibility
+    // listener keep one poll per foreground window instead of background
+    // request churn on phones.
+    const poll = () => {
+      if (document.visibilityState === "visible") void loadNotifications();
+    };
+    const interval = setInterval(poll, 60_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", poll);
+    };
   }, [loadNotifications]);
 
   const handleMarkAllRead = async () => {

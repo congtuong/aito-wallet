@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/components/cash-out/context/auth'
 import { useLocale } from '@/components/members/context/locale-context'
 import { usePrefersReducedMotion } from '@/components/motion/hooks/use-prefers-reduced-motion'
+import { useMediaQuery } from '@/lib/hooks/use-media-query'
 import {
   getInitialCopilotPanelOpen,
   persistCopilotPanelOpen,
@@ -107,51 +108,62 @@ export function CopilotSidePanel({
   const subtitle = user?.name
     ? t('copilot.subtitle.assisting', { name: user.name })
     : t('copilot.subtitle.default')
+  // Only one surface is visible per breakpoint; keep the other out of the
+  // DOM so its refs, hover effects and (on the mobile side) sheet body do not
+  // run on devices that cannot show them.
+  const isWide = useMediaQuery('(min-width: 1280px)')
 
   return (
     <>
-      <CopilotDesktopPanel
-        isOpen={isOpen}
-        showHistory={showHistory}
-        subtitle={subtitle}
-        tenantId={tenantId}
-        memberId={user?.id}
-        panelRef={desktopPanelRef}
-        contentRef={desktopContentRef}
-        headerIconRef={desktopHeaderIconRef}
-        headerHaloRef={desktopHeaderHaloRef}
-        toggleRef={desktopHeaderToggleRef}
-        toggleHaloRef={desktopHeaderToggleHaloRef}
-        collapsedButtonRef={desktopCollapsedButtonRef}
-        collapsedHaloRef={desktopCollapsedHaloRef}
-        onToggleHistory={() => setShowHistory((prev) => !prev)}
-        onToggleOpen={() => setIsOpen((current) => !current)}
-        onSelectSession={() => setShowHistory(false)}
-      />
+      {isWide ? (
+        <CopilotDesktopPanel
+          isOpen={isOpen}
+          showHistory={showHistory}
+          subtitle={subtitle}
+          tenantId={tenantId}
+          memberId={user?.id}
+          panelRef={desktopPanelRef}
+          contentRef={desktopContentRef}
+          headerIconRef={desktopHeaderIconRef}
+          headerHaloRef={desktopHeaderHaloRef}
+          toggleRef={desktopHeaderToggleRef}
+          toggleHaloRef={desktopHeaderToggleHaloRef}
+          collapsedButtonRef={desktopCollapsedButtonRef}
+          collapsedHaloRef={desktopCollapsedHaloRef}
+          onToggleHistory={() => setShowHistory((prev) => !prev)}
+          onToggleOpen={() => setIsOpen((current) => !current)}
+          onSelectSession={() => setShowHistory(false)}
+        />
+      ) : null}
 
-      <CopilotMobileFab
-        triggerRef={mobileTriggerRef}
-        haloRef={mobileTriggerHaloRef}
-        offsetClassName={mobileFabOffsetClassName}
-        onOpen={() => setIsMobileOpen(true)}
-      />
+      {!isWide ? (
+        <>
+          <CopilotMobileFab
+            triggerRef={mobileTriggerRef}
+            haloRef={mobileTriggerHaloRef}
+            offsetClassName={mobileFabOffsetClassName}
+            onOpen={() => setIsMobileOpen(true)}
+          />
 
-      <div
-        ref={mobileBackdropRef}
-        className="fixed inset-0 z-[100] bg-foreground/45 opacity-0 pointer-events-none xl:hidden"
-        onClick={() => setIsMobileOpen(false)}
-      />
+          <div
+            ref={mobileBackdropRef}
+            className="fixed inset-0 z-[100] bg-foreground/45 opacity-0 pointer-events-none xl:hidden"
+            onClick={() => setIsMobileOpen(false)}
+          />
 
-      <CopilotMobileSheet
-        panelRef={mobilePanelRef}
-        subtitle={subtitle}
-        showHistory={showHistory}
-        tenantId={tenantId}
-        memberId={user?.id}
-        onToggleHistory={() => setShowHistory((prev) => !prev)}
-        onClose={() => setIsMobileOpen(false)}
-        onSelectSession={() => setShowHistory(false)}
-      />
+          <CopilotMobileSheet
+            panelRef={mobilePanelRef}
+            isOpen={isMobileOpen}
+            subtitle={subtitle}
+            showHistory={showHistory}
+            tenantId={tenantId}
+            memberId={user?.id}
+            onToggleHistory={() => setShowHistory((prev) => !prev)}
+            onClose={() => setIsMobileOpen(false)}
+            onSelectSession={() => setShowHistory(false)}
+          />
+        </>
+      ) : null}
     </>
   )
 }

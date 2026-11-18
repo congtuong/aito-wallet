@@ -30,6 +30,13 @@ directory root; the product lives in three subtrees.
 - Motion comes from `lib/motion` tokens and every GSAP context is reverted;
   primitives are themed only through CSS custom properties.
 - The locale engine is synchronous and pure: missing key → `en` → key string.
+- **Mobile budget: hidden is not unmounted.** A `hidden`/off-canvas surface
+  still mounts hooks, effects and listeners. Gate desktop-only or closed
+  surfaces by breakpoint (`useMediaQuery`) and render chat/heavy bodies only
+  while open; closed assistant sheets, the desktop rail and the md–xl island
+  must not exist in the phone tree. Background pollers pause while the tab is
+  hidden, page transitions are skipped on compact viewports, and the glass
+  backdrop filters are off below 768px (`globals.css`).
 - **The `(public)` group never imports `AuthProvider` or requires a session.**
   The share token is its authorization primitive: never logged, never in
   `localStorage`; portal data goes through the share helpers, not `tenantApi`.

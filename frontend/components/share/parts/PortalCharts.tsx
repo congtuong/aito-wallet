@@ -58,6 +58,7 @@ export function PortalDonutCard({
                     innerRadius={42}
                     outerRadius={68}
                     paddingAngle={2}
+                    isAnimationActive={false}
                     dataKey="value"
                     nameKey="name"
                     stroke="hsl(var(--card))"

@@ -1,9 +1,24 @@
 'use client'
 
 import type React from 'react'
+import dynamic from 'next/dynamic'
 import { CopilotPanelHeader } from '@/components/parts/CopilotPanelHeader'
 import { CopilotCollapsedRail } from '@/components/parts/CopilotCollapsedRail'
-import { CopilotPanelBody } from '@/components/parts/CopilotPanelBody'
+
+// The chat surface is its own chunk; it is rendered only while the panel is
+// open, so a closed panel never pays to parse or mount CopilotKit's UI.
+const CopilotPanelBody = dynamic(
+  () => import('./CopilotPanelBody').then((m) => m.CopilotPanelBody),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+        Đang tải trợ lý…
+      </div>
+    ),
+  },
+)
+
 
 interface CopilotDesktopPanelProps {
   isOpen: boolean

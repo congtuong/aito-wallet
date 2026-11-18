@@ -7,6 +7,7 @@ import { useCopilotChat } from '@copilotkit/react-core'
 import { Button } from '@/components/members/ui/button'
 import { TextMessage, Role } from '@copilotkit/runtime-client-gql'
 import { usePrefersReducedMotion } from '@/components/motion/hooks/use-prefers-reduced-motion'
+import { useMediaQuery } from '@/lib/hooks/use-media-query'
 import { cn } from '@/components/parts/helpers/utils'
 
 interface DynamicIslandCopilotProps {
@@ -26,7 +27,16 @@ const STATE_CLASSES: Record<IslandState, string> = {
     'w-80 max-w-[calc(100vw-3rem)] h-[52px] rounded-2xl bg-card border border-primary/20 shadow-glow-primary',
 }
 
-export function DynamicIslandCopilot({ tenantId }: DynamicIslandCopilotProps) {
+export function DynamicIslandCopilot(props: DynamicIslandCopilotProps) {
+  // The island is only visible between md and xl. A `hidden` class still
+  // mounts its CopilotKit hook and GSAP reveal, so keep it out of the phone
+  // and wide-desktop trees entirely.
+  const visible = useMediaQuery('(min-width: 768px) and (max-width: 1279px)')
+  if (!visible) return null
+  return <DynamicIslandCopilotInner {...props} />
+}
+
+function DynamicIslandCopilotInner({ tenantId }: DynamicIslandCopilotProps) {
   const { appendMessage } = useCopilotChat()
   const [state, setState] = useState<IslandState>('COMPACT')
   const [inputValue, setInputValue] = useState('')

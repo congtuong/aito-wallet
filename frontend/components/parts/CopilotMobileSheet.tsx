@@ -1,13 +1,29 @@
 'use client'
 
 import type React from 'react'
+import dynamic from 'next/dynamic'
 import { PanelRightClose, Sparkles } from 'lucide-react'
 import { Button } from '@/components/members/ui/button'
 import { CopilotHistoryToggle } from '@/components/parts/CopilotHistoryToggle'
-import { CopilotPanelBody } from '@/components/parts/CopilotPanelBody'
+
+// The chat surface pulls the CopilotKit UI + action registry (~heavy). Keep
+// it out of the shell chunk and mount it only while the sheet is open.
+const CopilotPanelBody = dynamic(
+  () => import('./CopilotPanelBody').then((m) => m.CopilotPanelBody),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+        Đang tải trợ lý…
+      </div>
+    ),
+  },
+)
+
 
 interface CopilotMobileSheetProps {
   panelRef: React.RefObject<HTMLDivElement | null>
+  isOpen: boolean
   subtitle: string
   showHistory: boolean
   tenantId?: string
@@ -19,6 +35,7 @@ interface CopilotMobileSheetProps {
 
 export function CopilotMobileSheet({
   panelRef,
+  isOpen,
   subtitle,
   showHistory,
   tenantId,
@@ -58,12 +75,14 @@ export function CopilotMobileSheet({
       </div>
 
       <div className="min-h-0 flex-1 p-4">
-        <CopilotPanelBody
-          showHistory={showHistory}
-          tenantId={tenantId}
-          memberId={memberId}
-          onSelectSession={onSelectSession}
-        />
+        {isOpen ? (
+          <CopilotPanelBody
+            showHistory={showHistory}
+            tenantId={tenantId}
+            memberId={memberId}
+            onSelectSession={onSelectSession}
+          />
+        ) : null}
       </div>
     </div>
   )

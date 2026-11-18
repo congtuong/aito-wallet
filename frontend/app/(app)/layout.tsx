@@ -43,6 +43,7 @@ import { useLocale } from "@/components/members/context/locale-context";
 import { allNavItems } from "@/lib/helpers/nav-config";
 import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import { PageTransition } from "@/components/motion/PageTransition";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { EmailVerificationBanner } from "./components/EmailVerificationBanner";
 
 function CopilotWrapper({
@@ -73,6 +74,9 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   // GSAP writes a compositor-only scaleX so the scroller never re-lays out.
   const mainRef = useRef<HTMLElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
+  // The desktop rail is `hidden` on phones but would still mount its menus
+  // and hover effects; keep it out of the phone tree entirely.
+  const isCompact = useMediaQuery("(max-width: 767px)");
 
   // Staff (owner/admin/tenant_admin) use the management shell; members and
   // ghosts are sent to the share-page portal instead. The result is keyed by
@@ -288,16 +292,18 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-[100dvh] bg-transparent md:h-[100dvh] md:overflow-hidden md:gap-3 md:p-3">
-      {/* Duo rail — the floating side toolbar (hidden on compact). */}
-      <AppSidebar
-        tenantId={tenantId}
-        tenant={tenants.find((t) => t.id === tenantId)}
-        tenants={tenants}
-        user={user}
-        onLogout={logout}
-        isCollapsed={isCollapsed}
-        onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
-      />
+      {/* Duo rail — the floating side toolbar (not mounted on compact). */}
+      {!isCompact ? (
+        <AppSidebar
+          tenantId={tenantId}
+          tenant={tenants.find((t) => t.id === tenantId)}
+          tenants={tenants}
+          user={user}
+          onLogout={logout}
+          isCollapsed={isCollapsed}
+          onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
+        />
+      ) : null}
 
       {/* Main Content Area — the inset "inner display" canvas. */}
       <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-visible pt-[calc(3.25rem+env(safe-area-inset-top))] md:overflow-hidden md:pt-0">

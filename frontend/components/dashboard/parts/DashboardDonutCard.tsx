@@ -51,6 +51,7 @@ export function DashboardDonutCard({
                     innerRadius={44}
                     outerRadius={72}
                     paddingAngle={2}
+                    isAnimationActive={false}
                     dataKey="value"
                     nameKey="name"
                     stroke="hsl(var(--card))"

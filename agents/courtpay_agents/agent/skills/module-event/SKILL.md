@@ -26,10 +26,13 @@ allowed-tools: [list_events, create_event, event_vote, event_close_voting, event
   nói rõ phải sửa/huỷ trong app (sheet sự kiện), KHÔNG bịa `cancel_event`/`update_event`.
 
 ## Side effects cần nhớ
-- `create_event` tự gửi thông báo `event_created` cho mọi member active (trừ người tạo)
-  qua in-app/Telegram/email theo preference; KHÔNG cần gọi tool thông báo.
+- `create_event` (MCP path) tự ghi thông báo `event_created` **in-app** cho mọi
+  member active (trừ người tạo); không gửi email/Telegram và không cần gọi
+  tool thông báo. Tạo event qua API backend mới phát thêm Telegram/email theo
+  preference.
 - Khi `event_convert`, chỉ người đã điểm danh (và người trả) nhận thông báo chi phí.
-- Host/admin có thể ghi RSVP thay người chưa phản hồi **trong app**, không qua agent.
+- Staff có thể ghi RSVP thay người chưa phản hồi, nhưng chỉ **trong app** —
+  MCP không có tool này.
 
 ## gotchas
 - Trình bày: tên + ngày giờ + địa điểm + số vote yes/no + trạng thái; KHÔNG UUID.

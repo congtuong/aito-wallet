@@ -35,8 +35,6 @@ from courtpay_agents.agent.routing import (
         ("event tuần này có gì?", "module-event"),
         ("tạo event badminton tối thứ 7 lúc 19:00", "module-event"),
         ("đặt lịch mỗi tuần", "module-recurring"),
-        ("có thông báo gì chưa đọc?", "module-notification"),
-        ("sao tôi không nhận được email?", "module-notification"),
         ("tổng kết tháng này", "module-reporting"),
         ("cho tôi tổng quan chi phí tuần này", "module-reporting"),
     ],

@@ -16,16 +16,23 @@ agno — but the keyword router only reaches it when the module is listed in
   - `allowed-tools` — the exact MCP tool names the module may call.
 - Body sections in use: state machine, routing rules, side effects, gotchas.
 - `courtpay-conductor` — orchestration skill, not a routed module.
+- `notification-channels` — developer/agent reference for notification
+  delivery (in-app/Telegram/email, event RSVP links, troubleshooting). Loaded
+  with the skills but **not** keyword-routed and exposes no tools, so it cannot
+  change a member's read state.
 - Modules: `module-event`, `module-expense`, `module-debt`, `module-member`,
-  `module-notification`, `module-recurring`, `module-reporting`.
+  `module-recurring`, `module-reporting`.
 
 ## Invariants
 - A tool name in `allowed-tools` must exist in the MCP registry
   (`mcp/courtpay_mcp/tools/`). A stale name silently removes the capability.
 - A new `module-*` skill is inert until `MODULE_KEYWORDS` and
   `MODULE_PRIORITY` in `routing.py` name it; keep both in sync with the folder.
+  Adding that wiring is a product change, not a docs edit.
 - No two modules may share a write tool (enforced by `tests/test_routing.py`);
   read tools may serve several modules.
+- Reference skills (no `module-` prefix) document behavior only; they must not
+  add tools or routing keywords.
 - Rules describe behavior the code cannot express (ordering, confirmations,
   copy constraints), not a paraphrase of tool signatures.
 - Never document a tool that does not exist — for events there is no

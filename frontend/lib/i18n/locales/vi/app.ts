@@ -24,6 +24,7 @@ export const app: Dictionary = {
   'app.shareExpired.signIn': 'Đến trang đăng nhập',
   'app.error.title': 'Đã xảy ra lỗi',
   'app.error.body': 'Một lỗi không mong muốn khiến màn hình này không hiển thị được. Nhóm kỹ thuật đã được thông báo.',
+  'app.error.sessionUnavailable': 'Không kết nối được máy chủ để kiểm tra phiên đăng nhập. Phiên của bạn vẫn được lưu — hãy thử lại sau ít phút.',
   'app.error.retry': 'Thử lại',
   'app.appError.title': 'Màn hình này gặp sự cố',
   'app.appError.body': 'Tải lại màn hình, hoặc quay về trang tổng quan. Lỗi đã được ghi lại.',

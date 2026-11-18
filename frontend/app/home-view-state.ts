@@ -1,6 +1,6 @@
 import type { UserResponse } from "@/lib/types/auth";
 
-export type HomeViewState = "loading" | "landing" | "signed-in";
+export type HomeViewState = "loading" | "landing" | "signed-in" | "unavailable";
 
 /**
  * Which home surface can be rendered safely.
@@ -14,7 +14,11 @@ export function homeViewState(auth: {
   hasCheckedSession: boolean;
   isLoading: boolean;
   user: UserResponse | null;
+  sessionUnavailable?: boolean;
 }): HomeViewState {
   if (!auth.hasCheckedSession || auth.isLoading) return "loading";
-  return auth.user ? "signed-in" : "landing";
+  if (auth.user) return "signed-in";
+  // The check itself failed: the tokens are still stored, so landing on the
+  // marketing page (or worse, a login form) would be wrong.
+  return auth.sessionUnavailable ? "unavailable" : "landing";
 }

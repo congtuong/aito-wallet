@@ -5,6 +5,11 @@ import { NextRequest, NextResponse } from "next/server";
 //      cookie. Presence only; backend still re-verifies on every request.
 //      This stops anonymous SSR from rendering nav chrome + copy + page
 //      metadata, and prevents route-tree enumeration.
+//      The cookie may hold an access token that already expired — the client
+//      refreshes it on the first 401 — but it must outlive the browser
+//      session (30-day `Max-Age`, see `writeSessionCookie`) or a valid
+//      refresh token in localStorage is unreachable from here. When the
+//      cookie is missing anyway, `/login?next=…` recovers the stored session.
 //   2. Legacy redirects — `/t/{tenantId}/members/{memberId}/edit` is now
 //      a slide-over on `/members`, opened via `?edit={memberId}`.
 export function middleware(request: NextRequest) {

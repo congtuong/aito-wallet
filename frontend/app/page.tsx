@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 
 import { LandingView } from "@/components/landing/LandingView";
 import { useAuth } from "@/components/cash-out/context/auth";
+import { SessionUnavailable } from "@/components/auth/SessionUnavailable";
 import { homeViewState } from "./home-view-state";
 
 function PageLoader() {
@@ -18,11 +19,19 @@ function PageLoader() {
 
 export default function HomePage() {
   const router = useRouter();
-  const { user, logout, isLoading: authLoading, hasCheckedSession } = useAuth();
+  const {
+    user,
+    logout,
+    isLoading: authLoading,
+    hasCheckedSession,
+    sessionUnavailable,
+    retrySession,
+  } = useAuth();
   const view = homeViewState({
     hasCheckedSession,
     isLoading: authLoading,
     user,
+    sessionUnavailable,
   });
   const isSignedIn = view === "signed-in";
 
@@ -30,6 +39,14 @@ export default function HomePage() {
     if (!isSignedIn) return;
     router.replace("/t/new");
   }, [isSignedIn, router]);
+
+  if (view === "unavailable") {
+    return (
+      <div className="flex h-screen items-center justify-center px-6">
+        <SessionUnavailable onRetry={retrySession} />
+      </div>
+    );
+  }
 
   if (view !== "landing") {
     return <PageLoader />;

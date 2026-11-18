@@ -30,4 +30,15 @@ describe("home view state", () => {
       homeViewState({ hasCheckedSession: true, isLoading: false, user }),
     ).toBe("signed-in");
   });
+
+  test("a failed check is a retry state, not the landing page", () => {
+    expect(
+      homeViewState({
+        hasCheckedSession: true,
+        isLoading: false,
+        user: null,
+        sessionUnavailable: true,
+      }),
+    ).toBe("unavailable");
+  });
 });

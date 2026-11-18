@@ -41,6 +41,8 @@ import {
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 import { useLocale } from "@/components/members/context/locale-context";
 import { allNavItems } from "@/lib/helpers/nav-config";
+import { sessionView } from "@/lib/helpers/session-view";
+import { SessionUnavailable } from "@/components/auth/SessionUnavailable";
 import { useCurrentTenant } from "@/lib/hooks/use-current-tenant";
 import { PageTransition } from "@/components/motion/PageTransition";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
@@ -64,7 +66,9 @@ function CopilotWrapper({
 function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, logout, hasCheckedSession } = useAuth();
+  const { user, logout, hasCheckedSession, sessionUnavailable, retrySession } =
+    useAuth();
+  const session = sessionView({ hasCheckedSession, sessionUnavailable, user });
   const [tenants, setTenants] = useState<TenantListResponse[]>([]);
   const [hasLoadedTenants, setHasLoadedTenants] = useState(false);
   const { t } = useLocale();
@@ -91,12 +95,13 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
   // reader is signed out. The session lives in localStorage, so during
   // hydration the server's state (no user) is what React reuses — guarding
   // on `!user` alone bounces a signed-in reader to the login page on
-  // every full page load.
+  // every full page load. `unavailable` is not signed out either: the
+  // tokens are kept and the person gets a retry instead of a password form.
   useEffect(() => {
-    if (hasCheckedSession && !user) {
+    if (session === "anonymous") {
       router.push("/login");
     }
-  }, [hasCheckedSession, router, user]);
+  }, [router, session]);
 
   useEffect(() => {
     if (!user) return;
@@ -245,6 +250,19 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
     router,
     user,
   ]);
+
+  // The API could not confirm the stored session. The tokens are still on
+  // the device, so this is a retry view — not a reason to ask for a password.
+  if (session === "unavailable") {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background px-6">
+        <div className="flex flex-col items-center gap-4">
+          <BrandMark size={48} priority />
+          <SessionUnavailable onRetry={retrySession} />
+        </div>
+      </div>
+    );
+  }
 
   if (
     !mounted ||

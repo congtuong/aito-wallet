@@ -1,5 +1,4 @@
 // Frontend API client — one namespace per domain.
-import type { AuthResponse } from '@/lib/types/auth'
 
 export interface PaginatedData<T> {
   items: T[];
@@ -212,13 +211,38 @@ function getRefreshToken(): string | null {
   return localStorage.getItem('refreshToken') || getCookie('refresh_token')
 }
 
+/**
+ * Lifetime of the cookie `middleware.ts` gates on.
+ *
+ * The value is the access token, which backend routes re-verify on every
+ * request, so it going stale after JWT_EXPIRE_MINUTES is expected. What has
+ * to survive is the *session*: the cookie is the only session signal the
+ * server-side gate can read (it cannot see localStorage). Without an expiry
+ * the browser treats it as a session cookie and drops it on close, and the
+ * next visit is bounced to /login while a still-valid refresh token sits
+ * unused in localStorage. Matches REFRESH_TOKEN_EXPIRE_MINUTES (43200
+ * minutes = 30 days) in the backend.
+ */
+export const SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
+
+/** The cookie string for the session gate; `secure` off for plain http. */
+export function sessionCookie(token: string, secure: boolean): string {
+  return `token=${token}; path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secure ? '; Secure' : ''}`
+}
+
+/** Mirror *token* into the cookie the server-side auth gate reads. */
+export function writeSessionCookie(token: string): void {
+  if (typeof document === 'undefined' || !token) return
+  document.cookie = sessionCookie(token, window.location.protocol === 'https:')
+}
+
 export function setTokens(access: string, refresh?: string, options?: { skipEvent?: boolean }) {
   localStorage.setItem('accessToken', access)
   if (refresh) {
     localStorage.setItem('refreshToken', refresh)
   }
   if (typeof document !== 'undefined') {
-    document.cookie = `token=${access}; path=/; SameSite=Lax`
+    writeSessionCookie(access)
     if (!options?.skipEvent) {
       window.dispatchEvent(new Event('auth-token-updated'))
     }
@@ -234,7 +258,13 @@ function clearTokens() {
   }
 }
 
-let refreshPromise: Promise<AuthResponse> | null = null
+/** The pair `/api/auth/refresh` returns; only these two fields are consumed. */
+interface TokenPair {
+  access_token: string
+  refresh_token: string
+}
+
+let refreshPromise: Promise<TokenPair> | null = null
 
 /**
  * Refresh the access token.
@@ -244,11 +274,53 @@ let refreshPromise: Promise<AuthResponse> | null = null
  * `request` from this module — that would be a cycle).
  * Same endpoint, payload and error handling.
  */
-async function refreshAuthTokens(refreshToken: string): Promise<AuthResponse> {
+async function refreshAuthTokens(refreshToken: string): Promise<TokenPair> {
   return request('/api/auth/refresh', {
     method: 'POST',
     body: JSON.stringify({ refresh_token: refreshToken }),
   })
+}
+
+/**
+ * The pair another tab already stored, when *attempted* is no longer the
+ * current refresh token. Strict one-time-use rotation means replaying the
+ * old token answers 401; reusing the rotated pair keeps the shared browser
+ * session alive instead of logging every tab out.
+ */
+function rotatedPair(attempted: string): TokenPair | null {
+  const stored = getRefreshToken()
+  const access = getAccessToken()
+  if (!stored || stored === attempted || !access) return null
+  return { access_token: access, refresh_token: stored }
+}
+
+/**
+ * Refresh under a browser-wide lock so two tabs never replay the same
+ * one-time-use refresh token. Browsers without the Web Locks API keep the
+ * in-document dedupe only (`refreshPromise` below).
+ */
+async function coordinatedRefresh(refreshToken: string): Promise<TokenPair> {
+  const alreadyRotated = rotatedPair(refreshToken)
+  if (alreadyRotated) return alreadyRotated
+
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  if (!locks?.request) return refreshAuthTokens(refreshToken)
+
+  return locks.request('courtpay-auth-refresh', async () => {
+    // A tab that held the lock before us may have rotated the pair while we
+    // waited; use its result instead of sending the dead token.
+    return rotatedPair(refreshToken) ?? refreshAuthTokens(refreshToken)
+  })
+}
+
+/** One in-flight refresh shared by every request in this document. */
+function refreshSession(refreshToken: string): Promise<TokenPair> {
+  if (!refreshPromise) {
+    refreshPromise = coordinatedRefresh(refreshToken).finally(() => {
+      refreshPromise = null
+    })
+  }
+  return refreshPromise
 }
 
 
@@ -302,67 +374,88 @@ export async function request<T>(
   }
 }
 
-async function requestInternal<T>(
+/**
+ * Auth endpoints whose 401 is an answer (bad credentials, dead PIN,
+ * invalid reset token), not a stale access token to refresh.
+ */
+function isAuthEndpoint(path: string): boolean {
+  return (
+    path.includes('/api/auth/login') ||
+    path.includes('/api/auth/register') ||
+    path.includes('/api/auth/refresh') ||
+    path.includes('/api/auth/ghost-login') ||
+    path.includes('/api/auth/forgot-password') ||
+    path.includes('/api/auth/reset-password')
+  )
+}
+
+/**
+ * Send *url* with the stored access token; on a 401 refresh the pair once
+ * and replay the request. `tag` only shapes the log prefix (`''` for the
+ * API, `'/Agents'` for the agents service).
+ */
+async function sendWithTokenRefresh(
+  url: string,
   path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const token = getAccessToken()
+  options: RequestInit,
+  tag: string,
+): Promise<Response> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
   }
-
+  const token = getAccessToken()
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
   } else {
-    console.warn(`[API] No token found for request: ${path}`)
+    console.warn(`[API${tag}] No token found for request: ${path}`)
   }
 
-  let response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  })
+  const response = await fetch(url, { ...options, headers })
+  if (response.status !== 401 || isAuthEndpoint(path)) return response
 
-  // Handle 401 and try to refresh
-  const isAuthPath =
-    path.includes('/api/auth/login') ||
-    path.includes('/api/auth/register') ||
-    path.includes('/api/auth/refresh') ||
-    path.includes('/api/auth/forgot-password') ||
-    path.includes('/api/auth/reset-password')
-  if (response.status === 401 && !isAuthPath) {
-    const refreshToken = getRefreshToken()
-    if (refreshToken) {
-      try {
-        if (!refreshPromise) {
-          console.log('[Auth] Token expired, refreshing...')
-          refreshPromise = refreshAuthTokens(refreshToken)
-        }
-        const newTokens = await refreshPromise
-        refreshPromise = null
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return response
 
-        setTokens(newTokens.access_token, newTokens.refresh_token)
-        console.log('[Auth] Refresh successful, retrying request:', path)
+  try {
+    console.log(`[Auth${tag}] Token expired, refreshing...`)
+    const newTokens = await refreshSession(refreshToken)
 
-        // Retry with new token
-        headers['Authorization'] = `Bearer ${newTokens.access_token}`
-        response = await fetch(`${API_BASE}${path}`, {
-          ...options,
-          headers,
-        })
-      } catch (err) {
-        refreshPromise = null
-        // Where to land depends on the session kind — a guest (PIN)
-        // session is anchored to a tenant, not to a `users` row, and
-        // sending them to /login would strand them on a form they can't
-        // use. The session owner decides; the transport just redirects.
-        clearTokens()
-        console.error('[Auth] Refresh failed, logging out')
-        window.location.href = logoutDestination()
-        throw err
-      }
+    setTokens(newTokens.access_token, newTokens.refresh_token)
+    console.log(`[Auth${tag}] Refresh successful, retrying request:`, path)
+
+    headers['Authorization'] = `Bearer ${newTokens.access_token}`
+    return await fetch(url, { ...options, headers })
+  } catch (err) {
+    // Only a definitive rejection ends the session. A 5xx or a dropped
+    // connection is temporary — wiping the tokens here would turn a backend
+    // restart or a flaky network into a forced re-login.
+    const status = err instanceof ApiError ? err.status : 0
+    if (status === 401 || status === 403) {
+      clearTokens()
+      console.error(`[Auth${tag}] Refresh rejected, logging out`)
+      // Where to land depends on the session kind — a guest (PIN) session is
+      // anchored to a tenant, not to a `users` row, and sending them to
+      // /login would strand them on a form they can't use. The session owner
+      // decides; the transport just redirects.
+      window.location.href = logoutDestination()
+    } else {
+      console.error(`[Auth${tag}] Refresh failed, keeping the session`, err)
     }
+    throw err
   }
+}
+
+async function requestInternal<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await sendWithTokenRefresh(
+    `${API_BASE}${path}`,
+    path,
+    options,
+    '',
+  )
 
   if (!response.ok) {
     const body = await response.text()
@@ -392,59 +485,12 @@ export async function agentsRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getAccessToken()
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  }
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`
-  } else {
-    console.warn(`[API/Agents] No token found for request: ${path}`)
-  }
-
-  let response = await fetch(`${AGENTS_BASE}${path}`, {
-    ...options,
-    headers,
-  })
-
-  // Handle 401 and try to refresh
-  const isAuthPath =
-    path.includes('/api/auth/login') ||
-    path.includes('/api/auth/register') ||
-    path.includes('/api/auth/refresh') ||
-    path.includes('/api/auth/forgot-password') ||
-    path.includes('/api/auth/reset-password')
-  if (response.status === 401 && !isAuthPath) {
-    const refreshToken = getRefreshToken()
-    if (refreshToken) {
-      try {
-        if (!refreshPromise) {
-          console.log('[Auth/Agents] Token expired, refreshing...')
-          refreshPromise = refreshAuthTokens(refreshToken)
-        }
-        const newTokens = await refreshPromise
-        refreshPromise = null
-
-        setTokens(newTokens.access_token, newTokens.refresh_token)
-        console.log('[Auth/Agents] Refresh successful, retrying request:', path)
-
-        // Retry with new token
-        headers['Authorization'] = `Bearer ${newTokens.access_token}`
-        response = await fetch(`${AGENTS_BASE}${path}`, {
-          ...options,
-          headers,
-        })
-      } catch (err) {
-        refreshPromise = null
-        clearTokens()
-        console.error('[Auth/Agents] Refresh failed, logging out')
-        window.location.href = logoutDestination()
-        throw err
-      }
-    }
-  }
+  const response = await sendWithTokenRefresh(
+    `${AGENTS_BASE}${path}`,
+    path,
+    options,
+    '/Agents',
+  )
 
   if (!response.ok) {
     const body = await response.text()

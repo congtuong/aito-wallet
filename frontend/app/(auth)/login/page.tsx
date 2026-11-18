@@ -1,10 +1,14 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/components/cash-out/context/auth";
+import { SessionUnavailable } from "@/components/auth/SessionUnavailable";
 import { ApiError } from "@/lib/api";
+import { getAccessToken } from "@/lib/api/http";
+import { syncTokenCookie } from "@/lib/session-bootstrap";
+import { sessionView } from "@/lib/helpers/session-view";
 import { savePendingVerification } from "@/lib/context/storage";
 import { Button } from "@/components/members/ui/button";
 import { Input } from "@/components/settings/ui/input";
@@ -12,6 +16,7 @@ import { Label } from "@/components/settings/ui/label";
 import { ContinueWithGoogleButton } from "@/components/auth/ContinueWithGoogleButton";
 import { useLocale } from "@/components/members/context/locale-context";
 import { safeNextPath } from "@/lib/navigation/safe-next";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function LoginPage() {
@@ -25,7 +30,9 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { login, user, hasCheckedSession, sessionUnavailable, retrySession } =
+    useAuth();
+  const session = sessionView({ hasCheckedSession, sessionUnavailable, user });
   const { t } = useLocale();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,6 +44,22 @@ function LoginForm() {
   const shareToken = searchParams.get("share_token");
   const tenantId = searchParams.get("tenant_id");
   const hasShareContext = !!shareToken && !!tenantId;
+
+  // `?next=` is the middleware's signature: it could not see a session
+  // cookie. A live session may still exist (the cookie can be dropped by the
+  // browser, capped by storage policy, or cleared by hand), so the provider
+  // gets to settle it first. Asking for a password that is not needed is the
+  // bug this closes.
+  const nextParam = searchParams.get("next");
+
+  useEffect(() => {
+    if (!nextParam || session !== "authenticated") return;
+    const next = safeNextPath(nextParam, window.location.origin);
+    // The target is a server route gated on the cookie: mirror the token
+    // before navigating or the middleware bounces straight back here.
+    syncTokenCookie(getAccessToken());
+    router.replace(next === "/" ? "/t/new" : next);
+  }, [nextParam, session, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,6 +120,33 @@ function LoginForm() {
       setIsLoading(false);
     }
   };
+
+  // The check itself failed (API down, offline, timeout). The tokens are
+  // still stored, so offer a retry instead of asking for a password.
+  if (session === "unavailable") {
+    return (
+      <div className="p-6 min-h-[420px] flex items-center justify-center">
+        <SessionUnavailable onRetry={retrySession} />
+      </div>
+    );
+  }
+
+  // A `?next=` visit is the gate admitting it could not see a session, not a
+  // person deciding to sign in. Hold the card while the stored session is
+  // settled: the provider either sends us back (no password asked) or, once
+  // it is known there is none, the form appears. Rendering the form first is
+  // the flash this avoids.
+  if (nextParam && session !== "anonymous") {
+    return (
+      <div className="p-6 min-h-[420px] flex items-center justify-center">
+        <Loader2
+          className="h-6 w-6 animate-spin text-primary"
+          role="status"
+          aria-label={t("common.loading")}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6 animate-in fade-in duration-500">

@@ -25,7 +25,11 @@ class Settings(BaseSettings):
     REFRESH_JWT_SECRET: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
-    REFRESH_TOKEN_EXPIRE_MINUTES: int = 10080
+    # 30 days. The refresh token is one-time-use and rotated on every refresh,
+    # and the frontend mirrors the access token into a cookie with the same
+    # 30-day lifetime so a browser restart does not strand a live session on
+    # the login page. Keep the two in step.
+    REFRESH_TOKEN_EXPIRE_MINUTES: int = 43200
     # Ghost portal JWT TTL — separate from JWT_EXPIRE_MINUTES so a
     # bump of either knob is a deliberate one-line change. 8h covers
     # a typical evening of badminton without re-auth.

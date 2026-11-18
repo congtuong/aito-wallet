@@ -1,4 +1,4 @@
-import { getCookie } from '@/lib/api/http'
+import { getCookie, writeSessionCookie } from '@/lib/api/http'
 
 /**
  * Where a session can be picked up from on a cold page load.
@@ -30,19 +30,22 @@ export function readInitialSession(): InitialSession {
 }
 
 /**
- * Mirror the in-memory token onto the `token` cookie the server-side routes
- * (e.g. `/api/copilotkit`) read.
+ * Mirror the in-memory token onto the `token` cookie the server-side auth
+ * gate (`middleware.ts`) reads.
  *
  * A null token never clears the cookie: on the OAuth callback the cookie *is*
  * the session, and the first render has no token in state yet (the provider
  * seeds from this very cookie). Destroying it there bounced users to
  * `/login?error=oauth_failed`. Explicit sign-out calls
  * {@link clearSessionCookies} instead.
+ *
+ * The write goes through `writeSessionCookie`, which sets a 30-day `Max-Age`:
+ * without it the browser drops the cookie on close and the next visit is
+ * bounced to /login even though the refresh token is still valid.
  */
 export function syncTokenCookie(accessToken: string | null): void {
-  if (typeof document === 'undefined' || !accessToken) return
-  const secure = window.location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `token=${accessToken}; path=/; SameSite=Lax${secure}`
+  if (!accessToken) return
+  writeSessionCookie(accessToken)
 }
 
 /** Remove the cookies a backend OAuth callback (or a login) left behind. */

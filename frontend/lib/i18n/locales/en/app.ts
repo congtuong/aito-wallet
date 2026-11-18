@@ -24,6 +24,7 @@ export const app: Dictionary = {
   'app.shareExpired.signIn': 'Go to sign in',
   'app.error.title': 'Something went wrong',
   'app.error.body': 'An unexpected error broke this view. The team has been notified.',
+  'app.error.sessionUnavailable': "We couldn't reach the server to check your session. Your sign-in is still saved — try again in a moment.",
   'app.error.retry': 'Try again',
   'app.appError.title': 'This screen ran into a problem',
   'app.appError.body': 'Reload the view, or jump back to the dashboard. The error has been logged.',

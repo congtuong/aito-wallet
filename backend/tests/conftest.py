@@ -60,7 +60,7 @@ os.environ.setdefault(
 )
 os.environ.setdefault("JWT_ALGORITHM", "HS256")
 os.environ.setdefault("JWT_EXPIRE_MINUTES", "1440")
-os.environ.setdefault("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
+os.environ.setdefault("REFRESH_TOKEN_EXPIRE_MINUTES", "43200")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000,http://localhost")
 
 # Monkey-patch the settings before app modules are imported
@@ -82,7 +82,7 @@ class _TestSettings:
         )
         self.JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "1440"))
         self.REFRESH_TOKEN_EXPIRE_MINUTES = int(
-            os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "10080")
+            os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", "43200")
         )
         self.GHOST_JWT_EXPIRE_MINUTES = int(
             os.environ.get("GHOST_JWT_EXPIRE_MINUTES", "480")

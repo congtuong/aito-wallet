@@ -90,6 +90,8 @@ export function EventModal({
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [roster, setRoster] = useState<EventMemberRosterItem[]>([]);
+  const [recordingFor, setRecordingFor] = useState<string | null>(null);
+  const [rosterRefreshKey, setRosterRefreshKey] = useState(0);
 
   const prefillDateIso = prefillDate?.toISOString();
   const prefillEndIso = prefillEnd?.toISOString();
@@ -135,7 +137,7 @@ export function EventModal({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, tenantId, eventId]);
+  }, [open, mode, tenantId, eventId, rosterRefreshKey]);
 
   // Permission gates. The creator id is authoritative; the name fallback
   // keeps older cached detail payloads usable during a rolling deploy.
@@ -211,6 +213,26 @@ export function EventModal({
 
   const handleCastVote = async (voteKind: "yes" | "no") => {
     await castEventVote(actionDeps, voteKind);
+  };
+
+  const handleRecordMemberVote = async (
+    target: { id: string; name: string },
+    voteKind: "yes" | "no",
+  ) => {
+    if (!event) return;
+    setRecordingFor(target.id);
+    try {
+      await eventApi.setMemberVote(tenantId, event.id, target.id, voteKind);
+      await onRefreshEvent();
+      onChanged();
+      setRosterRefreshKey((key) => key + 1);
+      toast.success(t("events.roster.recorded", { name: target.name }));
+    } catch (err) {
+      console.error(err);
+      toast.error(t("events.modal.actionFailed"));
+    } finally {
+      setRecordingFor(null);
+    }
   };
 
   const myVote = event?.votes.find(
@@ -298,6 +320,9 @@ export function EventModal({
             pendingMembers={pendingMembers}
             currentMember={currentMember}
             members={memberLookup ? Object.values(memberLookup) : []}
+            canManageRoster={canManage && isOpen}
+            recordingFor={recordingFor}
+            onRecordVote={handleRecordMemberVote}
             onChanged={onChanged}
             onOpenExpense={onOpenExpense}
             t={t}

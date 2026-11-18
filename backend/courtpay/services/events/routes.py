@@ -16,9 +16,11 @@ from courtpay.schemas.event import (
     EventCreate,
     EventDetailResponse,
     EventMemberRosterResponse,
+    EventMemberVoteRequest,
     EventNotifyResponse,
     EventUpdate,
     EventVoteRequest,
+    EventVoteResponse,
 )
 from courtpay.schemas.pagination import PaginatedData, PaginatedResponse
 from courtpay.services.events import conversion, votes
@@ -176,9 +178,34 @@ async def cast_vote(
         voter_member=member,
         vote_kind=payload.vote_kind,
     )
-    from courtpay.schemas.event import EventVoteResponse
-
     return EventVoteResponse.model_validate(vote).model_dump(mode="json")
+
+
+@router.post(
+    "/{event_id}/votes",
+    response_model=EventVoteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def record_member_vote(
+    tenant_id: uuid.UUID,
+    event_id: uuid.UUID,
+    data: EventMemberVoteRequest,
+    member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> EventVoteResponse:
+    """Host/admin records an RSVP for a member who has not answered yet.
+
+    A member's own answer is never overwritten (409) and the roster is
+    frozen once voting closes.
+    """
+    service = EventService(db)
+    vote = await service.record_vote_for_member(
+        event_id=event_id,
+        requester_member=member,
+        member_id=data.member_id,
+        vote_kind=data.vote_kind,
+    )
+    return EventVoteResponse.model_validate(vote)
 
 
 @router.delete("/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT)

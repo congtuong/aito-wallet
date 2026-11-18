@@ -23,6 +23,8 @@ the shared `lib/api/http` client.
     returns `EventMemberRosterResponse`.
   - `eventApi.notify(tenantId, id)` — re-sends the event reminder to the rest
     of the tenant; returns `EventNotifyResponse` (`{ notified: number }`).
+  - `eventApi.setMemberVote(tenantId, id, memberId, voteKind)` — host/admin
+    records an RSVP for a member who has not answered.
   - `eventApi.convert(tenantId, id, data: EventConvertRequest)` — converts an
     event into an expense; returns `EventConvertResponse`.
 - `shareTokenApi` — the share-token client namespace:

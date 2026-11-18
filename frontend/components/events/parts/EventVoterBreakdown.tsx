@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleHelp, UserX } from "lucide-react";
+import { Check, CircleHelp, UserX, X } from "lucide-react";
 
 import { cn } from "@/components/parts/helpers/utils";
 
@@ -37,11 +37,21 @@ export function EventVoterBreakdown({
   yesVoters,
   noVoters,
   pendingMembers,
+  canManage = false,
+  recordingFor = null,
+  onRecordVote,
   t,
 }: {
   yesVoters: { id: string; name: string }[];
   noVoters: { id: string; name: string }[];
   pendingMembers: { id: string; name: string }[];
+  /** Host/admin may answer for members who have not responded yet. */
+  canManage?: boolean;
+  recordingFor?: string | null;
+  onRecordVote?: (
+    member: { id: string; name: string },
+    voteKind: "yes" | "no",
+  ) => void;
   t: (k: string, vars?: Record<string, string | number>) => string;
 }) {
   const total = yesVoters.length + noVoters.length + pendingMembers.length;
@@ -93,7 +103,28 @@ export function EventVoterBreakdown({
           empty={t("events.vote.noPending")}
         >
           {pendingMembers.map((m) => (
-            <VoterRow key={m.id} name={m.name} tone="muted" />
+            <VoterRow key={m.id} name={m.name} tone="muted">
+              {canManage && onRecordVote ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  <RosterAction
+                    label={t("events.roster.markYes")}
+                    tone="primary"
+                    disabled={recordingFor !== null}
+                    onClick={() => onRecordVote(m, "yes")}
+                  >
+                    <Check className="h-3 w-3" />
+                  </RosterAction>
+                  <RosterAction
+                    label={t("events.roster.markNo")}
+                    tone="destructive"
+                    disabled={recordingFor !== null}
+                    onClick={() => onRecordVote(m, "no")}
+                  >
+                    <X className="h-3 w-3" />
+                  </RosterAction>
+                </span>
+              ) : null}
+            </VoterRow>
           ))}
         </RosterColumn>
       </div>
@@ -139,7 +170,15 @@ function RosterColumn({
   );
 }
 
-function VoterRow({ name, tone }: { name: string; tone: RosterTone }) {
+function VoterRow({
+  name,
+  tone,
+  children,
+}: {
+  name: string;
+  tone: RosterTone;
+  children?: React.ReactNode;
+}) {
   return (
     <li className="flex min-w-0 items-center gap-2 rounded-md bg-background/70 px-2 py-1.5">
       <span
@@ -151,6 +190,40 @@ function VoterRow({ name, tone }: { name: string; tone: RosterTone }) {
         {(name[0] || "?").trim()}
       </span>
       <span className="truncate text-foreground/90">{name}</span>
+      {children}
     </li>
+  );
+}
+
+function RosterAction({
+  label,
+  tone,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  tone: "primary" | "destructive";
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-5 w-5 items-center justify-center rounded-full border transition-colors",
+        "disabled:cursor-not-allowed disabled:opacity-40",
+        tone === "primary"
+          ? "border-primary/30 text-primary hover:bg-primary/10"
+          : "border-destructive/30 text-destructive hover:bg-destructive/10",
+      )}
+    >
+      {children}
+    </button>
   );
 }

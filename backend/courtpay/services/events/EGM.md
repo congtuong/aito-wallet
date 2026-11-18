@@ -19,6 +19,7 @@ The package also serves the public iCal feed for a tenant's calendar.
 - `POST /api/tenants/{tenant_id}/events/{event_id}/close-voting` → `EventDetailResponse`.
 - `POST /api/tenants/{tenant_id}/events/{event_id}/notify` → `EventNotifyResponse` — re-send a reminder to the tenant (host/admin only).
 - `POST /api/tenants/{tenant_id}/events/{event_id}/vote` → `dict` (201) — cast an RSVP.
+- `POST /api/tenants/{tenant_id}/events/{event_id}/votes` → `EventVoteResponse` (201) — host/admin records an RSVP for a member who has not answered (`member_id`, `vote_kind`); 409 when the member already answered or voting is closed.
 - `DELETE /api/tenants/{tenant_id}/events/{event_id}/vote` — 204 — retract the RSVP.
 - `GET /api/tenants/{tenant_id}/events/{event_id}/members` → `EventMemberRosterResponse` — every active tenant member with their vote (null `vote_kind` / `voted_at` for non-responders).
 - `POST /api/tenants/{tenant_id}/events/{event_id}/convert` → `EventConvertResponse`.
@@ -42,6 +43,9 @@ The package also serves the public iCal feed for a tenant's calendar.
   member except the caller; returns `{notified, in_app, telegram, email}`
   counts of what was actually queued per channel. Rejected for `cancelled`
   and `converted` events. Queuing is not delivery: the outbox worker sends.
+- `record_vote_for_member(...)` — host/admin fills a missing RSVP; never
+  overwrites an existing answer, and refuses once voting is closed. The
+  unique `(event_id, voter_member_id)` index makes concurrent hosts safe.
 - `_notify_members(...)` — shared enqueue loop for create + reminder.
 - `_format_event_when` / `_event_created_message` — VN-time `HH:MM DD/MM` and
   the notification body copy.
@@ -109,6 +113,10 @@ The package also serves the public iCal feed for a tenant's calendar.
   closed event sends no actions — the vote route would 409 — and its reminder
   CTA reads "xem chi tiết sự kiện". Ghosts (no `user_id`) get no actions at
   all. Telegram/email show the link, not a tokenized RSVP button.
+- **Only the host or an admin may answer for a member — and only a missing
+  answer.** `POST .../votes` targets an active member of the same tenant,
+  refuses an existing vote (409) and a closed event (409). The member's own
+  RSVP always wins; the host cannot overwrite it.
 - **Only the host or an admin may re-send the reminder.** `POST .../notify`
   enqueues `event_reminder` rows to the same audience as creation (creator
   excluded), and refuses `cancelled` / `converted` events with 409. It is an

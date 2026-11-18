@@ -381,6 +381,69 @@ class TestEventLifecycle:
             # only produce a 409 for the reader.
             assert "actions" not in row.notif_metadata
 
+    async def test_host_records_rsvp_for_a_member_who_did_not_vote(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+    ):
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
+        created = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={"title": "Fill the roster"},
+        )
+        event_id = created.json()["id"]
+        target = members[1]
+
+        # A plain member cannot answer for someone else.
+        forbidden = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes",
+            headers=auth_headers_for(target),
+            json={"member_id": str(target.id), "vote_kind": "yes"},
+        )
+        assert forbidden.status_code == 403
+
+        response = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes",
+            headers=auth_headers_for(host),
+            json={"member_id": str(target.id), "vote_kind": "no"},
+        )
+        assert response.status_code == 201
+        body = response.json()
+        assert body["voter_member_id"] == str(target.id)
+        assert body["vote_kind"] == "no"
+
+        detail = await client.get(
+            f"/api/tenants/{tenant_id}/events/{event_id}",
+            headers=auth_headers_for(host),
+        )
+        votes = detail.json()["votes"]
+        assert [(v["voter_member_id"], v["vote_kind"]) for v in votes] == [
+            (str(target.id), "no")
+        ]
+
+        # A member's own answer is never overwritten.
+        again = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes",
+            headers=auth_headers_for(host),
+            json={"member_id": str(target.id), "vote_kind": "yes"},
+        )
+        assert again.status_code == 409
+
+        closed = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
+            headers=auth_headers_for(host),
+        )
+        assert closed.status_code == 200
+        after_close = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes",
+            headers=auth_headers_for(host),
+            json={"member_id": str(host.id), "vote_kind": "yes"},
+        )
+        assert after_close.status_code == 409
+
     async def test_list_events_paginates(
         self,
         client: AsyncClient,

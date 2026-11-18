@@ -47,6 +47,13 @@ class EventVoteRequest(BaseModel):
     vote_kind: Literal["yes", "no"] = "yes"
 
 
+class EventMemberVoteRequest(BaseModel):
+    """Body for POST /events/{id}/votes — the host records someone's RSVP."""
+
+    member_id: uuid.UUID
+    vote_kind: Literal["yes", "no"]
+
+
 class EventNotifyResponse(BaseModel):
     """Result of POST /events/{id}/notify.
 

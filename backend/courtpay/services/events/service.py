@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -485,6 +486,76 @@ class EventService:
         await self.session.flush()
         await self.session.refresh(event)
         return event
+
+    async def record_vote_for_member(
+        self,
+        *,
+        event_id: uuid.UUID,
+        requester_member: TenantMember,
+        member_id: uuid.UUID,
+        vote_kind: str,
+    ) -> EventVote:
+        """Host/admin records an RSVP for a member who has not answered.
+
+        Only fills a gap: a member's own answer is never overwritten here, and
+        the roster is frozen once voting closes. The unique
+        ``(event_id, voter_member_id)`` index makes the "not answered" check
+        safe against two hosts acting at once.
+        """
+        event = await self.get(event_id=event_id)
+        if not event or event.tenant_id != requester_member.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
+            )
+        _ensure_host_or_admin(event, requester_member)
+        if event.status != "open":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Voting is closed"
+            )
+
+        target = await self.session.get(TenantMember, member_id)
+        if (
+            target is None
+            or target.tenant_id != event.tenant_id
+            or target.archived_at is not None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Member not found"
+            )
+
+        existing = (
+            await self.session.execute(
+                select(EventVote).where(
+                    EventVote.event_id == event.id,
+                    EventVote.voter_member_id == target.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Member already responded",
+            )
+
+        vote = EventVote(
+            event_id=event.id,
+            voter_member_id=target.id,
+            voter_name_snapshot=target.name,
+            voter_user_id=target.user_id,
+            vote_kind=vote_kind,
+            voted_at=now_utc(),
+        )
+        self.session.add(vote)
+        try:
+            await self.session.flush()
+        except IntegrityError as exc:
+            # Lost the race with another host (or the member's own vote).
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Member already responded",
+            ) from exc
+        await self.session.refresh(vote)
+        return vote
 
     async def list_member_roster(
         self,

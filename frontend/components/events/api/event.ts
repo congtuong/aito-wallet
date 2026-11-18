@@ -61,6 +61,18 @@ export const eventApi = {
       method: 'POST',
     })
   },
+  /** Host/admin records an RSVP for a member who has not answered. */
+  setMemberVote(
+    tenantId: string,
+    id: string,
+    memberId: string,
+    voteKind: 'yes' | 'no',
+  ): Promise<EventVoteResponse> {
+    return request(`/api/tenants/${tenantId}/events/${id}/votes`, {
+      method: 'POST',
+      body: JSON.stringify({ member_id: memberId, vote_kind: voteKind }),
+    })
+  },
   convert(tenantId: string, id: string, data: EventConvertRequest): Promise<EventConvertResponse> {
     return request(`/api/tenants/${tenantId}/events/${id}/convert`, {
       method: 'POST',

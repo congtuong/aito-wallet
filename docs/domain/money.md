@@ -66,3 +66,11 @@ of any financial record, from backend and MCP alike.
 `backend/courtpay/services/debt_calculation/`, and the shared ports under
 `services/*/port.py`. Record the invariant in the service that owns the rule;
 the frontend only displays the ledger.
+
+## Payment dialog demo
+
+[▶ 15-second demo](../media/payments-bank-momo-demo.mp4) of the debtor's
+"thanh toán nợ" dialog on a 390×844 phone: VietQR, the bank-app launcher (the
+payer picks their own app; five banks land on a prefilled transfer), the
+creditor's MoMo receive link, and the `/bank-return` landing the launcher
+returns to. Sample data; no real transfer.

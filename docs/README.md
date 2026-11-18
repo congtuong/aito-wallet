@@ -12,10 +12,6 @@ project setup.
 - [`feature/member-management.md`](feature/member-management.md) — admin
   guide for the active member list: archive, restore, role changes, and
   search.
-
-## Workflows
-
-- `qr-fast-register-flow.html` — exported QR self-onboarding flow diagram
-  (pre-ghost-deprecation historical artifact).
-- `qr-fast-register-flow.workflow.json` — machine-readable flow source for
-  the QR self-onboarding wizard.
+- [`feature/event-notifications.md`](feature/event-notifications.md) — what
+  members receive for events, the RSVP buttons in email/Telegram/in-app, and
+  how staff record answers for silent members.

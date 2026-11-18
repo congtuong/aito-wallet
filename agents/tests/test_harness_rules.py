@@ -84,6 +84,9 @@ def test_the_shipped_rules_match_the_shipped_tools():
         "event_vote": ("event_id",),
         "event_close_voting": ("event_id",),
         "event_convert": ("event_id", "total_amount"),
+        "list_notifications": ("unread_only", "type"),
+        "mark_notification_read": ("notification_id",),
+        "mark_all_notifications_read": (),
         "list_recurring": ("is_active", "category", "title_search"),
         "create_recurring": (
             "title",

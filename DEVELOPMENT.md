@@ -316,3 +316,6 @@ parameter the tool does not have is a bug the model hits at runtime.
 - [README.md](./README.md) — overview and quick start
 - [PLAN.md](./PLAN.md) — architecture snapshot
 - [AGENTS.md](./AGENTS.md) — repo guidance for AI agents
+- [docs/README.md](./docs/README.md) — user/admin feature guides
+- [agents/courtpay_agents/agent/skills/](./agents/courtpay_agents/agent/skills/EGM.md) —
+  module skills: the agent's per-module tools and operating rules

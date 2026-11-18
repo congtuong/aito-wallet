@@ -1,38 +1,38 @@
 ---
 name: module-event
-description: 'Lịch đánh cầu lông — list / vote / close voting / convert thành expense / cancel. Use khi user nói event, lịch đánh, vote, sửa giờ.'
+description: 'Lịch đánh cầu lông — tạo / list / vote / đóng vote / chuyển thành expense. Use khi user nói event, lịch đánh, sự kiện, điểm danh, vote.'
 allowed-tools: [list_events, create_event, event_vote, event_close_voting, event_convert]
 ---
 
 # Module Event
 
-## State machine
-`open (đang vote) → voting_closed → scheduled → completed`. `open → cancelled`. `voting_closed → expense created (event.status=converted)`.
+## Trạng thái
+`open` (đang điểm danh) → `voting_closed` → `converted` (đã thành expense).
+`cancelled` chỉ tồn tại trong DB — **không có tool huỷ/sửa event**.
 
 ## Routing (NO skip)
-- "event tuần này" / "lịch đánh" / "sắp tới" → `list_events()` (không có tham số lọc theo tuần). Lọc theo ngày trong kết quả và trả lời. Tool chỉ nhận `status_filter` ∈ open | voting_closed | converted | cancelled — dùng khi user hỏi rõ trạng thái.
-- "tạo event" + có title + ngày giờ → `create_event(title=..., start_time=..., end_time=..., location=..., description=...)` NGAY turn đó. KHÔNG cần "Tạo đi", KHÔNG list_events trước, KHÔNG hỏi ai là người tạo (người tạo là thành viên đang đăng nhập).
-  - "tối thứ 7 lúc 19:00" → `start_time` = ISO-8601 của thứ 7 sắp tới lúc 19:00 (giờ địa phương), `end_time` = start + 2h.
-  - Người được mời ("mời Bob, Cuong, Dung") ghi vào `description`.
-  - Venue ("sân A") → `location`.
-- THIẾU title hoặc ngày giờ → hỏi 1 câu ngắn.
-- "vote yes cho event X" → `event_vote(event_id=last_event_id)`. Tool KHÔNG có tham số `vote`: vote của thành viên đang đăng nhập là "yes". KHÔNG có state + không rõ event → hỏi.
-- "đóng voting" → `event_close_voting(event_id=last_event_id)`.
-- "chuyển event thành expense" → `event_convert(event_id=last_event_id)`. Nếu thiếu total_amount → hỏi.
+- "event tuần này" / "lịch đánh" / "sắp tới" → `list_events()` rồi lọc ngày trong kết quả.
+  `status_filter` chỉ nhận `open | voting_closed | converted | cancelled`; chỉ truyền khi user hỏi rõ trạng thái.
+- "tạo event" + có title + ngày giờ → `create_event(...)` NGAY turn đó.
+  - Người tạo là member đang đăng nhập; KHÔNG hỏi ai tạo, KHÔNG list trước.
+  - "tối thứ 7 lúc 19:00" → `start_time` ISO-8601 giờ địa phương, `end_time` = start + 2h.
+  - Người được mời ghi vào `description`; venue ghi vào `location`.
+- Thiếu title hoặc ngày giờ → hỏi đúng 1 câu ngắn.
+- "điểm danh" / "vote" / "tham gia" → `event_vote(event_id=last_event_id)`.
+  Tool chỉ ghi RSVP `yes` cho member đang đăng nhập; không có tham số vote.
+- "đóng vote" / "chốt danh sách" → `event_close_voting(event_id=last_event_id)`.
+- "chuyển thành expense" → `event_convert(event_id=last_event_id)`; thiếu tổng tiền thì hỏi.
+- "sửa event" / "đổi giờ" / "đổi địa điểm" / "huỷ event" → **không có tool**:
+  nói rõ phải sửa/huỷ trong app (sheet sự kiện), KHÔNG bịa `cancel_event`/`update_event`.
 
-## Amend (không có tool update)
-"đổi sang 8pm" / "đổi venue" / "dời sang thứ 8":
-- turn 1: `list_events` → hỏi confirm sửa.
-- turn 2: `cancel_event` → `create_event` mới với field updated.
+## Side effects cần nhớ
+- `create_event` tự gửi thông báo `event_created` cho mọi member active (trừ người tạo)
+  qua in-app/Telegram/email theo preference; KHÔNG cần gọi tool thông báo.
+- Khi `event_convert`, chỉ người đã điểm danh (và người trả) nhận thông báo chi phí.
+- Host/admin có thể ghi RSVP thay người chưa phản hồi **trong app**, không qua agent.
 
 ## gotchas
-- Trình bày event: tên + ngày giờ + venue + số vote yes/no + status. KHÔNG UUID.
-- `cancel_event` event đã scheduled có nhiều vote → LUÔN hỏi confirm.
-- LƯU `event_id` → `execution_state.last_event_id` sau create/list/vote/close_voting/convert.
+- Trình bày: tên + ngày giờ + địa điểm + số vote yes/no + trạng thái; KHÔNG UUID.
+- Lưu `event_id` vào `execution_state.last_event_id` sau create/list/vote/close/convert.
 - Retry cùng tool cùng args tối đa 2 lần.
-
-## CHAIN FOLLOW-UP (NO skip, NO re-prompt)
-MỖI lượt có tool action: KẾT THÚC turn = EMIT tool call, KHÔNG chỉ text.
-- `event_close_voting` → `event_convert(event_id=last_event_id)` NGAY cùng turn khi user nói "chuyển thành expense".
-- Sau create/list/vote/close_voting/convert → LƯU `event_id` vào `execution_state.last_event_id`. Turn sau dùng `last_event_id`, KHÔNG list lại.
-- Hành vi CẤM: text-only response mô tả "đã đóng voting, bạn muốn gì tiếp" mà KHÔNG emit tool_call.
+- Sau `event_close_voting`, nếu user muốn tạo expense thì emit `event_convert` ngay trong cùng turn.

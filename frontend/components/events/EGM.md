@@ -32,6 +32,13 @@ the split the members agreed on.
   `SNAP_MIN` granularity.
 - Voting can only be cast while the event status is `open`; once voting is
   closed the vote controls disappear.
+- **Only staff (`owner`/`admin`/`tenant_admin`) may record an RSVP for another
+  member**, and only while voting is open and only for a member who has not
+  answered — the member's own vote is never overwritten. The sheet exposes the
+  ✓/✗ controls from `EventVoterBreakdown`; a plain member who created the
+  event does not get them.
+- Event notifications deep-link to `/t/{tenant}/share/events/{id}`; the portal
+  must keep that id so the detail opens instead of the bare list.
 - Converting an event is the only path that creates an expense from an event,
   and the resulting expense reuses the shared line-item contract.
 - The event modal's form state is built only through `formFromEvent` /
@@ -41,7 +48,8 @@ the split the members agreed on.
 
 ## Side Effects
 - Issues the event API calls (list, create, update, delete, close voting, vote,
-  unvote, list members, convert) and the share-token rotate call.
+  unvote, list members, notify, set a member's vote, convert) and the
+  share-token rotate call.
 - `SubscribeIcalDialog` copies the iCal URL to the clipboard on request.
 - Surfaces failures through the `sonner` toast.
 - The calendar animates with GSAP and honours the reduced-motion preference.

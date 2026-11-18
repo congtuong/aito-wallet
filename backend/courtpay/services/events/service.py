@@ -195,11 +195,12 @@ class EventService:
 
     async def notify_members(
         self, *, event_id: uuid.UUID, requester_member: TenantMember
-    ) -> int:
+    ) -> dict[str, int]:
         """Re-send an `event_reminder` to every active member but the caller.
 
-        Host/admin only, mirroring update/delete. Returns the number of
-        recipients so the UI can confirm what happened.
+        Host/admin only, mirroring update/delete. Returns the recipient count
+        and the per-channel counts actually queued, so the caller can tell
+        "no email" from "no recipient".
         """
         event = await self.get(event_id=event_id)
         if not event or event.tenant_id != requester_member.tenant_id:
@@ -228,16 +229,20 @@ class EventService:
         notification_type: str,
         title: str,
         message: str,
-    ) -> int:
+    ) -> dict[str, int]:
         """Enqueue one notification row per active member except ``actor``.
 
         Members with an account also carry the one-tap RSVP actions; ghosts
         get the deep link only, since the vote endpoints need an account.
+        Returns ``{notified, in_app, telegram, email}`` counts: a channel is
+        counted only when its delivery entry was written, i.e. the recipient
+        enabled it and the transport can reach them.
         """
         members = await self._load_roster_members(event.tenant_id)
         recipients = [m for m in members if m.id != actor.id]
+        counts = {"notified": 0, "in_app": 0, "telegram": 0, "email": 0}
         if not recipients:
-            return 0
+            return counts
 
         outbox = NotificationOutbox(self.session)
         base_metadata = {
@@ -249,7 +254,7 @@ class EventService:
             metadata = dict(base_metadata)
             if member.user_id is not None:
                 metadata.update(rsvp_actions)
-            await outbox.enqueue(
+            notification = await outbox.enqueue(
                 tenant_id=event.tenant_id,
                 member_id=member.id,
                 type=notification_type,
@@ -258,7 +263,11 @@ class EventService:
                 notif_metadata=metadata,
                 channels=("in_app", "telegram", "email"),
             )
-        return len(recipients)
+            counts["notified"] += 1
+            for channel in notification.delivery_status:
+                if channel in counts:
+                    counts[channel] += 1
+        return counts
 
     async def list(
         self,

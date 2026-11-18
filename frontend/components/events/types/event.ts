@@ -68,6 +68,9 @@ export interface EventMemberRosterResponse {
 /** Result of POST /api/tenants/{tenantId}/events/{eventId}/notify. */
 export interface EventNotifyResponse {
   notified: number
+  in_app: number
+  telegram: number
+  email: number
 }
 
 export type EventSplitType = 'equal' | 'custom' | 'percentage' | 'host_pays_all'

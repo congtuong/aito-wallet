@@ -115,7 +115,13 @@ export async function notifyEventModal(
   deps.setActing(true);
   try {
     const result = await eventApi.notify(tenantId, event.id);
-    toast.success(t("events.modal.notified", { count: result.notified }));
+    toast.success(
+      t("events.modal.notified", {
+        count: result.notified,
+        email: result.email,
+        telegram: result.telegram,
+      }),
+    );
   } catch (err) {
     console.error(err);
     toast.error(t("events.modal.actionFailed"));

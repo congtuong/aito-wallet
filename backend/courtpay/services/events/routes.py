@@ -154,8 +154,8 @@ async def notify_event_members(
     is the explicit nudge for people who have not RSVP'd yet.
     """
     service = EventService(db)
-    notified = await service.notify_members(event_id=event_id, requester_member=member)
-    return EventNotifyResponse(notified=notified)
+    summary = await service.notify_members(event_id=event_id, requester_member=member)
+    return EventNotifyResponse(**summary)
 
 
 @router.post(

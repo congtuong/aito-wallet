@@ -202,7 +202,14 @@ class TestEventLifecycle:
             headers=auth_headers_for(host),
         )
         assert response.status_code == 200
-        assert response.json() == {"notified": 3}
+        # Tests run without SMTP or a Telegram token: the reminder is queued
+        # in-app for all three, and the external channels are honestly 0.
+        assert response.json() == {
+            "notified": 3,
+            "in_app": 3,
+            "telegram": 0,
+            "email": 0,
+        }
 
         rows = (
             (
@@ -266,6 +273,66 @@ class TestEventLifecycle:
         )
         assert declined.status_code == 201
         assert declined.json()["vote_kind"] == "no"
+
+    async def test_notify_recipient_sees_in_app_notification(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+    ):
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
+        created = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={"title": "Inbox night"},
+        )
+        event_id = created.json()["id"]
+        sent = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/notify",
+            headers=auth_headers_for(host),
+        )
+        assert sent.status_code == 200
+
+        inbox = await client.get(
+            "/api/notifications/me", headers=auth_headers_for(members[1])
+        )
+        assert inbox.status_code == 200
+        types = [item["type"] for item in inbox.json()["items"]]
+        assert "event_created" in types
+        assert "event_reminder" in types
+
+    async def test_notify_counts_email_when_smtp_and_account_allow(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+        monkeypatch,
+    ):
+        from courtpay.config import settings
+
+        monkeypatch.setattr(settings, "EMAIL_ENABLED", True)
+        monkeypatch.setattr(settings, "SMTP_HOST", "smtp.test")
+
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
+        created = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={"title": "Email night"},
+        )
+        event_id = created.json()["id"]
+        sent = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/notify",
+            headers=auth_headers_for(host),
+        )
+        assert sent.status_code == 200
+        body = sent.json()
+        assert body["notified"] == 1
+        # The recipient has a verified account with an email and the default
+        # notify_email=true, so the email channel is queued; the worker, not
+        # this endpoint, performs the delivery.
+        assert body["email"] == 1
 
     async def test_list_events_paginates(
         self,

@@ -48,9 +48,17 @@ class EventVoteRequest(BaseModel):
 
 
 class EventNotifyResponse(BaseModel):
-    """Result of POST /events/{id}/notify."""
+    """Result of POST /events/{id}/notify.
+
+    Channel counts are what was actually queued for each transport, so
+    ``notified: 3, email: 0`` explains itself: three members, none reachable
+    by email (preference off, no address, or SMTP disabled).
+    """
 
     notified: int
+    in_app: int = 0
+    telegram: int = 0
+    email: int = 0
 
 
 class EventListResponse(BaseModel):

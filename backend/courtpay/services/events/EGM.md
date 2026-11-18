@@ -39,8 +39,9 @@ The package also serves the public iCal feed for a tenant's calendar.
 - `_notify_created` — enqueue one `event_created` notification for every active
   member except the creator, inside the creation transaction.
 - `notify_members(...)` — host/admin re-send: one `event_reminder` per active
-  member except the caller; returns the recipient count. Rejected for
-  `cancelled` and `converted` events.
+  member except the caller; returns `{notified, in_app, telegram, email}`
+  counts of what was actually queued per channel. Rejected for `cancelled`
+  and `converted` events. Queuing is not delivery: the outbox worker sends.
 - `_notify_members(...)` — shared enqueue loop for create + reminder.
 - `_format_event_when` / `_event_created_message` — VN-time `HH:MM DD/MM` and
   the notification body copy.

@@ -116,7 +116,8 @@ export const events: Dictionary = {
   "events.modal.created": "Event created",
   "events.modal.updated": "Event updated",
   "events.modal.deleted": "Event deleted",
-  "events.modal.notified": "Notified {{count}} members",
+  "events.modal.notified":
+    "Queued for {{count}} members · {{email}} email · {{telegram}} Telegram",
   "events.modal.joined": "RSVP confirmed",
   "events.modal.retracted": "RSVP retracted",
   "events.modal.saveFailed": "Could not save the event.",

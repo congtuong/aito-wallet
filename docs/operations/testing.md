@@ -64,14 +64,36 @@ print(message.get_body(preferencelist=("plain",)).get_content())
 Run it from the repo root with `PYTHONPATH=backend backend/.venv/bin/python`
 so `courtpay.config` reads the root `.env`.
 
-### 2. Loopback SMTP sink (no real recipient)
+### 2. Worker + loopback SMTP sink (no real recipient)
 
-Start a local sink on `127.0.0.1:2525`, then point the backend/worker at it:
-`SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_USE_TLS=false SMTP_USERNAME= SMTP_PASSWORD=`.
-Run the real ARQ worker (`python -m arq courtpay.tasks.worker.WorkerSettings`)
-with an isolated Redis, trigger a producer, and assert the captured message and
-`notifications.delivery_status.<channel>.status == "sent"`. This exercises the
-worker, leases and retries without touching a mailbox.
+**Start a disposable PostgreSQL and an isolated Redis first.** The ARQ worker
+is not an email-only process: the same cron also dispatches Telegram messages
+and runs recurring expenses (which create cash-outs). Overriding SMTP while
+pointing at a real database can message real chats and mutate real ledgers.
+
+```bash
+docker run --rm -d --name cp-test-db -p 5544:5432 \
+  -e POSTGRES_USER=app -e POSTGRES_PASSWORD=test -e POSTGRES_DB=courtpay_test postgres:17
+docker run --rm -d --name cp-test-redis -p 6389:6379 redis:7-alpine
+```
+
+Start a local sink on `127.0.0.1:2525` (any minimal SMTP server that writes
+messages to disk). Give **both** the API and the worker the same isolated
+environment:
+
+```bash
+DATABASE_URL=postgresql+asyncpg://app:test@127.0.0.1:5544/courtpay_test
+REDIS_HOST=127.0.0.1 REDIS_PORT=6389
+EMAIL_ENABLED=true                      # otherwise email is never queued
+SMTP_HOST=127.0.0.1 SMTP_PORT=2525 SMTP_USE_TLS=false
+SMTP_USERNAME= SMTP_PASSWORD=           # empty: no AUTH against the sink
+```
+
+Create the schema (`cd backend && uv run python scripts/setup_db.py`), start
+uvicorn and `python -m arq courtpay.tasks.worker.WorkerSettings`, trigger a
+producer, then assert the captured message and `notifications.delivery_status.<channel>.status
+== "sent"`. This exercises the worker, leases and retries without touching a
+mailbox, a chat, or a real ledger.
 
 ### 3. Real delivery to an address you control
 

@@ -78,6 +78,9 @@ export function PaginationControls({
 
   return (
     <div className={cn("flex flex-col sm:flex-row items-center justify-center gap-4 py-8", className)}>
+      {/* Phones: the numbered track needs ~420px and clips at both edges, so
+          the middle segment shows position instead of every page. One pair of
+          arrow buttons serves both layouts. */}
       <div className="flex items-center gap-2">
         <Button
           variant="outline"
@@ -90,7 +93,14 @@ export function PaginationControls({
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </Button>
 
-        <div className="flex items-center gap-2">
+        <span
+          className="min-w-[4.5rem] text-center text-sm font-medium tabular-nums text-muted-foreground sm:hidden"
+          aria-label={`Page ${currentPage} of ${totalPages}`}
+        >
+          {currentPage} / {totalPages}
+        </span>
+
+        <div className="hidden items-center gap-2 sm:flex">
           {renderPageButtons()}
         </div>
 

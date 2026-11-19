@@ -53,7 +53,7 @@ export function QuickActionOverlayDialog({
           activeAction === "none" ? "max-w-2xl" : "max-w-4xl"
         )}
       >
-        <div className="p-8 md:p-10">
+        <div className="p-5 md:p-10">
           <QuickActionHeader activeAction={activeAction} t={t} onBack={onBack} />
 
           <div ref={contentWrapperRef} className="relative overflow-hidden">

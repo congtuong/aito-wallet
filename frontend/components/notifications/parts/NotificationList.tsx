@@ -66,13 +66,13 @@ export function NotificationList({
           onClick={() => onMarkRead(notification.id, notification.tenant_id)}
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="space-y-0.5">
+            <div className="min-w-0 space-y-0.5">
               {notification.tenant_name && (
-                <p className="text-[10px] font-medium text-primary/60">
+                <p className="truncate text-[10px] font-medium text-primary/60">
                   {notification.tenant_name}
                 </p>
               )}
-              <h4 className="text-xs font-bold leading-none group-hover:text-primary transition-colors">
+              <h4 className="truncate text-xs font-bold leading-none group-hover:text-primary transition-colors">
                 {notification.title}
               </h4>
             </div>

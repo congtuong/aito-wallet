@@ -69,7 +69,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
   })
 
   return (
-    <div className={variant === 'page' ? 'flex h-full flex-col gap-6' : 'flex h-full flex-col gap-4'}>
+    <div className={variant === 'page' ? 'flex flex-col gap-6 md:h-full' : 'flex h-full flex-col gap-4'}>
       {COPILOT_ACTIONS.map((action, i) => (
         <ActionRegister key={i} action={action} />
       ))}
@@ -91,7 +91,10 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
       </div>
 
       {variant === 'page' && (
-        <div className="grid gap-3 xl:grid-cols-3">
+        // Phones: three stacked cards (or even one row of them) would eat a
+        // 360px column and collapse the composer. They move below the
+        // conversation and sit three-across from `sm`.
+        <div className="order-last grid gap-3 sm:grid-cols-3 md:order-none">
           {SUGGESTIONS.map((suggestion) => {
             const Icon = suggestion.icon
             return (
@@ -110,7 +113,7 @@ export function CopilotChat({ tenantId, memberId, variant = 'panel' }: CopilotCh
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-border/60 bg-card/95 shadow-lg">
+      <div className="h-[55dvh] min-h-[320px] overflow-hidden rounded-[24px] border border-border/60 bg-card/95 shadow-lg md:h-auto md:min-h-0 md:flex-1">
         <CopilotConversation
           instructions="You are an AI assistant managing badminton expenses. Help users track expenses, payments, and manage their badminton groups. Prioritize validating information before recording expenses, especially with new members or complex line items. When a user asks for a bank transfer QR, generate it with the dedicated tool instead of describing it manually. Reply in the user's language, in at most two sentences. Never narrate tool calls, list the steps you took, or add advice the user did not ask for."
           labels={{

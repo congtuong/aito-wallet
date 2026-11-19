@@ -192,7 +192,7 @@ export function QrModal({
                   unoptimized
                 />
               ) : (
-                <div className="w-[300px] h-[300px] flex items-center justify-center bg-muted rounded-xl">
+                <div className="flex aspect-square w-full max-w-[300px] items-center justify-center bg-muted rounded-xl">
                   <p className="text-xs text-muted-foreground">No QR</p>
                 </div>
               )}

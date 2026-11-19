@@ -63,7 +63,7 @@ export function SettleBatchList({
 
   return (
     <div className="animate-batches rounded-xl border border-border bg-card overflow-hidden">
-      <div className="flex items-center justify-between gap-3 p-4 border-b border-border">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-border">
         <div className="flex items-center gap-2">
           <Wallet className="h-4 w-4 text-primary" />
           <h3 className="text-sm font-semibold tracking-tight">
@@ -108,8 +108,8 @@ export function SettleBatchList({
                 className="hover:border-primary/40 transition-colors rounded-xl border-border bg-card"
               >
                 <CardContent className="p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
                       <div className="min-w-0">
                         <p className="text-xs text-muted-foreground leading-none mb-0.5">
                           {t("settlement.tab.from")}
@@ -119,7 +119,7 @@ export function SettleBatchList({
                             resolveMemberName(batch.from_member_id)}
                         </p>
                       </div>
-                      <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <ArrowRight className="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" />
                       <div className="min-w-0">
                         <p className="text-xs text-muted-foreground leading-none mb-0.5">
                           {t("settlement.tab.to")}
@@ -130,22 +130,22 @@ export function SettleBatchList({
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
+                    <div className="flex items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
+                      <div className="flex items-center gap-2 sm:flex-col sm:items-end sm:gap-0">
                         <Badge
                           variant="outline"
-                          className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
+                          className={`shrink-0 text-[10px] px-1.5 py-0 min-h-4 rounded-sm ${tone}`}
                         >
                           {statusLabel(batch.status, "batch", t)}
                         </Badge>
-                        <p className="font-semibold text-primary mt-1 tabular-nums">
+                        <p className="font-semibold text-primary tabular-nums sm:mt-1">
                           {batch.status === "pending"
                             ? formatVnd(batch.remaining_amount)
                             : formatVnd(batch.paid_amount)}
                         </p>
                       </div>
                       <Button
-                        className="h-9 rounded-lg"
+                        className="h-9 shrink-0 rounded-lg"
                         onClick={() => onViewBatch(batch)}
                       >
                         {t("settlement.tab.viewBatch")}

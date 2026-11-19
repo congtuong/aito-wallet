@@ -215,7 +215,7 @@ export function ExpensesView({ s }: { s: FinanceTabState }) {
                         </p>
                         <Badge
                           variant="outline"
-                          className={`h-4 rounded-sm px-1.5 py-0 text-[10px] ${tone}`}
+                          className={`min-h-4 rounded-sm px-1.5 py-0 text-[10px] ${tone}`}
                         >
                           {statusLabel(expense?.status, "cashout", t)}
                         </Badge>
@@ -348,7 +348,7 @@ export function PaymentsView({ s }: { s: FinanceTabState }) {
                       </p>
                       <Badge
                         variant="outline"
-                        className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}
+                        className={`text-[10px] px-1.5 py-0 min-h-4 rounded-sm ${tone}`}
                       >
                         {statusLabel(payment?.status, "payment", t)}
                       </Badge>
@@ -458,7 +458,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
           return (
             <Card key={transfer?.id} className="hover:border-primary/40 transition-colors rounded-xl border-border overflow-hidden">
               <CardContent className="p-0">
-                <div className="flex items-center justify-between p-4 gap-4">
+                <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${color.split(" ")[0]}`}>
                       <ArrowRightLeft className={`h-4 w-4 ${color.split(" ")[1]}`} />
@@ -471,11 +471,11 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                         {members.find((m) => m.id === transfer?.to_member_id)?.name ||
                           t("finance.someone")}
                       </p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 rounded-sm ${tone}`}>
+                      <div className="mt-0.5 flex min-w-0 items-center gap-2">
+                        <Badge variant="outline" className={`shrink-0 text-[10px] px-1.5 py-0 min-h-4 rounded-sm ${tone}`}>
                           {statusLabel(transfer?.status, "transfer", t)}
                         </Badge>
-                        <p className="text-xs text-muted-foreground truncate max-w-[160px]">
+                        <p className="min-w-0 truncate text-xs text-muted-foreground">
                           {transfer?.description ||
                             t("finance.transfer.defaultDescription")}
                         </p>
@@ -489,7 +489,7 @@ export function TransfersView({ s }: { s: FinanceTabState }) {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
                     <p className={`font-semibold ${color.split(" ")[1]}`}>
                       {formatVnd(transfer?.amount || 0)}
                     </p>
@@ -611,7 +611,48 @@ export function HistoryView({ s }: { s: FinanceTabState }) {
       <Card className="rounded-xl border border-border overflow-hidden bg-card">
         <CardContent className="p-0">
           <div className="max-h-[60vh] overflow-y-auto custom-scrollbar animate-page-in">
-            <div className="overflow-x-auto">
+            {/* Phones: four columns cannot hold a label, an entity, a member
+                and a timestamp in 288px, so each audit row becomes a card. */}
+            <ul className="divide-y divide-border/40 md:hidden">
+              {(activities.items || []).map((activity) => (
+                <li
+                  key={activity?.id}
+                  className="flex items-start justify-between gap-3 px-4 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <Badge variant="outline" className="max-w-full rounded-md capitalize">
+                      <span className="min-w-0 truncate">
+                        {statusLabel(activity?.action, "activity", t)}
+                      </span>
+                    </Badge>
+                    <p className="mt-1 truncate text-xs font-medium capitalize text-foreground">
+                      {activityEntityLabel(activity?.entity_type, t)}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {activity?.member_name || activity?.member_id || t("finance.audit.system")}
+                    </p>
+                  </div>
+                  <time
+                    className="shrink-0 text-right text-[11px] leading-tight tabular-nums text-muted-foreground"
+                    dateTime={activity?.created_at}
+                  >
+                    {activity?.created_at
+                      ? new Date(activity.created_at).toLocaleString(intlLocale)
+                      : "-"}
+                  </time>
+                </li>
+              ))}
+              {(!activities.items || activities.items.length === 0) && (
+                <li className="px-4 py-12">
+                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <ClipboardList className="h-7 w-7" />
+                    <p className="text-sm">{t("finance.empty.audit")}</p>
+                  </div>
+                </li>
+              )}
+            </ul>
+
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm text-left">
                 <thead className="text-xs font-medium text-muted-foreground bg-muted sticky top-0 z-10">
                   <tr>

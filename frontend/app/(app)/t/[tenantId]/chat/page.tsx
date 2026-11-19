@@ -45,9 +45,12 @@ export default function ChatPage({
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <Card className="min-h-[720px] border-border/70 bg-card/80 shadow-xl">
+        <Card className="min-h-[70dvh] border-border/70 bg-card/80 shadow-xl xl:min-h-[720px]">
           <CardContent className="h-full p-6">
-            <div className="h-[660px]">
+            {/* Phones scroll the page: the chat owns a fixed 55dvh column and
+                the suggestion cards follow it. From `md` the card owns the
+                height and the inner conversation takes the remainder. */}
+            <div className="h-auto md:h-[640px] xl:h-[660px]">
               <CopilotChat tenantId={tenantId} variant="page" />
             </div>
           </CardContent>
@@ -60,7 +63,7 @@ export default function ChatPage({
               {t("copilot.chat.conversations")}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-0 h-[600px]">
+          <CardContent className="p-0 h-[420px] xl:h-[600px]">
             <CopilotSessionManager tenantId={tenantId} />
           </CardContent>
         </Card>

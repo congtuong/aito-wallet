@@ -34,7 +34,10 @@ export function ArchiveMemberTable({
   const intlLocale = toIntlLocale(locale);
 
   return (
-    <Table>
+    // Four columns (name, archived at, reason, restore) need ~560px; below
+    // that the panel scrolls the table rather than crushing the date column.
+    <div className="w-full overflow-x-auto">
+      <Table className="min-w-[34rem]">
       <TableHeader className="bg-muted sticky top-0 z-10">
         <TableRow className="border-none">
           <TableHead className="px-4 py-2 text-xs font-medium text-muted-foreground">
@@ -79,6 +82,7 @@ export function ArchiveMemberTable({
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+      </Table>
+    </div>
   );
 }

@@ -53,7 +53,7 @@ export function CashOutLineItemsCard({
                 <Badge
                   key={pid}
                   variant="secondary"
-                  className="text-[10px] h-4 px-1.5 rounded-sm font-normal"
+                  className="text-[10px] min-h-4 px-1.5 rounded-sm font-normal"
                 >
                   {getMemberName(pid)}
                 </Badge>

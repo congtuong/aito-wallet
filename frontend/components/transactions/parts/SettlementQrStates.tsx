@@ -106,7 +106,7 @@ export function SettlementQrBankMissingState({
       <p className="text-3xl font-black text-primary">
         {amountLabel}
       </p>
-      <div className="flex h-[300px] w-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-muted-foreground/30 bg-muted px-6 text-center">
+      <div className="flex aspect-square w-full max-w-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-muted-foreground/30 bg-muted px-6 text-center">
         <p className="text-sm font-semibold text-foreground">
           {notConfiguredLabel}
         </p>

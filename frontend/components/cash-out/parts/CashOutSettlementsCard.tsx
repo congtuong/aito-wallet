@@ -79,25 +79,25 @@ export function CashOutSettlementsCard({
                 key={transfer.id}
                 className="rounded-lg border border-border bg-card p-3 hover:bg-muted/30 transition-colors"
               >
-                <div className="flex items-start justify-between mb-2">
-                  <div className="text-xs">
-                    <span className="font-medium text-primary">
+                <div className="mb-2 flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1 text-xs">
+                    <span className="min-w-0 truncate font-medium text-primary">
                       {getMemberName(transfer.from_member_id)}
                     </span>
-                    <span className="mx-1 text-muted-foreground">→</span>
-                    <span className="font-medium text-foreground">
+                    <span className="shrink-0 text-muted-foreground">→</span>
+                    <span className="min-w-0 truncate font-medium text-foreground">
                       {getMemberName(transfer.to_member_id)}
                     </span>
                   </div>
                   <Badge
                     variant="outline"
-                    className={`text-[10px] h-4 py-0 rounded-sm ${getCashOutTransferStatusColor(transfer.status)}`}
+                    className={`shrink-0 text-[10px] min-h-4 py-0 rounded-sm ${getCashOutTransferStatusColor(transfer.status)}`}
                   >
                     {t(`finance.status.transfer.${transfer.status}`)}
                   </Badge>
                 </div>
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <div>
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0">
                     <span className="font-semibold text-foreground">
                       {formatVnd(transfer.remaining_amount)}
                     </span>
@@ -126,7 +126,7 @@ export function CashOutSettlementsCard({
                     </Button>
                   ) : transfer.status === "progressing" &&
                     currentTenantMemberId === transfer.to_member_id ? (
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
                       <Button
                         size="sm"
                         className="h-8 rounded-md"

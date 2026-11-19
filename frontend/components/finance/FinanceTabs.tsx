@@ -50,8 +50,18 @@ export function FinanceTabs({ activeTab, tabs, onTabChange }: Props) {
 
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [activeTab, reduced, tabs.length]);
+    // A locale switch swaps every label (same count, different widths) and a
+    // web font swap reflows the track, so neither is covered by a resize
+    // event or by `tabs.length`. jsdom has no ResizeObserver (and no layout),
+    // so the observer is optional.
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(button);
+    return () => {
+      window.removeEventListener("resize", place);
+      observer?.disconnect();
+    };
+  }, [activeTab, reduced, tabs]);
 
   return (
     <div>

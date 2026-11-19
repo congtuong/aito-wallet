@@ -27,7 +27,7 @@ export function BalanceBadge({ balance, remainingDebt, credit }: BalanceBadgePro
   }
 
   return (
-    <Badge className={getColor()} variant="secondary">
+    <Badge className={`shrink-0 tabular-nums ${getColor()}`} variant="secondary">
       {getLabel()}
     </Badge>
   )

@@ -64,7 +64,7 @@ export function RecurringTabItemCard({
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <Badge
                   variant="outline"
-                  className="capitalize rounded-md text-[10px] px-1.5 py-0 h-4"
+                  className="capitalize rounded-md text-[10px] px-1.5 py-0 min-h-4"
                 >
                   {item.category}
                 </Badge>
@@ -80,7 +80,7 @@ export function RecurringTabItemCard({
             </p>
             <Badge
               variant={item.is_active ? "default" : "secondary"}
-              className="rounded-md text-[10px] px-1.5 py-0 h-4"
+              className="rounded-md text-[10px] px-1.5 py-0 min-h-4"
             >
               {item.is_active
                 ? t("recurring.status.active")
@@ -88,15 +88,15 @@ export function RecurringTabItemCard({
             </Badge>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2">
-          <p className="text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2">
+          <p className="min-w-0 text-xs text-muted-foreground">
             {item.next_run
               ? t("recurring.nextRun", {
                   date: new Date(item.next_run).toLocaleDateString(intlLocale),
                 })
               : t("recurring.noNextRun")}
           </p>
-          <div className="flex items-center gap-1">
+          <div className="ml-auto flex flex-wrap items-center gap-1">
             <Button
               variant="ghost"
               size="sm"

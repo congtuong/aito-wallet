@@ -78,7 +78,7 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
     if (!batchId) return;
     setIsConfirming(true);
     try {
-      await settlementApi.confirm(tenantId, batchId, amount);
+      await settlementApi.confirm(tenantId, batchId, amount, notification.id);
       toast.success(t('notifications.toast.actionSuccess', { label: t('notifications.actions.settlement.confirmPayment') }));
       onActionComplete(notification.id);
     } catch {

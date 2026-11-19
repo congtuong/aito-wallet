@@ -309,6 +309,7 @@ async def confirm_settlement(
     data: SettlementConfirmRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db),
+    notification_id: uuid.UUID | None = None,
 ):
     """Manual confirm settlement (creditor, or an admin)."""
     service = SettlementService(db, queue=ArqQueue())
@@ -323,7 +324,10 @@ async def confirm_settlement(
     # order, and refusing an amount above what is still owed.
     try:
         updated = await service.confirm_receipt(
-            current_member, batch_id=batch_id, amount=data.paid_amount
+            current_member,
+            batch_id=batch_id,
+            amount=data.paid_amount,
+            notification_id=notification_id,
         )
         return _batch_to_response(updated)
     except PermissionDenied as e:

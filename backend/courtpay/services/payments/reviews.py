@@ -163,6 +163,7 @@ class PaymentReviewsMixin:
         tenant_id: uuid.UUID,
         transfer_id: uuid.UUID,
         approver_id: uuid.UUID,
+        notification_id: uuid.UUID | None = None,
     ) -> Transfer:
         """Confirm one payment through the shared settlement engine.
 
@@ -176,7 +177,12 @@ class PaymentReviewsMixin:
 
         from courtpay.services.settlements.port import confirm_receipt
 
-        transfer = await confirm_receipt(self.db, approver, transfer_id=transfer_id)
+        transfer = await confirm_receipt(
+            self.db,
+            approver,
+            transfer_id=transfer_id,
+            notification_id=notification_id,
+        )
         await self._recalculate_transfer_members(transfer)
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
@@ -187,8 +193,11 @@ class PaymentReviewsMixin:
         tenant_id: uuid.UUID,
         transfer_id: uuid.UUID,
         rejecter_id: uuid.UUID,
+        notification_id: uuid.UUID | None = None,
     ) -> Transfer:
-        return await self.reject(tenant_id, transfer_id, rejecter_id)
+        return await self.reject(
+            tenant_id, transfer_id, rejecter_id, notification_id=notification_id
+        )
 
     async def _load_approvable_transfer(
         self,
@@ -254,6 +263,7 @@ class PaymentReviewsMixin:
         tenant_id: uuid.UUID,
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
+        notification_id: uuid.UUID | None = None,
     ) -> Transfer:
         meta = await self.transfer_repo.get_by_id(payment_id)
         if not meta or meta.tenant_id != tenant_id:
@@ -274,6 +284,19 @@ class PaymentReviewsMixin:
         )
         assert_can_reject_transfer(transfer, verifier, verifier_member_id)
 
+        from courtpay.services.notifications.actions.store import (
+            guard_notification_action,
+        )
+
+        if notification_id is not None:
+            await guard_notification_action(
+                self.db,
+                notification_id=notification_id,
+                member_id=verifier_member_id,
+                target_type="transfer",
+                target_id=transfer.id,
+            )
+
         # Refusing a payment *claim* is not the same as voiding the money.
         # A top-up request the receiver declines is gone for good; a debt the
         # payer claims to have paid is still owed when the receiver says the
@@ -293,6 +316,9 @@ class PaymentReviewsMixin:
             "payment",
             transfer.id,
         )
+        from courtpay.services.notifications.actions.store import settle_for_member
+
+        await settle_for_member(self.db, verifier_member_id, "transfer", transfer.id)
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
         return transfer

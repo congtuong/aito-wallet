@@ -143,7 +143,7 @@ describe('SettlementConfirmAction', () => {
       fireEvent.click(screen.getByText('Confirm Payment'));
     });
     await waitFor(() => {
-      expect(mockSettlementConfirm).toHaveBeenCalledWith('tenant-1', 'batch-123', 50000);
+      expect(mockSettlementConfirm).toHaveBeenCalledWith('tenant-1', 'batch-123', 50000, 'notif-2');
       expect(onComplete).toHaveBeenCalledWith('notif-2');
     });
   });

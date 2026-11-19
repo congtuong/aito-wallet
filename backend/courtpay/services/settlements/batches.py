@@ -490,6 +490,7 @@ class SettlementBatchesMixin:
         transfer_id: uuid.UUID | None = None,
         batch_id: uuid.UUID | None = None,
         amount: int | None = None,
+        notification_id: uuid.UUID | None = None,
     ) -> SettlementBatch | Transfer:
         """Record money that arrived — exactly one scope, one authorisation rule.
 
@@ -501,11 +502,17 @@ class SettlementBatchesMixin:
         if (transfer_id is None) == (batch_id is None):
             raise ValueError("Exactly one of transfer_id / batch_id is required")
         if transfer_id is not None:
-            return await self._confirm_transfer_scope(actor, transfer_id, amount)
-        return await self._confirm_batch_scope(actor, batch_id, amount)
+            return await self._confirm_transfer_scope(
+                actor, transfer_id, amount, notification_id
+            )
+        return await self._confirm_batch_scope(actor, batch_id, amount, notification_id)
 
     async def _confirm_transfer_scope(
-        self, actor: TenantMember, transfer_id: uuid.UUID, amount: int | None
+        self,
+        actor: TenantMember,
+        transfer_id: uuid.UUID,
+        amount: int | None,
+        notification_id: uuid.UUID | None = None,
     ) -> Transfer:
         pair = (
             await self.session.execute(
@@ -525,7 +532,24 @@ class SettlementBatchesMixin:
             raise ValueError("Payment not found")
         assert actor.archived_at is None, "Member is archived"
         assert_can_confirm_transfer(transfer, actor, actor.id)
+        from courtpay.services.notifications.actions.store import (
+            guard_notification_action,
+            revoke_for_target,
+            settle_for_member,
+        )
+
+        if notification_id is not None:
+            # An inbox card confirms once; the settlement page keeps working.
+            await guard_notification_action(
+                self.session,
+                notification_id=notification_id,
+                member_id=actor.id,
+                target_type="transfer",
+                target_id=transfer.id,
+            )
         if transfer.status == "completed":
+            # A repeated confirm is still a handled decision for the inbox.
+            await settle_for_member(self.session, actor.id, "transfer", transfer.id)
             return transfer
         if transfer.status != "progressing":
             raise ValueError(f"Cannot approve transfer with status: {transfer.status}")
@@ -550,16 +574,36 @@ class SettlementBatchesMixin:
         await self.reconcile_pending_batch(
             transfer.tenant_id, transfer.from_member_id, transfer.to_member_id
         )
+        # Whichever entry point confirmed it, the inbox must show it handled.
+        await settle_for_member(self.session, actor.id, "transfer", transfer.id)
+        await revoke_for_target(self.session, "transfer", transfer.id)
         return transfer
 
     async def _confirm_batch_scope(
-        self, actor: TenantMember, batch_id: uuid.UUID, amount: int | None
+        self,
+        actor: TenantMember,
+        batch_id: uuid.UUID,
+        amount: int | None,
+        notification_id: uuid.UUID | None = None,
     ) -> SettlementBatch:
         batch = await self._get_pending_batch(batch_id)
         if batch.tenant_id != actor.tenant_id:
             raise ValueError("Settlement not found")
         assert actor.archived_at is None, "Member is archived"
         assert_can_confirm_batch(batch, actor, actor.id)
+
+        from courtpay.services.notifications.actions.store import (
+            guard_notification_action,
+        )
+
+        if notification_id is not None:
+            await guard_notification_action(
+                self.session,
+                notification_id=notification_id,
+                member_id=actor.id,
+                target_type="settlement",
+                target_id=batch.id,
+            )
 
         outstanding = sum(
             transfer.remaining_amount
@@ -580,6 +624,14 @@ class SettlementBatchesMixin:
             batch.id,
             {"amount": paid},
         )
+        from courtpay.services.notifications.actions.store import (
+            revoke_for_target,
+            settle_for_member,
+        )
+
+        await settle_for_member(self.session, actor.id, "settlement", batch.id)
+        if updated.status != "pending":
+            await revoke_for_target(self.session, "settlement", batch.id)
         return updated
 
     async def _get_pending_batch(self, batch_id: uuid.UUID) -> SettlementBatch:

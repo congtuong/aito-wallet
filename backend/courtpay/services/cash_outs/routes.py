@@ -266,13 +266,19 @@ async def approve_cash_out(
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
+    notification_id: uuid.UUID | None = None,
 ):
     """Approve a pending cash out as one of its participants."""
     service = _service(session, with_queue=True)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
-        updated = await service.cast_vote(cash_out_id, current_member.id, "approve")
+        updated = await service.cast_vote(
+            cash_out_id,
+            current_member.id,
+            "approve",
+            notification_id=notification_id,
+        )
         return CashOutResponse.model_validate(updated)
     except ValueError as e:
         detail = str(e)
@@ -288,13 +294,19 @@ async def reject_cash_out(
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     session: AsyncSession = Depends(get_db),
+    notification_id: uuid.UUID | None = None,
 ):
     """Reject a pending cash out as one of its participants."""
     service = _service(session, with_queue=True)
     try:
         cash_out = await service.get(cash_out_id)
         _ensure_cash_out_in_tenant(cash_out, tenant_id)
-        updated = await service.cast_vote(cash_out_id, current_member.id, "reject")
+        updated = await service.cast_vote(
+            cash_out_id,
+            current_member.id,
+            "reject",
+            notification_id=notification_id,
+        )
         return CashOutResponse.model_validate(updated)
     except ValueError as e:
         detail = str(e)

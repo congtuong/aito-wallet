@@ -19,6 +19,7 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.models.user import User
 from courtpay.schemas.notification import NotificationResponse
 from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
+from courtpay.services.notifications.actions import store as action_store
 from courtpay.services.notifications.outbox import NotificationOutbox
 from courtpay.services.notifications.service import NotificationService
 from courtpay.shared.dependencies import (
@@ -62,9 +63,20 @@ async def list_global_notifications(
         page_size=params.page_size,
     )
     items: list[NotificationResponse] = []
+    visible = await action_store.visible_metadata(
+        service.session, [notification for notification, _ in rows]
+    )
     for notification, tenant_name in rows:
         notification.tenant_name = tenant_name
-        items.append(NotificationResponse.model_validate(notification))
+        items.append(
+            NotificationResponse.model_validate(notification).model_copy(
+                update={
+                    "notif_metadata": visible.get(
+                        notification.id, notification.notif_metadata
+                    )
+                }
+            )
+        )
     return PaginatedResponse.create(
         items=items, total=total, page=params.page, page_size=params.page_size
     )
@@ -127,15 +139,25 @@ async def list_unread_notifications(
     service: NotificationService = Depends(_service),
 ):
     """List notifications for the current member."""
-    items, total = await service.list_for_member(
+    notifications, total = await service.list_for_member(
         current_member.id,
         tenant_id,
         unread_only=unread_only,
         page=params.page,
         page_size=params.page_size,
     )
+    visible = await action_store.visible_metadata(service.session, notifications)
     return PaginatedResponse.create(
-        items=[NotificationResponse.model_validate(n) for n in items],
+        items=[
+            NotificationResponse.model_validate(notification).model_copy(
+                update={
+                    "notif_metadata": visible.get(
+                        notification.id, notification.notif_metadata
+                    )
+                }
+            )
+            for notification in notifications
+        ],
         total=total,
         page=params.page,
         page_size=params.page_size,

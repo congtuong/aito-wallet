@@ -50,11 +50,22 @@ export const settlementApi = {
     return request(`/api/tenants/${tenantId}/settlements/${batchId}?${params.toString()}`)
   },
 
-  confirm(tenantId: string, batchId: string, paidAmount: number): Promise<SettlementBatchResponse> {
-    return request(`/api/tenants/${tenantId}/settlements/${batchId}/confirm`, {
-      method: 'POST',
-      body: JSON.stringify({ paid_amount: paidAmount }),
-    })
+  confirm(
+    tenantId: string,
+    batchId: string,
+    paidAmount: number,
+    notificationId?: string,
+  ): Promise<SettlementBatchResponse> {
+    const query = notificationId
+      ? `?notification_id=${encodeURIComponent(notificationId)}`
+      : ''
+    return request(
+      `/api/tenants/${tenantId}/settlements/${batchId}/confirm${query}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ paid_amount: paidAmount }),
+      },
+    )
   },
 
   simplified(tenantId: string): Promise<NetDebtPair[]> {

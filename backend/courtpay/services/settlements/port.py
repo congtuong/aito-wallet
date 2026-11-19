@@ -80,11 +80,16 @@ async def confirm_receipt(
     transfer_id=None,
     batch_id=None,
     amount=None,
+    notification_id=None,
 ):
     """Confirm money received through the settlement engine (see confirm_receipt)."""
     service = new_settlement_service(session)
     return await service.confirm_receipt(
-        actor, transfer_id=transfer_id, batch_id=batch_id, amount=amount
+        actor,
+        transfer_id=transfer_id,
+        batch_id=batch_id,
+        amount=amount,
+        notification_id=notification_id,
     )
 
 

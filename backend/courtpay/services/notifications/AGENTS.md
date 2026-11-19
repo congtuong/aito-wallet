@@ -19,9 +19,21 @@ These are runtime contracts, not style notes. Domain rules live in
   the backoff/dead-letter schedule.
 - Never put a token in `notif_metadata` — the read API returns it verbatim.
   Tokens are minted into `notification_action_tokens`.
+- **Settle on every decision.** After a link or an in-app decision, call
+  `store.settle_for_member` in the same transaction: the recipient's
+  notification is read, its `actions` are dropped and `action_taken` is
+  stamped. A terminal target calls `revoke_for_target`, which drops buttons
+  for every recipient. The list endpoints filter `actions` against live token
+  rows and tag each URL with `notification_id`.
+- **A card decides once.** In-app decision routes accept `notification_id`
+  and their service calls `store.guard_notification_action` after the target
+  lock. It locks the notification row, refuses a card whose `action_taken` is
+  set (or whose links are all spent), and stamps the claim. Requests without
+  `notification_id` come from the domain pages and remain deliberate edits.
 
 ## Tests
 
 Outbox channel entries, dispatcher failure paths, worker sent/retry/
-dead-letter, and one-shot action links: `backend/tests/test_notification_*.py`,
-`test_action_tokens.py`.
+dead-letter, one-shot action links, and inbox settle state:
+`backend/tests/test_notification_*.py`, `test_action_tokens.py`,
+`test_notification_action_state.py`.

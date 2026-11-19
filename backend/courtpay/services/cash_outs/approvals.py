@@ -49,6 +49,7 @@ class CashOutApprovalMixin:
         cash_out_id: uuid.UUID,
         member_id: uuid.UUID,
         decision: str,
+        notification_id: uuid.UUID | None = None,
     ) -> CashOut:
         """Record one participant's decision, closing/cancelling on majority."""
         if decision not in DECISIONS:
@@ -64,6 +65,22 @@ class CashOutApprovalMixin:
             )
         if member_id not in set(cash_out.voter_ids):
             raise ValueError("Only participants of this cash out can vote")
+
+        from courtpay.services.notifications.actions.store import (
+            guard_notification_action,
+            settle_for_member,
+        )
+
+        if notification_id is not None:
+            # An inbox card decides once; the cash-out page (no id) may still
+            # change a deliberate vote.
+            await guard_notification_action(
+                self.session,
+                notification_id=notification_id,
+                member_id=member_id,
+                target_type="cash_out",
+                target_id=cash_out.id,
+            )
 
         approval = next(
             (row for row in cash_out.approvals if row.member_id == member_id),
@@ -98,6 +115,9 @@ class CashOutApprovalMixin:
                 {"approvals": cash_out.approvals_count},
             )
 
+        # The vote is recorded through the app, not a link: the inbox must
+        # still know the decision was made, or it keeps offering it.
+        await settle_for_member(self.session, member_id, "cash_out", cash_out.id)
         return await self._get_with_details(cash_out_id)
 
     async def close(

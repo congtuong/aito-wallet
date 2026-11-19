@@ -233,12 +233,14 @@ async def execute(session: AsyncSession, token: str) -> dict:
     executor = _EXECUTORS.get((row.target_type, row.action))
     if executor is None:
         raise ActionInvalid("action_token_invalid", "Unknown action")
+    # Spend the token first: the decision's own service settles the member's
+    # remaining links, and it must not revoke the row that is being executed.
+    row.used_at = now_naive_utc()
     result = await executor(session, actor, row)
 
-    row.used_at = now_naive_utc()
     from courtpay.services.notifications.actions import store
 
-    await store.revoke_for_member_target(
+    await store.settle_for_member(
         session, row.member_id, row.target_type, row.target_id
     )
     if result["target_status"] in _TERMINAL:

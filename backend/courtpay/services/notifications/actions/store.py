@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import uuid
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -157,6 +158,137 @@ async def revoke_for_member_target(
     await session.flush()
 
 
+def _drop_actions(notification: Notification) -> None:
+    """Remove the decision buttons from one notification.
+
+    The metadata column is JSONB: an in-place edit is invisible to the unit
+    of work, so the replacement is a new dict.
+    """
+    metadata = notification.notif_metadata
+    if not metadata or "actions" not in metadata:
+        return
+    remainder = {key: value for key, value in metadata.items() if key != "actions"}
+    notification.notif_metadata = remainder or None
+
+
+async def _notifications_for_token_query(
+    session: AsyncSession, stmt
+) -> list[Notification]:
+    """The notifications linked by every token row the query selects."""
+    notification_ids = set((await session.execute(stmt)).scalars().all())
+    if not notification_ids:
+        return []
+    return list(
+        (
+            await session.execute(
+                select(Notification).where(Notification.id.in_(notification_ids))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def _mark_action_taken(notification: Notification) -> None:
+    """Record the decision on the notification itself.
+
+    The marker outlives the token rows (which are deleted after 30 days), so a
+    replayed request from a cached inbox card is refused even then.
+    """
+    metadata = {
+        key: value
+        for key, value in (notification.notif_metadata or {}).items()
+        if key != "actions"
+    }
+    metadata["action_taken"] = now_naive_utc().isoformat()
+    notification.notif_metadata = metadata
+
+
+async def guard_notification_action(
+    session: AsyncSession,
+    *,
+    notification_id: uuid.UUID,
+    member_id: uuid.UUID,
+    target_type: str,
+    target_id: uuid.UUID,
+) -> None:
+    """Claim the one decision an inbox card may make.
+
+    The card's URL carries its notification id. The caller runs this once the
+    target lock is held, so the claim and the decision commit together: two
+    clicks — same button or the opposite one — cannot both reach the service.
+    A deliberate vote from the cash-out/settlement page does not carry the id
+    and keeps working.
+    """
+    notification = await session.get(
+        Notification, notification_id, with_for_update=True
+    )
+    if notification is None or notification.member_id != member_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="notification_not_found"
+        )
+    expected = target_for(notification.type, notification.notif_metadata)
+    if expected != (target_type, target_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="notification_not_found"
+        )
+    if (notification.notif_metadata or {}).get("action_taken"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="notification_action_taken"
+        )
+    # Rows from before the marker existed: a spent or revoked set means the
+    # decision was taken (link or an earlier app press) even without markers.
+    rows = (
+        await session.execute(
+            select(
+                NotificationActionToken.used_at,
+                NotificationActionToken.revoked_at,
+            ).where(
+                NotificationActionToken.notification_id == notification_id,
+                NotificationActionToken.member_id == member_id,
+                NotificationActionToken.target_type == target_type,
+                NotificationActionToken.target_id == target_id,
+            )
+        )
+    ).all()
+    if rows and all(
+        used_at is not None or revoked_at is not None for used_at, revoked_at in rows
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="notification_action_taken"
+        )
+    _mark_action_taken(notification)
+    await session.flush()
+
+
+async def settle_for_member(
+    session: AsyncSession,
+    member_id: uuid.UUID,
+    target_type: str,
+    target_id: uuid.UUID,
+) -> None:
+    """The member decided: their notification is read and no longer actionable.
+
+    Called after *every* decision — the link path and the authenticated app
+    path — so the inbox shows the same state whichever button was pressed.
+    """
+    notifications = await _notifications_for_token_query(
+        session,
+        select(NotificationActionToken.notification_id).where(
+            NotificationActionToken.member_id == member_id,
+            NotificationActionToken.target_type == target_type,
+            NotificationActionToken.target_id == target_id,
+        ),
+    )
+    await revoke_for_member_target(session, member_id, target_type, target_id)
+    for notification in notifications:
+        if notification.member_id != member_id:
+            continue
+        notification.is_read = True
+        _mark_action_taken(notification)
+    await session.flush()
+
+
 async def revoke_for_target(
     session: AsyncSession,
     target_type: str,
@@ -165,6 +297,13 @@ async def revoke_for_target(
     only_unused: bool = True,
 ) -> None:
     """The target reached a terminal state: every link for it is dead."""
+    notifications = await _notifications_for_token_query(
+        session,
+        select(NotificationActionToken.notification_id).where(
+            NotificationActionToken.target_type == target_type,
+            NotificationActionToken.target_id == target_id,
+        ),
+    )
     stmt = select(NotificationActionToken).where(
         NotificationActionToken.target_type == target_type,
         NotificationActionToken.target_id == target_id,
@@ -177,7 +316,87 @@ async def revoke_for_target(
     rows = (await session.execute(stmt)).scalars()
     for row in rows:
         row.revoked_at = now_naive_utc()
+    # A closed target cannot be decided from the inbox either. Only the
+    # buttons go: a member who never read the message still has to see it.
+    for notification in notifications:
+        _drop_actions(notification)
     await session.flush()
+
+
+async def _live_action_ids(
+    session: AsyncSession, notification_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, set[str]] | None:
+    """Action ids whose token is still spendable, per notification.
+
+    ``None`` means the token layer is off, so the caller must not filter:
+    in-app buttons work off the authenticated endpoints and stay valid there.
+    """
+    if not tokens.configured():
+        return None
+    rows = await session.execute(
+        select(
+            NotificationActionToken.notification_id,
+            NotificationActionToken.action,
+        ).where(
+            NotificationActionToken.notification_id.in_(notification_ids),
+            NotificationActionToken.used_at.is_(None),
+            NotificationActionToken.revoked_at.is_(None),
+        )
+    )
+    live: dict[uuid.UUID, set[str]] = {}
+    for notification_id, action in rows.all():
+        live.setdefault(notification_id, set()).add(action)
+    return live
+
+
+def _card_action(action: dict, notification_id: uuid.UUID) -> dict:
+    """The same button, tagged so the write can be tied to this card."""
+    url = str(action.get("url") or "")
+    joiner = "&" if "?" in url else "?"
+    return {**action, "url": f"{url}{joiner}notification_id={notification_id}"}
+
+
+async def visible_metadata(
+    session: AsyncSession, notifications: list[Notification]
+) -> dict[uuid.UUID, dict | None]:
+    """Each notification's metadata as the inbox may render it.
+
+    Dead action buttons are removed (read-side mirror of
+    :func:`settle_for_member`), and live ones carry their notification id so
+    an in-app press can claim the one decision the card carries.
+    """
+    candidate_ids = {
+        notification.id
+        for notification in notifications
+        if (notification.notif_metadata or {}).get("actions")
+        and notification.type in ACTION_SPECS
+    }
+    if not candidate_ids:
+        return {
+            notification.id: notification.notif_metadata
+            for notification in notifications
+        }
+    live = await _live_action_ids(session, list(candidate_ids))
+    visible: dict[uuid.UUID, dict | None] = {}
+    for notification in notifications:
+        metadata = notification.notif_metadata
+        if notification.id not in candidate_ids:
+            visible[notification.id] = metadata
+            continue
+        allowed = None if live is None else live.get(notification.id, set())
+        kept = [
+            _card_action(action, notification.id)
+            for action in (metadata or {}).get("actions", ())
+            if isinstance(action, dict)
+            and (allowed is None or action.get("id") in allowed)
+        ]
+        if kept:
+            visible[notification.id] = {**metadata, "actions": kept}
+        else:
+            visible[notification.id] = {
+                key: value for key, value in metadata.items() if key != "actions"
+            } or None
+    return visible
 
 
 async def cleanup_expired(session: AsyncSession) -> int:

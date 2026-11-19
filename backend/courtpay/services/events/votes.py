@@ -14,12 +14,22 @@ from courtpay.models.tenant_member import TenantMember
 from courtpay.shared.time import now_utc
 
 
+async def _settle_rsvp_notification(
+    db: AsyncSession, member_id: uuid.UUID, event_id: uuid.UUID
+) -> None:
+    """The member answered: their RSVP links are spent and the card is read."""
+    from courtpay.services.notifications.actions.store import settle_for_member
+
+    await settle_for_member(db, member_id, "event", event_id)
+
+
 async def cast_vote(
     db: AsyncSession,
     *,
     event_id: uuid.UUID,
     voter_member: TenantMember,
     vote_kind: Literal["yes", "no"] = "yes",
+    notification_id: uuid.UUID | None = None,
 ) -> EventVote:
     """Insert a vote row; idempotent on duplicate (event_id, voter_member_id).
 
@@ -40,6 +50,19 @@ async def cast_vote(
             status_code=status.HTTP_409_CONFLICT, detail="Voting closed"
         )
 
+    if notification_id is not None:
+        from courtpay.services.notifications.actions.store import (
+            guard_notification_action,
+        )
+
+        await guard_notification_action(
+            db,
+            notification_id=notification_id,
+            member_id=voter_member.id,
+            target_type="event",
+            target_id=event_id,
+        )
+
     existing_stmt = select(EventVote).where(
         EventVote.event_id == event_id,
         EventVote.voter_member_id == voter_member.id,
@@ -50,6 +73,7 @@ async def cast_vote(
         existing.voted_at = now_utc()
         await db.flush()
         await db.refresh(existing)
+        await _settle_rsvp_notification(db, voter_member.id, event_id)
         return existing
 
     vote = EventVote(
@@ -62,6 +86,7 @@ async def cast_vote(
     db.add(vote)
     await db.flush()
     await db.refresh(vote)
+    await _settle_rsvp_notification(db, voter_member.id, event_id)
     return vote
 
 

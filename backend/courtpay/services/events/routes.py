@@ -171,12 +171,14 @@ async def cast_vote(
     payload: EventVoteRequest = EventVoteRequest(),
     member: Annotated[TenantMember, Depends(get_verified_tenant_member)] = ...,
     db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    notification_id: uuid.UUID | None = None,
 ) -> dict:
     vote = await votes.cast_vote(
         db,
         event_id=event_id,
         voter_member=member,
         vote_kind=payload.vote_kind,
+        notification_id=notification_id,
     )
     return EventVoteResponse.model_validate(vote).model_dump(mode="json")
 

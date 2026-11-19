@@ -182,11 +182,12 @@ async def approve_payment_review(
     payment_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
+    notification_id: uuid.UUID | None = None,
 ):
     """Receiver approves the payment review."""
     try:
         transfer = await service.approve_payment(
-            tenant_id, payment_id, current_member.id
+            tenant_id, payment_id, current_member.id, notification_id=notification_id
         )
         return PaymentResponse.model_validate(transfer)
     except ValueError as e:
@@ -199,11 +200,12 @@ async def reject_payment_review(
     payment_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
+    notification_id: uuid.UUID | None = None,
 ):
     """Receiver rejects the payment review."""
     try:
         transfer = await service.reject_payment(
-            tenant_id, payment_id, current_member.id
+            tenant_id, payment_id, current_member.id, notification_id=notification_id
         )
         return PaymentResponse.model_validate(transfer)
     except ValueError as e:

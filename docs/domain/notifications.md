@@ -36,6 +36,21 @@ The producer may report per-channel counts (`notified`, `in_app`, `telegram`,
 - Tokens: HMAC over the row, never stored; TTL 30 days; one use; a changed
   target digest refuses as `action_superseded`; using one revokes the member's
   other links on that target.
+- Every decision — link or authenticated app path — settles the sender's
+  notification through `store.settle_for_member`: it is marked read and its
+  `notif_metadata.actions` are dropped, so the inbox cannot offer a decision
+  that was already taken. A terminal target also drops the buttons for every
+  recipient (`revoke_for_target`), without marking their messages read.
+- The list endpoints re-filter `notif_metadata.actions` against still-live
+  token rows (`store.visible_metadata`), so legacy rows or a superseded round
+  never render a dead button. Every returned action URL carries
+  `?notification_id=<id>`.
+- An in-app press claims `store.guard_notification_action` after the target
+  lock: the notification row is locked, `notif_metadata.action_taken` is
+  written, and any second press of that card — same or opposite button — is
+  refused with 409. The marker outlives the 30-day token cleanup. Calls
+  without `notification_id` (the cash-out, settlement and events pages) are
+  deliberate edits and stay allowed.
 - Event targets (`event_created`/`event_reminder`, `join`/`decline`) mint only
   while `event_status == "open"` and only for account holders. Event digest =
   title, status, start, end, location.

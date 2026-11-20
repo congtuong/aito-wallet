@@ -9,6 +9,11 @@ export const common: Dictionary = {
   'common.verify': 'Verify',
 
   'common.logout': 'Logout',
+  'common.language': 'Language',
+  'common.theme': 'Theme',
+  'common.themeLight': 'Light',
+  'common.themeDark': 'Dark',
+  'common.themeSystem': 'System',
   'common.login': 'Login',
   'common.register': 'Register',
   'common.settings': 'Settings',

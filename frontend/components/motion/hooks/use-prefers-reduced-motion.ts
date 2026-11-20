@@ -1,12 +1,11 @@
 "use client";
 import { useSyncExternalStore } from "react";
 
+import { subscribeToMediaQuery } from "@/lib/hooks/media-query-list";
+
 // motion-craft §8: required for every animated build
 function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mq.addEventListener("change", callback);
-  return () => mq.removeEventListener("change", callback);
+  return subscribeToMediaQuery("(prefers-reduced-motion: reduce)", callback);
 }
 
 function getSnapshot(): boolean {

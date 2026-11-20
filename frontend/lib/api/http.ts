@@ -330,12 +330,15 @@ const inFlightGets = new Map<string, Promise<unknown>>();
 let cacheEpoch = 0;
 
 /**
- * Share identical in-flight GETs between components. The owner pages mount
- * several widgets that ask for the same member/tenant/list endpoint at once;
- * without this, the same URL is fetched two to four times per navigation.
+ * Share identical in-flight GETs between components and keep completed
+ * responses for a short window. The owner pages mount several widgets that
+ * ask for the same endpoint at once; without this the same URL is fetched two
+ * to four times per navigation.
  *
- * Only concurrent requests are shared. Completed responses are not cached, so
- * a mutation is visible on the next request.
+ * The window is deliberately short: any write through this transport clears
+ * the whole cache, but a write made elsewhere (another tab, a webhook, another
+ * member's confirmation) is only masked for `GET_CACHE_TTL_MS`. Surfaces that
+ * must reflect another actor's confirmation also re-fetch on focus.
  */
 export async function request<T>(
   path: string,

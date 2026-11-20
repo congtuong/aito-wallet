@@ -20,8 +20,8 @@ describe('copilot panel helpers', () => {
     expect(shouldShowCopilotPanel('/t/tenant-123/chat')).toBe(false)
   })
 
-  test('defaults panel open when no preference is stored', () => {
-    expect(getInitialCopilotPanelOpen()).toBe(true)
+  test('defaults panel closed when no preference is stored', () => {
+    expect(getInitialCopilotPanelOpen()).toBe(false)
   })
 
   test('persists and restores open state', () => {

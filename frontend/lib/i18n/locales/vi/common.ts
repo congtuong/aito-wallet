@@ -9,6 +9,11 @@ export const common: Dictionary = {
   'common.verify': 'Xác minh',
 
   'common.logout': 'Đăng xuất',
+  'common.language': 'Ngôn ngữ',
+  'common.theme': 'Giao diện',
+  'common.themeLight': 'Sáng',
+  'common.themeDark': 'Tối',
+  'common.themeSystem': 'Hệ thống',
   'common.login': 'Đăng nhập',
   'common.register': 'Đăng ký',
   'common.settings': 'Cài đặt',

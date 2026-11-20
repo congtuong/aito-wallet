@@ -72,6 +72,31 @@ function DynamicIslandCopilotInner({ tenantId }: DynamicIslandCopilotProps) {
     setState('COMPACT')
   }, [])
 
+  // Collapse only when the pointer actually leaves the island. The old
+  // `onBlur` collapsed on the empty input as soon as the submit button took
+  // focus, unmounting the form before its click landed — the island's own
+  // "Open assistant panel" arrow could never open the sheet on an iPad.
+  useEffect(() => {
+    if (state !== 'INPUT') return
+    const closeIfOutside = (event: Event) => {
+      const target = event.target as Node | null
+      if (target && containerRef.current?.contains(target)) return
+      setState('COMPACT')
+    }
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setState('COMPACT')
+    }
+    document.addEventListener('pointerdown', closeIfOutside)
+    // iOS 12 predates Pointer Events; touchstart keeps the outside-tap close.
+    document.addEventListener('touchstart', closeIfOutside, { passive: true })
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('pointerdown', closeIfOutside)
+      document.removeEventListener('touchstart', closeIfOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [state])
+
   const handleInputSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault()
     if (!inputValue.trim()) {
@@ -95,7 +120,7 @@ function DynamicIslandCopilotInner({ tenantId }: DynamicIslandCopilotProps) {
   }
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-[90] hidden -translate-x-1/2 select-none md:block xl:hidden">
+    <div data-testid="dynamic-island" className="fixed bottom-6 left-1/2 z-[90] hidden -translate-x-1/2 select-none md:block xl:hidden">
       <div
         ref={containerRef}
         className={cn(
@@ -124,7 +149,6 @@ function DynamicIslandCopilotInner({ tenantId }: DynamicIslandCopilotProps) {
                 placeholder="Ask AI assistant..."
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                onBlur={() => !inputValue && setState('COMPACT')}
               />
               <div className="flex items-center gap-1">
                 <Button

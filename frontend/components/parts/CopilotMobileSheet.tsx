@@ -1,10 +1,10 @@
 'use client'
 
-import type React from 'react'
 import dynamic from 'next/dynamic'
 import { PanelRightClose, Sparkles } from 'lucide-react'
 import { Button } from '@/components/members/ui/button'
 import { CopilotHistoryToggle } from '@/components/parts/CopilotHistoryToggle'
+import { cn } from '@/components/parts/helpers/utils'
 
 // The chat surface pulls the CopilotKit UI + action registry (~heavy). Keep
 // it out of the shell chunk and mount it only while the sheet is open.
@@ -22,7 +22,6 @@ const CopilotPanelBody = dynamic(
 
 
 interface CopilotMobileSheetProps {
-  panelRef: React.RefObject<HTMLDivElement | null>
   isOpen: boolean
   subtitle: string
   showHistory: boolean
@@ -34,7 +33,6 @@ interface CopilotMobileSheetProps {
 }
 
 export function CopilotMobileSheet({
-  panelRef,
   isOpen,
   subtitle,
   showHistory,
@@ -46,8 +44,20 @@ export function CopilotMobileSheet({
 }: CopilotMobileSheetProps) {
   return (
     <div
-      ref={panelRef}
-      className="fixed inset-y-0 right-0 z-[101] flex w-full max-w-[92vw] flex-col border-l border-border/60 bg-card shadow-xl xl:hidden"
+      data-testid="copilot-sheet"
+      aria-hidden={!isOpen}
+      inert={!isOpen}
+      className={cn(
+        'fixed inset-y-0 right-0 z-[101] flex w-full max-w-[92vw] flex-col border-l border-border/60 bg-card shadow-xl xl:hidden',
+        // CSS owns the slide. Mixing a Tailwind `translate` with GSAP's
+        // `xPercent` leaves the panel one width offscreen while the backdrop
+        // is active: GSAP folds the initial CSS translate into its cached x
+        // and only zeroes xPercent on open.
+        'transition-transform duration-300 ease-[var(--ease-expo)]',
+        isOpen
+          ? '[transform:translateX(0)]'
+          : 'pointer-events-none [transform:translateX(100%)]',
+      )}
     >
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-4">
         <div className="flex items-center gap-3">

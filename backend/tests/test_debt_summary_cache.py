@@ -68,3 +68,66 @@ async def test_closing_a_cash_out_refreshes_the_debt_summary(db_session: AsyncSe
     fresh = await transfer_service.get_debt_summary(tenant.id)
     assert fresh["total_pending_amount"] == 100_000
     assert fresh["pending_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_settlement_confirmation_refreshes_the_debt_summary(
+    db_session: AsyncSession,
+):
+    """Confirming a settlement changes transfer status, so the cached summary must go.
+
+    The invalidation is queued for the post-commit hook (``get_db``); a direct
+    service test has to drain the queue itself, exactly as the request path
+    does after the commit.
+    """
+    from courtpay.models.transfer import Transfer
+    from courtpay.services.settlements.service import SettlementService
+
+    cache = InMemoryCacheService()
+    tenant = Tenant(id=uuid.uuid4(), name="Tenant", invite_code=f"t{uuid.uuid4().hex[:8]}")
+    db_session.add(tenant)
+    await db_session.flush()
+
+    creditor = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Creditor", balance=0)
+    debtor = TenantMember(id=uuid.uuid4(), tenant_id=tenant.id, name="Debtor", balance=0)
+    db_session.add_all([creditor, debtor])
+    await db_session.flush()
+
+    db_session.add(
+        Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant.id,
+            from_member_id=debtor.id,
+            to_member_id=creditor.id,
+            amount=100_000,
+            description="debt",
+            created_by=debtor.id,
+            status="pending",
+            settlement_method="manual",
+            source="manual",
+        )
+    )
+    await db_session.flush()
+
+    summary_service = TransferService(db_session, cache=cache)
+    settlement_service = SettlementService(db_session, cache=cache)
+
+    primed = await summary_service.get_debt_summary(tenant.id)
+    assert primed["total_pending_amount"] == 100_000
+
+    batch = await settlement_service.get_or_create_batch(
+        tenant_id=tenant.id,
+        from_member_id=debtor.id,
+        to_member_id=creditor.id,
+        created_by=debtor.id,
+    )
+    await settlement_service.confirm_receipt(
+        creditor, batch_id=batch.id, amount=100_000
+    )
+
+    for task in db_session.info.pop("post_commit_tasks", []):
+        await task()
+
+    fresh = await summary_service.get_debt_summary(tenant.id)
+    assert fresh["total_pending_amount"] == 0
+    assert fresh["pending_count"] == 0

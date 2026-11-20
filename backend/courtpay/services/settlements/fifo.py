@@ -213,6 +213,7 @@ class SettlementFifoMixin:
         )
 
         await self.session.refresh(batch)
+        self.invalidate_summary_after_commit(batch.tenant_id)
         return batch
 
     async def _notify_payment_applied(

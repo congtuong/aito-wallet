@@ -188,6 +188,7 @@ class SettlementNetMixin:
             },
         )
 
+        self.invalidate_summary_after_commit(tenant_id)
         return batch
 
     async def auto_net_pair(

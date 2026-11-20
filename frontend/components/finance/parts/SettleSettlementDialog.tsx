@@ -2,6 +2,7 @@
 
 import { Dialog, DialogContent } from "@/components/finance/ui/dialog";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
+import { isStaffRole } from "@/lib/helpers/roles";
 import type { DebtPair, SettlementBatchResponse } from "@/components/members/types/settlement";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { Translate } from "./translate";
@@ -34,10 +35,12 @@ function SettleTargetQrModal({
         currentMember?.role === "owner"
       }
       isDebtor={
+        // Only a staff member may confirm on the debtor's behalf (the API
+        // rejects a plain debtor with 403); a debtor member gets the QR and
+        // asks the receiver to confirm.
+        isStaffRole(currentMember?.role) &&
         !!target.from_member_id &&
-        (currentMember?.id === target.from_member_id ||
-          currentMember?.role === "admin" ||
-          currentMember?.role === "owner")
+        currentMember?.id === target.from_member_id
       }
       fromMemberId={target.from_member_id ?? undefined}
       netPair
@@ -83,9 +86,9 @@ function SettleBatchQrModal({
         currentMember?.role === "owner"
       }
       isDebtor={
-        currentMember?.id === batch.from_member_id ||
-        currentMember?.role === "admin" ||
-        currentMember?.role === "owner"
+        // Same rule as the target modal: the debtor's confirm is staff-only.
+        isStaffRole(currentMember?.role) &&
+        currentMember?.id === batch.from_member_id
       }
       batchId={batch.id}
       scope={

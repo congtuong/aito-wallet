@@ -1,11 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   Bell,
   CalendarDays,
   Home,
   KeyRound,
   LogOut,
+  Menu,
   Receipt,
   Send,
   Users,
@@ -14,13 +16,35 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/components/parts/helpers/utils";
+import { Button } from "@/components/members/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/parts/ui/dropdown-menu";
 import { BrandMark } from "@/components/BrandMark";
 import { BrandWordmark } from "@/components/BrandWordmark";
 import { SidebarCollapseToggle } from "@/components/parts/SidebarCollapseToggle";
 import { SidebarFooterToggles } from "@/components/parts/SidebarFooterToggles";
-import { LocaleToggle } from "@/components/LocaleToggle";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { useLocale } from "@/components/members/context/locale-context";
+import { useTheme } from "@/lib/context/theme-context";
+import type { ThemeMode } from "@/lib/context/theme-mode";
+
+const THEME_OPTIONS: Array<{ value: ThemeMode; labelKey: string }> = [
+  { value: "light", labelKey: "common.themeLight" },
+  { value: "dark", labelKey: "common.themeDark" },
+  { value: "system", labelKey: "common.themeSystem" },
+];
+
+const LANGUAGE_OPTIONS = [
+  { value: "vi" as const, label: "Tiếng Việt" },
+  { value: "en" as const, label: "English" },
+];
 
 export type PortalView =
   | "overview"
@@ -110,6 +134,7 @@ interface PortalRailProps {
   onSelect: (view: PortalView) => void;
   onChangePin: () => void;
   onLogout: () => void;
+  notifications?: ReactNode;
 }
 
 export function PortalRail({
@@ -121,6 +146,7 @@ export function PortalRail({
   onSelect,
   onChangePin,
   onLogout,
+  notifications,
 }: PortalRailProps) {
   const { t } = useLocale();
 
@@ -146,7 +172,13 @@ export function PortalRail({
               </p>
             </div>
           ) : null}
+          {!isCollapsed && notifications ? (
+            <div className="ml-auto shrink-0">{notifications}</div>
+          ) : null}
         </div>
+        {isCollapsed && notifications ? (
+          <div className="mt-3 flex justify-center">{notifications}</div>
+        ) : null}
         {!isCollapsed ? (
           <div className="mt-4 rounded-2xl bg-foreground/5 px-3 py-2">
             <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -237,69 +269,173 @@ export function PortalRail({
 
 export function PortalMobileHeader({
   tenantName,
+  memberName,
+  active,
+  onSelect,
+  onChangePin,
   onLogout,
+  notifications,
 }: {
   tenantName: string;
+  memberName: string;
+  active: PortalView;
+  onSelect: (view: PortalView) => void;
+  onChangePin: () => void;
   onLogout: () => void;
+  notifications?: ReactNode;
 }) {
   const { t } = useLocale();
+  const meta = portalViewMeta(active);
+
   return (
     <header className="duo-glass-strong fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 flex h-14 items-center justify-between rounded-2xl px-3 md:relative md:inset-x-auto md:top-auto md:mx-3 md:mt-3 md:hidden">
       <div className="flex min-w-0 items-center gap-2">
         <BrandMark size={34} />
         <div className="min-w-0 leading-tight">
-          <BrandWordmark className="text-sm font-semibold" />
-          <p className="truncate text-[11px] font-medium text-muted-foreground">
+          <p className="truncate text-sm font-semibold text-foreground">
             {tenantName}
+          </p>
+          <p className="truncate text-[11px] font-medium text-muted-foreground">
+            {t(meta.labelKey)}
           </p>
         </div>
       </div>
-      <div className="flex items-center gap-1">
-        <LocaleToggle isCollapsed />
-        <ThemeToggle isCollapsed />
-        <button
-          type="button"
-          onClick={onLogout}
-          aria-label={t("common.logout")}
-          className="duo-press flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
+      <div className="flex shrink-0 items-center gap-1">
+        {notifications}
+        <PortalMobileMenu
+          tenantName={tenantName}
+          memberName={memberName}
+          active={active}
+          onSelect={onSelect}
+          onChangePin={onChangePin}
+          onLogout={onLogout}
+        />
       </div>
     </header>
   );
 }
 
-export function PortalMobileNav({
+/** One menu for every mobile destination and account action. */
+function PortalMobileMenu({
+  tenantName,
+  memberName,
   active,
   onSelect,
+  onChangePin,
+  onLogout,
 }: {
+  tenantName: string;
+  memberName: string;
   active: PortalView;
   onSelect: (view: PortalView) => void;
+  onChangePin: () => void;
+  onLogout: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale, setLocale } = useLocale();
+  const { mode, setMode } = useTheme();
+
   return (
-    <nav className="duo-glass-strong fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-0.5 rounded-2xl p-1.5 md:hidden">
-      {PORTAL_NAV_VIEWS.map((view) => {
-        const Icon = view.icon;
-        const selected = view.value === active;
-        return (
-          <button
-            key={view.value}
-            type="button"
-            onClick={() => onSelect(view.value)}
-            className={cn(
-              "duo-press relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-[9px] font-medium leading-tight transition-colors",
-              selected
-                ? "bg-primary/12 text-primary"
-                : "text-muted-foreground hover:bg-foreground/5",
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            <span className="w-full truncate text-center">{t(view.shortKey)}</span>
-          </button>
-        );
-      })}
-    </nav>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 rounded-full"
+          aria-label={t("app.mobile.navigation")}
+        >
+          <Menu className="h-5 w-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="max-h-[calc(100dvh-5rem)] w-72 overflow-y-auto rounded-2xl border border-border bg-popover/95 p-2 shadow-2xl backdrop-blur-xl"
+      >
+        <DropdownMenuLabel className="px-3 py-1.5">
+          <p className="truncate text-sm font-semibold text-foreground">
+            {memberName}
+          </p>
+          <p className="truncate text-[11px] font-normal text-muted-foreground">
+            {tenantName}
+          </p>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator className="opacity-50" />
+
+        <div className="max-h-[48vh] overflow-y-auto">
+          {PORTAL_VIEWS.map((view) => {
+            const Icon = view.icon;
+            const selected = view.value === active;
+            return (
+              <DropdownMenuItem
+                key={view.value}
+                onSelect={() => onSelect(view.value)}
+                className={cn(
+                  "mb-0.5 rounded-xl p-2.5",
+                  selected
+                    ? "bg-primary/10 text-primary focus:bg-primary/10 focus:text-primary"
+                    : "",
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate font-medium">{t(view.labelKey)}</span>
+              </DropdownMenuItem>
+            );
+          })}
+        </div>
+
+        <DropdownMenuSeparator className="opacity-50" />
+        <DropdownMenuItem onSelect={onChangePin} className="rounded-xl p-2.5">
+          <KeyRound className="h-4 w-4" />
+          <span className="font-medium">{t("share.portal.changePin")}</span>
+        </DropdownMenuItem>
+
+        <DropdownMenuSeparator className="opacity-50" />
+        <DropdownMenuLabel className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
+          {t("common.language")}
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={locale}
+          onValueChange={(value) => setLocale(value as "vi" | "en")}
+        >
+          {LANGUAGE_OPTIONS.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.value}
+              value={option.value}
+              className="rounded-xl p-2.5"
+            >
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+
+        <DropdownMenuSeparator className="opacity-50" />
+        <DropdownMenuLabel className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
+          {t("common.theme")}
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={mode}
+          onValueChange={(value) => setMode(value as ThemeMode)}
+        >
+          {THEME_OPTIONS.map((option) => (
+            <DropdownMenuRadioItem
+              key={option.value}
+              value={option.value}
+              className="rounded-xl p-2.5"
+            >
+              {t(option.labelKey)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+
+        <DropdownMenuSeparator className="opacity-50" />
+        <DropdownMenuItem
+          onSelect={onLogout}
+          className="rounded-xl p-2.5 font-medium text-destructive focus:bg-destructive/10 focus:text-destructive"
+        >
+          <LogOut className="mr-2 h-4 w-4" />
+          <span>{t("common.logout")}</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

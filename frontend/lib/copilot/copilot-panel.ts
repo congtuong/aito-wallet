@@ -10,12 +10,14 @@ export function shouldShowCopilotPanel(pathname: string): boolean {
 
 export function getInitialCopilotPanelOpen(): boolean {
   if (typeof window === 'undefined') {
-    return true
+    return false
   }
 
   const stored = window.localStorage.getItem(COPILOT_PANEL_STORAGE_KEY)
   if (stored === null) {
-    return true
+    // Closed by default: the panel is optional, and a panel that opens itself
+    // on a tablet covers the page before the user asks for it.
+    return false
   }
 
   return stored === 'true'

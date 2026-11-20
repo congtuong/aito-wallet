@@ -145,7 +145,8 @@ mock.module('@/components/members/context/locale-context', () => ({
 
       return dictionary[key] || key;
     },
-    locale: 'en'
+    locale: 'en',
+    setLocale: () => {}
   }),
 }));
 

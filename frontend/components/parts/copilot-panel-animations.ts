@@ -48,69 +48,6 @@ export function animateDesktopPanel(
 }
 
 /**
- * Mobile sheet + backdrop slide animation.
- */
-export function animateMobilePanel(
-  mobilePanelRef: React.RefObject<HTMLDivElement | null>,
-  mobileBackdropRef: React.RefObject<HTMLDivElement | null>,
-  isMobileOpen: boolean,
-  reduced: boolean,
-) {
-  if (!mobilePanelRef.current || !mobileBackdropRef.current) {
-    return;
-  }
-
-  if (reduced) {
-    // Skip the tweens and apply the end state directly.
-    gsap.set(mobileBackdropRef.current, {
-      opacity: isMobileOpen ? 1 : 0,
-      pointerEvents: isMobileOpen ? 'auto' : 'none',
-    });
-    gsap.set(mobilePanelRef.current, {
-      xPercent: isMobileOpen ? 0 : 100,
-      opacity: isMobileOpen ? 1 : 0.85,
-    });
-    return;
-  }
-
-  if (isMobileOpen) {
-    gsap.set(mobileBackdropRef.current, { pointerEvents: 'auto' });
-    gsap.to(mobileBackdropRef.current, {
-      opacity: 1,
-      duration: 0.25,
-      ease: E.quart,
-      overwrite: 'auto',
-    });
-    gsap.to(mobilePanelRef.current, {
-      xPercent: 0,
-      opacity: 1,
-      duration: 0.45,
-      ease: E.expo,
-      overwrite: 'auto',
-    });
-  } else {
-    gsap.to(mobileBackdropRef.current, {
-      opacity: 0,
-      duration: 0.22,
-      ease: E.quint,
-      overwrite: 'auto',
-      onComplete: () => {
-        if (mobileBackdropRef.current) {
-          gsap.set(mobileBackdropRef.current, { pointerEvents: 'none' });
-        }
-      },
-    });
-    gsap.to(mobilePanelRef.current, {
-      xPercent: 100,
-      opacity: 0.85,
-      duration: 0.25,
-      ease: E.quint,
-      overwrite: 'auto',
-    });
-  }
-}
-
-/**
  * Idle halo pulse + hover lift for the desktop header sparkles icon.
  */
 export function attachHeaderIconHover(

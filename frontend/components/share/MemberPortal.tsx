@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -35,7 +42,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/finance/ui/dialog";
-import { SettleTab } from "@/components/finance/SettleTab";
+import { PortalFinance } from "./parts/PortalFinance";
 import { CopilotKitBoundary } from "@/components/CopilotKitBoundary";
 import { PageTransition } from "@/components/motion/PageTransition";
 import {
@@ -63,6 +70,7 @@ import {
   transferApi,
 } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { fetchAllPages } from "@/lib/api/pagination";
 import { statusLabel } from "@/components/finance/helpers/finance-status";
 import type {
@@ -84,7 +92,6 @@ import { PortalNotificationsBell } from "./parts/PortalNotificationsBell";
 import { PortalPager, paginate } from "./parts/portal-pager";
 import {
   PortalMobileHeader,
-  PortalMobileNav,
   PortalRail,
   portalViewMeta,
   type PortalView,
@@ -178,16 +185,53 @@ function MemberPortalInner({
   const [membersPage, setMembersPage] = useState(1);
   const [pinOpen, setPinOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
+  const hasLoaded = useRef(false);
+  // The rail is the desktop navigation; the mobile top bar is below md.
+  // Mount the bell in exactly one of them so its poll runs once.
+  const isDesktopNav = useMediaQuery("(min-width: 768px)");
 
-  const refresh = () => setRefreshKey((key) => key + 1);
+  const refresh = useCallback(
+    () => setRefreshKey((key) => key + 1),
+    [],
+  );
+
+  // A member's balances also move when someone else confirms a payment, so a
+  // mounted tab must re-read on return. Without this the portal only refreshed
+  // after the member's own writes and showed stale debt indefinitely.
+  useEffect(() => {
+    let lastRefresh = 0;
+    const refreshIfStale = () => {
+      if (Date.now() - lastRefresh < 3_000) return;
+      lastRefresh = Date.now();
+      refresh();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshIfStale();
+    };
+    window.addEventListener("focus", refreshIfStale);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", refreshIfStale);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [refresh]);
 
   const selectView = (view: PortalView) => {
     router.push(`/t/${tenantId}/share/${view}`);
   };
 
+  const notificationsBell = (
+    <PortalNotificationsBell
+      tenantId={tenantId}
+      unreadCount={unreadCount}
+      onUnreadChange={setUnreadCount}
+      onOpenAll={() => selectView("notifications")}
+    />
+  );
+
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
+    if (!hasLoaded.current) setIsLoading(true);
 
     void Promise.allSettled([
       tenantApi.get(tenantId),
@@ -219,6 +263,7 @@ function MemberPortalInner({
         setTransfers(transferRes.value);
       if (eventRes.status === "fulfilled") setEvents(eventRes.value);
       if (memberRes.status === "fulfilled") setMembers(memberRes.value);
+      hasLoaded.current = true;
       setIsLoading(false);
     });
 
@@ -278,10 +323,13 @@ function MemberPortalInner({
     [myExpenses, member.id],
   );
 
-  const myTransfers = useMemo(
+  const openMemberTransfers = useMemo(
     () =>
       transfers.filter(
         (transfer) =>
+          // A top-up / overpayment credit has no sender: it is not a member
+          // paying this one, so it never belongs in the payment lists.
+          Boolean(transfer.from_member_id) &&
           (transfer.from_member_id === member.id ||
             transfer.to_member_id === member.id) &&
           ["pending", "progressing", "partially_paid"].includes(
@@ -291,10 +339,33 @@ function MemberPortalInner({
     [transfers, member.id],
   );
 
+  // What the member can act on: money they still owe, or a payment they must
+  // confirm. Everything else is waiting on the counterparty.
+  const actionableTransfers = useMemo(
+    () =>
+      openMemberTransfers.filter(
+        (transfer) =>
+          (transfer.from_member_id === member.id &&
+            transfer.status !== "progressing") ||
+          (transfer.to_member_id === member.id &&
+            transfer.status === "progressing"),
+      ),
+    [openMemberTransfers, member.id],
+  );
+
+  const waitingTransfers = useMemo(
+    () =>
+      openMemberTransfers.filter(
+        (transfer) => !actionableTransfers.includes(transfer),
+      ),
+    [openMemberTransfers, actionableTransfers],
+  );
+
   const completedTransfers = useMemo(
     () =>
       transfers.filter(
         (transfer) =>
+          Boolean(transfer.from_member_id) &&
           transfer.status === "completed" &&
           (transfer.from_member_id === member.id ||
             transfer.to_member_id === member.id),
@@ -320,7 +391,7 @@ function MemberPortalInner({
 
   const expensesView = paginate(myExpenses, expensesPage, 6);
   const historyView = paginate(completedTransfers, historyPage, 5);
-  const paymentsView = paginate(myTransfers, paymentsPage, 5);
+  const paymentsView = paginate(actionableTransfers, paymentsPage, 5);
   const eventsView = paginate(events, eventsPage, 6);
   const membersView = paginate(directory, membersPage, 6);
 
@@ -447,45 +518,36 @@ function MemberPortalInner({
           onSelect={selectView}
           onChangePin={() => setPinOpen(true)}
           onLogout={handleLogout}
+          notifications={isDesktopNav ? notificationsBell : undefined}
         />
 
         <div className="duo-canvas relative z-10 flex min-w-0 flex-1 flex-col overflow-visible pt-[calc(4.75rem+env(safe-area-inset-top))] md:overflow-hidden md:pt-0">
           <PortalMobileHeader
             tenantName={tenantName || t("share.tenantFallback")}
+            memberName={member.name}
+            active={activeView}
+            onSelect={selectView}
+            onChangePin={() => setPinOpen(true)}
             onLogout={handleLogout}
+            notifications={isDesktopNav ? undefined : notificationsBell}
           />
 
           <div
             ref={mainRef}
-            className="custom-scrollbar relative z-0 flex-1 overflow-visible px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 md:h-full md:overflow-y-auto md:px-6 md:pb-6 md:pt-5"
+            className="custom-scrollbar relative z-0 flex-1 overflow-visible px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 md:h-full md:overflow-y-auto md:px-6 md:pb-6 md:pt-5"
           >
-            <div className="mb-4 flex items-start justify-between gap-3 md:pr-20">
-              {activeView !== "settle" ? (
-                <div className="min-w-0">
-                  <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {t("share.portal.title")} ·{" "}
-                    {tenantName || t("share.tenantFallback")}
-                  </p>
-                  <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
-                    {t(meta.labelKey)}
-                  </h1>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    {t(meta.subtitleKey)}
-                  </p>
-                </div>
-              ) : (
-                <p className="min-w-0 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                   {t("share.portal.title")} ·{" "}
                   {tenantName || t("share.tenantFallback")}
                 </p>
-              )}
-              <div className="shrink-0">
-                <PortalNotificationsBell
-                  tenantId={tenantId}
-                  unreadCount={unreadCount}
-                  onUnreadChange={setUnreadCount}
-                  onOpenAll={() => selectView("notifications")}
-                />
+                <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
+                  {t(meta.labelKey)}
+                </h1>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {t(meta.subtitleKey)}
+                </p>
               </div>
             </div>
 
@@ -593,8 +655,8 @@ function MemberPortalInner({
                   />
                   <OverviewCard
                     icon={Send}
-                    label={t("share.portal.pendingPayments")}
-                    value={myTransfers.length}
+                    label={t("share.portal.needsAction")}
+                    value={actionableTransfers.length}
                     openLabel={t("share.portal.open")}
                     onClick={() => selectView("payments")}
                   />
@@ -681,15 +743,18 @@ function MemberPortalInner({
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-sm font-semibold tabular-nums text-foreground">
-                            {formatVnd(
-                              paidByMe ? expense.total_amount : myShare(expense),
-                            )}
+                            {formatVnd(myShare(expense))}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {paidByMe
-                              ? t("share.portal.paidByYou")
-                              : t("share.portal.yourShare")}
+                            {t("share.portal.yourShare")}
                           </p>
+                          {paidByMe ? (
+                            <p className="text-[11px] text-muted-foreground">
+                              {t("share.portal.paidTotal", {
+                                amount: formatVnd(expense.total_amount),
+                              })}
+                            </p>
+                          ) : null}
                         </div>
                       </button>
                     );
@@ -701,9 +766,9 @@ function MemberPortalInner({
             {activeView === "payments" ? (
               <>
                 <PortalSection
-                  title={t("share.portal.pendingPayments")}
-                  empty={t("share.portal.noPayments")}
-                  isEmpty={!isLoading && myTransfers.length === 0}
+                  title={t("share.portal.actionRequired")}
+                  empty={t("share.portal.noActionRequired")}
+                  isEmpty={!isLoading && actionableTransfers.length === 0}
                   action={
                     <PortalPager
                       page={paymentsView.page}
@@ -712,102 +777,43 @@ function MemberPortalInner({
                     />
                   }
                 >
-                  {paymentsView.items.map((transfer) => {
-                    const outgoing = transfer.from_member_id === member.id;
-                    const counterparty = outgoing
-                      ? transfer.to_member_name
-                      : transfer.from_member_name;
-                    const busy = processingId === transfer.id;
-                    return (
-                      <div
-                        key={transfer.id}
-                        className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-foreground">
-                            {outgoing
-                              ? t("share.portal.payTo", {
-                                  name: counterparty ?? "—",
-                                })
-                              : t("share.portal.paysYou", {
-                                  name: counterparty ?? "—",
-                                })}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatVnd(
-                              transfer.remaining_amount || transfer.amount,
-                            )}{" "}
-                            · {statusLabel(transfer.status, "transfer", t)}
-                          </p>
-                          {transfer.paid_amount > 0 && (
-                            <p className="text-[11px] text-muted-foreground">
-                              {t("share.portal.paidOf", {
-                                paid: formatVnd(transfer.paid_amount),
-                                total: formatVnd(transfer.amount),
-                              })}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {outgoing && transfer.status === "pending" ? (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 rounded-lg"
-                                onClick={() => setQrTransfer(transfer)}
-                              >
-                                <QrCode className="mr-1.5 h-3.5 w-3.5" />
-                                {t("share.portal.qr")}
-                              </Button>
-                              <Button
-                                size="sm"
-                                className="h-8 rounded-lg"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleTransferAction(transfer, "request")
-                                }
-                              >
-                                {t("share.portal.ivePaid")}
-                              </Button>
-                            </>
-                          ) : null}
-                          {!outgoing && transfer.status === "progressing" ? (
-                            <>
-                              <Button
-                                size="sm"
-                                className="h-8 rounded-lg"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleTransferAction(transfer, "approve")
-                                }
-                              >
-                                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                                {t("share.portal.confirmReceived")}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                className="h-8 rounded-lg"
-                                disabled={busy}
-                                onClick={() =>
-                                  void handleTransferAction(transfer, "reject")
-                                }
-                              >
-                                <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                                {t("share.portal.reject")}
-                              </Button>
-                            </>
-                          ) : null}
-                          {outgoing && transfer.status === "progressing" ? (
-                            <span className="text-xs text-muted-foreground">
-                              {t("share.portal.waitingConfirmation")}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {paymentsView.items.map((transfer) => (
+                    <TransferRow
+                      key={transfer.id}
+                      transfer={transfer}
+                      memberId={member.id}
+                      busy={processingId === transfer.id}
+                      onQr={setQrTransfer}
+                      onRequest={(row) =>
+                        void handleTransferAction(row, "request")
+                      }
+                      onApprove={(row) =>
+                        void handleTransferAction(row, "approve")
+                      }
+                      onReject={(row) =>
+                        void handleTransferAction(row, "reject")
+                      }
+                    />
+                  ))}
+                </PortalSection>
+
+                <PortalSection
+                  title={t("share.portal.waitingOthers")}
+                  empty={t("share.portal.noWaiting")}
+                  isEmpty={!isLoading && waitingTransfers.length === 0}
+                >
+                  {waitingTransfers.map((transfer) => (
+                    <TransferRow
+                      key={transfer.id}
+                      transfer={transfer}
+                      memberId={member.id}
+                      busy={false}
+                      onQr={setQrTransfer}
+                      onRequest={() => {}}
+                      onApprove={() => {}}
+                      onReject={() => {}}
+                    />
+                  ))}
                 </PortalSection>
 
                 <PortalSection
@@ -864,9 +870,14 @@ function MemberPortalInner({
             ) : null}
 
             {activeView === "settle" ? (
-              <div className="duo-glass rounded-[var(--duo-radius)] p-4 md:p-5">
-                <SettleTab tenantId={tenantId} />
-              </div>
+              <PortalFinance
+                tenantId={tenantId}
+                member={member}
+                simplified={simplified}
+                transfers={transfers}
+                refreshKey={refreshKey}
+                onChanged={refresh}
+              />
             ) : null}
 
             {activeView === "events" ? (
@@ -1058,13 +1069,11 @@ function MemberPortalInner({
           <>
             <CopilotSidePanel
               tenantId={tenantId}
-              mobileFabOffsetClassName="bottom-24"
+              mobileFabOffsetClassName="bottom-[calc(1rem+env(safe-area-inset-bottom))]"
             />
             <DynamicIslandCopilot tenantId={tenantId} />
           </>
         ) : null}
-
-        <PortalMobileNav active={activeView} onSelect={selectView} />
       </div>
   );
 
@@ -1169,6 +1178,112 @@ function PortalAction({
   );
 }
 
+
+function TransferRow({
+  transfer,
+  memberId,
+  busy,
+  onQr,
+  onRequest,
+  onApprove,
+  onReject,
+}: {
+  transfer: TransferResponse;
+  memberId: string;
+  busy: boolean;
+  onQr: (transfer: TransferResponse) => void;
+  onRequest: (transfer: TransferResponse) => void;
+  onApprove: (transfer: TransferResponse) => void;
+  onReject: (transfer: TransferResponse) => void;
+}) {
+  const { t } = useLocale();
+  const outgoing = transfer.from_member_id === memberId;
+  const counterparty = outgoing
+    ? transfer.to_member_name ?? "—"
+    : transfer.from_member_name ?? "—";
+
+  return (
+    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-foreground">
+          {outgoing
+            ? t("share.portal.payTo", { name: counterparty })
+            : t("share.portal.paysYou", { name: counterparty })}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {formatVnd(transfer.remaining_amount || transfer.amount)} ·{" "}
+          {statusLabel(transfer.status, "transfer", t)}
+        </p>
+        {transfer.paid_amount > 0 ? (
+          <p className="text-[11px] text-muted-foreground">
+            {t("share.portal.paidOf", {
+              paid: formatVnd(transfer.paid_amount),
+              total: formatVnd(transfer.amount),
+            })}
+          </p>
+        ) : null}
+        {outgoing && transfer.status === "progressing" ? (
+          <p className="text-[11px] text-muted-foreground">
+            {t("share.portal.waitingThemConfirm", { name: counterparty })}
+          </p>
+        ) : null}
+        {!outgoing && transfer.status !== "progressing" ? (
+          <p className="text-[11px] text-muted-foreground">
+            {t("share.portal.waitingThemPay", { name: counterparty })}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {outgoing &&
+        (transfer.status === "pending" ||
+          transfer.status === "partially_paid") ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 rounded-lg"
+            onClick={() => onQr(transfer)}
+          >
+            <QrCode className="mr-1.5 h-3.5 w-3.5" />
+            {t("share.portal.qr")}
+          </Button>
+        ) : null}
+        {outgoing && transfer.status === "pending" ? (
+          <Button
+            size="sm"
+            className="h-8 rounded-lg"
+            disabled={busy}
+            onClick={() => onRequest(transfer)}
+          >
+            {t("share.portal.ivePaid")}
+          </Button>
+        ) : null}
+        {!outgoing && transfer.status === "progressing" ? (
+          <>
+            <Button
+              size="sm"
+              className="h-8 rounded-lg"
+              disabled={busy}
+              onClick={() => onApprove(transfer)}
+            >
+              <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+              {t("share.portal.confirmReceived")}
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              className="h-8 rounded-lg"
+              disabled={busy}
+              onClick={() => onReject(transfer)}
+            >
+              <XCircle className="mr-1.5 h-3.5 w-3.5" />
+              {t("share.portal.reject")}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 function OverviewCard({
   icon: Icon,

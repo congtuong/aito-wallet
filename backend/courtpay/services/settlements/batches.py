@@ -420,6 +420,7 @@ class SettlementBatchesMixin:
         )
 
         await self.session.refresh(batch)
+        self.invalidate_summary_after_commit(batch.tenant_id)
         return batch
 
     async def _log_batch_completed(
@@ -577,6 +578,7 @@ class SettlementBatchesMixin:
         # Whichever entry point confirmed it, the inbox must show it handled.
         await settle_for_member(self.session, actor.id, "transfer", transfer.id)
         await revoke_for_target(self.session, "transfer", transfer.id)
+        self.invalidate_summary_after_commit(transfer.tenant_id)
         return transfer
 
     async def _confirm_batch_scope(

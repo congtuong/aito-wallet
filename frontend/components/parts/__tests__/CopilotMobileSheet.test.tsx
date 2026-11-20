@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from "bun:test";
-import { createRef } from "react";
+
 import { render, screen } from "@testing-library/react";
 
 jest.mock("../../CopilotPanelBody", () => ({
@@ -14,7 +14,6 @@ jest.mock("../../CopilotPanelBody", () => ({
 import { CopilotMobileSheet } from "../CopilotMobileSheet";
 
 const base = {
-  panelRef: createRef<HTMLDivElement>(),
   subtitle: "Copilot",
   showHistory: false,
   onToggleHistory: () => {},
@@ -28,5 +27,20 @@ describe("CopilotMobileSheet", () => {
     expect(screen.queryByTestId("copilot-body")).toBeNull();
   });
 
+  it("is off-screen and non-interactive when closed, even without an animation", () => {
+    render(<CopilotMobileSheet {...base} isOpen={false} />);
+    const sheet = screen.getByTestId("copilot-sheet");
+    expect(sheet.getAttribute("aria-hidden")).toBe("true");
+    expect(sheet.className).toContain("[transform:translateX(100%)]");
+    expect(sheet.className).toContain("pointer-events-none");
+  });
 
+  it("is visible and interactive when open", () => {
+    render(<CopilotMobileSheet {...base} isOpen />);
+    const sheet = screen.getByTestId("copilot-sheet");
+    expect(sheet.getAttribute("aria-hidden")).toBe("false");
+    expect(sheet.className).toContain("[transform:translateX(0)]");
+    expect(sheet.className).not.toContain("pointer-events-none");
+
+  });
 });

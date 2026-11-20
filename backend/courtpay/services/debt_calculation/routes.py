@@ -17,6 +17,7 @@ from courtpay.schemas.settlement import (
     SettlementCreateRequest,
     SettlementQrResponse,
 )
+from courtpay.services.cache.service import RedisCacheService
 from courtpay.services.debt_calculation.service import DebtCalculationService
 from courtpay.services.payments.bankqr import settlement_content
 from courtpay.services.settlements.service import SettlementService
@@ -32,6 +33,15 @@ SettlementScope = Annotated[
     str,
     Query(pattern="^(participant|tenant)$"),
 ]
+
+
+def _settlement_service(db: AsyncSession) -> SettlementService:
+    """Settlement service with the read-cache dependency the routes need.
+
+    A settlement confirmation changes transfer statuses, so the tenant's
+    cached debt summary must be evicted after commit (the service queues it).
+    """
+    return SettlementService(db, queue=ArqQueue(), cache=RedisCacheService())
 
 
 # --- Endpoints ---
@@ -51,7 +61,7 @@ async def get_all_pairs(
     """
     target_member_id = _resolve_pairs_target_member_id(current_member, member_id)
 
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
 
     # Debtor-side: target owes counterparties
     owed_raw = await service.get_debt_pairs(tenant_id, target_member_id)
@@ -80,7 +90,7 @@ async def get_debt_pairs(
     """
     target_member_id = _resolve_pairs_target_member_id(current_member, member_id)
 
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
     return await service.get_debt_pairs(tenant_id, target_member_id)
 
 
@@ -124,7 +134,7 @@ async def list_settlements(
     scope: SettlementScope = "participant",
 ):
     """List settlement batches for current participant by default."""
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
     member_id = _resolve_settlement_scope_member_id(current_member, scope)
     rows = await service.list_batches_with_member_names(
         tenant_id, member_id=member_id, status=status
@@ -150,7 +160,7 @@ async def get_or_create_settlement(
     ``net=true`` collapses both directions between the pair first: if B owes
     A 60k and A owes B 20k, the QR is for B -> A 40k, not either gross side.
     """
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
 
     if data.net:
         net_debts = await DebtCalculationService(db).get_pairwise_net_debts(tenant_id)
@@ -247,7 +257,7 @@ async def bulk_create_settlements(
             detail="scope must be 'self' or 'tenant'",
         )
 
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
     batches = await service.bulk_create_net_settlements(
         tenant_id=tenant_id,
         member_id=member_id,
@@ -278,7 +288,7 @@ async def get_settlement(
     scope: SettlementScope = "participant",
 ):
     """Get settlement batch details with participant visibility by default."""
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
     triple = await service.get_batch_with_members(batch_id, tenant_id)
     if triple is None:
         raise HTTPException(
@@ -312,7 +322,7 @@ async def confirm_settlement(
     notification_id: uuid.UUID | None = None,
 ):
     """Manual confirm settlement (creditor, or an admin)."""
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
     batch = await service.get_batch_for_tenant(batch_id, tenant_id)
     if batch is None:
         raise HTTPException(
@@ -352,7 +362,7 @@ async def cancel_settlement(
     their status — the money is still owed, only the request to settle
     it is gone.
     """
-    service = SettlementService(db, queue=ArqQueue())
+    service = _settlement_service(db)
     try:
         batch = await service.cancel_batch(
             batch_id=batch_id,

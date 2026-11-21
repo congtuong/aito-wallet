@@ -571,6 +571,42 @@ class EventService:
         await self.session.refresh(vote)
         return vote
 
+    async def remove_vote_for_member(
+        self,
+        *,
+        event_id: uuid.UUID,
+        requester_member: TenantMember,
+        member_id: uuid.UUID,
+    ) -> None:
+        """Staff takes a member's answer back off an open event.
+
+        Mirrors ``record_vote_for_member``: owner/admin only. Deleting the row
+        puts the member back in the "no response" bucket, so a mistaken or
+        changed RSVP can be corrected before voting closes, which also keeps
+        that member out of the conversion's voter pool. The roster is frozen
+        once voting closes, like every other vote write.
+        """
+        event = await self.get(event_id=event_id)
+        if not event or event.tenant_id != requester_member.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
+            )
+        _ensure_staff(requester_member)
+        if event.status != "open":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Voting is closed"
+            )
+
+        vote = next((v for v in event.votes if v.voter_member_id == member_id), None)
+        if vote is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Vote not found"
+            )
+        # Drop it through the relationship so the loaded collection stays
+        # correct in this session; delete-orphan removes the row at flush.
+        event.votes.remove(vote)
+        await self.session.flush()
+
     async def list_member_roster(
         self,
         *,

@@ -50,12 +50,15 @@ see [Troubleshooting](#troubleshooting).
 ## Staff recording for silent members
 
 Owners and admins can fill a missing RSVP from the event sheet's
-"chưa phản hồi" column (✓ / ✗). Rules:
+"chưa phản hồi" column (✓ / ✗), and clear an answered row with the remove
+button (member goes back to "chưa phản hồi"). Rules:
 
 - staff only (`owner` / `admin` / `tenant_admin`); a plain member who created
   the event does not qualify;
-- only missing answers — a member's own vote is never overwritten (409);
-- only while voting is open (409 after closing).
+- recording only fills a missing answer — a member's own vote is never
+  overwritten (409); clearing deletes the answer (404 if there is none);
+- only while voting is open (409 after closing), so the conversion's voter
+  pool cannot change once the roster freezes.
 
 ## Where the pieces live
 

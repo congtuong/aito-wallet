@@ -73,6 +73,16 @@ export const eventApi = {
       body: JSON.stringify({ member_id: memberId, vote_kind: voteKind }),
     })
   },
+  /** Host/admin clears a member's RSVP so they count as not answered again. */
+  removeMemberVote(
+    tenantId: string,
+    id: string,
+    memberId: string,
+  ): Promise<void> {
+    return request(`/api/tenants/${tenantId}/events/${id}/votes/${memberId}`, {
+      method: 'DELETE',
+    })
+  },
   convert(tenantId: string, id: string, data: EventConvertRequest): Promise<EventConvertResponse> {
     return request(`/api/tenants/${tenantId}/events/${id}/convert`, {
       method: 'POST',

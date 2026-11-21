@@ -23,6 +23,10 @@ assistant; the app sheet owns edit/delete.
   only when the member has not answered. The member's own answer is never
   overwritten (409) and the unique `(event, member)` index makes concurrent
   hosts safe.
+- **Staff may clear an answer** (`DELETE .../votes/{member_id}`): same
+  owner/admin gate and same open-only window. Deleting the row puts the member
+  back in "no response", so a correction can be made before voting closes —
+  and a cleared `yes` no longer appears in the conversion's voter pool.
 - The public iCal feed is authenticated by the tenant `share_token`; rotating
   it invalidates every feed URL. Cancelled events are excluded.
 

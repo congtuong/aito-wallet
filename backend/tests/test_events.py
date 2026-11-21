@@ -459,6 +459,97 @@ class TestEventLifecycle:
         )
         assert after_close.status_code == 409
 
+    async def test_staff_removes_a_member_rsvp(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_tenant: Tenant,
+        admin_member: TenantMember,
+    ):
+        tenant_id, members, host = await _make_tenant_with_members(db_session, n=2)
+        created = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(host),
+            json={"title": "Change of plans"},
+        )
+        event_id = created.json()["id"]
+        target = members[1]
+
+        voted = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+            headers=auth_headers_for(target),
+            json={"vote_kind": "yes"},
+        )
+        assert voted.status_code == 201
+
+        # A plain member hosting their own event still cannot clear someone
+        # else's answer: hosting is not staff authority.
+        own_event = await client.post(
+            f"/api/tenants/{tenant_id}/events",
+            headers=auth_headers_for(target),
+            json={"title": "Self-hosted"},
+        )
+        own_event_id = own_event.json()["id"]
+        host_vote = await client.post(
+            f"/api/tenants/{tenant_id}/events/{own_event_id}/vote",
+            headers=auth_headers_for(host),
+            json={"vote_kind": "yes"},
+        )
+        assert host_vote.status_code == 201
+        forbidden = await client.delete(
+            f"/api/tenants/{tenant_id}/events/{own_event_id}/votes/{host.id}",
+            headers=auth_headers_for(target),
+        )
+        assert forbidden.status_code == 403
+
+        removed = await client.delete(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes/{target.id}",
+            headers=auth_headers_for(host),
+        )
+        assert removed.status_code == 204
+
+        detail = await client.get(
+            f"/api/tenants/{tenant_id}/events/{event_id}",
+            headers=auth_headers_for(host),
+        )
+        assert detail.json()["votes"] == []
+
+        roster = await client.get(
+            f"/api/tenants/{tenant_id}/events/{event_id}/members",
+            headers=auth_headers_for(host),
+        )
+        target_row = next(
+            row
+            for row in roster.json()["members"]
+            if row["member_id"] == str(target.id)
+        )
+        assert target_row["vote_kind"] is None
+
+        # Already removed.
+        again = await client.delete(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes/{target.id}",
+            headers=auth_headers_for(host),
+        )
+        assert again.status_code == 404
+
+        # The roster is frozen once voting closes.
+        reseated = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/vote",
+            headers=auth_headers_for(target),
+            json={"vote_kind": "yes"},
+        )
+        assert reseated.status_code == 201
+        closed = await client.post(
+            f"/api/tenants/{tenant_id}/events/{event_id}/close-voting",
+            headers=auth_headers_for(host),
+        )
+        assert closed.status_code == 200
+        after_close = await client.delete(
+            f"/api/tenants/{tenant_id}/events/{event_id}/votes/{target.id}",
+            headers=auth_headers_for(host),
+        )
+        assert after_close.status_code == 409
+
     async def test_list_events_paginates(
         self,
         client: AsyncClient,

@@ -23,7 +23,8 @@ The package also serves the public iCal feed for a tenant's calendar.
 - `POST /api/tenants/{tenant_id}/events/{event_id}/notify` → `EventNotifyResponse` — re-send a reminder to the tenant (host/admin only).
 - `POST /api/tenants/{tenant_id}/events/{event_id}/vote` → `dict` (201) — cast an RSVP.
 - `POST /api/tenants/{tenant_id}/events/{event_id}/votes` → `EventVoteResponse` (201) — host/admin records an RSVP for a member who has not answered (`member_id`, `vote_kind`); 409 when the member already answered or voting is closed.
-- `DELETE /api/tenants/{tenant_id}/events/{event_id}/vote` — 204 — retract the RSVP.
+- `DELETE /api/tenants/{tenant_id}/events/{event_id}/votes/{member_id}` — 204 — owner/admin clears a member's RSVP (back to "no response"); 409 once voting is closed, 404 when that member has no vote.
+- `DELETE /api/tenants/{tenant_id}/events/{event_id}/vote` — 204 — retract your own RSVP.
 - `GET /api/tenants/{tenant_id}/events/{event_id}/members` → `EventMemberRosterResponse` — every active tenant member with their vote (null `vote_kind` / `voted_at` for non-responders).
 - `POST /api/tenants/{tenant_id}/events/{event_id}/convert` → `EventConvertResponse`.
 
@@ -49,6 +50,9 @@ The package also serves the public iCal feed for a tenant's calendar.
 - `record_vote_for_member(...)` — host/admin fills a missing RSVP; never
   overwrites an existing answer, and refuses once voting is closed. The
   unique `(event_id, voter_member_id)` index makes concurrent hosts safe.
+- `remove_vote_for_member(...)` — host/admin clears an existing RSVP (drops it
+  from the relationship, so the loaded collection stays correct); refuses
+  once voting is closed.
 - `_notify_members(...)` — shared enqueue loop for create + reminder.
 - `_format_event_when` / `_event_created_message` — VN-time `HH:MM DD/MM` and
   the notification body copy.
@@ -121,6 +125,10 @@ The package also serves the public iCal feed for a tenant's calendar.
   does not qualify), targets an active member of the same tenant, refuses an
   existing vote (409) and a closed event (409). The member's own RSVP always
   wins; it is never overwritten.
+- **Only staff may clear a member's answer, and only while voting is open.**
+  `DELETE .../votes/{member_id}` uses the same `_ensure_staff` gate, returns
+  404 when the member has no vote, and 409 once voting is closed, so the
+  conversion's voter pool cannot change after the roster freezes.
 - **Only the host or an admin may re-send the reminder.** `POST .../notify`
   enqueues `event_reminder` rows to the same audience as creation (creator
   excluded), and refuses `cancelled` / `converted` events with 409. It is an

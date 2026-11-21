@@ -26,11 +26,12 @@ interface EventModalFormBodyProps {
   currentMember: Pick<MemberResponse, "id" | "name" | "role"> | null;
   members: MemberResponse[];
   canManageRoster?: boolean;
-  recordingFor?: string | null;
+  busyMemberId?: string | null;
   onRecordVote?: (
     member: { id: string; name: string },
     voteKind: "yes" | "no",
   ) => void;
+  onRemoveVote?: (member: { id: string; name: string }) => void;
   onChanged: () => void;
   onOpenExpense?: (cashOutId: string) => void;
   t: (k: string) => string;
@@ -54,8 +55,9 @@ export function EventModalFormBody({
   currentMember,
   members,
   canManageRoster = false,
-  recordingFor = null,
+  busyMemberId = null,
   onRecordVote,
+  onRemoveVote,
   onChanged,
   onOpenExpense,
   t,
@@ -122,8 +124,9 @@ export function EventModalFormBody({
               noVoters={noVoters}
               pendingMembers={pendingMembers}
               canManage={canManageRoster}
-              recordingFor={recordingFor}
+              busyMemberId={busyMemberId}
               onRecordVote={onRecordVote}
+              onRemoveVote={onRemoveVote}
               t={t}
             />
           ) : (

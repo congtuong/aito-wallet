@@ -52,6 +52,8 @@ export const events: Dictionary = {
   "events.roster.markYes": "Đánh dấu tham gia",
   "events.roster.markNo": "Đánh dấu không tham gia",
   "events.roster.recorded": "Đã ghi nhận phản hồi của {{name}}",
+  "events.roster.remove": "Xóa khỏi sự kiện",
+  "events.roster.removed": "Đã xóa {{name}} khỏi sự kiện",
   "events.vote.noYes": "Chưa có ai",
   "events.vote.noNo": "Không có ai vắng",
   "events.vote.noPending": "Mọi người đã phản hồi",

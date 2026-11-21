@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleHelp, UserX, X } from "lucide-react";
+import { Check, CircleHelp, UserMinus, UserX, X } from "lucide-react";
 
 import { cn } from "@/components/parts/helpers/utils";
 
@@ -38,20 +38,22 @@ export function EventVoterBreakdown({
   noVoters,
   pendingMembers,
   canManage = false,
-  recordingFor = null,
+  busyMemberId = null,
   onRecordVote,
+  onRemoveVote,
   t,
 }: {
   yesVoters: { id: string; name: string }[];
   noVoters: { id: string; name: string }[];
   pendingMembers: { id: string; name: string }[];
-  /** Host/admin may answer for members who have not responded yet. */
+  /** Host/admin may answer for, or clear, another member's response. */
   canManage?: boolean;
-  recordingFor?: string | null;
+  busyMemberId?: string | null;
   onRecordVote?: (
     member: { id: string; name: string },
     voteKind: "yes" | "no",
   ) => void;
+  onRemoveVote?: (member: { id: string; name: string }) => void;
   t: (k: string, vars?: Record<string, string | number>) => string;
 }) {
   const total = yesVoters.length + noVoters.length + pendingMembers.length;
@@ -83,7 +85,20 @@ export function EventVoterBreakdown({
           empty={t("events.vote.noYes")}
         >
           {yesVoters.map((v) => (
-            <VoterRow key={v.id} name={v.name} tone="primary" />
+            <VoterRow key={v.id} name={v.name} tone="primary">
+              {canManage && onRemoveVote ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  <RosterAction
+                    label={t("events.roster.remove")}
+                    tone="muted"
+                    disabled={busyMemberId !== null}
+                    onClick={() => onRemoveVote(v)}
+                  >
+                    <UserMinus className="h-3 w-3" />
+                  </RosterAction>
+                </span>
+              ) : null}
+            </VoterRow>
           ))}
         </RosterColumn>
         <RosterColumn
@@ -93,7 +108,20 @@ export function EventVoterBreakdown({
           empty={t("events.vote.noNo")}
         >
           {noVoters.map((v) => (
-            <VoterRow key={v.id} name={v.name} tone="destructive" />
+            <VoterRow key={v.id} name={v.name} tone="destructive">
+              {canManage && onRemoveVote ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  <RosterAction
+                    label={t("events.roster.remove")}
+                    tone="muted"
+                    disabled={busyMemberId !== null}
+                    onClick={() => onRemoveVote(v)}
+                  >
+                    <UserMinus className="h-3 w-3" />
+                  </RosterAction>
+                </span>
+              ) : null}
+            </VoterRow>
           ))}
         </RosterColumn>
         <RosterColumn
@@ -109,7 +137,7 @@ export function EventVoterBreakdown({
                   <RosterAction
                     label={t("events.roster.markYes")}
                     tone="primary"
-                    disabled={recordingFor !== null}
+                    disabled={busyMemberId !== null}
                     onClick={() => onRecordVote(m, "yes")}
                   >
                     <Check className="h-3 w-3" />
@@ -117,7 +145,7 @@ export function EventVoterBreakdown({
                   <RosterAction
                     label={t("events.roster.markNo")}
                     tone="destructive"
-                    disabled={recordingFor !== null}
+                    disabled={busyMemberId !== null}
                     onClick={() => onRecordVote(m, "no")}
                   >
                     <X className="h-3 w-3" />
@@ -203,7 +231,7 @@ function RosterAction({
   children,
 }: {
   label: string;
-  tone: "primary" | "destructive";
+  tone: "primary" | "destructive" | "muted";
   disabled: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -218,9 +246,11 @@ function RosterAction({
       className={cn(
         "inline-flex h-5 w-5 items-center justify-center rounded-full border transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-40",
-        tone === "primary"
-          ? "border-primary/30 text-primary hover:bg-primary/10"
-          : "border-destructive/30 text-destructive hover:bg-destructive/10",
+        tone === "primary" && "border-primary/30 text-primary hover:bg-primary/10",
+        tone === "destructive" &&
+          "border-destructive/30 text-destructive hover:bg-destructive/10",
+        tone === "muted" &&
+          "border-border text-muted-foreground hover:bg-muted/50",
       )}
     >
       {children}

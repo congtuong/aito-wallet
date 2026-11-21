@@ -90,7 +90,7 @@ export function EventModal({
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [roster, setRoster] = useState<EventMemberRosterItem[]>([]);
-  const [recordingFor, setRecordingFor] = useState<string | null>(null);
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [rosterRefreshKey, setRosterRefreshKey] = useState(0);
 
   const prefillDateIso = prefillDate?.toISOString();
@@ -220,7 +220,7 @@ export function EventModal({
     voteKind: "yes" | "no",
   ) => {
     if (!event) return;
-    setRecordingFor(target.id);
+    setBusyMemberId(target.id);
     try {
       await eventApi.setMemberVote(tenantId, event.id, target.id, voteKind);
       await onRefreshEvent();
@@ -231,7 +231,27 @@ export function EventModal({
       console.error(err);
       toast.error(t("events.modal.actionFailed"));
     } finally {
-      setRecordingFor(null);
+      setBusyMemberId(null);
+    }
+  };
+
+  const handleRemoveMemberVote = async (target: {
+    id: string;
+    name: string;
+  }) => {
+    if (!event) return;
+    setBusyMemberId(target.id);
+    try {
+      await eventApi.removeMemberVote(tenantId, event.id, target.id);
+      await onRefreshEvent();
+      onChanged();
+      setRosterRefreshKey((key) => key + 1);
+      toast.success(t("events.roster.removed", { name: target.name }));
+    } catch (err) {
+      console.error(err);
+      toast.error(t("events.modal.actionFailed"));
+    } finally {
+      setBusyMemberId(null);
     }
   };
 
@@ -310,19 +330,21 @@ export function EventModal({
             isMutating={isMutating}
             error={error}
             yesVoters={yesVoters.map((v) => ({
-              id: v.id,
+              // The breakdown keys roster actions by member, not by vote row.
+              id: v.voter_member_id,
               name: v.voter_name_snapshot,
             }))}
             noVoters={noVoters.map((v) => ({
-              id: v.id,
+              id: v.voter_member_id,
               name: v.voter_name_snapshot,
             }))}
             pendingMembers={pendingMembers}
             currentMember={currentMember}
             members={memberLookup ? Object.values(memberLookup) : []}
             canManageRoster={isAdmin && isOpen}
-            recordingFor={recordingFor}
+            busyMemberId={busyMemberId}
             onRecordVote={handleRecordMemberVote}
+            onRemoveVote={handleRemoveMemberVote}
             onChanged={onChanged}
             onOpenExpense={onOpenExpense}
             t={t}

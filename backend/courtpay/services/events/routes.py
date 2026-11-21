@@ -211,6 +211,28 @@ async def record_member_vote(
     return EventVoteResponse.model_validate(vote)
 
 
+@router.delete("/{event_id}/votes/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member_vote(
+    tenant_id: uuid.UUID,
+    event_id: uuid.UUID,
+    member_id: uuid.UUID,
+    member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Staff (owner/admin) takes a member's RSVP back off the event.
+
+    Same authority as recording one: a plain member who hosts the event still
+    cannot edit someone else's answer. Refused once voting closes, which keeps
+    the conversion's voter pool stable.
+    """
+    service = EventService(db)
+    await service.remove_vote_for_member(
+        event_id=event_id,
+        requester_member=member,
+        member_id=member_id,
+    )
+
+
 @router.delete("/{event_id}/vote", status_code=status.HTTP_204_NO_CONTENT)
 async def retract_vote(
     tenant_id: uuid.UUID,

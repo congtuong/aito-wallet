@@ -52,6 +52,8 @@ export const events: Dictionary = {
   "events.roster.markYes": "Mark as attending",
   "events.roster.markNo": "Mark as not attending",
   "events.roster.recorded": "Recorded {{name}}'s response",
+  "events.roster.remove": "Remove from event",
+  "events.roster.removed": "Removed {{name}} from the event",
   "events.vote.noYes": "No one yet",
   "events.vote.noNo": "No declines",
   "events.vote.noPending": "Everyone responded",

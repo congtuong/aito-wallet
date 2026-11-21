@@ -32,11 +32,13 @@ the split the members agreed on.
   `SNAP_MIN` granularity.
 - Voting can only be cast while the event status is `open`; once voting is
   closed the vote controls disappear.
-- **Only staff (`owner`/`admin`/`tenant_admin`) may record an RSVP for another
-  member**, and only while voting is open and only for a member who has not
-  answered — the member's own vote is never overwritten. The sheet exposes the
-  ✓/✗ controls from `EventVoterBreakdown`; a plain member who created the
-  event does not get them.
+- **Only staff (`owner`/`admin`/`tenant_admin`) may record or clear another
+  member's RSVP**, and only while voting is open. Recording only fills a
+  missing answer — the member's own vote is never overwritten — while the
+  remove control on an answered row deletes it and puts the member back in
+  "chưa phản hồi". `EventVoterBreakdown` shows ✓/✗ on pending rows and the
+  remove action on answered rows; a plain member who created the event does
+  not get either.
 - Event notifications deep-link to `/t/{tenant}/share/events/{id}`; the portal
   must keep that id so the detail opens instead of the bare list.
 - Converting an event is the only path that creates an expense from an event,
@@ -48,7 +50,7 @@ the split the members agreed on.
 
 ## Side Effects
 - Issues the event API calls (list, create, update, delete, close voting, vote,
-  unvote, list members, notify, set a member's vote, convert) and the
+  unvote, list members, notify, set/remove a member's vote, convert) and the
   share-token rotate call.
 - `SubscribeIcalDialog` copies the iCal URL to the clipboard on request.
 - Surfaces failures through the `sonner` toast.

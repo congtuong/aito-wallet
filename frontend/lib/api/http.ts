@@ -357,12 +357,16 @@ export async function request<T>(
   const cached = getCache.get(key) as { value: T; expires: number } | undefined;
   if (cached && cached.expires > Date.now()) return cached.value;
 
-  const existing = inFlightGets.get(key);
+  // Include the epoch: a GET still in flight from before the latest write
+  // resolves with pre-write data, so a post-write caller must start a new
+  // request instead of joining it.
+  const inFlightKey = `${cacheEpoch} ${key}`;
+  const existing = inFlightGets.get(inFlightKey);
   if (existing) return existing as Promise<T>;
 
   const startEpoch = cacheEpoch;
   const pending = requestInternal<T>(path, options);
-  inFlightGets.set(key, pending);
+  inFlightGets.set(inFlightKey, pending);
   try {
     const result = await pending;
     if (startEpoch === cacheEpoch) {
@@ -373,7 +377,7 @@ export async function request<T>(
     }
     return result;
   } finally {
-    inFlightGets.delete(key);
+    inFlightGets.delete(inFlightKey);
   }
 }
 

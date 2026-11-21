@@ -45,7 +45,7 @@ async def get_verified_tenant_member(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(optional_security)
     ],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> TenantMember:
     """Verified-email + tenant-membership combined dep.
 

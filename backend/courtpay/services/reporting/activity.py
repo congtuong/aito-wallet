@@ -79,7 +79,7 @@ async def list_activity(
     actor: uuid.UUID | None = Query(default=None, alias="actor"),
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """
     List activity logs for a tenant (Phase 09 admin feed).

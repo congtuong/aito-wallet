@@ -40,7 +40,7 @@ async def create_event(
     tenant_id: uuid.UUID,
     data: EventCreate,
     member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventDetailResponse:
     service = EventService(db)
     event = await service.create(
@@ -55,7 +55,7 @@ async def create_event(
 async def list_events(
     tenant_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     status_filter: str | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=500),
@@ -101,7 +101,7 @@ async def get_event(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventDetailResponse:
     service = EventService(db)
     return await service.get_for_member(event_id=event_id, member=member)
@@ -113,7 +113,7 @@ async def update_event(
     event_id: uuid.UUID,
     data: EventUpdate,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventDetailResponse:
     service = EventService(db)
     await service.update(event_id=event_id, requester_member=member, payload=data)
@@ -125,7 +125,7 @@ async def delete_event(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     service = EventService(db)
     await service.delete(event_id=event_id, requester_member=member)
@@ -136,7 +136,7 @@ async def close_voting(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventDetailResponse:
     service = EventService(db)
     await service.close_voting(event_id=event_id, requester_member=member)
@@ -148,7 +148,7 @@ async def notify_event_members(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventNotifyResponse:
     """Re-send a reminder about this event to the rest of the tenant.
 
@@ -170,7 +170,7 @@ async def cast_vote(
     event_id: uuid.UUID,
     payload: EventVoteRequest = EventVoteRequest(),
     member: Annotated[TenantMember, Depends(get_verified_tenant_member)] = ...,
-    db: Annotated[AsyncSession, Depends(get_db)] = ...,
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")] = ...,
     notification_id: uuid.UUID | None = None,
 ) -> dict:
     vote = await votes.cast_vote(
@@ -193,7 +193,7 @@ async def record_member_vote(
     event_id: uuid.UUID,
     data: EventMemberVoteRequest,
     member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventVoteResponse:
     """Staff (owner/admin) records an RSVP for a member who has not answered.
 
@@ -217,7 +217,7 @@ async def remove_member_vote(
     event_id: uuid.UUID,
     member_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_verified_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Staff (owner/admin) takes a member's RSVP back off the event.
 
@@ -238,7 +238,7 @@ async def retract_vote(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     await votes.retract_vote(db, event_id=event_id, voter_member=member)
 
@@ -251,7 +251,7 @@ async def list_event_members(
     tenant_id: uuid.UUID,
     event_id: uuid.UUID,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventMemberRosterResponse:
     """Per-member RSVP roster for one event.
 
@@ -269,7 +269,7 @@ async def convert_event(
     event_id: uuid.UUID,
     data: EventConvertRequest,
     member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EventConvertResponse:
     detail, cash_out_id = await conversion.convert_to_cash_out(
         db,

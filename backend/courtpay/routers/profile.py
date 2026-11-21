@@ -140,7 +140,7 @@ async def regenerate_my_webhook_secret(
 )
 async def get_my_notification_preferences(
     current_user: Annotated[User, Depends(get_current_user)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Return the caller's channel preferences and what is reachable today."""
     user = await session.get(User, current_user.id)
@@ -160,7 +160,7 @@ async def get_my_notification_preferences(
 async def update_my_notification_preferences(
     data: NotificationPreferencesUpdate,
     current_user: Annotated[User, Depends(get_current_user)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Update the caller's optional channels. In-app is always on."""
     user = await session.get(User, current_user.id)

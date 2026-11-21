@@ -34,7 +34,7 @@ async def list_archived_members(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
     params: Annotated[PaginationParams, Depends()],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """List archived members of a tenant (admin only)."""
     service = MemberService(db)
@@ -64,7 +64,7 @@ async def restore_member(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Restore an archived member (admin only)."""
     service = MemberService(db)

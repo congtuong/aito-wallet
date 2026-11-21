@@ -118,7 +118,7 @@ async def google_callback(
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     oauth_state: Annotated[str | None, Cookie(alias="oauth_state")] = None,
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Validate state, mint JWT pair, redirect to ``/oauth-callback``."""
     payload = _validate_oauth_callback_state(

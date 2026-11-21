@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/transfers", tags=["transfers"])
 async def get_debt_summary(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get aggregated debt summary for a tenant."""
     from courtpay.services.cache.service import RedisCacheService
@@ -37,7 +37,7 @@ async def list_transfers(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     status: str | None = None,
     search: str | None = None,
 ):
@@ -78,7 +78,7 @@ async def update_transfer(
     transfer_id: uuid.UUID,
     data: TransferUpdate,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Update a manual transfer's amount, description, or status.
 
@@ -116,7 +116,7 @@ async def delete_transfer(
     tenant_id: uuid.UUID,
     transfer_id: uuid.UUID,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a transfer and reverse balance changes."""
     from courtpay.services.cache.service import RedisCacheService

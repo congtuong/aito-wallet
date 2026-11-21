@@ -49,7 +49,7 @@ async def add_note(
     cash_out_id: uuid.UUID,
     data: NoteCreate,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Add a note to a cash out."""
     await _ensure_note_access(session, tenant_id, cash_out_id, current_member)
@@ -73,7 +73,7 @@ async def list_notes(
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: PaginationParams = Depends(),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List all notes for a cash out."""
     await _ensure_note_access(session, tenant_id, cash_out_id, current_member)
@@ -95,7 +95,7 @@ async def delete_note(
     cash_out_id: uuid.UUID,
     note_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a note. Only the author or an admin can delete."""
     await _ensure_note_access(session, tenant_id, cash_out_id, current_member)

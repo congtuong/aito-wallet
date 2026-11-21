@@ -51,7 +51,7 @@ def _settlement_service(db: AsyncSession) -> SettlementService:
 async def get_all_pairs(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     member_id: uuid.UUID | None = None,
 ):
     """Return both debtor-side and creditor-side pairs for a member.
@@ -80,7 +80,7 @@ async def get_all_pairs(
 async def get_debt_pairs(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     member_id: uuid.UUID | None = None,
 ):
     """List aggregated debt pairs for a member.
@@ -100,7 +100,7 @@ async def get_debt_pairs(
 async def get_simplified_debts(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Return pairwise net debts for the tenant (who pays whom, minimal transactions)."""
     calc = DebtCalculationService(db)
@@ -129,7 +129,7 @@ async def get_simplified_debts(
 async def list_settlements(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     status: str | None = None,
     scope: SettlementScope = "participant",
 ):
@@ -153,7 +153,7 @@ async def get_or_create_settlement(
     tenant_id: uuid.UUID,
     data: SettlementCreateRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get or create a settlement batch (idempotent) and generate QR.
 
@@ -239,7 +239,7 @@ async def bulk_create_settlements(
     tenant_id: uuid.UUID,
     data: BulkCreateRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Create net settlement batches for all pairwise net debts.
 
@@ -284,7 +284,7 @@ async def get_settlement(
     tenant_id: uuid.UUID,
     batch_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     scope: SettlementScope = "participant",
 ):
     """Get settlement batch details with participant visibility by default."""
@@ -318,7 +318,7 @@ async def confirm_settlement(
     batch_id: uuid.UUID,
     data: SettlementConfirmRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     notification_id: uuid.UUID | None = None,
 ):
     """Manual confirm settlement (creditor, or an admin)."""
@@ -354,7 +354,7 @@ async def cancel_settlement(
     tenant_id: uuid.UUID,
     batch_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Cancel a pending settlement batch (debtor or admin).
 

@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/t/{tenant_id}/agents", tags=["Agents"])
 @router.get("/sessions", response_model=AgentSessionListResponse)
 async def list_agent_sessions(
     tenant_id: uuid.UUID,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ):
     """List chat sessions for the current member in this tenant."""
@@ -33,7 +33,7 @@ async def list_agent_sessions(
 async def create_agent_session(
     tenant_id: uuid.UUID,
     body: AgentSessionCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ):
     """Create a new chat session."""
@@ -45,7 +45,7 @@ async def create_agent_session(
 async def get_agent_session(
     tenant_id: uuid.UUID,
     session_id: uuid.UUID,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ):
     """Get a specific chat session."""
@@ -61,7 +61,7 @@ async def update_agent_session(
     tenant_id: uuid.UUID,
     session_id: uuid.UUID,
     body: AgentSessionUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ):
     """Update a chat session (messages or name)."""
@@ -78,7 +78,7 @@ async def update_agent_session(
 async def delete_agent_session(
     tenant_id: uuid.UUID,
     session_id: uuid.UUID,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     member: Annotated[TenantMember, Depends(get_tenant_member)],
 ):
     """Delete a chat session."""

@@ -44,7 +44,9 @@ class MarkReadResponse(BaseModel):
     count: int = 0
 
 
-def _service(db: AsyncSession = Depends(get_db)) -> NotificationService:
+def _service(
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> NotificationService:
     return NotificationService(db)
 
 
@@ -108,7 +110,7 @@ async def create_notification(
     tenant_id: uuid.UUID,
     data: NotificationCreate,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Enqueue a new notification via the outbox."""
     recipient = await db.get(TenantMember, data.member_id)

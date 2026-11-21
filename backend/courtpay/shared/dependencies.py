@@ -93,7 +93,7 @@ async def _enforce_member_auth_version(
 
 async def get_session_context(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SessionContext:
     """Resolve the caller as either a real user or a ghost member.
 
@@ -167,7 +167,7 @@ async def _ghost_session_member(
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Extract and validate user from JWT token."""
     try:
@@ -200,7 +200,7 @@ async def get_tenant_member(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(optional_security)
     ],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> TenantMember:
     """Resolve the caller's ``TenantMember`` for *tenant_id*.
 
@@ -345,7 +345,7 @@ async def _resolve_subject_member(
 async def get_member_or_user(
     tenant_id: uuid.UUID,
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> TenantMember:
     """Resolve the caller's TenantMember for *tenant_id* from either a
     real-user JWT or a ghost JWT.

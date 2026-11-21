@@ -142,7 +142,7 @@ async def login(
 async def refresh(
     data: TokenRefreshRequest,
     service: Annotated[AuthService, Depends(get_auth_service)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     try:
         res = await service.refresh(data.refresh_token)
@@ -277,7 +277,7 @@ _GHOST_LOGIN_STATUS_MAP = {
 async def ghost_login(
     data: GhostLoginRequest,
     request: Request,
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AuthResponse:
     """PIN-based auth for any active tenant member.
 

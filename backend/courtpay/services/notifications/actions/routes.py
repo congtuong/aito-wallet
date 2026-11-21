@@ -95,7 +95,9 @@ async def _notification_summary(session, row: NotificationActionToken) -> dict:
 
 
 @router.get("/{token}")
-async def preview_action(token: str, db: Annotated[AsyncSession, Depends(get_db)]):
+async def preview_action(
+    token: str, db: Annotated[AsyncSession, Depends(get_db, scope="function")]
+):
     """What this link would do — read-only."""
     row = await _resolve_live(db, token)
     return await _notification_summary(db, row)
@@ -105,7 +107,7 @@ async def preview_action(token: str, db: Annotated[AsyncSession, Depends(get_db)
 async def run_action(
     token: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Perform the decision this link carries."""
     _throttle(request)

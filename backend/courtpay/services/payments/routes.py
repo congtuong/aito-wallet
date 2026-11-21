@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"]
 
 
 async def get_payment_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PaymentService:
     from courtpay.services.cache.service import RedisCacheService
 

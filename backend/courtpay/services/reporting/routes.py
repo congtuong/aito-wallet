@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api/tenants/{tenant_id}/reports", tags=["reports"])
 async def get_summary(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Generate summary report with totals by category.
 
@@ -49,7 +49,7 @@ async def get_summary(
 async def get_monthly_breakdown(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Generate monthly breakdown of transactions.
 
@@ -67,7 +67,7 @@ async def get_monthly_breakdown(
 async def get_debts(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     params: PaginationParams = Depends(),
 ):
     """Generate debt report showing who owes whom with simplification."""
@@ -87,7 +87,7 @@ async def get_debts(
 async def export_data(
     tenant_id: uuid.UUID,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     format: str = Query(
         "csv", description="Export format (currently only csv supported)"
     ),

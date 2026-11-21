@@ -41,7 +41,7 @@ async def list_members(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     params: Annotated[PaginationParams, Depends()],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     q: Annotated[str | None, Query(description="Fuzzy match on name or phone")] = None,
     role: Annotated[str | None, Query(description="Exact match on member role")] = None,
     archived: Annotated[
@@ -85,7 +85,7 @@ async def list_members(
 async def resolve_member(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     name: str = Query(
         description="Exact member name, or a member id",
         min_length=1,
@@ -118,7 +118,7 @@ async def add_member(
     tenant_id: uuid.UUID,
     data: MemberCreate,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Create a member in this tenant. Admin only.
 
@@ -176,7 +176,7 @@ async def merge_member(
     member_id: uuid.UUID,
     data: MemberMergeRequest,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Merge this member (source) into ``target_member_id``. Admin only.
 
@@ -232,7 +232,7 @@ async def get_member(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Fetch a single member by id. Self or admin only — non-admin members
     can only fetch their own row."""
@@ -270,7 +270,7 @@ async def update_member(
     member_id: uuid.UUID,
     data: MemberUpdate,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Update a member's details. Use ``PUT /api/tenants/{id}/pin`` for
     the tenant-level invite PIN instead.
@@ -304,7 +304,7 @@ async def remove_member(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Remove a member from a tenant (soft-delete / archive)."""
     service = MemberService(db)
@@ -345,7 +345,7 @@ def _pin_matches(pin_hash: str | None, candidate: str | None) -> bool:
 async def send_my_pin_code(
     tenant_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Email the code that confirms a PIN change.
 
@@ -386,7 +386,7 @@ async def set_my_pin(
     tenant_id: uuid.UUID,
     data: SetPinRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Set, initialize or change **your own** sign-in PIN.
 
@@ -461,7 +461,7 @@ async def set_member_pin(
     member_id: uuid.UUID,
     data: SetPinRequest,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Set a chosen PIN for *member_id*. Admin-only.
 
@@ -499,7 +499,7 @@ async def reset_member_pin(
     tenant_id: uuid.UUID,
     member_id: uuid.UUID,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Generate a fresh PIN for *member_id*. Admin-only.
 

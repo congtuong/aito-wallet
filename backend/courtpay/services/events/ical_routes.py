@@ -26,7 +26,9 @@ def _require_admin(member: TenantMember) -> None:
         )
 
 
-def _get_service(db: AsyncSession = Depends(get_db)) -> IcalFeedService:
+def _get_service(
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> IcalFeedService:
     return IcalFeedService(db)
 
 
@@ -75,7 +77,7 @@ async def get_share_token(
 async def rotate_share_token(
     tenant_id: uuid.UUID,
     member: TenantMember = Depends(get_tenant_member),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     service: IcalFeedService = Depends(_get_service),
 ) -> dict:
     """Mint a new share token. Admin only. Old token immediately invalid."""

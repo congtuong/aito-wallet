@@ -36,7 +36,7 @@ async def create_recurring(
     tenant_id: uuid.UUID,
     data: RecurringCashOutCreate,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Create a new recurring cash out. Only admins/owners."""
     if str(current_member.tenant_id) != str(tenant_id):
@@ -68,7 +68,7 @@ async def list_recurring(
     category: str | None = None,
     is_active: bool | None = None,
     params: PaginationParams = Depends(),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List recurring cash outs for a tenant with optional filters."""
     service = RecurringService(session)
@@ -92,7 +92,7 @@ async def get_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get a recurring cash out by ID."""
     service = RecurringService(session)
@@ -110,7 +110,7 @@ async def update_recurring(
     recurring_id: uuid.UUID,
     data: RecurringCashOutUpdate,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Update a recurring cash out."""
     service = RecurringService(session)
@@ -139,7 +139,7 @@ async def delete_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a recurring cash out."""
     service = RecurringService(session)
@@ -162,7 +162,7 @@ async def toggle_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Toggle pause/resume on a recurring cash out."""
     service = RecurringService(session)
@@ -186,7 +186,7 @@ async def execute_recurring(
     tenant_id: uuid.UUID,
     recurring_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_admin_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Execute a recurring cash out to create a cash out."""
     service = RecurringService(session)

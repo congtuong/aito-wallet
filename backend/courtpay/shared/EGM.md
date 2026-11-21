@@ -113,6 +113,11 @@ The frontend transport (`frontend/lib/api/http.ts`) unwraps `data` and throws
 - **`get_db` owns the transaction.** The session is committed after a
   successful yield, rolled back on any exception, and post-commit tasks
   queued in `session.info["post_commit_tasks"]` run *after* the commit.
+- **`get_db` is declared with `scope="function"` everywhere.** FastAPI's
+  default request scope tears dependencies down after the response has been
+  sent; a client refetching right after a write would then race the commit and
+  render stale data. Function scope closes the generator — commit included —
+  after the handler builds the response and before it goes out.
 - **Timestamps are compared through the helpers.** Postgres returns tz-aware
   datetimes, SQLite returns naive ones; `now_naive_utc` / `to_naive_utc`
   normalize before any comparison.

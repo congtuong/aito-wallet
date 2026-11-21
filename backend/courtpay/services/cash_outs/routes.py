@@ -48,7 +48,7 @@ async def create_cash_out(
     tenant_id: uuid.UUID,
     data: CashOutCreate,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Create a new cash out."""
     CREATE_CASH_OUT.enforce(current_member.id)
@@ -76,7 +76,7 @@ async def list_cash_outs(
     params: Annotated[PaginationParams, Depends()],
     status: str | None = None,
     category: str | None = None,
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """List cash outs with optional filters.
 
@@ -106,7 +106,7 @@ async def validate_cash_out(
     tenant_id: uuid.UUID,
     data: CashOutValidateRequest,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Dry-run a cash-out draft: split arithmetic and totals, no writes.
 
@@ -128,7 +128,7 @@ async def reopen_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Reopen a closed or cancelled cash out for editing.
 
@@ -155,7 +155,7 @@ async def get_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get a cash out by ID."""
     service = _service(session)
@@ -169,7 +169,7 @@ async def resend_cash_out_notifications(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Re-queue the closed-invoice payment notifications (payer/creator only)."""
     service = _service(session, with_queue=True)
@@ -187,7 +187,7 @@ async def update_cash_out(
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     data: CashOutUpdate,
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Update a cash out (only if open and member is authorized)."""
     service = _service(session)
@@ -216,7 +216,7 @@ async def delete_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Delete a cash out (only if open and member is authorized)."""
     service = _service(session)
@@ -240,7 +240,7 @@ async def close_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Close a cash out and update member balances."""
     service = _service(session, with_queue=True)
@@ -265,7 +265,7 @@ async def approve_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
     notification_id: uuid.UUID | None = None,
 ):
     """Approve a pending cash out as one of its participants."""
@@ -293,7 +293,7 @@ async def reject_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
     notification_id: uuid.UUID | None = None,
 ):
     """Reject a pending cash out as one of its participants."""
@@ -321,7 +321,7 @@ async def cancel_cash_out(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Cancel a closed cash out and reverse balance changes."""
     service = _service(session)
@@ -347,7 +347,7 @@ async def transfer_ownership(
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     data: CashOutTransferOwnership,
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Transfer cash out ownership to another member."""
     service = _service(session)
@@ -374,7 +374,7 @@ async def get_cash_out_participants(
     tenant_id: uuid.UUID,
     cash_out_id: uuid.UUID,
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Get derived member shares for a cash out."""
     service = _service(session)

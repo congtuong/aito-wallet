@@ -31,14 +31,14 @@ security = HTTPBearer()
 
 
 async def get_auth_repository(
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SQLAlchemyRepository:
     return SQLAlchemyRepository(User, session)
 
 
 async def get_auth_service(
     repository: Annotated[SQLAlchemyRepository, Depends(get_auth_repository)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AuthService:
     return AuthService(repository, session)
 

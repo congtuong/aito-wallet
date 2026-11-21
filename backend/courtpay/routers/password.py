@@ -57,7 +57,7 @@ async def forgot_password(
     data: ForgotPasswordRequest,
     request: Request,
     service: Annotated[AuthService, Depends(get_auth_service)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     # IP first: once this caller is over the allowance every further request is
     # refused before it can create a per-email bucket (fresh addresses would

@@ -25,6 +25,11 @@ FastAPI service under `backend/courtpay/`, plus `e2e/` (live-stack suite) and
   in `services/`.
 - `get_db` owns one transaction per request: commit on success, rollback on
   error, then run post-commit tasks. A service must not commit mid-request.
+  Every dependency site declares `Depends(get_db, scope="function")` so the
+  commit runs after the handler builds the response but **before it is sent**;
+  with the default request scope FastAPI would commit after the response went
+  out, and a client that refetches immediately (the event sheet, list pages)
+  could read pre-commit data.
 - Auth dependencies resolve the actor from the JWT (verified email) or, for the
   portal, the member session. `get_verified_tenant_member` is the gate for
   stateful writes; read paths use `get_tenant_member`.

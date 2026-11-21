@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/tenants", tags=["tenants"])
 async def create_tenant(
     data: TenantCreate,
     current_user: Annotated[User, Depends(requires_verified_email)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Create a new tenant. The creator becomes the owner.
 
@@ -60,7 +60,7 @@ async def create_tenant(
 @router.get("", response_model=list[TenantListResponse])
 async def list_my_tenants(
     session: Annotated[SessionContext, Depends(get_session_context)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """List all tenants the current user is a member of.
 
@@ -106,7 +106,7 @@ async def list_my_tenants(
 async def get_tenant(
     tenant_id: uuid.UUID,
     session: Annotated[SessionContext, Depends(get_session_context)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Get a single tenant by ID. Callers must belong to it.
 
@@ -155,7 +155,7 @@ async def update_tenant(
     tenant_id: uuid.UUID,
     data: TenantUpdate,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Update a tenant's settings. Only admins/owners can update."""
     if data.name is None or not data.name.strip():
@@ -187,7 +187,7 @@ async def update_tenant(
 async def join_tenant(
     data: TenantJoin,
     current_user: Annotated[User, Depends(requires_verified_email)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Join a tenant using an invite code and optional PIN with 10-attempt rate limiting."""
     from courtpay.services.cache.service import RedisCacheService
@@ -241,7 +241,7 @@ async def set_tenant_pin(
     tenant_id: uuid.UUID,
     data: TenantSetPin,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Set or update the invite PIN for a tenant. Only admins/owners can perform this."""
     service = TenantService(db)
@@ -267,7 +267,7 @@ async def set_tenant_pin(
 async def remove_tenant_pin(
     tenant_id: uuid.UUID,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Remove the invite PIN for a tenant. Only admins/owners can perform this."""
     service = TenantService(db)
@@ -293,7 +293,7 @@ async def remove_tenant_pin(
 async def leave_tenant(
     tenant_id: uuid.UUID,
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Leave a tenant."""
     member_repo = SQLAlchemyRepository(TenantMember, db)
@@ -315,7 +315,7 @@ async def leave_tenant(
 async def delete_tenant(
     tenant_id: uuid.UUID,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Delete a tenant. Only the owner can delete (enforced in service)."""
     service = TenantService(db)
@@ -333,7 +333,7 @@ async def delete_tenant(
 async def create_group_link_token(
     tenant_id: uuid.UUID,
     admin_member: Annotated[TenantMember, Depends(get_admin_member)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Generate a single-use 10-minute token for `/link_group` in Telegram.
 

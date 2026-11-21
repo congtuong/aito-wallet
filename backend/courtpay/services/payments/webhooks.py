@@ -33,7 +33,7 @@ ACK_BODY: dict[str, bool] = {"success": True}
 
 async def get_payment_service(
     provider: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PaymentService:
     """Get PaymentService with appropriate parser injected.
 
@@ -60,9 +60,14 @@ async def get_payment_service(
 
 async def _read_payload(request: Request) -> dict[str, Any]:
     """Parse the body as JSON, urlencoded form or multipart form."""
-    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    content_type = (
+        (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    )
 
-    if content_type == "multipart/form-data" or content_type == "application/x-www-form-urlencoded":
+    if (
+        content_type == "multipart/form-data"
+        or content_type == "application/x-www-form-urlencoded"
+    ):
         form = await request.form()
         return {key: value for key, value in form.items() if isinstance(value, str)}
 

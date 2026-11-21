@@ -29,7 +29,9 @@ async def list_banks():
     return BANK_LIST
 
 
-def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BankConfigService:
+def _get_service(
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
+) -> BankConfigService:
     return BankConfigService(db)
 
 

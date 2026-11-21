@@ -228,15 +228,17 @@ export default function GlobalNotificationsPage() {
           (() => {
             const sel = notifications.items.find((n) => n.id === selectedId);
             return sel ? (
-              <NotificationDetail
-                notification={sel}
-                isUpdating={markReadLocalId === sel.id}
-                onMarkRead={(id) => void markRead(id)}
-                onActionComplete={(id) => {
-                  void markRead(id);
-                }}
-                onClose={() => setSelectedId(null)}
-              />
+              <div className="p-4 pr-12 md:p-6">
+                <NotificationDetail
+                  notification={sel}
+                  isUpdating={markReadLocalId === sel.id}
+                  onMarkRead={(id) => void markRead(id)}
+                  onActionComplete={(id) => {
+                    void markRead(id);
+                  }}
+                  onClose={() => setSelectedId(null)}
+                />
+              </div>
             ) : null;
           })()}
       </SlideOver>

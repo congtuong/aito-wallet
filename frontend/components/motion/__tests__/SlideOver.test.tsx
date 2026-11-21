@@ -37,6 +37,26 @@ describe("SlideOver", () => {
     expect(screen.queryByTestId("panel-body")).toBeNull();
   });
 
+  it("shows a close button that dismisses the full-bleed panel", () => {
+    let closed = false;
+    render(
+      <SlideOver open onClose={() => { closed = true; }}>
+        <span>body</span>
+      </SlideOver>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(closed).toBe(true);
+  });
+
+  it("hides the close button when showCloseButton=false", () => {
+    render(
+      <SlideOver open showCloseButton={false} onClose={() => {}}>
+        <span>body</span>
+      </SlideOver>,
+    );
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
   it("invokes onClose when backdrop clicked", () => {
     let closed = false;
     const { container } = render(

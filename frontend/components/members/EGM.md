@@ -71,6 +71,10 @@ Subdirectories:
 - A member's phone number is their identifier at the group share portal. A
   member without one cannot sign in, so the member form refuses to save
   without it.
+- Every `SidePanel` shows its close button unless the caller opts out. The
+  button's accessible name comes from `closeLabel` (default `"Close"`), not
+  from `ariaLabel` — a panel labelled with an event title must not turn its
+  close control into "Close <event title>".
 - The PIN dialogs are owned by `MemberPinDialogProvider` **above** the list, not
   by the row that triggers them. A dialog inside the row disappears together
   with the row when the search filters that member out, taking the admin's

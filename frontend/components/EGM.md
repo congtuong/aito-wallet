@@ -76,6 +76,12 @@ Subdirectories:
 - `AppProviders` is the single provider composition for the application: the
   theme provider wraps the locale provider, which wraps the auth provider. A
   route must not mount a second auth provider.
+- **Every sheet and dialog exposes a visible close control.** On a phone the
+  surface is full-bleed and the backdrop is not tappable, so dismissal must
+  not depend on clicking outside. `SidePanel`, `SlideOver`, the cash-out
+  `SheetContent` and `finance/ui/dialog` all render one by default, placed
+  outside the scrolling content so it stays reachable; opt out only when the
+  content supplies its own.
 - A component belongs to the feature that uses it. A module needed by two
   features goes into the feature that owns the domain (or into `parts/` when it
   is genuinely shared chrome) — never into a generic shared bag.

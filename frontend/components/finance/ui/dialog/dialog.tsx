@@ -2,6 +2,7 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/components/parts/helpers/utils"
 import { Slot } from "@radix-ui/react-slot"
+import { X } from "lucide-react"
 
 interface DialogProps {
   open?: boolean
@@ -53,12 +54,15 @@ DialogTrigger.displayName = "DialogTrigger"
 interface DialogContentProps extends React.HTMLAttributes<HTMLDivElement> {
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Show the top-right close button. Default true: a dialog that grows past
+   *  the viewport on a phone leaves no backdrop to tap. */
+  showCloseButton?: boolean
 }
 
 const DialogContent = React.forwardRef<
   HTMLDivElement,
   DialogContentProps
->(({ className, children, open, onOpenChange, ...props }, forwardedRef) => {
+>(({ className, children, open, onOpenChange, showCloseButton = true, ...props }, forwardedRef) => {
   const [shouldRender, setShouldRender] = React.useState(false)
   const [visible, setVisible] = React.useState(false)
   const [mounted, setMounted] = React.useState(false)
@@ -195,6 +199,16 @@ const DialogContent = React.forwardRef<
         {...props}
       >
         {children}
+        {showCloseButton && (
+          <button
+            type="button"
+            onClick={() => onOpenChange?.(false)}
+            aria-label="Close"
+            className="absolute top-3 right-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   )

@@ -245,15 +245,17 @@ export function CashOutDetailPanel({
     <Sheet open={open} onOpenChange={handleSheetOpenChange}>
       <SheetContent
         side="right"
-        showCloseButton={false}
-        className="data-[side=right]:w-full gap-0 p-0 overflow-y-auto"
+        className="data-[side=right]:w-full gap-0 p-0 overflow-hidden"
       >
-        {isLoading || !cashOut ? (
-          <div className="flex h-full items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : (
-          <div ref={containerRef} className="w-full space-y-6 p-6">
+        {/* The sheet fills a phone screen, so the header's close button must
+            sit outside this scroll area to stay reachable. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {isLoading || !cashOut ? (
+            <div className="flex h-full min-h-[50vh] items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div ref={containerRef} className="w-full space-y-6 p-6">
             <CashOutDetailHeader
               cashOut={cashOut}
               createdByName={getMemberName(cashOut.created_by)}
@@ -385,8 +387,9 @@ export function CashOutDetailPanel({
               }
               t={t}
             />
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </SheetContent>
 
       <Dialog open={isEditing} onOpenChange={setIsEditing}>

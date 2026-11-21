@@ -35,8 +35,10 @@ interface SidePanelProps {
    *  it (or pressing Escape) closes the panel — that's how the user dismisses
    *  by clicking "outside" the panel. */
   showBackdrop?: boolean;
-  /** Aria label for the close button / region. */
+  /** Aria label for the panel region. */
   ariaLabel?: string;
+  /** Accessible name for the close button. Default "Close". */
+  closeLabel?: string;
   /** Extra className applied to the panel surface. */
   className?: string;
 }
@@ -48,6 +50,7 @@ export function SidePanel({
   showCloseButton = true,
   showBackdrop = true,
   ariaLabel,
+  closeLabel = "Close",
   className,
 }: SidePanelProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -281,7 +284,7 @@ export function SidePanel({
             size="icon"
             className="absolute top-3 right-3 h-8 w-8 shrink-0 z-10"
             onClick={onClose}
-            aria-label={ariaLabel ?? "Close"}
+            aria-label={closeLabel}
           >
             <X className="h-4 w-4" />
           </Button>

@@ -110,6 +110,7 @@ export function QrModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        showCloseButton={false}
         className={cn(
           // The dialog is centered with the page scroll locked, so tall
           // content (QR + bank info + payment links + actions) would be

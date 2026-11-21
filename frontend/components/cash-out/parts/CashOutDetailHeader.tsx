@@ -31,7 +31,7 @@ export function CashOutDetailHeader({
 
   return (
     <SheetHeader className="p-0">
-      <div className="animate-header flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div className="animate-header flex flex-col gap-4 pr-10 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <SheetTitle className="truncate text-2xl font-semibold tracking-tight text-foreground">
             {cashOut.title}

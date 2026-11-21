@@ -22,8 +22,8 @@ import { resolveHighContrastPair } from "@/lib/ui/resolve-token-color";
  * duplicated the layout, QR generation, and bank-info chrome.
  */
 export interface QrModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   title: string;
   description?: string;
   /** Integer VND amount rendered via `formatVnd`. Hidden when null/undefined. */
@@ -47,6 +47,10 @@ export interface QrModalProps {
   qrSaveLabel?: string;
   /** Visual density. `default` = standard padding; `compact` = tighter padding. */
   variant?: "default" | "compact";
+  /** Render only the QR body, without a Dialog of its own. Hosts that already
+   *  provide a dialog (and its close button) use this so one surface owns
+   *  dismissal; an inner dialog with a no-op callback would trap the user. */
+  embedded?: boolean;
 }
 
 export function QrModal({
@@ -62,6 +66,7 @@ export function QrModal({
   paymentLinks,
   qrSaveLabel,
   variant = "default",
+  embedded = false,
 }: QrModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -107,18 +112,7 @@ export function QrModal({
       !!bankInfo.accountNumber ||
       !!bankInfo.accountHolder);
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className={cn(
-          // The dialog is centered with the page scroll locked, so tall
-          // content (QR + bank info + payment links + actions) would be
-          // clipped on short phones. Cap it to the viewport and let the
-          // inner column scroll instead.
-          "p-0 overflow-hidden max-h-[calc(100dvh-2rem)]",
-        )}
-      >
+  const body = (
         <div
           className={cn(
             "flex w-full flex-col items-center overflow-y-auto overscroll-contain",
@@ -136,14 +130,16 @@ export function QrModal({
             >
               {title}
             </h2>
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4 text-muted-foreground" />
-            </button>
+            {!embedded && (
+              <button
+                type="button"
+                onClick={() => onOpenChange?.(false)}
+                className="h-8 w-8 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4 text-muted-foreground" />
+              </button>
+            )}
           </div>
 
           {/* Description + Amount */}
@@ -249,6 +245,23 @@ export function QrModal({
 
           {footer && <div className="w-full">{footer}</div>}
         </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className={cn(
+          // The dialog is centered with the page scroll locked, so tall
+          // content (QR + bank info + payment links + actions) would be
+          // clipped on short phones. Cap it to the viewport and let the
+          // inner column scroll instead.
+          "p-0 overflow-hidden max-h-[calc(100dvh-2rem)]",
+        )}
+      >
+        {body}
       </DialogContent>
     </Dialog>
   );

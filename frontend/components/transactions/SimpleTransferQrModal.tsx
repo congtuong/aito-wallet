@@ -119,10 +119,9 @@ export function SimpleTransferQrModal({
 
   return (
     <QrModal
-      open
-      onOpenChange={() => {
-        // Outer Dialog (caller) owns open state; this modal is content.
-      }}
+      // The host dialog owns open state and its close button; this component
+      // must not stack a second, uncloseable dialog on top of it.
+      embedded
       title={t("transfer.qr.scanToPay")}
       description={t("transfer.qr.transferAmount", {
         amount: formatVnd(amount),

@@ -81,7 +81,10 @@ Subdirectories:
   not depend on clicking outside. `SidePanel`, `SlideOver`, the cash-out
   `SheetContent` and `finance/ui/dialog` all render one by default, placed
   outside the scrolling content so it stays reachable; opt out only when the
-  content supplies its own.
+  content supplies its own. Content rendered *inside* an existing dialog
+  must not open a second dialog: `SimpleTransferQrModal` renders
+  `QrModal embedded`, so the host's close button dismisses the flow
+  instead of an inner dialog whose callback is a no-op.
 - A component belongs to the feature that uses it. A module needed by two
   features goes into the feature that owns the domain (or into `parts/` when it
   is genuinely shared chrome) — never into a generic shared bag.

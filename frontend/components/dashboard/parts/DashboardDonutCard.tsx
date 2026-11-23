@@ -8,7 +8,7 @@ import {
   type PieDatum,
 } from "@/components/dashboard/parts/dashboard-chart-data";
 import { useChartPalette } from "@/components/dashboard/parts/use-chart-palette";
-import { useChartTheme } from "@/lib/ui/use-chart-theme";
+import { CHART_CHROME, chartTooltipStyles } from "@/lib/ui/chart-tokens";
 
 interface DashboardDonutCardProps {
   title: string;
@@ -29,7 +29,6 @@ export function DashboardDonutCard({
   data,
 }: DashboardDonutCardProps) {
   const palette = useChartPalette();
-  const chart = useChartTheme();
   const hasData = data.length > 0;
 
   return (
@@ -56,7 +55,7 @@ export function DashboardDonutCard({
                     isAnimationActive={false}
                     dataKey="value"
                     nameKey="name"
-                    stroke={chart.card}
+                    stroke={CHART_CHROME.card}
                     strokeWidth={2}
                   >
                     {data.map((d, idx) => (
@@ -64,15 +63,7 @@ export function DashboardDonutCard({
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: chart.tooltipBackground,
-                      border: `1px solid ${chart.tooltipBorder}`,
-                      borderRadius: 8,
-                      fontSize: 12,
-                      color: chart.tooltipText,
-                    }}
-                    labelStyle={{ color: chart.tooltipText }}
-                    itemStyle={{ color: chart.tooltipText }}
+                    {...chartTooltipStyles()}
                     formatter={(value, name) => [
                       formatVnd(Number(value) || 0),
                       String(name),

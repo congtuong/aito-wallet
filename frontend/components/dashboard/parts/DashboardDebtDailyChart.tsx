@@ -12,8 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api";
 import { DAYS_WINDOW, type DailyDatum } from "@/components/dashboard/parts/dashboard-chart-data";
-import { resolveTokenColor } from "@/lib/ui/resolve-token-color";
-import { useChartTheme } from "@/lib/ui/use-chart-theme";
+import { CHART_CHROME, chartTooltipStyles } from "@/lib/ui/chart-tokens";
 
 interface DashboardDebtDailyChartProps {
   data: DailyDatum[];
@@ -24,13 +23,12 @@ export function DashboardDebtDailyChart({
   data,
   t
 }: DashboardDebtDailyChartProps) {
-  const chart = useChartTheme();
   const hasColumn = data.some((d) => d.owed > 0 || d.settled > 0);
-  // Recharts writes these straight into an SVG `fill` attribute, which cannot
-  // resolve `var(--token)`, so the two series colours are read out of the
-  // cascade and flattened here.
-  const owedColor = resolveTokenColor("--destructive") ?? "#e7000b"; // --destructive
-  const settledColor = resolveTokenColor("--signal-success") ?? "#21bb6f"; // --signal-success
+  // `var(--token)` resolves inside SVG presentation attributes (Chrome,
+  // WebKit) and re-resolves on a theme flip, so no render-time snapshot is
+  // needed here.
+  const owedColor = CHART_CHROME.negative;
+  const settledColor = CHART_CHROME.positive;
 
   return (
     <Card className="rounded-xl border border-border bg-card">
@@ -50,19 +48,19 @@ export function DashboardDebtDailyChart({
               margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
             >
               <CartesianGrid
-                stroke={chart.grid}
+                stroke={CHART_CHROME.grid}
                 strokeOpacity={0.6}
                 vertical={false}
               />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: chart.axis }}
-                axisLine={{ stroke: chart.grid }}
+                tick={{ fontSize: 10, fill: CHART_CHROME.axis }}
+                axisLine={{ stroke: CHART_CHROME.grid }}
                 tickLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
-                tick={{ fontSize: 10, fill: chart.axis }}
+                tick={{ fontSize: 10, fill: CHART_CHROME.axis }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v: number) =>
@@ -74,18 +72,12 @@ export function DashboardDebtDailyChart({
                 }
               />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: chart.tooltipBackground,
-                  border: `1px solid ${chart.tooltipBorder}`,
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
+                cursor={{ fill: CHART_CHROME.cursor, fillOpacity: 0.35 }}
+                {...chartTooltipStyles()}
                 formatter={(value, name) => [
                   formatVnd(Number(value) || 0),
                   String(name),
                 ]}
-                labelStyle={{ color: chart.tooltipText }}
-                itemStyle={{ color: chart.tooltipText }}
               />
               <Bar
                 dataKey="owed"

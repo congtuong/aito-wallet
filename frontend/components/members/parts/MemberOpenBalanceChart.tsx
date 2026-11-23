@@ -13,10 +13,9 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api/format";
-import { resolveTokenColor } from "@/lib/ui/resolve-token-color";
-import { useChartTheme } from "@/lib/ui/use-chart-theme";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
+import { CHART_CHROME, chartTooltipStyles } from "@/lib/ui/chart-tokens";
 
 import {
   formatMonthLabel,
@@ -37,7 +36,6 @@ interface MemberOpenBalanceChartProps {
 export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
-  const chart = useChartTheme();
 
   const rows = data.map((d) => ({
     ...d,
@@ -47,8 +45,8 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
         : formatMonthLabel(d.key, intlLocale),
   }));
   const hasBalance = rows.some((d) => d.owe > 0 || d.receive > 0);
-  const oweColor = resolveTokenColor("--destructive") ?? "#e7000b";
-  const receiveColor = resolveTokenColor("--signal-success") ?? "#21bb6f";
+  const oweColor = CHART_CHROME.negative;
+  const receiveColor = CHART_CHROME.positive;
   const height = Math.max(160, rows.length * 32 + 40);
 
   return (
@@ -70,7 +68,7 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
               margin={{ top: 4, right: 12, left: 0, bottom: 0 }}
             >
               <CartesianGrid
-                stroke={chart.grid}
+                stroke={CHART_CHROME.grid}
                 strokeOpacity={0.6}
                 horizontal={false}
               />
@@ -83,20 +81,13 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
                 type="category"
                 dataKey="label"
                 width={64}
-                tick={{ fontSize: 11, fill: chart.axis }}
+                tick={{ fontSize: 11, fill: CHART_CHROME.axis }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
-                cursor={{ fill: chart.cursor, fillOpacity: 0.6 }}
-                contentStyle={{
-                  backgroundColor: chart.tooltipBackground,
-                  border: `1px solid ${chart.tooltipBorder}`,
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-                labelStyle={{ color: chart.tooltipText }}
-                itemStyle={{ color: chart.tooltipText }}
+                cursor={{ fill: CHART_CHROME.cursor, fillOpacity: 0.6 }}
+                {...chartTooltipStyles()}
                 formatter={(value, name) => [
                   formatVnd(Number(value) || 0),
                   String(name),

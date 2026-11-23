@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/
 import { formatVnd } from "@/lib/api";
 import type { DailyDatum } from "@/components/dashboard/parts/dashboard-chart-data";
 import { useChartPalette } from "@/components/dashboard/parts/use-chart-palette";
-import { useChartTheme } from "@/lib/ui/use-chart-theme";
+import { CHART_CHROME, chartTooltipStyles } from "@/lib/ui/chart-tokens";
 
 interface DashboardNetBalanceChartProps {
   title: string;
@@ -36,7 +36,6 @@ export function DashboardNetBalanceChart({
   data,
 }: DashboardNetBalanceChartProps) {
   const palette = useChartPalette();
-  const chart = useChartTheme();
   const stroke = palette[2] ?? "#0089ca";
   const hasData = data.some((d) => d.cumulative !== 0);
 
@@ -56,19 +55,19 @@ export function DashboardNetBalanceChart({
               margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
             >
               <CartesianGrid
-                stroke={chart.grid}
+                stroke={CHART_CHROME.grid}
                 strokeOpacity={0.6}
                 vertical={false}
               />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: chart.axis }}
-                axisLine={{ stroke: chart.grid }}
+                tick={{ fontSize: 10, fill: CHART_CHROME.axis }}
+                axisLine={{ stroke: CHART_CHROME.grid }}
                 tickLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
-                tick={{ fontSize: 10, fill: chart.axis }}
+                tick={{ fontSize: 10, fill: CHART_CHROME.axis }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(value: number) =>
@@ -79,16 +78,10 @@ export function DashboardNetBalanceChart({
                       : `${value}`
                 }
               />
-              <ReferenceLine y={0} stroke={chart.grid} />
+              <ReferenceLine y={0} stroke={CHART_CHROME.grid} />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: chart.tooltipBackground,
-                  border: `1px solid ${chart.tooltipBorder}`,
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-                labelStyle={{ color: chart.tooltipText }}
-                itemStyle={{ color: chart.tooltipText }}
+                cursor={{ stroke: CHART_CHROME.grid, strokeOpacity: 0.6 }}
+                {...chartTooltipStyles()}
                 formatter={(value) => [formatVnd(Number(value) || 0), seriesLabel]}
               />
               <Line

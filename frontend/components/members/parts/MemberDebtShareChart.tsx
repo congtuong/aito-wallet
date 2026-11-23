@@ -5,10 +5,10 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api/format";
 import { useChartPalette } from "@/components/dashboard/parts/use-chart-palette";
-import { useChartTheme } from "@/lib/ui/use-chart-theme";
 import { useLocale } from "@/components/members/context/locale-context";
 
 import type { DebtShare } from "./member-overview";
+import { CHART_CHROME, chartTooltipStyles } from "@/lib/ui/chart-tokens";
 
 interface MemberDebtShareChartProps {
   share: DebtShare;
@@ -23,7 +23,6 @@ interface MemberDebtShareChartProps {
 export function MemberDebtShareChart({ share }: MemberDebtShareChartProps) {
   const { t } = useLocale();
   const palette = useChartPalette();
-  const chart = useChartTheme();
   const { slices, total, direction } = share;
   const sideLabel =
     direction === "owe"
@@ -65,7 +64,7 @@ export function MemberDebtShareChart({ share }: MemberDebtShareChartProps) {
                     isAnimationActive={false}
                     dataKey="value"
                     nameKey="label"
-                    stroke={chart.card}
+                    stroke={CHART_CHROME.card}
                     strokeWidth={2}
                   >
                     {slices.map((slice, index) => (
@@ -76,15 +75,7 @@ export function MemberDebtShareChart({ share }: MemberDebtShareChartProps) {
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: chart.tooltipBackground,
-                      border: `1px solid ${chart.tooltipBorder}`,
-                      borderRadius: 8,
-                      fontSize: 12,
-                      color: chart.tooltipText,
-                    }}
-                    labelStyle={{ color: chart.tooltipText }}
-                    itemStyle={{ color: chart.tooltipText }}
+                    {...chartTooltipStyles()}
                     formatter={(value, name) => [
                       formatVnd(Number(value) || 0),
                       String(name),

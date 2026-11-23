@@ -42,7 +42,10 @@ export function MemberCashflowChart({ data }: MemberCashflowChartProps) {
   const paidColor = resolveTokenColor("--signal-success") ?? "#21bb6f";
 
   return (
-    <Card className="rounded-xl border-border bg-card" data-testid="member-cashflow-chart">
+    <Card
+      className="h-full rounded-xl border-border bg-card"
+      data-testid="member-cashflow-chart"
+    >
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-medium">
           {t("members.detail.chart.cashflow")}
@@ -91,12 +94,6 @@ export function MemberCashflowChart({ data }: MemberCashflowChartProps) {
                   String(name),
                 ]}
               />
-              <Legend
-                verticalAlign="bottom"
-                iconType="circle"
-                iconSize={8}
-                wrapperStyle={{ fontSize: 11 }}
-              />
               <Bar
                 dataKey="incurred"
                 name={t("members.detail.chart.incurred")}
@@ -110,6 +107,28 @@ export function MemberCashflowChart({ data }: MemberCashflowChartProps) {
                 fill={paidColor}
                 radius={[2, 2, 0, 0]}
                 maxBarSize={14}
+              />
+              <Legend
+                verticalAlign="bottom"
+                wrapperStyle={{ fontSize: 11 }}
+                content={() => (
+                  <ul className="flex flex-wrap items-center justify-center gap-3 pt-1 text-[11px] text-muted-foreground">
+                    <li className="flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: incurredColor }}
+                      />
+                      {t("members.detail.chart.incurred")}
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: paidColor }}
+                      />
+                      {t("members.detail.chart.paid")}
+                    </li>
+                  </ul>
+                )}
               />
             </BarChart>
           </ResponsiveContainer>

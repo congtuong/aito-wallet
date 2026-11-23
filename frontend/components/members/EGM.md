@@ -32,8 +32,14 @@ List and detail:
   `MemberOpenBalanceChart`, `MemberOpenDebtList`, and the recently-settled
   list.
 - `MemberKpiTiles` — position tiles; prop `totals: OpenDebtTotals`.
-- `MemberCashflowChart` / `MemberOpenBalanceChart` — Recharts cards; prop
-  `data` (`MonthlyFlowDatum[]` / `MonthlyBalanceDatum[]`).
+- `MemberCashflowChart` / `MemberOpenBalanceChart` — the time charts; props
+  `data` (`MonthlyFlowDatum[]` / `MonthlyBalanceDatum[]`). Bars show debt taken
+  on versus settled per month; the area chart shows the open balance at each
+  month end.
+- `MemberDebtShareChart` — the proportion chart; prop `share: DebtShare`. A
+  donut of the payable balance by counterparty with a percentage legend, or the
+  receivable side when nothing is payable. `buildDebtShare` sizes the slices,
+  folds the tail into "others", and carries the direction.
 - `MemberOpenDebtList` — expandable counterparty groups; prop
   `groups: OpenDebtGroup[]`.
 - `useMemberDetailData(tenantId, memberId, enabled)` — the shared loader for
@@ -111,6 +117,10 @@ Subdirectories:
   they received (`completedSettlements`). Filtering by payer hid a creditor's
   receipts from their own sheet. The section previews five rows and reveals
   the rest with "Show more" — it must not drop them from the model.
+- The proportion ring describes one side only: payables when any exist,
+  otherwise receivables. Mixing them would print a total that matches neither
+  KPI. Slice size is the remaining amount; the legend is the only place a
+  direction sign appears.
 - KPI totals come from the open debt pairs. `oweCount` / `receiveCount` count
   that direction's transfers, so "Open transfers" never includes receivables.
 - Every `SidePanel` shows its close button unless the caller opts out. The

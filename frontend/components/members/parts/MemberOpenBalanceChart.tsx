@@ -1,10 +1,11 @@
 "use client";
 
+import { useId } from "react";
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
   Legend,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,13 +25,17 @@ interface MemberOpenBalanceChartProps {
 }
 
 /**
- * Open balance at each month end, both directions. A flat line means the
- * debt is not moving; a rising line means new debt outpaces settlements —
- * which the monthly flow bars alone cannot show.
+ * Open balance at each month end, both directions, drawn as a filled trend so
+ * the shape reads before the numbers: a flat line means the debt is not
+ * moving, a rising one means new debt outpaces settlements.
  */
 export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
+  const id = useId().replace(/:/g, "");
+  const oweGradient = `member-owe-${id}`;
+  const receiveGradient = `member-receive-${id}`;
+
   const rows = data.map((d) => ({
     ...d,
     label: formatMonthLabel(d.key, intlLocale),
@@ -51,11 +56,35 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
       </CardHeader>
       <CardContent className="pt-0">
         {hasBalance ? (
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart
+          <ResponsiveContainer width="100%" height={230}>
+            <AreaChart
               data={rows}
               margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
             >
+              <defs>
+                <linearGradient id={oweGradient} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={oweColor} stopOpacity={0.28} />
+                  <stop offset="100%" stopColor={oweColor} stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient
+                  id={receiveGradient}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={receiveColor}
+                    stopOpacity={0.28}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={receiveColor}
+                    stopOpacity={0.02}
+                  />
+                </linearGradient>
+              </defs>
               <CartesianGrid stroke="hsl(var(--border))" vertical={false} />
               <XAxis
                 dataKey="label"
@@ -89,31 +118,51 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
                   String(name),
                 ]}
               />
-              <Legend
-                verticalAlign="bottom"
-                iconType="circle"
-                iconSize={8}
-                wrapperStyle={{ fontSize: 11 }}
-              />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="owe"
                 name={t("members.detail.kpi.owe")}
                 stroke={oweColor}
                 strokeWidth={2}
+                fill={`url(#${oweGradient})`}
                 dot={false}
+                activeDot={{ r: 3 }}
                 isAnimationActive={false}
               />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="receive"
                 name={t("members.detail.kpi.receive")}
                 stroke={receiveColor}
                 strokeWidth={2}
+                fill={`url(#${receiveGradient})`}
                 dot={false}
+                activeDot={{ r: 3 }}
                 isAnimationActive={false}
               />
-            </LineChart>
+              <Legend
+                verticalAlign="bottom"
+                wrapperStyle={{ fontSize: 11 }}
+                content={() => (
+                  <ul className="flex flex-wrap items-center justify-center gap-3 pt-1 text-[11px] text-muted-foreground">
+                    <li className="flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: oweColor }}
+                      />
+                      {t("members.detail.kpi.owe")}
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: receiveColor }}
+                      />
+                      {t("members.detail.kpi.receive")}
+                    </li>
+                  </ul>
+                )}
+              />
+            </AreaChart>
           </ResponsiveContainer>
         ) : (
           <p className="py-10 text-center text-sm text-muted-foreground">

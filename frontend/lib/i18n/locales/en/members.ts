@@ -134,6 +134,10 @@ export const members: Dictionary = {
   'members.detail.chart.paid': 'Settled',
   'members.detail.chart.openBalance': 'Open balance over time',
   'members.detail.chart.openBalanceHelp': 'Unfinished debt at each month end, both directions',
+  'members.detail.chart.debtShare': 'Debt by counterparty',
+  'members.detail.chart.debtShareOwe': 'Share of what they still have to pay',
+  'members.detail.chart.debtShareReceive': 'Share of what they are owed',
+  'members.detail.chart.others': 'Others ({{count}})',
   'members.detail.chart.empty': 'No activity in the last 6 months',
   // Member detail dashboard — unfinished transfers
   'members.detail.transfers.title': 'Unfinished transfers',

@@ -254,6 +254,71 @@ export function summarizeOpenDebts(
   };
 }
 
+export interface DebtShareSlice {
+  key: string;
+  label: string;
+  direction: "owe" | "receive" | "mixed";
+  /** Signed by direction: negative when the member pays. */
+  remaining: number;
+  /** Absolute amount, the slice size. */
+  value: number;
+}
+
+export interface DebtShare {
+  slices: DebtShareSlice[];
+  /** Absolute sum of the chosen side's open amounts. */
+  total: number;
+  /** Which side the ring describes. */
+  direction: "owe" | "receive";
+  /** Counterparties folded into the trailing "others" slice. */
+  othersCount: number;
+}
+
+/**
+ * Open debt split by counterparty, largest first, with the tail folded into
+ * one "others" slice.
+ *
+ * The ring describes one side only: what the member still has to pay when
+ * there is any payable, otherwise what is owed to them. Mixing both sides
+ * would show a total that matches neither KPI and make "share" ambiguous.
+ */
+export function buildDebtShare(
+  groups: OpenDebtGroup[],
+  maxSlices: number = 7,
+): DebtShare {
+  const payables = groups.filter((group) => group.direction === "owe");
+  const pool = payables.length > 0 ? payables : groups;
+  const direction = payables.length > 0 ? "owe" : "receive";
+
+  const total = pool.reduce((sum, group) => sum + group.remaining, 0);
+  const sorted = [...pool].sort((a, b) => b.remaining - a.remaining);
+  const head = sorted.slice(0, maxSlices);
+  const tail = sorted.slice(maxSlices);
+
+  const slices: DebtShareSlice[] = head.map((group) => ({
+    key: `${group.direction}:${group.counterpartyId}`,
+    label: group.counterpartyName,
+    direction,
+    remaining: direction === "owe" ? -group.remaining : group.remaining,
+    value: group.remaining,
+  }));
+
+  if (tail.length > 0) {
+    slices.push({
+      key: "others",
+      label: "",
+      direction,
+      remaining:
+        direction === "owe"
+          ? -tail.reduce((sum, group) => sum + group.remaining, 0)
+          : tail.reduce((sum, group) => sum + group.remaining, 0),
+      value: tail.reduce((sum, group) => sum + group.remaining, 0),
+    });
+  }
+
+  return { slices, total, direction, othersCount: tail.length };
+}
+
 export interface CompletedSettlement {
   transfer: TransferResponse;
   /** `paid` = the member settled a debt; `received` = someone paid them. */

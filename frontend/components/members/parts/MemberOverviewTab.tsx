@@ -16,10 +16,12 @@ import type { DebtPair } from "@/components/members/types/settlement";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 import { MemberCashflowChart } from "./MemberCashflowChart";
+import { MemberDebtShareChart } from "./MemberDebtShareChart";
 import { MemberKpiTiles } from "./MemberKpiTiles";
 import { MemberOpenBalanceChart } from "./MemberOpenBalanceChart";
 import { MemberOpenDebtList } from "./MemberOpenDebtList";
 import {
+  buildDebtShare,
   buildMonthlyFlow,
   buildOpenBalanceTrend,
   buildOpenDebtGroups,
@@ -69,6 +71,7 @@ export function MemberOverviewTab({
     () => buildOpenBalanceTrend(transfers, member.id),
     [transfers, member.id],
   );
+  const share = useMemo(() => buildDebtShare(groups), [groups]);
   const settled = useMemo(
     () => completedSettlements(transfers, member.id),
     [transfers, member.id],
@@ -82,10 +85,14 @@ export function MemberOverviewTab({
     <div className="space-y-4" data-testid="member-overview">
       <MemberKpiTiles totals={totals} />
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <MemberCashflowChart data={flow} />
-        <MemberOpenBalanceChart data={trend} />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <MemberCashflowChart data={flow} />
+        </div>
+        <MemberDebtShareChart share={share} />
       </div>
+
+      <MemberOpenBalanceChart data={trend} />
 
       <section className="space-y-2">
         <div className="flex items-center gap-2">

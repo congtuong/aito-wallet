@@ -130,6 +130,10 @@ export const members: Dictionary = {
   'members.detail.chart.paid': 'Đã tất toán',
   'members.detail.chart.openBalance': 'Số dư còn lại theo thời gian',
   'members.detail.chart.openBalanceHelp': 'Khoản chưa xong tại cuối mỗi tháng, cả hai chiều',
+  'members.detail.chart.debtShare': 'Cơ cấu công nợ',
+  'members.detail.chart.debtShareOwe': 'Tỉ lệ khoản còn phải trả theo từng người',
+  'members.detail.chart.debtShareReceive': 'Tỉ lệ khoản còn được nhận theo từng người',
+  'members.detail.chart.others': 'Khác ({{count}})',
   'members.detail.chart.empty': 'Không có phát sinh trong 6 tháng gần nhất',
   // Bảng điều khiển thành viên — khoản chưa hoàn tất
   'members.detail.transfers.title': 'Khoản chưa hoàn tất',

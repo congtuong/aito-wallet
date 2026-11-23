@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 
 import { MemberDetailTabs } from "../MemberDetailTabs";
 import type {
@@ -86,15 +86,15 @@ describe("MemberDetailTabs", () => {
     it("lists unfinished transfers grouped by counterparty", () => {
         renderTabs({ owed: [pair()] });
 
-        const list = screen.getByTestId("member-open-transfers");
-        expect(list).toBeInTheDocument();
-        expect(screen.getByText("Bob")).toBeInTheDocument();
+        const list = within(screen.getByTestId("member-open-transfers"));
+        expect(screen.getByTestId("member-open-transfers")).toBeInTheDocument();
+        expect(list.getByText("Bob")).toBeInTheDocument();
         // The individual transfer is shown under its counterparty, so an
         // admin can see which line is still open — the old sheet only had
         // the tenant-wide feed's first page and usually showed nothing.
-        expect(screen.getByText("Sân tháng 11")).toBeInTheDocument();
-        expect(screen.getByText("Phần chia khoản chi")).toBeInTheDocument();
-        expect(screen.getByText(/partially paid/i)).toBeInTheDocument();
+        expect(list.getByText("Sân tháng 11")).toBeInTheDocument();
+        expect(list.getByText("Phần chia khoản chi")).toBeInTheDocument();
+        expect(list.getByText(/partially paid/i)).toBeInTheDocument();
     });
 
     it("links each transfer to its expense and shows what was paid", () => {
@@ -104,9 +104,10 @@ describe("MemberDetailTabs", () => {
         expect(link).toHaveAttribute("href", "/t/t-1/finance?cashOut=co-1");
 
         // Partial payment is visible as the remaining amount plus a progress
-        // bar derived from paid_amount / amount (20k of 50k = 40%). The
-        // amount appears twice: the counterparty total and the transfer row.
-        expect(screen.getAllByText(/-30\.000/).length).toBe(2);
+        // bar derived from paid_amount / amount (20k of 50k = 40%). Inside
+        // the list the amount appears twice: group total and transfer row.
+        const list = within(screen.getByTestId("member-open-transfers"));
+        expect(list.getAllByText(/-30\.000/).length).toBe(2);
         expect(screen.getByRole("progressbar")).toHaveAttribute(
             "aria-valuenow",
             "40",
@@ -161,6 +162,40 @@ describe("MemberDetailTabs", () => {
         expect(screen.getByText(/receivedFrom/)).toBeInTheDocument();
     });
 
+    it("splits the payable balance by counterparty in the share chart", () => {
+        renderTabs({
+            owed: [
+                pair({ to_member_name: "Bob", remaining_amount: 330_000 }),
+                pair({
+                    to_member_id: "m-5",
+                    to_member_name: "Chi",
+                    total_amount: 90_000,
+                    paid_amount: 0,
+                    remaining_amount: 90_000,
+                }),
+            ],
+            owedBy: [
+                pair({
+                    to_member_id: "m-4",
+                    to_member_name: "Dũng",
+                    total_amount: 300_000,
+                    paid_amount: 0,
+                    remaining_amount: 300_000,
+                }),
+            ],
+        });
+
+        const share = within(screen.getByTestId("member-debt-share"));
+        // The ring describes what they still pay; the receivable is a KPI,
+        // not a slice of this total.
+        expect(share.getByText("Bob")).toBeInTheDocument();
+        expect(share.getByText("Chi")).toBeInTheDocument();
+        expect(share.queryByText("Dũng")).not.toBeInTheDocument();
+        expect(share.getAllByText("-330.000 ₫").length).toBeGreaterThan(0);
+        expect(share.getByText("79%")).toBeInTheDocument();
+        expect(share.getByText("21%")).toBeInTheDocument();
+    });
+
     it("shows both directions of open debt", () => {
         renderTabs({
             owed: [pair({ to_member_id: "m-3", to_member_name: "Bob" })],
@@ -173,8 +208,9 @@ describe("MemberDetailTabs", () => {
             ],
         });
 
-        expect(screen.getByText("Bob")).toBeInTheDocument();
-        expect(screen.getByText("Carol")).toBeInTheDocument();
+        const list = within(screen.getByTestId("member-open-transfers"));
+        expect(list.getByText("Bob")).toBeInTheDocument();
+        expect(list.getByText("Carol")).toBeInTheDocument();
     });
 
     it("collapses a counterparty's transfers on click", () => {

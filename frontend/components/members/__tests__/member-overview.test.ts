@@ -4,6 +4,7 @@ import type { DebtPair } from "@/components/members/types/settlement";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 import {
+  buildDebtShare,
   buildMonthlyFlow,
   buildOpenBalanceTrend,
   buildOpenDebtGroups,
@@ -221,6 +222,56 @@ describe("summarizeOpenDebts", () => {
       oweCount: 1,
       receiveCount: 1,
       awaitingCount: 1,
+    });
+  });
+});
+
+describe("buildDebtShare", () => {
+  test("splits open debt by counterparty and folds the tail into others", () => {
+    const groups = buildOpenDebtGroups(
+      [
+        pair({ to_member_id: "m-1", to_member_name: "Bob", remaining_amount: 50_000 }),
+        pair({ to_member_id: "m-2", to_member_name: "Chi", remaining_amount: 30_000 }),
+        pair({ to_member_id: "m-3", to_member_name: "Dung", remaining_amount: 20_000 }),
+      ],
+      [],
+    );
+
+    const share = buildDebtShare(groups, 2);
+
+    expect(share.total).toBe(100_000);
+    expect(share.direction).toBe("owe");
+    expect(share.othersCount).toBe(1);
+    expect(share.slices.map((slice) => slice.label)).toEqual(["Bob", "Chi", ""]);
+    // The folded slice keeps its size and signed direction.
+    expect(share.slices[2]).toMatchObject({
+      value: 20_000,
+      remaining: -20_000,
+      direction: "owe",
+    });
+  });
+
+  test("falls back to receivables when nothing is payable", () => {
+    const groups = buildOpenDebtGroups(
+      [],
+      [
+        pair({
+          to_member_id: "m-2",
+          to_member_name: "Chi",
+          remaining_amount: 60_000,
+        }),
+      ],
+    );
+
+    const share = buildDebtShare(groups);
+
+    expect(share.direction).toBe("receive");
+    expect(share.total).toBe(60_000);
+    expect(share.slices).toHaveLength(1);
+    expect(share.slices[0]).toMatchObject({
+      label: "Chi",
+      value: 60_000,
+      remaining: 60_000,
     });
   });
 });

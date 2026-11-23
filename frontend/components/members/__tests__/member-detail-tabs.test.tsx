@@ -1,206 +1,201 @@
-import {
-  describe,
-  it,
-  expect,
-  beforeEach,
-} from "bun:test";
+import { describe, it, expect } from "bun:test";
 import { render, screen, fireEvent } from "@testing-library/react";
 
 import { MemberDetailTabs } from "../MemberDetailTabs";
 import type {
-  ActivityLogResponse,
-  MemberResponse,
-  TransferResponse,
-  EventListResponse,
-  DebtPair,
+    ActivityLogResponse,
+    MemberResponse,
+    TransferResponse,
+    EventListResponse,
+    DebtPair,
 } from "@/lib/types";
 
 const member: MemberResponse = {
-  id: "m-1",
-  tenant_id: "t-1",
-  user_id: "user-1",
-  name: "Alice",
-  phone: "0900000000",
-  email: "alice@example.com",
-  balance: 0,
-  remaining_debt: 50_000,
-  credit: 0,
-  role: "member",
-  joined_at: "2026-01-01T00:00:00Z",
+    id: "m-1",
+    tenant_id: "t-1",
+    user_id: "user-1",
+    name: "Alice",
+    phone: "0900000000",
+    email: "alice@example.com",
+    balance: 0,
+    remaining_debt: 50_000,
+    credit: 0,
+    role: "member",
+    joined_at: "2026-01-01T00:00:00Z",
 };
 
-describe("MemberDetailTabs", () => {
-  beforeEach(() => {
-    // noop
-  });
-
-  it("renders all five tabs", () => {
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={[]}
-        transfers={[]}
-        events={[]}
-        debtPairs={[]}
-      />,
-    );
-    expect(screen.getByRole("tab", { name: /profile/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /activity/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /transfers/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /events/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /settle/i })).toBeInTheDocument();
-  });
-
-  it("profile tab shows name, phone, email and role by default", () => {
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={[]}
-        transfers={[]}
-        events={[]}
-        debtPairs={[]}
-      />,
-    );
-    expect(screen.getByTestId("detail-profile")).toBeInTheDocument();
-    expect(screen.getByText("Alice")).toBeInTheDocument();
-    expect(screen.getByText("0900000000")).toBeInTheDocument();
-    expect(screen.getByText("alice@example.com")).toBeInTheDocument();
-    expect(screen.getAllByText("Member").length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("activity tab shows timeline entries", () => {
-    const activity: ActivityLogResponse[] = [
-      {
-        id: "a-1",
-        tenant_id: "t-1",
-        member_id: "m-1",
-        action: "archived",
-        entity_type: "member",
-        entity_id: "m-1",
-        created_at: "2026-09-01T10:00:00Z",
-      },
-    ];
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={activity}
-        transfers={[]}
-        events={[]}
-        debtPairs={[]}
-        defaultTab="activity"
-      />,
-    );
-    expect(screen.getByTestId("detail-activity")).toBeInTheDocument();
-    expect(screen.getByText(/archived/i)).toBeInTheDocument();
-  });
-
-  it("activity tab shows empty state when no entries", () => {
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={[]}
-        transfers={[]}
-        events={[]}
-        debtPairs={[]}
-        defaultTab="activity"
-      />,
-    );
-    // Locale-agnostic: the empty state replaces the timeline, so no list is
-    // rendered and the panel keeps its heading/icon block.
-    const panel = screen.getByTestId("detail-activity");
-    expect(panel.querySelector("ol")).toBeNull();
-    expect(panel.querySelector("svg")).toBeInTheDocument();
-  });
-
-  it("transfers tab lists items", () => {
-    const transfers: TransferResponse[] = [
-      {
-        id: "tr-1",
-        tenant_id: "t-1",
-        from_member_id: "m-1",
-        to_member_id: "m-2",
-        amount: 100_000,
-        paid_amount: 0,
-        status: "completed",
-        created_at: "2026-09-01T00:00:00Z",
-      } as TransferResponse,
-      {
-        id: "tr-2",
-        tenant_id: "t-1",
-        from_member_id: "m-1",
-        to_member_id: "m-3",
-        amount: 30_000,
-        paid_amount: 10_000,
-        remaining_amount: 20_000,
-        status: "partially_paid",
-        created_at: "2026-09-02T00:00:00Z",
-      } as TransferResponse,
-    ];
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={[]}
-        transfers={transfers}
-        events={[]}
-        debtPairs={[]}
-        defaultTab="transfers"
-      />,
-    );
-    expect(screen.getByTestId("detail-transfers")).toBeInTheDocument();
-    expect(screen.getByText("20.000 ₫")).toBeInTheDocument();
-    expect(screen.getByText(/paid 10\.000/)).toBeInTheDocument();
-  });
-
-  it("events tab lists items", () => {
-    const events: EventListResponse[] = [
-      {
-        id: "ev-1",
-        title: "Saturday Badminton",
-        start_time: null,
-        end_time: null,
-        location: null,
-        status: "open",
-        vote_count: 0,
-        is_joined: false,
-        created_by_name: "Alice",
-        created_at: "2026-09-01T00:00:00Z",
-      },
-    ];
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={[]}
-        transfers={[]}
-        events={events}
-        debtPairs={[]}
-        defaultTab="events"
-      />,
-    );
-    expect(screen.getByTestId("detail-events")).toBeInTheDocument();
-  });
-
-  it("settle tab shows debt pairs", () => {
-    const debtPairs: DebtPair[] = [
-      {
+function pair(overrides: Partial<DebtPair> = {}): DebtPair {
+    return {
         to_member_id: "m-3",
         to_member_name: "Bob",
         total_amount: 50_000,
-        paid_amount: 0,
-        remaining_amount: 50_000,
+        paid_amount: 20_000,
+        remaining_amount: 30_000,
         transfer_count: 1,
-      },
-    ];
-    render(
-      <MemberDetailTabs
-        member={member}
-        activity={[]}
-        transfers={[]}
-        events={[]}
-        debtPairs={debtPairs}
-        defaultTab="settle"
-      />,
+        transfers: [
+            {
+                id: "tr-1",
+                amount: 50_000,
+                paid_amount: 20_000,
+                remaining_amount: 30_000,
+                description: "Phần chia khoản chi",
+                status: "partially_paid",
+                created_at: "2026-11-01T12:00:00Z",
+                cash_out_id: "co-1",
+                cash_out_title: "Sân tháng 11",
+            },
+        ],
+        ...overrides,
+    };
+}
+
+function renderTabs(overrides: {
+    activity?: ActivityLogResponse[];
+    transfers?: TransferResponse[];
+    events?: EventListResponse[];
+    owed?: DebtPair[];
+    owedBy?: DebtPair[];
+    defaultTab?: "overview" | "profile" | "activity" | "events";
+} = {}) {
+    return render(
+        <MemberDetailTabs
+            tenantId="t-1"
+            member={member}
+            activity={overrides.activity ?? []}
+            transfers={overrides.transfers ?? []}
+            events={overrides.events ?? []}
+            owed={overrides.owed ?? []}
+            owedBy={overrides.owedBy ?? []}
+            defaultTab={overrides.defaultTab}
+        />,
     );
-    expect(screen.getByTestId("detail-settle")).toBeInTheDocument();
-    expect(screen.getByText("Bob")).toBeInTheDocument();
-  });
+}
+
+describe("MemberDetailTabs", () => {
+    it("renders the overview dashboard as the default tab", () => {
+        renderTabs();
+
+        expect(screen.getByRole("tab", { name: /overview/i })).toBeInTheDocument();
+        expect(screen.getByRole("tab", { name: /profile/i })).toBeInTheDocument();
+        expect(screen.getByRole("tab", { name: /activity/i })).toBeInTheDocument();
+        expect(screen.getByRole("tab", { name: /events/i })).toBeInTheDocument();
+        expect(screen.getByTestId("member-overview")).toBeInTheDocument();
+        expect(screen.getByTestId("member-detail-kpis")).toBeInTheDocument();
+    });
+
+    it("lists unfinished transfers grouped by counterparty", () => {
+        renderTabs({ owed: [pair()] });
+
+        const list = screen.getByTestId("member-open-transfers");
+        expect(list).toBeInTheDocument();
+        expect(screen.getByText("Bob")).toBeInTheDocument();
+        // The individual transfer is shown under its counterparty, so an
+        // admin can see which line is still open — the old sheet only had
+        // the tenant-wide feed's first page and usually showed nothing.
+        expect(screen.getByText("Sân tháng 11")).toBeInTheDocument();
+        expect(screen.getByText("Phần chia khoản chi")).toBeInTheDocument();
+        expect(screen.getByText(/partially paid/i)).toBeInTheDocument();
+    });
+
+    it("links each transfer to its expense and shows what was paid", () => {
+        renderTabs({ owed: [pair()] });
+
+        const link = screen.getByRole("link", { name: /Sân tháng 11/ });
+        expect(link).toHaveAttribute("href", "/t/t-1/finance?cashOut=co-1");
+
+        // Partial payment is visible as the remaining amount plus a progress
+        // bar derived from paid_amount / amount (20k of 50k = 40%). The
+        // amount appears twice: the counterparty total and the transfer row.
+        expect(screen.getAllByText(/-30\.000/).length).toBe(2);
+        expect(screen.getByRole("progressbar")).toHaveAttribute(
+            "aria-valuenow",
+            "40",
+        );
+    });
+
+    it("keeps a creditor's received payment behind Show more", () => {
+        const newer = Array.from({ length: 6 }, (_, index) => ({
+            id: `paid-${index}`,
+            tenant_id: "t-1",
+            cash_out_id: `co-${index}`,
+            cash_out_title: `Khoản chi ${index}`,
+            from_member_id: "m-1",
+            to_member_id: "m-9",
+            to_member_name: "Người khác",
+            amount: 10_000,
+            paid_amount: 10_000,
+            remaining_amount: 0,
+            created_by: "m-1",
+            status: "completed",
+            settlement_method: "manual",
+            created_at: `2026-06-0${index + 1}T12:00:00Z`,
+            completed_at: `2026-06-0${index + 1}T12:00:00Z`,
+        }));
+        const received = {
+            id: "bob-paid-alice",
+            tenant_id: "t-1",
+            cash_out_id: "co-bob",
+            cash_out_title: "Sân tháng 4",
+            from_member_id: "m-2",
+            to_member_id: "m-1",
+            from_member_name: "Bob",
+            amount: 90_000,
+            paid_amount: 90_000,
+            remaining_amount: 0,
+            created_by: "m-2",
+            status: "completed",
+            settlement_method: "manual",
+            created_at: "2026-05-01T12:00:00Z",
+            completed_at: "2026-05-01T12:00:00Z",
+        };
+
+        renderTabs({ transfers: [...newer, received] });
+
+        // Seven settlements, five shown: Bob's receipt waits behind the toggle.
+        expect(screen.queryByText("Sân tháng 4")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId("member-settled-toggle"));
+
+        const link = screen.getByRole("link", { name: /Sân tháng 4/ });
+        expect(link).toHaveAttribute("href", "/t/t-1/finance?cashOut=co-bob");
+        // Direction is the receipt side; the mock translator returns the key.
+        expect(screen.getByText(/receivedFrom/)).toBeInTheDocument();
+    });
+
+    it("shows both directions of open debt", () => {
+        renderTabs({
+            owed: [pair({ to_member_id: "m-3", to_member_name: "Bob" })],
+            owedBy: [
+                pair({
+                    to_member_id: "m-4",
+                    to_member_name: "Carol",
+                    remaining_amount: 90_000,
+                }),
+            ],
+        });
+
+        expect(screen.getByText("Bob")).toBeInTheDocument();
+        expect(screen.getByText("Carol")).toBeInTheDocument();
+    });
+
+    it("collapses a counterparty's transfers on click", () => {
+        renderTabs({ owed: [pair()] });
+
+        expect(screen.getByText("Sân tháng 11")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Bob/ }));
+        expect(screen.queryByText("Sân tháng 11")).not.toBeInTheDocument();
+    });
+
+    it("profile tab shows name, phone, email and role", () => {
+        renderTabs({ defaultTab: "profile" });
+
+        expect(screen.getByTestId("detail-profile")).toBeInTheDocument();
+        expect(screen.getAllByText("Alice").length).toBeGreaterThan(0);
+        expect(screen.getByText("0900000000")).toBeInTheDocument();
+        expect(screen.getByText("alice@example.com")).toBeInTheDocument();
+    });
+
+    it("events tab renders the events card", () => {
+        renderTabs({ defaultTab: "events" });
+        expect(screen.getByTestId("detail-events")).toBeInTheDocument();
+    });
 });

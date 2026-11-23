@@ -1,0 +1,298 @@
+// Pure model for the member detail dashboard.
+//
+// The sheet used to render the first page of the tenant-wide transfer feed
+// filtered by member id. That page holds the newest 20 rows of the whole
+// tenant, so a member's open transfers were simply not in it once the tenant
+// had more activity — the "outstanding transfers" list was empty while the
+// member owed money. Everything here works on transfers already scoped to
+// the member (server-side `member_id` filter).
+
+import type { DebtPair, TransferInPair } from "@/components/members/types/settlement";
+import type { TransferResponse } from "@/components/transactions/types/transfer";
+
+/** Statuses that still represent money in flight. Mirrors the backend's
+ *  open set for debt pairs (`pending`, `progressing`, `partially_paid`). */
+export const OPEN_TRANSFER_STATUSES = [
+  "pending",
+  "progressing",
+  "partially_paid",
+] as const;
+
+export function isOpenTransfer(status: string): boolean {
+  return (OPEN_TRANSFER_STATUSES as readonly string[]).includes(status);
+}
+
+export interface MonthlyFlowDatum {
+  key: string;
+  /** New debt the member took on that month (they are the payer). */
+  incurred: number;
+  /** Debt the member settled that month (completed transfers they paid). */
+  paid: number;
+}
+
+export interface MonthlyBalanceDatum {
+  key: string;
+  /** Open amount the member owes at the end of the month. */
+  owe: number;
+  /** Open amount owed to the member at the end of the month. */
+  receive: number;
+}
+
+export interface OpenDebtGroup {
+  counterpartyId: string;
+  counterpartyName: string;
+  /** `owe` = the member must pay; `receive` = the counterparty must pay. */
+  direction: "owe" | "receive";
+  total: number;
+  paid: number;
+  remaining: number;
+  transfers: TransferInPair[];
+}
+
+export interface OpenDebtTotals {
+  owe: number;
+  receive: number;
+  net: number;
+  openCount: number;
+  /** Open transfers where the member must pay. */
+  oweCount: number;
+  /** Open transfers the member is owed. */
+  receiveCount: number;
+  /** `progressing` transfers the counterparty has not confirmed yet. */
+  awaitingCount: number;
+}
+
+/** `YYYY-MM` bucket key — one format shared by the builder and the lookup. */
+function monthKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${date.getFullYear()}-${month}`;
+}
+
+/** Short month label for a bucket key, e.g. `2026-05` → "thg 5". */
+export function formatMonthLabel(key: string, intlLocale: string): string {
+  return new Intl.DateTimeFormat(intlLocale, { month: "short" }).format(
+    new Date(`${key}-01T00:00:00`),
+  );
+}
+
+/**
+ * The last `months` calendar months, oldest first, ending with the current
+ * month. Labels are the UI's job — this keeps the model free of locale.
+ */
+export function recentMonths(
+  months: number,
+  now: Date = new Date(),
+): { key: string; start: Date; end: Date }[] {
+  const current = new Date(now.getFullYear(), now.getMonth(), 1);
+  return Array.from({ length: months }, (_, index) => {
+    const start = new Date(
+      current.getFullYear(),
+      current.getMonth() - (months - 1 - index),
+      1,
+    );
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+    return { key: monthKey(start), start, end };
+  });
+}
+
+/**
+ * Monthly cash flow for one member: what they took on (payer side) and what
+ * they settled (completed payer-side transfers, bucketed by the month the
+ * settlement landed).
+ */
+export function buildMonthlyFlow(
+  transfers: TransferResponse[],
+  memberId: string,
+  months: number = 6,
+  now: Date = new Date(),
+): MonthlyFlowDatum[] {
+  const buckets = recentMonths(months, now).map((m) => ({
+    key: m.key,
+    incurred: 0,
+    paid: 0,
+    start: m.start,
+    end: m.end,
+  }));
+
+  const monthIndex = new Map(buckets.map((b, i) => [b.key, i]));
+
+  for (const transfer of transfers) {
+    if (transfer.from_member_id !== memberId) continue; // payer side only
+
+    const created = transfer.created_at ? new Date(transfer.created_at) : null;
+    if (created && !Number.isNaN(created.getTime())) {
+      const index = monthIndex.get(monthKey(created));
+      if (index !== undefined) buckets[index].incurred += transfer.amount;
+    }
+
+    if (transfer.status === "completed") {
+      const settled = transfer.completed_at
+        ? new Date(transfer.completed_at)
+        : created;
+      if (settled && !Number.isNaN(settled.getTime())) {
+        const index = monthIndex.get(monthKey(settled));
+        if (index !== undefined) buckets[index].paid += transfer.amount;
+      }
+    }
+  }
+
+  return buckets.map(({ key, incurred, paid }) => ({
+    key,
+    incurred,
+    paid,
+  }));
+}
+
+/**
+ * Open balance at each month end: the remaining amount of every transfer
+ * that is still open and was created on or before that month end.
+ *
+ * This is the "what did they still owe back then" line; it answers the
+ * question the transfer list alone cannot — whether a debt is old or new.
+ */
+export function buildOpenBalanceTrend(
+  transfers: TransferResponse[],
+  memberId: string,
+  months: number = 6,
+  now: Date = new Date(),
+): MonthlyBalanceDatum[] {
+  const open = transfers.filter(
+    (t) => isOpenTransfer(t.status) && t.from_member_id !== null,
+  );
+
+  return recentMonths(months, now).map((month) => {
+    let owe = 0;
+    let receive = 0;
+    for (const transfer of open) {
+      if (!transfer.created_at) continue;
+      const created = new Date(transfer.created_at);
+      if (
+        Number.isNaN(created.getTime()) ||
+        created >= month.end
+      ) {
+        continue;
+      }
+      if (transfer.from_member_id === memberId) owe += transfer.remaining_amount;
+      if (transfer.to_member_id === memberId) receive += transfer.remaining_amount;
+    }
+    return { key: month.key, owe, receive };
+  });
+}
+
+function toGroup(
+  pair: DebtPair,
+  direction: "owe" | "receive",
+  transfers: TransferInPair[],
+): OpenDebtGroup {
+  return {
+    counterpartyId: pair.to_member_id,
+    counterpartyName: pair.to_member_name || "—",
+    direction,
+    total: pair.total_amount,
+    paid: pair.paid_amount,
+    remaining: pair.remaining_amount,
+    transfers: transfers.sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    ),
+  };
+}
+
+/**
+ * Group a member's open debts by counterparty in both directions.
+ *
+ * `all-pairs` returns `owed` (member pays) and `owed_by` (member is paid);
+ * both use the same `to_member_id` convention for the counterparty, so the
+ * direction has to be carried alongside.
+ */
+export function buildOpenDebtGroups(
+  owed: DebtPair[],
+  owedBy: DebtPair[],
+): OpenDebtGroup[] {
+  const groups = [
+    ...owed
+      .filter((pair) => pair.remaining_amount > 0)
+      .map((pair) => toGroup(pair, "owe", pair.transfers ?? [])),
+    ...owedBy
+      .filter((pair) => pair.remaining_amount > 0)
+      .map((pair) => toGroup(pair, "receive", pair.transfers ?? [])),
+  ];
+  return groups.sort((a, b) => b.remaining - a.remaining);
+}
+
+export function summarizeOpenDebts(
+  groups: OpenDebtGroup[],
+  memberId: string,
+  transfers: TransferResponse[],
+): OpenDebtTotals {
+  let owe = 0;
+  let receive = 0;
+  let openCount = 0;
+  let oweCount = 0;
+  let receiveCount = 0;
+  for (const group of groups) {
+    if (group.direction === "owe") {
+      owe += group.remaining;
+      oweCount += group.transfers.length;
+    } else {
+      receive += group.remaining;
+      receiveCount += group.transfers.length;
+    }
+    openCount += group.transfers.length;
+  }
+  const awaitingCount = transfers.filter(
+    (t) => t.status === "progressing" && t.to_member_id === memberId,
+  ).length;
+  return {
+    owe,
+    receive,
+    net: receive - owe,
+    openCount,
+    oweCount,
+    receiveCount,
+    awaitingCount,
+  };
+}
+
+export interface CompletedSettlement {
+  transfer: TransferResponse;
+  /** `paid` = the member settled a debt; `received` = someone paid them. */
+  direction: "paid" | "received";
+  counterpartyName: string;
+}
+
+/**
+ * Completed settlements in both directions, newest first.
+ *
+ * A creditor's sheet must show the payments they received, not only the ones
+ * they made; filtering by payer alone hid Bob's transfer to Alice from
+ * Alice's own history. Top-ups (`from_member_id` null) are credit, not
+ * settlements, so they stay out.
+ */
+export function completedSettlements(
+  transfers: TransferResponse[],
+  memberId: string,
+): CompletedSettlement[] {
+  return transfers
+    .filter(
+      (t) =>
+        t.status === "completed" &&
+        t.from_member_id !== null &&
+        (t.from_member_id === memberId || t.to_member_id === memberId),
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.completed_at ?? b.created_at).getTime() -
+        new Date(a.completed_at ?? a.created_at).getTime(),
+    )
+    .map((transfer) => {
+      const paid = transfer.from_member_id === memberId;
+      return {
+        transfer,
+        direction: paid ? "paid" : "received",
+        counterpartyName: paid
+          ? (transfer.to_member_name ?? transfer.to_member_id)
+          : (transfer.from_member_name ?? transfer.from_member_id ?? "—"),
+      };
+    });
+}

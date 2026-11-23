@@ -21,6 +21,8 @@ def _transfer_to_payload(t: Transfer) -> dict:
         "description": t.description,
         "status": t.status,
         "created_at": t.created_at,
+        "cash_out_id": t.cash_out_id,
+        "cash_out_title": t.cash_out.title if t.cash_out else None,
     }
 
 

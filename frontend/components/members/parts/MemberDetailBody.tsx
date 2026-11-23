@@ -9,21 +9,25 @@ import type { MemberResponse } from "@/components/members/types/member";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 interface MemberDetailBodyProps {
+  tenantId: string;
   member: MemberResponse | null;
   loading: boolean;
   activity: ActivityLogResponse[];
   transfers: TransferResponse[];
   events: EventListResponse[];
-  debtPairs: DebtPair[];
+  owed: DebtPair[];
+  owedBy: DebtPair[];
 }
 
 export function MemberDetailBody({
+  tenantId,
   member,
   loading,
   activity,
   transfers,
   events,
-  debtPairs,
+  owed,
+  owedBy,
 }: MemberDetailBodyProps) {
   if (loading && !member) {
     return <MemberDetailLoadingState />;
@@ -32,11 +36,13 @@ export function MemberDetailBody({
 
   return (
     <MemberDetailTabs
+      tenantId={tenantId}
       member={member}
       activity={activity}
       transfers={transfers}
       events={events}
-      debtPairs={debtPairs}
+      owed={owed}
+      owedBy={owedBy}
     />
   );
 }

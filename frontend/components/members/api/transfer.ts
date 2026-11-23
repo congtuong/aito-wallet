@@ -13,6 +13,27 @@ export const transferApi = {
     return request(`/api/transfers/${tenantId}?${params}`)
   },
 
+  /**
+   * The dashboard window for one member, server-side.
+   *
+   * Returns everything the member was party to inside the last `months`
+   * months plus everything still open. Fetching the whole history (or
+   * sampling its first page) would either download years of settled rows or
+   * silently drop in-window ones. Admins may scope to any member; other
+   * roles get their own rows back.
+   */
+  memberHistory(
+    tenantId: string,
+    memberId: string,
+    months: number = 6,
+  ): Promise<TransferResponse[]> {
+    const params = new URLSearchParams({
+      member_id: memberId,
+      months: String(months),
+    })
+    return request(`/api/transfers/${tenantId}/member-history?${params}`)
+  },
+
   debtSummary(tenantId: string): Promise<DebtSummaryResponse> {
     return request(`/api/transfers/${tenantId}/debt-summary`)
   },

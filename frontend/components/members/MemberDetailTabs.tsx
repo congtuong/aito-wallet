@@ -1,3 +1,7 @@
+"use client";
+
+import { UserCircle, LayoutDashboard, History, Trophy } from "lucide-react";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/members/ui/tabs";
 import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { Badge } from "@/components/members/ui/badge";
@@ -6,13 +10,12 @@ import { EmptyState } from "@/components/members/ui/empty-state";
 import { MemberActivityTimeline } from "./MemberActivityTimeline";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
-import { statusLabel } from "@/components/finance/helpers/finance-status";
-import { History, Receipt, Trophy, UserCircle, Wallet } from "lucide-react";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 import type { DebtPair } from "@/components/members/types/settlement";
 import type { EventListResponse } from "@/components/events/types/event";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
+import { MemberOverviewTab } from "./parts/MemberOverviewTab";
 
 function formatVnd(amount: number): string {
   return new Intl.NumberFormat("vi-VN", {
@@ -22,21 +25,28 @@ function formatVnd(amount: number): string {
 }
 
 interface Props {
+  tenantId: string;
   member: MemberResponse;
   activity: ActivityLogResponse[];
+  /** Member-scoped transfer history (open + settled). */
   transfers: TransferResponse[];
   events: EventListResponse[];
-  debtPairs: DebtPair[];
-  defaultTab?: "profile" | "activity" | "transfers" | "events" | "settle";
+  /** Open debts where the member pays. */
+  owed: DebtPair[];
+  /** Open debts where the member is the creditor. */
+  owedBy: DebtPair[];
+  defaultTab?: "overview" | "profile" | "activity" | "events";
 }
 
 export function MemberDetailTabs({
+  tenantId,
   member,
   activity,
   transfers,
   events,
-  debtPairs,
-  defaultTab = "profile",
+  owed,
+  owedBy,
+  defaultTab = "overview",
 }: Props) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
@@ -44,6 +54,10 @@ export function MemberDetailTabs({
   return (
     <Tabs defaultValue={defaultTab} className="w-full">
       <TabsList className="flex flex-wrap h-auto p-1 rounded-lg bg-muted/40 border border-border">
+        <TabsTrigger value="overview" className="gap-1.5">
+          <LayoutDashboard className="h-3.5 w-3.5" />
+          {t("members.detail.tab.overview")}
+        </TabsTrigger>
         <TabsTrigger value="profile" className="gap-1.5">
           <UserCircle className="h-3.5 w-3.5" />
           {t("members.detail.tab.profile")}
@@ -52,19 +66,21 @@ export function MemberDetailTabs({
           <History className="h-3.5 w-3.5" />
           {t("members.detail.tab.activity")}
         </TabsTrigger>
-        <TabsTrigger value="transfers" className="gap-1.5">
-          <Receipt className="h-3.5 w-3.5" />
-          {t("members.detail.tab.transfers")}
-        </TabsTrigger>
         <TabsTrigger value="events" className="gap-1.5">
           <Trophy className="h-3.5 w-3.5" />
           {t("members.detail.tab.events")}
         </TabsTrigger>
-        <TabsTrigger value="settle" className="gap-1.5">
-          <Wallet className="h-3.5 w-3.5" />
-          {t("members.detail.tab.settle")}
-        </TabsTrigger>
       </TabsList>
+
+      <TabsContent value="overview" className="mt-4">
+        <MemberOverviewTab
+          tenantId={tenantId}
+          member={member}
+          transfers={transfers}
+          owed={owed}
+          owedBy={owedBy}
+        />
+      </TabsContent>
 
       <TabsContent value="profile" className="mt-4" forceMount>
         <Card
@@ -132,59 +148,6 @@ export function MemberDetailTabs({
         <MemberActivityTimeline activity={activity} />
       </TabsContent>
 
-      <TabsContent value="transfers" className="mt-4">
-        <Card
-          className="rounded-xl border-border bg-card"
-          data-testid="detail-transfers"
-        >
-          <CardContent className="p-3">
-            {transfers.length === 0 ? (
-              <EmptyState
-                title={t("members.detail.transfers.empty")}
-                icon={<Receipt className="h-10 w-10" />}
-              />
-            ) : (
-              <ul className="divide-y divide-border">
-                {transfers.map((tr) => (
-                  <li
-                    key={tr.id}
-                    className="flex items-center justify-between py-2 px-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">
-                        {tr.from_member_id === member.id
-                          ? `→ ${tr.to_member_name ?? tr.to_member_id}`
-                          : `← ${tr.from_member_name ?? tr.from_member_id}`}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(tr.created_at).toLocaleDateString(intlLocale)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold tabular-nums">
-                        {formatVnd(
-                          tr.status === "completed"
-                            ? tr.amount
-                            : tr.remaining_amount,
-                        )}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {statusLabel(tr.status, "transfer", t)}
-                        {tr.paid_amount > 0 &&
-                          tr.status !== "completed" &&
-                          ` · paid ${formatVnd(tr.paid_amount)}`}
-                        {tr.status !== "completed" &&
-                          ` · of ${formatVnd(tr.amount)}`}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </TabsContent>
-
       <TabsContent value="events" className="mt-4">
         <Card
           className="rounded-xl border-border bg-card"
@@ -210,44 +173,6 @@ export function MemberDetailTabs({
                     <Badge variant="outline" className="rounded-md">
                       {t("members.detail.votes", { count: ev.vote_count })}
                     </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </TabsContent>
-
-      <TabsContent value="settle" className="mt-4">
-        <Card
-          className="rounded-xl border-border bg-card"
-          data-testid="detail-settle"
-        >
-          <CardContent className="p-3">
-            {debtPairs.length === 0 ? (
-              <EmptyState
-                title={t("members.detail.settle.empty")}
-                icon={<Wallet className="h-10 w-10" />}
-              />
-            ) : (
-              <ul className="divide-y divide-border">
-                {debtPairs.map((pair) => (
-                  <li
-                    key={pair.to_member_id}
-                    className="flex items-center justify-between py-2 px-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">
-                        {pair.to_member_name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {pair.transfer_count} transfer
-                        {pair.transfer_count === 1 ? "" : "s"}
-                      </p>
-                    </div>
-                    <p className="font-semibold tabular-nums text-destructive">
-                      {formatVnd(pair.remaining_amount)}
-                    </p>
                   </li>
                 ))}
               </ul>

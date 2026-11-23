@@ -137,6 +137,48 @@ async def test_get_debt_pairs_empty_when_no_debts(db_session):
 
 
 @pytest.mark.asyncio
+async def test_get_debt_pairs_names_the_expense_behind_each_transfer(db_session):
+    """Each pair transfer carries its cash-out id and title.
+
+    The member sheet lists the unfinished transfers; naming the expense is
+    what lets an admin open the charge that produced the debt instead of
+    reading a bare split description.
+    """
+    from courtpay.models.cash_out import CashOut
+    from courtpay.services.settlements.service import SettlementService
+
+    tenant_id = uuid.uuid4()
+    debtor = await _create_member(db_session, tenant_id, "Debtor")
+    creditor = await _create_member(db_session, tenant_id, "Creditor")
+
+    expense = CashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        created_by=creditor.id,
+        paid_by=creditor.id,
+        title="Sân tháng 11",
+        category="other",
+        total_amount=50_000,
+        status="closed",
+    )
+    db_session.add(expense)
+    await db_session.flush()
+
+    transfer = await _create_pending_transfer(
+        db_session, tenant_id, debtor.id, creditor.id, 50_000
+    )
+    transfer.cash_out_id = expense.id
+    await db_session.commit()
+
+    service = SettlementService(db_session)
+    pairs = await service.get_debt_pairs(tenant_id, debtor.id)
+
+    line = pairs[0]["transfers"][0]
+    assert line["cash_out_id"] == expense.id
+    assert line["cash_out_title"] == "Sân tháng 11"
+
+
+@pytest.mark.asyncio
 async def test_get_debt_pairs_ignores_completed_transfers(db_session):
     """Should only include pending and progressing transfers."""
     from courtpay.services.settlements.service import SettlementService

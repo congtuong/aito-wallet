@@ -65,3 +65,9 @@ class Transfer(Base, BaseMixin):
     to_member: Mapped["TenantMember"] = relationship(  # noqa: F821
         "TenantMember", foreign_keys=[to_member_id], lazy="selectin"
     )
+    # The expense a settlement transfer was split from. Loaded eagerly with
+    # the row: the member dashboard names the expense behind every debt, and
+    # a lazy load per transfer would be an N+1 on the debt-pairs response.
+    cash_out: Mapped["CashOut | None"] = relationship(  # noqa: F821
+        "CashOut", foreign_keys=[cash_out_id], lazy="selectin"
+    )

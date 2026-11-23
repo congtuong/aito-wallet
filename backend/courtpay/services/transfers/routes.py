@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.shared.roles import is_staff
@@ -30,6 +30,28 @@ async def get_debt_summary(
 
     service = TransferService(db, cache=RedisCacheService())
     return await service.get_debt_summary(tenant_id, member_id=current_member.id)
+
+
+@router.get("/{tenant_id}/member-history", response_model=list[TransferResponse])
+async def get_member_history(
+    tenant_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db, scope="function"),
+    member_id: uuid.UUID | None = None,
+    months: Annotated[int, Query(ge=1, le=24)] = 6,
+):
+    """One member's transfers for the dashboard window, plus anything open.
+
+    Staff may read another member's history; other roles always read their
+    own. No pagination — the result is bounded by the month window and the
+    member's open debts, not by their whole history.
+    """
+    target_id = (
+        member_id if member_id and is_staff(current_member.role) else current_member.id
+    )
+    service = TransferService(db)
+    rows = await service.list_member_history(tenant_id, target_id, months=months)
+    return [TransferResponse.model_validate(t) for t in rows]
 
 
 @router.get("/{tenant_id}", response_model=PaginatedResponse[TransferResponse])

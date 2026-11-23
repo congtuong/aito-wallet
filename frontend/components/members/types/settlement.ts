@@ -20,6 +20,9 @@ export interface TransferInPair {
   description: string | null
   status: string
   created_at: string
+  /** The expense this settlement was split from. */
+  cash_out_id?: string | null
+  cash_out_title?: string | null
 }
 
 export interface SettlementBatchResponse {

@@ -1,9 +1,12 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
+
 import pytest
+
 from courtpay.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
+from courtpay.schemas.transfer import TransferResponse
 from courtpay.services.transfers.service import TransferService
 
 
@@ -302,6 +305,167 @@ async def test_delete_manual_transfer_success(db_session):
     # Deleting a manual transfer succeeds
     success = await service.delete(tenant_id, transfer.id)
     assert success is True
+
+
+@pytest.mark.asyncio
+async def test_list_transfers_scoped_to_member(db_session):
+    """``member_id`` keeps only the transfers that member is part of.
+
+    The member detail sheet reads one member's history; a tenant-wide feed
+    buries those rows past the first page.
+    """
+    tenant_id = uuid.uuid4()
+    alice_id, bob_id, carol_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    members = [
+        TenantMember(
+            id=member_id,
+            tenant_id=tenant_id,
+            name=name,
+            balance=0,
+            joined_at=datetime.now(),
+        )
+        for member_id, name in (
+            (alice_id, "Alice"),
+            (bob_id, "Bob"),
+            (carol_id, "Carol"),
+        )
+    ]
+    db_session.add_all(members)
+    await db_session.commit()
+
+    service = TransferService(db_session)
+    # Alice owes Bob.
+    await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=alice_id,
+        to_id=bob_id,
+        amount=50_000,
+        created_by=uuid.uuid4(),
+        status="pending",
+    )
+    # Carol owes Bob — unrelated to Alice.
+    await service.create(
+        tenant_id=tenant_id,
+        cash_out_id=None,
+        from_id=carol_id,
+        to_id=bob_id,
+        amount=30_000,
+        created_by=uuid.uuid4(),
+        status="pending",
+    )
+
+    scoped, total = await service.list(tenant_id, member_id=alice_id)
+    assert total == 1
+    assert [t.amount for t in scoped] == [50_000]
+
+    # Being the receiver counts too.
+    received, received_total = await service.list(tenant_id, member_id=bob_id)
+    assert received_total == 2
+    assert len(received) == 2
+
+
+@pytest.mark.asyncio
+async def test_list_member_history_bounds_by_window_but_keeps_open_items(db_session):
+    """The dashboard window is server-bounded: recent, settled, and open.
+
+    A member with more than one page of newer transfers must still see an
+    in-window transfer that sits past row 100 — the endpoint returns the
+    window unpaginated instead of sampling a page. A transfer created before
+    the window but settled inside it must also arrive, or the Settled bar and
+    the recently-settled list lose it. Rows both created and settled before
+    the window are excluded; an old *open* row is not, because the balance
+    trend carries it forward.
+    """
+    tenant_id = uuid.uuid4()
+    alice_id, bob_id = uuid.uuid4(), uuid.uuid4()
+    db_session.add_all(
+        [
+            TenantMember(
+                id=alice_id,
+                tenant_id=tenant_id,
+                name="Alice",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+            TenantMember(
+                id=bob_id,
+                tenant_id=tenant_id,
+                name="Bob",
+                balance=0,
+                joined_at=datetime.now(),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    now = datetime.now()
+
+    def row(
+        amount: int,
+        days_ago: int,
+        status: str,
+        settled_days_ago: int | None = None,
+    ) -> Transfer:
+        created = now - timedelta(days=days_ago)
+        settled = None
+        if status == "completed":
+            settled = now - timedelta(
+                days=settled_days_ago if settled_days_ago is not None else days_ago
+            )
+        return Transfer(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            from_member_id=alice_id,
+            to_member_id=bob_id,
+            amount=amount,
+            paid_amount=0,
+            description=f"{status}-{days_ago}d-{settled_days_ago}d",
+            created_by=alice_id,
+            status=status,
+            settlement_method="manual",
+            created_at=created,
+            completed_at=settled,
+        )
+
+    recent = [row(1_000, 0, "completed") for _ in range(120)]
+    in_window = row(50_000, 60, "pending")
+    old_settled = row(70_000, 250, "completed")
+    old_open = row(30_000, 400, "partially_paid")
+    # Raised eight months ago, paid yesterday: neither newly created nor
+    # open, but its settlement belongs in this month's cash flow.
+    settled_late = row(40_000, 250, "completed", settled_days_ago=1)
+    expense = CashOut(
+        id=uuid.uuid4(),
+        tenant_id=tenant_id,
+        created_by=bob_id,
+        paid_by=bob_id,
+        title="Sân tháng 11",
+        category="other",
+        total_amount=50_000,
+        status="closed",
+    )
+    db_session.add(expense)
+    in_window.cash_out_id = expense.id
+    db_session.add_all([*recent, in_window, old_settled, old_open, settled_late])
+    await db_session.commit()
+
+    service = TransferService(db_session)
+    rows = await service.list_member_history(tenant_id, alice_id, months=6)
+    ids = {t.id for t in rows}
+
+    assert in_window.id in ids
+    assert old_open.id in ids
+    assert settled_late.id in ids
+    assert old_settled.id not in ids
+    assert len(rows) == 123
+
+    # The sheet names the expense behind the debt, so the response carries
+    # the title, not just the id the client cannot resolve.
+    in_window_row = next(t for t in rows if t.id == in_window.id)
+    assert TransferResponse.model_validate(in_window_row).cash_out_title == (
+        "Sân tháng 11"
+    )
 
 
 @pytest.mark.asyncio

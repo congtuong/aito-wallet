@@ -1,57 +1,54 @@
-import { describe, it, expect, mock, beforeEach } from "bun:test";
+import { describe, it, expect, jest } from "bun:test";
 import { Suspense } from "react";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
-import { memberApi, settlementApi } from "@/lib/api";
+import MemberDetailPage from "@/app/(app)/t/[tenantId]/members/[memberId]/page";
+import type { MemberDetailData } from "@/components/members/hooks/use-member-detail-data";
+
+// The page is a thin shell over the shared member-detail hook; mock the hook
+// so this test exercises the page's ready branch instead of depending on
+// which api module mock another test file registered first.
+const loadedData: MemberDetailData = {
+  member: {
+    id: "m-1",
+    tenant_id: "t-1",
+    user_id: "user-1",
+    name: "Alice",
+    phone: "0900000000",
+    email: "alice@example.com",
+    balance: 0,
+    remaining_debt: 0,
+    credit: 0,
+    incoming_credit: 0,
+    role: "member",
+    joined_at: "2026-01-01T00:00:00Z",
+  },
+  transfers: [],
+  owed: [],
+  owedBy: [],
+  activity: [],
+  events: [],
+};
+
+jest.mock("@/components/members/hooks/use-member-detail-data", () => ({
+  useMemberDetailData: () => ({
+    data: loadedData,
+    loading: false,
+    error: null,
+  }),
+}));
 
 describe("MemberDetailPage", () => {
-  beforeEach(() => {
-    // noop
-  });
-
-  it("renders the member name after the API call resolves", async () => {
-    const getById = mock(() =>
-      Promise.resolve({
-        id: "m-1",
-        tenant_id: "t-1",
-        user_id: "user-1",
-        name: "Alice",
-        phone: "0900000000",
-        balance: 0,
-        remaining_debt: 0,
-        credit: 0,
-        role: "member",
-        joined_at: "2026-01-01T00:00:00Z",
-      }),
-    );
-    (memberApi as unknown as { getById: typeof getById }).getById = getById;
-    // The default proxy returns an empty object for non-list methods,
-    // but `settlementApi.debtPairs` is consumed by MemberDetailTabs as an
-    // array — return `[]` so .map() on the result stays safe.
-    (
-      settlementApi as unknown as { debtPairs: () => Promise<unknown[]> }
-    ).debtPairs = () => Promise.resolve([]);
-
-    const { default: MemberDetailPage } =
-      await import("@/app/(app)/t/[tenantId]/members/[memberId]/page");
+  it("renders the member dashboard once the data is loaded", async () => {
     const params = Promise.resolve({ tenantId: "t-1", memberId: "m-1" });
-    await params;
 
-    await act(async () => {
-      render(
-        <Suspense fallback={<div>loading</div>}>
-          <MemberDetailPage params={params} />
-        </Suspense>,
-      );
-    });
-    await waitFor(
-      () => {
-        // MemberDetailHeader renders the member name and the Profile tab
-        // also renders it inside the form, so multiple matches are normal.
-        const matches = screen.getAllByText("Alice");
-        expect(matches.length).toBeGreaterThan(0);
-      },
-      { timeout: 3000 },
+    render(
+      <Suspense fallback={<div>loading</div>}>
+        <MemberDetailPage params={params} />
+      </Suspense>,
     );
+
+    expect((await screen.findAllByText("Alice")).length).toBeGreaterThan(0);
+    expect(await screen.findByTestId("member-overview")).toBeInTheDocument();
   });
 });

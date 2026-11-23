@@ -37,6 +37,8 @@ class TransferInPair(BaseModel):
     description: str | None = None
     status: str
     created_at: datetime
+    cash_out_id: uuid.UUID | None = None
+    cash_out_title: str | None = None
 
     model_config = {"from_attributes": True}
 

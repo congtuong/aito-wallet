@@ -36,12 +36,15 @@ class TransferResponse(BaseModel):
     created_at: datetime
     from_member_name: str | None = None
     to_member_name: str | None = None
+    #: The expense this settlement was split from, when there is one.
+    cash_out_title: str | None = None
 
     @classmethod
     def model_validate(cls, obj, **kwargs):
         res = super().model_validate(obj, **kwargs)
         _apply_member_name(res, obj, "from_member", "from_member_name")
         _apply_member_name(res, obj, "to_member", "to_member_name")
+        _apply_cash_out_title(res, obj)
         if hasattr(obj, "remaining_amount"):
             res.remaining_amount = obj.remaining_amount
         return res
@@ -68,3 +71,10 @@ def _apply_member_name(res, obj, attr: str, field: str) -> None:
         member = getattr(obj, attr)
         if member:
             setattr(res, field, member.name)
+
+
+def _apply_cash_out_title(res, obj) -> None:
+    """Copy the split's expense title onto the response, when one is loaded."""
+    cash_out = getattr(obj, "cash_out", None)
+    if cash_out is not None:
+        res.cash_out_title = cash_out.title

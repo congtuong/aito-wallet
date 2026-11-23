@@ -104,11 +104,10 @@ mock.module('@/components/members/context/locale-context', () => ({
         'settings.bank.accountName': 'Account Name',
         // Member detail tab labels — Radix tabs need accessible names; the
         // real dictionary values come from lib/i18n/locales/*/members.ts.
+        'members.detail.tab.overview': 'Overview',
         'members.detail.tab.profile': 'Profile',
         'members.detail.tab.activity': 'Activity',
-        'members.detail.tab.transfers': 'Transfers',
         'members.detail.tab.events': 'Events',
-        'members.detail.tab.settle': 'Settle',
         'members.role.member': 'Member',
         'members.profile.phone': 'Phone',
         'members.profile.role': 'Role',

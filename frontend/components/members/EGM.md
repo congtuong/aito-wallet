@@ -22,7 +22,23 @@ List and detail:
   `onEdit`, `onSettle`, `onDelete`, and optional `variant` (`"table" | "card"`).
 - `GuestBadge` — the "guest member" chip; also exports `PinLoginIndicator`.
 - `MemberDetailTabs` — the detail tabs; props `member`, `activity`,
-  `transfers`, `events`, `debtPairs`, optional `defaultTab`.
+  `transfers` (member-scoped history), `events`, `owed`, `owedBy`, optional
+  `defaultTab` (`"overview" | "profile" | "activity" | "events"`, default
+  `"overview"`). The overview is the member dashboard: KPI tiles, the monthly
+  cash-flow and open-balance charts, and every unfinished transfer grouped by
+  counterparty.
+- `MemberOverviewTab` — the overview body; props `member`, `transfers`, `owed`,
+  `owedBy`. Composes `MemberKpiTiles`, `MemberCashflowChart`,
+  `MemberOpenBalanceChart`, `MemberOpenDebtList`, and the recently-settled
+  list.
+- `MemberKpiTiles` — position tiles; prop `totals: OpenDebtTotals`.
+- `MemberCashflowChart` / `MemberOpenBalanceChart` — Recharts cards; prop
+  `data` (`MonthlyFlowDatum[]` / `MonthlyBalanceDatum[]`).
+- `MemberOpenDebtList` — expandable counterparty groups; prop
+  `groups: OpenDebtGroup[]`.
+- `useMemberDetailData(tenantId, memberId, enabled)` — the shared loader for
+  the side panel and the page; returns `{ data, loading, error }` where `data`
+  holds `member`, `transfers`, `owed`, `owedBy`, `activity`, and `events`.
 - `MemberDetailHeader` — the detail header.
 - `MemberDetailSidePanel` — the side panel that hosts the member detail;
   props `tenantId`, `memberId`, `open`, `onClose`, optional `onEdit` /
@@ -63,7 +79,9 @@ Subdirectories:
   provider.
 - [Helpers](./helpers/) — the pending-transfer filter and the greedy
   settlement planner.
-- [Parts](./parts/) — the archive and debt sub-components.
+- [Hooks](./hooks/) — `useMemberDetailData`, the one loader both detail
+  surfaces share.
+- [Parts](./parts/) — the archive, debt, and member-dashboard sub-components.
 - [Types](./types/) — the member, settlement, and activity shapes.
 - [UI](./ui/) — the feature's local design-system primitives.
 
@@ -71,6 +89,30 @@ Subdirectories:
 - A member's phone number is their identifier at the group share portal. A
   member without one cannot sign in, so the member form refuses to save
   without it.
+- The detail sheet never filters the tenant-wide transfer feed for one member.
+  `transferApi.memberHistory` returns that member's window (transfers created
+  or settled in the last six months, plus anything still open) in one bounded
+  request; `all-pairs` supplies both directions of open debt, and
+  `activityApi.list({ actor })` scopes the timeline. Settlements bucket by
+  `completed_at`, so the window must include late settlements — a row raised
+  months ago and paid yesterday is not new and not open, yet it belongs in
+  this month's Settled bar.
+- The side panel and the full-page detail render the same dashboard through
+  `useMemberDetailData`; a change to one surface's numbers must go through the
+  hook, not a local fetch.
+- Every unfinished transfer names the expense it was split from
+  (`cash_out_title`) and links to `/t/{tenantId}/finance?cashOut={id}`, which
+  is how the finance page opens its expense detail sheet. The member sheet
+  must not grow a second expense viewer.
+- Each transfer row always states `paid / total` and carries its status badge;
+  a partially paid row also draws a progress bar from `paid_amount / amount`,
+  so "partially paid" is visible as a quantity, not only as a label.
+- Recently settled covers both directions: a payment the member made and one
+  they received (`completedSettlements`). Filtering by payer hid a creditor's
+  receipts from their own sheet. The section previews five rows and reveals
+  the rest with "Show more" — it must not drop them from the model.
+- KPI totals come from the open debt pairs. `oweCount` / `receiveCount` count
+  that direction's transfers, so "Open transfers" never includes receivables.
 - Every `SidePanel` shows its close button unless the caller opts out. The
   button's accessible name comes from `closeLabel` (default `"Close"`), not
   from `ariaLabel` — a panel labelled with an event title must not turn its

@@ -3,15 +3,34 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta
+
 from sqlalchemy import func, select, or_
 from sqlalchemy.orm import aliased
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
+from courtpay.shared.time import now_naive_utc
+
+#: Statuses that still represent money in flight. Mirrors the frontend's
+#: `OPEN_TRANSFER_STATUSES` and the debt-pair query's open set.
+OPEN_TRANSFER_STATUSES = ("pending", "progressing", "partially_paid")
 
 
 def _summary_cache_key(tenant_id: uuid.UUID, member_id: uuid.UUID | None) -> str:
     """Build the cache key of a tenant's (optionally member-scoped) summary."""
     return f"tenant:{tenant_id}:member:{member_id or 'none'}:summary"
+
+
+def _history_window_start(now: datetime, months: int) -> datetime:
+    """First day of the month ``months - 1`` months back, minus one day.
+
+    ``created_at`` is stored naive UTC. A client bucketing by local month
+    (UTC+7 here) can put a transfer from the window's first local day into
+    the previous UTC month, so the bound keeps one day of slack rather than
+    dropping the row on the boundary.
+    """
+    total = now.year * 12 + (now.month - 1) - (months - 1)
+    return datetime(total // 12, total % 12 + 1, 1) - timedelta(days=1)
 
 
 class TransferSummaryMixin:
@@ -28,7 +47,7 @@ class TransferSummaryMixin:
         if cached_val is not None:
             return cached_val
 
-        statuses = ["pending", "progressing", "partially_paid"]
+        statuses = list(OPEN_TRANSFER_STATUSES)
 
         (
             total_remaining,
@@ -139,18 +158,28 @@ class TransferSummaryMixin:
         page_size: int = 20,
         status: str | None = None,
         search: str | None = None,
+        member_id: uuid.UUID | None = None,
     ) -> tuple[list[Transfer], int]:
         """
-        List all transfers for a tenant.
+        List transfers for a tenant.
 
         Args:
             tenant_id: Tenant UUID
             search: Optional search string to filter by member name
+            member_id: Optional member scope — only transfers where the member
+                is sender or receiver. Lets the member detail view page a
+                single member's history instead of the tenant-wide feed,
+                where their rows are buried past the first page.
 
         Returns:
             Tuple of (List of Transfer instances, total count)
         """
         stmt = select(Transfer).where(Transfer.tenant_id == tenant_id)
+        if member_id:
+            stmt = stmt.where(
+                (Transfer.from_member_id == member_id)
+                | (Transfer.to_member_id == member_id)
+            )
         if status:
             stmt = stmt.where(Transfer.status == status)
         if search:
@@ -185,30 +214,51 @@ class TransferSummaryMixin:
         search: str | None = None,
     ) -> tuple[list[Transfer], int]:
         """List transfers where the member is either sender or receiver."""
-        stmt = select(Transfer).where(
-            Transfer.tenant_id == tenant_id,
-            (Transfer.from_member_id == member_id)
-            | (Transfer.to_member_id == member_id),
+        return await self.list(
+            tenant_id,
+            page=page,
+            page_size=page_size,
+            status=status,
+            search=search,
+            member_id=member_id,
         )
-        if status:
-            stmt = stmt.where(Transfer.status == status)
-        if search:
-            Sender = aliased(TenantMember)
-            Receiver = aliased(TenantMember)
-            stmt = (
-                stmt.outerjoin(Sender, Transfer.from_member_id == Sender.id)
-                .outerjoin(Receiver, Transfer.to_member_id == Receiver.id)
-                .where(
-                    or_(
-                        Sender.name.ilike(f"%{search}%"),
-                        Receiver.name.ilike(f"%{search}%"),
-                        Transfer.description.ilike(f"%{search}%"),
-                    )
-                )
+
+    async def list_member_history(
+        self,
+        tenant_id: uuid.UUID,
+        member_id: uuid.UUID,
+        months: int = 6,
+    ) -> list[Transfer]:
+        """The rows a member dashboard needs, without paging the history.
+
+        Two unions: everything the member was party to inside the month
+        window (created there, or settled there), and everything still open
+        regardless of age. Settling late must count in the month it settled —
+        a transfer raised last spring and paid yesterday is neither new nor
+        open, and dropping it would lose both the Settled bar and the
+        recently-settled list. Open rows are what the balance trend carries
+        forward; the window bounds the rest.
+        """
+        member_party = or_(
+            Transfer.from_member_id == member_id,
+            Transfer.to_member_id == member_id,
+        )
+        window_start = _history_window_start(now_naive_utc(), months)
+        stmt = (
+            select(Transfer)
+            .where(
+                Transfer.tenant_id == tenant_id,
+                member_party,
+                or_(
+                    Transfer.created_at >= window_start,
+                    Transfer.completed_at >= window_start,
+                    Transfer.status.in_(OPEN_TRANSFER_STATUSES),
+                ),
             )
-        # Same tie-break as ``list`` — see the note there.
-        stmt = stmt.order_by(Transfer.created_at.desc(), Transfer.id.desc())
-        return await self.repo.get_paginated(stmt=stmt, page=page, page_size=page_size)
+            .order_by(Transfer.created_at.desc(), Transfer.id.desc())
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
 
     async def list_for_cash_out(self, cash_out_id: uuid.UUID) -> list[Transfer]:
         stmt = select(Transfer).where(Transfer.cash_out_id == cash_out_id)

@@ -20,4 +20,6 @@ export interface TransferResponse {
   created_at: string
   from_member_name?: string
   to_member_name?: string
+  /** Title of the expense this settlement was split from, when known. */
+  cash_out_title?: string | null
 }

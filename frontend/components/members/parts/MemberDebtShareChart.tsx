@@ -5,6 +5,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api/format";
 import { useChartPalette } from "@/components/dashboard/parts/use-chart-palette";
+import { useChartTheme } from "@/lib/ui/use-chart-theme";
 import { useLocale } from "@/components/members/context/locale-context";
 
 import type { DebtShare } from "./member-overview";
@@ -22,6 +23,7 @@ interface MemberDebtShareChartProps {
 export function MemberDebtShareChart({ share }: MemberDebtShareChartProps) {
   const { t } = useLocale();
   const palette = useChartPalette();
+  const chart = useChartTheme();
   const { slices, total, direction } = share;
   const sideLabel =
     direction === "owe"
@@ -63,7 +65,7 @@ export function MemberDebtShareChart({ share }: MemberDebtShareChartProps) {
                     isAnimationActive={false}
                     dataKey="value"
                     nameKey="label"
-                    stroke="hsl(var(--card))"
+                    stroke={chart.card}
                     strokeWidth={2}
                   >
                     {slices.map((slice, index) => (
@@ -75,14 +77,14 @@ export function MemberDebtShareChart({ share }: MemberDebtShareChartProps) {
                   </Pie>
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
+                      backgroundColor: chart.tooltipBackground,
+                      border: `1px solid ${chart.tooltipBorder}`,
                       borderRadius: 8,
                       fontSize: 12,
-                      color: "hsl(var(--popover-foreground))",
+                      color: chart.tooltipText,
                     }}
-                    labelStyle={{ color: "hsl(var(--popover-foreground))" }}
-                    itemStyle={{ color: "hsl(var(--popover-foreground))" }}
+                    labelStyle={{ color: chart.tooltipText }}
+                    itemStyle={{ color: chart.tooltipText }}
                     formatter={(value, name) => [
                       formatVnd(Number(value) || 0),
                       String(name),

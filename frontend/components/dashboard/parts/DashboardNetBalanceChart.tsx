@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/
 import { formatVnd } from "@/lib/api";
 import type { DailyDatum } from "@/components/dashboard/parts/dashboard-chart-data";
 import { useChartPalette } from "@/components/dashboard/parts/use-chart-palette";
+import { useChartTheme } from "@/lib/ui/use-chart-theme";
 
 interface DashboardNetBalanceChartProps {
   title: string;
@@ -35,6 +36,7 @@ export function DashboardNetBalanceChart({
   data,
 }: DashboardNetBalanceChartProps) {
   const palette = useChartPalette();
+  const chart = useChartTheme();
   const stroke = palette[2] ?? "#0089ca";
   const hasData = data.some((d) => d.cumulative !== 0);
 
@@ -54,18 +56,19 @@ export function DashboardNetBalanceChart({
               margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
             >
               <CartesianGrid
-                stroke="hsl(var(--border))"
+                stroke={chart.grid}
+                strokeOpacity={0.6}
                 vertical={false}
               />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-                axisLine={{ stroke: "hsl(var(--border))" }}
+                tick={{ fontSize: 10, fill: chart.axis }}
+                axisLine={{ stroke: chart.grid }}
                 tickLine={false}
                 interval="preserveStartEnd"
               />
               <YAxis
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                tick={{ fontSize: 10, fill: chart.axis }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(value: number) =>
@@ -76,16 +79,16 @@ export function DashboardNetBalanceChart({
                       : `${value}`
                 }
               />
-              <ReferenceLine y={0} stroke="hsl(var(--border))" />
+              <ReferenceLine y={0} stroke={chart.grid} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "hsl(var(--popover))",
-                  border: "1px solid hsl(var(--border))",
+                  backgroundColor: chart.tooltipBackground,
+                  border: `1px solid ${chart.tooltipBorder}`,
                   borderRadius: 8,
                   fontSize: 12,
                 }}
-                labelStyle={{ color: "hsl(var(--popover-foreground))" }}
-                itemStyle={{ color: "hsl(var(--popover-foreground))" }}
+                labelStyle={{ color: chart.tooltipText }}
+                itemStyle={{ color: chart.tooltipText }}
                 formatter={(value) => [formatVnd(Number(value) || 0), seriesLabel]}
               />
               <Line

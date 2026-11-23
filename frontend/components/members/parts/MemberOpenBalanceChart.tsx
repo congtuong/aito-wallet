@@ -14,6 +14,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api/format";
 import { resolveTokenColor } from "@/lib/ui/resolve-token-color";
+import { useChartTheme } from "@/lib/ui/use-chart-theme";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 
@@ -36,6 +37,7 @@ interface MemberOpenBalanceChartProps {
 export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
+  const chart = useChartTheme();
 
   const rows = data.map((d) => ({
     ...d,
@@ -67,7 +69,11 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
               layout="vertical"
               margin={{ top: 4, right: 12, left: 0, bottom: 0 }}
             >
-              <CartesianGrid stroke="hsl(var(--border))" horizontal={false} />
+              <CartesianGrid
+                stroke={chart.grid}
+                strokeOpacity={0.6}
+                horizontal={false}
+              />
               <XAxis
                 type="number"
                 hide
@@ -77,20 +83,20 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
                 type="category"
                 dataKey="label"
                 width={64}
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                tick={{ fontSize: 11, fill: chart.axis }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
-                cursor={{ fill: "hsl(var(--muted) / 0.4)" }}
+                cursor={{ fill: chart.cursor, fillOpacity: 0.6 }}
                 contentStyle={{
-                  backgroundColor: "hsl(var(--popover))",
-                  border: "1px solid hsl(var(--border))",
+                  backgroundColor: chart.tooltipBackground,
+                  border: `1px solid ${chart.tooltipBorder}`,
                   borderRadius: 8,
                   fontSize: 12,
                 }}
-                labelStyle={{ color: "hsl(var(--popover-foreground))" }}
-                itemStyle={{ color: "hsl(var(--popover-foreground))" }}
+                labelStyle={{ color: chart.tooltipText }}
+                itemStyle={{ color: chart.tooltipText }}
                 formatter={(value, name) => [
                   formatVnd(Number(value) || 0),
                   String(name),

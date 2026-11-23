@@ -32,10 +32,11 @@ List and detail:
   `MemberOpenBalanceChart`, `MemberOpenDebtList`, and the recently-settled
   list.
 - `MemberKpiTiles` — position tiles; prop `totals: OpenDebtTotals`.
-- `MemberCashflowChart` / `MemberOpenBalanceChart` — the time charts; props
-  `data` (`MonthlyFlowDatum[]` / `MonthlyBalanceDatum[]`). Bars show debt taken
-  on versus settled per month; the area chart shows the open balance at each
-  month end.
+- `MemberCashflowChart` / `MemberOpenBalanceChart` — the time-dimension charts;
+  props `data` (`MonthlyFlowDatum[]` / `MonthlyBalanceDatum[]`). Bars show debt
+  taken on versus settled per month. The area chart is an **age profile** of
+  today's outstanding debt (bucketed by the month it was raised, window older
+  debt folded into "older"), not a historical balance line.
 - `MemberDebtShareChart` — the proportion chart; prop `share: DebtShare`. A
   donut of the payable balance by counterparty with a percentage legend, or the
   receivable side when nothing is payable. `buildDebtShare` sizes the slices,
@@ -117,6 +118,12 @@ Subdirectories:
   they received (`completedSettlements`). Filtering by payer hid a creditor's
   receipts from their own sheet. The section previews five rows and reveals
   the rest with "Show more" — it must not drop them from the model.
+- The age area chart must never be described as a past balance. `paid_amount`
+  has no dated per-transfer events (partial payments arrive through settlement
+  batches), so a month-end balance cannot be reconstructed without inventing
+  payment dates. It sums **today's** remaining per creation month: a debt
+  raised in April and settled in June appears nowhere, and an open April debt
+  stays in April rather than being carried forward.
 - The proportion ring describes one side only: payables when any exist,
   otherwise receivables. Mixing them would print a total that matches neither
   KPI. Slice size is the remaining amount; the legend is the only place a

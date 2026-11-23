@@ -1,9 +1,8 @@
 "use client";
 
-import { useId } from "react";
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   Legend,
   ResponsiveContainer,
@@ -18,93 +17,72 @@ import { resolveTokenColor } from "@/lib/ui/resolve-token-color";
 import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 
-import { formatMonthLabel, type MonthlyBalanceDatum } from "./member-overview";
+import {
+  formatMonthLabel,
+  OUTSTANDING_OLDER_KEY,
+  type MonthlyBalanceDatum,
+} from "./member-overview";
 
 interface MemberOpenBalanceChartProps {
   data: MonthlyBalanceDatum[];
 }
 
 /**
- * Open balance at each month end, both directions, drawn as a filled trend so
- * the shape reads before the numbers: a flat line means the debt is not
- * moving, a rising one means new debt outpaces settlements.
+ * Today's outstanding debt grouped by the month it was raised — an age
+ * profile, not a historical balance. Rendered as horizontal bars because a
+ * line would imply a continuous balance between months; a settled debt is
+ * simply absent, and an open April debt stays in April.
  */
 export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
-  const id = useId().replace(/:/g, "");
-  const oweGradient = `member-owe-${id}`;
-  const receiveGradient = `member-receive-${id}`;
 
   const rows = data.map((d) => ({
     ...d,
-    label: formatMonthLabel(d.key, intlLocale),
+    label:
+      d.key === OUTSTANDING_OLDER_KEY
+        ? t("members.detail.chart.older")
+        : formatMonthLabel(d.key, intlLocale),
   }));
   const hasBalance = rows.some((d) => d.owe > 0 || d.receive > 0);
   const oweColor = resolveTokenColor("--destructive") ?? "#e7000b";
   const receiveColor = resolveTokenColor("--signal-success") ?? "#21bb6f";
+  const height = Math.max(160, rows.length * 32 + 40);
 
   return (
-    <Card className="rounded-xl border-border bg-card" data-testid="member-balance-chart">
+    <Card className="rounded-xl border-border bg-card" data-testid="member-age-chart">
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-medium">
-          {t("members.detail.chart.openBalance")}
+          {t("members.detail.chart.outstandingAge")}
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          {t("members.detail.chart.openBalanceHelp")}
+          {t("members.detail.chart.outstandingAgeHelp")}
         </p>
       </CardHeader>
       <CardContent className="pt-0">
         {hasBalance ? (
-          <ResponsiveContainer width="100%" height={230}>
-            <AreaChart
+          <ResponsiveContainer width="100%" height={height}>
+            <BarChart
               data={rows}
-              margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+              layout="vertical"
+              margin={{ top: 4, right: 12, left: 0, bottom: 0 }}
             >
-              <defs>
-                <linearGradient id={oweGradient} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={oweColor} stopOpacity={0.28} />
-                  <stop offset="100%" stopColor={oweColor} stopOpacity={0.02} />
-                </linearGradient>
-                <linearGradient
-                  id={receiveGradient}
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop
-                    offset="0%"
-                    stopColor={receiveColor}
-                    stopOpacity={0.28}
-                  />
-                  <stop
-                    offset="100%"
-                    stopColor={receiveColor}
-                    stopOpacity={0.02}
-                  />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="hsl(var(--border))" vertical={false} />
+              <CartesianGrid stroke="hsl(var(--border))" horizontal={false} />
               <XAxis
-                dataKey="label"
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-                axisLine={{ stroke: "hsl(var(--border))" }}
-                tickLine={false}
+                type="number"
+                hide
+                domain={[0, "dataMax"]}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                type="category"
+                dataKey="label"
+                width={64}
+                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(value: number) =>
-                  value >= 1_000_000
-                    ? `${(value / 1_000_000).toFixed(1)}M`
-                    : value >= 1_000
-                      ? `${Math.round(value / 1_000)}k`
-                      : `${value}`
-                }
               />
               <Tooltip
+                cursor={{ fill: "hsl(var(--muted) / 0.4)" }}
                 contentStyle={{
                   backgroundColor: "hsl(var(--popover))",
                   border: "1px solid hsl(var(--border))",
@@ -117,28 +95,6 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
                   formatVnd(Number(value) || 0),
                   String(name),
                 ]}
-              />
-              <Area
-                type="monotone"
-                dataKey="owe"
-                name={t("members.detail.kpi.owe")}
-                stroke={oweColor}
-                strokeWidth={2}
-                fill={`url(#${oweGradient})`}
-                dot={false}
-                activeDot={{ r: 3 }}
-                isAnimationActive={false}
-              />
-              <Area
-                type="monotone"
-                dataKey="receive"
-                name={t("members.detail.kpi.receive")}
-                stroke={receiveColor}
-                strokeWidth={2}
-                fill={`url(#${receiveGradient})`}
-                dot={false}
-                activeDot={{ r: 3 }}
-                isAnimationActive={false}
               />
               <Legend
                 verticalAlign="bottom"
@@ -162,11 +118,25 @@ export function MemberOpenBalanceChart({ data }: MemberOpenBalanceChartProps) {
                   </ul>
                 )}
               />
-            </AreaChart>
+              <Bar
+                dataKey="owe"
+                name={t("members.detail.kpi.owe")}
+                fill={oweColor}
+                radius={[0, 4, 4, 0]}
+                maxBarSize={12}
+              />
+              <Bar
+                dataKey="receive"
+                name={t("members.detail.kpi.receive")}
+                fill={receiveColor}
+                radius={[0, 4, 4, 0]}
+                maxBarSize={12}
+              />
+            </BarChart>
           </ResponsiveContainer>
         ) : (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            {t("members.detail.chart.empty")}
+            {t("members.detail.chart.outstandingAgeEmpty")}
           </p>
         )}
       </CardContent>

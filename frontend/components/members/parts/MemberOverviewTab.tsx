@@ -23,7 +23,7 @@ import { MemberOpenDebtList } from "./MemberOpenDebtList";
 import {
   buildDebtShare,
   buildMonthlyFlow,
-  buildOpenBalanceTrend,
+  buildOutstandingAge,
   buildOpenDebtGroups,
   completedSettlements,
   summarizeOpenDebts,
@@ -67,8 +67,8 @@ export function MemberOverviewTab({
     () => buildMonthlyFlow(transfers, member.id),
     [transfers, member.id],
   );
-  const trend = useMemo(
-    () => buildOpenBalanceTrend(transfers, member.id),
+  const ageProfile = useMemo(
+    () => buildOutstandingAge(transfers, member.id),
     [transfers, member.id],
   );
   const share = useMemo(() => buildDebtShare(groups), [groups]);
@@ -92,7 +92,7 @@ export function MemberOverviewTab({
         <MemberDebtShareChart share={share} />
       </div>
 
-      <MemberOpenBalanceChart data={trend} />
+      <MemberOpenBalanceChart data={ageProfile} />
 
       <section className="space-y-2">
         <div className="flex items-center gap-2">

@@ -31,10 +31,11 @@ export interface MonthlyFlowDatum {
 }
 
 export interface MonthlyBalanceDatum {
+  /** `YYYY-MM` creation month, or `older` for debt raised before the window. */
   key: string;
-  /** Open amount the member owes at the end of the month. */
+  /** Still-open amount the member owes, raised in that month. */
   owe: number;
-  /** Open amount owed to the member at the end of the month. */
+  /** Still-open amount owed to the member, raised in that month. */
   receive: number;
 }
 
@@ -143,40 +144,59 @@ export function buildMonthlyFlow(
   }));
 }
 
+/** Bucket key for open debt older than the chart window. */
+export const OUTSTANDING_OLDER_KEY = "older";
+
 /**
- * Open balance at each month end: the remaining amount of every transfer
- * that is still open and was created on or before that month end.
+ * Today's outstanding debt grouped by the month it was taken on.
  *
- * This is the "what did they still owe back then" line; it answers the
- * question the transfer list alone cannot — whether a debt is old or new.
+ * This is deliberately **not** a historical balance line. `paid_amount` has
+ * no dated event per transfer (partial payments land through settlement
+ * batches), so a past month-end balance cannot be reconstructed without
+ * inventing payment dates. What is knowable today: each open transfer's
+ * remaining amount and when it was raised. A debt raised in April and settled
+ * in June therefore appears in neither month — it is no longer outstanding —
+ * while an open April debt sits in the April bucket only, not carried forward.
  */
-export function buildOpenBalanceTrend(
+export function buildOutstandingAge(
   transfers: TransferResponse[],
   memberId: string,
   months: number = 6,
   now: Date = new Date(),
 ): MonthlyBalanceDatum[] {
-  const open = transfers.filter(
-    (t) => isOpenTransfer(t.status) && t.from_member_id !== null,
+  const window = recentMonths(months, now);
+  const buckets = new Map(
+    window.map((month) => [
+      month.key,
+      { key: month.key, owe: 0, receive: 0 } satisfies MonthlyBalanceDatum,
+    ]),
   );
+  const windowStart = window[0]?.start;
+  const older = { key: OUTSTANDING_OLDER_KEY, owe: 0, receive: 0 };
 
-  return recentMonths(months, now).map((month) => {
-    let owe = 0;
-    let receive = 0;
-    for (const transfer of open) {
-      if (!transfer.created_at) continue;
-      const created = new Date(transfer.created_at);
-      if (
-        Number.isNaN(created.getTime()) ||
-        created >= month.end
-      ) {
-        continue;
-      }
-      if (transfer.from_member_id === memberId) owe += transfer.remaining_amount;
-      if (transfer.to_member_id === memberId) receive += transfer.remaining_amount;
+  for (const transfer of transfers) {
+    if (!isOpenTransfer(transfer.status) || transfer.from_member_id === null) {
+      continue;
     }
-    return { key: month.key, owe, receive };
-  });
+    const created = transfer.created_at ? new Date(transfer.created_at) : null;
+    if (!created || Number.isNaN(created.getTime())) continue;
+
+    // Before the window starts the exact month does not change the answer —
+    // it is all "older than the chart" — so fold it into one bucket instead
+    // of dropping debt that is still owed.
+    const bucket =
+      windowStart && created < windowStart
+        ? older
+        : buckets.get(monthKey(created));
+    if (!bucket) continue;
+
+    if (transfer.from_member_id === memberId) bucket.owe += transfer.remaining_amount;
+    if (transfer.to_member_id === memberId) bucket.receive += transfer.remaining_amount;
+  }
+
+  const rows = [...buckets.values()];
+  if (older.owe > 0 || older.receive > 0) rows.unshift(older);
+  return rows;
 }
 
 function toGroup(

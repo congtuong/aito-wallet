@@ -6,7 +6,7 @@ import type { TransferResponse } from "@/components/transactions/types/transfer"
 import {
   buildDebtShare,
   buildMonthlyFlow,
-  buildOpenBalanceTrend,
+  buildOutstandingAge,
   buildOpenDebtGroups,
   completedSettlements,
   summarizeOpenDebts,
@@ -152,17 +152,38 @@ describe("buildMonthlyFlow", () => {
   });
 });
 
-describe("buildOpenBalanceTrend", () => {
-  test("carries an unsettled balance forward and ignores completed transfers", () => {
-    const trend = buildOpenBalanceTrend(
+describe("buildOutstandingAge", () => {
+  test("does not backfill a debt settled after the month it was raised", () => {
+    // Raised in April for 100k, settled in June: not outstanding today, so no
+    // April/May bucket may claim it. The chart is an age profile, not a
+    // historical balance — paid_amount carries no dated per-transfer events.
+    const age = buildOutstandingAge(
+      [
+        transfer({
+          status: "completed",
+          amount: 100_000,
+          paid_amount: 100_000,
+          remaining_amount: 0,
+          created_at: "2026-04-10T12:00:00",
+          completed_at: "2026-06-05T12:00:00",
+        }),
+      ],
+      ME,
+      3,
+      NOW,
+    );
+
+    expect(age.map((d) => [d.key, d.owe, d.receive])).toEqual([
+      ["2026-04", 0, 0],
+      ["2026-05", 0, 0],
+      ["2026-06", 0, 0],
+    ]);
+  });
+
+  test("places open debt in the month it was raised, not carried forward", () => {
+    const age = buildOutstandingAge(
       [
         transfer({ created_at: "2026-04-10T12:00:00", remaining_amount: 40_000 }),
-        transfer({
-          id: "done",
-          status: "completed",
-          created_at: "2026-04-10T12:00:00",
-          remaining_amount: 0,
-        }),
         transfer({
           id: "incoming",
           from_member_id: THEM,
@@ -176,11 +197,28 @@ describe("buildOpenBalanceTrend", () => {
       NOW,
     );
 
-    expect(trend.map((d) => [d.key, d.owe, d.receive])).toEqual([
+    expect(age.map((d) => [d.key, d.owe, d.receive])).toEqual([
       ["2026-04", 40_000, 0],
-      ["2026-05", 40_000, 25_000],
-      ["2026-06", 40_000, 25_000],
+      ["2026-05", 0, 25_000],
+      ["2026-06", 0, 0],
     ]);
+  });
+
+  test("folds open debt older than the window into one bucket", () => {
+    const age = buildOutstandingAge(
+      [
+        transfer({
+          created_at: "2025-12-01T12:00:00",
+          remaining_amount: 90_000,
+        }),
+      ],
+      ME,
+      3,
+      NOW,
+    );
+
+    expect(age[0]).toEqual({ key: "older", owe: 90_000, receive: 0 });
+    expect(age).toHaveLength(4);
   });
 });
 

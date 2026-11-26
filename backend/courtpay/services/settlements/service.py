@@ -15,6 +15,9 @@ from courtpay.services.settlements.bank import SettlementBankMixin
 from courtpay.services.settlements.batches import SettlementBatchesMixin
 from courtpay.services.settlements.fifo import SettlementFifoMixin
 from courtpay.services.settlements.net_settlement import SettlementNetMixin
+from courtpay.services.settlements.payment_requests import (
+    SettlementPaymentRequestsMixin,
+)
 from courtpay.services.settlements.queries import SettlementQueriesMixin
 
 
@@ -24,6 +27,7 @@ class SettlementService(
     SettlementNetMixin,
     SettlementBankMixin,
     SettlementQueriesMixin,
+    SettlementPaymentRequestsMixin,
 ):
     """Service for managing batch debt settlements."""
 

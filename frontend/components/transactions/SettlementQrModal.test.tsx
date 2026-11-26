@@ -5,6 +5,7 @@ const mockSettlementApi = {
   create: jest.fn(),
   createNet: jest.fn(),
   confirm: jest.fn(),
+  requestPayment: jest.fn(),
 };
 
 jest.mock("@/lib/api", () => ({
@@ -70,6 +71,10 @@ jest.mock("@/components/members/context/locale-context", () => ({
         "settlement.qr.toast.createFailed": "Create failed",
         "settlement.qr.toast.confirmed": "Confirmed",
         "settlement.qr.toast.confirmFailed": "Confirm failed",
+        "settlement.request.action": "Email the payment QR",
+        "settlement.request.sent": "Queued the QR email to {{email}}",
+        "settlement.request.reason.noAccount": "No account",
+        "settlement.request.reason.optedOut": "Opted out",
       };
       return dict[key] ?? key;
     },
@@ -115,6 +120,8 @@ describe("SettlementQrModal", () => {
     const response = {
       batch: baseBatch,
       qr_payload: "000201010212",
+      debtor_email: "debtor@example.com",
+      debtor_email_reason: null,
       bank_details: {
         bank_bin: "970436",
         bank_code: "vcb",
@@ -423,5 +430,97 @@ describe("SettlementQrModal", () => {
     await waitFor(() =>
       expect(mockSetPreferred).toHaveBeenLastCalledWith("vcb"),
     );
+  });
+
+  it("offers the QR email only to the creditor side", async () => {
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor
+        canRequestPayment
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Email the payment QR")).toBeInTheDocument();
+    });
+
+    expect(
+      (screen.getByText("Email the payment QR").closest("button") as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+
+    fireEvent.click(screen.getByText("Email the payment QR"));
+    await waitFor(() => {
+      expect(mockSettlementApi.requestPayment).toHaveBeenCalledWith(
+        "tenant-1",
+        "batch-1",
+      );
+    });
+  });
+
+  it("explains a ghost debtor instead of offering the email", async () => {
+    mockSettlementApi.create.mockResolvedValue({
+      batch: baseBatch,
+      qr_payload: "000201010212",
+      debtor_email: null,
+      debtor_email_reason: "no_account",
+      bank_details: {
+        bank_bin: "970436",
+        bank_code: "vcb",
+        bank_account_number: "1234",
+        bank_account_name: "Creditor",
+      },
+    });
+
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor
+        canRequestPayment
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No account")).toBeInTheDocument();
+    });
+
+    const button = screen
+      .getByText("Email the payment QR")
+      .closest("button") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it("hides the email action when the caller cannot request it", async () => {
+    render(
+      <SettlementQrModal
+        tenantId="tenant-1"
+        toMemberId="member-creditor"
+        toMemberName="Creditor"
+        totalAmount={100000}
+        transferCount={2}
+        isCreditor
+        onClose={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockSettlementApi.create).toHaveBeenCalled();
+    });
+
+    expect(screen.queryByText("Email the payment QR")).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 // Frontend API client — one namespace per domain.
-import type { AllPairsResponse, BulkCreateRequest, DebtPair, NetDebtPair, SettlementBatchResponse, SettlementCreateRequest, SettlementQrResponse, SettlementScope } from '@/components/members/types/settlement'
+import type { AllPairsResponse, BulkCreateRequest, DebtPair, NetDebtPair, SettlementBatchResponse, SettlementCreateRequest, SettlementPaymentRequestResponse, SettlementQrResponse, SettlementScope } from '@/components/members/types/settlement'
 import { request } from '@/lib/api/http'
 
 // --- Settlements ---
@@ -70,6 +70,17 @@ export const settlementApi = {
 
   simplified(tenantId: string): Promise<NetDebtPair[]> {
     return request(`/api/tenants/${tenantId}/settlements/simplified`)
+  },
+
+  /** Email the debtor the QR for this batch (creditor or staff only). */
+  requestPayment(
+    tenantId: string,
+    batchId: string,
+  ): Promise<SettlementPaymentRequestResponse> {
+    return request(
+      `/api/tenants/${tenantId}/settlements/${batchId}/request-payment`,
+      { method: 'POST' },
+    )
   },
 
   bulkCreate(tenantId: string, data: BulkCreateRequest): Promise<SettlementQrResponse[]> {

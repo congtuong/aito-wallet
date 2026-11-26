@@ -413,6 +413,9 @@ export default function MembersPage({
                 fromMemberId={
                   selectedDebtPair.from_member_id ?? targetMemberId ?? undefined
                 }
+                canRequestPayment={
+                  isAdmin || currentMember?.id === selectedDebtPair.to_member_id
+                }
                 onClose={() => {
                   setSelectedDebtPair(null);
                   setSettleModalOpen(false);
@@ -506,6 +509,7 @@ export default function MembersPage({
           tenantId={tenantId}
           memberId={detailMemberId}
           open={detailMemberId !== null}
+          viewer={currentMember}
           onClose={() => setDetailMemberId(null)}
           onEdit={(id) => {
             setEditingId(id);

@@ -74,6 +74,23 @@ class SettlementQrResponse(BaseModel):
     # app-launcher link (`BM…` / `STL…`, ASCII and within 40 characters).
     transfer_content: str | None = None
     bank_details: dict | None = None
+    # The debtor's *deliverable* address, and why it is missing when it is.
+    # Mirrors the notification policy: ghosts and opted-out members never get
+    # an address here, so the UI can explain instead of offering a dead button.
+    debtor_email: str | None = None
+    debtor_email_reason: str | None = None
+
+
+class SettlementPaymentRequestResponse(BaseModel):
+    """One QR email was queued for the debtor.
+
+    ``queued`` is not ``delivered``: the outbox worker sends it later.
+    """
+
+    queued: bool = True
+    email: str
+    remaining_amount: int
+    transfer_count: int
 
 
 class NetDebtPairResponse(BaseModel):

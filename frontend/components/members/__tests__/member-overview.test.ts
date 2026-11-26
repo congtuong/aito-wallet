@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import type { DebtPair } from "@/components/members/types/settlement";
+import type { OpenDebtGroup } from "../parts/member-overview";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
 import {
+  canRequestPaymentFor,
   buildDebtShare,
   buildMonthlyFlow,
   buildOutstandingAge,
@@ -381,5 +383,38 @@ describe("completedSettlements", () => {
     expect(rows.map((row) => row.transfer.id)).toContain("bob-paid-alice");
     expect(rows.at(-1)?.transfer.id).toBe("bob-paid-alice");
     expect(rows.at(-1)?.transfer.cash_out_id).toBe("co-7");
+  });
+
+  test("only the creditor side or staff may ask the debtor to pay", () => {
+    const owe: OpenDebtGroup = {
+      counterpartyId: "creditor-bob",
+      counterpartyName: "Bob",
+      direction: "owe",
+      total: 50_000,
+      paid: 20_000,
+      remaining: 30_000,
+      transfers: [],
+    };
+    const receive: OpenDebtGroup = {
+      counterpartyId: "debtor-cara",
+      counterpartyName: "Cara",
+      direction: "receive",
+      total: 40_000,
+      paid: 0,
+      remaining: 40_000,
+      transfers: [],
+    };
+
+    // The creditor of an `owe` group is the counterparty; the debtor and
+    // unrelated members cannot act, staff can.
+    expect(canRequestPaymentFor({ id: "creditor-bob", role: "member" }, ME, owe)).toBe(true);
+    expect(canRequestPaymentFor({ id: ME, role: "member" }, ME, owe)).toBe(false);
+    expect(canRequestPaymentFor({ id: "someone-else", role: "member" }, ME, owe)).toBe(false);
+    expect(canRequestPaymentFor({ id: "admin-x", role: "admin" }, ME, owe)).toBe(true);
+
+    // A `receive` group flips the sides: the displayed member is the creditor.
+    expect(canRequestPaymentFor({ id: ME, role: "member" }, ME, receive)).toBe(true);
+    expect(canRequestPaymentFor({ id: "debtor-cara", role: "member" }, ME, receive)).toBe(false);
+    expect(canRequestPaymentFor(null, ME, receive)).toBe(false);
   });
 });

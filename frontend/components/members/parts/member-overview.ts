@@ -7,6 +7,7 @@
 // member owed money. Everything here works on transfers already scoped to
 // the member (server-side `member_id` filter).
 
+import { isStaffRole } from "@/lib/helpers/roles";
 import type { DebtPair, TransferInPair } from "@/components/members/types/settlement";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
@@ -48,6 +49,12 @@ export interface OpenDebtGroup {
   paid: number;
   remaining: number;
   transfers: TransferInPair[];
+}
+
+/** Just enough of the caller to decide who may act as the creditor. */
+export interface ViewerIdentity {
+  id: string;
+  role: string;
 }
 
 export interface OpenDebtTotals {
@@ -380,4 +387,23 @@ export function completedSettlements(
           : (transfer.from_member_name ?? transfer.from_member_id ?? "—"),
       };
     });
+}
+
+/**
+ * Who may act as the creditor of a group and ask the debtor to pay.
+ *
+ * A group's creditor is the counterparty when the member owes the money and
+ * the member themselves when they are owed it. Staff may act for either
+ * side; everyone else only for a debt they are owed. Mirrors the backend's
+ * `request_payment` authorisation exactly.
+ */
+export function canRequestPaymentFor(
+  viewer: ViewerIdentity | null | undefined,
+  memberId: string,
+  group: OpenDebtGroup,
+): boolean {
+  if (!viewer) return false;
+  const creditorId =
+    group.direction === "receive" ? memberId : group.counterpartyId;
+  return isStaffRole(viewer.role) || viewer.id === creditorId;
 }

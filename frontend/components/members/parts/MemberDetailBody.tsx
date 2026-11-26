@@ -2,6 +2,7 @@
 
 import { MemberDetailTabs } from "../MemberDetailTabs";
 import { MemberDetailLoadingState } from "./MemberDetailLoadingState";
+import type { ViewerIdentity } from "./member-overview";
 import type { ActivityLogResponse } from "@/components/members/types/activity";
 import type { DebtPair } from "@/components/members/types/settlement";
 import type { EventListResponse } from "@/components/events/types/event";
@@ -17,6 +18,7 @@ interface MemberDetailBodyProps {
   events: EventListResponse[];
   owed: DebtPair[];
   owedBy: DebtPair[];
+  viewer?: ViewerIdentity | null;
 }
 
 export function MemberDetailBody({
@@ -28,6 +30,7 @@ export function MemberDetailBody({
   events,
   owed,
   owedBy,
+  viewer,
 }: MemberDetailBodyProps) {
   if (loading && !member) {
     return <MemberDetailLoadingState />;
@@ -43,6 +46,7 @@ export function MemberDetailBody({
       events={events}
       owed={owed}
       owedBy={owedBy}
+      viewer={viewer}
     />
   );
 }

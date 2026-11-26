@@ -59,6 +59,30 @@ ledger move.
   - `generate_qr(...)` — builds the VietQR from the shared bank resolution and the batch's remaining amount.
 - `bank_resolution.resolve_settlement_bank_details(...)` — the single fallback chain: explicit `bank_config_id` → tenant default → creditor's `User` bank fields → any tenant config (ordered deterministically). Close notifications use the same resolver, so a creditor with personal bank fields is configured without a tenant default.
 
+### `payment_requests.py`
+
+- `SettlementPaymentRequestsMixin`
+  - `resolve_debtor_email(member_id)` — `(address, reason)`. The reason is one
+    of `no_account` (ghost), `no_email`, `opted_out`, `email_disabled`; it is
+    the same policy the outbox applies, so a surface can explain the missing
+    address instead of offering a button the backend refuses.
+  - `request_payment(tenant_id=..., batch_id=..., actor_member_id=...)` —
+    queue exactly one `settlement_payment_requested` email (QR attached, the
+    batch's remaining amount, its transfer count) to the batch's debtor.
+- Refusals are typed: `PaymentRequestNotFound`, `PaymentRequestForbidden`,
+  `PaymentRequestInvalid(code, message)`, `EmailNotDeliverable(reason)`,
+  `EmailNotConfigured`, `NoBankDetails`, `PaymentRequestTooSoon`. All checks
+  run before `enqueue`, so a refusal writes nothing.
+- `PAYMENT_REQUEST_COOLDOWN` — five minutes per `(tenant, batch)`, read from
+  the last notification row's `created_at`, so it holds across workers.
+- `PAYMENT_REQUEST_TYPE` — the notification type; its route mapping lives in
+  `../notifications/actions/specs.py`.
+
+Rules: only the creditor of the batch or staff may ask; the batch must be
+`pending` with a debtor and a positive remaining amount; the debt must have a
+QR source (`generate_qr`) and email must be configured. Ghosts stay in-app —
+their in-app copy still lands, the mail leg is skipped by the channel policy.
+
 ### `queries.py`
 
 - `SettlementQueriesMixin`
@@ -110,6 +134,8 @@ ledger move.
   `complete_batch` sends the debtor's confirmed copy, and `apply_payment`
   sends one row to each side on every payment (partial included).
 - The QR is produced locally as an EMV string — no outbound network call.
+- `request_payment` enqueues one email row only; nothing is auto-sent when a
+  batch is created.
 
 ## Verification
 

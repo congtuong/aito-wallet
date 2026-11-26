@@ -17,6 +17,7 @@ import {
   SettlementQrActionFooter,
   SettlementQrFooterNote,
 } from "./parts/SettlementQrActions";
+import { SettlementRequestEmailAction } from "./parts/SettlementRequestEmailAction";
 
 function getSettlementQrState(qrResponse: SettlementQrResponse | null) {
   const batch = qrResponse?.batch;
@@ -46,6 +47,8 @@ export interface SettlementQrModalProps {
   fromMemberId?: string;
   /** Collapse opposite transfers between the pair before creating the batch. */
   netPair?: boolean;
+  /** Creditor or staff may email the debtor the QR; debtors cannot. */
+  canRequestPayment?: boolean;
 }
 
 export function SettlementQrModal({
@@ -62,6 +65,7 @@ export function SettlementQrModal({
   scope = "participant",
   fromMemberId,
   netPair = false,
+  canRequestPayment = false,
 }: SettlementQrModalProps) {
   const { t } = useLocale();
   const { preferredBankApp, save: savePreferredApp } = usePreferredBankApp();
@@ -151,7 +155,18 @@ export function SettlementQrModal({
 
   const remainingAmount = batch?.remaining_amount ?? totalAmount;
 
-  const footer = (isCreditor || isDebtor) ? (
+  const emailAction =
+    canRequestPayment && batch ? (
+      <SettlementRequestEmailAction
+        tenantId={tenantId}
+        batchId={batch.id}
+        debtorEmail={qrResponse?.debtor_email ?? null}
+        reason={qrResponse?.debtor_email_reason ?? null}
+        t={t}
+      />
+    ) : null;
+
+  const actionsFooter = (isCreditor || isDebtor) ? (
     <SettlementQrActionFooter
       isDebtor={isDebtor}
       isConfirming={isConfirming}
@@ -167,6 +182,15 @@ export function SettlementQrModal({
     />
   ) : (
     <SettlementQrFooterNote label={t("settlement.qr.footer")} />
+  );
+
+  const footer = emailAction ? (
+    <>
+      {emailAction}
+      {actionsFooter}
+    </>
+  ) : (
+    actionsFooter
   );
 
   return (

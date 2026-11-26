@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ExternalLink, Receipt } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Mail, Receipt } from "lucide-react";
 
 import { Card, CardContent } from "@/components/cash-out/ui/card";
 import { Badge } from "@/components/members/ui/badge";
+import { Button } from "@/components/members/ui/button";
 import { EmptyState } from "@/components/members/ui/empty-state";
 import { formatVnd } from "@/lib/api/format";
 import { useLocale } from "@/components/members/context/locale-context";
@@ -18,6 +19,10 @@ import type { OpenDebtGroup } from "./member-overview";
 interface MemberOpenDebtListProps {
   tenantId: string;
   groups: OpenDebtGroup[];
+  /** True when the caller may act as the creditor for this debt. */
+  canRequestPayment?: (group: OpenDebtGroup) => boolean;
+  /** Opens the QR flow for this debt, which can email the debtor. */
+  onRequestPayment?: (group: OpenDebtGroup) => void;
 }
 
 /**
@@ -29,6 +34,8 @@ interface MemberOpenDebtListProps {
 export function MemberOpenDebtList({
   tenantId,
   groups,
+  canRequestPayment,
+  onRequestPayment,
 }: MemberOpenDebtListProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
@@ -110,6 +117,22 @@ export function MemberOpenDebtList({
                   {formatVnd(group.remaining)}
                 </p>
               </button>
+
+              {isOpen && onRequestPayment && canRequestPayment?.(group) && (
+                <div className="flex items-center justify-end border-t border-border/40 bg-muted/20 px-3 py-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-lg text-xs"
+                    data-testid="request-payment-action"
+                    onClick={() => onRequestPayment(group)}
+                  >
+                    <Mail className="mr-1.5 h-3.5 w-3.5" />
+                    {t("settlement.request.action")}
+                  </Button>
+                </div>
+              )}
 
               {isOpen && (
                 <ul className="border-t border-border/40 bg-muted/20 px-3 py-1">

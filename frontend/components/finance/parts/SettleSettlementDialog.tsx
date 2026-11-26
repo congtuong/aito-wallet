@@ -43,6 +43,10 @@ function SettleTargetQrModal({
         currentMember?.id === target.from_member_id
       }
       fromMemberId={target.from_member_id ?? undefined}
+      canRequestPayment={
+        isStaffRole(currentMember?.role) ||
+        currentMember?.id === target.to_member_id
+      }
       netPair
       onClose={onClose}
       onSuccess={onSuccess}
@@ -95,6 +99,10 @@ function SettleBatchQrModal({
         currentMember?.role === "admin" || currentMember?.role === "owner"
           ? "tenant"
           : "participant"
+      }
+      canRequestPayment={
+        isStaffRole(currentMember?.role) ||
+        currentMember?.id === batch.to_member_id
       }
       onClose={onClose}
       onSuccess={onSuccess}

@@ -47,6 +47,10 @@ export interface SettlementQrResponse {
   batch: SettlementBatchResponse
   qr_payload: string | null
   transfer_content?: string | null
+  /** The debtor's deliverable address; null when the policy has none. */
+  debtor_email?: string | null
+  /** Why `debtor_email` is null: no_account | no_email | opted_out | email_disabled. */
+  debtor_email_reason?: string | null
   bank_details: {
     bank_bin: string
     bank_account_number: string
@@ -54,6 +58,13 @@ export interface SettlementQrResponse {
     bank_code?: string | null
     momo_link?: string | null
   } | null
+}
+
+export interface SettlementPaymentRequestResponse {
+  queued: boolean
+  email: string
+  remaining_amount: number
+  transfer_count: number
 }
 
 export interface SettlementCreateRequest {

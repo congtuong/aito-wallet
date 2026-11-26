@@ -5,6 +5,7 @@ import { useLocale } from "@/components/members/context/locale-context";
 import { useMemberDetailData } from "@/components/members/hooks/use-member-detail-data";
 import { MemberDetailHeader } from "./parts/MemberDetailHeader";
 import { MemberDetailBody } from "./parts/MemberDetailBody";
+import type { ViewerIdentity } from "./parts/member-overview";
 import { MemberDetailActionBar } from "./parts/MemberDetailActionBar";
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
    */
   onEdit?: (memberId: string) => void;
   onDelete?: (memberId: string) => void;
+  /** The caller, resolved by the page that opens the panel. */
+  viewer?: ViewerIdentity | null;
 }
 
 // Side-panel variant of the member detail page. Renders the same dashboard
@@ -33,6 +36,7 @@ export function MemberDetailSidePanel({
   onClose,
   onEdit,
   onDelete,
+  viewer,
 }: Props) {
   const { t } = useLocale();
   const { data, loading } = useMemberDetailData(tenantId, memberId, open);
@@ -58,6 +62,7 @@ export function MemberDetailSidePanel({
           events={data.events}
           owed={data.owed}
           owedBy={data.owedBy}
+          viewer={viewer}
         />
       </div>
 

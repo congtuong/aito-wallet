@@ -722,3 +722,49 @@ async def test_telegram_prepare_rejects_a_group_chat_link(db_session):
     with patch("courtpay.config.settings.TELEGRAM_BOT_TOKEN", "tok"):
         with pytest.raises(RuntimeError, match="group chat"):
             await dispatcher.prepare(notif)
+
+
+def test_payment_request_email_carries_the_qr_and_is_not_a_new_debt():
+    from courtpay.services.notifications.dispatchers import (
+        QR_CID,
+        NotificationContent,
+    )
+
+    notification = Notification(
+        tenant_id=uuid.uuid4(),
+        member_id=uuid.uuid4(),
+        type="settlement_payment_requested",
+        title="Yêu cầu thanh toán tất toán",
+        message="Chị Lan yêu cầu bạn thanh toán 180,000 VND (2 khoản)",
+        notif_metadata={
+            "batch_id": str(uuid.uuid4()),
+            "amount": 180_000,
+            "share_amount": 180_000,
+            "transfer_count": 2,
+            "transfer_content": "STLABCDEF",
+            "qr_payload": "00020101021238570010A000000727",
+            "bank_details": {
+                "bank_short_name": "Vietcombank",
+                "bank_bin": "970436",
+                "bank_account_number": "0123456789",
+                "bank_account_name": "LAN",
+            },
+            "from_name": "Chị Lan",
+        },
+        is_read=False,
+        delivery_status={},
+    )
+
+    content = NotificationContent.from_notification(notification)
+    assert content.amount_label == "Số tiền cần trả"
+    assert ("Người nhận tiền", "Chị Lan") in content.detail_pairs()
+    assert "không phải khoản nợ mới" in " ".join(content.notes())
+
+    message = EmailDispatcher._build_message(
+        "debtor@example.com", "Bạn", content
+    )
+    assert "image/png" in [part.get_content_type() for part in message.walk()]
+    html = message.get_body(preferencelist=("html",)).get_content()
+    plain = message.get_body(preferencelist=("plain",)).get_content()
+    assert f"cid:{QR_CID}" in html
+    assert "STLABCDEF" in plain

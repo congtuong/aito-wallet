@@ -15,11 +15,21 @@ from courtpay.schemas.settlement import (
     SettlementBatchResponse,
     SettlementConfirmRequest,
     SettlementCreateRequest,
+    SettlementPaymentRequestResponse,
     SettlementQrResponse,
 )
 from courtpay.services.cache.service import RedisCacheService
 from courtpay.services.debt_calculation.service import DebtCalculationService
 from courtpay.services.payments.bankqr import settlement_content
+from courtpay.services.settlements.payment_requests import (
+    EmailNotConfigured,
+    EmailNotDeliverable,
+    NoBankDetails,
+    PaymentRequestForbidden,
+    PaymentRequestInvalid,
+    PaymentRequestNotFound,
+    PaymentRequestTooSoon,
+)
 from courtpay.services.settlements.service import SettlementService
 from courtpay.services.transfers.authorization import PermissionDenied
 from courtpay.shared.dependencies import get_tenant_member
@@ -224,11 +234,16 @@ async def get_or_create_settlement(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
     qr_payload, bank_details = await service.generate_qr(batch)
+    debtor_email, debtor_email_reason = await service.resolve_debtor_email(
+        batch.from_member_id
+    )
     return SettlementQrResponse(
         batch=_batch_to_response(batch),
         qr_payload=qr_payload,
         transfer_content=settlement_content(batch.id),
         bank_details=bank_details,
+        debtor_email=debtor_email,
+        debtor_email_reason=debtor_email_reason,
     )
 
 
@@ -301,11 +316,72 @@ async def get_settlement(
     batch_resp = _batch_to_response(batch)
     batch_resp.from_member_name = from_member.name if from_member else ""
     batch_resp.to_member_name = to_member.name if to_member else ""
+    debtor_email, debtor_email_reason = await service.resolve_debtor_email(
+        batch.from_member_id
+    )
     return SettlementQrResponse(
         batch=batch_resp,
         qr_payload=qr_payload,
         transfer_content=settlement_content(batch.id),
         bank_details=bank_details,
+        debtor_email=debtor_email,
+        debtor_email_reason=debtor_email_reason,
+    )
+
+
+@router.post(
+    "/{tenant_id}/settlements/{batch_id}/request-payment",
+    response_model=SettlementPaymentRequestResponse,
+)
+async def request_settlement_payment(
+    tenant_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    current_member: Annotated[TenantMember, Depends(get_tenant_member)],
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Email the debtor the QR for this settlement (creditor or staff).
+
+    Human-triggered on purpose: creating a batch notifies the creditor, never
+    the debtor, so opening the QR dialog cannot mail anybody.
+    """
+    service = _settlement_service(db)
+    try:
+        result = await service.request_payment(
+            tenant_id=tenant_id,
+            batch_id=batch_id,
+            actor_member_id=current_member.id,
+        )
+    except PaymentRequestNotFound as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except PaymentRequestForbidden as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except EmailNotConfigured as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": exc.code, "message": str(exc)},
+        )
+    except EmailNotDeliverable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": exc.code, "message": exc.reason},
+        )
+    except (NoBankDetails, PaymentRequestTooSoon) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": exc.code, "message": str(exc)},
+        )
+    except PaymentRequestInvalid as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": exc.code, "message": exc.message},
+        )
+
+    batch = await service.get_batch_for_tenant(batch_id, tenant_id)
+    remaining = _batch_remaining_amount(batch) if batch else 0
+    return SettlementPaymentRequestResponse(
+        email=result.email,
+        remaining_amount=remaining,
+        transfer_count=batch.transfer_count if batch else 0,
     )
 
 

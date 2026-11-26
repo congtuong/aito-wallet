@@ -12,6 +12,8 @@ import { useLocale } from "@/components/members/context/locale-context";
 import { toIntlLocale } from "@/lib/i18n";
 import { cashOutHref } from "@/components/members/helpers/expense-link";
 import type { MemberResponse } from "@/components/members/types/member";
+import { useCurrentTenantMember } from "@/lib/hooks/use-current-tenant-member";
+import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import type { DebtPair } from "@/components/members/types/settlement";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 
@@ -21,6 +23,7 @@ import { MemberKpiTiles } from "./MemberKpiTiles";
 import { MemberOpenBalanceChart } from "./MemberOpenBalanceChart";
 import { MemberOpenDebtList } from "./MemberOpenDebtList";
 import {
+  canRequestPaymentFor,
   buildDebtShare,
   buildMonthlyFlow,
   buildOutstandingAge,
@@ -28,6 +31,7 @@ import {
   completedSettlements,
   summarizeOpenDebts,
 } from "./member-overview";
+import type { OpenDebtGroup, ViewerIdentity } from "./member-overview";
 
 const SETTLED_PREVIEW = 5;
 
@@ -37,6 +41,8 @@ interface MemberOverviewTabProps {
   transfers: TransferResponse[];
   owed: DebtPair[];
   owedBy: DebtPair[];
+  /** The caller's identity, when the surface already knows it. */
+  viewer?: ViewerIdentity | null;
 }
 
 /**
@@ -51,6 +57,7 @@ export function MemberOverviewTab({
   transfers,
   owed,
   owedBy,
+  viewer,
 }: MemberOverviewTabProps) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
@@ -77,6 +84,15 @@ export function MemberOverviewTab({
     [transfers, member.id],
   );
   const [showAllSettled, setShowAllSettled] = useState(false);
+  const fetchedViewer = useCurrentTenantMember(viewer ? null : tenantId);
+  const viewerMember = viewer ?? fetchedViewer;
+  const [requestGroup, setRequestGroup] = useState<OpenDebtGroup | null>(null);
+
+  /** Creditor of a group: the displayed member when they are owed the money. */
+  const creditorId = (group: OpenDebtGroup) =>
+    group.direction === "receive" ? member.id : group.counterpartyId;
+  const canRequestPayment = (group: OpenDebtGroup) =>
+    canRequestPaymentFor(viewerMember, member.id, group);
   const visibleSettled = showAllSettled
     ? settled
     : settled.slice(0, SETTLED_PREVIEW);
@@ -103,8 +119,36 @@ export function MemberOverviewTab({
             {totals.openCount}
           </Badge>
         </div>
-        <MemberOpenDebtList tenantId={tenantId} groups={groups} />
+        <MemberOpenDebtList
+          tenantId={tenantId}
+          groups={groups}
+          canRequestPayment={canRequestPayment}
+          onRequestPayment={setRequestGroup}
+        />
       </section>
+
+      {requestGroup && (
+        <SettlementQrModal
+          tenantId={tenantId}
+          toMemberId={creditorId(requestGroup)}
+          toMemberName={
+            requestGroup.direction === "receive"
+              ? member.name
+              : requestGroup.counterpartyName
+          }
+          fromMemberId={
+            requestGroup.direction === "receive"
+              ? requestGroup.counterpartyId
+              : member.id
+          }
+          totalAmount={requestGroup.remaining}
+          transferCount={requestGroup.transfers.length}
+          isCreditor
+          canRequestPayment={canRequestPayment(requestGroup)}
+          onClose={() => setRequestGroup(null)}
+          onSuccess={() => setRequestGroup(null)}
+        />
+      )}
 
       {settled.length > 0 && (
         <section className="space-y-2">

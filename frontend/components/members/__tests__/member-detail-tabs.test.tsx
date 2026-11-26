@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 
 import { MemberDetailTabs } from "../MemberDetailTabs";
+import type { ViewerIdentity } from "../parts/member-overview";
 import type {
     ActivityLogResponse,
     MemberResponse,
@@ -23,6 +24,9 @@ const member: MemberResponse = {
     role: "member",
     joined_at: "2026-01-01T00:00:00Z",
 };
+
+/** A caller unrelated to both sides, so the payment-request action stays off. */
+const OUTSIDER = { id: "viewer-outsider", role: "member" };
 
 function pair(overrides: Partial<DebtPair> = {}): DebtPair {
     return {
@@ -56,6 +60,7 @@ function renderTabs(overrides: {
     owed?: DebtPair[];
     owedBy?: DebtPair[];
     defaultTab?: "overview" | "profile" | "activity" | "events";
+    viewer?: ViewerIdentity | null;
 } = {}) {
     return render(
         <MemberDetailTabs
@@ -67,6 +72,11 @@ function renderTabs(overrides: {
             owed={overrides.owed ?? []}
             owedBy={overrides.owedBy ?? []}
             defaultTab={overrides.defaultTab}
+            viewer={
+                overrides.viewer === undefined
+                    ? OUTSIDER
+                    : overrides.viewer
+            }
         />,
     );
 }
@@ -233,5 +243,34 @@ describe("MemberDetailTabs", () => {
     it("events tab renders the events card", () => {
         renderTabs({ defaultTab: "events" });
         expect(screen.getByTestId("detail-events")).toBeInTheDocument();
+    });
+
+    it("offers the payment email to the debt's creditor only", () => {
+        const { unmount } = renderTabs({
+            owed: [pair()],
+            viewer: { id: "m-3", role: "member" },
+        });
+
+        // `pair()` is money the displayed member owes Bob (`m-3`), so Bob is
+        // the creditor and may ask for the payment.
+        expect(
+            within(screen.getByTestId("member-open-transfers")).getByTestId(
+                "request-payment-action",
+            ),
+        ).toBeInTheDocument();
+        unmount();
+    });
+
+    it("hides the payment email from the debtor and unrelated viewers", () => {
+        const asDebtor = { id: member.id, role: "member" };
+        const first = renderTabs({ owed: [pair()], viewer: asDebtor });
+        expect(screen.queryByTestId("request-payment-action")).toBeNull();
+        first.unmount();
+
+        renderTabs({ owed: [pair()], viewer: { id: "admin-x", role: "admin" } });
+        // Staff may act for the creditor.
+        expect(
+            screen.getByTestId("request-payment-action"),
+        ).toBeInTheDocument();
     });
 });

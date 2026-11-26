@@ -24,11 +24,14 @@ List and detail:
 - `MemberDetailTabs` — the detail tabs; props `member`, `activity`,
   `transfers` (member-scoped history), `events`, `owed`, `owedBy`, optional
   `defaultTab` (`"overview" | "profile" | "activity" | "events"`, default
-  `"overview"`). The overview is the member dashboard: KPI tiles, the monthly
-  cash-flow and open-balance charts, and every unfinished transfer grouped by
-  counterparty.
+  `"overview"`), and optional `viewer` (the caller's `{ id, role }`). The
+  overview is the member dashboard: KPI tiles, the monthly cash-flow and
+  open-balance charts, and every unfinished transfer grouped by counterparty.
 - `MemberOverviewTab` — the overview body; props `member`, `transfers`, `owed`,
-  `owedBy`. Composes `MemberKpiTiles`, `MemberCashflowChart`,
+  `owedBy`, optional `viewer`. When no viewer is passed it resolves the caller
+  with `useCurrentTenantMember`; either way the creditor side of a debt (or
+  staff) gets a per-debt "email the payment QR" action that opens
+  `SettlementQrModal` with `canRequestPayment`. Composes `MemberKpiTiles`, `MemberCashflowChart`,
   `MemberOpenBalanceChart`, `MemberOpenDebtList`, and the recently-settled
   list.
 - `MemberKpiTiles` — position tiles; prop `totals: OpenDebtTotals`.
@@ -41,15 +44,17 @@ List and detail:
   donut of the payable balance by counterparty with a percentage legend, or the
   receivable side when nothing is payable. `buildDebtShare` sizes the slices,
   folds the tail into "others", and carries the direction.
-- `MemberOpenDebtList` — expandable counterparty groups; prop
-  `groups: OpenDebtGroup[]`.
+- `MemberOpenDebtList` — expandable counterparty groups; props
+  `groups: OpenDebtGroup[]`, optional `canRequestPayment(group)` and
+  `onRequestPayment(group)` (the list stays presentational; the overview owns
+  the modal).
 - `useMemberDetailData(tenantId, memberId, enabled)` — the shared loader for
   the side panel and the page; returns `{ data, loading, error }` where `data`
   holds `member`, `transfers`, `owed`, `owedBy`, `activity`, and `events`.
 - `MemberDetailHeader` — the detail header.
 - `MemberDetailSidePanel` — the side panel that hosts the member detail;
   props `tenantId`, `memberId`, `open`, `onClose`, optional `onEdit` /
-  `onDelete`.
+  `onDelete`, optional `viewer`.
 - `MemberActivityTimeline` — the activity timeline of one member.
 
 Forms and dialogs:

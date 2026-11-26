@@ -16,6 +16,7 @@ import type { EventListResponse } from "@/components/events/types/event";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { TransferResponse } from "@/components/transactions/types/transfer";
 import { MemberOverviewTab } from "./parts/MemberOverviewTab";
+import type { ViewerIdentity } from "./parts/member-overview";
 
 function formatVnd(amount: number): string {
   return new Intl.NumberFormat("vi-VN", {
@@ -36,6 +37,7 @@ interface Props {
   /** Open debts where the member is the creditor. */
   owedBy: DebtPair[];
   defaultTab?: "overview" | "profile" | "activity" | "events";
+  viewer?: ViewerIdentity | null;
 }
 
 export function MemberDetailTabs({
@@ -47,6 +49,7 @@ export function MemberDetailTabs({
   owed,
   owedBy,
   defaultTab = "overview",
+  viewer,
 }: Props) {
   const { t, locale } = useLocale();
   const intlLocale = toIntlLocale(locale);
@@ -79,6 +82,7 @@ export function MemberDetailTabs({
           transfers={transfers}
           owed={owed}
           owedBy={owedBy}
+          viewer={viewer}
         />
       </TabsContent>
 

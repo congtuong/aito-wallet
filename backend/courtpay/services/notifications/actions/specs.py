@@ -198,6 +198,10 @@ _LINKS: dict[str, tuple[str, str]] = {
         "/t/{tenant}/finance?tab=settle",
         "/t/{tenant}/share/settle",
     ),
+    "settlement_payment_requested": (
+        "/t/{tenant}/finance?tab=settle",
+        "/t/{tenant}/share/settle",
+    ),
     "transfer_approval": ("/t/{tenant}/finance?tab=settle", "/t/{tenant}/share/settle"),
     "transfer_topup_submitted": (
         "/t/{tenant}/finance?tab=settle",

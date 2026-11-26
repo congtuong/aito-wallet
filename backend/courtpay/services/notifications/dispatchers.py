@@ -311,6 +311,18 @@ def _settlement_received_notes(content: NotificationContent) -> list[str]:
     ]
 
 
+def _payment_request_notes(content: NotificationContent) -> list[str]:
+    """The debtor's copy: a QR to scan, not a decision to make."""
+    sender = f" từ {content.counterparty}" if content.counterparty else ""
+    return [
+        f"Đây là yêu cầu thanh toán{sender} cho một lần tất toán — "
+        "không phải khoản nợ mới và bạn không cần xác nhận gì trong email này.",
+        _closed_qr_note(content),
+        "Người nhận xác nhận khi tiền vào tài khoản; nếu bạn đã chuyển khoản, "
+        "hãy bỏ qua email này.",
+    ]
+
+
 def _event_notes(content: NotificationContent) -> list[str]:
     """An event message is an invitation, never a bill."""
     return [
@@ -333,6 +345,7 @@ _NOTE_BUILDERS = {
     "transfer_approval": _transfer_notes,
     "transfer_topup_submitted": _transfer_notes,
     "settlement_created": _settlement_notes,
+    "settlement_payment_requested": _payment_request_notes,
     "settlement_confirmed": _settlement_confirmed_notes,
     "settlement_received": _settlement_received_notes,
     "event_created": _event_notes,
@@ -392,6 +405,7 @@ _CTA_LABELS = {
     "settlement_created": "Mở CourtPay để xác nhận",
     "settlement_confirmed": "Mở CourtPay để xem",
     "settlement_received": "Mở CourtPay để xem",
+    "settlement_payment_requested": "Mở CourtPay để thanh toán",
     "cash_out_closed": "Mở CourtPay để thanh toán",
     "default": "Thanh toán ngay",
 }
@@ -405,6 +419,7 @@ _AMOUNT_LABELS = {
     "settlement_created": "Số tiền tất toán",
     "settlement_confirmed": "Số tiền đã tất toán",
     "settlement_received": "Số tiền đã nhận",
+    "settlement_payment_requested": "Số tiền cần trả",
 }
 
 #: Who the counterparty is, per type.
@@ -414,6 +429,7 @@ _COUNTERPARTY_LABELS = {
     "transfer_approval": "Người gửi",
     "settlement_created": "Người tất toán",
     "settlement_received": "Người chuyển",
+    "settlement_payment_requested": "Người nhận tiền",
 }
 
 

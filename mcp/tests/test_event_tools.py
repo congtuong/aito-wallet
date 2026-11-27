@@ -455,3 +455,57 @@ async def test_rotate_share_token_invalidates_old(db_session, host_tenant):
 
     assert old != new
     assert second["data"]["rotated"] is True
+
+
+@pytest.mark.asyncio
+async def test_event_convert_refuses_shares_the_repository_rejects(
+    db_session, multi_tenant
+):
+    """The event route persists through CashOutRepo, so the repo gate fires.
+
+    Only the share math is replaced: the conversion otherwise runs its real
+    authorization, validation and persistence path, and must leave no expense
+    behind when the shares over-allocate the total.
+    """
+    from unittest.mock import patch
+
+    from sqlalchemy import func
+
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.models.event import Event
+
+    tenant, host, v1, v2, _v3 = multi_tenant
+    created = await create_event(
+        db_session,
+        str(tenant.id),
+        title="Over-allocated",
+        requester_member_id=str(host.id),
+    )
+    eid = created["data"]["event_id"]
+    await event_vote(db_session, str(tenant.id), event_id=eid, requester_member_id=str(v1.id))
+    await event_vote(db_session, str(tenant.id), event_id=eid, requester_member_id=str(v2.id))
+    await event_close_voting(
+        db_session, str(tenant.id), event_id=eid, requester_member_id=str(host.id)
+    )
+
+    oversized = {str(host.id): 400000, str(v1.id): 400000}
+    with patch(
+        "courtpay_mcp.tools.event_tools._build_conversion_shares",
+        return_value=oversized,
+    ):
+        with pytest.raises(ValueError, match="more than the line amount"):
+            await event_convert(
+                db_session,
+                str(tenant.id),
+                event_id=eid,
+                paid_by_member_id=str(host.id),
+                category="booking",
+                total_amount=500000,
+                split_type="equal",
+                requester_member_id=str(host.id),
+            )
+
+    count = await db_session.execute(select(func.count()).select_from(CashOut))
+    assert count.scalar_one() == 0
+    event = await db_session.get(Event, uuid.UUID(eid))
+    assert event.status != "converted"

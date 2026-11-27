@@ -5,11 +5,12 @@ heuristics that spot a discounted receipt.
 """
 
 import re
+import unicodedata
 import uuid
-
 from decimal import Decimal
 
-from courtpay_mcp.money import line_subtotal as round_line_subtotal, parse_quantity
+from courtpay_mcp.money import line_subtotal as round_line_subtotal
+from courtpay_mcp.money import parse_quantity
 from courtpay_mcp.repositories.member_repo import MemberRepo
 from courtpay_mcp.tools._expense_shares import _validate_participant_slots
 
@@ -93,15 +94,27 @@ def validate_participant_list(
 
 def _has_weak_payable_marker_with_amount(context: str) -> bool:
     patterns = (
-        r"(?:thanh\s*toán|total)\s*[:=-]?\s*\d[\d\s,\.]*\s*(?:k|vnd|đ)?",
-        r"\d[\d\s,\.]*\s*(?:k|vnd|đ)\s*(?:thanh\s*toán|total)",
+        r"(?:thanh\s*toan|total)\s*[:=-]?\s*\d[\d\s,\.]*\s*(?:k|vnd|d)?",
+        r"\d[\d\s,\.]*\s*(?:k|vnd|d)\s*(?:thanh\s*toan|total)",
     )
     return any(re.search(pattern, context) for pattern in patterns)
 
 
+def _normalize_marker_text(text: str) -> str:
+    """Lowercase and strip diacritics so a marker matches however it is typed.
+
+    "phải trả" and "phai tra" are the same row on a receipt, and the model
+    writes the notes text itself, so matching the accented spelling only
+    dropped the stated total of a receipt described without diacritics.
+    """
+    decomposed = unicodedata.normalize("NFD", text)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return stripped.replace("đ", "d").replace("Đ", "D").lower()
+
+
 def _contains_any(context: str, markers: tuple[str, ...]) -> bool:
     """True when ``context`` mentions any of ``markers``."""
-    return any(marker in context for marker in markers)
+    return any(_normalize_marker_text(marker) in context for marker in markers)
 
 
 def _receipt_context_text(
@@ -114,7 +127,7 @@ def _receipt_context_text(
     context_parts = [title or "", notes or ""]
     if line_items:
         context_parts.extend(str(item.get("description", "")) for item in line_items)
-    return " ".join(context_parts).lower()
+    return _normalize_marker_text(" ".join(context_parts))
 
 
 def _has_final_payable_marker(context: str) -> bool:
@@ -573,6 +586,15 @@ def _validate_line_items(
     if used_provided_total:
         warnings.append(
             "Used final payable total_amount instead of raw line-item subtotal because receipt context indicates discount or total adjustment."
+        )
+    elif total_amount and int(total_amount) != line_item_total:
+        # The stated total is not the number being written. Say so, so the
+        # caller asks instead of recording a total the user never confirmed
+        # (the receipt may carry VAT or a discount the line items miss).
+        warnings.append(
+            f"Given total_amount {int(total_amount):,} VND does not match the "
+            f"line-item total {line_item_total:,} VND; the line-item total is used. "
+            "Confirm the amount with the user before creating."
         )
     return normalized_line_items, computed_total
 

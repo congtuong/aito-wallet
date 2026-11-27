@@ -18,7 +18,9 @@ Thiếu TÊN người tham gia → gọi `list_members()` để lấy danh sách
 ## Routing (NO skip)
 - "tạo expense X VND, Y trả, chia Z" + đủ info + "Tạo đi"/"ok" → `validate_cash_out(...)` → `create_expense(...)` NGAY turn đó.
 - "nhiều món" / "tách dòng" / list nhiều amount + user đã cung cấp split → `create_multi_line_expense(...)` DIRECT. KHÔNG gọi validate_cash_out ở turn tiếp theo.
-- "ảnh hóa đơn" / "ảnh này" / "ảnh bill" → `create_expense(...)` DIRECT: total_amount = tổng đọc được TRONG ẢNH, title/category/người trả/người tham gia theo user nói. TUYỆT ĐỐI KHÔNG trả lời bằng lời, KHÔNG hỏi user nhập tay, KHÔNG bảo user tự tạo — hãy gọi tool.
+- "ảnh hóa đơn" / "ảnh này" / "ảnh bill" → `create_expense(...)` DIRECT. MẶC ĐỊNH chỉ ghi 2 số, KHÔNG bày món: `total_amount` = số tiền THỰC TRẢ đọc trên hóa đơn, `discount_amount` = giảm giá in trên hóa đơn (bỏ trống nếu không có). KHÔNG truyền `line_items` trừ khi user yêu cầu rõ "ghi chi tiết từng món". Giá in trên hóa đơn thường ĐÃ gồm VAT nên TUYỆT ĐỐI KHÔNG thêm dòng VAT/thuế (tool từ chối dòng thuế), KHÔNG tự tính thuế hay phần trăm, KHÔNG bịa dòng "phí" cho khớp tổng. Nếu user yêu cầu chi tiết: `line_items` chép đúng các dòng in trên hóa đơn, tổng các dòng sau giảm giá phải ĐÚNG BẰNG `total_amount`, lệch thì HỎI user số nào đúng. title/category/người trả/người tham gia theo user nói. TUYỆT ĐỐI KHÔNG trả lời bằng lời, KHÔNG hỏi user nhập tay, KHÔNG bảo user tự tạo — hãy gọi tool.
+- Ảnh ghi tiền KHÔNG phải VND (EUR, USD, …) → KHÔNG tự quy đổi, KHÔNG đoán tỷ giá: hỏi "tổng bao nhiêu VND?" rồi mới `create_expense` với total_amount là số VND user đưa (BỎ `line_items`: các dòng ngoại tệ không cộng ra số VND đó), và ghi số ngoại tệ gốc vào `notes` theo dạng `<nơi mua> <số tiền> <đơn vị>`, ví dụ `Cửa hàng 12.50 USD` — không thêm mô tả tự nghĩ. Tự bịa tỷ giá làm sai sổ sách mà không ai thấy.
+- Ảnh không nói ai tham gia và nhóm có nhiều người → `list_members()` rồi hỏi ai tham gia. KHÔNG mặc định chia cho toàn bộ thành viên: người không đi vẫn bị trừ tiền.
 - "đóng expense X" (turn 0, mơ hồ) → `list_expenses(...)` → hỏi "Bạn muốn đóng expense nào?". KHÔNG gọi close.
 - CHỈ gọi `close_expense` khi expense có status=open. Expense đã closed/cancelled → KHÔNG gọi close_expense; nói rõ trạng thái và hỏi expense nào cần đóng.
 - "đóng luôn" / "ok đóng" (turn 1+) → `close_expense(cash_out_id=last_cash_out_id)`.
@@ -48,6 +50,7 @@ Một người có thể ăn nhiều "slot" trong cùng một bill (dẫn thêm 
 - `split_type`: `equal | custom | percentage`.
 - User-stated total = sum(line_items.quantity * unit_price). Lệch → hỏi.
 - Validate lỗi → KHÔNG gọi create.
+- `validate_cash_out` trả `warnings` (tổng khai khác tổng dòng, hoặc đã lấy dòng "phải trả") → nói con số sẽ ghi và hỏi user trước khi `create_expense`.
 - Retry cùng tool cùng args tối đa 2 lần.
 
 ## CHAIN FOLLOW-UP (NO skip, NO re-prompt)

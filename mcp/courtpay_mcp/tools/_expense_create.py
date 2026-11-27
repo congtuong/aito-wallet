@@ -124,6 +124,72 @@ async def validate_cash_out(
     }
 
 
+def _line_items_by_member_name(
+    line_items: list[dict],
+    participant_ids: list[str],
+    member_name_by_id: dict[str, str],
+) -> list[dict]:
+    """Rewrite line items to the name shape ``validate_cash_out`` speaks."""
+    named_items: list[dict] = []
+    for item in line_items:
+        if item.get("participant_names"):
+            named_items.append(dict(item))
+            continue
+        identifiers = item.get("participant_ids") or participant_ids
+        named_items.append(
+            {
+                **{key: value for key, value in item.items() if key != "participant_ids"},
+                "participant_names": [
+                    member_name_by_id.get(str(identifier), str(identifier))
+                    for identifier in identifiers
+                ],
+            }
+        )
+    return named_items
+
+
+async def _assert_draft_valid(
+    db: AsyncSession,
+    tenant_uuid: uuid.UUID,
+    *,
+    created_by_name: str,
+    paid_by_name: str,
+    category: str,
+    split_type: str,
+    participant_names: list[str],
+    title: str | None,
+    total_amount: int | None,
+    line_items: list[dict] | None,
+    custom_splits: dict[str, int] | None,
+    notes: str | None,
+) -> dict:
+    """Run ``validate_cash_out`` on the draft that is about to be written.
+
+    Every create path calls this before mutating, so an agent that skips the
+    dry-run tool still cannot persist a draft the validator rejects (empty
+    title, zero total, split that does not add up, unknown member).
+    """
+    result = await validate_cash_out(
+        db,
+        str(tenant_uuid),
+        created_by_name=created_by_name,
+        paid_by_name=paid_by_name,
+        category=category,
+        split_type=split_type,
+        participant_names=participant_names,
+        title=title,
+        total_amount=total_amount,
+        line_items=line_items,
+        custom_splits=custom_splits,
+        notes=notes,
+    )
+    if result["ok"]:
+        return result
+    problems = list(result["errors"])
+    problems.extend(f"Unknown member: {name}" for name in result["missing_members"])
+    raise ValueError("Expense validation failed: " + "; ".join(problems))
+
+
 async def create_expense(
     db: AsyncSession,
     tenant_id: str,
@@ -137,6 +203,7 @@ async def create_expense(
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
     requester_member_id: str | None = None,
+    discount_amount: int = 0,
 ) -> dict[str, Any]:
     """Create a shared expense with automatic split calculation.
 
@@ -147,13 +214,15 @@ async def create_expense(
         paid_by_id: ID of member who paid
         title: Expense description
         category: Expense category
-        total_amount: Total expense amount in VND
+        total_amount: Amount actually paid in VND (after any discount)
         split_type: One of 'equal', 'custom', 'percentage'
         participant_ids: List of participant member IDs
         custom_splits: For 'custom': dict of member_id -> amount
                        For 'percentage': dict of member_id -> percentage
         notes: Optional notes
         requester_member_id: Authenticated member UUID as string
+        discount_amount: Printed discount in VND, recorded on the CashOut row; the
+            stored total stays the amount paid and the shares are allocated on it
 
     Returns:
         Structured response dict with expense data
@@ -161,6 +230,14 @@ async def create_expense(
     repo = MemberRepo(db)
     cash_out_repo = CashOutRepo(db)
     tenant_uuid = uuid.UUID(tenant_id)
+
+    discount_amount = int(discount_amount or 0)
+    # Only the sign is checked here: the repository compares the discount with
+    # the reconstructed gross (paid + discount), so a sale where the printed
+    # discount exceeds what was paid (100.000 gross, 60.000 off, 40.000 paid)
+    # stays valid.
+    if discount_amount < 0:
+        raise ValueError("discount_amount cannot be negative.")
 
     # Get members by ID
     created_by, paid_by = await _resolve_expense_actors(
@@ -196,6 +273,29 @@ async def create_expense(
     if str(paid_by.id) not in resolved_participant_ids:
         raise ValueError(f"Payer '{paid_by.name}' must be a participant.")
 
+    member_name_by_id = {str(member.id): member.name for member in participants}
+    await _assert_draft_valid(
+        db,
+        tenant_uuid,
+        created_by_name=created_by.name,
+        paid_by_name=paid_by.name,
+        category=category,
+        split_type=split_type,
+        participant_names=[member.name for member in participants],
+        title=title,
+        total_amount=total_amount,
+        line_items=None,
+        custom_splits=(
+            {
+                member_name_by_id.get(key, key): value
+                for key, value in normalized_custom_splits.items()
+            }
+            if normalized_custom_splits
+            else None
+        ),
+        notes=notes,
+    )
+
     try:
         shares_by_id = calculate_shares(
             total_amount,
@@ -216,13 +316,18 @@ async def create_expense(
             {
                 "description": title,
                 "quantity": 1,
-                "unit_price": total_amount,
+                # The line carries the pre-discount amount; the repository
+                # subtracts the CashOut discount once, so total_amount is the
+                # amount paid and the shares (allocated on that amount) are not
+                # discounted twice.
+                "unit_price": total_amount + discount_amount,
                 "participant_shares": {
                     uuid.UUID(pid): amount for pid, amount in shares_by_id.items()
                 },
             }
         ],
         notes=notes,
+        discount_amount=discount_amount,
     )
 
     await db.commit()
@@ -236,6 +341,7 @@ async def create_expense(
             "title": cash_out.title,
             "category": cash_out.category,
             "total_amount": cash_out.total_amount,
+            "discount_amount": cash_out.discount_amount,
             "status": cash_out.status,
             "paid_by_name": paid_by.name,
             "shares": shares_list,
@@ -291,6 +397,8 @@ async def create_multi_line_expense(
         notes: Optional notes
         title: Optional title
         requester_member_id: Authenticated member UUID as string
+        discount_amount: Printed discount in VND, recorded on the CashOut row; the
+            stored total stays the amount paid and the shares are allocated on it
 
     Returns:
         Structured response dict with expense data
@@ -313,6 +421,35 @@ async def create_multi_line_expense(
     # Security check: only the creator (created_by) or an admin/owner can create an expense
     await _authorize_expense_creation(
         repo, tenant_uuid, created_by, requester_member_id
+    )
+
+    members = await repo.get_by_tenant(tenant_uuid)
+    member_name_by_id = {str(member.id): member.name for member in members}
+    await _assert_draft_valid(
+        db,
+        tenant_uuid,
+        created_by_name=created_by.name,
+        paid_by_name=paid_by.name,
+        category=category,
+        split_type=split_type,
+        participant_names=[
+            member_name_by_id.get(str(participant_id), str(participant_id))
+            for participant_id in participant_ids
+        ],
+        title=title,
+        total_amount=None,
+        line_items=_line_items_by_member_name(
+            line_items, participant_ids, member_name_by_id
+        ),
+        custom_splits=(
+            {
+                member_name_by_id.get(key, key): value
+                for key, value in custom_splits.items()
+            }
+            if custom_splits
+            else None
+        ),
+        notes=notes,
     )
 
     prepared_line_items = []
@@ -361,6 +498,7 @@ async def create_multi_line_expense(
             "title": cash_out.title,
             "category": cash_out.category,
             "total_amount": cash_out.total_amount,
+            "discount_amount": cash_out.discount_amount,
             "status": cash_out.status,
             "paid_by_name": paid_by.name,
             "shares": shares_list,

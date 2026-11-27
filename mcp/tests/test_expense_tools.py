@@ -6,7 +6,11 @@ All tools return structured dict envelopes via ok()/fail() helpers:
 """
 
 import uuid
+from unittest.mock import patch
+
 import pytest
+
+from tests.conftest import make_db_override
 from datetime import datetime, timezone
 from sqlalchemy import select
 from courtpay_mcp.tools.expense_tools import (
@@ -1295,7 +1299,9 @@ async def test_validate_cash_out_keeps_line_item_subtotal_without_explicit_disco
     assert result["ok"] is True
     assert result["normalized_draft"]["total_amount"] == 120000
     assert result["computed_total"] == 120000
-    assert result["warnings"] == []
+    # The line-item total is what gets written, so the ignored 100.000đ must
+    # be reported instead of disappearing.
+    assert any("100,000" in warning and "120,000" in warning for warning in result["warnings"])
 
 
 @pytest.mark.asyncio
@@ -1339,7 +1345,9 @@ async def test_validate_cash_out_keeps_line_item_subtotal_when_thanh_toan_is_not
     assert result["ok"] is True
     assert result["normalized_draft"]["total_amount"] == 120000
     assert result["computed_total"] == 120000
-    assert result["warnings"] == []
+    # The line-item total is what gets written, so the ignored 100.000đ must
+    # be reported instead of disappearing.
+    assert any("100,000" in warning and "120,000" in warning for warning in result["warnings"])
 
 
 @pytest.mark.asyncio
@@ -2499,3 +2507,513 @@ def test_slot_validation_rejects_non_mapping():
 
     with _pytest.raises(ValueError, match="participant_slots"):
         _validate_participant_slots(["Alice"], ["Alice"], "equal")  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_warns_when_the_given_total_differs_from_line_items(
+    db_session,
+):
+    """A stated total that is not the number written must be reported.
+
+    The receipt may carry VAT or a discount the line items do not, so the
+    line-item total wins - but silently replacing what the user said hides
+    a mismatch (500.000đ qouted, 480.000đ recorded) behind ok=true.
+    """
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="PROBE1")
+    db_session.add(tenant)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TenantMember(tenant_id=tenant.id, name="Alice", balance=0),
+            TenantMember(tenant_id=tenant.id, name="Bob", balance=0),
+        ]
+    )
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="San cau long",
+        total_amount=500000,
+        line_items=[
+            {"description": "San", "quantity": 1, "unit_price": 280000},
+            {"description": "Nuoc", "quantity": 1, "unit_price": 200000},
+        ],
+    )
+
+    assert result["computed_total"] == 480000
+    assert any("480,000" in warning and "500,000" in warning for warning in result["warnings"])
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_matches_final_payable_marker_without_diacritics(
+    db_session,
+):
+    """Receipt notes written unaccented keep the stated total.
+
+    "phai tra 500k" is the same row as "phải trả 500k"; matching the accented
+    spelling only threw the stated total away for unaccented notes.
+    """
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="PROBE2")
+    db_session.add(tenant)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TenantMember(tenant_id=tenant.id, name="Alice", balance=0),
+            TenantMember(tenant_id=tenant.id, name="Bob", balance=0),
+        ]
+    )
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="San cau long",
+        total_amount=500000,
+        line_items=[{"description": "San", "quantity": 1, "unit_price": 480000}],
+        notes="Tam tinh 480k, VAT 20k, phai tra 500k",
+    )
+
+    assert result["computed_total"] == 500000
+    assert result["normalized_draft"]["total_amount"] == 500000
+    assert result["warnings"]
+
+
+@pytest.mark.asyncio
+async def test_validate_cash_out_does_not_warn_when_the_total_matches(db_session):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code="PROBE3")
+    db_session.add(tenant)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TenantMember(tenant_id=tenant.id, name="Alice", balance=0),
+            TenantMember(tenant_id=tenant.id, name="Bob", balance=0),
+        ]
+    )
+    await db_session.flush()
+
+    result = await validate_cash_out(
+        db_session,
+        str(tenant.id),
+        created_by_name="Alice",
+        paid_by_name="Alice",
+        category="booking",
+        split_type="equal",
+        participant_names=["Alice", "Bob"],
+        title="San cau long",
+        total_amount=480000,
+        line_items=[{"description": "San", "quantity": 1, "unit_price": 480000}],
+    )
+
+    assert result["computed_total"] == 480000
+    assert result["warnings"] == []
+
+
+async def _seed_two_members(db_session, invite_code: str):
+    from courtpay_mcp.models.tenant import Tenant
+    from courtpay_mcp.models.tenant_member import TenantMember
+
+    tenant = Tenant(name="Test Court", invite_code=invite_code)
+    db_session.add(tenant)
+    await db_session.flush()
+    alice = TenantMember(tenant_id=tenant.id, name="Alice", balance=0)
+    bob = TenantMember(tenant_id=tenant.id, name="Bob", balance=0)
+    db_session.add_all([alice, bob])
+    await db_session.flush()
+    return tenant, alice, bob
+
+
+@pytest.mark.asyncio
+async def test_create_expense_refuses_a_draft_validation_rejects(db_session):
+    """The write path runs validate_cash_out itself, before touching the table.
+
+    A model that goes straight to create_expense must not be able to record a
+    0đ expense, which validate_cash_out rejects.
+    """
+    from sqlalchemy import func, select
+
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.tools._expense_create import create_expense
+
+    tenant, alice, bob = await _seed_two_members(db_session, "GATE01")
+
+    with pytest.raises(ValueError, match="positive total_amount"):
+        await create_expense(
+            db_session,
+            str(tenant.id),
+            str(alice.id),
+            str(alice.id),
+            "Zero",
+            "booking",
+            0,
+            "equal",
+            [str(alice.id), str(bob.id)],
+            requester_member_id=str(alice.id),
+        )
+
+    count = await db_session.execute(select(func.count()).select_from(CashOut))
+    assert count.scalar_one() == 0
+
+
+@pytest.mark.asyncio
+async def test_create_expense_refuses_a_blank_title(db_session):
+    from sqlalchemy import func, select
+
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.tools._expense_create import create_expense
+
+    tenant, alice, bob = await _seed_two_members(db_session, "GATE02")
+
+    with pytest.raises(ValueError, match="requires a title"):
+        await create_expense(
+            db_session,
+            str(tenant.id),
+            str(alice.id),
+            str(alice.id),
+            "",
+            "booking",
+            100000,
+            "equal",
+            [str(alice.id), str(bob.id)],
+            requester_member_id=str(alice.id),
+        )
+
+    count = await db_session.execute(select(func.count()).select_from(CashOut))
+    assert count.scalar_one() == 0
+
+
+@pytest.mark.asyncio
+async def test_create_multi_line_expense_refuses_what_validation_rejects(db_session):
+    from sqlalchemy import func, select
+
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.tools._expense_create import create_multi_line_expense
+
+    tenant, alice, bob = await _seed_two_members(db_session, "GATE03")
+
+    with pytest.raises(ValueError, match="positive unit_price"):
+        await create_multi_line_expense(
+            db_session,
+            str(tenant.id),
+            str(alice.id),
+            str(alice.id),
+            [{"description": "San", "quantity": 1, "unit_price": 0}],
+            "equal",
+            [str(alice.id), str(bob.id)],
+            "booking",
+            requester_member_id=str(alice.id),
+        )
+
+    count = await db_session.execute(select(func.count()).select_from(CashOut))
+    assert count.scalar_one() == 0
+
+
+@pytest.mark.asyncio
+async def test_create_expense_writes_the_supplied_line_items(db_session):
+    """A receipt read from a photo is stored with its own rows, not one blob.
+
+    The single-line tool used to write qty 1 x total, so the item cost and the
+    VAT row the receipt shows were lost and could never be checked.
+    """
+    from sqlalchemy import select
+
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+    from courtpay_mcp.tools._register_expense import create_expense
+
+    tenant, alice, bob = await _seed_two_members(db_session, "PHOTO1")
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+            result = await create_expense(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="San cau long 25/11",
+                category="booking",
+                total_amount=480000,
+                split_type="equal",
+                participant_names=["Alice", "Bob"],
+                line_items=[
+                    {"description": "San", "quantity": 1, "unit_price": 280000},
+                    {"description": "Nuoc", "quantity": 1, "unit_price": 200000},
+                ],
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 480000
+
+    cash_out = await db_session.get(CashOut, uuid.UUID(result["data"]["cash_out_id"]))
+    lines = (
+        await db_session.execute(
+            select(CashOutLineItem)
+            .where(CashOutLineItem.cash_out_id == cash_out.id)
+            .order_by(CashOutLineItem.sort_order)
+        )
+    ).scalars().all()
+    assert [(line.description, line.amount) for line in lines] == [
+        ("San", 280000),
+        ("Nuoc", 200000),
+    ]
+    assert sum(line.amount for line in lines) == cash_out.total_amount
+
+
+@pytest.mark.asyncio
+async def test_create_expense_records_the_paid_total_with_the_bill_discount(db_session):
+    """Paid total + discount are stored; VAT is not a row anywhere."""
+    from sqlalchemy import select
+
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+    from courtpay_mcp.tools._register_expense import create_expense
+
+    tenant, alice, _bob = await _seed_two_members(db_session, "PHOTO2")
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+            result = await create_expense(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Hoa don sieu thi",
+                category="ministop",
+                total_amount=480000,
+                split_type="equal",
+                participant_names=["Alice", "Bob"],
+                line_items=[
+                    {"description": "Gao", "quantity": 1, "unit_price": 300000},
+                    {"description": "Sua", "quantity": 2, "unit_price": 100000},
+                ],
+                discount_amount=20000,
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 480000
+
+    cash_out = await db_session.get(CashOut, uuid.UUID(result["data"]["cash_out_id"]))
+    assert cash_out.total_amount == 480000
+
+    lines = (
+        await db_session.execute(
+            select(CashOutLineItem)
+            .where(CashOutLineItem.cash_out_id == cash_out.id)
+            .order_by(CashOutLineItem.sort_order)
+        )
+    ).scalars().all()
+    assert [line.discount_amount for line in lines] == [12000, 8000]
+    assert sum(line.amount for line in lines) == 480000
+
+    splits = (
+        await db_session.execute(select(CashOutLineSplit))
+    ).scalars().all()
+    assert sum(split.share_amount for split in splits) == 480000
+
+
+@pytest.mark.asyncio
+async def test_create_expense_keeps_paid_total_and_discount_without_line_items(db_session):
+    """Summary receipt: parent total = paid, parent discount = printed, no rows."""
+    from sqlalchemy import select
+
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+    from courtpay_mcp.tools._register_expense import create_expense
+
+    tenant, alice, _bob = await _seed_two_members(db_session, "SUMMARY")
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+            result = await create_expense(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Hoa don sieu thi 25/11",
+                category="ministop",
+                total_amount=480000,
+                split_type="equal",
+                participant_names=["Alice", "Bob"],
+                discount_amount=20000,
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 480000
+    assert result["data"]["discount_amount"] == 20000
+    assert sum(share["amount"] for share in result["data"]["shares"]) == 480000
+
+    cash_out = await db_session.get(CashOut, uuid.UUID(result["data"]["cash_out_id"]))
+    assert cash_out.total_amount == 480000
+    assert cash_out.discount_amount == 20000
+
+    lines = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalars().all()
+    assert len(lines) == 1
+    assert lines[0].amount == 500000  # pre-discount; the CashOut carries the 20.000
+    assert lines[0].discount_amount == 0
+
+    splits = (
+        await db_session.execute(
+            select(CashOutLineSplit).where(
+                CashOutLineSplit.cash_out_line_item_id == lines[0].id
+            )
+        )
+    ).scalars().all()
+    assert sum(split.share_amount for split in splits) == 480000
+
+
+@pytest.mark.asyncio
+async def test_create_expense_allows_a_discount_larger_than_the_paid_total(db_session):
+    """A 60% sale: 100.000 gross, 60.000 off, 40.000 paid."""
+    from sqlalchemy import select
+
+    from courtpay_mcp.models.cash_out import CashOut, CashOutLineItem, CashOutLineSplit
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+    from courtpay_mcp.tools._register_expense import create_expense
+
+    tenant, alice, _bob = await _seed_two_members(db_session, "SALE60")
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+            result = await create_expense(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Sale 60% sieu thi",
+                category="ministop",
+                total_amount=40000,
+                split_type="equal",
+                participant_names=["Alice", "Bob"],
+                discount_amount=60000,
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is True
+    assert result["data"]["total_amount"] == 40000
+    assert result["data"]["discount_amount"] == 60000
+    assert sum(share["amount"] for share in result["data"]["shares"]) == 40000
+
+    cash_out = await db_session.get(CashOut, uuid.UUID(result["data"]["cash_out_id"]))
+    assert (cash_out.total_amount, cash_out.discount_amount) == (40000, 60000)
+
+    lines = (
+        await db_session.execute(
+            select(CashOutLineItem).where(CashOutLineItem.cash_out_id == cash_out.id)
+        )
+    ).scalars().all()
+    assert [line.amount for line in lines] == [100000]
+
+    splits = (
+        await db_session.execute(
+            select(CashOutLineSplit).where(
+                CashOutLineSplit.cash_out_line_item_id == lines[0].id
+            )
+        )
+    ).scalars().all()
+    assert sum(split.share_amount for split in splits) == 40000
+
+
+@pytest.mark.asyncio
+async def test_create_expense_refuses_a_tax_row(db_session):
+    """VAT is never itemised; the printed total already contains it."""
+    from sqlalchemy import func, select
+
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+    from courtpay_mcp.tools._register_expense import create_expense
+
+    tenant, alice, _bob = await _seed_two_members(db_session, "PHOTO3")
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+            result = await create_expense(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Hoa don sieu thi",
+                category="ministop",
+                total_amount=550000,
+                split_type="equal",
+                participant_names=["Alice", "Bob"],
+                line_items=[
+                    {"description": "Gao", "quantity": 1, "unit_price": 500000},
+                    {"description": "VAT 10%", "quantity": 1, "unit_price": 50000},
+                ],
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is False
+    assert "Do not record VAT" in result["message"]
+    count = await db_session.execute(select(func.count()).select_from(CashOut))
+    assert count.scalar_one() == 0
+
+
+@pytest.mark.asyncio
+async def test_create_expense_refuses_rows_that_do_not_reach_the_paid_total(db_session):
+    from sqlalchemy import func, select
+
+    from courtpay_mcp.models.cash_out import CashOut
+    from courtpay_mcp.tenant_context import member_id_var, tenant_id_var
+    from courtpay_mcp.tools._register_expense import create_expense
+
+    tenant, alice, _bob = await _seed_two_members(db_session, "PHOTO4")
+
+    tenant_token = tenant_id_var.set(str(tenant.id))
+    member_token = member_id_var.set(str(alice.id))
+    try:
+        with patch("courtpay_mcp.main.get_db", make_db_override(db_session)):
+            result = await create_expense(
+                created_by_name="Alice",
+                paid_by_name="Alice",
+                title="Hoa don sieu thi",
+                category="ministop",
+                total_amount=400000,
+                split_type="equal",
+                participant_names=["Alice", "Bob"],
+                line_items=[{"description": "Gao", "quantity": 1, "unit_price": 500000}],
+            )
+    finally:
+        member_id_var.reset(member_token)
+        tenant_id_var.reset(tenant_token)
+
+    assert result["success"] is False
+    assert "ask the user which amount is right" in result["message"]
+    count = await db_session.execute(select(func.count()).select_from(CashOut))
+    assert count.scalar_one() == 0

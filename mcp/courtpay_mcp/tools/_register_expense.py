@@ -4,10 +4,89 @@ The MCP server owns the tool signature and docstring; the
 implementation lives in ``courtpay_mcp.tools.expense_tools``.
 """
 
+import re
+
+from courtpay_mcp.money import line_subtotal, parse_quantity
 from courtpay_mcp.server import current_db, mcp
 from courtpay_mcp.tenant_context import get_member_id, get_tenant_id
 from courtpay_mcp.tools import expense_tools
+from courtpay_mcp.tools._expense_validation import _normalize_marker_text
 from courtpay_mcp.tools.domain_errors import failure_envelope
+
+_TAX_ROW_PATTERN = re.compile(r"\b(vat|gtgt|tax|mwst|ust|iva)\b")
+
+
+def _line_item_net_total(line_items: list[dict]) -> int:
+    total = 0
+    for item in line_items:
+        quantity = parse_quantity(item.get("quantity", 1) or 1)
+        total += line_subtotal(quantity, int(item["unit_price"])) - int(
+            item.get("discount_amount", 0) or 0
+        )
+    return total
+
+
+def _apply_invoice_discount(line_items: list[dict], discount_amount: int) -> list[dict]:
+    """Spread a bill-wide discount over the lines that it reduces.
+
+    The ledger keeps the discount per line, so the splits and the total stay
+    consistent: the sum of the line amounts is exactly what was paid, and each
+    line still records how much was taken off it.
+    """
+    nets = [
+        line_subtotal(parse_quantity(item.get("quantity", 1) or 1), int(item["unit_price"]))
+        - int(item.get("discount_amount", 0) or 0)
+        for item in line_items
+    ]
+    net_total = sum(nets)
+    if discount_amount <= 0:
+        return line_items
+    if discount_amount >= net_total:
+        raise ValueError(
+            f"discount_amount {discount_amount:,} VND must be smaller than the "
+            f"line total {net_total:,} VND."
+        )
+
+    shares = [discount_amount * net // net_total for net in nets]
+    remainder = discount_amount - sum(shares)
+    if remainder:
+        shares[nets.index(max(nets))] += remainder
+
+    discounted: list[dict] = []
+    for item, share in zip(line_items, shares, strict=True):
+        updated = dict(item)
+        updated["discount_amount"] = int(item.get("discount_amount", 0) or 0) + share
+        discounted.append(updated)
+    return discounted
+
+
+def _assert_line_items_are_recordable(
+    line_items: list[dict], total_amount: int, discount_amount: int
+) -> None:
+    """Check the itemised rows against the amount the user confirmed.
+
+    The expense stores the paid total and every discount, and never VAT: a tax
+    row is refused because the printed prices already contain it, and the rows
+    (after the discounts) must reproduce the paid total exactly - a leftover
+    difference means something is unexplained, which the user has to settle.
+    """
+    for item in line_items:
+        description = _normalize_marker_text(str(item.get("description") or ""))
+        if _TAX_ROW_PATTERN.search(description):
+            raise ValueError(
+                f"Line '{item.get('description')}' is a tax row. Do not record VAT: "
+                "prices already include it and total_amount carries it. Remove the "
+                "row and keep total_amount as the amount paid."
+            )
+
+    net_total = _line_item_net_total(line_items)
+    if net_total != int(total_amount):
+        raise ValueError(
+            f"line_items minus discount_amount add up to {net_total:,} VND but "
+            f"total_amount is {int(total_amount):,} VND. Fix the rows/total_amount; "
+            "do not add a VAT row or invent a balancing row - ask the user which "
+            "amount is right."
+        )
 
 
 @mcp.tool()
@@ -22,6 +101,8 @@ async def create_expense(
     participant_names: list[str],
     custom_splits: dict[str, int] | None = None,
     notes: str | None = None,
+    line_items: list[dict] | None = None,
+    discount_amount: int = 0,
 ) -> dict:
     """Create a shared expense with automatic split calculation.
 
@@ -44,6 +125,20 @@ async def create_expense(
             For 'custom': {"Member A": 150000, "Member B": 50000} — amounts must sum to total_amount.
             For 'percentage': {"Member A": 75, "Member B": 25} — values must sum to 100.
         notes: Optional extra details about the expense.
+        discount_amount: Discount printed on the receipt in VND (default 0).
+            Without line_items it is stored on the CashOut row: total_amount
+            stays the amount paid and the splits are allocated on it. With
+            line_items it is spread over the lines instead, so each line
+            records its own share and the splits still add up to the paid total.
+        line_items: Optional itemised breakdown read from the source (receipt,
+            invoice). Each item: description, unit_price, optional quantity /
+            discount_amount. Copy the printed rows; do not invent rows to force
+            the sum. Never add a VAT/tax row: prices include it and total_amount
+            carries it (a tax row is refused). A discount printed for one item
+            goes in that line's discount_amount; a discount for the whole bill
+            goes in the discount_amount argument and is spread over the lines
+            (each line records its share). total_amount is the amount actually
+            paid, and the rows after discount must add up to it exactly.
 
     Returns:
         Structured dict: {success, message, data: {cash_out_id, title, category, total_amount,
@@ -51,8 +146,26 @@ async def create_expense(
         Use data.cash_out_id for subsequent calls (close_expense, etc.).
 
     Raises:
-        ValueError: If participant not found or split math is invalid.
+        ValueError: If participant not found, split math is invalid, or the line
+            items do not sum to total_amount.
     """
+    if line_items:
+        discounted_items = _apply_invoice_discount(line_items, int(discount_amount or 0))
+        _assert_line_items_are_recordable(
+            discounted_items, total_amount, int(discount_amount or 0)
+        )
+        return await create_multi_line_expense(
+            created_by_name,
+            paid_by_name,
+            discounted_items,
+            split_type,
+            participant_names,
+            category,
+            title,
+            custom_splits,
+            notes,
+        )
+
     tenant_id = get_tenant_id()
     member_id = get_member_id()
     async with current_db() as db:
@@ -69,6 +182,7 @@ async def create_expense(
             custom_splits,
             notes,
             requester_member_id=member_id,
+            discount_amount=int(discount_amount or 0),
         )
 
 
@@ -237,6 +351,8 @@ async def validate_cash_out(
         - 'errors': list[str] — validation errors (empty if ok).
         - 'missing_members': list[str] — names not found in the group.
         - 'computed_total': int — the calculated total from line items or total_amount.
+        - 'warnings': list[str] — total_amount the line items did not confirm, or an
+          adopted final payable; ask the user before creating when non-empty.
         - 'normalized_draft': dict — the data ready to pass to create_expense/create_multi_line_expense.
 
     Next steps:

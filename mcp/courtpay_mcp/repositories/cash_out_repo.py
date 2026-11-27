@@ -122,6 +122,81 @@ class CashOutRepo(SQLAlchemyRepository):
             )
         return line_item
 
+    @staticmethod
+    def _assert_line_items_writable(
+        line_items_data: list[dict],
+        processed_items: list[dict],
+        total_amount: int,
+    ) -> None:
+        """Refuse a draft the ledger must never store.
+
+        This sits at the repository because four write routes (single-line and
+        multi-line expense, event conversion, recurring run) all persist
+        through ``create_with_line_items``. Tool-level validation covers names
+        and split config; these are the row-level invariants that must hold
+        whatever called us: a real description, a positive unit price, a line
+        discount inside its subtotal, a line amount that equals the arithmetic,
+        shares that add up to the line, and a positive total.
+        """
+        if not line_items_data:
+            raise ValueError("At least one line item is required.")
+
+        for raw_item, item in zip(line_items_data, processed_items, strict=True):
+            description = str(item["description"] or "").strip()
+            if not description:
+                raise ValueError("Each line item requires a description.")
+
+            unit_price = int(item["unit_price"] or 0)
+            if unit_price <= 0:
+                raise ValueError(
+                    f"Line item '{description}' unit_price must be greater than 0."
+                )
+
+            subtotal = line_subtotal(item["quantity"], item["unit_price"])
+            discount_amount = item["discount_amount"]
+            if discount_amount < 0:
+                raise ValueError(
+                    f"Line item '{description}' discount_amount cannot be negative."
+                )
+            if discount_amount > subtotal:
+                raise ValueError(
+                    f"Line item '{description}' discount_amount cannot exceed subtotal."
+                )
+
+            expected_amount = subtotal - discount_amount
+            amount = int(item["amount"])
+            if amount != expected_amount:
+                raise ValueError(
+                    f"Line item '{description}' amount {amount:,} VND does not match "
+                    f"quantity x unit_price - discount ({expected_amount:,} VND)."
+                )
+            if amount <= 0:
+                raise ValueError(
+                    f"Line item '{description}' amount must be greater than 0."
+                )
+
+            shares = raw_item.get("participant_shares") or {}
+            if not shares:
+                raise ValueError(
+                    f"Line item '{description}' requires participant shares."
+                )
+            share_total = sum(int(value) for value in shares.values())
+            # A cash-out discount is carried on the CashOut row and applied to
+            # the shares, so shares may sum to less than the line amount - but
+            # never to more, and never to nothing.
+            if share_total <= 0:
+                raise ValueError(
+                    f"Line item '{description}' shares must sum to more than 0 VND."
+                )
+            if share_total > amount:
+                raise ValueError(
+                    f"Line item '{description}' shares sum to {share_total:,} VND, "
+                    f"more than the line amount {amount:,} VND."
+                )
+
+        if total_amount <= 0:
+            raise ValueError("Cash out total_amount must be greater than 0.")
+
     async def create_with_line_items(
         self,
         tenant_id: uuid.UUID,
@@ -138,7 +213,14 @@ class CashOutRepo(SQLAlchemyRepository):
 
         self._validate_cash_out_discount(discount_amount, total_amount)
 
+        self._assert_line_items_writable(line_items_data, processed_items, total_amount)
+
         total_amount -= discount_amount
+
+        if total_amount <= 0:
+            raise ValueError(
+                "Cash out total_amount must be greater than 0 after the discount."
+            )
 
         # Auto-generate title
         effective_title = title or (

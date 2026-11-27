@@ -1,6 +1,6 @@
 // Frontend API client — one namespace per domain.
 import type { AllPairsResponse, BulkCreateRequest, DebtPair, NetDebtPair, SettlementBatchResponse, SettlementCreateRequest, SettlementPaymentRequestResponse, SettlementQrResponse, SettlementScope } from '@/components/members/types/settlement'
-import { request } from '@/lib/api/http'
+import { newIdempotencyKey, request } from '@/lib/api/http'
 
 // --- Settlements ---
 export const settlementApi = {
@@ -55,6 +55,7 @@ export const settlementApi = {
     batchId: string,
     paidAmount: number,
     notificationId?: string,
+    idempotencyKey?: string,
   ): Promise<SettlementBatchResponse> {
     const query = notificationId
       ? `?notification_id=${encodeURIComponent(notificationId)}`
@@ -63,6 +64,9 @@ export const settlementApi = {
       `/api/tenants/${tenantId}/settlements/${batchId}/confirm${query}`,
       {
         method: 'POST',
+        // Generate one only when the caller has none: a retried confirm must
+        // reuse the key, or the server cannot tell it from a second instalment.
+        headers: { 'Idempotency-Key': idempotencyKey ?? newIdempotencyKey() },
         body: JSON.stringify({ paid_amount: paidAmount }),
       },
     )

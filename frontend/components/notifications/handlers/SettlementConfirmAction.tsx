@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import { whenMotionAllowed } from '@/components/motion/when-motion-allowed';
 import { E } from '@/lib/motion/tokens';
 import { settlementApi } from '@/lib/api';
+import { newIdempotencyKey } from '@/lib/api/http';
 import { useLocale } from '@/components/members/context/locale-context';
 import { toast } from 'sonner';
 import type { NotificationActionProps } from '../types';
@@ -31,6 +32,8 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
   // paid-state effect below must fire at most once per notification — or a
   // refresh of the notification list would loop forever.
   const reportedPaidRef = useRef(false);
+  // One key per card: a retried confirm must replay, not apply twice.
+  const confirmKeyRef = useRef(newIdempotencyKey());
 
   useEffect(() => {
     if (!batchId) return;
@@ -78,7 +81,14 @@ export function SettlementConfirmAction({ notification, onActionComplete, compac
     if (!batchId) return;
     setIsConfirming(true);
     try {
-      await settlementApi.confirm(tenantId, batchId, amount, notification.id);
+      await settlementApi.confirm(
+        tenantId,
+        batchId,
+        amount,
+        notification.id,
+        confirmKeyRef.current,
+      );
+      confirmKeyRef.current = newIdempotencyKey();
       toast.success(t('notifications.toast.actionSuccess', { label: t('notifications.actions.settlement.confirmPayment') }));
       onActionComplete(notification.id);
     } catch {

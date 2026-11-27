@@ -5,9 +5,11 @@ debt. Unallocated cash is refused: every dong must belong to an invoice.
 """
 
 import uuid
+
 from courtpay.models.transfer import Transfer
 from courtpay.services.settlements import port as settlements_port
 from courtpay.shared.activity import log_activity
+from courtpay.shared.idempotency import MANUAL_PAYMENT, Claim, IdempotencyService
 
 
 class PaymentManualMixin:
@@ -21,6 +23,7 @@ class PaymentManualMixin:
         description: str | None = None,
         *,
         created_by: uuid.UUID | None = None,
+        idempotency_key: str | None = None,
     ) -> Transfer:
         """
         Record a manual cash payment from a member.
@@ -32,6 +35,10 @@ class PaymentManualMixin:
 
         ``created_by`` is the authenticated member recording the cash (usually
         an admin). It is the audit actor; ``member_id`` is whose balance moves.
+
+        ``idempotency_key`` is the client's per-request key: the same key
+        returns the transfer the first request produced instead of consuming
+        more debt.
         """
         if amount <= 0:
             raise ValueError("Payment amount must be greater than 0")
@@ -45,6 +52,25 @@ class PaymentManualMixin:
             raise ValueError("Cannot record a payment for an archived member")
 
         actor_id = created_by or member_id
+        idempotency = IdempotencyService(self.db)
+        claim = await idempotency.claim(
+            tenant_id=tenant_id,
+            scope=MANUAL_PAYMENT,
+            key=idempotency_key,
+            actor_member_id=actor_id,
+            target_id=member_id,
+            amount=amount,
+        )
+        if claim is not None and claim.replayed:
+            if claim.record.target_id != member_id or claim.record.amount != amount:
+                raise ValueError(
+                    "Idempotency key was already used for a different request"
+                )
+            replayed = await self._replayed_transfer(claim)
+            if replayed is None:
+                raise ValueError("This payment was already recorded")
+            return replayed
+
         # Only debt an invoice created may receive cash. A pending row with no
         # cash-out behind it is an orphan (legacy data / admin tampering) and
         # must not become payable.
@@ -89,6 +115,13 @@ class PaymentManualMixin:
                 "Payment could not be fully applied to the outstanding debt."
             )
 
+        await idempotency.bind_result(
+            claim,
+            result_transfer_id=(
+                first_affected_transfer.id if first_affected_transfer else None
+            ),
+        )
+
         await self._log_manual_payment(
             tenant_id,
             member_id,
@@ -101,6 +134,13 @@ class PaymentManualMixin:
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
         return first_affected_transfer
+
+    async def _replayed_transfer(self, claim: Claim) -> Transfer | None:
+        """The transfer the first request with this key produced."""
+        result_id = claim.record.result_transfer_id
+        if result_id is None:
+            return None
+        return await self.db.get(Transfer, result_id)
 
     async def _log_manual_payment(
         self,

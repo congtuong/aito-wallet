@@ -1,6 +1,6 @@
 // Frontend API client — one namespace per domain.
 import type { BankTransferQRRequest, BankTransferQRResponse, PaymentCreate, PaymentResponse } from '@/components/transactions/types/payment'
-import { request } from './http'
+import { newIdempotencyKey, request } from './http'
 import type { PaginatedData } from './http'
 
 // --- Payments ---
@@ -20,9 +20,15 @@ export const paymentApi = {
     return request(`/api/tenants/${tenantId}/payments?${allParams.toString()}`)
   },
 
-  create(tenantId: string, data: PaymentCreate): Promise<PaymentResponse> {
+  create(
+    tenantId: string,
+    data: PaymentCreate,
+    idempotencyKey?: string,
+  ): Promise<PaymentResponse> {
     return request(`/api/tenants/${tenantId}/payments`, {
       method: 'POST',
+      // A retry must reuse the caller's key, or cash is recorded twice.
+      headers: { 'Idempotency-Key': idempotencyKey ?? newIdempotencyKey() },
       body: JSON.stringify(data),
     })
   },

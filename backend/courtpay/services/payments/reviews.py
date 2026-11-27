@@ -8,7 +8,6 @@ import uuid
 
 from sqlalchemy import select
 
-from courtpay.shared.time import now_utc
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
@@ -18,11 +17,11 @@ from courtpay.services.transfers.authorization import (
     assert_can_reject_transfer,
 )
 from courtpay.services.transfers.locking import load_locked_transfer
+from courtpay.shared.activity import log_activity
 from courtpay.shared.locks import lock_pair
 from courtpay.shared.repository import SQLAlchemyRepository
 from courtpay.shared.roles import STAFF_ROLES, is_staff
-from courtpay.shared.activity import log_activity
-
+from courtpay.shared.time import now_utc
 
 logger = logging.getLogger(__name__)
 
@@ -235,7 +234,26 @@ class PaymentReviewsMixin:
         payment_id: uuid.UUID,
         verifier_member_id: uuid.UUID,
     ) -> Transfer:
-        transfer = await self._load_verifiable_transfer(tenant_id, payment_id)
+        """Verify a pending top-up, serialised against every pair writer.
+
+        The load must happen under the pair lock: two staff verifying at
+        once would both read ``pending`` and both write the activity row.
+        The amount is assigned, not added, so the money was never at risk —
+        the log and the cache invalidation were.
+        """
+        meta = await self.transfer_repo.get_by_id(payment_id)
+        if not meta or meta.tenant_id != tenant_id:
+            raise ValueError("Payment not found")
+        await lock_pair(self.db, meta.tenant_id, meta.from_member_id, meta.to_member_id)
+
+        transfer = await load_locked_transfer(self.db, payment_id)
+        if transfer is None or transfer.tenant_id != tenant_id:
+            raise ValueError("Payment not found")
+        if transfer.status != "pending":
+            raise ValueError(f"Cannot verify payment with status: {transfer.status}")
+        if transfer.from_member_id is not None:
+            raise ValueError("Not a topup transfer")
+
         verifier = await self._load_approver_or_raise(verifier_member_id, tenant_id)
         assert_can_confirm_transfer(transfer, verifier, verifier_member_id)
 
@@ -321,21 +339,6 @@ class PaymentReviewsMixin:
         await settle_for_member(self.db, verifier_member_id, "transfer", transfer.id)
         if self.cache:
             await self.cache.clear_pattern(f"tenant:{tenant_id}:*")
-        return transfer
-
-    async def _load_verifiable_transfer(
-        self,
-        tenant_id: uuid.UUID,
-        payment_id: uuid.UUID,
-    ) -> Transfer:
-        """Load a pending top-up transfer that is ready to be verified."""
-        transfer = await self.transfer_repo.get_by_id(payment_id)
-        if not transfer or transfer.tenant_id != tenant_id:
-            raise ValueError("Payment not found")
-        if transfer.status != "pending":
-            raise ValueError(f"Cannot verify payment with status: {transfer.status}")
-        if transfer.from_member_id is not None:
-            raise ValueError("Not a topup transfer")
         return transfer
 
 

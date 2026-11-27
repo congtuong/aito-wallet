@@ -20,6 +20,7 @@ from courtpay.models import notification  # noqa: F401
 from courtpay.models import notification_action_token  # noqa: F401
 from courtpay.models import password_reset_token  # noqa: F401
 from courtpay.models import payment  # noqa: F401
+from courtpay.models import payment_application  # noqa: F401
 from courtpay.models import recurring_cash_out  # noqa: F401
 from courtpay.models import settlement  # noqa: F401
 from courtpay.models import tenant  # noqa: F401

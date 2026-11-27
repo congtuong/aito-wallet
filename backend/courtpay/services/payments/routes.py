@@ -3,11 +3,12 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from courtpay.shared.roles import is_staff
 from courtpay.database import get_db
+from courtpay.models.tenant_member import TenantMember
+from courtpay.schemas.pagination import PaginatedResponse, PaginationParams
 from courtpay.schemas.payment import (
     BankTransferQRRequest,
     BankTransferQRResponse,
@@ -15,12 +16,11 @@ from courtpay.schemas.payment import (
     PaymentResponse,
     PaymentVerify,
 )
-from courtpay.schemas.pagination import PaginationParams, PaginatedResponse
-from courtpay.models.tenant_member import TenantMember
-from courtpay.services.payments.sepay import SePayParser
 from courtpay.services.payments.bankqr import transfer_content as _transfer_content
+from courtpay.services.payments.sepay import SePayParser
 from courtpay.services.payments.service import PaymentService
-from courtpay.shared.dependencies import get_tenant_member, get_admin_member
+from courtpay.shared.dependencies import get_admin_member, get_tenant_member
+from courtpay.shared.roles import is_staff
 from courtpay.tasks.queue import ArqQueue
 
 router = APIRouter(prefix="/api/tenants/{tenant_id}/payments", tags=["payments"])
@@ -42,6 +42,7 @@ async def create_payment(
     payment_data: PaymentCreate,
     admin: Annotated[TenantMember, Depends(get_admin_member)],
     service: Annotated[PaymentService, Depends(get_payment_service)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     try:
         transfer = await service.record_manual(
@@ -50,6 +51,7 @@ async def create_payment(
             payment_data.amount,
             payment_data.description,
             created_by=admin.id,
+            idempotency_key=idempotency_key,
         )
     except ValueError as e:
         # The member is not a live member of this tenant, the amount is

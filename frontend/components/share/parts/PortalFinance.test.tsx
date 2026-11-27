@@ -145,6 +145,8 @@ describe("<PortalFinance>", () => {
         "tenant-1",
         "batch-1",
         40_000,
+        undefined,
+        expect.any(String),
       );
     });
   });
@@ -217,6 +219,8 @@ describe("<PortalFinance>", () => {
         "tenant-1",
         "batch-1",
         20_000,
+        undefined,
+        expect.any(String),
       );
     });
     expect(paymentApi.approvePayment).not.toHaveBeenCalled();

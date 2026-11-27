@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { paymentApi } from "@/lib/api"
+import { newIdempotencyKey } from "@/lib/api/http"
 import type { MemberResponse } from "@/components/members/types/member";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card"
 import {
@@ -39,6 +40,9 @@ export function TransactionForm({
   const [amount, setAmount] = useState("")
   const [description, setDescription] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // Reused until the server answers: a retried submit must replay, not
+  // consume the member's debt a second time.
+  const submitKeyRef = useRef(newIdempotencyKey())
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -52,11 +56,16 @@ export function TransactionForm({
 
     setIsSubmitting(true)
     try {
-      await paymentApi.create(tenantId, {
-        member_id: memberId,
-        amount: amountValue,
-        description: description || undefined,
-      })
+      await paymentApi.create(
+        tenantId,
+        {
+          member_id: memberId,
+          amount: amountValue,
+          description: description || undefined,
+        },
+        submitKeyRef.current,
+      )
+      submitKeyRef.current = newIdempotencyKey()
 
       setMemberId("")
       setAmount("")

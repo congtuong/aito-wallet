@@ -225,6 +225,19 @@ function getRefreshToken(): string | null {
  */
 export const SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
+/**
+ * A fresh `Idempotency-Key` for one money-moving request.
+ *
+ * The backend records the key and replays the first result, so whatever
+ * resends this request (the 401-refresh replay below, a proxy retry) must
+ * resend the *same* key. Generate it once per submit, never per attempt.
+ */
+export function newIdempotencyKey(): string {
+  const uuid = globalThis.crypto?.randomUUID?.()
+  if (uuid) return uuid
+  return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 /** The cookie string for the session gate; `secure` off for plain http. */
 export function sessionCookie(token: string, secure: boolean): string {
   return `token=${token}; path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secure ? '; Secure' : ''}`

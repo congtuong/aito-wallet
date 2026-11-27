@@ -510,7 +510,47 @@ async def test_confirm_admin_can_confirm(async_client: AsyncClient, db_session: 
     assert confirm_resp.json()["status"] == "paid"
 
 
-# --- GET /settlements/{batch_id} — QR amount correctness ---
+@pytest.mark.asyncio
+async def test_replayed_partial_confirm_with_same_key_applies_once(
+    async_client: AsyncClient, db_session: AsyncSession
+):
+    """A retried confirm carries the same key: it must not consume more debt."""
+    user_a = await _create_user(db_session, "deb3@example.com", "Debtor3")
+    user_b = await _create_user(db_session, "cred3@example.com", "Creditor3")
+    tenant, member_a = await _create_tenant_and_member(db_session, user_a, role="member")
+
+    member_b = TenantMember(
+        id=uuid.uuid4(), tenant_id=tenant.id, user_id=user_b.id, name="Creditor", role="member"
+    )
+    db_session.add(member_b)
+    await db_session.flush()
+    await _create_pending_transfer(db_session, tenant.id, member_a.id, member_b.id, 100_000)
+    await db_session.commit()
+
+    create_resp = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements",
+        headers=_auth_headers(user_a),
+        json={"to_member_id": str(member_b.id)},
+    )
+    batch_id = create_resp.json()["batch"]["id"]
+
+    headers = {**_auth_headers(user_b), "Idempotency-Key": "confirm-replay-1"}
+    first = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements/{batch_id}/confirm",
+        headers=headers,
+        json={"paid_amount": 40_000},
+    )
+    replay = await async_client.post(
+        f"/api/tenants/{tenant.id}/settlements/{batch_id}/confirm",
+        headers=headers,
+        json={"paid_amount": 40_000},
+    )
+
+    assert first.status_code == 200
+    assert replay.status_code == 200
+    assert first.json()["paid_amount"] == 40_000
+    assert replay.json()["paid_amount"] == 40_000
+    assert replay.json()["remaining_amount"] == 60_000
 
 
 @pytest.mark.asyncio

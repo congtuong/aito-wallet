@@ -6,11 +6,11 @@ completing it.
 
 import uuid
 from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from courtpay.shared.roles import is_staff
+
 from courtpay.models.settlement import SettlementBatch, settlement_batch_transfers
-from courtpay.shared.time import now_utc
 from courtpay.models.tenant_member import TenantMember
 from courtpay.models.transfer import Transfer
 from courtpay.services.members.balance import recalculate
@@ -20,7 +20,10 @@ from courtpay.services.transfers.authorization import (
 )
 from courtpay.services.transfers.locking import load_locked_transfer
 from courtpay.shared.activity import log_activity
+from courtpay.shared.idempotency import SETTLEMENT_CONFIRM, IdempotencyService
 from courtpay.shared.locks import lock_pair
+from courtpay.shared.roles import is_staff
+from courtpay.shared.time import now_utc
 
 
 def _settlement_confirmed_message(
@@ -228,12 +231,17 @@ class SettlementBatchesMixin:
             bank_config_id=bank_config_id,
             created_by=created_by,
         )
-        self.session.add(batch)
         try:
-            await self.session.flush()
+            # Only the savepoint is rolled back when the partial unique index
+            # rejects this insert. A session-wide rollback would also discard
+            # the caller's earlier writes — its idempotency claim and any
+            # allocation already applied to another creditor — and then carry
+            # on with a transaction that no longer contains them.
+            async with self.session.begin_nested():
+                self.session.add(batch)
+                await self.session.flush()
         except IntegrityError:
             # Concurrent request won the partial unique index race
-            await self.session.rollback()
             winner = await self._find_pending_batch(
                 tenant_id, from_member_id, to_member_id
             )
@@ -492,6 +500,7 @@ class SettlementBatchesMixin:
         batch_id: uuid.UUID | None = None,
         amount: int | None = None,
         notification_id: uuid.UUID | None = None,
+        idempotency_key: str | None = None,
     ) -> SettlementBatch | Transfer:
         """Record money that arrived — exactly one scope, one authorisation rule.
 
@@ -499,6 +508,11 @@ class SettlementBatchesMixin:
         single payment); ``batch_id`` pays the batch oldest-first. Neither path
         silently pays a different transfer, and an amount above what is
         outstanding is refused rather than clamped.
+
+        ``idempotency_key`` belongs to the batch path: a partial confirm stays
+        payable, so a retried request is indistinguishable from a second
+        instalment of the same size without the client's key. The transfer
+        path needs none — a completed transfer is already returned as-is.
         """
         if (transfer_id is None) == (batch_id is None):
             raise ValueError("Exactly one of transfer_id / batch_id is required")
@@ -506,7 +520,9 @@ class SettlementBatchesMixin:
             return await self._confirm_transfer_scope(
                 actor, transfer_id, amount, notification_id
             )
-        return await self._confirm_batch_scope(actor, batch_id, amount, notification_id)
+        return await self._confirm_batch_scope(
+            actor, batch_id, amount, notification_id, idempotency_key
+        )
 
     async def _confirm_transfer_scope(
         self,
@@ -587,12 +603,40 @@ class SettlementBatchesMixin:
         batch_id: uuid.UUID,
         amount: int | None,
         notification_id: uuid.UUID | None = None,
+        idempotency_key: str | None = None,
     ) -> SettlementBatch:
-        batch = await self._get_pending_batch(batch_id)
+        # The batch is read without a lock only to learn its tenant: the
+        # idempotency claim must be recorded before the state guard below,
+        # or a replay of a confirm that finished the batch would be refused
+        # instead of answered with the first request's result.
+        batch = await self.session.get(SettlementBatch, batch_id)
+        if batch is None:
+            raise ValueError("Batch not found")
         if batch.tenant_id != actor.tenant_id:
             raise ValueError("Settlement not found")
         assert actor.archived_at is None, "Member is archived"
+        # Authorise before answering a replay: the key is the client's, but
+        # the permission to see this batch is still the server's to decide.
         assert_can_confirm_batch(batch, actor, actor.id)
+
+        idempotency = IdempotencyService(self.session)
+        claim = await idempotency.claim(
+            tenant_id=batch.tenant_id,
+            scope=SETTLEMENT_CONFIRM,
+            key=idempotency_key,
+            actor_member_id=actor.id,
+            target_id=batch.id,
+            amount=amount,
+        )
+        if claim is not None and claim.replayed:
+            if claim.record.target_id != batch.id or claim.record.amount != amount:
+                raise ValueError(
+                    "Idempotency key was already used for a different request"
+                )
+            await self.session.refresh(batch)
+            return batch
+
+        batch = await self._get_pending_batch(batch_id)
 
         from courtpay.services.notifications.actions.store import (
             guard_notification_action,

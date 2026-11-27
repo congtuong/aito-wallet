@@ -260,6 +260,8 @@ describe("SettlementQrModal", () => {
         "tenant-1",
         "batch-1",
         100000,
+        undefined,
+        expect.any(String),
       );
     });
     expect(onSuccess).toHaveBeenCalled();

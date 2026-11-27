@@ -24,6 +24,7 @@ import type { TransferResponse } from "@/components/transactions/types/transfer"
 import { parseAmountInput } from "@/components/transactions/parts/settlement-amount";
 import { SettlementQrModal } from "@/components/transactions/SettlementQrModal";
 import { formatVnd, paymentApi, settlementApi } from "@/lib/api";
+import { newIdempotencyKey } from "@/lib/api/http";
 
 import { buildFinanceModel, type FinanceRow } from "./portal-finance-model";
 
@@ -256,6 +257,9 @@ function ReceiptDialog({
   const { t } = useLocale();
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  // Reused until the confirm succeeds: a retried submit replays instead of
+  // recording the same money twice.
+  const confirmKeyRef = useRef(newIdempotencyKey());
   const batch = row.batch;
   const requested = batch?.remaining_amount ?? 0;
   // A batch may be confirmed partially. A single reported transfer has no
@@ -270,7 +274,13 @@ function ReceiptDialog({
     setBusy(true);
     try {
       if (batch) {
-        await settlementApi.confirm(tenantId, batch.id, parsed);
+        await settlementApi.confirm(
+          tenantId,
+          batch.id,
+          parsed,
+          undefined,
+          confirmKeyRef.current,
+        );
       } else if (parsed >= row.claimedAmount) {
         for (const transferId of row.confirmTransferIds) {
           await paymentApi.approvePayment(tenantId, transferId);
@@ -283,8 +293,15 @@ function ReceiptDialog({
         if (parsed > created.batch.remaining_amount) {
           throw new Error("amount changed");
         }
-        await settlementApi.confirm(tenantId, created.batch.id, parsed);
+        await settlementApi.confirm(
+          tenantId,
+          created.batch.id,
+          parsed,
+          undefined,
+          confirmKeyRef.current,
+        );
       }
+      confirmKeyRef.current = newIdempotencyKey();
       toast.success(t("share.portal.finance.confirmed"));
       onConfirmed();
       onClose();

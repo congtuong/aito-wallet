@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { QrModal } from "@/components/transactions/ui/qr-modal";
 import { PaymentLinks } from "@/components/transactions/parts/PaymentLinks";
 import { usePreferredBankApp } from "@/lib/hooks/use-preferred-bank-app";
-import { settlementApi, formatVnd } from "@/lib/api";
+import { formatVnd, settlementApi } from "@/lib/api";
+import { newIdempotencyKey } from "@/lib/api/http";
 import type { SettlementQrResponse, SettlementScope } from "@/components/members/types/settlement";
 import { useLocale } from "@/components/members/context/locale-context";
 import {
@@ -74,9 +75,12 @@ export function SettlementQrModal({
   const [qrResponse, setQrResponse] = useState<SettlementQrResponse | null>(null);
   const [customAmount, setCustomAmount] = useState("");
   const [showCustomInput, setShowCustomInput] = useState(false);
+  // One key per dialog: a retried confirm must replay, not pay twice.
+  const confirmKeyRef = useRef(newIdempotencyKey());
 
   useEffect(() => {
     async function init() {
+      confirmKeyRef.current = newIdempotencyKey();
       setIsCreating(true);
       try {
         let response: SettlementQrResponse;
@@ -106,7 +110,14 @@ export function SettlementQrModal({
     if (!qrResponse || amount <= 0) return;
     setIsConfirming(true);
     try {
-      await settlementApi.confirm(tenantId, qrResponse.batch.id, amount);
+      await settlementApi.confirm(
+        tenantId,
+        qrResponse.batch.id,
+        amount,
+        undefined,
+        confirmKeyRef.current,
+      );
+      confirmKeyRef.current = newIdempotencyKey();
       toast.success(t("settlement.qr.toast.confirmed"));
       onSuccess();
       onClose();

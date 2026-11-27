@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from courtpay.database import get_db
@@ -396,6 +396,7 @@ async def confirm_settlement(
     current_member: Annotated[TenantMember, Depends(get_tenant_member)],
     db: AsyncSession = Depends(get_db, scope="function"),
     notification_id: uuid.UUID | None = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     """Manual confirm settlement (creditor, or an admin)."""
     service = _settlement_service(db)
@@ -414,6 +415,7 @@ async def confirm_settlement(
             batch_id=batch_id,
             amount=data.paid_amount,
             notification_id=notification_id,
+            idempotency_key=idempotency_key,
         )
         return _batch_to_response(updated)
     except PermissionDenied as e:

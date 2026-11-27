@@ -128,11 +128,15 @@ describe("TransactionForm", () => {
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(paymentApi.create).toHaveBeenCalledWith("tenant-1", {
-          member_id: "1",
-          amount: 1000,
-          description: undefined,
-        })
+        expect(paymentApi.create).toHaveBeenCalledWith(
+          "tenant-1",
+          {
+            member_id: "1",
+            amount: 1000,
+            description: undefined,
+          },
+          expect.any(String),
+        )
         expect(toast.success).toHaveBeenCalledWith("Cash applied to the member's invoice debt")
         expect(mockOnSuccess).toHaveBeenCalled()
       })

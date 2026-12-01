@@ -19,6 +19,11 @@ import { statusLabel } from "@/components/finance/helpers/finance-status";
 import { formatVnd } from "@/lib/api";
 import { toIntlLocale } from "@/lib/i18n";
 import { isStaffRole } from "@/lib/helpers/roles";
+import {
+  getCashOutMemberSlots,
+  hasExtraSlots,
+} from "@/components/cash-out/helpers/cash-out-helpers";
+import { memberSlotsHeld } from "./portal-slots";
 import type {
   CashOutResponse,
   CashOutUpdate,
@@ -149,13 +154,17 @@ export function PortalExpenseDetail({
   };
 
   const myShare =
-    expense?.line_items.reduce(
+    current?.line_items.reduce(
       (total, line) =>
         total +
         (line.splits.find((split) => split.member_id === memberId)
           ?.share_amount ?? 0),
       0,
     ) ?? 0;
+  const mySlots = current
+    ? getCashOutMemberSlots(current).get(memberId)
+    : undefined;
+  const iHoldExtraSlots = hasExtraSlots(mySlots);
 
   return (
     <>
@@ -225,6 +234,11 @@ export function PortalExpenseDetail({
                 <p className="font-semibold tabular-nums">
                   {formatVnd(myShare)}
                 </p>
+                {iHoldExtraSlots ? (
+                  <p className="mt-0.5 text-[11px] font-medium text-primary">
+                    {memberSlotsHeld(mySlots!, t)}
+                  </p>
+                ) : null}
               </div>
               <div className="col-span-2">
                 <p className="text-[11px] text-muted-foreground">
@@ -258,19 +272,38 @@ export function PortalExpenseDetail({
                     {t("share.portal.splitBetween")}
                   </p>
                   <ul className="mt-1 space-y-1">
-                    {line.splits.map((split) => (
-                      <li
-                        key={split.id}
-                        className="flex items-center justify-between text-xs"
-                      >
-                        <span className="text-muted-foreground">
-                          {nameOf(split.member_id)}
-                        </span>
-                        <span className="tabular-nums">
-                          {formatVnd(split.share_amount)}
-                        </span>
-                      </li>
-                    ))}
+                    {line.splits.map((split) => {
+                      const slots = split.slot_count ?? 1;
+                      return (
+                        <li
+                          key={split.id}
+                          className="flex items-center justify-between text-xs"
+                        >
+                          <span
+                            className={
+                              split.member_id === memberId
+                                ? "font-medium text-foreground"
+                                : "text-muted-foreground"
+                            }
+                          >
+                            {nameOf(split.member_id)}
+                            {slots > 1 ? (
+                              <span
+                                className="ml-1 rounded-sm bg-primary/10 px-1 text-[10px] font-semibold text-primary"
+                                title={t("share.portal.slotsHeld", {
+                                  count: slots,
+                                })}
+                              >
+                                ×{slots}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="tabular-nums">
+                            {formatVnd(split.share_amount)}
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))}

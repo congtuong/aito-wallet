@@ -245,6 +245,36 @@ export function getCashOutMemberShares(
     .sort((left, right) => right.share_amount - left.share_amount)
 }
 
+export interface MemberSlotSummary {
+  /** Share units this member holds across every line. */
+  slots: number
+  /** Lines the member participates in; one slot each is the baseline. */
+  lines: number
+}
+
+/** Slot units per member, so a weighted share can explain itself. */
+export function getCashOutMemberSlots(
+  cashOut: Pick<CashOutResponse, 'line_items'>,
+): Map<string, MemberSlotSummary> {
+  const totals = new Map<string, MemberSlotSummary>()
+
+  for (const lineItem of cashOut.line_items) {
+    for (const split of lineItem.splits) {
+      const entry = totals.get(split.member_id) ?? { slots: 0, lines: 0 }
+      entry.slots += split.slot_count ?? 1
+      entry.lines += 1
+      totals.set(split.member_id, entry)
+    }
+  }
+
+  return totals
+}
+
+/** A member holds extra slots when their total exceeds one per line. */
+export function hasExtraSlots(summary: MemberSlotSummary | undefined): boolean {
+  return summary != null && summary.slots > summary.lines
+}
+
 export function getLineItemParticipantIds(
   lineItem: Pick<CashOutLineItemResponse, 'splits'>,
 ): string[] {

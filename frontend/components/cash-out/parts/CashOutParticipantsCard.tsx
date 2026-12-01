@@ -1,7 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/cash-out/ui/card";
 import { formatVnd } from "@/lib/api";
 import { Users } from "lucide-react";
-import { getCashOutMemberShares } from "@/components/cash-out/helpers/cash-out-helpers";
+import {
+  getCashOutMemberShares,
+  getCashOutMemberSlots,
+  hasExtraSlots,
+} from "@/components/cash-out/helpers/cash-out-helpers";
 import type { CashOutResponse } from "@/components/cash-out/types/cash-out";
 import type { MemberResponse } from "@/components/members/types/member";
 import type { Translate } from "./cash-out-detail-actions";
@@ -19,6 +23,7 @@ export function CashOutParticipantsCard({
   t,
 }: CashOutParticipantsCardProps) {
   const memberShares = getCashOutMemberShares(cashOut);
+  const memberSlots = getCashOutMemberSlots(cashOut);
   return (
     <Card className="border border-border h-full">
       <CardHeader className="pb-3">
@@ -31,6 +36,7 @@ export function CashOutParticipantsCard({
         <div className="space-y-1 max-h-[280px] overflow-y-auto pr-1 custom-scrollbar">
           {memberShares.map((share) => {
             const member = members.find((m) => m.id === share.member_id);
+            const slots = memberSlots.get(share.member_id);
             return (
               <div
                 key={share.member_id}
@@ -44,9 +50,26 @@ export function CashOutParticipantsCard({
                     <p className="text-xs text-muted-foreground">{member.phone}</p>
                   )}
                 </div>
-                <p className="font-semibold text-sm text-foreground shrink-0">
-                  {formatVnd(share.share_amount)}
-                </p>
+                <div className="shrink-0 text-right">
+                  <p className="font-semibold text-sm text-foreground">
+                    {formatVnd(share.share_amount)}
+                  </p>
+                  {hasExtraSlots(slots) ? (
+                    <p
+                      className="text-[11px] font-medium text-primary"
+                      title={t("cashOut.detail.extraSlots", {
+                        count: slots!.slots - slots!.lines,
+                      })}
+                    >
+                      {t(
+                        slots!.lines > 1
+                          ? "cashOut.detail.slotsAcross"
+                          : "cashOut.detail.slots",
+                        { count: slots!.slots, items: slots!.lines },
+                      )}
+                    </p>
+                  ) : null}
+                </div>
               </div>
             );
           })}

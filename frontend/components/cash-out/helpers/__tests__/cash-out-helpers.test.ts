@@ -15,7 +15,9 @@ import {
   createLineItemFromRecurring,
   createLineItemFromResponse,
   getCashOutMemberShares,
+  getCashOutMemberSlots,
   getLineItemParticipantIds,
+  hasExtraSlots,
   getLineItemValidationError,
 } from '../cash-out-helpers'
 import {
@@ -136,6 +138,47 @@ describe('cash-out-helpers', () => {
       }),
       ['a', 'b'],
     )
+  })
+
+  test('getCashOutMemberSlots counts extra share units per member', () => {
+    const slots = getCashOutMemberSlots({
+      line_items: [
+        {
+          id: 'line-1',
+          cash_out_id: 'cash-out-1',
+          description: 'Court',
+          quantity: 1,
+          unit_price: 300000,
+          amount: 300000,
+          sort_order: 0,
+          created_at: '2026-04-16T00:00:00Z',
+          splits: makeSplits([
+            ['a', 150000, 2],
+            ['b', 150000, 1],
+          ]),
+        },
+        {
+          id: 'line-2',
+          cash_out_id: 'cash-out-1',
+          description: 'Shuttles',
+          quantity: 1,
+          unit_price: 60000,
+          amount: 60000,
+          sort_order: 1,
+          created_at: '2026-04-16T00:00:00Z',
+          splits: makeSplits([
+            ['a', 30000, 1],
+            ['b', 30000, 1],
+          ]),
+        },
+      ],
+    })
+
+    assert.deepEqual(slots.get('a'), { slots: 3, lines: 2 })
+    assert.deepEqual(slots.get('b'), { slots: 2, lines: 2 })
+    assert.equal(hasExtraSlots(slots.get('a')), true)
+    assert.equal(hasExtraSlots(slots.get('b')), false)
+    assert.equal(hasExtraSlots(undefined), false)
   })
 
   test('createLineItemFromResponse falls back to custom mode for uneven splits', () => {
